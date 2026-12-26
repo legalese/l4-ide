@@ -307,6 +307,8 @@ data TKeywords
   | TKParty
   | TKDo
   | TKDoes
+  | TKUntil      -- ^ ends a running part of a contract at an act (UNTIL-SPEC)
+  | TKExpires    -- ^ ends it when a day is over
   | TKMust
   | TKMay
   | TKShant
@@ -418,6 +420,8 @@ keywords = Map.fromList
   , ("PARTY"      , TKParty      )
   , ("DO"         , TKDo         )
   , ("DOES"       , TKDoes       )
+  , ("UNTIL"      , TKUntil      )
+  , ("EXPIRES"    , TKExpires    )
   , ("MUST"       , TKMust       )
   , ("MAY"        , TKMay        )
   , ("SHANT"      , TKShant      )
@@ -1911,6 +1915,11 @@ data ParseFailureKind
   | HenceOrLestBelongsToNoRule
     -- ^ A @HENCE@ or @LEST@ at or left of the column where its definition
     -- starts, so that it belongs to no rule.
+  | EndingMisplaced
+    -- ^ An @UNTIL@ or @EXPIRES@ that is not over what it ends, or an @UNTIL@ on
+    -- a rule that is no ban ('L4.Parser.ended').
+  | EndingHenceUnclear
+    -- ^ A @HENCE@ or a time that could belong to the ending or to what it ends.
   deriving stock (Show, Eq, Ord, Enum, Bounded)
 
 instance ShowErrorComponent ParseFailure where
@@ -1924,6 +1933,8 @@ parseFailureCode = \ case
   SecondLest                 -> "parse/second-lest"
   HenceAfterLest             -> "parse/hence-after-lest"
   HenceOrLestBelongsToNoRule -> "parse/hence-or-lest-belongs-to-no-rule"
+  EndingMisplaced            -> "parse/ending-misplaced"
+  EndingHenceUnclear         -> "parse/ending-hence-unclear"
 
 -- | The code of an error component of a parser: the lexer has none ('Void'),
 -- and the parser's is a 'ParseFailure'.

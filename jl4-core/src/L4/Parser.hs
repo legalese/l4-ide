@@ -2878,6 +2878,7 @@ block =
   <|> multiWayIf
   <|> try event
   <|> regulative
+  <|> ended
   <|> breach
   <|> refuse
   <|> lam
@@ -3940,11 +3941,150 @@ obligation = do
     (opensP, cc1) <- tracked (foldCol Nothing modalPos) (optionalWithHole (localAnno setStandAside (opening current)))
     (dueP, cc2) <- tracked cc1 (optionalWithHole (localAnno setStandAside (closingEdge current)))
     edgeOrderGuard
-    (joinP, cc3) <- tracked cc2 (optionalWithHole (localAnno setStandAside (joinLine current)))
+    untilAt <- noAnno getOffset
+    (untilP, ccU) <- tracked cc2 (optionalWithHole (annoHole (untilOfBan current)))
+    (joinP, cc3) <- tracked ccU (optionalWithHole (localAnno setStandAside (joinLine current)))
     (henceP, cc4, henceBracketed) <- clauseSlot InHence (hence current) cc3
     (lestP, cc5, _) <- clauseSlot InLest (lest current) cc4
     ownershipGuard hw cc5 henceP henceBracketed (isJust lestP)
-    pure (MkDeonton emptyAnno subj act opensP dueP joinP henceP lestP)
+    noAnno (untilGuard untilAt (act.modal == DMustNot) untilP (isJust henceP))
+    pure (MkDeonton emptyAnno subj act opensP dueP untilP joinP henceP lestP)
+
+-- * What ends a running part: @UNTIL@ and @EXPIRES@ (UNTIL-SPEC)
+
+-- | The lines that end a part, one under another, with the part further right and,
+-- in line with them, what follows the only one:
+--
+-- > UNTIL PARTY Buyer DOES terminate
+-- >   `the sale`
+-- > HENCE PARTY Seller MUST `return the deposit` WITHIN 30
+--
+-- > UNTIL PARTY Customer DOES terminate HENCE `the refund`
+-- > EXPIRES ON 365 HENCE `the final account`
+-- >   `the services`
+ended :: Parser (Expr Name)
+ended = do
+  current <- Lexer.indentLevel
+  attachAnno do
+    ends <- annoHole ((:) <$> endingLine current <*> many (inLine current isEnding *> endingLine current))
+    part <- annoHole (local (\ e -> e { clauseCtx = (topClauseCtx current) { nestedIn = Just InHence } }) (indentedExpr current))
+    here <- noAnno getOffset
+    next <- optionalWithHole do
+      -- a HENCE elsewhere is for the rule around this, if there is one
+      noAnno (inLine current (spacedKeyword_ TKHence))
+      annoLexeme (spacedKeyword_ TKHence) *> annoHole (indentedExpr current)
+    noAnno (for_ (refused ends next) (refuseEnding here EndingHenceUnclear))
+    pure (Ended emptyAnno ends part next)
+  where
+    isEnding = spacedKeyword_ TKUntil <|> spacedKeyword_ TKExpires
+    inLine col word = try (lookAhead (hidden word) *> Lexer.indentLevel >>= \ here -> guard (here == col))
+    refused ends next
+      | isNothing next = Nothing
+      | _ : _ : _ <- ends = Just
+          "More than one line ends this part, so it is not clear which of them this HENCE follows. \
+          \Write what follows each ending at the end of its own line, under a name or in brackets if it is long."
+      | any (isJust . endingHence) ends = Just
+          "The line that ends this part already has a HENCE. Join the two with RAND, or take one away."
+      | otherwise = Nothing
+
+-- | One line that ends a part, with what follows it when that is on the line.
+-- What stands in the line stays on it: the part below is further right, and would
+-- otherwise be read as more of whatever expression comes last.
+endingLine :: Pos -> Parser (Ending Name)
+endingLine current = attachAnno (untilEnding <|> expires)
+  where
+    untilEnding =
+      EndsUpon emptyAnno
+        <$  annoLexeme (spacedKeyword_ TKUntil)
+        <*> annoHole (endingActs onItsLine current)
+        <*> itsHence
+    expires = do
+      _ <- annoLexeme (spacedKeyword_ TKExpires)
+      day <- annoHole (attachAnno
+        (   OnDay emptyAnno <$ annoLexeme (spacedToken_ (TIdentifiers (TIdentifier "ON"))) <*> annoHole singleLineExpr
+        <|> AfterLength emptyAnno <$ annoLexeme (spacedKeyword_ TKAfter) <*> annoHole singleLineExpr ))
+      notice <- optionalWithHole (annoLexeme (spacedKeyword_ TKWhen) *> annoHole (endingAct onItsLine current))
+      back <- if isNothing notice then annoHole (pure Nothing) else
+        optionalWithHole (annoLexeme (spacedKeyword_ TKUnless) *> annoHole (endingAct onItsLine current))
+      EndsOnDay emptyAnno day notice back <$> itsHence
+    itsHence = optionalWithHole do
+      -- one in line with the heading is what follows the only ending
+      noAnno (try (withIndent GT current (const (lookAhead (hidden (spacedKeyword_ TKHence))))))
+      annoLexeme (spacedKeyword_ TKHence) *> annoHole singleLineExpr
+
+-- | How the expressions of an ending line are read: in a heading, on their line; in
+-- a ban's own line, as the ban's.
+type InEnding = Pos -> Parser (Expr Name)
+
+onItsLine :: InEnding
+onItsLine _ = singleLineExpr
+
+endingActs :: InEnding -> Pos -> Parser [EndingAct Name]
+endingActs slot current = (:) <$> endingAct slot current <*> many (try (withIndent GT current (const (spacedKeyword_ TKOr)) *> endingAct slot current))
+
+-- | @PARTY p DOES a [PROVIDED g] [AFTER …] [WITHIN … or BEFORE …]@.
+endingAct :: InEnding -> Pos -> Parser (EndingAct Name)
+endingAct slot current = attachAnno $
+  MkEndingAct emptyAnno
+    <$> annoHole (attachAnno
+          (   AnyParty emptyAnno <$ annoLexeme (spacedToken_ (TIdentifiers (TIdentifier "ANY"))) <* annoLexeme (spacedKeyword_ TKParty)
+          <|> OneParty emptyAnno <$ annoLexeme (spacedKeyword_ TKParty) <*> annoHole (indentedExpr current) ))
+    <*> annoHole (attachAnno
+          (MkAction emptyAnno DMay
+            <$  annoLexeme (spacedKeyword_ TKDoes)
+            <*> annoHole actOnItsLine
+            <*> optionalWithHole (annoLexeme (spacedKeyword_ TKProvided) *> annoHole (slot current))))
+    <*> optionalWithHole (openingBy slot current)
+    <*> optionalWithHole (closingEdgeBy slot current)
+
+-- | An act with what it takes, all on one line.
+actOnItsLine :: Parser (Pattern Name)
+actOnItsLine = do
+  line <- currentLine
+  let here p = try (currentLine >>= \ l -> guard (l == line) *> p)
+  attachAnno (PatApp emptyAnno <$> annoHole name <*> annoHole (many (here atomicPattern))) <|> atomicPattern
+
+-- | A ban's own line, @SHANT sublet UNTIL PARTY Landlord DOES terminate@.
+untilOfBan :: Pos -> Parser (Ending Name)
+untilOfBan current = attachAnno $
+  EndsUpon emptyAnno
+    <$  annoLexeme (spacedKeyword_ TKUntil)
+    <*> annoHole (endingActs onItsLine current)
+    <*> annoHole (pure Nothing)
+
+-- | Say what is wrong with an ending, at the place given, and go on reading.
+refuseEnding :: Int -> ParseFailureKind -> String -> Parser ()
+refuseEnding at kind msg = registerParseError (FancyError at (Set.singleton (ErrorCustom (ParseFailure kind msg))))
+
+-- | An @UNTIL@ or @EXPIRES@ where none can stand, such as after a name or under a
+-- list: say where it goes, and not only what else could have come there.
+endingMisplaced :: ParseError TokenStream ParseFailure -> ParseError TokenStream ParseFailure
+endingMisplaced = \ case
+  TrivialError at (Just (Tokens (t :| _))) _
+    | Just word <- wordOf (computedPayload t) ->
+        FancyError at (Set.singleton (ErrorCustom (ParseFailure EndingMisplaced
+          (word <> " does not go here. It stands over what it ends, as a heading: write it on a line of its own, \
+          \and what it ends on the lines under it, further right."
+            <> (if word == "UNTIL" then " A ban (SHANT or MUST NOT) can also have UNTIL as a line of its own, before its LEST." else "")))))
+  e -> e
+  where
+    wordOf = \ case
+      TKeywords TKUntil   -> Just "UNTIL"
+      TKeywords TKExpires -> Just "EXPIRES"
+      _                   -> Nothing
+
+-- | An @UNTIL@ in a rule is for a ban, and only its @LEST@ may come after it.
+untilGuard :: Int -> Bool -> Maybe (Ending Name) -> Bool -> Parser ()
+untilGuard untilAt isBan line hasHence = for_ refusal (uncurry (refuseEnding untilAt))
+  where
+    heading = " Write the UNTIL as a heading on a line of its own, with the rule under it, further right."
+    windowed = or [ isJust a.opens || isJust a.due | Just (EndsUpon _ acts _) <- [line], a <- acts ]
+    refusal
+      | isNothing line = Nothing
+      | not isBan = Just (EndingMisplaced, "Only a ban (SHANT or MUST NOT) can have UNTIL as a line of its own." <> heading)
+      | windowed = Just (EndingHenceUnclear, "A time after this UNTIL could be how long the ban lasts or how long the act may end it." <> heading)
+      | hasHence = Just (EndingHenceUnclear, "This HENCE could be what follows when the ban is kept or what follows when it is ended." <> heading)
+      | otherwise = Nothing
 
 -- | A plain parser that records no annotation, for use in an 'AnnoParser'.
 noAnno :: Parser a -> AnnoParser a
@@ -4174,7 +4314,10 @@ must current = attachAnno $
 -- (a DATE after @WITHIN@ names @BEFORE@, a NUMBER after @BEFORE@ names
 -- @WITHIN@: 'L4.TypeCheck.checkDeadline').
 closingEdge :: Pos -> AnnoParser (Deadline Name)
-closingEdge current = deadline current <|> before current
+closingEdge = closingEdgeBy indentedExpr
+
+closingEdgeBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Deadline Name)
+closingEdgeBy slot current = deadlineBy slot current <|> beforeBy slot current
 
 -- | @BEFORE date@ — the absolute closing edge. One hole, the instant; the
 -- @BEFORE@ keyword is a token of the 'Deadline' node's own 'Anno'. The
@@ -4184,11 +4327,11 @@ closingEdge current = deadline current <|> before current
 -- Parsed on a join line too, where the checker refuses it by name: a
 -- @BEFORE@ there is not built (it would need 'Barrier3'\/'Barrier4' to
 -- lower a DATE).
-before :: Pos -> AnnoParser (Deadline Name)
-before current = annoHole $ attachAnno $
+beforeBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Deadline Name)
+beforeBy slot current = annoHole $ attachAnno $
   MkBefore emptyAnno
     <$  annoLexeme (spacedKeyword_ TKBefore)
-    <*> annoHole (inExprSlot (indentedExpr current))
+    <*> annoHole (inExprSlot (slot current))
 
 -- | The window's opening edge, @AFTER d [OF anchor]@ or @AFTER date@
 -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5; RE-ANCHORS, §5.1.2.2). The
@@ -4201,11 +4344,14 @@ before current = annoHole $ attachAnno $
 --
 -- Act position only ('obligation'); the join line takes no @AFTER@.
 opening :: Pos -> AnnoParser (Opening Name)
-opening current = annoHole $ attachAnno $
+opening = openingBy indentedExpr
+
+openingBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Opening Name)
+openingBy slot current = annoHole $ attachAnno $
   MkOpening emptyAnno
     <$  annoLexeme (spacedKeyword_ TKAfter)
-    <*> annoHole (local (\ e -> e { ofIsAnchor = True }) (indentedExpr current))
-    <*> optionalWithHole (anchor current)
+    <*> annoHole (local (\ e -> e { ofIsAnchor = True }) (slot current))
+    <*> optionalWithHole (anchorBy slot current)
 
 -- | @WITHIN d [OF anchor]@, in either position — the act's deadline
 -- ('closingEdge') or the join line's ('joinLine'). One hole for the
@@ -4220,11 +4366,14 @@ opening current = annoHole $ attachAnno $
 -- juxtaposed arguments, @WITHIN f x OF …@ — which is also how
 -- 'L4.Print.prettyLayout' prints it back, so the round trip holds.
 deadline :: Pos -> AnnoParser (Deadline Name)
-deadline current = annoHole $ attachAnno $
+deadline = deadlineBy indentedExpr
+
+deadlineBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Deadline Name)
+deadlineBy slot current = annoHole $ attachAnno $
   MkDeadline emptyAnno
     <$  annoLexeme (spacedKeyword_ TKWithin)
-    <*> annoHole (local (\ e -> e { ofIsAnchor = True }) (indentedExpr current))
-    <*> optionalWithHole (anchor current)
+    <*> annoHole (local (\ e -> e { ofIsAnchor = True }) (slot current))
+    <*> optionalWithHole (anchorBy slot current)
 
 -- | The anchor of an edge — a deadline's, or an opening's — @OF …@
 -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.1, RULED 2026-09-07):
@@ -4260,10 +4409,14 @@ deadline current = annoHole $ attachAnno $
 -- only, and @OF THE JOIN@ with @PLUS 5@ on the next line failed with an
 -- ambiguity about @__PLUS__@ that named nothing a drafter would recognise.
 anchor :: Pos -> AnnoParser (Anchor Name)
-anchor current = annoHole $ attachAnno $
+anchor = anchorBy indentedExpr
+
+-- | 'anchor', with the parser its expression is read by.
+anchorBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Anchor Name)
+anchorBy slot current = annoHole $ attachAnno $
   annoLexeme (spacedKeyword_ TKOf) *>
     (   tryParser bareNoun
-    <|> AnchorAt emptyAnno <$> annoHole (inExprSlot (indentedExpr current))
+    <|> AnchorAt emptyAnno <$> annoHole (inExprSlot (slot current))
     )
   where
     bareNoun = do
@@ -4797,7 +4950,7 @@ execParserForTokensWith memoise p file =
 execParserForTokensIn :: (Resolve.HasNlg a, Resolve.HasDesc a, Resolve.HasRef a, Resolve.HasFixity a, Resolve.HasNonassertable a, Resolve.HasEndsBecause a) => Env -> Parser a -> NormalizedUri -> Text -> [PosToken] -> Either (NonEmpty PError) (a, [Resolve.Warning], PState)
 execParserForTokensIn env p file input ts =
   case runJl4Parser env st p (showNormalizedUri file) stream  of
-    Left err -> Left (bundleToPErrors "parser" (Just . tokenKindSlug . computedPayload) err)
+    Left err -> Left (bundleToPErrors "parser" (Just . tokenKindSlug . computedPayload) err {bundleErrors = fmap endingMisplaced (bundleErrors err)})
     Right (a, pstate)  ->
       let
         -- The module's declared language, or `en`. Taken as the LAST

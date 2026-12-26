@@ -506,6 +506,9 @@ data CheckError =
     -- Carries the edge's keyword, the expression, for its range, and the
     -- type it was found to have.
   | OpeningNotAnInstant (Expr Name) (Type' Resolved)
+  | LastDayNotADay (LastDay Name) (Type' Resolved)
+    -- ^ the day of an @EXPIRES ON@ that is neither a DATE nor a NUMBER, or the
+    -- length of an @EXPIRES AFTER@ that is neither a NUMBER nor a PERIOD
     -- ^ The expression after @AFTER@ (EVERY-EACH-QUANTIFIER-SPEC §5.1.2,
     -- R-X5) is neither a NUMBER (a duration) nor a DATE (the instant the
     -- window opens). Carries the expression, for its range, and its type.
@@ -1213,6 +1216,8 @@ data HeldBackWhy
     -- ^ the @HENCE@ of a prohibition that was kept
   | HeldBackGroup
     -- ^ the @HENCE@ of a group that joins at @ONCE ALL HAVE@
+  | HeldBackEndings
+    -- ^ what follows an @UNTIL@ that names more than one act
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -1383,6 +1388,7 @@ checkErrorCode = \ case
   ArmingUnavailable {}            -> "check/arming-unavailable"
   AnchorNotAnInstant {}           -> "check/anchor-not-an-instant"
   OpeningNotAnInstant {}          -> "check/opening-not-an-instant"
+  LastDayNotADay {}               -> "check/last-day-not-a-day"
   AbsoluteEdgeAnchored {}         -> "check/absolute-edge-anchored"
   EmptyWindow {}                  -> "check/empty-window"
   BeforeOnJoinLine {}             -> "check/before-on-join-line"
@@ -1559,6 +1565,7 @@ instance HasSrcRange CheckError where
   rangeOf (ArmingUnavailable e)             = rangeOf e
   rangeOf (AnchorNotAnInstant _ e _)        = rangeOf e
   rangeOf (OpeningNotAnInstant e _)         = rangeOf e
+  rangeOf (LastDayNotADay d _)              = rangeOf d
   rangeOf (AbsoluteEdgeAnchored a)          = rangeOf a
   rangeOf (EmptyWindow d _ _)               = rangeOf d
   rangeOf (BeforeOnJoinLine d)              = rangeOf d
@@ -1817,6 +1824,10 @@ data CheckEnv =
     -- them ('NameHasNoValueHere') where 'outOfScope' would report it unknown.
     -- Set via 'local' in 'L4.TypeCheck.checkDeontonBody'; empty at the top
     -- level and never carried across imports.
+    , toALastDay           :: !Bool
+    -- ^ Are we in the part of an @EXPIRES@? There a rule with no @WITHIN@ is due
+    -- on the last day, so its @LEST@ can be reached ('L4.TypeCheck.inferEnded').
+    -- Never carried across imports.
     , onJoinLine           :: !Bool
     -- ^ Are we checking a join line's own @WITHIN@ (its duration or its
     -- anchor)? There a lifecycle VALUE (@THE JOIN@ \/ @THE DEADLINE@,
@@ -1989,6 +2000,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , heldBackBinders = []
+    , toALastDay = False
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
@@ -3839,6 +3851,7 @@ extendEnv cis env0 =
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , heldBackBinders = e.heldBackBinders
+    , toALastDay = e.toALastDay
     , onJoinLine = e.onJoinLine
     , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard

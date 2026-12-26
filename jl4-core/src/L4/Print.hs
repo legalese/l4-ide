@@ -1283,6 +1283,12 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         <> map (\(MkGuardedExpr _ a b) -> "IF" <+> printWithLayout a <+> "THEN" <+> printWithLayout b) conds
         <> [ "OTHERWISE" <+> printWithLayout o ]
     Regulative _ d -> printWithLayout d
+    -- the lines that end the part stand over it, in one column, and the part is
+    -- further right. What follows the only line stands in line with it
+    Ended _ ends part next -> vsep $
+      map printWithLayout ends
+        <> [ indent 2 (printWithLayout part) ]
+        <> foldMap (\ e -> [ "HENCE" <+> align (parensIfNeeded e) ]) next
     -- One branch per line, aligned, and WITHOUT the comma separator.
     -- 'L4.Parser.consider' reads the branch list with `lsepBy`, i.e.
     -- `manyLines` over comma-separated groups: continuation lines must start at
@@ -1553,6 +1559,7 @@ openTailed = \ case
   MultiWayIf{}  -> True  -- open arm list
   IfThenElse{}  -> True  -- the ELSE branch keeps consuming
   Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
+  Ended{}       -> True  -- a heading, its part and an open HENCE
   Record{}      -> True  -- open HENCE continuation
   ReadCell{}    -> True
   LetIn{}       -> True  -- the IN body keeps consuming
@@ -1841,7 +1848,26 @@ printRJoin printPart op l r = hsep
 -- what the drafter wrote — this is the layout printer, not the exact printer,
 -- so @WHO elem t tenants@ comes back as @WHO (elem OF t, tenants)@.
 instance LayoutPrinterWithName n => LayoutPrinter (Deonton n) where
-  printWithLayout (MkDeonton _ s a o t j f l) = prettyObligation (printWithLayout s) a (windowClauses o t) j f l
+  printWithLayout (MkDeonton _ s a o t u j f l) = prettyObligation (printWithLayout s) a (windowClauses o t <> foldMap (\ x -> [printWithLayout x]) u) j f l
+
+-- | An ending line. What follows it is on the same line, so it is bracketed.
+instance LayoutPrinterWithName n => LayoutPrinter (Ending n) where
+  printWithLayout = \ case
+    EndsUpon _ acts next ->
+      hsep $ [ "UNTIL", hsep (punctuate " OR" (map printWithLayout acts)) ] <> hence next
+    EndsOnDay _ day notice back next ->
+      hsep $ [ "EXPIRES", case day of { OnDay _ e -> "ON" <+> parensIfNeeded e; AfterLength _ e -> "AFTER" <+> parensIfNeeded e } ]
+        <> foldMap (\ a -> [ "WHEN", printWithLayout a ]) notice
+        <> foldMap (\ a -> [ "UNLESS", printWithLayout a ]) back
+        <> hence next
+    where hence = foldMap (\ e -> [ "HENCE", parensIfNeeded e ])
+
+instance LayoutPrinterWithName n => LayoutPrinter (EndingAct n) where
+  printWithLayout (MkEndingAct _ who a o t) = hsep $
+    [ case who of { OneParty _ e -> "PARTY" <+> parensIfNeeded e; AnyParty _ -> "ANY PARTY" }
+    , "DOES", printWithLayout a.action ]
+      <> foldMap (\ g -> [ "PROVIDED", parensIfNeeded g ]) a.provided
+      <> windowClauses o t
 
 -- | @ONCE ALL HAVE [WITHIN d]@ (the barrier) / @UPON EACH [WITHIN d]@ (the
 -- fork). R-Q1 RULED 2026-09-07.

@@ -2455,7 +2455,7 @@ constructorWording con = normalizeWs . simpleLinearizer <$> wording
 -- ----------------------------------------------------------------------------
 
 deonticClause :: Deonton Resolved -> Clause
-deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _join mhence mlest) =
+deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _until _join mhence mlest) =
   -- The @ONCE …@ join line is not rendered by this export: 'CDeontic' has no
   -- slot for it. That was written when the barrier/fork distinction had no
   -- run-time meaning at all; it now has one (phase 2, 2026-09-08), so the

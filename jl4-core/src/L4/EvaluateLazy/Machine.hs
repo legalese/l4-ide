@@ -5062,6 +5062,10 @@ continueDone whnf = pure (DoneMachine whnf)
 {-# INLINE continueDone #-}
 
 
+-- | An ending line is read and checked, and nothing runs it yet.
+endingsNotRun :: Machine Config
+endingsNotRun = refuseWith (MkRefusal "UNTIL and EXPIRES can be written and checked, and this l4 cannot run them yet")
+
 forwardExpr :: Environment -> Expr Resolved -> Machine Config
 forwardExpr env = \ case
   RAnd _ann e1 e2 -> continueBackward (ValROp env ValRAnd (Left e1) (Left e2))
@@ -5268,7 +5272,10 @@ forwardExpr env = \ case
     env' <- evalRecLocalDecls env ds
     let combinedEnv = Map.union env' env
     continueExpr combinedEnv e
-  Regulative _ann deonton@(MkDeonton _ subject action opens due _join followup lest) ->
+  -- to be replaced by the run of the part beside its ending lines (UNTIL-SPEC §8)
+  Ended {} -> endingsNotRun
+  Regulative _ann MkDeonton {until = Just _} -> endingsNotRun
+  Regulative _ann deonton@(MkDeonton _ subject action opens due _until _join followup lest) ->
     case subject of
       Party _ party ->
         continueBackward (ValObligation env (Left party) action (Left opens) (Left due) (fromMaybe fulfilExpr followup) (singlePartyLest action.modal lest))

@@ -1417,7 +1417,7 @@ fanLabel mGuard = TransitionLabel
 -- and nothing warned. A positional pattern makes the next new field a type
 -- error on this line.
 extractDeonton :: Maybe StateId -> Deonton Resolved -> ExtractM ()
-extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence lest) = do
+extractDeonton mFromState (MkDeonton _anno subject action opens due _until mJoin hence lest) = do
   -- Create or get the source state
   fromState <- case mFromState of
     Just sid -> pure sid

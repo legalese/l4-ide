@@ -56,7 +56,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Optics (GPlate, gplate, toListOf)
 
-import L4.Annotation (Anno_ (..), HasSrcRange (..), getAnno)
+import L4.Annotation (Anno_ (..), HasSrcRange (..), emptyAnno, getAnno)
 import L4.Cycles.Warning
   ( Continuation (..), CycleTrouble (..), CycleWarning (..), Doubt (..), Ending (..), MarkNote (..)
   , MarkOutcome (..), Multiplication (..), Piling (..), Stall (..) )
@@ -779,8 +779,10 @@ pilings through nullary d = walk [] Nothing (bodyOf d)
     Consider _ _ brs -> concat [walk sibs via b | MkBranch _ _ b <- brs]
     Where _ body _ -> walk sibs via body
     LetIn _ ds body -> concat [walk sibs via (bodyOf ld) | LocalDecide _ ld <- ds, clausePart ld] <> walk sibs via body
-    Regulative _ (MkDeonton _ _ act _ _ _ hence lest) ->
+    Regulative _ (MkDeonton _ _ act _ _ _ _ hence lest) ->
       foldMap (walk sibs (Just (HenceOf act.modal))) hence <> foldMap (walk sibs (Just (LestOf act.modal))) lest
+    Ended _ ends part next ->
+      walk sibs via part <> foldMap (walk sibs (Just (HenceOf DMay))) (mapMaybe endingHence ends <> maybeToList next)
     Record _ _ _ _ _ (Just h) -> walk sibs (via <|> Just AfterRecord) h
     e -> case (via, directCall e) of
       (Just v, Just (f, as))
@@ -812,7 +814,7 @@ pilings through nullary d = walk [] Nothing (bodyOf d)
   -- in the side itself
   recordIn s = listToMaybe (sort
     [ l
-    | Regulative _ (MkDeonton _ _ _ _ _ _ hence lest) <- universeExpr (readSide [self] s)
+    | Regulative _ (MkDeonton _ _ _ _ _ _ _ hence lest) <- universeExpr (readSide [self] s)
     , c <- maybeToList hence <> maybeToList lest
     , Record a _ _ _ _ _ <- universeExpr c <> stepRecord c
     , Just r <- [a.range], let l = r.start.line ])
@@ -977,6 +979,7 @@ moduleGraph trust through m =
       RAnd _ a b -> go od ss cs a <> go od ss cs b
       ROr _ a b -> go od ss cs a <> go od ss cs b
       Regulative _ dn -> deonton od ss cs dn
+      Ended _ ends part next -> go od ss cs part <> foldMap (ending od ss cs next) ends
       Record _ recipient cell value _ mhence ->
         concatMap (go Nothing ss cs) (maybeToList recipient <> [cell, value])
           <> foldMap (go Nothing (ss <> [Stalls RecordHence]) cs) mhence
@@ -1000,6 +1003,18 @@ moduleGraph trust through m =
       readArgs xs = [(k, expandNames through x) | (k, x) <- xs]
       readConds = [(b, expandNames through c) | (b, c) <- cs]
 
+    -- an ending line: what follows it waits for the act it names, or for a last
+    -- day that is worked out as the run goes, of which nothing is known here
+    ending od ss cs next line = foldMap (deonton od ss cs) (withNext (endingPowers line)) <> case line of
+      EndsUpon {} -> []
+      EndsOnDay _ day notice _ own ->
+        concatMap (go Nothing ss cs) (kids day)
+          <> (if isNothing notice then foldMap (go Nothing (ss <> [Stalls BeforeDate]) cs) (own <|> next) else [])
+     where
+      withNext = map \ d -> case d.lest of
+        _ | isNothing (endingHence line), isNothing d.hence -> d {hence = next}
+        _ -> d
+
     -- a continuation that runs at all, whose expression joins two or more
     -- calls of the module's definitions
     burst slot via x = case operands x of
@@ -1017,8 +1032,9 @@ moduleGraph trust through m =
           App _ v [] | Just b <- Map.lookup (getUnique v) through -> readName b
           o -> o
 
-    deonton od ss cs (MkDeonton _ subj act opens due jn hence lest) =
+    deonton od ss cs (MkDeonton _ subj act opens due line jn hence lest) =
       concatMap (go Nothing ss cs) (kids subj <> kids act <> kids opens <> kids due <> kids jn)
+        <> foldMap (ending od ss cs Nothing) line
         <> foldMap (go (Just deadline) (ss <> [henceSlot]) cs) hence
         <> foldMap (go (Just deadline) (ss <> [lestSlot]) cs) lest
         <> foldMap (burst henceSlot (HenceOf act.modal)) hence
@@ -1369,9 +1385,14 @@ fanOf mode defs depth = go
             | mode == Arms = boundBy n env lhs
             | otherwise = env
       in n `addF` maximum (Fan 0 : [go (bound lhs) b | MkBranch _ lhs b <- brs])
-    Regulative _ (MkDeonton _ subj act opens due jn hence lest) ->
-      sumF (map (go env) (kids subj <> kids act <> kids opens <> kids due <> kids jn))
+    Regulative _ (MkDeonton _ subj act opens due line jn hence lest) ->
+      sumF (map (go env) (kids subj <> kids act <> kids opens <> kids due <> kids line <> kids jn))
         `addF` perMember subj jn (max (maybe (Fan 0) (go env) hence) (maybe (Fan 0) (go env) lest))
+    Ended _ ends part next ->
+      go env part `addF` sumF [ go env (Regulative emptyAnno d) | e <- ends, d <- endingPowers e ]
+        `addF` sumF [ go env e | EndsOnDay _ day _ _ _ <- ends, e <- kids day ]
+        `addF` sumF [ go env e | EndsOnDay _ _ Nothing _ (Just e) <- ends ]
+        `addF` maybe (Fan 0) (go env) next
     Record _ recipient cell value _ mhence ->
       sumF (map (go env) (maybeToList recipient <> [cell, value])) `addF` maybe (Fan 0) (go env) mhence
     Where _ body ds -> go (localsWith go env ds) body

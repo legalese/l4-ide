@@ -1093,7 +1093,7 @@ instance Linearize (Expr Resolved) where
             Just kept -> (kept, [])
             Nothing   -> (conds, ["otherwise", lin o])
       in hcat $ foldMap (\(MkGuardedExpr _ c f) -> ["if", lin c, "then", lin f]) said <> lastWords
-    Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline mjoin mfollowup mlest) -> hcat $
+    Regulative _ (MkDeonton _ subj (MkAction _ modal rule mprovided) mopens mdeadline muntil mjoin mfollowup mlest) -> hcat $
       linSubject subj
       <> [ modalWord modal
          , lin rule
@@ -1101,6 +1101,7 @@ instance Linearize (Expr Resolved) where
       <> maybe [] (\ provided -> [ frame "provided that", lin provided ]) mprovided
       <> maybe [] linOpening mopens
       <> maybe [] (linClosing (isJust mopens)) mdeadline
+      <> maybe [] linEnding muntil
       <> maybe [] linJoin mjoin
       <> maybe [] (\ followup -> ifNotFulfilled followup [ frame "hence",  lin followup ]) mfollowup
       <> maybe [] (\ lest -> lestWords modal lest [ frame "lest",  lin lest ]) mlest
@@ -1113,28 +1114,6 @@ instance Linearize (Expr Resolved) where
             <> linJoinDue mdue
           JoinUpon _ _ mdue -> [ frame "upon", frame "each" ] <> linJoinDue mdue
         linJoinDue = maybe [] linDeadline
-        -- @within d@, then the anchor: the lifecycle words as prose, or the
-        -- expression (R-Q7, §5.1.1); @before date@ for the absolute edge
-        -- (R-X5, §5.1.2). Only the WITHIN form sits on a join line.
-        linDeadline = linClosing False
-        -- The closing edge of an act. Beside an @after@, a bare @within@
-        -- counts from the instant the window opened (re-anchor, §5.1.2.2),
-        -- and the English says so: "after 3 days, within 30 days of that".
-        linClosing afterOpening = \ case
-          MkDeadline _ d ma ->
-            [ frame "within", lin d ]
-            <> maybe (if afterOpening then [ frame "of", frame "that" ] else [])
-                     (\ a -> [ frame "of" ] <> linAnchor a) ma
-          MkBefore _ e -> [ frame "before", lin e ]
-        -- @after d [of anchor]@ — the window's opening edge
-        linOpening (MkOpening _ d ma) =
-          [ frame "after", lin d ]
-          <> maybe [] (\ a -> [ frame "of" ] <> linAnchor a) ma
-        linAnchor = \ case
-          AnchorJoin _     -> [ frame "the", frame "join" ]
-          AnchorDeadline _ -> [ frame "the", frame "deadline" ]
-          AnchorArming _   -> [ frame "the", frame "arming" ]
-          AnchorAt _ e     -> [ lin e ]
         linSubject = \ case
           Party _ party -> [ frame "party", lin party ]
           Every _ mCast v mRoll mFilter ->
@@ -1146,6 +1125,10 @@ instance Linearize (Expr Resolved) where
             <> maybe [] (\ f -> case f of
                            Who _ e   -> [ frame "who", lin e ]
                            Whose _ e -> [ frame "whose", lin e ]) mFilter
+    Ended _ ends part next -> hcat $
+      concatMap linEnding ends
+        <> [ punctuate ":", lin part ]
+        <> maybe [] (\ e -> [ frame "hence", lin e ]) next
     Consider _ e br -> hcat
       [ frame "consider"
       , frame "the"
@@ -1594,6 +1577,54 @@ frame t = MkLinTree
     , payload = t
     }
   ]
+
+-- @within d@, then the anchor: the lifecycle words as prose, or the
+-- expression (R-Q7, §5.1.1); @before date@ for the absolute edge
+-- (R-X5, §5.1.2). Only the WITHIN form sits on a join line.
+linDeadline :: Deadline Resolved -> [LinTree]
+linDeadline = linClosing False
+
+-- The closing edge of an act. Beside an @after@, a bare @within@
+-- counts from the instant the window opened (re-anchor, §5.1.2.2),
+-- and the English says so: "after 3 days, within 30 days of that".
+linClosing :: Bool -> Deadline Resolved -> [LinTree]
+linClosing afterOpening = \ case
+  MkDeadline _ d ma ->
+    [ frame "within", lin d ]
+    <> maybe (if afterOpening then [ frame "of", frame "that" ] else [])
+             (\ a -> [ frame "of" ] <> linAnchor a) ma
+  MkBefore _ e -> [ frame "before", lin e ]
+
+-- @after d [of anchor]@ — the window's opening edge
+linOpening :: Opening Resolved -> [LinTree]
+linOpening (MkOpening _ d ma) =
+  [ frame "after", lin d ]
+  <> maybe [] (\ a -> [ frame "of" ] <> linAnchor a) ma
+
+linAnchor :: Anchor Resolved -> [LinTree]
+linAnchor = \ case
+  AnchorJoin _     -> [ frame "the", frame "join" ]
+  AnchorDeadline _ -> [ frame "the", frame "deadline" ]
+  AnchorArming _   -> [ frame "the", frame "arming" ]
+  AnchorAt _ e     -> [ lin e ]
+
+-- | A line that ends a part: @until party p does a@, or @expires on d when …@.
+linEnding :: Ending Resolved -> [LinTree]
+linEnding = \ case
+  EndsUpon _ acts next -> [ frame "until" ] <> intercalate [ frame "or" ] (map linAct acts) <> follows next
+  EndsOnDay _ day notice back next ->
+    (frame "expires" : case day of { OnDay _ e -> [ frame "on", lin e ]; AfterLength _ e -> [ frame "after", lin e ] })
+      <> maybe [] (\ a -> frame "when" : linAct a) notice
+      <> maybe [] (\ a -> frame "unless" : linAct a) back
+      <> follows next
+  where
+    follows = maybe [] (\ e -> [ frame "hence", lin e ])
+    linAct (MkEndingAct _ who a opens due) =
+      (case who of { OneParty _ e -> [ frame "party", lin e ]; AnyParty _ -> [ frame "any", frame "party" ] })
+        <> [ frame "does", lin a.action ]
+        <> maybe [] (\ g -> [ frame "provided that", lin g ]) a.provided
+        <> maybe [] linOpening opens
+        <> maybe [] (linClosing (isJust opens)) due
 
 -- | The word for a modal: a frame word that the module may have chosen another
 -- word for ('withModalWords').
