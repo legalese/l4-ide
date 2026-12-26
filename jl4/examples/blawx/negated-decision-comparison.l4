@@ -1,0 +1,30 @@
+-- The negated decision tests a number (#1177).
+--
+-- `is a minor` reads the field `age` and compares it, so its dual keeps the
+-- projection, which must be answered, and complements the comparison:
+--   -is_a_minor(P) :- person(P), age(P,Age), blawx_comparison(Age,gte,18).
+-- An age nobody gave has no model, where negation as failure said "not a minor".
+--
+-- Put to s(CASP) as `?- may_vote(alice).`:
+--   no age given     ==> no model
+--   `age(alice,17).` ==> no model
+--   `age(alice,18).` ==> a model
+
+DECLARE Person HAS
+    age IS A NUMBER
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE `may vote` IF NOT p `is a minor`
+
+@export
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+DECIDE p `is a minor` IF p's age LESS THAN 18
+
+#EVAL `may vote` (Person WITH age IS 17)
+-- L4 oracle ==> FALSE
+
+#EVAL `may vote` (Person WITH age IS 18)
+-- L4 oracle ==> TRUE

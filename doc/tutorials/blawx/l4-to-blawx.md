@@ -145,7 +145,10 @@ NLG talk about conclusions the same way they talk about inputs.)
 **Decisions become defeasibility-shaped rules.** Here is the transpiled
 section 1 — the headline `insurance covered` decision — as blocks:
 
-![The transpiled headline decision as two rule blocks, each concluding "according to H 1, insurance covered", with "there is no evidence that" blocks for the negated conditions](figures/rodents-sec1.png)
+![The transpiled headline decision as two rule blocks, each concluding "according to H 1, insurance covered", with a negation block for each negated condition](figures/rodents-sec1.png)
+
+The screenshot was taken when the exporter wrote a negated decision as "there is no evidence that".
+It now writes "it is not the case that" there, as the s(CASP) below shows.
 
 and the corresponding generated s(CASP) (from
 [`expected/rodents.pl`](../../../jl4/examples/blawx/expected/rodents.pl);
@@ -155,8 +158,8 @@ elided here):
 ```prolog
 according_to(sec_1_section,insurance_covered,I) :- inputs(I),
 loss_or_damage_by_animals(I),
-not damage_to_contents_and_caused_by_birds(I),
-not ensuing_covered_loss(I).
+-damage_to_contents_and_caused_by_birds(I),
+-ensuing_covered_loss(I).
 
 holds(sec_1_section,insurance_covered,I) :- according_to(sec_1_section,insurance_covered,I).
 
@@ -164,7 +167,7 @@ holds(sec_1_section,insurance_covered,I) :- according_to(sec_1_section,insurance
 
 according_to(sec_1_section,insurance_covered,I) :- inputs(I),
 loss_or_damage_by_animals(I),
-not damage_to_contents_and_caused_by_birds(I),
+-damage_to_contents_and_caused_by_birds(I),
 an_exclusion_applies(I).
 ```
 
@@ -176,13 +179,13 @@ bridge:
    (rule bodies are conjunctions), so it becomes _two_ clauses — the two
    disjuncts of the disjunctive normal form. Same truth table, relational
    shape.
-2. **The negation policy** (ruling R5). `damage to contents …` and
-   `ensuing covered loss` are _computed_ predicates, so their negations
-   compile to negation-as-failure (`not …`, the "there is no evidence
-   that" block). A negated _input_ would instead become a classical `-p`
-   fact supplied by the scenario. An input that is neither asserted,
-   denied, nor abducible yields **no model** — loudly unknown, never
-   silently false.
+2. **The negation policy** (ruling R5).
+   `damage to contents …` and `ensuing covered loss` are _computed_ predicates, so their negations compile to classical negation (`-…`, the "it is not the case that" block).
+   Each of them gets a rule that concludes its own complement, worked out from its definition, which you can see in sections 3 and 4 of the same file.
+   A negated _input_ becomes the same `-p`, a fact supplied by the scenario.
+   Negation as failure (`not …`) is not written for a `NOT` in a rule, because it would read an unanswered input as "no".
+   An input that is neither asserted, denied, nor abducible yields **no model** — loudly unknown, never silently false.
+   (One shape is not covered: a total over a list collected from input fields comes out short when an item's field is unanswered, and the export page lists that gap.)
 3. **The defeasibility triple**, even though nothing here is defeasible:
    every conclusion still routes through
    `according_to → holds → predicate`, with both defeat checkboxes off.
@@ -197,8 +200,10 @@ constraint, s(CASP)'s integrity-constraint idiom). The expected answers are
 _not_ baked into the artifact: the L4 oracle stays outside, in comments and
 in the harness, so the artifact never carries a claim it cannot check
 (ruling R11). Finally the exporter emits one extra `interview` test with
-every input predicate declared `#abducible` — which is what makes Blawx's
-scenario editor able to _ask_ for the facts it is missing.
+every input predicate declared `#abducible` — a boolean one both as true and
+as false, so that a rule that negates it can be satisfied by assuming it false —
+which is what makes Blawx's scenario editor able to _ask_ for the facts it is
+missing.
 
 ### Fidelity: the re-save fixpoint
 
@@ -224,7 +229,7 @@ matched the L4 evaluator on every tier-1 query
 | value-returning decision       | relation with an extra output argument                                                                        |
 | arithmetic                     | `Tmp is ( X * Y )` — exact rationals (`1/3` stays `1r3`, never a float)                                       |
 | comparisons (`AT LEAST`, …)    | `blawx_comparison(…, gte, …)` — constraint logic programming (**"CLP"**), works on values not yet pinned down |
-| `NOT` on a computed predicate  | negation as failure, `not p(X)`                                                                               |
+| `NOT` on a computed predicate  | its classical complement, `-p(X)`, a rule worked out from the predicate's own rules                           |
 | a denied input                 | classical negation, `-p(x)` scenario fact                                                                     |
 | `ASSUME`d predicate            | input predicate: declaration block + `#abducible` in the interview                                            |
 | `#EVAL` / `#ASSERT`            | one Blawx test each (assertion = global constraint)                                                           |
@@ -462,8 +467,8 @@ alongside fixes for a data-corrupting category-dropdown race,
   classical negation.** The scenario/interview endpoint crashes on
   classically-negated literals in the answer tree (`reasoner.py`'s
   `find_assumptions`), which L4 exports produce whenever an input is
-  denied. The test editor's `run/` path — everything shown above — is
-  unaffected.
+  denied or a computed decision is negated. The test editor's `run/` path —
+  everything shown above — is unaffected.
 - **Pin your abducibles.** The interview's abductive search degrades
   sharply when many input predicates are left open at once; the shipped
   `interview` tests work best as a base for scenarios that pin most inputs

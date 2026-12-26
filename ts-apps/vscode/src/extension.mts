@@ -24,6 +24,7 @@ import {
 import {
   serverCommand,
   serverOnPath,
+  usersServerPath,
   type ServerCommand,
 } from './server-command.js'
 
@@ -60,6 +61,7 @@ import {
   l4DocumentSelector,
 } from './embedded-library.js'
 import { StateGraphPanel } from './state-graph-panel.js'
+import { settingsForServer } from './prove-setting.js'
 import {
   SidebarProvider,
   SIDEBAR_WEBVIEW_TYPE,
@@ -258,16 +260,15 @@ function docUriOfArgs(args: unknown[]): vscode.Uri | undefined {
 
 /**
  * How to start the language server: with the program `jl4.serverExecutablePath`
- * names, else the `l4` this extension ships, else what is on the PATH.
+ * names in the user's own settings, else the `l4` this extension ships, else what
+ * is on the PATH.
  */
 function findServer(
   context: ExtensionContext,
   outputChannel: vscode.OutputChannel
 ): ServerCommand {
-  const configuredPath = workspace
-    .getConfiguration('jl4')
-    .get<string>('serverExecutablePath')
-  if (configuredPath && configuredPath.trim() !== '') {
+  const configuredPath = usersServerPath(workspace.getConfiguration('jl4'))
+  if (configuredPath) {
     outputChannel.appendLine(
       `[client] Using configured server path: ${configuredPath}`
     )
@@ -402,6 +403,9 @@ export async function activate(context: ExtensionContext) {
     outputChannel,
     outputChannelName: langName,
     middleware: {
+      // The server gets the settings only this way: the user's own choice of
+      // solver for proofs is put in here.
+      workspace: settingsForServer(() => workspace.getConfiguration('jl4')),
       executeCommand: async (command, args, next) => {
         const editor = vscode.window.activeTextEditor
         // From a webview (the Interview's "Decision graph") no text editor is active: the

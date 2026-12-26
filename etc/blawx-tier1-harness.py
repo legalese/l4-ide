@@ -77,6 +77,10 @@ SEEDS = [
     "alcohol", "alcohol-twin",
     "housing-grounds",
     "defaults",
+    # NOT over a computed decision, written as its classical dual (#1177)
+    "negated-decision", "negated-decision-or", "negated-decision-and",
+    "negated-decision-comparison", "negated-decision-conditional",
+    "negated-decision-chain",
 ]
 
 # --- the ASSUME seeds' oracle, and why it is not written here --------------
@@ -151,6 +155,12 @@ PREAMBLE = """\
 
 # UPSTREAM FINDING #2 (s(CASP) itself, not Blawx and not our emitter).
 #
+# NO LONGER REPRODUCED BY THE EXPORT. The clause below, `not eligible_for_benefit(A)`,
+# is what the exporter wrote for NOT over a computed decision until #1177; it now
+# writes the classical dual `-eligible_for_benefit(A)` instead, and benefit/q1
+# answers 1000 alone, so the table below is empty. The finding is kept as it
+# was measured, on the old clause; nothing here re-tests the engine on it.
+#
 # Enumerating instead of committing to the first model -- see run_test -- turned
 # up one query on which s(CASP) reports an answer L4 does not: benefit/q1 asks
 # `benefit_amount(a1,X)` and gets BOTH 1000 (right) and 0.  The 0 comes from
@@ -178,7 +188,6 @@ PREAMBLE = """\
 # changes shape fails the run.  Delete an entry when the engine stops producing
 # it -- an entry that no longer fires also fails, so this cannot rot.
 KNOWN_SURPLUS = {
-    ("benefit", "q1"): ["0"],
 }
 
 

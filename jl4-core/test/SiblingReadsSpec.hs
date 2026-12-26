@@ -10,18 +10,17 @@
 -- both ways round, and both orders must give the same, time-ordered answer.
 --
 -- What in step cannot order is still refused, by the run-time check
--- ("L4.EvaluateLazy.SiblingReads"): a read and a record made while the two
--- sides take the SAME event, where the left side's turn comes before the
--- right's and that is not the order of their instants, or at one instant,
--- where the trace gives them no order. NORM-LOG-SPEC rules an answer for both
--- (2026-10-26: N20 settles every deadline before the event is matched, N19
--- hides a sibling's records made while matching the same event), which this
--- build does not compute, so it refuses instead (N10's option B). Two sides
--- recording one cell are checked too: different values at one event stop the
--- run (N19), and a record landing after a sibling's from a later instant is
--- refused. An @ROR@ with a side that could refuse, reads an unknown input or
--- holds a barrier still runs its operands one after the other, so it is still
--- refused where what a read saw depended on that order; and it never runs its
+-- ("L4.EvaluateLazy.SiblingReads"): a read and a record made at one instant
+-- while the two sides take the SAME event, where the trace gives them no order.
+-- NORM-LOG-SPEC rules an answer for it (2026-10-26: N19 hides a sibling's
+-- records made while matching the same event), which this build does not
+-- compute, so it refuses instead (N10's option B). At two instants that one
+-- event shows, in time order: every deadline is settled before the event is
+-- matched (N20, legalese/l4-ide#1200). Two sides recording one cell are checked
+-- too: different values at one event stop the run (N19), and a record landing
+-- after a sibling's from a later instant is refused. An @ROR@ with a side that
+-- could refuse or reads an unknown input still runs its operands one after the
+-- other, so it is still refused where what a read saw depended on that order; and it never runs its
 -- right operand once the left is fulfilled, so a read on another side that the
 -- unrun alternative's record could have answered is refused too. The checker
 -- warns about the operands of an @ROR@ run that way, and about a @RAND@ or
@@ -420,9 +419,9 @@ oneEvent compound = Text.unlines
 -- ---------------------------------------------------------------------------
 -- One event, two instants: the event at 9 reveals that P missed a deadline
 -- at 5, and P's LEST records the lapse at 5; Q's act at 9 relies on the lapse.
--- In time order Q sees it. With the lapse on the left, the left side takes
--- the event first and Q does see it; with it on the right, Q has read before
--- the lapse was recorded, and that order is refused, not answered.
+-- In time order Q sees it, whichever side the lapse is written on: it lapses
+-- before any side looks at the event as an act (NORM-LOG-SPEC N20). Until
+-- legalese/l4-ide#1200 the order with the lapse on the right was refused.
 
 lapse :: Text.Text -> Text.Text
 lapse compound = Text.unlines
@@ -760,14 +759,11 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
           r `shouldMention` ["read each other's records", "OFFICIAL's `x`", "at 1", "at the same instant", "in step"]
         _ -> expectationFailure ("expected one directive each, got " <> show (left, right))
 
-    it "within one event, answers when the left side's record is the earlier, and refuses the other order (N20 rules an answer for it; refused until it is built)" do
-      seen <- run (lapse "`lapse` RAND `relies`")
-      refused <- run (lapse "`relies` RAND `lapse`")
-      case (seen, refused) of
-        ([s'], [r]) -> do
-          entriesOf "relied" s' `shouldBe` ["COMMIT `relied` IS TRUE   [party=Q, source=COMMIT, at=2026-01-01T00:00:00Z]"]
-          r `shouldMention` ["read each other's records", "`relies` read", "at 9", "at 5", "should have seen", "in step"]
-        _ -> expectationFailure ("expected one directive each, got " <> show (seen, refused))
+    it "within one event, an act sees what a sibling's lapse recorded, in either order (N20, legalese/l4-ide#1200)" do
+      for_ ["`lapse` RAND `relies`", "`relies` RAND `lapse`"] \ compound -> do
+        outs <- run (lapse compound)
+        (compound, map (entriesOf "relied") outs)
+          `shouldBe` (compound, [["COMMIT `relied` IS TRUE   [party=Q, source=COMMIT, at=2026-01-01T00:00:00Z]"]])
 
     it "runs an EVERY … UPON EACH in step: each member's read sees the purchases made before it, in either roll order" do
       ab <- run (fork "Alice, Bob")
@@ -901,12 +897,11 @@ spec = describe "operands that read each other's records (smucclaw/l4-ide#1069)"
         outs <- run (readAfterWriters "look" "(RECALL ALL OFFICIAL's `x`)" compound)
         for_ outs \ o -> o `shouldSatisfy` isRefused
 
-    it "refuses a record that lands after a sibling's record from a later instant, and answers the order that makes them in time (N10's option B, until N20's settle-first is built)" do
-      ms <- run (lateRecord "`matcher` RAND `settler`")
-      sm <- run (lateRecord "`settler` RAND `matcher`")
-      map stoppedWith ms `shouldBe` [Just "record one cell out of time order"]
-      map isRefused sm `shouldBe` [False]
-      map (Text.takeWhile (/= '[')) (concatMap (entriesOf "x") sm) `shouldBe` ["COMMIT `x` IS 1   ", "COMMIT `x` IS 2   "]
+    it "records what one event shows in the order of the instants, whichever side it is written on (N20, legalese/l4-ide#1200)" do
+      for_ ["`matcher` RAND `settler`", "`settler` RAND `matcher`"] \ compound -> do
+        outs <- run (lateRecord compound)
+        (compound, map (Text.takeWhile (/= '[')) (concatMap (entriesOf "x") outs))
+          `shouldBe` (compound, ["COMMIT `x` IS 1   ", "COMMIT `x` IS 2   "])
 
     it "refuses a read that a name serves from the answer it already has, as the read written in place is refused, whichever side is first and for a RAND and an ROR (#1264)" do
       for_ ["RAND", "ROR"] \ op ->

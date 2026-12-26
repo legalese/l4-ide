@@ -1862,6 +1862,11 @@ data CheckEnv =
     -- check, and never anywhere else; a first try that comes out as one
     -- error-free answer is that answer ('pruneAvoidingDeferred' says why), and
     -- any other result is thrown away for a run with the flag off.
+    , knownHeads           :: Map CallPlace ArgHeads
+    -- ^ What the calls inside the call that is being checked can come out as,
+    -- as far as the overload pre-filter worked it out
+    -- for that call ('L4.TypeCheck.appCandidateFilter'), so that it does not go
+    -- through a long chain again for each link of it.
     , actionPatternPos     :: !ActionPatternPos
     -- ^ Where in a /regulative action pattern/ the checker currently is, if
     -- anywhere. This is the flag that switches on R1 of
@@ -1973,6 +1978,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , sectionStack = []
     , localBindings = Set.empty
     , keptPlaceholders = Set.empty
+    , knownHeads = Map.empty
     , skipDeferred = False
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
@@ -2000,14 +2006,44 @@ data CheckInfo = MkCheckInfo
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | A call as it is written: the name it calls, if it is known yet, and where its
+-- arguments are. Its own range is no part of it: as an operand of an operator it
+-- gets the operator's keyword too, when that is checked.
+type CallPlace = (Maybe RawName, [SrcRange])
+
+-- | A conservative approximation of the possible result-type heads of an
+-- argument expression ('L4.TypeCheck.appCandidateFilter').
+data ArgHeads
+  = AHUnknown
+    -- ^ no usable bound; never prune based on this argument
+  | AHRigid (Set Unique)
+    -- ^ in every branch of the argument's own inference that can still
+    -- succeed, the argument's type (after synonym expansion) is headed by one
+    -- of these rigid constructors. With none of them, no branch can succeed
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | A search: what it does depends on the path it is on, the environment and the
+-- state, and it answers with every outcome it has.
 newtype Check a =
-  MkCheck (CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)])
+  MkCheck (CheckPath -> CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)])
 
+-- | The path that a search is on (Note [A path that has failed]). It is beside the
+-- environment and not in it: every step reads it, and to read it there would work
+-- out, and keep, an environment at every step that changes it.
+data CheckPath
+  = PathGoesOn
+    -- ^ nothing on it has failed, and every outcome is looked at
+  | PathHasFailed
+    -- ^ it carries an error already, and only the last outcome is looked at
+
+-- | Run a search whose outcomes are all looked at, whatever the path it is on.
 runCheck :: Check a -> CheckEnv -> CheckState -> [(With CheckErrorWithContext a, CheckState)]
-runCheck (MkCheck f) = f
+runCheck (MkCheck f) = f PathGoesOn
 
-runCheck' :: CheckEnv -> CheckState -> Check a -> [(With CheckErrorWithContext a, CheckState)]
-runCheck' e s (MkCheck f) = f e s
+-- | Go on along a path.
+runOn :: CheckPath -> CheckEnv -> CheckState -> Check a -> [(With CheckErrorWithContext a, CheckState)]
+runOn path e s (MkCheck f) = f path e s
 
 
 -- NOTES on the Check monad:
@@ -2077,39 +2113,97 @@ instance Functor Check where
 
 instance Applicative Check where
   pure x =
-    MkCheck $ \_ s -> [(Plain x, s)]
+    MkCheck $ \_ _ s -> [(Plain x, s)]
   (<*>) = ap
 
+-- Note [A path that has failed]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--
+-- An outcome that carries an error ('viableCandidate') is a failure whatever
+-- comes after it, and nothing that reads a list of outcomes reads a failure in it
+-- except the LAST outcome of the list: 'prune' shows that one when it finds
+-- nothing to choose, 'softprune' keeps it, and the others look at the viable
+-- ones. The check used to go on from a failure as it goes on from a success, and
+-- each use of a name with several meanings multiplied the failures that were on
+-- the way already (legalese/l4-ide#1254, #1250).
+--
+-- So a failure goes on as ONE outcome, the last of those it would have gone on
+-- as, and lazily: the errors it has so far are there at once, which is all that
+-- the counting of outcomes looks at, and the rest of the check is run only if the
+-- outcome is the one that is shown. While it runs ('PathHasFailed'), each step goes on
+-- from the last outcome of the step before it. What counts the outcomes of a
+-- search of its own ('prune', 'softprune', 'forkWithLazyFallback', 'orElse' and
+-- the like) looks at all of them ('runCheck'), because what it answers with
+-- depends on them all.
+--
+-- The errors shown, and their order, are what they were: the last outcome of a
+-- list of failures is the last outcome of the last of them.
+
+-- This is small so that it is inlined where it is used, which a deep check needs:
+-- what is not the common case, an outcome with nothing reported on a path that goes
+-- on, is in functions of its own.
 instance Monad Check where
   (>>=) :: forall a b. Check a -> (a -> Check b) -> Check b
   m >>= f =
-    MkCheck $ \e s ->
-      let
-        results = runCheck m e s
-      in
-        concatMap (\ (wea, s') -> distributeWith (fmap (runCheck' e s' . f) wea)) results
+    MkCheck $ \ path e s ->
+      case path of
+        PathGoesOn -> concatMap
+          (\ (w, s') -> case w of
+            Plain a -> runOn PathGoesOn e s' (f a)
+            With {} -> goOnReported e f w s')
+          (runOn PathGoesOn e s m)
+        PathHasFailed -> goOnFromLast e f (runOn PathHasFailed e s m)
+
+-- | Go on from an outcome that has reported something: along every path, if it was
+-- no error.
+goOnReported
+  :: CheckEnv -> (a -> Check b) -> With CheckErrorWithContext a -> CheckState
+  -> [(With CheckErrorWithContext b, CheckState)]
+goOnReported e f w s
+  | viableCandidate w = distributeWith (fmap (runOn PathGoesOn e s . f) w)
+  | otherwise         = [goOnFailed e f w s]
+{-# NOINLINE goOnReported #-}
+
+-- | On a path that has failed: go on from the last outcome alone.
+goOnFromLast
+  :: CheckEnv -> (a -> Check b) -> [(With CheckErrorWithContext a, CheckState)]
+  -> [(With CheckErrorWithContext b, CheckState)]
+goOnFromLast e f = \ case
+  []     -> []
+  o : os -> let (w, s) = List.last (o : os) in [goOnFailed e f w s]
+{-# NOINLINE goOnFromLast #-}
+
+-- | Go on from a failure, as the last of the outcomes there are.
+goOnFailed
+  :: CheckEnv -> (a -> Check b) -> With CheckErrorWithContext a -> CheckState
+  -> (With CheckErrorWithContext b, CheckState)
+goOnFailed e f w s = case w of
+  With x w' -> let r = goOnFailed e f w' s in (With x (fst r), snd r)
+  Plain a   -> case runOn PathHasFailed e s (f a) of
+    []     -> error "internal error: a check that had failed went on to no outcome at all"
+    o : os -> List.last (o : os)
 
 instance MonadState CheckState Check where
   get :: Check CheckState
-  get = MkCheck $ \_ s -> [(Plain s, s)]
+  get = MkCheck $ \_ _ s -> [(Plain s, s)]
 
   put :: CheckState -> Check ()
-  put s = MkCheck $ \_ _ -> [(Plain (), s)]
+  put s = MkCheck $ \_ _ _ -> [(Plain (), s)]
 
 instance MonadReader CheckEnv Check where
-  ask = MkCheck \e s -> [(Plain e, s)]
-  local f c = MkCheck $ runCheck c . f
+  ask = MkCheck \_ e s -> [(Plain e, s)]
+  local f c = MkCheck \path e s -> runOn path (f e) s c
 
 instance MonadWith CheckErrorWithContext Check where
   with :: CheckErrorWithContext -> Check ()
-  with e = MkCheck $ \_ s -> [(With e (Plain ()), s)]
+  with e = MkCheck $ \_ _ s -> [(With e (Plain ()), s)]
 
 instance Alternative Check where
   empty :: Check a
-  empty = MkCheck $ \_ _ -> []
+  empty = MkCheck $ \_ _ _ -> []
 
   (<|>) :: Check a -> Check a -> Check a
-  (<|>) m1 m2 = MkCheck $ \e s -> runCheck m1 e s ++ runCheck m2 e s
+  (<|>) m1 m2 = MkCheck $ \path e s -> runOn path e s m1 ++ runOn path e s m2
 
 -- ----------------------------------------------------------------------------
 -- Primitives for Uniques, Errors and similar.
@@ -2852,14 +2946,14 @@ resolveTermFilteredIn shadowing p viab n kont = do
 -- n operands one of which carried a warning cost 2^n.
 forkWithLazyFallback :: forall a r. [Check a] -> Check a -> (a -> Check r) -> Check r
 forkWithLazyFallback cands fallback kont =
-  MkCheck $ \ e s ->
+  MkCheck $ \ path e s ->
     let
       -- Counted relative to the state at the fork ('fromEntry').
       ks = runCheck (choose cands >>= kont) e (fromEntry s)
     in
       backToEntry s $ case sum (map outcomeWeight ks) of
         1 -> ks
-        _ -> ks ++ runCheck (fallback >>= kont) e (fromEntry s)
+        _ -> ks ++ runOn path e (fromEntry s) (fallback >>= kont)
 
 -- | Whether a 'TermKind' names a value in the ordinary term namespace (as
 -- opposed to a record selector or data constructor, which are reached through
@@ -3121,7 +3215,9 @@ optionallyNamedTypeType (MkOptionallyNamedType _ _ t) = t
 -- | Run a sub-search that decides from the whole set of its outcomes
 -- ('orElse', 'orElseKeepAll', 'speculate', 'L4.TypeCheck.quietly',
 -- 'L4.TypeCheck.speculatively') as the whole search, with the branches that
--- 'pruneAvoidingDeferred' leaves out of its first try. What these read of
+-- 'pruneAvoidingDeferred' leaves out of its first try. 'orElse',
+-- 'orElseKeepAll' and 'speculate' ask first whether the sub-search has a success
+-- without them ('firstTry'), which settles it. What these read of
 -- their outcomes is not only the outcomes without a marked choice: a first
 -- alternative that succeeds only through a binding not yet inferred is
 -- still a success, and an answer that is a boolean or a diagnostic is not
@@ -3139,18 +3235,31 @@ markedSince s0 (_, st) = st.deferredChoices > s0.deferredChoices
 unmarkedSuccess :: CheckState -> (With CheckErrorWithContext a, CheckState) -> Bool
 unmarkedSuccess s0 c = viableCandidate (fst c) && not (markedSince s0 c)
 
+-- | The outcomes of a sub-search that is asked first for a success that took no
+-- binding not yet inferred. In the first try of 'pruneAvoidingDeferred' the
+-- branches that take one are left out here too: every other outcome is in the
+-- whole search as it is here, so if there is such a success among them the answer
+-- is the same, and what the left-out branches would have added is a success that
+-- loses to it. Only without one is the whole search run.
+firstTry
+  :: CheckState -> [(With CheckErrorWithContext a, CheckState)] -> CheckEnv
+  -> [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)]
+firstTry s quick e whole
+  | e.skipDeferred, any (unmarkedSuccess s) quick = quick
+  | otherwise = whole
+
 -- | Biased choice. Only takes the second option if the first fails, or
 -- succeeds only through a binding not yet inferred and the second does
 -- not.
 --
 orElse :: Check a -> Check a -> Check a
 orElse m1 m2 = do
-  MkCheck $ \ e s ->
+  MkCheck $ \ path e s ->
     let
-      candidates = runCheck (fullSearch m1) e s
+      candidates = firstTry s (runCheck m1 e s) e (runCheck (fullSearch m1) e s)
     in
       case filter (viableCandidate . fst) candidates of
-        [] -> runCheck m2 e s
+        [] -> runOn path e s m2
         xs
           | any (not . markedSince s) xs -> xs
           -- The first computation succeeds only through a binding not yet
@@ -3177,9 +3286,9 @@ orElse m1 m2 = do
 -- for the second.
 orElseKeepAll :: Check a -> Check a -> Check a
 orElseKeepAll m1 m2 = do
-  MkCheck $ \ e s ->
+  MkCheck $ \ _ e s ->
     let
-      candidates = runCheck (fullSearch m1) e s
+      candidates = firstTry s (runCheck m1 e s) e (runCheck (fullSearch m1) e s)
     in
       if any (unmarkedSuccess s) candidates
         then candidates
@@ -3205,11 +3314,10 @@ orElseKeepAll m1 m2 = do
 -- binding may fit nothing (the flat fallback of spec §12, FIX D). Counting it
 -- where an unmarked success is also asked about is 'speculateOwn''s.
 speculate :: Check Bool -> Check Bool
-speculate m = MkCheck $ \ e s ->
-  [ ( Plain (or [ b | (w, _) <- runCheck (fullSearch m) e s, viableCandidate w, let (_, b) = runWith w ])
-    , s
-    )
-  ]
+speculate m = MkCheck $ \ _ e s ->
+  let says = or . map fits
+      fits (w, _) = viableCandidate w && snd (runWith w)
+  in [ ( Plain ((e.skipDeferred && says (runCheck m e s)) || says (runCheck (fullSearch m) e s)) , s) ]
 
 -- | 'speculate', but counting only a success that took no binding not yet
 -- inferred, off the ancestry ('markedSince'): would it fit through what the
@@ -3219,8 +3327,8 @@ speculate m = MkCheck $ \ e s ->
 -- out-competes an ancestor). Where no reading fits so, ask again with
 -- 'speculate'.
 speculateOwn :: Check Bool -> Check Bool
-speculateOwn m = MkCheck $ \ e s ->
-  [ ( Plain (or [ b | c@(w, _) <- runCheck (fullSearch m) e s, unmarkedSuccess s c, let (_, b) = runWith w ])
+speculateOwn m = MkCheck $ \ _ e s ->
+  [ ( Plain (or [ b | c@(w, _) <- runCheck m e s, unmarkedSuccess s c, let (_, b) = runWith w ])
     , s
     )
   ]
@@ -3235,13 +3343,13 @@ speculateOwn m = MkCheck $ \ e s ->
 -- it started is not in view, and does not stop the follow-up.
 afterIfClean :: Check a -> (a -> Check ()) -> Check a
 afterIfClean m k =
-  MkCheck $ \ e s ->
+  MkCheck $ \ path e s ->
     concatMap
       (\ (w, s') ->
         if viableCandidate w
-          then distributeWith (fmap (\ a -> runCheck' e s' (k a *> pure a)) w)
+          then distributeWith (fmap (\ a -> runOn path e s' (k a *> pure a)) w)
           else [(w, s')])
-      (runCheck m e s)
+      (runOn path e s m)
 
 -- | Run the computation, then, along each outcome of it that reports a
 -- diagnostic the predicate picks out, replace that outcome's result with what
@@ -3251,13 +3359,13 @@ afterIfClean m k =
 -- Like 'afterIfClean', the test sees what the computation itself reports.
 afterIfReported :: (CheckError -> Bool) -> Check a -> (a -> Check a) -> Check a
 afterIfReported picks m k =
-  MkCheck $ \ e s ->
+  MkCheck $ \ path e s ->
     concatMap
       (\ (w, s') ->
         if any (\ (MkCheckErrorWithContext x _) -> picks x) (fst (runWith w))
-          then distributeWith (fmap (\ a -> runCheck' e s' (k a)) w)
+          then distributeWith (fmap (\ a -> runOn path e s' (k a)) w)
           else [(w, s')])
-      (runCheck m e s)
+      (runOn path e s m)
 
 -- | Allow the subcomputation to have at most one result.
 --
@@ -3270,7 +3378,7 @@ afterIfReported picks m k =
 prune :: forall a. Check a -> Check a
 prune m = do
   ctx <- asks (.errorContext)
-  MkCheck $ \ env s0 ->
+  MkCheck $ \ _ env s0 ->
     let
       -- A plural outcome ('mergeAlike') is read as the two it stands for,
       -- counted relative to the state the prune was entered with
@@ -3374,8 +3482,9 @@ prune m = do
 -- 'speculate', 'L4.TypeCheck.speculatively' and 'L4.TypeCheck.quietly' hand on
 -- a boolean, a diagnostic or a value of the whole set, and restore the state
 -- they counted 'deferredChoices' in. They run the sub-search as the whole
--- search ('fullSearch'), so that what they hand on is not decided by the
--- first try. What 'orElse', 'orElseKeepAll' and 'L4.TypeCheck.speculatively'
+-- search ('fullSearch'), or as it is where that has a success that made no such
+-- choice already, which the whole search would pick too ('firstTry'), so that
+-- what they hand on is not decided by the first try. What 'orElse', 'orElseKeepAll' and 'L4.TypeCheck.speculatively'
 -- hand on takes the mark of a marked choice into account (legalese/l4-ide#1339):
 -- a success of the second alternative that took no such choice beats a
 -- success of the first that took one, and each outcome of a speculation keeps
@@ -3392,7 +3501,7 @@ pruneAvoidingDeferred m = do
   possible <- deferralPossible
   if not possible
     then prune m
-    else MkCheck $ \ env s0 ->
+    else MkCheck $ \ _ env s0 ->
       case runCheck (prune m) env { skipDeferred = True } s0 of
         r@[(w, st)] | viableCandidate w, st.deferredChoices == s0.deferredChoices -> r
         _ -> runCheck (prune m) env s0
@@ -3441,21 +3550,28 @@ softprune = softpruneWith (\ _ os -> os)
 --
 -- The viable outcomes of a name with two meanings that both check are all kept
 -- by 'softprune', so that something later can decide between them, and each
--- of them runs the rest of the enclosing expression. So do the failures that
--- come with them (the name's fallback, and the candidates that did not fit),
--- since a check cannot see that the path it is on has already failed. A chain
--- of n such names cost the number of outcomes of one use, to the power n; and
--- all but one of those paths is thrown away at the end, where 'prune' reads
--- two or more viable outcomes as an ambiguity and shows the LAST outcome,
--- which none of them is.
+-- of them runs the rest of the enclosing expression. A chain of n such names
+-- cost two, or as many as the name has meanings that check, to the power n; and
+-- all of those paths are thrown away at the end, where 'prune' reads two or more
+-- viable outcomes as an ambiguity and shows the LAST outcome, which none of them
+-- is.
 softpruneAlike :: forall a k. Ord k => (a -> k) -> Check a -> Check a
-softpruneAlike key = softpruneWith (mergeAlike key)
+softpruneAlike key = softpruneWith (mergeAlike (Just . key))
+
+-- | Run as one the outcomes that nothing after this can tell apart
+-- ('mergeAlike'), given the key of a value, if it has one, and drop no other
+-- outcome than the spent failures ('withoutSpent'): for a part of a rule that is
+-- not an expression and had no 'softprune' around it.
+alikeAsOne :: forall a k. Ord k => (a -> Maybe k) -> Check a -> Check a
+alikeAsOne key m =
+  MkCheck $ \ _ env st ->
+    backToEntry st (mergeAlike key st (withoutSpent (runCheck m env (fromEntry st))))
 
 softpruneWith
   :: forall a. (CheckState -> [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)])
   -> Check a -> Check a
 softpruneWith merge m =
-  MkCheck $ \ env st ->
+  MkCheck $ \ _ env st ->
     let
       -- Counted relative to the state the softprune was entered with
       -- ('fromEntry').
@@ -3464,14 +3580,22 @@ softpruneWith merge m =
     in
       -- The failures before the first viable outcome are dropped, as is every
       -- failure when exactly one viable outcome (counting a plural one as
-      -- two) follows; with none, the last failure is kept.
+      -- two) follows; with none, the last failure is kept. With several, so
+      -- is every failure but the one that ends the list, if one does.
       backToEntry st $ case dropWhile ((== 0) . outcomeWeight) candidates of
         [] -> case candidates of
                 [] -> []
                 _  -> [last candidates]
         a : rest
-          | outcomeWeight a >= 2 || any ((> 0) . outcomeWeight) rest -> merge st candidates
+          | outcomeWeight a >= 2 || any ((> 0) . outcomeWeight) rest -> merge st (withoutSpent candidates)
           | otherwise -> [a]
+
+-- | Without the failures that are followed by a failure at the end of the list:
+-- nothing shows them (Note [A path that has failed]).
+withoutSpent :: [(With CheckErrorWithContext a, CheckState)] -> [(With CheckErrorWithContext a, CheckState)]
+withoutSpent outcomes = case reverse outcomes of
+  final : before | not (viableCandidate (fst final)) -> reverse (final : filter (viableCandidate . fst) before)
+  _ -> outcomes
 
 -- | Run each group of outcomes that nothing after the 'softprune' can tell
 -- apart as one.
@@ -3508,21 +3632,16 @@ softpruneWith merge m =
 --   Both go on to succeed or both go on to fail, and a name with two meanings
 --   that both check is ambiguous, in one way, however many of its uses follow.
 --
--- * Failures alike are replaced by the last of them. A failure is counted by
---   nothing; the one outcome of a search 'prune' shows when it finds nothing
---   to choose is the last, and nothing that follows a failure can make it
---   succeed. A check does not see the failure that came before it, so each
---   failure of an early use of a name was running the later uses all over
---   again.
+-- * The failures but the last are gone before this ('withoutSpent').
 --
 -- Classes are made by what the outcomes DO, never by what they say: an
 -- outcome that carries a warning and one that carries none are alike if they
--- leave the same substitution, and a viable outcome is never alike a failure.
+-- leave the same substitution.
 --
--- Nothing is merged unless the LAST outcome is a failure, and it is then the
--- last of its class. A fork with two or more viable outcomes always ends with
--- its fallback, a failure, and then what 'prune' shows for an ambiguity is the
--- last outcome of the whole search, which merging leaves where it was. A list
+-- Nothing is merged unless the LAST outcome is a failure. A fork with two or
+-- more viable outcomes always ends with its fallback, a failure, and then what
+-- 'prune' shows for an ambiguity is the last outcome of the whole search, which
+-- merging leaves where it was. A list
 -- that ends in a viable outcome ('orElse' and 'quietly' make such lists) would
 -- show a different outcome if the viable ones were merged, so it is left as it
 -- is.
@@ -3533,49 +3652,40 @@ softpruneWith merge m =
 -- more than the search itself.
 mergeAlike
   :: forall a k. Ord k
-  => (a -> k)
+  => (a -> Maybe k)
   -> CheckState
   -> [(With CheckErrorWithContext a, CheckState)]
   -> [(With CheckErrorWithContext a, CheckState)]
-mergeAlike valueKey s0 outcomes
-  | null outcomes || viableCandidate (fst (last outcomes)) = outcomes
-  | all ((== 1) . length) classes = outcomes
-  | otherwise =
-      [ (w, if plural' then st { plural = True } else st)
-      | (i, (w, st)) <- indexed
-      , Just plural' <- [Map.lookup i kept]
-      ]
+mergeAlike valueKey s0 outcomes = case reverse outcomes of
+  final : before
+    | viableCandidate (fst final) || all ((== 1) . length) classes -> outcomes
+    | otherwise ->
+        [ (w, if plural' then st { plural = True } else st)
+        | (i, (w, st)) <- indexed
+        , Just plural' <- [Map.lookup i kept]
+        ] <> [final]
+    where
+      -- the final failure is not looked into: it may be the rest of the check
+      indexed = zip [0 :: Int ..] (reverse before)
+
+      -- The members of each class, the latest first. An outcome with no key is in
+      -- a class of its own.
+      classes :: Map (Either Int (k, StateKey)) [Int]
+      classes = foldl' classify Map.empty indexed
+
+      -- The outcome that stands for each class, the first of it, and whether it
+      -- is plural.
+      kept :: Map Int Bool
+      kept = Map.fromList [ (List.last (m : ms), not (null ms)) | m : ms <- Map.elems classes ]
+  [] -> []
   where
-    indexed = zip [0 :: Int ..] outcomes
-
-    valueOf = snd . runWith
-
-    -- The members of each class, the latest first. An outcome with no state
-    -- key is in a class of its own.
-    classes :: Map (Either Int (Bool, k, StateKey)) [Int]
-    classes = foldl' classify Map.empty indexed
-
     classify acc (i, (w, st)) =
-      let key = case stateKey s0 st of
-            Nothing -> Left i
-            Just sk -> Right (viableCandidate w, valueKey (valueOf w), sk)
+      let key = maybe (Left i) Right ((,) <$> valueKey (snd (runWith w)) <*> stateKey s0 st)
       in Map.insertWith (<>) key [i] acc
 
-    -- The outcome that stands for each class, and whether it is plural: the
-    -- first of a class of viable outcomes, the last of a class of failures.
-    kept :: Map Int Bool
-    kept = Map.fromList
-      [ if viableAt earliest then (earliest, length members > 1) else (latest, False)
-      | members@(latest : _) <- Map.elems classes
-      , let earliest = last members
-      ]
-
-    viableAt i = maybe False (viableCandidate . fst) (Map.lookup i byIndex)
-    byIndex = Map.fromList indexed
-
 -- | What the check passes on to what follows it, as a key: two outcomes of one
--- search that started from the state @s0@ and have the same key, both viable or
--- both failures, leave it alike in everything the check passes on
+-- search that started from the state @s0@ and have the same key, both viable,
+-- leave it alike in everything the check passes on
 -- ('mergeAlike'): the counters, and the substitution on the inference
 -- variables that existed in @s0@. The latter is the types the substitution
 -- makes of the variables the outcome bound, and an outcome that bound one to a
@@ -3717,6 +3827,7 @@ extendEnv cis env0 =
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
     , keptPlaceholders = e.keptPlaceholders
+    , knownHeads = e.knownHeads
     , skipDeferred = e.skipDeferred
     , actionPatternPos = e.actionPatternPos
     , unlessOperand = e.unlessOperand

@@ -19,6 +19,8 @@ The same two programs work together in four ways:
 | Axeyum native         | `l4 prove --solver axeyum`, `AXEYUM_EXE=l4-axeyum`       | `l4-prove-wasm.mjs`, under Node  |
 | Axeyum in WebAssembly | `l4 prove --solver axeyum`, `AXEYUM_EXE=axeyum-wasm.mjs` | the page, or `l4-prove-wasm.mjs` |
 
+VS Code can ask the native one too, for its hovers and its Inspector, if you choose Axeyum in its settings: see [Axeyum in VS Code](../../doc/concepts/reviewing/proving-assertions.md#axeyum-in-vs-code).
+
 ## How an answer is reached
 
 1. L4 writes each question as a script in SMT-LIB, the language solvers share.

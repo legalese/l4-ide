@@ -735,7 +735,7 @@ renderDoc ctx doc = do
       | (ws, (p, as)) <- nubOn (bNameText . fst . snd) abducsWithArity
       , (bNameText p, length as) `notElem` declaredNames
       ]
-    abducsWithArity = [(ws, (p, as)) | (ws, BAbducible p as) <- blocks]
+    abducsWithArity = [(ws, (p, as)) | (ws, BAbducible _ p as) <- blocks]
 
   declNameWidth = maximum (1 : [Text.length (bNameText d.bcName) | (_, d) <- catDecls])
 

@@ -1,0 +1,39 @@
+-- The refusal fixture for a negated decision the export builds no complement
+-- for, second shape: the decision depends on a list collected from inputs
+-- (#1177).
+--
+-- `basket total` collects the price of every item in the basket. If one item's
+-- price has not been answered, the collected list is one item short, and the
+-- total is quietly smaller than it should be. `is costly` reads that total, so
+-- its complement, "the total is under 100", would hold for a basket with an
+-- unanswered price: the "yes" for an unanswered input that the classical
+-- complement exists to remove. So `is affordable`, which negates `is costly`, is
+-- refused, naming the decision and the shape.
+--
+-- Writing `is affordable` as `basket total b LESS THAN 100` does not remove the
+-- gap, and the export accepts it: the same short total gives the same "yes". The
+-- gap is in the collected list, and it is there with or without a NOT.
+-- `is costly` alone exports as it did before.
+
+IMPORT prelude
+
+DECLARE Item HAS
+    price IS A NUMBER
+
+DECLARE Basket HAS
+    items IS A LIST OF Item
+
+@export
+GIVEN b IS A Basket
+GIVETH A NUMBER
+`basket total` b MEANS sum (map (GIVEN i YIELD i's price) (b's items))
+
+@export
+GIVEN b IS A Basket
+GIVETH A BOOLEAN
+DECIDE `is costly` IF `basket total` b AT LEAST 100
+
+@export
+GIVEN b IS A Basket
+GIVETH A BOOLEAN
+DECIDE `is affordable` IF NOT `is costly` b

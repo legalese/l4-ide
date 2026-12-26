@@ -52,7 +52,9 @@ GIVETH A DEONTIC Actor Act
     PARTY P DOES x AT 1
     PARTY Q DOES y AT 2
 
--- 3 and 4. Out of time order, day 7 and then day 2. Both were let through.
+-- 3 and 4. One event shows Q's miss on day 2 and is P's act on day 7. The miss is
+-- recorded first (legalese/l4-ide#1200), so P's record on day 7 is the later one, and
+-- P's guard on day 7 sees Q's and is not met.
 #TRACE `P, and Q's miss on day 2` (`recorded, in a run to` 0) AT 0 WITH
     PARTY P DOES x AT 7
 
@@ -60,7 +62,7 @@ GIVETH A DEONTIC Actor Act
     PARTY P DOES x AT 7
 
 -- 5. Between the sides of a RAND inside the run, the run's own days count: R records
--- on day 5, which shows S's miss on day 3.
+-- on day 5, which shows S's miss on day 3, recorded before it.
 GIVETH A DEONTIC Actor Act
 `two writers` MEANS
     (PARTY R MUST z WITHIN 9 HENCE COMMIT `cell` IS 1 HENCE FULFILLED)

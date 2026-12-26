@@ -196,6 +196,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionStack = []
     , localBindings = Set.empty
     , keptPlaceholders = Set.empty
+    , knownHeads = Map.empty
     , skipDeferred = False
     , actionPatternPos = NotInActionPattern
     , unlessOperand = Nothing
@@ -1088,7 +1089,7 @@ runCheckUnique c e s =
 -- tree, and re-emitting their diagnostics or map entries would duplicate
 -- every one of them.
 quietly :: Check a -> Check (Maybe a)
-quietly m = MkCheck $ \ e s ->
+quietly m = MkCheck $ \ _ e s ->
   let candidates = runCheck (fullSearch m) e s
   in case filter (viableCandidate . fst) candidates of
        ((w, s') : _) ->
@@ -2279,8 +2280,8 @@ inferDecide dec@(MkDecide ann _tysig _appForm expr) = do
 settleOneClause :: Check (a, Bool) -> Check a
 settleOneClause m = do
   ctx <- asks (.errorContext)
-  MkCheck \ e s ->
-    [ (settle ctx w, s') | (w, s') <- runCheck m e s ]
+  MkCheck \ path e s ->
+    [ (settle ctx w, s') | (w, s') <- runOn path e s m ]
   where
     settle ctx w =
       let (diags, (a, answered)) = runWith w
@@ -2550,7 +2551,7 @@ checkClausesLet ec ann ds e t
 -- diagnostics have the discarded substitution applied first, so a type they
 -- mention prints as what was inferred, not as a bare inference variable.
 speculatively :: Check a -> Check ()
-speculatively m = MkCheck \ e s ->
+speculatively m = MkCheck \ _ e s ->
   [ (foldr With (Plain ()) diags', s { supply = s''.supply, plural = s'.plural, deferredChoices = s'.deferredChoices })
   | (w, s') <- runCheck (fullSearch m) e s
   , let (diags, _) = runWith w
@@ -2929,9 +2930,9 @@ warnUnreachableClauses matrix headName redundant newNameCatchAll = do
 -- | Run, leaving out the warnings it gives; its errors and everything else
 -- stay.
 withoutWarnings :: Check a -> Check a
-withoutWarnings m = MkCheck $ \ e s ->
+withoutWarnings m = MkCheck $ \ path e s ->
   [ (foldr With (Plain a) (filter ((/= SWarn) . severity) diags), s')
-  | (w, s') <- runCheck m e s
+  | (w, s') <- runOn path e s m
   , let (diags, a) = runWith w
   ]
 
@@ -4428,10 +4429,16 @@ checkDeontonBody
   -> RAction Name -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Bool -> Bool -> Maybe (Expr Name) -> Maybe (Expr Name)
   -> Check (RAction Resolved, Maybe (Opening Resolved), Maybe (Deadline Resolved), Maybe (Expr Resolved), Maybe (Expr Resolved))
 checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline barrier hence lest = do
-  (actionR, boundByPattern) <- ownSlots $ checkAction action actionT given
-  checkPartyActionAgreement partyT actionT
-  forM_ mPartyR \partyR ->
-    checkRegulativeActorAgreement partyT partyR (actionReadOfPattern actionR.action)
+  -- Once these three have run, nothing reads the action again but the names it
+  -- binds, and their types. So where a name in it has two meanings that both check, the rest of the
+  -- rule runs once and not once for each: a chain of n obligations, each with such
+  -- a name in its act, doubled n times (legalese/l4-ide#1346).
+  ((actionR, boundByPattern), _) <- alikeAsOne snd do
+    checked@(actionR, bound) <- ownSlots $ checkAction action actionT given
+    checkPartyActionAgreement partyT actionT
+    forM_ mPartyR \partyR ->
+      checkRegulativeActorAgreement partyT partyR (actionReadOfPattern actionR.action)
+    (checked,) <$> boundKey bound
   let rTy = contract partyT actionT
       hasDeadline = isJust due || joinHasDeadline
       inSlot slot = local \ env -> env { enclosingObligation = Just (MkEnclosingObligation slot hasDeadline action.modal True), onJoinLine = False }
@@ -4457,6 +4464,16 @@ checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline b
   henceR <- traverse (\e -> readInHence $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
   lestR <- traverse (\e -> inSlot InLest $ checkExpr ExpectRegulativeFollowupContext e rTy) lest
   pure (actionR, opensR, dueR, henceR, lestR)
+
+-- | What a rule can tell the names that its act binds apart by: each name and its
+-- type. Two readings of the act can bind one name at two types. 'Nothing', and no
+-- telling, where a type is not known yet.
+boundKey :: [CheckInfo] -> Check (Maybe [([Unique], TypeKey)])
+boundKey = fmap sequence . traverse \ ci -> case ci.checkEntity of
+  KnownTerm t _ -> do
+    k <- typeKey <$> applySubst t
+    pure (if hasInfVarKey k then Nothing else Just (map getUnique ci.names, k))
+  _ -> pure Nothing
 
 -- | The cast of an @EVERY Cast v@: a data constructor whose result type is the
 -- party type. A constructor with a payload (@Tenant HAS name IS A STRING@) has
@@ -5699,8 +5716,8 @@ inferApp argContext ann n es = asValue do
         -- 'inferExpr' is a 'DesugarAnnoRewritingError' of an operator, which
         -- leaves no arguments: every candidate then succeeds, the fork sees
         -- two or more, and appends the fallback anyway.
-        viab <- appCandidateFilter es
-        resolveTermFiltered (const True) viab n \ (rn, pt) -> do
+        (viab, known) <- appCandidateFilter es
+        resolveTermFiltered (const True) viab n \ (rn, pt) -> local known do
           -- A call of a mixfix rule has all its words on its name
           -- ('phraseOutcome'); each word after the first tells of the rule as
           -- the first does.
@@ -6233,8 +6250,15 @@ laterWordsOf n =
 -- uncheckable.
 --
 -- The pre-filter removes candidates that DEFINITELY cannot apply, using a
--- conservative approximation of each argument's possible result-type heads
--- that never recurses into the argument's own subexpressions. "Definitely"
+-- conservative approximation of each argument's possible result-type heads.
+-- Where an argument is a call itself, and the candidates of the name it calls do
+-- not all give the same, the same test says which of them can apply to its own
+-- arguments (legalese/l4-ide#1254): with a date or a record as a second meaning
+-- of @MINUS@, @a MINUS b MINUS b@ would otherwise check @a MINUS b@ once as a
+-- number and once as the record, and a chain of n doubled n times. An argument
+-- that can come out as nothing at all, whatever it is checked against, such as
+-- a call of a name that nothing defines, leaves no candidate: each would fail on
+-- it, and the check of the fallback says why once (legalese/l4-ide#1250). "Definitely"
 -- means: after peeling 'Forall' binders (mirroring 'instantiate') and
 -- expanding type synonyms (mirroring 'tryExpandTypeSynonym'), the candidate
 -- parameter's head constructor is rigid, every possible head of the argument
@@ -6245,8 +6269,9 @@ laterWordsOf n =
 -- non-function candidates likewise cannot succeed ('matchFunTy' adds
 -- 'IncorrectArgsNumberApp'\/'IllegalApp' unconditionally). EVERY uncertainty
 -- — inference variables, 'Forall'-bound variables, mixfix-rewritable call
--- shapes, missing entity info, empty candidate sets, fuel exhaustion —
--- degrades to "viable"\/"unknown", never to a prune.
+-- shapes, missing entity info, fuel exhaustion — degrades to
+-- "viable"\/"unknown", never to a prune. A name with no candidate at all is not
+-- an uncertainty: nothing it is an argument of can succeed.
 --
 -- All probes are pure reads of the environment and a pre-fork substitution
 -- snapshot: no 'applySubst' (whose path compression writes the
@@ -6260,22 +6285,83 @@ laterWordsOf n =
 -- given arguments. 'const True' for nullary applications: with no arguments
 -- there is nothing to be incompatible with ('matchFunTy' never fails on an
 -- empty argument list).
-appCandidateFilter :: [Expr Name] -> Check (Type' Resolved -> Bool)
-appCandidateFilter [] = pure (const True)
+--
+-- With it comes what the check of those arguments is to know: what was worked out
+-- here of the calls inside them ('CheckEnv.knownHeads'). It was worked out from an
+-- earlier substitution, which can only have grown since, so it still holds; where
+-- it was nothing, the one level of the call that is at hand is asked again.
+appCandidateFilter :: [Expr Name] -> Check (Type' Resolved -> Bool, CheckEnv -> CheckEnv)
+appCandidateFilter [] = pure (const True, id)
 appCandidateFilter args = do
   env <- ask
   subst <- use #substitution
-  pure (candidateViableForArgs env subst args)
+  let
+    found =
+      [ (a, t, (`Map.lookup` env.knownHeads) =<< callPlace a)
+      | a <- args, let t = approxArgHeads env subst a ]
+    heads =
+      [ case before of
+          Just h@(AHRigid _) -> h
+          Just AHUnknown     -> nameHeads env subst a
+          Nothing            -> t.whole
+      | (a, t, before) <- found ]
+    new = [ (a, t) | (a, t, Nothing) <- found, isJust (callPlace a) ]
+    known
+      | null new  = env.knownHeads
+      | otherwise = foldl' (\ m (r, h) -> Map.insert r h m) env.knownHeads (foldr (uncurry inside) [] new)
+  pure (candidateViable env subst heads, \ e -> e { knownHeads = known })
 
--- | A conservative approximation of the possible result-type heads of an
--- argument expression.
-data ArgHeads
-  = AHUnknown
-    -- ^ no usable bound; never prune based on this argument
-  | AHRigid (Set Unique)
-    -- ^ nonempty by construction: in every branch of the argument's own
-    -- inference that can still succeed, the argument's type (after synonym
-    -- expansion) is headed by one of these rigid constructors
+-- | What an expression can come out as, and what each call inside it can that the
+-- pre-filter would ask about when it is checked, by where it is written.
+data HeadTree = MkHeadTree
+  { whole :: ArgHeads
+  , parts :: [(CallPlace, ArgHeads)] -> [(CallPlace, ArgHeads)]
+  }
+
+-- | The calls inside an expression, and the expression itself if it is one.
+inside :: Expr Name -> HeadTree -> [(CallPlace, ArgHeads)] -> [(CallPlace, ArgHeads)]
+inside e t = case callPlace e of
+  Just place -> ((place, t.whole) :) . t.parts
+  Nothing    -> t.parts
+
+-- | Where a call is written, or an operator, which is one ('callOf'), if it was
+-- written at all.
+callPlace :: Expr Name -> Maybe CallPlace
+callPlace = \ case
+  Phrase _ es           -> place Nothing es
+  IfThenElse _ b e1 e2  -> place Nothing [b, e1, e2]
+  e | Just (f, es) <- callOf e -> place (Just f) es
+    | otherwise -> Nothing
+  where
+    place f es = case traverse rangeOf es of
+      Just rs@(_ : _) -> Just (f, rs)
+      _               -> Nothing
+
+-- | An application, as the name and its arguments. Surface binary\/unary
+-- operators desugar to applications of builtin names
+-- ('desugarBinOpToFunction'), and are read as exactly that application.
+-- Regulative RAnd\/ROr do not desugar this way.
+callOf :: Expr Name -> Maybe (RawName, [Expr Name])
+callOf = \ case
+  App _ f fargs@(_ : _) -> Just (rawName f, fargs)
+  And _ e1 e2           -> op andName [e1, e2]
+  Or _ e1 e2            -> op orName [e1, e2]
+  Implies _ e1 e2       -> op impliesName [e1, e2]
+  Equals _ e1 e2        -> op equalsName [e1, e2]
+  Leq _ e1 e2           -> op leqName [e1, e2]
+  Geq _ e1 e2           -> op geqName [e1, e2]
+  Lt _ e1 e2            -> op ltName [e1, e2]
+  Gt _ e1 e2            -> op gtName [e1, e2]
+  Not _ e1              -> op notName [e1]
+  Plus _ e1 e2          -> op plusName [e1, e2]
+  Minus _ e1 e2         -> op minusName [e1, e2]
+  Times _ e1 e2         -> op timesName [e1, e2]
+  DividedBy _ e1 e2     -> op divideName [e1, e2]
+  Modulo _ e1 e2        -> op moduloName [e1, e2]
+  Cons _ e1 e2          -> op consName [e1, e2]
+  _                     -> Nothing
+  where
+    op nm es = Just (rawName nm, es)
 
 -- | How one candidate parameter type can constrain matching.
 data ParamHead
@@ -6305,13 +6391,13 @@ data HeadContrib
   | ContribHead Unique
     -- ^ this binding's result head is this rigid constructor
 
-candidateViableForArgs :: CheckEnv -> Substitution -> [Expr Name] -> Type' Resolved -> Bool
-candidateViableForArgs env subst args = viableCand
+-- | Can this candidate be applied to arguments that come out as these? They are
+-- shared across all candidate tests of a call, and not looked at when its
+-- resolution does not fork.
+candidateViable :: CheckEnv -> Substitution -> [ArgHeads] -> Type' Resolved -> Bool
+candidateViable env subst argHs = viableCand
   where
-    nargs = length args
-    -- Computed lazily once per application node and shared across all
-    -- candidate tests (never forced when resolution does not fork).
-    argHs = map (approxArgHeads env subst) args
+    nargs = length argHs
 
     viableCand :: Type' Resolved -> Bool
     viableCand candTy =
@@ -6323,6 +6409,7 @@ candidateViableForArgs env subst args = viableCand
           | otherwise          -> and (zipWith compatible ps argHs)
 
     compatible :: ParamHead -> ArgHeads -> Bool
+    compatible _          (AHRigid us) | Set.null us = False
     compatible PFlex      _            = True
     compatible (PRigid _) AHUnknown    = True
     compatible (PRigid u) (AHRigid us) = u `Set.member` us
@@ -6412,11 +6499,125 @@ candShape env subst t0 =
   in
     goC synonymExpansionFuel body
 
--- | Approximate the possible result-type heads of an argument expression
--- WITHOUT recursing into its subexpressions (one level of environment
--- lookups at most, so the cost per application node is bounded).
-approxArgHeads :: CheckEnv -> Substitution -> Expr Name -> ArgHeads
-approxArgHeads env subst = goE
+-- | Approximate the possible result-type heads of an argument expression, and of
+-- the calls inside it. The arguments of a call are looked at only where they can
+-- tell its candidates apart ('callHeads').
+approxArgHeads :: CheckEnv -> Substitution -> Expr Name -> HeadTree
+approxArgHeads env subst = go
+  where
+    go :: Expr Name -> HeadTree
+    go e = case e of
+      Phrase ann es -> case phraseOutcome env ann es of
+        PhraseReads r _ _  -> let t = go r in t { parts = inside r t }
+        PhraseUnreadable _ -> leaf AHUnknown
+      -- both branches have the type of the whole
+      IfThenElse _ _ e1 e2 ->
+        let t1 = go e1; t2 = go e2
+        in MkHeadTree { whole = meet t1.whole t2.whole, parts = inside e1 t1 . inside e2 t2 }
+      _ | Just (f, fargs) <- callOf e ->
+            let ts = map (if takesNotes e then operand else go) fargs
+            in MkHeadTree
+              { whole = callHeads env subst f (map (.whole) ts)
+              , parts = foldr (.) id (zipWith inside fargs ts) }
+        | otherwise -> leaf (nameHeads env subst e)
+
+    leaf h = MkHeadTree { whole = h, parts = id }
+
+    -- A text written as an operand of AND or OR, directly or under a NOT or an
+    -- IMPLIES there, is a note and stands for a BOOLEAN; it becomes one when the
+    -- operator is checked ('setInertContext'), which an operator further in has
+    -- not been.
+    takesNotes = \ case
+      And {}     -> True
+      Or {}      -> True
+      Not {}     -> True
+      Implies {} -> True
+      _          -> False
+
+    operand e = case e of
+      Lit _ (StringLit {}) -> leaf AHUnknown
+      _                    -> go e
+
+    meet :: ArgHeads -> ArgHeads -> ArgHeads
+    meet AHUnknown h = h
+    meet h AHUnknown = h
+    meet (AHRigid us) (AHRigid vs) = AHRigid (Set.intersection us vs)
+
+-- | Union the head contributions of every in-scope 'KnownTerm' candidate
+-- of a name. 'resolveTerm'' selects a SUBSET of these (locals priority,
+-- section proximity), so the union over all of them is a sound
+-- over-approximation regardless of which subset survives. 'Nothing'
+-- means unknown.
+headsOfTerm :: CheckEnv -> (TermKind -> Type' Resolved -> HeadContrib) -> RawName -> Maybe (Set Unique)
+headsOfTerm env contrib rn =
+  go Set.empty
+    [ contrib tk t
+    | u <- Map.findWithDefault [] rn env.environment
+    , Just (_o, KnownTerm t tk) <- [Map.lookup u env.entityInfo]
+    ]
+  where
+    go acc []       = Just acc
+    go acc (c : cs) = case c of
+      ContribUnknown -> Nothing
+      ContribNone    -> go acc cs
+      ContribHead u  -> go (Set.insert u acc) cs
+
+-- | The head a binding exposes when APPLIED to arguments. Arity is
+-- deliberately ignored: the variadic-construction rescue can collect
+-- mismatched argument counts for constructors, so any 'Fun' result head
+-- must be included. A rigid non-function can never be applied
+-- ('IllegalApp' is unconditional), so it contributes nothing.
+appliedHead :: CheckEnv -> Substitution -> Type' Resolved -> HeadContrib
+appliedHead env subst t0 = goA synonymExpansionFuel body
+  where
+    (wilds, body) = peelForall t0
+
+    goA :: Int -> Type' Resolved -> HeadContrib
+    goA fuel t
+      | fuel <= 0 = ContribUnknown
+      | otherwise =
+          case t of
+            Fun _ _onts rt ->
+              case rigidHeadOf env subst wilds rt of
+                Just u  -> ContribHead u
+                Nothing -> ContribUnknown
+            InfVar _ _ i ->
+              maybe ContribUnknown (goA fuel) (Map.lookup i subst)
+            TyApp _ r ts
+              | getUnique r `Set.member` wilds -> ContribUnknown
+              | Just t' <- pureExpandSynonym env r ts -> goA (fuel - 1) t'
+              | isRigidTyCon env (getUnique r) -> ContribNone
+              | otherwise -> ContribUnknown
+            Forall {} -> ContribUnknown
+            Type {}   -> ContribUnknown
+
+-- | What a call of this name can come out as, given what its arguments can: the
+-- result heads of the name's candidates. A call of a mixfix rule is a 'Phrase'
+-- until it is read, and is read before this looks at it, so the name is the one
+-- resolved.
+--
+-- Where they are one head, or none, that is the answer. Where they are several,
+-- or one of them is not known, only the candidates that can apply to the
+-- arguments count. A constructor can collect its arguments into a list (the
+-- variadic rescue), so it counts whatever they are. A call with an argument that
+-- can come out as nothing comes out as nothing.
+callHeads :: CheckEnv -> Substitution -> RawName -> [ArgHeads] -> ArgHeads
+callHeads env subst f argHs
+  | any failsAlways argHs = AHRigid Set.empty
+  | otherwise = case headsOfTerm env (const result) f of
+      Just s | Set.size s <= 1 -> AHRigid s
+      _ -> maybe AHUnknown AHRigid (headsOfTerm env (\ tk t -> if tk == Constructor || fits t then result t else ContribNone) f)
+  where
+    result = appliedHead env subst
+    fits = candidateViable env subst argHs
+    failsAlways = \ case
+      AHRigid us -> Set.null us
+      AHUnknown  -> False
+
+-- | The heads of an expression by its own name alone, whatever its arguments are:
+-- one level of environment lookups.
+nameHeads :: CheckEnv -> Substitution -> Expr Name -> ArgHeads
+nameHeads env subst = goE
   where
     goE :: Expr Name -> ArgHeads
     goE = \ case
@@ -6428,74 +6629,27 @@ approxArgHeads env subst = goE
       Lit _ (StringLit {})  -> rigid1 stringRef
       List {}               -> rigid1 listRef
       Percent {}            -> rigid1 numberRef
-      Var _ n               -> finalize (headsOfName valueHead (rawName n))
-      App _ f []            -> finalize (headsOfName valueHead (rawName f))
-      App _ f fargs         -> appHeads (rawName f) fargs
+      Var _ n               -> finalize (headsOfTerm env (const valueHead) (rawName n))
+      App _ f []            -> finalize (headsOfTerm env (const valueHead) (rawName f))
       Phrase ann es         -> case phraseOutcome env ann es of
         PhraseReads e _ _    -> goE e
         PhraseUnreadable _   -> AHUnknown
       Proj _ base l         -> projHeads base l
-      -- Surface binary\/unary operators desugar to applications of builtin
-      -- names ('desugarBinOpToFunction'); approximate them as exactly that
-      -- application. Regulative RAnd\/ROr do not desugar this way and fall
-      -- through to unknown.
-      And _ e1 e2           -> binop andName [e1, e2]
-      Or _ e1 e2            -> binop orName [e1, e2]
-      Implies _ e1 e2       -> binop impliesName [e1, e2]
-      Equals _ e1 e2        -> binop equalsName [e1, e2]
-      Leq _ e1 e2           -> binop leqName [e1, e2]
-      Geq _ e1 e2           -> binop geqName [e1, e2]
-      Lt _ e1 e2            -> binop ltName [e1, e2]
-      Gt _ e1 e2            -> binop gtName [e1, e2]
-      Not _ e1              -> binop notName [e1]
-      Plus _ e1 e2          -> binop plusName [e1, e2]
-      Minus _ e1 e2         -> binop minusName [e1, e2]
-      Times _ e1 e2         -> binop timesName [e1, e2]
-      DividedBy _ e1 e2     -> binop divideName [e1, e2]
-      Modulo _ e1 e2        -> binop moduloName [e1, e2]
-      Cons _ e1 e2          -> binop consName [e1, e2]
-      _                     -> AHUnknown
+      e | Just (f, _) <- callOf e -> orUnknown (headsOfTerm env (const (appliedHead env subst)) f)
+        | otherwise -> AHUnknown
 
     rigid1 :: Resolved -> ArgHeads
     rigid1 r = AHRigid (Set.singleton (getUnique r))
 
-    binop :: Name -> [Expr Name] -> ArgHeads
-    binop nm = appHeads (rawName nm)
-
-    -- An application argument: union of the result heads of the head name's
-    -- candidates. A call of a mixfix rule is a 'Phrase' until it is read, and
-    -- is read before this looks at it, so the name is the one resolved.
-    appHeads :: RawName -> [Expr Name] -> ArgHeads
-    appHeads frn fargs = finalize (headsOfName (appliedHead (length fargs)) frn)
-
-    -- Union the head contributions of every in-scope 'KnownTerm' candidate
-    -- of a name. 'resolveTerm'' selects a SUBSET of these (locals priority,
-    -- section proximity), so the union over all of them is a sound
-    -- over-approximation regardless of which subset survives. 'Nothing'
-    -- means unknown.
-    headsOfName :: (Type' Resolved -> HeadContrib) -> RawName -> Maybe (Set Unique)
-    headsOfName contrib rn =
-      go Set.empty
-        [ contrib t
-        | u <- Map.findWithDefault [] rn env.environment
-        , Just (_o, KnownTerm t _tk) <- [Map.lookup u env.entityInfo]
-        ]
-      where
-        go acc []       = Just acc
-        go acc (c : cs) = case c of
-          ContribUnknown -> Nothing
-          ContribNone    -> go acc cs
-          ContribHead u  -> go (Set.insert u acc) cs
-
-    -- An empty head set means no binding of the name can succeed here; the
-    -- argument fails identically under every candidate, so pruning would be
-    -- sound but pointless — treat as unknown to keep today's error path
-    -- byte-for-byte.
+    -- An empty head set means no binding of the name can succeed here, so the
+    -- argument fails under every candidate alike.
     finalize :: Maybe (Set Unique) -> ArgHeads
-    finalize Nothing = AHUnknown
-    finalize (Just s)
-      | Set.null s = AHUnknown
-      | otherwise  = AHRigid s
+    finalize = maybe AHUnknown AHRigid
+
+    orUnknown :: Maybe (Set Unique) -> ArgHeads
+    orUnknown = \ case
+      Just us | not (Set.null us) -> AHRigid us
+      _                           -> AHUnknown
 
     -- The head this binding exposes as a BARE occurrence (after
     -- 'instantiate' peels its quantifier).
@@ -6506,37 +6660,6 @@ approxArgHeads env subst = goE
            Just u  -> ContribHead u
            Nothing -> ContribUnknown
 
-    -- The head this binding exposes when APPLIED to @n@ arguments. Arity is
-    -- deliberately ignored: the variadic-construction rescue can collect
-    -- mismatched argument counts for constructors, so any 'Fun' result head
-    -- must be included. A rigid non-function can never be applied
-    -- ('IllegalApp' is unconditional), so it contributes nothing.
-    appliedHead :: Int -> Type' Resolved -> HeadContrib
-    appliedHead _n t0 =
-      let
-        (wilds, body) = peelForall t0
-
-        goA :: Int -> Type' Resolved -> HeadContrib
-        goA fuel t
-          | fuel <= 0 = ContribUnknown
-          | otherwise =
-              case t of
-                Fun _ _onts rt ->
-                  case rigidHeadOf env subst wilds rt of
-                    Just u  -> ContribHead u
-                    Nothing -> ContribUnknown
-                InfVar _ _ i ->
-                  maybe ContribUnknown (goA fuel) (Map.lookup i subst)
-                TyApp _ r ts
-                  | getUnique r `Set.member` wilds -> ContribUnknown
-                  | Just t' <- pureExpandSynonym env r ts -> goA (fuel - 1) t'
-                  | isRigidTyCon env (getUnique r) -> ContribNone
-                  | otherwise -> ContribUnknown
-                Forall {} -> ContribUnknown
-                Type {}   -> ContribUnknown
-      in
-        goA synonymExpansionFuel body
-
     -- Record projection @base's l@ resolves EITHER as a qualified name
     -- (section dereference, when the base chain is a name path resolving to
     -- a term) OR as an application of the label's selector to the base
@@ -6545,12 +6668,14 @@ approxArgHeads env subst = goE
     projHeads :: Expr Name -> Name -> ArgHeads
     projHeads base l =
       let
-        selM  = headsOfName (appliedHead 1) (rawName l)
+        selM  = headsOfTerm env (const (appliedHead env subst)) (rawName l)
         qualM = case projChainRawName base l of
           Nothing  -> Just Set.empty
-          Just qrn -> headsOfName valueHead qrn
+          Just qrn -> headsOfTerm env (const valueHead) qrn
       in
-        finalize (Set.union <$> selM <*> qualM)
+        -- with neither route, not known: a projection that reads as nothing here
+        -- is left to the check to explain
+        orUnknown (Set.union <$> selM <*> qualM)
 
     -- Mirrors @extractProjNameChain@ in 'inferExpr'': the qualified raw
     -- name a Proj chain would resolve as, if it is a pure name chain of at

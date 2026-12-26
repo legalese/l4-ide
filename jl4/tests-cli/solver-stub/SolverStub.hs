@@ -2,7 +2,7 @@
 -- 'CliTest.Prove.withStubSolvers'). It is not shipped.
 --
 -- The tests copy it into @DIR/bin@ under the name of the solver it stands in
--- for, @z3@ or @cvc5@ (with @.exe@ on Windows), and write its answer to
+-- for, @z3@, @cvc5@ or @l4-axeyum@ (with @.exe@ on Windows), and write its answer to
 -- @DIR/NAME.reply@. Asked for @--version@, it says @stub-NAME version 0@ and
 -- adds a line to @DIR/NAME.version@. Asked anything else, it keeps the script
 -- it read on standard input in @DIR/NAME.in@, adds it to @DIR/NAME.all@, keeps
@@ -34,7 +34,7 @@ main = do
   hSetNewlineMode stdin noNewlineTranslation
   args <- getArgs
   case args of
-    "--version" : _ -> do
+    _ | "--version" `elem` args -> do
       writeRecord AppendMode (record ".version") "started\n"
       putStrLn ("stub-" <> name <> " version 0")
     _ -> do

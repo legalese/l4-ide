@@ -120,6 +120,43 @@ assumeModule = Text.unlines
   , "  AND `is unreasonable` (conduct p)"
   ]
 
+-- | One ASSUMEd input, a decision that reads it, and a decision that negates
+-- that one: the smallest module on which @NOT@ over a computed decision shows.
+negatedAssumeModule :: Text
+negatedAssumeModule = Text.unlines
+  [ "ASSUME Person IS A TYPE"
+  , ""
+  , "GIVEN p IS A Person"
+  , "ASSUME `is banned` p IS A BOOLEAN"
+  , ""
+  , "@export whether a person may enter"
+  , "GIVEN p IS A Person"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `may enter` p IF NOT `is in disgrace` p"
+  , ""
+  , "@export whether a person is in disgrace"
+  , "GIVEN p IS A Person"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `is in disgrace` p IF `is banned` p"
+  ]
+
+-- | A decision that calls itself on the tail of its list, and one that negates it.
+recursiveNegatedModule :: Text
+recursiveNegatedModule = Text.unlines
+  [ "@export"
+  , "GIVEN xs IS A LIST OF NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `all positive` IF"
+  , "  CONSIDER xs"
+  , "    WHEN EMPTY              THEN TRUE"
+  , "    WHEN x FOLLOWED BY rest THEN x GREATER THAN 0 AND `all positive` rest"
+  , ""
+  , "@export"
+  , "GIVEN xs IS A LIST OF NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `none positive` IF NOT `all positive` xs"
+  ]
+
 spec :: Spec
 spec = do
   describe "ASSUME-derived inputs reach the Blawx ontology" $ do
@@ -165,8 +202,14 @@ spec = do
       hasLine out "#abducible person(X)."
       hasLine out "#abducible behaviour(X)."
       hasLine out "#abducible is_authorised(X)."
+      hasLine out "#abducible -is_authorised(X)."
       hasLine out "#abducible has_been_warned(X)."
       hasLine out "#abducible conduct(X,Y)."
+      -- a boolean input is also declared in its negative sign (#1177); a value
+      -- input and a category are not
+      hasLine out "#abducible -has_been_warned(X)."
+      lacksLine out "#abducible -conduct("
+      lacksLine out "#abducible -person("
       hasLine out "?- may_issue(X)."
 
     it "still emits exactly one attribute declaration per stored field" $ do
@@ -178,6 +221,28 @@ spec = do
       Text.count "blawx_attribute(applicant,is_veteran,boolean)." out `shouldBe` 1
       hasLine out "#abducible age(X,Y)."
       hasLine out "#abducible is_veteran(X)."
+
+  -- #1177: NOT over a COMPUTED decision. It used to be `not p`, which holds for
+  -- an input nobody answered; it is the classical complement `-p`, worked out
+  -- from the decision's own rules. The ASSUME spelling reaches the dual through
+  -- a different door than a record field does (a boolean call on an input
+  -- predicate, not a projection tested against FALSE), so it is pinned here as
+  -- well as in the `negated-decision*.l4` goldens.
+  describe "NOT over a computed decision is its classical complement, never not (R5, #1177)" $ do
+    it "writes -is_in_disgrace from the decision's rule and calls it" $ do
+      out <- emitted negatedAssumeModule
+      hasLine out "according_to(sec_2_section,-is_in_disgrace,P) :- person(P),"
+      hasLine out "-is_banned(P)."
+      hasLine out "-is_in_disgrace(P) :- holds(sec_2_section,-is_in_disgrace,P)."
+      hasLine out "-is_in_disgrace(P)."
+      lacksLine out "not is_in_disgrace("
+
+    it "names the shape when the decision cannot be complemented" $ do
+      case blawxYaml recursiveNegatedModule of
+        Right _ -> expectationFailure "a negated recursive decision must be refused"
+        Left err -> do
+          err `shouldSatisfy` Text.isInfixOf "negated decision with no complement built"
+          err `shouldSatisfy` Text.isInfixOf "`all positive` is negated (in `none positive`)"
 
   describe "rule_text falls back @desc -> @ref -> stub" $ do
     it "A: prefers the @desc prose when both are present" $ do

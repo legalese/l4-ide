@@ -1301,7 +1301,9 @@ takesNumber root = or [ r `elem` [RepCounted, RepNamed] | n <- descendants root,
 -- its own join steps: 'Done' when the join released; 'Failed' when it was lost
 -- ('JoinFailed', 'JoinExpired'), stalled ('JoinStalled') or a member failed;
 -- 'PartlyDone' when some members are done and no join step is logged;
--- 'Awaiting' when members are armed and none is done. A group with no barrier
+-- 'Awaiting' when members are armed and none is done. One whose own deadline
+-- passes first has no member's step at all, only its join step, and is
+-- 'Failed'. A group with no barrier
 -- is 'Done' when all of its members are, 'Failed' when one failed, 'PartlyDone'
 -- when some are done and none failed.
 --
@@ -1416,12 +1418,24 @@ classify refusal steps root = fst (walk True True False root)
         let own = [ s | s <- steps, actionOf s == Just (action i) ]
             insts = map settledBy (instancesOf i steps)
             sites = nub [ m.moJoinSite | s <- own, Just nk <- [s.dsNorm], Just m <- [nk.nkMember] ]
-            joinEnds = [ e | s <- steps, Just nk <- [s.dsNorm], nk.nkSite `elem` sites, nk.nkAction == Nothing, JoinEnds e <- [effectOf s.dsOutcome] ]
+            joinEnds = joinsAt sites <> (if ownDeadline then joinsAt nameless else [])
+            joinsAt ss = [ e | s <- steps, Just nk <- [s.dsNorm], nk.nkSite `elem` ss, nk.nkAction == Nothing, JoinEnds e <- [effectOf s.dsOutcome] ]
+            -- a group whose own deadline passes before any of its members' does is
+            -- over before a member has looked at the event (legalese/l4-ide#1200):
+            -- its join step is then its only one, at a place that no member's step
+            -- names. It is this group's when no other could have left it
+            ownDeadline = null insts && j == OnceWithin && reached && not (any lostAlone others)
+            others = [ d | d <- descendants root, d.nid /= i ]
+            lostAlone d = case d.form of
+              FGroup _ OnceWithin _ _ _ _ _ -> null (instancesOf d.nid steps)
+              _                             -> False
+            nameless = nub [ nk.nkSite | s <- steps, Just nk <- [s.dsNorm], nk.nkAction == Nothing, nk.nkSite `notElem` memberSites ]
+            memberSites = [ m.moJoinSite | s <- steps, Just nk <- [s.dsNorm], Just m <- [nk.nkMember] ]
             barrier = j `elem` [Once, OnceWithin]
             -- a barrier whose join logged a stall (a MAY member lapsed, and
             -- there is no LEST to run) can never release: it counts as failed
             (st, routes)
-              | null insts = (NotStarted, Routes False False)
+              | null insts && null joinEnds = (NotStarted, Routes False False)
               | barrier =
                   ( if | Released `elem` joinEnds -> Done
                        | any (`elem` [Lost, Stalled]) joinEnds || any (== Just False) insts -> Failed

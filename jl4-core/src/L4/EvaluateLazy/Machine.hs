@@ -434,6 +434,10 @@ data Frame =
 -- reduces both conjuncts of @c1 and c2@ on one event (thesis Fig. 2.8,
 -- p. 49) and his monitor feeds a specification one event at a time (§2.3.6,
 -- p. 52). See 'startLockstep'.
+--
+-- What changes as it runs is strict: a field left as a thunk would hold the frame
+-- it was worked out from, and that one the frame before it, for every step of a
+-- long run.
 data LockstepFrame = MkLockstepFrame
   { lsGate    :: !Int
     -- ^ the number every gate of this compound carries ('mintGate'), so a
@@ -452,32 +456,44 @@ data LockstepFrame = MkLockstepFrame
   , lsType    :: Maybe (Type' Resolved)
   , lsStream  :: Reference
     -- ^ the part of the compound's stream no operand has been handed yet
-  , lsSlots   :: Seq OperandSlot
+  , lsSlots   :: !(Seq OperandSlot)
     -- ^ the operands, left first; a sequence, because a barrier has as many as it
     -- has members and changes one of them at a time ('slotsOf')
-  , lsRunning :: Maybe Int
+  , lsRunning :: !(Maybe Int)
     -- ^ the operand running above this frame; 'Nothing' while the frame is
     -- forcing 'lsStream'
-  , lsRound   :: [Int]
+  , lsRound   :: ![Int]
     -- ^ the operands still to be started, or still to be handed the current
     -- cell, in order
-  , lsCell    :: Maybe (Maybe Reference)
+  , lsCell    :: !(Maybe (Maybe Reference))
     -- ^ the cell this round hands out: 'Nothing' before the first event,
     -- @Just (Just e)@ the event @e@, @Just Nothing@ the end of the stream
+  , lsTurn    :: !(Maybe Turn)
+    -- ^ whose turn it is in this round: 'Nothing' while the cell is being
+    -- handed out ('nextTurn')
+  , lsAsking  :: !(Maybe Turn)
+    -- ^ the turn this compound waits for, in the compound it is a side of
+    -- ('awaitTurn')
+  , lsReached :: !(Maybe Rational)
+    -- ^ the instant up to which every deadline has lapsed on every side that
+    -- could, before this round or in it: the last event's, then each lapse's
+  , lsLeave   :: !(Maybe Leave)
+    -- ^ how far the running side can go without coming back here, in a turn that
+    -- lets deadlines lapse ('leaveFor')
   , lsTaken   :: !Int
     -- ^ how many events have been handed out
-  , lsHead    :: Maybe (Reference, Reference)
+  , lsHead    :: !(Maybe (Reference, Reference))
     -- ^ under an evaluation trace, the event and the rest of the stream while
     -- the frame forces the event, outside every operand ('lockstepReturn')
   , lsBase    :: DynState
     -- ^ the dynamic state the compound was applied under
   , lsEvents  :: Reference
     -- ^ the compound's whole stream, as it was applied ('provisionalAt')
-  , lsDropped :: [(Int, Int)]
+  , lsDropped :: ![(Int, Int)]
     -- ^ an @ROR@'s alternatives dropped because they were breached while
     -- another was still live (NORM-LOG-SPEC N17), each with the number of
     -- events handed out when it was dropped
-  , lsHeld    :: [(Int, Int)]
+  , lsHeld    :: ![(Int, Int)]
     -- ^ an @ROR@'s alternatives read as lost when they paused in this round,
     -- while another might still be open, each with the number of its waiting
     -- obligations no longer counted as open ('lockstepPause'); settled at
@@ -486,11 +502,11 @@ data LockstepFrame = MkLockstepFrame
     -- ^ the operands are the members of an @EVERY … ONCE ALL HAVE@, in roll
     -- order, and this is what it knows of them ('groupSettle'). 'lsOp' is
     -- then 'ValRAnd', which is how such a group is lost
-  , lsRest    :: Maybe Reference
+  , lsRest    :: !(Maybe Reference)
     -- ^ the gate the running member's stream ends in, in a group: a member
     -- that has finished hands on what follows its last event, so the gate is
     -- then linked to the group's own stream ('linkGate')
-  , lsAllLost :: Bool
+  , lsAllLost :: !Bool
     -- ^ an @ROR@ whose every alternative it has not dropped was lost at the
     -- end of its last round ('readLostAlternatives'), read by 'lostIn' when
     -- the @ROR@ waits inside another, so that a chain of nested @ROR@s is
@@ -510,13 +526,41 @@ data OperandSlot
     -- ^ finished: a verdict, or the residual it left when its stream ended
   deriving stock Show
 
--- | An operand that forced its gate: the frames it had pushed above the
--- compound's frame, top first, the gate it is waiting on, and the dynamic
--- state it had.
+-- | An operand that waits: the frames it had pushed above the compound's
+-- frame, top first, what it waits for, and the dynamic state it had.
 data PausedOperand = MkPausedOperand
   { poFrames :: [Frame]
-  , poGate   :: Reference
+  , poFor    :: WaitsFor
   , poDyn    :: DynState
+  }
+  deriving stock Show
+
+-- | What a paused operand waits for.
+data WaitsFor
+  = NextEvent Reference
+    -- ^ the next event: the gate it forced ('mintGate')
+  | ItsTurn Turn WHNF (Maybe Reference)
+    -- ^ its turn with the event it has ('awaitTurn'); the value to go on with
+    -- then, and the frame's 'lsRest' as it was
+  deriving stock Show
+
+-- | What a side of an in-step compound does next with an event it has been
+-- handed (Note [One event, one instant at a time]).
+data Turn
+  = Lapse !Rational
+    -- ^ a deadline that the event has passed lapses, at this instant
+  | Act
+    -- ^ the event is looked at as an act
+  deriving stock (Eq, Show)
+
+-- | The deadlines that one side of an in-step compound can let lapse on its own,
+-- because nothing on any other side comes between them.
+data Leave = MkLeave
+  { before :: !(Maybe Rational)
+    -- ^ those before this instant, when another side has something to lapse then
+  , watched :: !Bool
+    -- ^ an @ROR@ around it has another side open, and has to know when this one
+    -- is lost ('lostIn')
   }
   deriving stock Show
 
@@ -1059,7 +1103,7 @@ noteReachNow rf = do
         let back = [ viewKey party cell
                    | (party, cell) <- IntMap.elems (IntMap.difference (IntMap.restrictKeys before.hidden writes) after.hidden) ]
         unless (null back) $
-          siblingCheck (registerChange Returned st.ssClock st.ssClock back)
+          siblingCheck (registerChange Returned st.ssClock back)
       noteCtxRead noReads {crWrites = writes}
   -- legalese/l4-ide#1264: and if it came with ledger reads (a plain 'WHNF'
   -- that holds some: the others are shown at their serve sites), the operand
@@ -1819,6 +1863,12 @@ peekClock rf = peekWHNF rf >>= \ case
   Just (ValNumber t) -> pure (Just t)
   Just v             -> Nothing <$ datedClockGuard "a clock the machine peeked at" v
   Nothing            -> pure Nothing
+
+-- | The stamp of an event, if it has been worked out.
+peekStamp :: Reference -> Eval (Maybe Rational)
+peekStamp e = peekWHNF e >>= \ case
+  Just (ValEvent _ _ t) -> peekClock t
+  _                     -> pure Nothing
 
 -- | The refusal for an event of a dated trace written after one that is later,
 -- or before the trace's start: 'Nothing' when the stamp is no earlier than the
@@ -3608,11 +3658,11 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
       fork = case rexpr1 of
         Right ValObligation {} -> True
         _                      -> False
-      ((begun, scope, taken), opened) = case known of
+      ((begun, scope), opened) = case known of
         Just (mark, s, _) -> reopenScope mark s clock outer
         Nothing ->
           let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
-          in ((s, s, 0), st)
+          in ((s, s), st)
       env = Map.delete lifecycleScopeUnique env0
       outerPath = outer.ssPath
       rsite = operandsSite rexpr1 rexpr2
@@ -3637,12 +3687,12 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   pushFrame (RestoreSibling outerPath outer.ssClock outer.ssHosts)
   case rs of
     [time, events] | inStep -> do
-      liftIO (modifyIORef' sref (setTaken scope taken))
+      liftIO (modifyIORef' sref (addStep scope))
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
         { lsGate = begun, lsScope = scope, lsOp = op, lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
         , lsStream = events, lsSlots = Seq.fromList [SlotPending rexpr1, SlotPending rexpr2]
-        , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTaken = taken, lsHead = Nothing
+        , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
@@ -3689,19 +3739,18 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
 -- * When every operand has finished, the two values are combined by the same
 --   'RBinOp2' arms as before.
 --
--- So every operand takes event n before any takes event n+1. A record made on
--- one side while it takes an event is in the ledger for every read the other
--- side makes from the next event on; within one event the left side runs
--- first. That is not yet goal A as NORM-LOG-SPEC rules it (2026-10-26): N20
--- settles every deadline an event reveals, in every operand, before any
--- operand matches the event, and N19 has a match not see what a sibling
--- records while matching the same event; this frame does neither, since an
--- operand settles and matches in one turn. The sibling-read check stays as
--- the backstop for what that cannot
--- order (two accesses while the sides take the same event, in an order other
--- than their instants', or at one instant), and it now knows which event each
--- access was made at ('setTaken'), so two events with one stamp are ordered
--- as the trace orders them.
+-- So every operand takes event n before any takes event n+1, and within one
+-- event every deadline that it shows has passed lapses, in every operand and in
+-- the order of the instants, before any operand looks at the event as an act
+-- (Note [One event, one instant at a time]; NORM-LOG-SPEC N20). A record is in
+-- the ledger for every read the other side makes at a later instant or from the
+-- next event on; at one instant the left side runs first. That is not all of
+-- goal A as NORM-LOG-SPEC rules it (2026-10-26): N19 has a match not see what a
+-- sibling records while matching the same event, which would take a snapshot of
+-- the ledger. The sibling-read check stays as the backstop for what this cannot
+-- order (two accesses at one instant while the sides take one event), and it
+-- knows which step each access was made in ('addStep'), so two events with one
+-- stamp are ordered as the trace orders them.
 --
 -- An @ROR@ runs in step too (NORM-LOG-SPEC N17, ruled 2026-10-26; S2 build
 -- PR 3a): every alternative steps on every event, one that is breached while
@@ -3769,6 +3818,10 @@ linkGate gate stream = do
 isGate :: Resolved -> Bool
 isGate r = (getUnique r).sort == 'g'
 
+-- | Is this the variable by which a gate stands for another stream ('linkGate')?
+isLink :: Resolved -> Bool
+isLink r = (getUnique r).sort == 'r'
+
 -- | The dynamic state as it is now.
 captureDyn :: Eval DynState
 captureDyn = do
@@ -3806,7 +3859,8 @@ lockstepNext ls = case ls.lsRound of
     , any (\ case { SlotDone ValFulfilled -> True; _ -> False }) (slotsOf ls) ->
         lockstepNext ls {lsRound = []}
   i : is -> do
-    let running = ls {lsRound = is, lsRunning = Just i, lsSlots = setSlot i SlotRunning ls.lsSlots}
+    leave <- if null is then leaveOf ls i else pure Nothing
+    let running = ls {lsRound = is, lsRunning = Just i, lsLeave = leave, lsSlots = setSlot i SlotRunning ls.lsSlots}
     case Seq.lookup i ls.lsSlots of
       Just (SlotPending (Right member)) | isJust ls.lsGroup -> do
         setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
@@ -3832,21 +3886,229 @@ lockstepNext ls = case ls.lsRound of
         maybeEvaluate (operandEnv ls.lsEnv) rexpr
       Just (SlotPaused po) -> do
         setDyn po.poDyn
-        (cell, rest) <- case ls.lsCell of
-          Just (Just e) -> do
+        (val, rest) <- case (po.poFor, ls.lsCell) of
+          (ItsTurn _ val rest, _) -> pure (val, rest)
+          (NextEvent waited, Just (Just e)) -> do
             gate <- mintGate ls.lsGate
-            pure (ValCons e gate, Just gate)
-          _             -> pure (ValNil, Nothing)
-        updateThunkToWHNF po.poGate cell
+            let cell = ValCons e gate
+            updateThunkToWHNF waited cell
+            pure (cell, Just gate)
+          (NextEvent waited, _) -> do
+            updateThunkToWHNF waited ValNil
+            pure (ValNil, Nothing)
         pushFrame (Lockstep running {lsRest = rest})
         traverse_ pushFrame (reverse po.poFrames)
-        continueBackward cell
+        continueBackward val
       _ -> lockstepNext ls {lsRound = is}
-  [] | Just step <- ls.lsGroup -> groupSettle ls step
-     | otherwise               -> readLostAlternatives ls >>= lockstepSettle
+  [] -> do
+    -- how far this has gone counts for the compound it is a side of, too
+    for_ ls.lsTurn \ case
+      Lapse now -> turnOwner ls.lsStream >>= traverse_ \ g -> onOwner g \ _ outer -> pure (Just (hasReached now outer))
+      Act       -> pure ()
+    turn <- nextTurn ls
+    reached <- maybe (startOfCompound ls) (pure . Just) ls.lsReached
+    let taken d = case ls.lsTurn of
+          Just (Lapse now) -> d <= now
+          _                -> False
+    case turn of
+      -- more to lapse on a side at the instant that is being taken
+      _ | Just now <- ls.lsTurn, any taken (lapsesOf ls) -> takeTurn ls now
+      -- and before anything is decided at an instant that was reached before
+      Just (Lapse d) | not (taken d), maybe False (d <=) reached -> askTurn ls (Lapse d)
+      _ | Just step <- ls.lsGroup -> groupSettle ls step
+        | otherwise               -> readLostAlternatives ls >>= lockstepSettle
 
--- | The end of an in-step compound's round: settle, drop, combine, or take
--- the next cell of the stream.
+-- Note [One event, one instant at a time]
+-- ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+--
+-- An event shows how late it is, and with that, on every side of a compound,
+-- which deadlines have passed. Those lapsed when they passed, and not when the
+-- event came (Meng, 2026-12-22, legalese/l4-ide#1200: a choice is settled when it
+-- happens, not when someone notices; NORM-LOG-SPEC N10 and N20: every deadline is
+-- settled before an event is matched, in the order of the instants). So a round
+-- has turns:
+--
+-- * The cell is handed out: each side takes it as far as its first deadline that
+--   the event has passed, or as far as looking at the event as an act, and
+--   waits there ('awaitTurn'). Every deadline has then been worked out, against
+--   the records there were before the event.
+-- * The earliest deadline lapses, on every side that has one at that instant,
+--   with what follows from it until that waits in its turn. Then the compound is
+--   looked at as at the end of a round: an @ROR@ with a fulfilled side is
+--   settled, at that instant, and its other side never sees the event. Then the
+--   next one.
+-- * When no deadline is left that the event has passed, each side looks at the
+--   event as an act, left first.
+--
+-- So an event that nobody acts on ('WAITUNTIL'), put anywhere into the trace,
+-- changes nothing: it only does early some of the turns of the event after it.
+--
+-- A compound that is a side of another waits in its turn for the earliest of
+-- its own sides ('askTurn'). Which compound a side waits in is told by the rest
+-- of its events, which is that compound's gate ('turnOwner'): a side can run
+-- another contract, over events of its own, and that waits for nobody. An @ROR@
+-- that is not run in step goes over the events with one side after the other,
+-- and only the last one it was handed has a gate after it.
+--
+-- The deadline on an @EVERY@'s @ONCE@ line is an instant like the members' own.
+
+-- | What the sides of an in-step compound that have the event wait for, the
+-- first of it: the earliest instant at which something lapses, or, when nothing
+-- does, looking at the event as an act. 'Nothing' when every side is done with it.
+nextTurn :: LockstepFrame -> Machine (Maybe Turn)
+nextTurn ls = do
+  -- a barrier that no member of is still waiting is over
+  ofGroup <- case ls.lsGroup of
+    Just step | not (null (pausedSlots ls.lsSlots)) -> fmap (.failsAt) <$> groupLateBy ls step
+    _                                               -> pure Nothing
+  pure case maybeToList ofGroup <> lapsesOf ls of
+    d : ds -> Just (Lapse (foldl' min d ds))
+    [] | Act `elem` turnsOf ls -> Just Act
+       | otherwise             -> Nothing
+
+-- | What each side of an in-step compound that waits for its turn waits for.
+turnsOf :: LockstepFrame -> [Turn]
+turnsOf ls = [ t | SlotPaused MkPausedOperand {poFor = ItsTurn t _ _} <- slotsOf ls ]
+
+-- | The instants at which something is to lapse on a side.
+lapsesOf :: LockstepFrame -> [Rational]
+lapsesOf ls = [ d | Lapse d <- turnsOf ls ]
+
+-- | The sides whose turn it is take it.
+takeTurn :: LockstepFrame -> Turn -> Machine Config
+takeTurn ls turn = do
+  unless (ls.lsTurn == Just turn) (newStep ls)
+  lockstepNext ls
+   { lsTurn = Just turn
+   , lsAsking = Nothing
+   , lsReached = case turn of { Lapse now -> Just now; Act -> ls.lsReached }
+   , lsRound = [ i | (i, SlotPaused MkPausedOperand {poFor = ItsTurn t _ _}) <- zip [0 ..] (slotsOf ls), due t ] }
+  where
+    due t = case (t, turn) of
+      (Lapse d, Lapse now) -> d <= now
+      _                    -> t == turn
+
+-- | The sides of an in-step compound go on: with a new event, or with their next
+-- turn with the one they have. What they read and record from here on comes after
+-- what they did before.
+newStep :: LockstepFrame -> Eval ()
+newStep ls = asks (.siblings) >>= \ sref -> liftIO (modifyIORef' sref (addStep ls.lsScope))
+
+-- | Take this turn, once it has come in the compound this one is a side of.
+askTurn :: LockstepFrame -> Turn -> Machine Config
+askTurn ls turn = turnOwner ls.lsStream >>= \ case
+  Nothing -> takeTurn ls turn
+  Just g  -> leaveFor g [Lockstep ls] turn >>= \ case
+    True  -> takeTurn ls turn
+    False -> do
+      setDyn ls.lsBase
+      pushFrame (Lockstep ls {lsRunning = Nothing, lsAsking = Just turn})
+      pauseForTurn g turn ValNil
+
+-- | An obligation has an event in hand, and @events@ after it. Do this once its
+-- turn has come: at once, or, in a compound whose sides run in step, by the
+-- frame @later@, which is handed @val@.
+awaitTurn :: Reference -> Turn -> WHNF -> ContractFrame -> Machine Config -> Machine Config
+awaitTurn events turn val later now = turnOwner events >>= \ case
+  Nothing -> now
+  Just g  -> leaveFor g [] turn >>= \ case
+    True  -> now
+    False -> do
+      pushFrame (ContractFrame later)
+      pauseForTurn g turn val
+
+-- | How far the side @i@, the last to go in this turn, can go without coming back
+-- ('Leave'). A chain of compounds each of which starts in a @LEST@ of the one
+-- before it would otherwise be gone through from the outermost in for every
+-- deadline that one late event has passed.
+leaveOf :: LockstepFrame -> Int -> Machine (Maybe Leave)
+leaveOf ls i = case ls.lsTurn of
+  Just (Lapse _) | isNothing ls.lsGroup -> around >>= \ case
+    Nothing    -> pure Nothing
+    Just outer -> do
+      ends <- overAt outer
+      pure (if ends then Nothing else Just (within outer))
+  _ -> pure Nothing
+  where
+    others = [ (j, sl) | (j, sl) <- zip [0 ..] (slotsOf ls), j /= i, j `notElem` map fst ls.lsDropped ]
+    next = [ d | (_, SlotPaused MkPausedOperand {poFor = ItsTurn (Lapse d) _ _}) <- others ]
+    within outer = MkLeave
+      { before = if null upTo then Nothing else Just $! minimum upTo
+      , watched = outer.watched || (ls.lsOp == ValROr && not (null others)) }
+      where
+        upTo = maybeToList outer.before <> next
+    -- at the end of this instant the compound is over, or drops another side, or
+    -- the ROR around it has to know that it is lost
+    overAt outer = case ls.lsOp of
+      ValROr
+        | or [ True | (_, SlotDone ValFulfilled) <- others ] -> pure True
+        | otherwise -> or <$> sequence [ lostIn po.poFrames | (_, SlotPaused po) <- others ]
+      ValRAnd
+        | not outer.watched -> pure False
+        | or [ True | (_, SlotDone (shownValue -> ValBreached _)) <- others ] -> pure True
+        | otherwise -> or <$> sequence [ lostIn po.poFrames | (_, SlotPaused po) <- others ]
+    around = turnOwner ls.lsStream >>= \ case
+      Nothing -> pure (Just MkLeave {before = Nothing, watched = False})
+      Just g  -> do
+        s <- liftIO . readIORef =<< asks (.stack)
+        pure (listToMaybe [ outer.lsLeave | Lockstep outer <- s.frames, outer.lsGate == g ] & join)
+
+-- | May the running side of the compound numbered @g@ take this turn without
+-- coming back? @asker@ is the side's own frame, if it is a compound.
+leaveFor :: Int -> [Frame] -> Turn -> Machine Bool
+leaveFor g asker = \ case
+  Act     -> pure False
+  Lapse d -> onOwner g \ segment ls -> case ls.lsLeave of
+    Just leave | maybe True (d <) leave.before -> do
+      lost <- if leave.watched then lostIn (asker <> segment) else pure False
+      pure (if lost then Nothing else Just (hasReached d ls))
+    _ -> pure Nothing
+
+-- | Every deadline up to this instant has lapsed on the running side of this
+-- compound, and none is left on another.
+hasReached :: Rational -> LockstepFrame -> LockstepFrame
+hasReached now ls = case ls.lsTurn of
+  Just (Lapse d) | d < now, isJust ls.lsLeave -> ls {lsTurn = Just (Lapse now), lsReached = Just now}
+  _                                           -> ls
+
+-- | Look at the compound numbered @g@, given the frames above it, and change it if
+-- there is something to change.
+onOwner :: Int -> ([Frame] -> LockstepFrame -> Machine (Maybe LockstepFrame)) -> Machine Bool
+onOwner g f = do
+  stackRef <- asks (.stack)
+  s <- liftIO (readIORef stackRef)
+  case break (ownsGate g) s.frames of
+    (segment, Lockstep ls : under) -> f segment ls >>= \ case
+      Nothing  -> pure False
+      Just ls' -> True <$ liftIO (writeIORef stackRef (MkStack s.size (segment <> (Lockstep ls' : under))))
+    _ -> pure False
+
+-- | Is this the frame of the in-step compound numbered @g@?
+ownsGate :: Int -> Frame -> Bool
+ownsGate g = \ case
+  Lockstep ls -> ls.lsGate == g
+  _           -> False
+
+-- | The number of the in-step compound that hands out these events and has none
+-- handed out after the one before them, if there is one.
+turnOwner :: Reference -> Eval (Maybe Int)
+turnOwner events = liftIO (readIORef events.pointer) >>= \ case
+  Unevaluated _ (Var _ n) env
+    | isGate n -> pure (Just (getUnique n).unique)
+    | isLink n, Just stream <- Map.lookup (getUnique n) env -> turnOwner stream
+  _ -> pure Nothing
+
+-- | When the compound started, as far as that is known: its own time, and the
+-- clocks of what an earlier run left waiting in it.
+startOfCompound :: LockstepFrame -> Eval (Maybe Rational)
+startOfCompound ls = do
+  clocks <- catMaybes <$> traverse peekClock ls.lsClocks
+  pure case clocks of
+    []     -> Nothing
+    c : cs -> Just (foldl' max c cs)
+
+-- | The end of a turn of an in-step compound: settle, drop, combine, go on with
+-- the next turn, or take the next cell of the stream.
 lockstepSettle :: LockstepFrame -> Machine Config
 lockstepSettle ls = case () of
   _
@@ -3871,7 +4133,7 @@ lockstepSettle ls = case () of
             restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock ls.lsBase.dyHosts
             siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsGate) At start) writes)
             setDyn ls.lsBase
-        rorSettled ls.lsScope ls.lsCell (map (\ (i, _) -> (i, ls.lsTaken)) others <> ls.lsDropped)
+        rorSettled ls (map fst others <> map fst ls.lsDropped)
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled noInstants
           (Just (case fulfilled of [0] -> LeftSide; [1] -> RightSide; _ -> BothSides)) False
         continueBackward ValFulfilled
@@ -3919,16 +4181,23 @@ lockstepSettle ls = case () of
         setDyn ls.lsBase
         joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
         continueBackward =<< rorSurvivor ls survivor
-    | not (null (pausedSlots ls.lsSlots)) -> do
-        setDyn ls.lsBase
-        pushFrame (Lockstep ls {lsRunning = Nothing})
-        continueRef ls.lsStream
+    | not (null (pausedSlots ls.lsSlots)) -> lockstepGoOn ls
     | [SlotDone v1, SlotDone v2] <- slotsOf ls -> do
         setDyn ls.lsBase
         pushFrame (ContractFrame (RBinOp2 MkRBinOp2 {op = ls.lsOp, rval1 = v1, env = ls.lsEnv, scope = ls.lsScope, rsite = ls.lsSite, appliedTo = lockstepSpan ls}))
         continueBackward v2
     | otherwise -> internalException $ RuntimeTypeError
         "an in-step compound ended its round with an operand neither waiting nor finished"
+
+-- | An in-step compound with a side that waits, and nothing decided: the next
+-- turn, or the next cell of the stream.
+lockstepGoOn :: LockstepFrame -> Machine Config
+lockstepGoOn ls = nextTurn ls >>= \ case
+  Just turn -> askTurn ls turn
+  Nothing   -> do
+    setDyn ls.lsBase
+    pushFrame (Lockstep ls {lsRunning = Nothing})
+    continueRef ls.lsStream
 
 -- | What an @ROR@ answers when its events end with one side lost and @v@, the
 -- other side's value, its answer: @v@, with the whole @ROR@ beside it
@@ -3979,6 +4248,7 @@ lockstepReturn ls val = case ls.lsRunning of
     for_ ls.lsRest \ gate -> linkGate gate ls.lsStream
     memberDone ls {lsRunning = Nothing, lsRest = Nothing} step {current = i} val
   Just i -> lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotDone val) ls.lsSlots}
+  Nothing | Just turn <- ls.lsAsking -> takeTurn ls turn
   Nothing | Just (e, rest) <- ls.lsHead -> handOut e rest
   Nothing -> case val of
     ValCons e rest -> do
@@ -3993,7 +4263,7 @@ lockstepReturn ls val = case ls.lsRunning of
           continueRef e
         else handOut e rest
     ValNil ->
-      lockstepNext ls {lsCell = Just Nothing, lsRound = pausedSlots ls.lsSlots}
+      lockstepNext ls {lsCell = Just Nothing, lsTurn = Nothing, lsRound = pausedSlots ls.lsSlots}
     _ -> internalException $ RuntimeTypeError $
       "expected a list of events but found: " <> prettyLayout val
   where
@@ -4008,9 +4278,10 @@ lockstepReturn ls val = case ls.lsRunning of
           readGroupDeadline step.ctx Nothing d
     handOut e rest = do
       let n = ls.lsTaken + 1
-      sref <- asks (.siblings)
-      liftIO (modifyIORef' sref (setTaken ls.lsScope n))
-      lockstepNext ls {lsHead = Nothing, lsStream = rest, lsCell = Just (Just e), lsTaken = n, lsRound = pausedSlots ls.lsSlots}
+      newStep ls
+      -- everything has lapsed that the event before this one had passed
+      before <- maybe (pure Nothing) peekStamp (join ls.lsCell)
+      lockstepNext ls {lsHead = Nothing, lsStream = rest, lsCell = Just (Just e), lsTurn = Nothing, lsReached = before <|> ls.lsReached, lsTaken = n, lsRound = pausedSlots ls.lsSlots}
 
 -- | An operand forced the gate of the compound numbered @g@: store it, with
 -- the frames it pushed above the compound's frame, and go on.
@@ -4019,15 +4290,31 @@ lockstepPause g = do
   stackRef <- asks (.stack)
   s <- liftIO (readIORef stackRef)
   case s.frames of
-    UpdateThunk gateRef saved _ : framesAbove ->
-      case break owner framesAbove of
+    UpdateThunk gateRef saved _ : framesAbove -> do
+      -- the gate's force is not finished: its read span closes as an
+      -- unforced thunk's does, and the gate is written when it resumes
+      void (swapCtxReads saved)
+      pauseOperand g (s.size - 1) framesAbove (const (NextEvent gateRef))
+    _ -> internalException $ RuntimeTypeError
+      "the next event of an in-step compound was asked for outside a thunk"
+
+-- | An operand of the compound numbered @g@ waits for its turn with the event it
+-- has ('awaitTurn'), and is handed @val@ then.
+pauseForTurn :: Int -> Turn -> WHNF -> Machine Config
+pauseForTurn g turn val = do
+  s <- liftIO . readIORef =<< asks (.stack)
+  pauseOperand g s.size s.frames (ItsTurn turn val . (.lsRest))
+
+-- | Store the running operand of the compound numbered @g@, with the frames it
+-- has pushed above the compound's frame, and go on. The stack is given.
+pauseOperand :: Int -> Int -> [Frame] -> (LockstepFrame -> WaitsFor) -> Machine Config
+pauseOperand g size frames waitsFor =
+      case break (ownsGate g) frames of
         (segment, Lockstep ls : framesBelow) | Just i <- ls.lsRunning -> do
-          -- the gate's force is not finished: its read span closes as an
-          -- unforced thunk's does, and the gate is written when it resumes
-          void (swapCtxReads saved)
-          liftIO (writeIORef stackRef (MkStack (s.size - 2 - length segment) framesBelow))
+          stackRef <- asks (.stack)
+          liftIO (writeIORef stackRef (MkStack (size - 1 - length segment) framesBelow))
           dyn <- captureDyn
-          let po = MkPausedOperand {poFrames = segment, poGate = gateRef, poDyn = dyn}
+          let po = MkPausedOperand {poFrames = segment, poFor = waitsFor ls, poDyn = dyn}
           -- an ROR alternative that is an RAND already lost is read as such
           -- at the end of the round ('readLostAlternatives'), when it is
           -- known whether another alternative is still open. If another
@@ -4050,22 +4337,14 @@ lockstepPause g = do
           lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotPaused po) ls.lsSlots, lsHeld = held <> ls.lsHeld}
         _ -> internalException $ RuntimeTypeError
           "an operand asked for the next event of a compound that is not waiting for it"
-    _ -> internalException $ RuntimeTypeError
-      "the next event of an in-step compound was asked for outside a thunk"
-  where
-    owner = \ case
-      Lockstep ls -> ls.lsGate == g
-      _           -> False
 
 -- | Unwinding through an in-step compound: the paused operands are unwound as
 -- if they were on the stack, and their gates are made forcible again.
 unwindLockstep :: LockstepFrame -> Eval ()
 unwindLockstep ls = do
   for_ (slotsOf ls) \ case
-    SlotPaused po -> do
-      traverse_ unwindFrame po.poFrames
-      restoreThunkOnUnwind po.poGate Nothing
-    _ -> pure ()
+    SlotPaused po -> unwindPaused po
+    _             -> pure ()
   setDyn ls.lsBase
 
 -- | At the end of an @ROR@'s round, each waiting alternative that is an
@@ -4175,7 +4454,9 @@ dropPaused po = do
 unwindPaused :: PausedOperand -> Eval ()
 unwindPaused po = do
   traverse_ unwindFrame po.poFrames
-  restoreThunkOnUnwind po.poGate Nothing
+  case po.poFor of
+    NextEvent gate -> restoreThunkOnUnwind gate Nothing
+    ItsTurn {}     -> pure ()
 
 -- | An @ROR@ alternative that is waiting at the end of a round, read as
 -- lost ('readLostAlternatives'): if it is an @RAND@ run
@@ -4322,9 +4603,7 @@ settledRandIn frames = case dropWhile passesOnFrame frames of
       joinedStep ls.lsScope ls.lsEnv ls.lsOp (JoinBreached summary) (breachInstants r) (Just side) False
     passesOn = passesOnFrame
     -- the frames of a plain obligation waiting for its next event
-    plainWait = \ case
-      ContractFrame (Contract1 _) -> True
-      f                           -> passesOn f
+    plainWait f = waitsForEvent f || passesOn f
 
 -- | A frame that passes a value on unchanged, restoring state as it goes
 -- ('settledRandIn', 'lostIn'; unwound by 'dropPaused'). One is on top where what
@@ -4356,16 +4635,24 @@ restoresTemporal = \ case
 -- inside it that runs in step, those of its own paused operands.
 waitingIn :: [Frame] -> Int
 waitingIn = sum . map \ case
-  ContractFrame (Contract1 _) -> 1
   Lockstep inner -> sum [ waitingIn po.poFrames | SlotPaused po <- slotsOf inner ]
-  _ -> 0
+  f | waitsForEvent f -> 1
+    | otherwise       -> 0
 
--- | Where an @ROR@ run in step settles (NORM-LOG-SPEC N17): its scope, the
--- cell its round handed out, and the alternatives it drops, each with the
--- number of events handed out when it was dropped. It is called only when a
+-- | Is this the frame of an obligation that waits, for its next event or for its
+-- turn with the one it has?
+waitsForEvent :: Frame -> Bool
+waitsForEvent = \ case
+  ContractFrame Contract1 {}  -> True
+  ContractFrame Contract5b {} -> True
+  ContractFrame Contract5c {} -> True
+  _                           -> False
+
+-- | An @ROR@ run in step settles (NORM-LOG-SPEC N17), and drops these
+-- alternatives. It is called only when a
 -- fulfilled alternative settles the choice, and records the dropped
--- alternatives with the log position and the stamp of the settle, not of each
--- drop (N18). From here a plain @RECALL@ skips what they wrote ('plainView').
+-- alternatives with the log position and the instant of the settle, not of each
+-- drop (N18): the deadline that lapsed, or the stamp of the act. From here a plain @RECALL@ skips what they wrote ('plainView').
 -- An @ROR@ that ends breached records none, so what its sides recorded stays
 -- visible (ruled, PARTICIPATIONTROPHY, NORM-LOG-SPEC §6.1); and so does one
 -- whose stream ends with a side failed and the other still waiting, until a
@@ -4373,22 +4660,17 @@ waitingIn = sum . map \ case
 -- sibling-read check ('registerChange'): every cell with a write that a
 -- dropped alternative made or was served, so that the answer does not turn on
 -- which side reached a shared name first.
-rorSettled :: Int -> Maybe (Maybe Reference) -> [(Int, Int)] -> Eval ()
-rorSettled scope cell alternatives = do
-  (stamp, when') <- case cell of
-    Just (Just e) -> peekWHNF e >>= \ case
-      Just (ValEvent _ _ t) -> do
-        stamp <- peekWHNF t >>= \ case
-          Just (ValNumber n) -> pure (Just n)
-          _ -> pure Nothing
-        (stamp,) . maybe Unclocked At <$> peekClock t
-      _ -> pure (Nothing, Unclocked)
+rorSettled :: LockstepFrame -> [Int] -> Eval ()
+rorSettled ls alternatives = do
+  (stamp, when') <- case (ls.lsTurn, ls.lsCell) of
+    (Just (Lapse d), _) -> pure (Just d, At d)
+    (_, Just (Just e))  -> (\ stamp -> (stamp, maybe Unclocked At stamp)) <$> peekStamp e
     -- before the first event: the compound's own clock
-    Nothing -> (Nothing,) . (.ssClock) <$> readEvalRef (.siblings)
-    Just Nothing -> pure (Nothing, Unclocked)
+    (_, Nothing)        -> (Nothing,) . (.ssClock) <$> readEvalRef (.siblings)
+    (_, Just Nothing)   -> pure (Nothing, Unclocked)
   storeRef <- asks (.envLedger)
   store <- liftIO (readIORef storeRef)
-  let pairs = [ (scope, i) | (i, _) <- alternatives ]
+  let pairs = [ (ls.lsScope, i) | i <- alternatives ]
       touched = Set.toList (Set.fromList
         [ viewKey party path
         | (party, path, prov) <- storeEntries store
@@ -4398,9 +4680,7 @@ rorSettled scope cell alternatives = do
   -- is not built ('storeDrop' makes its own pass over the ledger either way)
   st <- readEvalRef (.siblings)
   when (inCompound st && not (null touched)) $
-    -- the choice was settled after the ROR started and no later than the
-    -- event that showed it
-    siblingCheck (registerChange Settled st.ssClock when' touched)
+    siblingCheck (registerChange Settled when' touched)
 
 -- | A cell as the sibling-read check names it: the ledger it is in, a party's
 -- own or ('Nothing') the official record, and its name.
@@ -5700,28 +5980,10 @@ backwardContractFrame val = \ case
         "expected a DATE as a calendar period's last day but got: " <> prettyLayout v
     pushCFrame resume
     continueBackward (ValNumber (fromInteger (dayNumberFromDay lastDay) - base))
-  Contract5 CheckTiming {..} -> do
+  Contract5 frame@CheckTiming {..} -> do
     stamp <- assertTime ev'time
     time' <- assertTime time
-    -- The closing edge, forced. A NUMBER is a duration: unanchored and with
-    -- no AFTER, it counts from the obligation's clock — its arming, on this
-    -- first evaluation — and after that evaluation it is the REMAINING due
-    -- relative to the clock, so the same sum holds. Anchored (@WITHIN d OF
-    -- …@, R-Q7) it is ABSOLUTE, the anchor's instant plus @d@, which may
-    -- already be in the past at arming; then this very event reveals the
-    -- expiry, which is right and not an error. Beside an AFTER, a bare
-    -- WITHIN counts from the instant the window opens ('origin' is that
-    -- instant: R-X5 as amended, re-anchor). A DATE is a @BEFORE@: the
-    -- instant itself, lowered by its serial ('lowerInstant' refuses a clock
-    -- that is not on that scale).
-    deadline <- case val of
-      ValNumber due' -> pure (fromMaybe time' origin + due')
-      ValDate _      -> lowerInstant "BEFORE" armed val
-      -- a duration that is not known (a section GIVEN with no value): say
-      -- what the run waits on, as an unknown elsewhere does
-      v | Just ns <- unknownNames v -> stuckOn ns
-      v -> typeMismatch [v] "the deadline" $
-        "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
+    deadline <- closingInstant frame val
     -- The empty window (§5.1.2.2): a window that closes before it opens.
     -- The explicitly anchored @AFTER d1 WITHIN d2 OF …@ with @d1 > d2@ from
     -- one anchor is the ruled case, and the checker catches it when both
@@ -5730,7 +5992,9 @@ backwardContractFrame val = \ case
     -- earlier than the opening, two anchors, a negative bare @WITHIN@), for
     -- the note's wording is per shape (adversarial pass of 2026-09-16, F3).
     -- The obligation then runs as written: every act is early or late, and
-    -- the expiry is what ends it.
+    -- the expiry is what ends it. It is said here, before the side waits for its
+    -- turn, so that a side that is dropped at an earlier deadline has said it
+    -- whether or not an idle event came first (legalese/l4-ide#1200).
     case (opens, due) of
       (Left (Just opening), Left (Just closing)) -> forM_ openT \ open ->
         when (open > deadline) $
@@ -5741,6 +6005,18 @@ backwardContractFrame val = \ case
         when (open > deadline) $
           do { inst <- instantRenderer; tellNote (emptyWindowNote inst (MkOpening emptyAnno (Lit emptyAnno (NumericLit emptyAnno 0)) Nothing) closing False False open deadline) }
       _ -> pure ()
+    let go = backwardContractFrame val (Contract5b frame)
+    if stamp > deadline
+      then do
+        -- it lapses at its instant, and before that everything that lapses
+        -- earlier on another side (Note [One event, one instant at a time])
+        lapses <- maybe deadline (max deadline) <$> peekClock armed
+        awaitTurn events (Lapse lapses) val (Contract5b frame) go
+      else go
+  Contract5b frame@CheckTiming {..} -> do
+    stamp <- assertTime ev'time
+    time' <- assertTime time
+    deadline <- closingInstant frame val
     let
       -- which edges are dates (legalese/l4-ide#1279): as they are written, at
       -- the first event, and as that event found them afterwards. A bare
@@ -5978,6 +6254,10 @@ backwardContractFrame val = \ case
         let fixedOpen = if opensOnDate then openT <|> fixed.fixedOpen else Nothing
             fixedDue  = if closesOnDate then Just deadline else fixed.fixedDue
         lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..}
+  Contract5c LookAtEvent {party, look} -> do
+    memberLooked look.norm
+    pushCFrame (Contract6 look)
+    maybeEvaluate look.env party
   Contract6 PartyWHNF {..} -> do
     -- P2b: the party is forced now; every later frame's key knows the bearer.
     pushCFrame (Contract7 PartyEqual {party = val, norm = bearing val norm, ..})
@@ -6614,6 +6894,29 @@ backwardContractFrame val = \ case
         let fixedOpen = if opensOnDateOf openAbsolute fixed opens then openT <|> fixed.fixedOpen else Nothing
         lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, fixed = fixed {fixedOpen}, ..}
 
+    -- The instant of the closing edge, forced. A NUMBER is a duration: unanchored and with
+    -- no AFTER, it counts from the obligation's clock — its arming, on this
+    -- first evaluation — and after that evaluation it is the REMAINING due
+    -- relative to the clock, so the same sum holds. Anchored (@WITHIN d OF
+    -- …@, R-Q7) it is ABSOLUTE, the anchor's instant plus @d@, which may
+    -- already be in the past at arming; then this very event reveals the
+    -- expiry, which is right and not an error. Beside an AFTER, a bare
+    -- WITHIN counts from the instant the window opens ('origin' is that
+    -- instant: R-X5 as amended, re-anchor). A DATE is a @BEFORE@: the
+    -- instant itself, lowered by its serial ('lowerInstant' refuses a clock
+    -- that is not on that scale).
+    closingInstant :: CheckTiming -> WHNF -> Machine Rational
+    closingInstant CheckTiming {time, origin, armed} = \ case
+      ValNumber due' -> do
+        time' <- assertTime time
+        pure (fromMaybe time' origin + due')
+      v@(ValDate _) -> lowerInstant "BEFORE" armed v
+      -- a duration that is not known (a section GIVEN with no value): say
+      -- what the run waits on, as an unknown elsewhere does
+      v | Just ns <- unknownNames v -> stuckOn ns
+      v -> typeMismatch [v] "the deadline" $
+        "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
+
     -- An event in the obligation's window: is it the act? A member of a barrier
     -- does not ask once the group's own deadline has passed: what is done after
     -- it decides nothing, and its PROVIDED is not worked out ('groupSettle').
@@ -6627,9 +6930,8 @@ backwardContractFrame val = \ case
           newTime <- allocateValue time
           tryNextEvent ScrutinizeEvents {time = newTime, ..} events
         else do
-          memberLooked frame.norm
-          pushCFrame (Contract6 frame)
-          maybeEvaluate env party
+          let later = Contract5c LookAtEvent {party, look = frame}
+          awaitTurn events Act ValNil later (backwardContractFrame ValNil later)
 
     -- An anchor, put to the machine: an expression is evaluated in the
     -- obligation's environment (a NUMBER on the trace's clock, or a DATE);
@@ -7182,7 +7484,7 @@ startBarrier ctx members mdue = do
         { lsGate = gate, lsScope = gate, lsOp = ValRAnd, lsEnv = ctx.env, lsSite = rangeOf ctx.deonton
         , lsTime = ctx.time, lsClocks = [ctx.time], lsType = Nothing
         , lsStream = ctx.events, lsSlots = Seq.fromList (map (SlotPending . Right) armed)
-        , lsRunning = Nothing, lsRound = [0 .. length armed - 1], lsCell = Nothing, lsTaken = 0, lsHead = Nothing
+        , lsRunning = Nothing, lsRound = [0 .. length armed - 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
         , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = []
         , lsGroup = Just BarrierStepFrame
             { ctx, checkpoint = cp, failpoint = fmap fst mfail
@@ -7291,15 +7593,13 @@ groupEnds step d = do
 -- names nobody.
 groupSettle :: LockstepFrame -> BarrierStepFrame -> Machine Config
 groupSettle ls step = do
-      late <- case (step.within, ls.lsCell) of
-        (GroupDeadline d, Just (Just e)) -> do
-          (party, act, stamp) <- eventRead e
-          (end, at) <- groupEnds step d
-          let atEntry = modal == DMustNot && at > d && outlastsEntry at
-          pure (if stamp > end || atEntry then Just (d, end, at, atEntry, stamp, party, act, e) else Nothing)
-        _ -> pure Nothing
+      passed <- groupLateBy ls step
+      -- its turn comes after every earlier deadline of a member ('nextTurn')
+      let late = case (passed, ls.lsTurn) of
+            (Just l, Just (Lapse now)) | l.failsAt <= now -> passed
+            _                                             -> Nothing
       case late of
-        Just (d, end, at, atEntry, stamp, party, act, e)
+        Just MkGroupLate {due = d, end, failsAt = at, atEntry, stamp, evParty = party, evAct = act, event = e}
           -- everybody was done in time, although this event is what shows it
           | null (undone end) -> decide
           -- the members that were not done by then are the ones that failed
@@ -7327,21 +7627,6 @@ groupSettle ls step = do
   where
     decide = settle step
     modal = step.ctx.deonton.action.modal
-    -- A group of prohibitions entered after its own deadline can still be joined
-    -- only if every member's window is over on the day it is entered
-    -- ('groupEnds'). Once the members have taken an event they know when theirs
-    -- are over. If one is not, the group failed when it was entered: what a member
-    -- does that day comes after that, and what follows is given this event.
-    outlastsEntry at = or
-      [ case dropWhile passesOnFrame po.poFrames of
-          ContractFrame (Contract1 s) : _ -> case (s.opens, s.due) of
-            -- what is left counts from the opening while the window is closed
-            (Right (Just (ValNumber toOpen)), Right (ValNumber left)) -> max 0 toOpen + left > 0
-            (_, Right (ValNumber left))                               -> left > 0
-            _                                                         -> True
-          _ -> False
-      | SlotPaused po <- slotsOf ls ]
-      || any (maybe False (> at) . deadlineOfFailure . snd) step.failures
     undone end = [ (i, m) | (i, m) <- zip [0 ..] step.roster, maybe True (> end) (lookup i step.doneBy) ]
     missedBy d at stamp evParty evAct = \ case
       ValObligation env party act _ _ _ _ -> do
@@ -7360,10 +7645,7 @@ groupSettle ls step = do
           letGo
           barrierFail st.ctx failDueRef failTimeRef failEvsRef
       | st.lapsed = letGo >> barrierStalled st.ctx
-      | not (null (pausedSlots ls.lsSlots)) = do
-          setDyn ls.lsBase
-          pushFrame (Lockstep ls {lsGroup = Just st})
-          continueRef ls.lsStream
+      | not (null (pausedSlots ls.lsSlots)) = lockstepGoOn ls {lsGroup = Just st}
       | otherwise = do
           setDyn ls.lsBase
           barrierFinish ls st [ v | SlotDone v <- slotsOf ls ]
@@ -7372,11 +7654,6 @@ groupSettle ls step = do
     -- past when the group was entered fail together, and there the earlier
     -- deadline counts
     byItself d at f = maybe False (<= at) (failedAt f) && (at == d || modal == DMustNot || maybe False (<= d) (deadlineOfFailure f))
-    deadlineOfFailure = \ case
-      BarrierFailedAt {failDue}    -> failDue
-      BarrierBreached {failReason} -> case (breachBlame failReason).anchor of
-        MissedDeadline _ _ due _ -> Just due
-        DeclaredBreach {}        -> Nothing
     failedAt = \ case
       BarrierFailedAt {failAt}     -> Just failAt
       BarrierBreached {failReason} -> breachEffective (breachBlame failReason)
@@ -7386,11 +7663,64 @@ groupSettle ls step = do
         _             -> pure ()
       -- after the drops, which unwind state-restoring frames of their own
       setDyn ls.lsBase
+
+-- | The deadline on a barrier's @ONCE@ line, passed by the event its members
+-- have been handed.
+data GroupLate = MkGroupLate
+  { due :: Rational
+  , end :: Rational
+    -- ^ the last instant at which something can be in time ('groupEnds')
+  , failsAt :: Rational
+    -- ^ when the barrier fails
+  , atEntry :: Bool
+    -- ^ it fails at the instant it was entered, which the event has not passed
+  , stamp :: Rational
+  , evParty :: Reference
+  , evAct :: Reference
+  , event :: Reference
+  }
+
+-- | Has the event that the members have been handed passed the deadline on their
+-- barrier's @ONCE@ line?
+groupLateBy :: LockstepFrame -> BarrierStepFrame -> Machine (Maybe GroupLate)
+groupLateBy ls step = case (step.within, ls.lsCell) of
+  (GroupDeadline due, Just (Just event)) -> do
     -- a member has taken the event, so its stamp has been read
-    eventRead e = peekWHNF e >>= \ case
+    (evParty, evAct, stamp) <- peekWHNF event >>= \ case
       Just (ValEvent party act t) -> peekClock t >>= maybe unread (pure . (party, act,))
       _                           -> unread
+    (end, failsAt) <- groupEnds step due
+    let atEntry = step.ctx.deonton.action.modal == DMustNot && failsAt > due && outlasts failsAt
+    pure (if stamp > end || atEntry then Just MkGroupLate {..} else Nothing)
+  _ -> pure Nothing
+  where
     unread = internalException $ RuntimeTypeError "a barrier's members took an event without reading its time"
+    -- A group of prohibitions entered after its own deadline can still be joined
+    -- only if every member's window is over on the day it is entered
+    -- ('groupEnds'). Once the members have taken an event they know when theirs
+    -- are over. If one is not, the group failed when it was entered: what a member
+    -- does that day comes after that, and what follows is given this event.
+    outlasts at = or
+      [ case dropWhile passesOnFrame po.poFrames of
+          ContractFrame (Contract1 s) : _  -> stillLeft s.opens s.due
+          ContractFrame (Contract5c l) : _ -> stillLeft l.look.opens l.look.due
+          _                                -> False
+      | SlotPaused po <- slotsOf ls ]
+      || any (maybe False (> at) . deadlineOfFailure . snd) step.failures
+    stillLeft opens due = case (opens, due) of
+      -- what is left counts from the opening while the window is closed
+      (Right (Just (ValNumber toOpen)), Right (ValNumber left)) -> max 0 toOpen + left > 0
+      (_, Right (ValNumber left))                               -> left > 0
+      _                                                         -> True
+
+-- | The deadline a member of a barrier missed, or the end of the window it broke
+-- a prohibition in.
+deadlineOfFailure :: BarrierFailure -> Maybe Rational
+deadlineOfFailure = \ case
+  BarrierFailedAt {failDue}    -> failDue
+  BarrierBreached {failReason} -> case (breachBlame failReason).anchor of
+    MissedDeadline _ _ due _ -> Just due
+    DeclaredBreach {}        -> Nothing
 
 -- | The breaches a barrier with no @LEST@ has seen, in roll order.
 groupBreaches :: BarrierStepFrame -> [ReasonForBreach Reference]
@@ -7608,7 +7938,7 @@ resumeGroup grp start from events = do
     { lsGate = gate, lsScope = gate, lsOp = ValRAnd, lsEnv = ctx.env, lsSite = rangeOf grp.rule
     , lsTime = start, lsClocks = startClocks start (Right <$> grp.left), lsType = Nothing
     , lsStream = events, lsSlots = Seq.fromList [ if stillOpen v then SlotPending (Right v) else SlotDone v | v <- grp.left ]
-    , lsRunning = Nothing, lsRound = waiting, lsCell = Nothing, lsTaken = grp.taken, lsHead = Nothing
+    , lsRunning = Nothing, lsRound = waiting, lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = grp.taken, lsHead = Nothing
     , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = []
     , lsGroup = Just BarrierStepFrame
         { ctx, checkpoint = grp.checkpoint, failpoint = grp.failpoint, current = 0, tLast

@@ -404,9 +404,12 @@ rootNode sym = \case
     BConstraint goals -> do
       kids <- traverse (goalNode sym) goals
       pure (blockE "unattributed_constraint" (statementE "conditions" (chainBlocks kids)))
-    BAbducible p args -> do
+    BAbducible s p args -> do
       kid <- predicateNode sym p args
-      pure (blockE "assume" (statementE "statements" (Just kid)))
+      let stmt
+            | s = kid
+            | otherwise = negatedNode "logical_negation" "negated_statement" kid
+      pure (blockE "assume" (statementE "statements" (Just stmt)))
     BQuery goals -> do
       -- A singleton produces one child with no <next>, so the four P3 goldens
       -- are unchanged by BQuery becoming a goal list.
@@ -456,7 +459,7 @@ blockLabel = \case
   BAttributedRule r      -> "rule concluding " <> bNameText r.brConclusion.bcPred
   BFact _ p _            -> "fact " <> bNameText p
   BConstraint _          -> "constraint"
-  BAbducible p _         -> "abducible " <> bNameText p
+  BAbducible _ p _       -> "abducible " <> bNameText p
   BQuery _               -> "query"
   BDeclareObject d       -> "object " <> bNameText d.bodName
   BOverrules o           -> "overrules " <> renderSectionRef o.bovDefeated

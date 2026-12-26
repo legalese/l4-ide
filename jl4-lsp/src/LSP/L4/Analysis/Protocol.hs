@@ -96,7 +96,8 @@ data ProveParams = ProveParams
   , timeout      :: Maybe Int
     -- ^ @--timeout@, in seconds
   , solvers      :: Maybe [Text]
-    -- ^ @--solver@, in order: @z3@ and @cvc5@
+    -- ^ @--solver@, in order: at most two of @z3@, @cvc5@ and @axeyum@; without
+    -- it, those of the reader's setting
   }
 
 instance Aeson.FromJSON ProveParams where
@@ -143,16 +144,19 @@ coverageConfigFrom p = do
     , surface = def.surface
     }
 
-proveConfigFrom :: ProveParams -> Either Text ProveConfig
-proveConfigFrom p = do
+-- | A request that names no solver has those of the reader's setting
+-- ('LSP.L4.Analysis.Prove.settingSolvers').
+proveConfigFrom :: Either Text [SolverKind] -> ProveParams -> Either Text ProveConfig
+proveConfigFrom setting p = do
   let def = defaultProveConfig serverSurface
   secs <- timeoutFrom def.timeout p.timeout
-  kinds <- traverse (first Text.pack . readSolverKind [Z3, Cvc5] . Text.unpack) (fromMaybe [] p.solvers)
+  kinds <- traverse (first Text.pack . readSolverKind [Z3, Cvc5, Axeyum] . Text.unpack) (fromMaybe [] p.solvers)
   for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
+  when (length kinds > 2) $ Left "solvers names three, and at most two are asked"
   pure ProveConfig
     { timeout = secs
     , total = def.total
-    , solvers = kinds
+    , solvers = if null kinds then setting else Right kinds
     , surface = def.surface
     }
 

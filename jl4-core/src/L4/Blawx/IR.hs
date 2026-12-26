@@ -356,8 +356,11 @@ data BBlock
     -- R11).
   | BConstraint ![BGoal]
     -- ^ @false :- goals.@ — the @#ASSERT@-as-constraint emission (R11)
-  | BAbducible !BName ![BTerm]
-    -- ^ @#abducible p(…).@ — the interview test's input declarations
+  | BAbducible !Bool !BName ![BTerm]
+    -- ^ @#abducible p(…).@ — the interview test's input declarations; the
+    -- 'Bool' is the sign (@False@ = @#abducible -p(…).@, an @assume@ block
+    -- holding a @logical_negation@, which Blawx's own @assume@ accepts because
+    -- the statement input checks @OUTER@, as @logical_negation@ does)
   | BQuery ![BGoal]
     -- ^ the test query, rendered as the LAST line @?- g1, g2.@ (reasoner scan
     -- contract). Only valid inside a 'BTest' body; Lower never puts one in a
@@ -592,8 +595,11 @@ data BObjectDecl = MkBObjectDecl
 -- stores it, and P5 import must detect a rule filed in the wrong workspace.
 --
 -- Mode A (v1): 'brDefeasible' is always 'False' — the checkbox states the
--- truth, no defeat rules exist. Negative conclusions ('bcSign' = 'False')
--- are never constructed in v1 (no CWA bridges yet, R5 "yes-later").
+-- truth, no defeat rules exist. Negative conclusions ('bcSign' = 'False') are
+-- constructed in one place only: the classical complement of a decision that
+-- some rule negates ('L4.Blawx.Lower.dualise', R5 as amended for #1177). There
+-- are still no CWA bridges (R5 "yes-later"): a bridge written with @not@ would
+-- hold for an unanswered input.
 data BRule = MkBRule
   { brSection    :: !BSectionRef
   , brConclusion :: !BConclusion
@@ -679,11 +685,15 @@ data BURule = MkBURule
 data BGoal
   = BGCall !Bool !BName ![BTerm]
     -- ^ signed predicate goal: @True@ → @p(…)@, @False@ → classical @-p(…)@
-    -- (image of 'L4.Relational.IR.RNotCall' on an input predicate, and of
+    -- (image of 'L4.Relational.IR.RNotCall' on an input predicate or, through
+    -- its classical complement, on a computed decision — R5, #1177 — and of
     -- the boolean-projection-@FALSE@ peephole)
   | BGNaf !BName ![BTerm]
-    -- ^ negation as failure @not p(…)@ (image of 'L4.Relational.IR.RNotCall'
-    -- on a computed\/auxiliary predicate — R5)
+    -- ^ negation as failure @not p(…)@. 'L4.Blawx.Lower' no longer builds it
+    -- for 'L4.Relational.IR.RNotCall' on a computed\/auxiliary predicate (R5,
+    -- #1177: that is the classical complement, 'BGCall' 'False'); it is built
+    -- through 'mkBGNegated' for an imported document that negates by default,
+    -- and by the @#ASSERT@ constraint of a test.
   | BGCompare !BCmpOp !BTerm !BTerm
     -- ^ @blawx_comparison(X,op,Y)@ — numeric operands only (REq dispatch
     -- happens in Lower, by sort)

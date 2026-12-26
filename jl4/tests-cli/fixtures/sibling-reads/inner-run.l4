@@ -27,10 +27,10 @@ GIVETH A DEONTIC Actor Act
     RAND
     (PARTY Q MUST y WITHIN 9 HENCE COMMIT `cell` IS 2 HENCE FULFILLED)
 
--- P records on day 7, and Q's LEST on day 2, which that same event shows: out of
--- time order. It was let through, and the older record stood last.
+-- P records on day 7, and Q's LEST on day 2, which that same event shows: day 2 is
+-- recorded first (legalese/l4-ide#1200).
 GIVETH A DEONTIC Actor Act
-`out of order` MEANS
+`one event, two days` MEANS
     (PARTY P MUST x WITHIN 9 HENCE COMMIT `cell` IS (`one, by a run to` 0) HENCE FULFILLED)
     RAND
     (PARTY Q MUST y WITHIN 2 LEST COMMIT `cell` IS 2 HENCE FULFILLED)
@@ -46,7 +46,7 @@ GIVETH A DEONTIC Actor Act
     PARTY P DOES x AT 1
     PARTY Q DOES y AT 2
 
-#TRACE `out of order` AT 0 WITH
+#TRACE `one event, two days` AT 0 WITH
     PARTY P DOES x AT 7
 
 #TRACE `read in order` AT 0 WITH

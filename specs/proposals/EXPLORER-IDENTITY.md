@@ -82,7 +82,7 @@ It is not yet the oracle for parties passed as arguments or for the random-contr
 
 ## 6. Order of the open wrong answers, by harm
 
-1. Silent, exit 0, a property said to hold: **#1194** (a renewing rule leaves positions out; no verdict flip found yet), **#1180** (an act possible only after a sibling's deadline is never drawn; a verdict flip is known), **#1188** (fixed in #1198), **#1192** (breach text; no verdict can change). By harm, #1180 first, because a verdict flips; then #1194 (an ordinary shape, no flip found); then #1192.
+1. Silent, exit 0, a property said to hold: **#1194** (a renewing rule leaves positions out; no verdict flip found yet), **#1180** (an act possible only after a sibling's deadline is never drawn; a verdict flip is known; the evaluator was the one to change, legalese/l4-ide#1200, 26 December 2026), **#1188** (fixed in #1198), **#1192** (breach text; no verdict can change). By harm, #1180 first, because a verdict flips; then #1194 (an ordinary shape, no flip found); then #1192.
 2. **#1181**: a walk of the graph that is not a run, no verdict flip; the cause is not found, so it needs finding before it can be placed.
 3. Loud, exit 2: **#1191** (two uses of one rule past a breach), **#1193** (a party of a record type handed to a rule), both last: they say so.
 
@@ -91,7 +91,7 @@ It is not yet the oracle for parties passed as arguments or for the random-contr
 In this order (accepted in part 2026-12-22 by GM, pending Meng's review):
 
 1. the rule-use test family, with the bisimulation check inside `jl4-core-test`; cases that fail today are pending and name their issue (landed in #1213);
-2. #1180, the one wrong verdict that is known and open;
+2. #1180, the one wrong verdict that is known and open (closed by legalese/l4-ide#1200: the graph was right, and `l4 run` now agrees with it);
 3. the index rows (done in #1213, except as the table says): `sameNorm` and `sameHeld` (#1194 and G2) fixed; `rawFor` fixed; `carryBreach` and `keysFor` (#1191) fixed for a use armed by an act, and still open for a prohibition (`shant`), a use beside a plain obligation (`mixed`), a permission (`may`) and one rule used twice for the same party (`same-bearer`), which stay pending and loud;
 4. probe the rows marked "not probed", the checker's decision names first, because a shared label there could give a wrong verdict; fix the ones that confuse something, and mark the rest "probed, sound" in the table;
 5. then #1192, the cause of #1181, and #1193.

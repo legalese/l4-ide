@@ -341,11 +341,9 @@ data Settle = MkSettle
   { stPosition :: !Int
     -- ^ the log position: the number of write serials taken by then
   , stStamp    :: !(Maybe Rational)
-    -- ^ the stamp of the event on which the machine saw it settle, when one
-    -- did and it is a number already; 'Nothing' at the end of a stream,
-    -- before the first event, and on a dated trace. For a choice settled by
-    -- time running out (a @MAY@ that lapses, a @SHANT@ whose window passes)
-    -- this is later than the instant it was settled: a fulfilment carries none
+    -- ^ when it settled: the deadline that lapsed, if one settled it, or the
+    -- stamp of the act, if that is a number already; 'Nothing' at the end of a
+    -- stream, before the first event, and for an act on a dated trace
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

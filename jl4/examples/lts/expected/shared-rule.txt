@@ -281,11 +281,10 @@
   Next deadline: 10 (alice: pay OF 11)
 
   Steps, in order:
-    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
-    at 0: alice does pay OF … at 2; bob MUST — deadline 1 passed without the act; that is a breach
-    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
-    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 0: alice does something at 2; bob MUST — deadline 1 passed without the act; that is a breach
     at —: both parts together: breached by bob (decided by the second part)
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
+    at 2: alice does pay OF … at 2; alice MUST — not the act awaited; passed over
     at 2: alice MUST — no more events; still waiting
     at 2: alice MUST — no more events; still waiting
     at —: both parts together: still open

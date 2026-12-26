@@ -44,6 +44,15 @@ data ContractFrame
   -- 1. If there's a lest clause, then go on by evaluting the lest clause
   -- 2. If there's no lest clause, we attach all the information we have
   --    to a breach and return that instead
+  | Contract5b CheckTiming
+  -- ^ 'Contract5' with its turn come: in a compound whose sides run in step, a
+  -- deadline that an event has passed lapses when it is the earliest one left
+  -- among all the sides ('L4.EvaluateLazy.Machine.awaitTurn'), and only then is
+  -- the clause under it entered. Receives the closing edge's value again
+  | Contract5c LookAtEvent
+  -- ^ the event is in the obligation's window, and its turn to be looked at as
+  -- an act has come: every deadline it has passed, on every side of the
+  -- compounds around, has lapsed
   | Contract6 PartyWHNF
   -- ^ continue by evaluating the event's party
   | Contract7 PartyEqual
@@ -387,6 +396,14 @@ data CheckTiming = CheckTiming
     -- empty window's note, whose wording is per shape: a date counts from
     -- nothing (adversarial pass of 2026-09-16, round 2, R2-3). @False@
     -- when there is no opening edge.
+  }
+  deriving stock Show
+
+-- | An event in an obligation's window, not yet looked at as an act
+-- ('Contract5c').
+data LookAtEvent = LookAtEvent
+  { party :: MaybeEvaluated
+  , look  :: PartyWHNF
   }
   deriving stock Show
 

@@ -1,0 +1,15 @@
+executing contract `ship, or a miss` at 0 with the following events: party `Alice` did `ship` at 5
+executing contract `ship, or a miss` at 0 with the following events: `WAITUNTIL` with 2 party `Alice` did `ship` at 5
+executing contract `ship, or a miss` at 0 with the following events: party `Alice` did `ship` at 0
+executing contract `ship, or a miss` at 0 with the following events: party `Alice` did `ship` at 1
+executing contract `ship, or a miss` at 0 with the following events: party `Alice` did `ship` at 2
+executing contract `ship, or a miss` at 0 with the following events: party `Carol` did `ship` at 5
+executing contract `ship and pay, or a miss` at 0 with the following events: party `Alice` did `ship` at 5
+executing contract `ship and pay, or a miss` at 0 with the following events: `WAITUNTIL` with 2 party `Alice` did `ship` at 5
+executing contract `ship, or a second chance` at 0 with the following events: party `Carol` did `ship` at 5 party `Alice` did `ship` at 5
+executing contract `ship, or a second chance` at 0 with the following events: party `Alice` did `ship` at 5 party `Carol` did `ship` at 5
+executing contract `two misses on one day` at 0 with the following events: party `Bob` did `pay` at 5
+executing contract `a miss, and a later one` at 0 with the following events: party `Bob` did `pay` at 5
+executing contract `ship, or a group's miss` at 0 with the following events: party `Alice` did `ship` at 5
+executing contract `ship, or a group's miss` at 0 with the following events: party `Bob` did `pay` at 1 party `Carol` did `pay` at 3 party `Alice` did `ship` at 5
+executing contract `Alice relies on Carol's miss` at 0 with the following events: party `Alice` did `ship` at 5

@@ -152,6 +152,8 @@ cvc5 is a second chance, not a second opinion: it is not asked to confirm what z
 
 To use cvc5, install it from [its releases page](https://github.com/cvc5/cvc5/releases), which publishes ready-built programs for Linux, macOS and Windows, and put it on your `PATH` or set `CVC5_EXE` to it.
 
+A third solver, [Axeyum](../../concepts/reviewing/proving-assertions.md#axeyum-in-vs-code), is an experiment, and is asked only if you choose it.
+
 z3 is given 2048 MB of memory.
 An assertion that needs more is undecided, with "the solver ran out of memory" as the reason, unless cvc5 answers it or a trial of values refutes it.
 
