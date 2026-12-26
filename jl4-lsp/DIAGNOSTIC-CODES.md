@@ -126,10 +126,12 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
 | `check/regulative-actor-mismatch`           | A party performs an action that belongs to another actor.                                |
 | `check/restated-section-binder`             | A definition's GIVEN restates a name a section GIVEN binds.                              |
+| `check/rule-types-left-out`                 | A rule that says IS A TYPE leaves its GIVETH or an input's type out.                     |
 | `check/typically-on-computed-field`         | A TYPICALLY default on a computed field.                                                 |
 | `check/typically-on-type-variable`          | A TYPICALLY default on a type.                                                           |
 | `check/typically-requires-type`             | A TYPICALLY default on a name with no explicit type.                                     |
 | `check/typically-value-not-a-literal`       | A TYPICALLY default that is not a literal.                                               |
+| `check/untyped-rule-bound-to-type-variable` | A rule with types left out was fixed to a type that exists only inside another rule.     |
 | `check/unread-implicit-supply`              | A WITH names a section input the callee does not read.                                   |
 | `check/whose-not-a-field`                   | The first word of a WHOSE line is not a field of the cast.                               |
 | `check/whose-operand-not-bare`              | A WHOSE line does not begin with a bare word.                                            |

@@ -193,6 +193,8 @@ When checking `JSONDECODE s ⇐ MAYBE Person`:
 **Ruling, smucclaw/l4-ide#1078 option C, the bare case (decided by Claude 2026-11-21, pending Meng's review):** a bare `JSONDECODE` handed on as a function at a type that mentions a type parameter is refused too, as an error (`JsonDecodePassedAtTypeParameter`), although it decodes correctly wherever it is finally used at a written-down type; that was chosen over dropping the check or making it a warning.
 The evidence for the bare case: in `jl4/examples/not-ok/tc/jsondecode-passed-at-type-parameter.l4`, `` `label of one tree` ``, which uses the bare `JSONDECODE` at a type written down, gave 2 before this check, and `` `numbers via map` ``, which hands it on to `map`, was right only by luck, because a JSON number decodes the same with no type. This check refuses `` `decode any` ``, the definition both go through, so neither runs now; reverting the commit that adds the check, alone, restores the 2.
 
+**Reversed in part, 2026-12-26 (decided by Claude, pending Meng's review):** since the ruling TYPES in §12, a rule that says `IS A TYPE` must write all its types, so it no longer leaves a type for another definition to take; an ordinary rule that a rule that says `IS A TYPE` fixes to its type parameter, and that is then used elsewhere, is refused with `check/untyped-rule-bound-to-type-variable`. The second ruling above stands for an ordinary rule used only there.
+
 #### 4.2 Future: Overloaded Literals
 
 Expected types could guide interpretation of numeric literals:
@@ -607,6 +609,13 @@ This spec **does not** cover:
 - ❌ Higher-rank polymorphism
 
 These could be future enhancements building on bidirectional infrastructure.
+
+**Ruling, TYPES (Open Rulings, collection gm-openrulings-1226), options 5 and 4: ruled by Meng 2026-12-26, "5 and 4.", on these five conditions; the error codes and the wording of the messages are assumed, not ruled (decided by Claude 2026-12-26, pending Meng's review).**
+A rule that says `IS A TYPE` must write all its types, its `GIVETH` and the type of each input, and is refused otherwise with `check/rule-types-left-out`, told so in plain words (`refuseTypesLeftOut`, `jl4-core/src/L4/TypeCheck.hs`).
+Where an ordinary rule that left its types out causes trouble, because a rule that says `IS A TYPE` fixed its type to a type parameter that exists nowhere else, one file or across files, the check says so with `check/untyped-rule-bound-to-type-variable`, naming the rule and where it is defined, in place of "This is an error in this system and should be reported as a bug" (`getEntityInfo`, `jl4-core/src/L4/TypeCheck/Types.hs`).
+The conditions: (1) the prelude's `pairToDict` and five other rules were given their types in the same change, and none needed more than a type written in; (2) the message says "write the missing type", gives the line, and does not suggest removing `IS A TYPE`; (3) ordinary rules may still leave types out, and a definition inside a rule that says `IS A TYPE`, written without it, is one; (4) the two pages that said L4 works a left-out type out (`doc/reference/types/README.md`, `doc/reference/functions/GIVEN.md`) were corrected in the same change; (5) it can be relaxed later, since working types out would turn refusals into answers and break nothing.
+It reverses the assumption of 2026-11-21, never ruled, that a rule's missing type may be worked out, recorded in §4.1 (the second JSONDECODE ruling, "a `DECIDE` with no signature … takes the `a` of the rule that uses it"), for a rule that says `IS A TYPE`; an ordinary rule still has its types worked out.
+The language fixes no result type: `DECIDE f x IF 5` checks and answers 5 (measured 2026-12-26 with the build before this change), so a missing `GIVETH` is always a missing type.
 
 ### 13. References
 

@@ -78,8 +78,12 @@ Example: [function-type-example.l4](function-type-example.l4).
 A function or a type can work for any type, with a type parameter (`GIVEN a IS A TYPE`; see [GIVEN and GIVETH](../functions/GIVEN.md#type-parameters)).
 Example: [polymorphic-example.l4](polymorphic-example.l4).
 
-When `GIVETH` or an input's type is left out, L4 infers it.
+A rule that works for any type must write all its types: its `GIVETH`, and the type of each input.
+L4 refuses it when one is left out, and says which.
+An ordinary rule, one with no type parameter, may leave `GIVETH` or an input's type out, and L4 infers it from the rule.
 Example: [type-inference-example.l4](type-inference-example.l4).
+Do not leave the types out of an ordinary rule that a rule working for any type calls: the call fixes its types to that rule's type parameter, and L4 refuses every other use of it.
+Write its types.
 
 ## Comparison with other languages
 

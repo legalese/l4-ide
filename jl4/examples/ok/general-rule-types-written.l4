@@ -1,0 +1,28 @@
+-- A rule that works for any type writes all its types, and is accepted (decided
+-- by Claude 2026-12-26, pending Meng's review). Ordinary rules may leave theirs
+-- out: `helper` below, and `go`, a definition inside a rule that works for any
+-- type but does not say IS A TYPE itself.
+
+IMPORT prelude
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`the same` x MEANS x
+
+GIVEN a IS A TYPE
+      xs IS A LIST OF a
+GIVETH A NUMBER
+`how many` xs MEANS go 0 xs
+  WHERE
+    go n ys MEANS
+      CONSIDER ys
+      WHEN EMPTY THEN n
+      WHEN z FOLLOWED BY zs THEN go (n PLUS 1) zs
+
+helper y MEANS y PLUS 1
+
+#EVAL reverse (LIST (`the same` 3), (`the same` 4))
+#EVAL `the same` "x"
+#EVAL `how many` (LIST "a", "b", "c")
+#EVAL helper 5

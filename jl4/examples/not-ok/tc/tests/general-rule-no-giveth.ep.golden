@@ -1,0 +1,18 @@
+-- A rule that says IS A TYPE must write its GIVETH (decided by Claude
+-- 2026-12-26, pending Meng's review).
+--
+-- With no GIVETH, the type of the result was left to be worked out from the
+-- body. It was settled to the rule's own type parameter `a`, which no call
+-- instantiates, so `ident 3` and `ident "x"` were both taken for values of
+-- that one type, and the list of them was accepted: the #EVAL below printed
+-- LIST "x", 3.
+--
+-- Now the rule is refused where it is written, with the type it lacks.
+
+IMPORT prelude
+
+GIVEN a IS A TYPE
+      x IS AN a
+ident x MEANS x
+
+#EVAL reverse (LIST (ident 3), (ident "x"))

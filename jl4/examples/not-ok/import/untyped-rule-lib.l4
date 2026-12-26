@@ -1,0 +1,4 @@
+-- Imported by `untyped-rule-general-rule-refused.l4`. `helper` leaves its types
+-- out, which is allowed here, where nothing makes it more than an ordinary rule.
+
+helper x MEANS x

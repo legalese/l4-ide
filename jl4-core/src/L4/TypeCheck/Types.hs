@@ -244,6 +244,16 @@ data CheckError =
   | CheckWarning CheckWarning
   | IllegalTypeInKindSignature (Type' Resolved)
   | MissingEntityInfo Resolved
+  | RuleLeavesTypesOut Name Bool [Name]
+    -- ^ A rule that says @IS A TYPE@ works for any type, and must write all its
+    -- types (Open Rulings TYPES, options 5 and 4, ruled 2026-12-26). Carries
+    -- the rule, whether its @GIVETH@ is left out, and the inputs written with
+    -- no type.
+  | UntypedRuleBoundToTypeVariable [Resolved] Resolved
+    -- ^ A rule that leaves types out, used in a rule that says @IS A TYPE@,
+    -- had its type fixed to that rule's type variable, which exists nowhere
+    -- else (Open Rulings TYPES, option 4). Carries the rules whose type
+    -- names it and the type variable. It stands where 'MissingEntityInfo' did.
   | DesugarAnnoRewritingError (Expr Name) HoleInfo
   | AmbiguousPhrase Text Text
     -- ^ A phrase that reads more than one way ('L4.TypeCheck.Phrase'): two of
@@ -1342,6 +1352,8 @@ checkErrorCode = \ case
   CheckWarning w                 -> checkWarningCode w
   IllegalTypeInKindSignature {}  -> "check/invalid-type-parameter"
   MissingEntityInfo {}           -> "check/internal-error"
+  RuleLeavesTypesOut {}          -> "check/rule-types-left-out"
+  UntypedRuleBoundToTypeVariable {} -> "check/untyped-rule-bound-to-type-variable"
   DesugarAnnoRewritingError {}   -> "check/internal-error"
   AmbiguousPhrase {}             -> "check/ambiguous-phrase"
   UnreadablePhrase {}            -> "check/unreadable-phrase"
@@ -3085,8 +3097,70 @@ getEntityInfo r = do
     Nothing
       | isOutOfScope r -> pure Nothing
       | otherwise      -> do
-          addError (MissingEntityInfo r)
+          (ordinary, owner) <- rulesNaming r
+          case ordinary of
+            _ : _ -> addError (UntypedRuleBoundToTypeVariable ordinary r)
+            -- A rule that says @IS A TYPE@ and left a type out had that type
+            -- fixed to its own type variable, which the call it is met at does
+            -- not instantiate. The rule is refused at its own line
+            -- ('RuleLeavesTypesOut'), and that says what to do.
+            []
+              | owner     -> pure ()
+              | otherwise -> addError (MissingEntityInfo r)
           pure Nothing
+
+-- | The rules in scope whose type, as the check has settled it, names this type
+-- variable although it is out of scope, and so cannot be instantiated: a type
+-- written for a rule that was settled to it, through an inference variable
+-- ('substituteInfVars'). Two kinds, which the answer keeps apart: ordinary rules
+-- that left a type out and had it fixed by their use inside a rule that says
+-- @IS A TYPE@ (ordered by where each is written), and whether any rule that
+-- says @IS A TYPE@ itself did, which is the rule that declares the variable.
+--
+-- A type variable a rule writes in its own signature is not a leak, and a
+-- fully written rule has no inference variable to carry one. Run only where
+-- 'getEntityInfo' would otherwise report an internal fault, so it costs nothing
+-- on a check that passes.
+rulesNaming :: Resolved -> Check ([Resolved], Bool)
+rulesNaming r = do
+  ei <- asks (.entityInfo)
+  s  <- use #substitution
+  let u = getUnique r
+      -- any occurrence of the variable, under whatever quantifier
+      anywhere = \ case
+        Type _        -> False
+        TyApp _ n ts  -> getUnique n == u || any anywhere ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> anywhere ty) onts || anywhere t
+        Forall _ _ t  -> anywhere t
+        InfVar {}     -> False
+      -- as written: free, or carried in by an inference variable
+      leaks = \ case
+        Type _        -> False
+        TyApp _ n ts  -> getUnique n == u || any leaks ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> leaks ty) onts || leaks t
+        Forall _ ns t
+          | u `elem` map getUnique ns -> leaksBound t
+          | otherwise                 -> leaks t
+        InfVar _ _ i  -> maybe False (anywhere . substituteInfVars s) (Map.lookup i s)
+      -- under a quantifier that binds the variable, only an inference variable leaks it
+      leaksBound = \ case
+        Type _        -> False
+        TyApp _ _ ts  -> any leaksBound ts
+        Fun _ onts t  -> any (\ (MkOptionallyNamedType _ _ ty) -> leaksBound ty) onts || leaksBound t
+        Forall _ _ t  -> leaksBound t
+        InfVar _ _ i  -> maybe False (anywhere . substituteInfVars s) (Map.lookup i s)
+      binds = \ case
+        Forall _ ns _ -> u `elem` map getUnique ns
+        _             -> False
+      named =
+        [ (k, n, ty)
+        | (k, (n, KnownTerm ty Computable)) <- Map.toList ei
+        , leaks ty
+        ]
+  pure
+    ( map snd (List.sortOn fst [ (rangeOf n, Def k n) | (k, n, ty) <- named, not (binds ty) ])
+    , any (\ (_, _, ty) -> binds ty) named
+    )
 
 -- | Given a substitution from uniques to types, substitute
 -- all occurrences of the given uniques. There's no scoping

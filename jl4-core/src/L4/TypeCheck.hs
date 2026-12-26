@@ -655,6 +655,10 @@ isJsonDecode = \ case
 -- no signature can be given a type parameter of the definition that uses it,
 -- as @DECIDE d IS JSONDECODE …@ is by a CONSIDER on @d@ under
 -- @GIVETH AN EITHER STRING a@ in another definition (measured 2026-11-21).
+-- That is still so for an ordinary rule used only there. Where it makes the
+-- rule fail elsewhere, the check says so ('UntypedRuleBoundToTypeVariable'),
+-- and a rule that says @IS A TYPE@ cannot leave a type out
+-- ('RuleLeavesTypesOut'; decided by Claude 2026-12-26, pending Meng's review).
 --
 -- Only those that the type of one of its JSONDECODEs mentions are collected,
 -- because they are all that the two passes ask about. Such a name is made in
@@ -10028,6 +10032,7 @@ scanFunSigLocalDecl = \ case
 scanFunSigDecide :: Decide Name -> Check FunTypeSig
 scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
   decideErrorContext d do
+    refuseTypesLeftOut d
     (inputsSig, givenInputs) <- clauseInputsAgainstGiven d
     (rappForm, rtysig, extendsTySig) <- checkTermAppFormTypeSigConsistency appForm inputsSig
     unboundInputs <- extendKnownMany extendsTySig (givenInputsInScope givenInputs)
@@ -10064,6 +10069,34 @@ scanFunSigDecide d@(MkDecide _ tysig appForm _) = prune $
       , arguments = extendsTySig <> extendsAppForm <> unboundInputs
       , mixfixInfo = mMixfix
       }
+
+-- | A rule that says @IS A TYPE@ works for any type, and must write all its
+-- types: its @GIVETH@ and the type of each input (Open Rulings, TYPES, option
+-- 5, ruled 2026-12-26). A type left out of such a rule is settled by the first
+-- use that meets it, to the rule's own type variable, which no caller can
+-- instantiate; the rule then accepts calls at different types as one, and an
+-- ordinary rule it calls is fixed to a type variable that exists nowhere else
+-- ('L4.TypeCheck.Types.getEntityInfo', option 4).
+--
+-- The language fixes no result type: @DECIDE f x IF e@ reads like a test but
+-- takes an @e@ of any type, so a missing @GIVETH@ is always a missing type.
+--
+-- Only the rule that says @IS A TYPE@ itself is held to it: the check reads the
+-- rule's own @GIVEN@. A definition inside one, written without @IS A TYPE@,
+-- is an ordinary rule and may leave its types out; so is a rule under a
+-- section @GIVEN@, which does not write the section's type variable itself.
+-- A rule with several clauses is read by the @GIVEN@ it is written with.
+refuseTypesLeftOut :: Decide Name -> Check ()
+refuseTypesLeftOut (MkDecide _ (MkTypeSig _ (MkGivenSig _ otns) mgiveth) appForm _)
+  | any declaresType otns
+  , let noGiveth = isNothing mgiveth
+        untyped  = [ n | MkOptionallyTypedName _ n Nothing _ <- otns ]
+  , noGiveth || not (null untyped)
+  = addError (RuleLeavesTypesOut (getName appForm) noGiveth untyped)
+  | otherwise = pure ()
+  where
+    declaresType (MkOptionallyTypedName _ _ (Just (Type _)) _) = True
+    declaresType _                                              = False
 
 -- | The name a mixfix rule's calls refer to, such as @_ plus _@. It carries
 -- the location of the rule's own name, read off a hole as a clause's
@@ -10969,6 +11002,43 @@ prettyCheckError (MissingEntityInfo r)                     =
   , ""
   , "This is an error in this system and should be reported as a bug."
   ]
+prettyCheckError (RuleLeavesTypesOut n noGiveth untyped) =
+  [ "The rule " <> quotedName n
+      <> maybe "" (\ rng -> " (line " <> Text.pack (show rng.start.line) <> ")") (rangeOf n)
+      <> " works for any type, because its GIVEN says IS A TYPE,"
+  , "and a rule that works for any type must write all its types."
+  , ""
+  , "These are missing:"
+  , ""
+  ]
+  <> [ "  the type of its result: write GIVETH A <type> after the GIVEN" | noGiveth ]
+  <> [ "  the type of the input " <> quotedName i <> ": write " <> prettyLayout i <> " IS A <type> in the GIVEN"
+     | i <- untyped ]
+  <>
+  [ ""
+  , "Write the missing type. Such a rule is called at a different type each time,"
+  , "and L4 can check those calls only against the types the rule writes."
+  ]
+prettyCheckError (UntypedRuleBoundToTypeVariable rules tv) =
+  [ case rules of
+      [_] -> "A rule that leaves some of its types out was used inside a rule that works for any type."
+      _   -> "Rules that leave some of their types out were used inside a rule that works for any type."
+  , "That fixed " <> pronoun <> " type to " <> quotedName (getOriginal tv)
+      <> ", a type that exists only inside that rule" <> writtenAt (rangeOf (getOriginal tv)) <> ":"
+  , ""
+  ]
+  <> [ "  " <> prettyResolvedWithRange r | r <- rules ] <>
+  [ ""
+  , case rules of
+      [_] -> "So it cannot be used anywhere else. Write its types:"
+      _   -> "So they cannot be used anywhere else. Write their types:"
+  , "a GIVEN with the type of each input, and a GIVETH with the type of the result."
+  ]
+  where
+    pronoun = case rules of { [_] -> "its"; _ -> "their" }
+    writtenAt = \ case
+      Nothing -> ""
+      Just rng -> " (written at " <> prettySrcRange rng <> ")"
 prettyCheckError (DesugarAnnoRewritingError context errorInfo) =
   [ "I could not attach this expression's original text to its parts:"
   , ""

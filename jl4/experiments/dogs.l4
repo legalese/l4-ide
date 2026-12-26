@@ -13,6 +13,7 @@ does MEANS id
 
 GIVEN a IS A TYPE
       x IS AN a
+GIVETH A BOOLEAN
 some x MEANS TRUE
 
 person p f d MEANS f p d
