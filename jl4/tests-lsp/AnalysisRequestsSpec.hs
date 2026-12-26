@@ -10,7 +10,10 @@
 -- tree has no such suite. For @l4/verify@ the command and the request are one
 -- analysis (@LSP.L4.Analysis.Verify@, decided by Claude 2026-12-26, pending
 -- Meng's review), and the last examples of the suite hold the request's report
--- to the command's, on every fixture of the command's tests. @l4 coverage@
+-- to the command's, on every @verify-*.l4@ file of @tests-cli/fixtures@ and
+-- every file of @tests-cli/fixtures/verify@ but one ('verifyFixtures'); the
+-- other inputs of the command's tests (a file with an error, the Reg CF source,
+-- sources written to temporary files) are not run here. @l4 coverage@
 -- and @l4 prove@ are still a separate implementation from their requests (D1
 -- of the sync of 2026-12-19), so those examples run the library's own verdicts
 -- with a real z3 instead.
@@ -322,10 +325,14 @@ reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "
 requestCancelled :: Int
 requestCancelled = -32800
 
--- | The files that @l4 verify@'s tests in l4-cli-test run, as paths from this
--- package's directory: those in @fixtures/verify@, and the @verify-*.l4@ files
--- beside it. A file that another imports is among them too, which is fine: the
--- command and the request must agree on it as well.
+-- | The files the agreement examples run, as paths from this package's
+-- directory: every file in @tests-cli/fixtures/verify@ (main's folder of
+-- fixtures, which no test of l4-cli-test runs here) but 'tooWide', and every
+-- @verify-*.l4@ file in @tests-cli/fixtures@ (the ones l4-cli-test's @l4 verify@
+-- examples run, and the files they import). Not the other inputs of those
+-- examples: a file with an error, the Reg CF source, and sources written to
+-- temporary files. A file that another imports is among them too, which is
+-- fine: the command and the request must agree on it as well.
 verifyFixtures :: IO [FilePath]
 verifyFixtures = do
   let fixtures = "tests-cli" </> "fixtures"
@@ -362,11 +369,14 @@ openAt server uri text = notify server "textDocument/didOpen" $ object
       ]
   ]
 
--- | A report without what differs between the command and the request by
--- design: the file is named by its path or by its URI, and an option by its
--- flag (@--max-nodes@) or by its parameter (@maxNodes@).
-readPast :: Value -> Value
-readPast = \case
+-- | The request's report, put as the command puts it where the two differ by
+-- design: the file is named by its URI and not by its path (so it is left out),
+-- and an option by its parameter (@maxNodes=@) and not its flag
+-- (@--max-nodes=@). Only the request's report is put so, and the command's is
+-- read as it is, so that an option spelt the other way in either report fails
+-- the comparison ('stringsOf' checks the request's own spelling).
+asCommandSays :: Value -> Value
+asCommandSays = \case
   Object o -> Object (KeyMap.map optionNames (KeyMap.delete "file" o))
   v -> v
  where
@@ -375,6 +385,20 @@ readPast = \case
     Object o -> Object (KeyMap.map optionNames o)
     Array a -> Array (fmap optionNames a)
     v -> v
+
+-- | The command's report as it is, but for the file, which it names by its path.
+withoutFile :: Value -> Value
+withoutFile = \case
+  Object o -> Object (KeyMap.delete "file" o)
+  v -> v
+
+-- | Every string value in a report.
+stringsOf :: Value -> [Text]
+stringsOf = \case
+  String t -> [t]
+  Object o -> concatMap stringsOf (KeyMap.elems o)
+  Array a -> concatMap stringsOf a
+  _ -> []
 
 -- | The report of an analysis request's answer, if it gave one.
 reportOf :: Value -> Maybe Value
@@ -700,7 +724,8 @@ spec = describe "the analysis requests" do
 
   -- The command and the request are one analysis, so neither can grow a check,
   -- a default or a field that the other lacks. Where they differ by design the
-  -- difference is read past ('readPast'), and nothing else is.
+  -- difference is read past ('asCommandSays': the file's name, and an option's
+  -- spelling in the request's report only), and nothing else is.
   describe "l4/verify reports what l4 verify reports with --format json" do
     fixtures <- runIO verifyFixtures
     it "has fixtures to compare" do
@@ -716,7 +741,11 @@ spec = describe "the analysis requests" do
         verifyAt server uri 2 []
         answer <- maybe (fail "no answer to l4/verify within 120 s") (pure . snd) =<< nextAnswer server 120
         case Aeson.decodeStrict (Text.encodeUtf8 (Text.pack out)) of
-          Just cli -> fmap readPast (reportOf answer) `shouldBe` Just (readPast cli)
+          Just cli -> do
+            -- the request spells an option as a parameter, the command as a flag
+            fmap stringsOf (reportOf answer) `shouldSatisfy` maybe False (not . any ("--max-nodes" `Text.isInfixOf`))
+            stringsOf cli `shouldSatisfy` (not . any ("maxNodes=" `Text.isInfixOf`))
+            fmap asCommandSays (reportOf answer) `shouldBe` Just (withoutFile cli)
           -- the command printed no report: it will not analyse the file, and
           -- the request refuses it as well
           Nothing -> errorCode answer `shouldSatisfy` (/= Nothing)
