@@ -136,7 +136,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
         opens (MkOpening _ d _) = "AFTER " <> render.expr d
 
     anything _ act = case (act.action.action, act.action.provided) of
-      (PatVar _ n, Nothing) -> [ EndsAtAnything {site = rangeOf act, newName = render.pat act.action.action, doer = actorText act.actor} ]
+      (PatVar {}, Nothing) -> [ EndsAtAnything {site = rangeOf act, newName = render.pat act.action.action, doer = actorText act.actor} ]
       _                     -> []
 
     ofPart endedAt ends x = case x of

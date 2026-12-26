@@ -2305,7 +2305,6 @@ valueToFnLiteral ei = \case
     let opStr = case op of
           Eval.ValROr  -> "OR" :: Text
           Eval.ValRAnd -> "AND"
-          Eval.ValRUntil -> "UNTIL"
     pure $ FnObject
       [ (opStr, FnArray [leftLit, rightLit])
       ]

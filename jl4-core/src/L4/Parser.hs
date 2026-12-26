@@ -72,7 +72,7 @@ data Env = Env
     -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.1, R-Q7A; §5.1.2, R-X5) — and not a
     -- function's arguments, so 'app' does not take @OF@-arguments while this
     -- is set and an application spelled @f OF x@ in that slot must be
-    -- parenthesised. Set by 'deadline' and 'opening'; reset by 'paren' and
+    -- parenthesised. Set by 'deadlineBy' and 'opening'; reset by 'paren' and
     -- inside the anchor itself ('inExprSlot'). Everywhere else it is
     -- 'False' — including inside a @BEFORE@, which takes no anchor.
     --
@@ -3060,7 +3060,7 @@ app :: Parser (Expr Name)
 app = do
   current <- Lexer.indentLevel
   -- In the duration slot of a WITHIN, @OF@ is the deadline's anchor (see
-  -- 'Env' and 'deadline'), so a bare name there takes juxtaposed arguments
+  -- 'Env' and 'deadlineBy'), so a bare name there takes juxtaposed arguments
   -- only: @WITHIN period OF THE JOIN@ is the nullary @period@ anchored at
   -- the join, not @period@ applied to @THE@.
   anchorSlot <- asks (.ofIsAnchor)
@@ -3973,8 +3973,8 @@ ended = do
     let leftOfPart = if partCol > current then mkPos (unPos partCol - 1) else current
     part <- annoHole (local (\ e -> e { clauseCtx = (topClauseCtx leftOfPart) { nestedIn = Just InHence } }) (indentedExpr current))
     here <- noAnno getOffset
-    between <- noAnno (optional (try (withIndent GT current (const (hidden ("HENCE" <$ spacedKeyword_ TKHence <|> "LEST" <$ spacedKeyword_ TKLest)))) <* indentedExpr current))
-    noAnno $ for_ between \ kw -> refuseEnding here EndingHenceUnclear $
+    leftOver <- noAnno (optional (try (withIndent GT current (const (hidden ("HENCE" <$ spacedKeyword_ TKHence <|> "LEST" <$ spacedKeyword_ TKLest)))) <* indentedExpr current))
+    noAnno $ for_ leftOver \ kw -> refuseEnding here EndingHenceUnclear $
       "This " <> kw <> " stands left of the part that ends, and right of the line that ends it, so it is not clear which it is for. "
         <> (if kw == "HENCE" then "What follows the ending goes in line with that line, or on it. " else "")
         <> "What follows a rule in the part starts no further left than the part does."
@@ -4018,7 +4018,7 @@ endingLine current = attachAnno (untilEnding <|> expires)
       EndsOnDay emptyAnno day notice back <$> itsHence
     itsHence = optionalWithHole do
       -- one in line with the heading is what follows the only ending
-      noAnno (try (withIndent GT current (const (lookAhead (hidden (spacedKeyword_ TKHence))))))
+      noAnno (void (try (withIndent GT current (const (lookAhead (hidden (spacedKeyword_ TKHence)))))))
       annoLexeme (spacedKeyword_ TKHence) *> annoHole singleLineExpr
 
 -- | How the expressions of an ending line are read: in a heading, on their line; in
@@ -4065,15 +4065,15 @@ untilOfBan current = attachAnno $
 
 -- | Say what is wrong with an ending, at the place given, and go on reading.
 refuseEnding :: Int -> ParseFailureKind -> String -> Parser ()
-refuseEnding at kind msg = registerParseError (FancyError at (Set.singleton (ErrorCustom (ParseFailure kind msg))))
+refuseEnding place kind msg = registerParseError (FancyError place (Set.singleton (ErrorCustom (ParseFailure kind msg))))
 
 -- | An @UNTIL@ or @EXPIRES@ where none can stand, such as after a name or under a
 -- list: say where it goes, and not only what else could have come there.
 endingMisplaced :: ParseError TokenStream ParseFailure -> ParseError TokenStream ParseFailure
 endingMisplaced = \ case
-  TrivialError at (Just (Tokens (t :| _))) _
+  TrivialError place (Just (Tokens (t :| _))) _
     | Just word <- wordOf (computedPayload t) ->
-        FancyError at (Set.singleton (ErrorCustom (ParseFailure EndingMisplaced
+        FancyError place (Set.singleton (ErrorCustom (ParseFailure EndingMisplaced
           (word <> " does not go here. It stands over what it ends, as a heading: write it on a line of its own, \
           \and what it ends on the lines under it, further right."
             <> (if word == "UNTIL" then " A ban (SHANT or MUST NOT) can also have UNTIL as a line of its own, before its LEST." else "")))))
@@ -4346,7 +4346,7 @@ beforeBy slot current = annoHole $ attachAnno $
 
 -- | The window's opening edge, @AFTER d [OF anchor]@ or @AFTER date@
 -- (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5; RE-ANCHORS, §5.1.2.2). The
--- same shape as 'deadline' — one hole for the offset, one for the optional
+-- same shape as 'deadlineBy' — one hole for the offset, one for the optional
 -- anchor, the keyword in the node's own 'Anno' — and the same @OF@ rule:
 -- in the offset slot @OF@ is the anchor, so @AFTER period OF closingDate@
 -- is @period@ anchored at @closingDate@, never @period@ applied. A date
@@ -4376,9 +4376,9 @@ openingBy slot current = annoHole $ attachAnno $
 -- An application in the duration is written @WITHIN (f OF x) OF …@ or with
 -- juxtaposed arguments, @WITHIN f x OF …@ — which is also how
 -- 'L4.Print.prettyLayout' prints it back, so the round trip holds.
-deadline :: Pos -> AnnoParser (Deadline Name)
-deadline = deadlineBy indentedExpr
-
+--
+-- @slot@ reads the duration and the anchor: on their line in an ending line, and
+-- under it elsewhere.
 deadlineBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Deadline Name)
 deadlineBy slot current = annoHole $ attachAnno $
   MkDeadline emptyAnno
@@ -4419,10 +4419,8 @@ deadlineBy slot current = annoHole $ attachAnno $
 -- 2026-10-24 (review of @lang/lifecycle-values@) the rule was same-line
 -- only, and @OF THE JOIN@ with @PLUS 5@ on the next line failed with an
 -- ambiguity about @__PLUS__@ that named nothing a drafter would recognise.
-anchor :: Pos -> AnnoParser (Anchor Name)
-anchor = anchorBy indentedExpr
-
--- | 'anchor', with the parser its expression is read by.
+--
+-- @slot@ is the parser its expression is read by.
 anchorBy :: (Pos -> Parser (Expr Name)) -> Pos -> AnnoParser (Anchor Name)
 anchorBy slot current = annoHole $ attachAnno $
   annoLexeme (spacedKeyword_ TKOf) *>
@@ -4452,7 +4450,7 @@ anchorBy slot current = annoHole $ attachAnno $
 -- | @THE@ and one of the lifecycle nouns (@JOIN@, @DEADLINE@, @ARMING@, or
 -- @TIME OF THE ACTION@), matched by SPELLING — the nouns are identifier tokens
 -- and not reserved, the device 'uponEach' uses for @EACH@ — as tokens of the
--- caller's node; returns the noun's own (last) token for its position. Shared by the anchor ('anchor') and the value
+-- caller's node; returns the noun's own (last) token for its position. Shared by the anchor ('anchorBy') and the value
 -- ('lifecycleExpr').
 lifecycleWords :: AnnoParser (PosToken, LifecyclePoint)
 lifecycleWords =

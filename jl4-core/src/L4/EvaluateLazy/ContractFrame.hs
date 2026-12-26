@@ -879,7 +879,7 @@ data CountFrom = MkCountFrom
   , day    :: RExpr
   , time   :: Reference
   , events :: Reference
-  , begun  :: Maybe Rational
+  , from   :: Maybe Rational
     -- ^ when the count begins, once that is known
   }
   deriving stock Show
@@ -890,7 +890,7 @@ data CountFrom = MkCountFrom
 -- part failed. What a remedy leads to is part of the remedy, until the party who
 -- failed has done what it asks: from there on the contract goes on.
 data Standing = MkStanding
-  { within   :: !(Map Int Reference)
+  { inside   :: !(Map Int Reference)
     -- ^ the endings round it, each by its number
   , owed     :: !(Map Int Reference)
     -- ^ those of them in whose part something failed that this is owed for, each

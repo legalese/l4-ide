@@ -1897,9 +1897,9 @@ printEnding
   -> (Either (Maybe (Deadline Resolved)) (Lazy.Value a) -> Doc ann)
   -> EndingView a
   -> [Doc ann]
-printEnding withNext styled window dayLeft view = heading <> (if withNext then indent 2 <$> endingFollows view else [])
+printEnding withNext styled window dayLeft ending = heading <> (if withNext then indent 2 <$> endingFollows ending else [])
   where
-    heading = case view of
+    heading = case ending of
       AsWritten e -> [printWithLayout e]
       WaitsForAct v _ -> ["UNTIL" <+> act v]
       WaitsForNotice v day back _ ->

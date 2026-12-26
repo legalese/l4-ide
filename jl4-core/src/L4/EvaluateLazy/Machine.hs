@@ -2109,7 +2109,7 @@ leaveRelookScope = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlRelookScope (d
 -- forces; with it on, the site's activation counter is bumped and the cast
 -- register consulted for §4.9's per-member identity.
 armNormKey :: Bool -> Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey aside env party act = do
+armNormKey isAside env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
       arrived = either (const Nothing) (Just . partyKeyWHNF) party
@@ -2158,7 +2158,7 @@ armNormKey aside env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkAside = aside }
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkAside = isAside }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -4551,7 +4551,7 @@ closePart closeEnv follows at after how = do
   stackRef <- asks (.stack)
   s <- liftIO (readIORef stackRef)
   case break isEnding s.frames of
-    (segment, Lockstep ls : under) | Just i <- ls.lsRunning -> do
+    (segment, Lockstep ls : under) | isJust ls.lsRunning -> do
       closedBy <- getCurrentParty
       liftIO (writeIORef stackRef (MkStack (s.size - 1 - length segment) under))
       traverse_ unwindFrame segment
@@ -4604,10 +4604,10 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
         _                     -> pure ()
     now <- peekClock closing.at
     let left = keptFrom (endingOf ls) closing.at part
-        over = standingIn closing.closeEnv
-        goesOn = if isDead over then Nothing else somethingOf =<< closing.follows
+        stands = standingIn closing.closeEnv
+        goesOn = if isDead stands then Nothing else somethingOf =<< closing.follows
     for_ now (noteEnded closing part left)
-    when (isDead over) $ for_ closing.follows (noteNotStarted over closing.at)
+    when (isDead stands) $ for_ closing.follows (noteNotStarted stands closing.at)
     actingAs closing.closedBy
     noteClock closing.at
     pushFrame (App1 [closing.at, closing.after] Nothing)
@@ -4624,17 +4624,17 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
 -- | What is kept of a part that is ended, given what it still waits for: a breach,
 -- and what is owed for an earlier failure ('Standing').
 keptFrom :: Int -> Reference -> WHNF -> Maybe WHNF
-keptFrom c ref = \ case
+keptFrom c at' = \ case
   v@(ValBreached _) -> Just v
   ValObligation env party act opens due followup lest | owed env -> Just (ValObligation (ended env) party act opens due followup lest)
   ValQuantified env d | owed env -> Just (ValQuantified (ended env) d)
-  ValGroup shown grp | owed grp.env -> Just (ValGroup shown (grp :: Group) {env = ended grp.env})
+  ValGroup shown grp | owed grp.env -> Just (ValGroup shown (inGroupEnv ended grp))
   -- an ROR that is lost is a breach, whatever still waits in it
   ValHeld answer (ValROp _ ValROr _ _) | not (stillOpen answer) -> Just answer
-  ValHeld _ whole -> keptFrom c ref whole
+  ValHeld _ whole -> keptFrom c at' whole
   -- a remedy with an ending of its own is kept with it
   ValROp env ValRUntil part closings -> case side part of
-    Just v | owed env -> Just (ValROp (ended env) ValRUntil (Right v) (either Left (Right . afterTheEnd ref) closings))
+    Just v | owed env -> Just (ValROp (ended env) ValRUntil (Right v) (either Left (Right . afterTheEnd at') closings))
     kept -> kept
   ValROp env ValRAnd l r -> joined env ValRAnd (side' env l) (side' env r)
   -- a side of an ROR that is lost while the other is open is no breach
@@ -4642,10 +4642,10 @@ keptFrom c ref = \ case
   _ -> Nothing
   where
     owed = Map.member (endingUnique 'o' c)
-    ended = Map.insert lifecycleEndedUnique ref
-    side = either (const Nothing) (keptFrom c ref)
+    ended = Map.insert lifecycleEndedUnique at'
+    side = either (const Nothing) (keptFrom c at')
     -- a side that has not begun, or that has refused, goes with its compound
-    side' env = either (\ e -> if owed env then Just (Left e) else Nothing) (fmap Right . keptFrom c ref)
+    side' env = either (\ e -> if owed env then Just (Left e) else Nothing) (fmap Right . keptFrom c at')
     open env s = if either (const False) (not . stillOpen) s then Nothing else side' env s
     joined env op l r = case (l, r) of
       (Just a, Just b)          -> Just (ValROp (ended env) op a b)
@@ -4656,15 +4656,18 @@ keptFrom c ref = \ case
       (Nothing, Just b)         -> Just (ValROp (ended env) ValRAnd (Right ValFulfilled) b)
       (Nothing, Nothing)        -> Nothing
 
+inGroupEnv :: (Environment -> Environment) -> Group -> Group
+inGroupEnv f MkGroup {env, ..} = MkGroup {env = f env, ..}
+
 -- | The ending lines of a remedy that is kept go on after the end.
 afterTheEnd :: Reference -> WHNF -> WHNF
-afterTheEnd ref = go
+afterTheEnd at' = go
   where
-    mark = Map.insert lifecycleEndedUnique ref
+    mark = Map.insert lifecycleEndedUnique at'
     go = \ case
       ValObligation env party act opens due followup lest -> ValObligation (mark env) party act opens due followup lest
       ValQuantified env d -> ValQuantified (mark env) d
-      ValGroup shown grp -> ValGroup (go shown) (grp :: Group) {env = mark grp.env}
+      ValGroup shown grp -> ValGroup (go shown) (inGroupEnv mark grp)
       ValHeld answer whole -> ValHeld answer (go whole)
       ValROp env op l r -> ValROp (mark env) op (go <$> l) (go <$> r)
       v -> v
@@ -5855,7 +5858,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       -- the count of a last day: the day is worked out as the count begins
       ValObligation env party act _ (Left (Just (MkDeadline _ _ (Just (AnchorAt _ day))))) _ (Just lest)
         | Just (kind, _) <- countKind lest, [time, events] <- rs -> do
-            pushFrame (ContractFrame (CountFrom MkCountFrom {env, party, act, kind, lest, day, time, events, begun = Nothing}))
+            pushFrame (ContractFrame (CountFrom MkCountFrom {env, party, act, kind, lest, day, time, events, from = Nothing}))
             continueRef time
       ValObligation env0 _ _ _ _ _ _ -> do
         (time, events) <- case rs of
@@ -6616,11 +6619,11 @@ backwardContractFrame val = \ case
       pushFrame other
       continueBackward val
     Nothing -> continueBackward val
-  CountFrom count@MkCountFrom {begun = Nothing} -> do
+  CountFrom count@MkCountFrom {from = Nothing} -> do
     clock <- assertTime val
-    pushFrame (ContractFrame (CountFrom count {begun = Just clock}))
+    pushFrame (ContractFrame (CountFrom count {from = Just clock}))
     continueExpr count.env count.day
-  CountFrom MkCountFrom {begun = Just clock, ..} -> do
+  CountFrom MkCountFrom {from = Just clock, ..} -> do
     lastDay <- lowerInstant "The last day of an EXPIRES" time val
     if lastDay < clock
       then do
@@ -8928,15 +8931,15 @@ withMarks kind marks env
 
 -- | An UNTIL keeps the number it got when it was first run, across runs.
 numbered :: Int -> Reference -> Environment -> Environment
-numbered scope ref env
-  | Map.null (marksOf 'i' env) = Map.insert (endingUnique 'i' scope) ref env
+numbered scope at' env
+  | Map.null (marksOf 'i' env) = Map.insert (endingUnique 'i' scope) at' env
   | otherwise = env
 
 endingOf :: LockstepFrame -> Int
 endingOf ls = maybe 0 fst (Map.lookupMin (marksOf 'i' ls.lsEnv))
 
 standingIn :: Environment -> Standing
-standingIn env = MkStanding {within = marksOf 'm' env, owed = marksOf 'o' env, afterEnd = Map.lookup lifecycleEndedUnique env, stepping = Nothing}
+standingIn env = MkStanding {inside = marksOf 'm' env, owed = marksOf 'o' env, afterEnd = Map.lookup lifecycleEndedUnique env, stepping = Nothing}
 
 -- | The next step after a duty, given its environment and modal and whether the
 -- step is its @HENCE@.
@@ -8950,7 +8953,7 @@ settled who st = case st.stepping of
   Just FailedIt -> do
     refs <- traverse allocateValue who
     failed <- allocateValue =<< foldrM (\ p rest -> ValCons p <$> allocateValue rest) ValNil refs
-    pure st {owed = failed <$ st.within, stepping = Nothing}
+    pure st {owed = failed <$ st.inside, stepping = Nothing}
   Just DidIt | failed : _ <- Map.elems st.owed -> do
     inBreach <- parties failed
     did <- traverse named who
@@ -8960,7 +8963,7 @@ settled who st = case st.stepping of
 
   where
     named = fmap prettyLayout . peekNF
-    parties ref = peekWHNF ref >>= \ case
+    parties list = peekWHNF list >>= \ case
       Just (ValCons p rest) -> peekWHNF p >>= \ case
         Just v  -> (:) <$> named v <*> parties rest
         Nothing -> parties rest
@@ -9002,7 +9005,7 @@ bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
   Map.insert lifecycleArmingUnique lc.armed
   . maybe (Map.delete lifecycleEndedUnique) (Map.insert lifecycleEndedUnique) lc.standing.afterEnd
-  . withMarks 'm' lc.standing.within
+  . withMarks 'm' lc.standing.inside
   . withMarks 'o' lc.standing.owed
   . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline

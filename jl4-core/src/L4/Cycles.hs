@@ -1011,9 +1011,7 @@ moduleGraph trust through m =
         concatMap (go Nothing ss cs) (kids day)
           <> (if isNothing notice then foldMap (go Nothing (ss <> [Stalls BeforeDate]) cs) (own <|> next) else [])
      where
-      withNext = map \ d -> case d.lest of
-        _ | isNothing (endingHence line), isNothing d.hence -> d {hence = next}
-        _ -> d
+      withNext = map \ power -> if isNothing (endingHence line) && isNothing power.hence then power {hence = next} else power
 
     -- a continuation that runs at all, whose expression joins two or more
     -- calls of the module's definitions
@@ -1389,9 +1387,9 @@ fanOf mode defs depth = go
       sumF (map (go env) (kids subj <> kids act <> kids opens <> kids due <> kids line <> kids jn))
         `addF` perMember subj jn (max (maybe (Fan 0) (go env) hence) (maybe (Fan 0) (go env) lest))
     Ended _ ends part next ->
-      go env part `addF` sumF [ go env (Regulative emptyAnno d) | e <- ends, d <- endingPowers e ]
-        `addF` sumF [ go env e | EndsOnDay _ day _ _ _ <- ends, e <- kids day ]
-        `addF` sumF [ go env e | EndsOnDay _ _ Nothing _ (Just e) <- ends ]
+      go env part `addF` sumF [ go env (Regulative emptyAnno d) | line <- ends, d <- endingPowers line ]
+        `addF` sumF [ go env x | EndsOnDay _ day _ _ _ <- ends, x <- kids day ]
+        `addF` sumF [ go env own | EndsOnDay _ _ Nothing _ (Just own) <- ends ]
         `addF` maybe (Fan 0) (go env) next
     Record _ recipient cell value _ mhence ->
       sumF (map (go env) (maybeToList recipient <> [cell, value])) `addF` maybe (Fan 0) (go env) mhence

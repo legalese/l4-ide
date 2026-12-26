@@ -23,7 +23,6 @@ module L4.EvaluateLazy.Endings
   ) where
 
 import Base
-import qualified Data.List as List
 import L4.Annotation (emptyAnno)
 import L4.Evaluate.ValueLazy
 import L4.Syntax
@@ -77,10 +76,10 @@ endingLines ends shared = concatMap line ends
     party = \ case
       OneParty _ p -> p
       AnyParty a   -> Var a anyoneRef
-    count ann day over = Regulative ann MkDeonton
+    count ann day leadsTo = Regulative ann MkDeonton
       { anno = ann, subject = Party ann (Var ann nobodyRef)
       , action = MkAction {anno = ann, modal = DMay, action = PatVar ann noticesRef, provided = Nothing}
-      , opens = Nothing, due = Just (dayOf day), until = Nothing, join = Nothing, hence = Nothing, lest = Just over }
+      , opens = Nothing, due = Just (dayOf day), until = Nothing, join = Nothing, hence = Nothing, lest = Just leadsTo }
     dayOf = \ case
       OnDay a e       -> MkDeadline a (Lit a (NumericLit a 0)) (Just (AnchorAt a e))
       AfterLength a e -> MkDeadline a e Nothing
@@ -166,7 +165,7 @@ viewEndings = \ case
     ValROp _ ValROr a b  -> viewEndings a <> viewEndings b
     ValROp _ ValRAnd a b -> viewEndings a <> viewEndings b
     ValROp _ ValRUntil (Right counted) back
-      | ValObligation _ _ _ _ _ _ (Just over) <- counted, Just (_, next) <- countKind over ->
+      | ValObligation _ _ _ _ _ _ (Just leadsTo) <- counted, Just (_, next) <- countKind leadsTo ->
           [Counts counted (withdrawalOf back) next]
     ValObligation _ _ _ _ _ followup lest
       | Just next <- endsPart followup -> [WaitsForAct v next]
@@ -183,5 +182,5 @@ viewEndings = \ case
       _ -> Nothing
     countIn = \ case
       App _ f [counted, Regulative _ w] | f `is` untilRef -> (\ (day, _, next) -> (day, Just w, next)) <$> countIn counted
-      Regulative _ MkDeonton {due = Just day, lest = Just over} | Just (_, next) <- countKind over -> Just (day, Nothing, next)
+      Regulative _ MkDeonton {due = Just day, lest = Just leadsTo} | Just (_, next) <- countKind leadsTo -> Just (day, Nothing, next)
       _ -> Nothing
