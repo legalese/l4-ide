@@ -82,7 +82,7 @@ and test successfully **[E]** (see the appendix header); the Docker leg (colima,
 | R2     | **ANSWERED 2026-08-18** | Blawx _drives_ `L4.Relational`; findall/DNF middle-end first, §8.2                                                             |
 | R3     | **ANSWERED 2026-08-18** | no `@desc` name side-channel in v1, §8.3                                                                                       |
 | R4     | **ANSWERED 2026-08-18** | flat numbered CLEAN sections for v1, §8.4                                                                                      |
-| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5 (**AMENDED 2026-12-25**, §8.5)                                         |
+| R5     | **ANSWERED 2026-08-18** | as proposed; CWA bridges yes-later on corpus need, §8.5 (**AMENDED 2026-12-25, accepted by Meng 2026-12-26**, §8.5)            |
 | R6     | **ANSWERED 2026-08-18** | Mode A first; Mode B gate = bounded truth tables, revisit, §8.6                                                                |
 | R7     | **ANSWERED 2026-08-18** | as proposed; money = cents as integers, §8.7                                                                                   |
 | R8     | **ANSWERED 2026-08-18** | as proposed; date-library requirements ledger opened, §8.8                                                                     |
@@ -1256,7 +1256,7 @@ tolerates them, but the L4-oracle determinism obligation does not.
 **ANSWERED 2026-08-18 (Meng).** As proposed; CWA bridges are yes-later, driven by a corpus need.
 
 **Amended 2026-12-25 (issue #1177).**
-Decided by Claude 2026-12-25, pending Meng's review.
+Decided by Claude 2026-12-25; accepted by Meng on 2026-12-26, as written.
 The third form of the proposal, `not p(A)` for a computed decision, gave a "yes" for an input nobody had answered.
 `NOT d` with `d IF p's isBanned` held for a person with no `isBanned` fact, where L4 stops ("I needed to know the value of `isBanned`") and the emitted header promises no model.
 The reason the proposal gave for it, that a decision's rules are a total definition, holds only when every input is answered.
