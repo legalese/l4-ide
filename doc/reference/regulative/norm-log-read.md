@@ -161,7 +161,8 @@ To avoid it, ask as at an earlier instant, read after the event, or put the read
 `jl4/examples/ok/norm-log/treaty-article-4.l4` is the case that asked for this: one State may suspend a right in an emergency, and another's right to object counts only once it did.
 `jl4/examples/ok/norm-log/read-beside-siblings.l4` is a table of reads beside writes, with the sides written both ways round: `OUTSTANDING` and `EVER FAILED`, against a permission that is exercised and a duty that lapses, under `RAND` and `ROR`; `read-beside-every.l4` does the same for the members of an `EVERY`.
 A read of `UNCURED` or `REPAIRED` is filed under the action it names and under every action a failure of it armed, because whether a failure is repaired is read from the fates of what its `LEST` armed; and a compound that decides at the event (an `AND`, an `OR`, an `EVERY` barrier) is a write that a read of any norm inside it can depend on, so it stops such a read in either order.
-`l4 explore` refuses a module that reads the record, and says so: a read is answered inside a run of the contract, which the explorer's replay does not start, so each move whose guard reads it would be dropped and the graph would look more complete than it is, and a state does not keep the record (checked 2026-12-26: the page's own `late fee` example explored to 2 states where the same file without the read has 4).
+Everything that replays a contract the way `l4 explore` does refuses a module that reads the record, and says so: a read is answered inside a run of the contract, which that replay does not start, so each move whose guard reads it would be dropped and the graph would look more complete than it is, and a state does not keep the record (checked 2026-12-26: the page's own `late fee` example explored to 2 states where the same file without the read has 4).
+Those are `l4 explore` in every mode, `l4 lts`, and the instance ledger of `jl4-service` (below).
 
 ## When the record is kept
 
@@ -178,7 +179,17 @@ Whether two uses inside one outer run do the same was not probed.
 ## Where the read has been run
 
 Through `l4 run` (`#EVAL` and `#TRACE`), by the tests and the example on this page.
-Not run with a read in it: `l4 lts --steps`, `jl4-service`, `l4 batch`, the REPL, and the WASM build; `l4 explore` was run with one and refuses (above).
+Each other place that runs a contract was probed with a module that reads, on 2026-12-27:
+
+- **`l4 explore`** (plain, `--from-trace`, `--by`, `--emit`) and **`l4 lts`** (the list, `--steps`, `--json`) refuse, by name.
+- **The instance ledger of `jl4-service`** refuses to create an instance of a contract that reads, by name, with a 422, so there is no instance to propose an act to or to ask the position of; the ledger's MCP tool calls the same replay and was not run.
+  Before that it took the instance and recorded an act the contract had taken as "passed over: no obligation in force took it", with a 200, and answered 503 once a deadline had passed, blaming the deadline's arithmetic: the replay behind it cannot answer a read.
+- **`l4 run`'s note on events passed over** (legalese/l4-ide#1232) uses the same replay, and had named every act of a history in which both were taken.
+  For a contract that reads it is not made, and the note says so under a `FULFILLED` trace that has an event: "Events passed over are not checked for a contract that reads the norm log".
+- **`l4 state-graph` and `l4 export bpmn`** extract the graph from the text and replay nothing: the guard is written out, as an edge label (`IF EVER FAILED (…)`) and as a BPMN condition.
+  The editor's state graph and the WASM API call the same extraction; they were not run in an editor or in a browser.
+
+Not run with a read in it: `l4 batch`, the REPL, the stateless evaluation routes of `jl4-service`, and the WASM build's evaluator.
 What each does with a read is not known yet, so do not rely on a read there until this page says it has been run.
 
 ## See also
