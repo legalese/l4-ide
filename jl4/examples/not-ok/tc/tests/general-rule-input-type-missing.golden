@@ -1,0 +1,38 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: general-rule-input-type-missing.l4
+  Hidden: no
+  Range: 16:1-16:5
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/rule-types-left-out
+  Message:
+    The rule `same` (line 16) works for any type, because its GIVEN says IS A TYPE,
+    and a rule that works for any type must write all its types.
+
+    These are missing:
+
+      the type of the input `y`: write y IS A <type> in the GIVEN
+
+    Write the missing type. Such a rule is called at a different type each time,
+    and L4 can check those calls only against the types the rule writes.
+
+File: general-rule-input-type-missing.l4
+  Hidden: no
+  Range: 18:14-18:15
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      same (defined at general-rule-input-type-missing.l4:16:1-5)
+
+    is expected to be of type
+
+      a
+
+    but is here of type
+
+      NUMBER

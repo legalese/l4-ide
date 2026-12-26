@@ -36,6 +36,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Branch type mismatch](#branch-type-mismatch)
 - [Wrong number of inputs](#wrong-number-of-inputs)
 - [Input of the wrong type](#input-of-the-wrong-type)
+- [A rule that works for any type leaves a type out](#a-rule-that-works-for-any-type-leaves-a-type-out)
+- [A rule with no types written, used inside one that works for any type](#a-rule-with-no-types-written-used-inside-one-that-works-for-any-type)
 - [A name in an action that does not fit its slot](#a-name-in-an-action-that-does-not-fit-its-slot)
 - [Two types with the same name](#two-types-with-the-same-name)
 - [Several definitions with the same name](#several-definitions-with-the-same-name)
@@ -867,6 +869,79 @@ DECIDE greeting IS "hello" APPEND " world"
 DECIDE numbers IS append (LIST 1, 2) (LIST 3, 4)
 DECIDE `the same greeting` IS CONCAT "hello", " world"
 ```
+
+---
+
+<a id="check-rule-types-left-out"></a>
+
+### A rule that works for any type leaves a type out
+
+**Error:** ``The rule `same` (line 4) works for any type, because its GIVEN says IS A TYPE, and a rule that works for any type must write all its types.`` followed by what is missing, `the type of its result` or `the type of the input ...`
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+same x y MEANS x EQUALS y
+```
+
+A rule with a type parameter (`GIVEN a IS A TYPE`) is called at a different type each time.
+L4 checks each call against the types the rule writes, so the rule must write them all: its `GIVETH`, and the type of each input.
+This rule has no `GIVETH`.
+
+**How to fix it:** Write the missing type.
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+      y IS AN a
+GIVETH A BOOLEAN
+same x y MEANS x EQUALS y
+```
+
+A rule with no type parameter may still leave its types out, and L4 infers them: see [Type parameters and inference](../types/README.md#type-parameters-and-inference).
+
+**If the rule it names is the prelude's `pairToDict`**, your library is older than your `l4`: the prelude that comes with this `l4` writes that rule's `GIVETH`, and an older one does not.
+Every file that imports the prelude then also reports that the imported module has errors.
+Unset `JL4_LIBRARY_PATH`, so that `l4` uses the prelude built into it, or update the library to match your `l4`.
+
+---
+
+<a id="check-untyped-rule-bound-to-type-variable"></a>
+
+### A rule with no types written, used inside one that works for any type
+
+**Error:** ``A rule that leaves some of its types out was used, directly or through another rule, inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule``, followed by the rule that left its types out and where it is defined
+
+```l4
+helper x MEANS x
+
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+`pass it on` x MEANS helper x
+
+#EVAL helper 3
+```
+
+`helper` writes no types, so L4 infers them from where it is used.
+Its only use so far is inside `pass it on`, where its input and its result are of type `a`.
+That `a` belongs to `pass it on` alone, so `helper 3`, anywhere else, cannot be checked.
+The rule may be in another file: the message then gives that file and line.
+
+**How to fix it:** Give the rule the message names a type parameter of its own, and write all its types.
+
+```l4
+GIVEN a IS A TYPE
+      x IS AN a
+GIVETH AN a
+helper x MEANS x
+```
+
+The whole example, which checks and runs, is [untyped-rule-own-type-parameter.l4](untyped-rule-own-type-parameter.l4).
+A fixed type such as `GIVEN x IS A NUMBER` does not mend it: `pass it on` passes `helper` a value of its type `a`, and no fixed type fits that call, so the check then stops at the call with a type mismatch.
+
+If `helper` is meant for one type only, the call inside `pass it on` is the mistake: write `pass it on` without it, or give `pass it on` that type in place of its type parameter.
 
 ---
 

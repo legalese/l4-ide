@@ -1,0 +1,11 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+general-rule-types-written.l4:25:1-52:
+  LIST 4, 3
+general-rule-types-written.l4:26:1-21:
+  "x"
+general-rule-types-written.l4:27:1-38:
+  3
+general-rule-types-written.l4:28:1-15:
+  6

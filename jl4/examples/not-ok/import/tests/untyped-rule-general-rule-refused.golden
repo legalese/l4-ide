@@ -1,0 +1,37 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: untyped-rule-lib from untyped-rule-general-rule-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/untyped-rule-lib.l4, untyped-rule-lib.l4, untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: project:/untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: untyped-rule-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/untyped-rule-lib.l4Info | [Import Resolution] Resolving import: untyped-rule-lib from untyped-rule-general-rule-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/untyped-rule-lib.l4, untyped-rule-lib.l4, untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: project:/untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: untyped-rule-lib.l4Debug | [Import Resolution] VFS MISS: untyped-rule-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/untyped-rule-lib.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: untyped-rule-general-rule-refused.l4
+  Hidden: no
+  Range: 18:14-18:15
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      helper (defined at untyped-rule-lib.l4:4:1-7)
+
+    is expected to be of type
+
+      a
+
+    but is here of type
+
+      NUMBER
+
+File: untyped-rule-general-rule-refused.l4
+  Hidden: no
+  Range: 18:14-18:15
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/untyped-rule-bound-to-type-variable
+  Message:
+    A rule that leaves some of its types out was used, directly or through another rule,
+    inside a rule that works for any type. That fixed its type to `a`, a type that exists only inside that rule (written at untyped-rule-general-rule-refused.l4:13:7-8):
+
+      helper (defined at untyped-rule-lib.l4:4:1-7)
+
+    So it cannot be used anywhere else.
+    Give `helper` a type parameter of its own and write all its types: GIVEN a IS A TYPE, the type of each input, and GIVETH with the type of the result.
+    If it is meant for one type only, the call inside the rule that works for any type is the mistake.

@@ -717,16 +717,19 @@ GIVEN  a IS A TYPE
        b IS A TYPE
        k IS AN a
        v IS A  b 
+GIVETH A Dictionary a b
 singleToDict MEANS  Dictionary WITH contents IS LIST (PAIR OF k, v)
 
 GIVEN k IS A TYPE
       v IS A TYPE
       pair IS A PAIR OF k, v
+GIVETH A Dictionary k v
 pairToDict MEANS  Dictionary WITH contents IS LIST pair
 
 GIVEN k IS A TYPE
       v IS A TYPE
       pairs IS A LIST OF PAIR OF k, v
+GIVETH A Dictionary k v
 listToDict MEANS  Dictionary WITH contents IS pairs
 
 fromList MEANS listToDict
