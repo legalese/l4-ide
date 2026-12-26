@@ -1385,7 +1385,7 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           -- (the editor strikes that range through)
           spans src = case checkWithImports (vfsFromList []) src of
             Left errs -> error ("typecheck failed: " <> show errs)
-            Right r   -> [ (rg.start.line == rg.end.line, rg.end.column - rg.start.column + 1)
+            Right r   -> [ (rg.start.line == rg.end.line, rg.end.column - rg.start.column)
                          | e <- r.tcdErrors, CheckWarning (RenamedLifecycleNoun (Just rg) _ _) <- [e.kind] ]
       renames (guarded "n = THE INSTANT") `shouldBe` [("THE INSTANT", "THE TIME OF THE EVENT")]
       renames (guarded "n = THE TIME OF THE EVENT") `shouldBe` []

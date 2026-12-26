@@ -4434,7 +4434,7 @@ writtenAsTheInstant e =
       let from = case reverse (filter isThe before) of
             the : _ -> the
             [] -> inst
-      in Just (MkSrcRange from.range.start inst.range.end (inst.range.end.column - from.range.start.column + 1) from.range.moduleUri)
+      in Just (MkSrcRange from.range.start inst.range.end (from.range.length + inst.range.length) from.range.moduleUri)
     _ -> Nothing
   where
     toks = [ t | AnnoCsn _ cluster <- (getAnno e).payload, t <- allClusterTokens cluster ]
