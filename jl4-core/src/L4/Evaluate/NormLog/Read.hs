@@ -473,8 +473,9 @@ isCured d es v = case v.nvState of
 
     -- nothing a norm armed is a breach that has been reached, and every norm
     -- it armed is fulfilled
-    childrenFulfilled stateOf by seen r = do
+    childrenFulfilled stateOf0 by seen r = do
       let kids = nubOrd [ c | e <- kidsOf r, isNormFate e.neFate, Just c <- [e.neNorm] ]
+          stateOf = stateWithin r stateOf0
       -- Before anything is answered: a norm this one armed that sits inside a
       -- compound which sits inside an @ROR@ that was fulfilled belongs to an
       -- alternative that is itself a compound, and nothing in the log says
@@ -488,8 +489,38 @@ isCured d es v = case v.nvState of
       case [ c | k <- kids, c <- nestedSettledOr r k ] of
         c : _ -> Left (CompoundNoInstant c)
         []    -> Right ()
-      reached <- anyM (breachReached r) [ e | e <- kidsOf r, isBreach e.neFate ]
+      -- The same for a breach among them: one that sits inside an @ROR@ that
+      -- was fulfilled is the loser's, and counting it as reached answered "no"
+      -- to a repair the other alternative had made (found by the oracle,
+      -- 2026-12-27: a declared BREACH as one alternative). A compound's breach
+      -- says which compounds it sits in; a declared BREACH says only that it
+      -- sits in some operand, so it is held to be under an @ROR@ this norm armed
+      -- that was fulfilled, whichever.
+      let breaches = [ e | e <- kidsOf r, isBreach e.neFate ]
+          orsHere = [ c | e <- kidsOf r, e.neFate == FateJoinedFulfilled JoinOr, Just c <- [e.neNorm] ]
+          breachUnderOr e = case e.neFate of
+            FateJoinedBreached _ -> [ c | c <- beyond r e.neEnclosing, fulfilledOr c ]
+            _ | not (null e.neOperand) -> take 1 orsHere
+              | otherwise -> []
+      case concatMap breachUnderOr breaches of
+        c : _ -> Left (CompoundNoInstant c)
+        []    -> Right ()
+      reached <- anyM (breachReached r) breaches
       if reached then Right False else allM (groupFulfilled stateOf by kids seen) (groupByCompound r kids)
+
+    -- A norm that the reparation armed is "decided without" only by a compound
+    -- written inside the reparation: an alternative that lost, a compound that
+    -- breached. A compound that the failed norm itself sits in having decided
+    -- leaves the reparation owed (found by the oracle, 2026-12-27: a failure
+    -- inside a RAND that had breached at 0 read as repaired as long as its
+    -- reparation had no fate, and as not repaired once it had).
+    stateWithin r stateOf k = stateOf k >>= \case
+      Just DecidedWithout -> ownNorm ctx k >>= \case
+        Just (armed, _) -> do
+          moot <- decidedWithout ctx armed {neEnclosing = newChain r k}
+          pure (Just (if moot then DecidedWithout else Outstanding))
+        Nothing -> pure (Just DecidedWithout)
+      other -> pure other
 
     -- the norms a norm armed, in groups by the compound each was armed
     -- inside that the armer was not already in: a norm armed by an
@@ -502,10 +533,12 @@ isCured d es v = case v.nvState of
       []    -> []
     -- the compounds a norm was armed inside that the armer was not already in,
     -- innermost first
-    newChain r k =
-      let kc = chainOf k
-          rc = chainOf r
+    newChain r k = beyond r (chainOf k)
+    -- the compounds of a chain that the armer was not already in
+    beyond r kc =
+      let rc = chainOf r
       in if rc `isSuffixOf` kc then take (length kc - length rc) kc else kc
+    fulfilledOr c = maybe False (\ j -> j.neFate == FateJoinedFulfilled JoinOr) (Map.lookup c ctx.cxJoins)
     newInnermost r k = listToMaybe (newChain r k)
     -- the @ROR@s that were fulfilled and that a norm sits inside through another
     -- compound (not the innermost one it sits in)

@@ -1,0 +1,80 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+cure-beside-decided-compounds.l4:33:1-36:29:
+  DEONTIC BREACHED:
+    BREACH
+    BY (nobody named) AT 0
+    BY Bob
+      who had to do obligatory action
+        MUST a2
+      before their deadline, which was at
+        7
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 27), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 27), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+cure-beside-decided-compounds.l4:42:1-45:29:
+  DEONTIC BREACHED:
+    BREACH
+    BY (nobody named) AT 0
+    BY Bob
+      who had to do obligatory action
+        MUST a2
+      before their deadline, which was at
+        7
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 27), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 27), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=10, observed=10, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+cure-beside-decided-compounds.l4:51:1-54:29:
+  DEONTIC BREACHED:
+    BREACH
+    BY (nobody named) AT 0
+    BY Bob
+      who had to do obligatory action
+        MUST a2
+      before their deadline, which was at
+        7
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 27), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 27), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+cure-beside-decided-compounds.l4:64:1-66:28:
+  a norm-log read (REPAIRED) cannot be answered: the compound at line 58, activation 1 was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=1, observed=3, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 58), activation=-]
+    FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 58), activation=1]
+    FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 58), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 58), activation=1]
+cure-beside-decided-compounds.l4:72:1-74:28:
+  a norm-log read (UNCURED) cannot be answered: the compound at line 58, activation 1 was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=1, observed=3, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 58), activation=-]
+    FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 58), activation=1]
+    FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 58), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 58), activation=1]

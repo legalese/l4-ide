@@ -1,0 +1,74 @@
+-- Two answers to REPAIRED and UNCURED that were wrong, quietly, in the first
+-- build of the nine words (found by a second program that was written from the
+-- specification alone and compared with l4 on 50,000 reads, 2026-12-27).
+--
+-- 1. A failure that sits inside a compound that has already decided. `cc1` is a
+--    RAND with a BREACH for one side: it is breached at once. Bob's MUST a1 on the
+--    other side fails at 3 (seen at 5) and arms its reparation, a2 (WITHIN 4),
+--    which Bob does not do. The reparation is owed as at 5 and breached at 9, so
+--    UNCURED is true and REPAIRED false as at 5; the first build read the reparation
+--    as moot, because the RAND had decided, and said the opposite.
+--    In `p11`, `p12` and `p13` the look-out is exercised only where the read is true.
+-- 2. A declared BREACH as one alternative of an ROR reparation. `cc2` repairs Bob's
+--    failure with `(BREACH) ROR (PARTY Bob MAY a2)` and Bob does a2: the cure is the
+--    ROR's other side, and the BREACH is the side that lost. The first build counted
+--    the BREACH as reached and said "not repaired". L4 now refuses by name, because
+--    the log does not say which side settled the ROR (the true answer is yes: assumed,
+--    not ruled, and recorded as legalese/l4-ide#1443).
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  look1
+
+GIVETH A DEONTIC Person Action
+cc1 MEANS
+  (BREACH) RAND (PARTY Bob MUST a1 WITHIN 3 LEST (PARTY Bob MUST a2 WITHIN 4))
+
+GIVETH A DEONTIC Person Action
+p11 MEANS
+  (cc1) RAND (PARTY Obs MAY look1 PROVIDED REPAIRED (PARTY _ MUST a1) AS OF 5)
+
+#TRACE p11 AT 0 WITH
+  WAITUNTIL 5
+  WAITUNTIL 9
+  PARTY Obs DOES look1 AT 10
+
+GIVETH A DEONTIC Person Action
+p12 MEANS
+  (cc1) RAND (PARTY Obs MAY look1 PROVIDED UNCURED (PARTY _ MUST a1) AS OF 5)
+
+#TRACE p12 AT 0 WITH
+  WAITUNTIL 5
+  WAITUNTIL 9
+  PARTY Obs DOES look1 AT 10
+
+GIVETH A DEONTIC Person Action
+p13 MEANS
+  (cc1) RAND (PARTY Obs MAY look1 PROVIDED REPAIRED (PARTY _ MUST a1))
+
+#TRACE p13 AT 0 WITH
+  WAITUNTIL 5
+  WAITUNTIL 9
+  PARTY Obs DOES look1 AT 10
+
+GIVETH A DEONTIC Person Action
+cc2 MEANS
+  PARTY Bob MUST a0 WITHIN 1 LEST ((BREACH) ROR (PARTY Bob MAY a2))
+
+GIVETH A DEONTIC Person Action
+p21 MEANS
+  (cc2) RAND (PARTY Obs MAY look1 PROVIDED REPAIRED (PARTY _ MUST a0))
+
+#TRACE p21 AT 0 WITH
+  PARTY Bob DOES a2 AT 3
+  PARTY Obs DOES look1 AT 4
+
+GIVETH A DEONTIC Person Action
+p22 MEANS
+  (cc2) RAND (PARTY Obs MAY look1 PROVIDED UNCURED (PARTY _ MUST a0))
+
+#TRACE p22 AT 0 WITH
+  PARTY Bob DOES a2 AT 3
+  PARTY Obs DOES look1 AT 4
