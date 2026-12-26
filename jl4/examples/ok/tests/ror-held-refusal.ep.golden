@@ -1,0 +1,242 @@
+-- An ROR whose alternative refuses holds the refusal, and a fulfilled
+-- alternative outweighs it (NORM-LOG-SPEC §6.1, card S1, ANSWERED 2026-12-15).
+--
+-- Before, an ROR with an alternative that could refuse was kept off the path
+-- where every alternative takes each event in turn, and ran its left
+-- alternative over the whole trace before the right one started. So the answer
+-- turned on the order the alternatives were written in, and on how a chain was
+-- bracketed: with `a` fulfilled by an act at 1, `b` dividing by zero when it
+-- starts and `c` refusing, `(a ROR b) ROR c` reported the division and
+-- `a ROR (b ROR c)` was FULFILLED, because the right side was never run.
+--
+-- Now every alternative steps on each event, and:
+-- * a refusal waits: the alternative that refused takes no more events, and
+--   the others go on;
+-- * a fulfilled alternative outweighs a refused one, at any event;
+-- * an error or a loop is reported at once, at the event where it happens,
+--   in every alternative, so it does not turn on the order or the bracketing;
+-- * the refusal is the answer if no alternative is fulfilled and none is
+--   owed.
+-- When the events end with the refusal held and another alternative still
+-- owed, the answer is what is left of the ROR, with the refusal kept as one of
+-- its sides (condition (3)); a call that goes on from it starts that side
+-- again, which refuses at once and is held again, so a run cut in two answers
+-- as one run does.
+
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Act IS ONE OF x, y, z
+
+-- fulfilled by P doing x by 5
+GIVETH A DEONTIC Party Act
+`a` MEANS PARTY P MUST x WITHIN 5
+
+-- divides by zero as soon as it starts
+GIVETH A DEONTIC Party Act
+`b` MEANS PARTY Q MUST y WITHIN (1 / 0)
+
+-- refuses as soon as it starts
+GIVETH A DEONTIC Party Act
+`c` MEANS REFUSE "not modelled"
+
+-- a second refusal, which comes after the first when they are written together
+GIVETH A DEONTIC Party Act
+`c2` MEANS REFUSE "also not modelled"
+
+-- refuses only when R does z, which is after P's x in the traces below
+GIVETH A DEONTIC Party Act
+`late c` MEANS PARTY R MUST z WITHIN 5 HENCE REFUSE "late"
+
+-- refuses the moment P does x, the act that fulfils `a`
+GIVETH A DEONTIC Party Act
+`c on x` MEANS PARTY P MUST x WITHIN 5 HENCE REFUSE "on the same act"
+
+-- refuses when its deadline lapses at 2
+GIVETH A DEONTIC Party Act
+`c at 2` MEANS PARTY R MUST z WITHIN 2 LEST REFUSE "lapsed"
+
+-- breached when Q has not done y by 3
+GIVETH A DEONTIC Party Act
+`d` MEANS PARTY Q MUST y WITHIN 3
+
+-- ---------------------------------------------------------------------------
+-- S1's chain: the same three alternatives, bracketed and ordered every way.
+-- Each reports the division, at the start, whichever alternative fulfils.
+
+GIVETH A DEONTIC Party Act
+`left` MEANS (`a` ROR `b`) ROR `c`
+
+GIVETH A DEONTIC Party Act
+`right` MEANS `a` ROR (`b` ROR `c`)
+
+GIVETH A DEONTIC Party Act
+`bare` MEANS `a` ROR `b` ROR `c`
+
+GIVETH A DEONTIC Party Act
+`refusal between` MEANS `a` ROR (`c` ROR `b`)
+
+GIVETH A DEONTIC Party Act
+`refusal first, right` MEANS `c` ROR (`a` ROR `b`)
+
+GIVETH A DEONTIC Party Act
+`refusal first, left` MEANS (`c` ROR `a`) ROR `b`
+
+#TRACE `left` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `right` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `bare` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `refusal between` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `refusal first, right` AT 0 WITH
+    PARTY P DOES x AT 1
+#TRACE `refusal first, left` AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- ---------------------------------------------------------------------------
+-- A fulfilled alternative outweighs a refused one, whichever is written first.
+
+GIVETH A DEONTIC Party Act
+`fulfilled, refused` MEANS `a` ROR `c`
+
+GIVETH A DEONTIC Party Act
+`refused, fulfilled` MEANS `c` ROR `a`
+
+-- FULFILLED: the refusal at the start is held, and P's x settles the choice
+#TRACE `fulfilled, refused` AT 0 WITH
+    PARTY P DOES x AT 1
+-- FULFILLED: it did not matter which was written first
+#TRACE `refused, fulfilled` AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- the refusal comes at a later event than the one that settles the choice:
+-- FULFILLED, and the refusal never happens
+GIVETH A DEONTIC Party Act
+`fulfilled before the refusal` MEANS `late c` ROR `a`
+
+#TRACE `fulfilled before the refusal` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 2
+
+-- the refusal comes at the event that settles the choice: FULFILLED
+GIVETH A DEONTIC Party Act
+`refusal at the settling event` MEANS `c on x` ROR `a`
+
+#TRACE `refusal at the settling event` AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- the refusal comes at an instant before the settling one (R's deadline lapses
+-- at 2, P's x is at 4): FULFILLED
+GIVETH A DEONTIC Party Act
+`refusal before the settling event` MEANS `c at 2` ROR `a`
+
+#TRACE `refusal before the settling event` AT 0 WITH
+    PARTY P DOES x AT 4
+
+-- ---------------------------------------------------------------------------
+-- Nothing fulfils: the refusal is the answer.
+
+GIVETH A DEONTIC Party Act
+`refused, owed` MEANS `c` ROR `a`
+
+GIVETH A DEONTIC Party Act
+`refused, breached` MEANS `c` ROR `d`
+
+GIVETH A DEONTIC Party Act
+`two refused` MEANS `c` ROR `c2`
+
+-- `a` is still owed when the events end: what is left, with the refusal kept
+-- beside it (S1's condition (3))
+#TRACE `refused, owed` AT 0 WITH
+    PARTY R DOES z AT 1
+-- `d` is breached at 3, and there is nothing else: the refusal
+#TRACE `refused, breached` AT 0 WITH
+    PARTY R DOES z AT 4
+-- the first refusal written
+#TRACE `two refused` AT 0 WITH
+    PARTY R DOES z AT 1
+
+-- ---------------------------------------------------------------------------
+-- An ROR that holds a refusal, inside another compound.
+
+GIVETH A DEONTIC Party Act
+`held inside a RAND` MEANS (`c` ROR `a`) RAND `d`
+
+-- FULFILLED on the left, and the right fulfilled by Q's y
+#TRACE `held inside a RAND` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY Q DOES y AT 2
+
+GIVETH A DEONTIC Party Act
+`held inside an ROR` MEANS (`c` ROR `a`) ROR `d`
+
+#TRACE `held inside an ROR` AT 0 WITH
+    PARTY P DOES x AT 1
+
+-- ---------------------------------------------------------------------------
+-- A refusal is held, and the records the refused alternative could still have
+-- made are held to the check of reads on the other side (card S1, condition
+-- (2)), in either written order: what the read saw cannot turn on which side
+-- is written first. `writes then refuses` records `c` at 1 and refuses; the
+-- reader, on the other side, reads `c` at 3.
+
+GIVETH A DEONTIC Party Act
+`writes then refuses` MEANS
+    PARTY P MUST x WITHIN 5
+    HENCE COMMIT `c` IS TRUE HENCE REFUSE "after the record"
+
+GIVETH A DEONTIC Party Act
+`reader` MEANS
+    PARTY R MUST z PROVIDED (RECALL OFFICIAL's `c`) EQUALS JUST TRUE WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`writes then fulfils` MEANS
+    PARTY P MUST x WITHIN 5
+    HENCE COMMIT `c` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`refuser left` MEANS `writes then refuses` ROR `reader`
+
+GIVETH A DEONTIC Party Act
+`refuser right` MEANS `reader` ROR `writes then refuses`
+
+GIVETH A DEONTIC Party Act
+`control left` MEANS `writes then fulfils` ROR `reader`
+
+GIVETH A DEONTIC Party Act
+`control right` MEANS `reader` ROR `writes then fulfils`
+
+-- both stop, with the same message
+#TRACE `refuser left` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+#TRACE `refuser right` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+-- FULFILLED: the alternative that fulfils is not held
+#TRACE `control left` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+#TRACE `control right` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+-- A run cut in two calls answers as one run does: the first call ends with
+-- the refusal held and `a` owed, and answers what is left of the ROR, which
+-- the second call goes on with.
+
+-- what is left after the first call: the refusal and `a`
+#EVAL EVALTRACE `refused, owed` 0 (LIST (EVENT R z 1))
+
+-- FULFILLED, as in one run (the refusal was held at the start, and P's x
+-- settles the choice)
+#EVAL EVALTRACE (EVALTRACE `refused, owed` 0 (LIST (EVENT R z 1))) 1 (LIST (EVENT P x 2))
+
+-- the refusal, as in one run: `a` is breached by an act at 7, after its
+-- deadline at 5, and nothing is left but the refusal
+#EVAL EVALTRACE (EVALTRACE `refused, owed` 0 (LIST (EVENT R z 1))) 1 (LIST (EVENT P x 7))
+
+-- the refusal comes at the first call's event, and is held beside `a`
+GIVETH A DEONTIC Party Act
+`late refusal, owed` MEANS `late c` ROR `a`
+
+#EVAL EVALTRACE (EVALTRACE `late refusal, owed` 0 (LIST (EVENT R z 1))) 1 (LIST (EVENT P x 2))
