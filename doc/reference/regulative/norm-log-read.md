@@ -146,10 +146,15 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **The arguments are not compared.**
   `pay _` asks about every payment, not about a payment of a given amount.
 - **A permission that merely lapsed is not a repair** (Meng, card CURED, condition 1, 2026-12-26): a failure whose reparation is a `MAY` that nobody took up is `UNCURED`, and `REPAIRED` is false.
-- **The acts done on the side of an `ROR` that lost still count** for `PERFORMED`, `EXERCISED`, `LAPSED`, `KEPT` and `VIOLATED`.
+- **The acts done on the side of an `ROR` that lost still count** for `PERFORMED`, `EXERCISED`, `LAPSED` and `KEPT` (run on 2026-12-27).
+  `VIOLATED` is refused by name in the same place, because the `ROR`'s fulfilment carries no time.
   In `(PARTY Alice MUST a0 WITHIN 5 HENCE …) ROR (PARTY Bob MUST a2 WITHIN 5)`, with `a0` done at 1 and Bob's `a2` at 2, `PERFORMED (PARTY Alice MUST a0)` is true: the act was done, whatever became of the other alternative.
-  NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these five words, which did not exist.
+  NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these words, which did not exist.
   Assumed, not ruled, and asked of Meng; the words about failure refuse where the answer would depend on the side that lost.
+- **A member of an `EVERY` barrier that failed is `UNCURED`, even when the barrier's `LEST` was performed.**
+  The `LEST` is armed by the barrier's join and not by the member, so the member has nothing armed after it.
+  `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 2 ONCE ALL HAVE HENCE FULFILLED LEST (PARTY Bob MUST a2 WITHIN 5)`, with Bob doing `a1` at 1, Alice missing hers and Bob doing `a2` at 4: `UNCURED (PARTY _ MUST a1)` is true and `REPAIRED` is false (run 2026-12-27).
+  Assumed, not ruled.
 - **A reparation that is a `SHANT`, once it is broken, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
   `PARTY Bob MUST a0 WITHIN 1 LEST FULFILLED` is `REPAIRED`, but `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Bob SHANT a1 LEST FULFILLED)` with Bob doing `a1` is not, and the same with Alice doing it.
   A violated `SHANT` with nothing armed after it reads as a breach, and the log does not say whether that is because it had no `LEST` or because its `LEST` was `FULFILLED`.
@@ -189,7 +194,8 @@ By family, of all the reads it could answer: 9.3% were of a norm on the dropped 
 A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
 The other six words are not refused for that reason.
 The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
-Guards written inside the contract are refused less often than probes made after it: 23.0% of the 3,539 runs in which a guard was evaluated (a run counts if any of its guards was refused).
+The contract written as it usually is, a duty with its repair, a power to end whose guard reads the duty, and a price beside them under a `RAND` (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`), was measured on its own: 1,050 such contracts and 33,129 answered reads, all of which agree with the specification. None of the 15,914 reads made while the contract had not breached and nothing inside it had decided was refused, 3.6% of those made after something inside had decided were, and 37.0% of those made after the contract itself had breached (the price missed, or the duty failed with no repair): by then the whole contract is a decided `RAND`, and the guard reads `OUTSTANDING`, `UNCURED` or `REPAIRED` inside it.
+Guards written inside the contract: 23.0% of the 3,539 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
 Reducing these refusals without answering wrongly is legalese/l4-ide#1450.
 
 ## Beside a sibling
