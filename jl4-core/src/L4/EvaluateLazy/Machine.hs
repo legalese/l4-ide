@@ -639,7 +639,7 @@ data EvalState =
     , stack      :: !(IORef Stack)
     , supply     :: !(IORef Int)   -- used for uniques and addresses
     , instantSupply :: !(IORef Int)
-                                     -- ^ how many instant carriers (@THE INSTANT@, one per
+                                     -- ^ how many instant carriers (@THE TIME OF THE EVENT@, one per
                                      -- guard evaluation) this evaluation has made; the
                                      -- next one's index in 'instantCarrierAddress'
     , traceClock :: !TraceClock
@@ -1507,11 +1507,11 @@ withoutHandoffStamp env = asks (.deonticLog) >>= \ case
       _ -> pure env
   _ -> pure env
 
--- | The reference @THE INSTANT@ reads inside a guard: the stamp of the event
+-- | The reference @THE TIME OF THE EVENT@ reads inside a guard: the stamp of the event
 -- being matched, already evaluated. Like the norm log's parent link, it takes
 -- no address from the evaluation's supply, because every printed party key
 -- that holds an unforced field names its address, and a guard that does not
--- mention @THE INSTANT@ must print what it printed before. The address is the
+-- mention @THE TIME OF THE EVENT@ must print what it printed before. The address is the
 -- next of the instant carriers' half of the negative 32-bit range, counted per
 -- evaluation, so nothing that keys on an address can mistake it for another
 -- reference of the same evaluation ('instantCarrierAddress' says why).
@@ -1524,7 +1524,7 @@ carrierOf thunk = do
   uri <- asks (.moduleUri)
   counter <- asks (.instantSupply)
   k <- liftIO (atomicModifyIORef' counter \ c -> (c + 1, c))
-  address <- maybe (userException (UserError "an evaluation read THE INSTANT in more guards than it can number")) pure
+  address <- maybe (userException (UserError "an evaluation read THE TIME OF THE EVENT in more guards than it can number")) pure
     (instantCarrierAddress k)
   pointer <- liftIO (newIORef thunk)
   pure (MkReference (MkAddress uri address) pointer)
@@ -6477,7 +6477,7 @@ backwardContractFrame val = \ case
         -- event's stamp
         noteClockWHNF time
         pushCFrame $ Contract10 ScrutinizeActions {..}
-        -- N4 (P2): THE INSTANT in the guard is the stamp of this event
+        -- N4 (P2): THE TIME OF THE EVENT in the guard is the stamp of this event
         guardEnv <- case act.provided of
           Nothing -> pure (env `Map.union` henceEnv)
           Just _  -> do
@@ -8388,7 +8388,7 @@ lifecycleArmingUnique   = MkUnique 'l' 3 lifecycleUri
 -- anchors so that it travels exactly as they do ('bindLifecycle',
 -- 'rebindLifecycle', 'operandHandoff'). Not an anchor: no program can read it.
 lifecycleOriginUnique   = MkUnique 'l' 4 lifecycleUri
--- | NORM-LOG-SPEC N4 (P2): @THE INSTANT@, bound for the evaluation of a
+-- | NORM-LOG-SPEC N4 (P2): @THE TIME OF THE EVENT@, bound for the evaluation of a
 -- @PROVIDED@ guard only ('instantCarrier'), to the stamp of the event the
 -- guard is matched against. Not a hand-off position: 'bindLifecycle' neither
 -- sets nor deletes it, because a guard is not an obligation's continuation.

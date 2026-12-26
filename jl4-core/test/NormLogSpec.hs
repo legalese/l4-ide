@@ -36,6 +36,7 @@ module NormLogSpec (spec) where
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (VFS, vfsFromList, checkWithImports)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore' (..), Provenance (..))
 import L4.Evaluate.NormLog
@@ -1290,13 +1291,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       [ e.neActionHead | e <- es, isJoinFate e.neFate ] `shouldBe` [Nothing]
       [ e.neActionHead | e <- es, e.neFate == FateBreached ] `shouldBe` []
 
-    -- NORM-LOG-SPEC N4 (P2): THE INSTANT, the contract clock inside a guard
+    -- NORM-LOG-SPEC N4 (P2): THE TIME OF THE EVENT, the contract clock inside a guard
 
-    it "I1: THE INSTANT in a PROVIDED guard is the stamp of the event being matched, not the arming" do
+    it "I1: THE TIME OF THE EVENT in a PROVIDED guard is the stamp of the event being matched, not the arming" do
       let src = Text.unlines $ prologue4 <>
             [ "GIVETH DEONTIC Person Action"
             , "c MEANS"
-            , "  PARTY Alice MUST pay n PROVIDED n = THE INSTANT"
+            , "  PARTY Alice MUST pay n PROVIDED n = THE TIME OF THE EVENT"
             , "  WITHIN 10"
             , ""
             , "#TRACE c AT 0 WITH"
@@ -1315,11 +1316,11 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       -- and 0, the arming instant, is not it
       [ e.neFate | e <- fatesOf 2 rs, isNormFate e.neFate ] `shouldBe` []
 
-    it "I2: THE INSTANT reads the same with the writer off" do
+    it "I2: THE TIME OF THE EVENT reads the same with the writer off" do
       let src = Text.unlines $ prologue4 <>
             [ "GIVETH DEONTIC Person Action"
             , "c MEANS"
-            , "  PARTY Alice MUST pay n PROVIDED n = THE INSTANT"
+            , "  PARTY Alice MUST pay n PROVIDED n = THE TIME OF THE EVENT"
             , "  WITHIN 10"
             , ""
             , "#TRACE c AT 0 WITH"
@@ -1329,26 +1330,26 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       off <- run False src
       map prettyEvalDirectiveResult off `shouldBe` map (prettyEvalDirectiveResult . withoutNormLog) on
 
-    it "I3: THE INSTANT is refused outside a guard, as a value and as an anchor" do
+    it "I3: THE TIME OF THE EVENT is refused outside a guard, as a value and as an anchor" do
       let refused body = case checkWithImports (vfsFromList []) (Text.unlines (prologue4 <> body)) of
             Left _  -> False
             Right r -> not (null [ () | e <- r.tcdErrors, LifecycleUnavailable _ _ InstantOutsideGuard <- [e.kind] ])
-      refused [ "GIVETH A NUMBER", "t MEANS THE INSTANT" ] `shouldBe` True
-      refused [ "GIVETH DEONTIC Person Action", "c MEANS PARTY Alice MUST deliver WITHIN 5 OF THE INSTANT" ] `shouldBe` True
+      refused [ "GIVETH A NUMBER", "t MEANS THE TIME OF THE EVENT" ] `shouldBe` True
+      refused [ "GIVETH DEONTIC Person Action", "c MEANS PARTY Alice MUST deliver WITHIN 5 OF THE TIME OF THE EVENT" ] `shouldBe` True
       -- the body of a function is not a guard, even when a guard calls it
-      refused [ "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN", "late n MEANS n > THE INSTANT" ] `shouldBe` True
+      refused [ "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN", "late n MEANS n > THE TIME OF THE EVENT" ] `shouldBe` True
       -- and the one place it is allowed is accepted
       case checkWithImports (vfsFromList [])
              (Text.unlines (prologue4 <>
                [ "GIVETH DEONTIC Person Action"
                , "c MEANS"
-               , "  PARTY Alice MUST pay n PROVIDED n = THE INSTANT"
+               , "  PARTY Alice MUST pay n PROVIDED n = THE TIME OF THE EVENT"
                , "  WITHIN 10"
                ])) of
-        Left errs -> expectationFailure ("a guard may read THE INSTANT: " <> show errs)
+        Left errs -> expectationFailure ("a guard may read THE TIME OF THE EVENT: " <> show errs)
         Right r   -> r.tcdSuccess `shouldBe` True
 
-    it "I4: NOW in a PROVIDED draws a warning that it is the wall clock, and THE INSTANT draws none (N4)" do
+    it "I4: NOW in a PROVIDED draws a warning that it is the wall clock, and THE TIME OF THE EVENT draws none (N4)" do
       let guarded g = Text.unlines $ prologue4 <>
             [ "GIVETH DEONTIC Person Action"
             , "c MEANS"
@@ -1362,7 +1363,65 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       -- TODAY and CURRENTTIME read the same clock
       nowWarnings (guarded "TODAY = TODAY") `shouldBe` 2
       nowWarnings (guarded "CURRENTTIME = CURRENTTIME") `shouldBe` 2
-      nowWarnings (guarded "n = THE INSTANT") `shouldBe` 0
+      nowWarnings (guarded "n = THE TIME OF THE EVENT") `shouldBe` 0
+
+    -- The rename of 2026-12-26 (card STAMP): THE INSTANT became THE TIME OF THE
+    -- EVENT. The old words are read for one more prerelease, and say so.
+
+    it "I5: THE INSTANT, the old spelling, reads the same time of the event and says what to write instead" do
+      let guarded g = Text.unlines $ prologue4 <>
+            [ "GIVETH DEONTIC Person Action"
+            , "c MEANS"
+            , "  PARTY Alice MUST pay n PROVIDED " <> g
+            , "  WITHIN 10"
+            , ""
+            , "#TRACE c AT 0 WITH"
+            , "  PARTY Alice DOES pay 3 AT 3"
+            ]
+          renames src = case checkWithImports (vfsFromList []) src of
+            Left errs -> error ("typecheck failed: " <> show errs)
+            Right r   -> [ (old, new) | e <- r.tcdErrors, CheckWarning (RenamedLifecycleNoun _ old new) <- [e.kind] ]
+          -- the columns the warning covers: THE INSTANT and nothing after it
+          -- (the editor strikes that range through)
+          spans src = case checkWithImports (vfsFromList []) src of
+            Left errs -> error ("typecheck failed: " <> show errs)
+            Right r   -> [ (rg.start.line == rg.end.line, rg.end.column - rg.start.column)
+                         | e <- r.tcdErrors, CheckWarning (RenamedLifecycleNoun (Just rg) _ _) <- [e.kind] ]
+      renames (guarded "n = THE INSTANT") `shouldBe` [("THE INSTANT", "THE TIME OF THE EVENT")]
+      renames (guarded "n = THE TIME OF THE EVENT") `shouldBe` []
+      spans (guarded "n = THE INSTANT AND n >= 1") `shouldBe` [(True, 11)]
+      -- not where THE INSTANT is refused: that error is the one to read
+      renames (Text.unlines (prologue4 <> ["t MEANS THE INSTANT"])) `shouldBe` []
+      -- and no value of the program's own can hide the five words
+      renames (Text.unlines (prologue4 <> ["`TIME OF THE EVENT` MEANS 5", ""] <> drop (length prologue4) (Text.lines (guarded "n = THE INSTANT")))) `shouldBe` [("THE INSTANT", "THE TIME OF THE EVENT")]
+      -- the same event time, whichever way it is spelled
+      for_ ["n = THE INSTANT", "n = THE TIME OF THE EVENT"] \ g -> do
+        rs <- run True (guarded g)
+        [ (e.neFate, e.neObserved) | e <- fatesOf 0 rs, isNormFate e.neFate ] `shouldBe` [(FatePerformed, Just 3)]
+
+    it "I6: THE TIME OF THE EVENT can be passed to a function by position and by name, and THE TIME alone is still a name" do
+      let guarded decls g = Text.unlines $ prologue4 <> decls <>
+            [ "GIVEN x IS A NUMBER"
+            , "GIVETH A BOOLEAN"
+            , "late x MEANS x > 2"
+            , ""
+            , "GIVETH DEONTIC Person Action"
+            , "c MEANS"
+            , "  PARTY Alice MUST pay n PROVIDED " <> g
+            , "  WITHIN 10"
+            , ""
+            , "#TRACE c AT 0 WITH"
+            , "  PARTY Alice DOES pay 3 AT 3"
+            ]
+          performed src = do
+            rs <- run True src
+            [ (e.neFate, e.neObserved) | e <- fatesOf 0 rs, isNormFate e.neFate ] `shouldBe` [(FatePerformed, Just 3)]
+      performed (guarded [] "late THE TIME OF THE EVENT")
+      performed (guarded [] "late WITH x IS THE TIME OF THE EVENT")
+      -- two of its words are no reserved words: a value named TIME is still reached
+      -- by the optional article of a named argument, which does not take the THE
+      -- of the full noun but takes every other
+      performed (guarded ["GIVETH A NUMBER", "TIME MEANS 5", ""] "late WITH x IS THE TIME")
 
     -- NORM-LOG-SPEC P2, the review of the first half (2026-11-24): the reader on
     -- real traces, with the writer on. The reviewer's probes, as fixtures.

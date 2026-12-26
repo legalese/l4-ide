@@ -52,6 +52,8 @@ A section `GIVEN` is a `DATE` too, but it has no value when the trace runs; see 
 
 A deadline that is not a whole day, say `WITHIN 1.5`, prints its time of day too, in UTC: `2026-06-02, Tuesday, 12:00 UTC`.
 
+`THE TIME OF THE EVENT`, which a `PROVIDED` can read, is a number too, the day number `DATE_SERIAL` counts in, so it is not compared with a small number such as 10: see [THE TIME OF THE EVENT](consequences.md#the-time-of-the-event).
+
 A residual's closing edge prints with `BEFORE` and its opening edge with `AFTER`, the words that mean those instants in L4 source, and both dates count: an act on the `BEFORE` date is in time, and an act on the `AFTER` date is not too early, exactly as for a `BEFORE date` or an `AFTER date` you write yourself.
 
 Events run in the order you write them, so write them in date order.

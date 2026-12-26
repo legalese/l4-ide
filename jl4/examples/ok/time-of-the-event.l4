@@ -1,0 +1,47 @@
+IMPORT daydate
+
+-- THE TIME OF THE EVENT: the time of the event a PROVIDED condition is checked
+-- against (until 2026-12-26 it was written THE INSTANT; see
+-- time-of-the-event-old-spelling.l4). Five words, read as one noun, on a
+-- number trace and on a dated one, as a value and as a named argument.
+
+DECLARE Party IS ONE OF Buyer
+DECLARE Action IS ONE OF `pay invoice` HAS amount IS A NUMBER
+
+GIVEN day IS A NUMBER
+GIVETH A BOOLEAN
+`in time` day MEANS day <= 10
+
+GIVETH A DEONTIC Party Action
+`discounted payment` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF `in time` THE TIME OF THE EVENT THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 7
+
+GIVETH A DEONTIC Party Action
+`discounted payment by name` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF `in time` WITH day IS THE TIME OF THE EVENT THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment by name` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 7
+
+GIVETH A DEONTIC Party Action
+`discounted payment on the calendar` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE EVENT <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment on the calendar` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)

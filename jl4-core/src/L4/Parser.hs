@@ -3137,8 +3137,16 @@ namedExpr current =
       <*> annoHole   (indentedExpr current)
   where
     -- @WITH x IS THE JOIN@ passes the lifecycle value (§2.6 B1, 2026-10-24),
-    -- so the optional article must not eat its @THE@
-    lifecycleNoun = choice (map (spacedToken_ . TIdentifiers . TIdentifier) ["JOIN", "DEADLINE", "ARMING"])
+    -- so the optional article must not eat its @THE@. The same for @THE TIME
+    -- OF THE EVENT@, but only in full: @THE TIME@ alone is still an article
+    -- and a name.
+    lifecycleNoun =
+      choice (map (void . spacedToken_ . TIdentifiers . TIdentifier) ["JOIN", "DEADLINE", "ARMING"])
+        <|> try
+          (   void (spacedToken_ (TIdentifiers (TIdentifier "TIME")))
+           *> spacedKeyword_ TKOf *> spacedKeyword_ TKThe
+           *> void (spacedToken_ (TIdentifiers (TIdentifier "EVENT")))
+          )
 
 fetchExpr :: Parser (Expr Name)
 fetchExpr = do
@@ -4265,7 +4273,7 @@ anchor current = annoHole $ attachAnno $
         LifecycleJoin     -> pure (AnchorJoin emptyAnno)
         LifecycleDeadline -> pure (AnchorDeadline emptyAnno)
         LifecycleArming   -> pure (AnchorArming emptyAnno)
-        -- not an anchor: @OF THE INSTANT@ is left to the expression form
+        -- not an anchor: @OF THE TIME OF THE EVENT@ is left to the expression form
         -- below ('tryParser' backtracks), and the checker refuses it there
         LifecycleInstant  -> empty
     followingArithmetic :: Parser ()
@@ -4277,10 +4285,10 @@ anchor current = annoHole $ attachAnno $
       TOperators o -> o `elem` [TPlus, TMinus, TTimes, TDividedBy]
       _            -> False
 
--- | @THE@ and one of the three lifecycle nouns, matched by SPELLING — the
--- nouns are identifier tokens and not reserved, the device 'uponEach' uses
--- for @EACH@ — as tokens of the caller's node; returns the noun's own token
--- for its position. Shared by the anchor ('anchor') and the value
+-- | @THE@ and one of the lifecycle nouns (@JOIN@, @DEADLINE@, @ARMING@, or
+-- @TIME OF THE EVENT@), matched by SPELLING — the nouns are identifier tokens
+-- and not reserved, the device 'uponEach' uses for @EACH@ — as tokens of the
+-- caller's node; returns the noun's own (last) token for its position. Shared by the anchor ('anchor') and the value
 -- ('lifecycleExpr').
 lifecycleWords :: AnnoParser (PosToken, LifecyclePoint)
 lifecycleWords =
@@ -4288,10 +4296,24 @@ lifecycleWords =
     (   (\ t -> (t, LifecycleJoin))     <$> annoLexeme (spelled "JOIN")
     <|> (\ t -> (t, LifecycleDeadline)) <$> annoLexeme (spelled "DEADLINE")
     <|> (\ t -> (t, LifecycleArming))   <$> annoLexeme (spelled "ARMING")
+    <|> (\ t -> (t, LifecycleInstant))  <$> tryParser timeOfTheEvent
+        -- the spelling until 2026-12-26 (card STAMP): still read, to the same
+        -- point, for one more prerelease; the checker warns of it and names
+        -- the new words ('L4.TypeCheck.checkLifecycle')
     <|> (\ t -> (t, LifecycleInstant))  <$> annoLexeme (spelled "INSTANT")
     )
   where
     spelled = spacedToken_ . TIdentifiers . TIdentifier
+    -- @TIME OF THE EVENT@, after the @THE@ above: all four words are tokens of
+    -- the caller's node, in the order written, and the last is returned as the
+    -- noun's own. @OF@ and the second @THE@ are the keywords they are
+    -- everywhere; @TIME@ and @EVENT@ are not reserved, so a program may still
+    -- name a value @TIME@ or @EVENT@.
+    timeOfTheEvent =
+      annoLexeme (spelled "TIME") *>
+      annoLexeme (spacedKeyword_ TKOf) *>
+      annoLexeme (spacedKeyword_ TKThe) *>
+      annoLexeme (spelled "EVENT")
 
 -- | @THE JOIN@, @THE DEADLINE@, @THE ARMING@ as a VALUE (EVERY-EACH-QUANTIFIER-SPEC
 -- §2.6 card B1; built 2026-10-24): an atom, admitted wherever an expression
