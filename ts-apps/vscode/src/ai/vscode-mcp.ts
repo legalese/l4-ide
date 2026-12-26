@@ -9,6 +9,7 @@ import {
   type AiTool,
   type ToolProvider,
 } from '@repo/legalese-agent'
+import { mcpCommand } from './mcp-command.js'
 import type { McpOAuthManager } from './mcp-oauth.js'
 import type { LocalMcpServer, McpServerSource } from '../cloud/mcp-transfer.js'
 import { notificationText } from '../cloud/notification-text.js'
@@ -1079,12 +1080,13 @@ class StdioClient {
   start(): void {
     const cwd =
       vscode.workspace.workspaceFolders?.[0]?.uri.fsPath ?? os.homedir()
-    this.proc = spawn(this.command, this.args, {
+    const { command, env } = mcpCommand(this.command, process.env)
+    this.proc = spawn(command, this.args, {
       cwd,
-      env: process.env,
+      env,
       stdio: ['pipe', 'pipe', 'pipe'],
-      // Through a shell so PATH-resolved commands (`npx`, `uvx`, …)
-      // behave the way they do in the user's terminal, incl. Windows.
+      // Through a shell so commands (`npx`, `uvx`, …) behave the way they
+      // do in the user's terminal, incl. Windows, where `npx` is a script.
       shell: true,
     })
     this.proc.stdout?.setEncoding('utf-8')
