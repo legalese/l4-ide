@@ -6,6 +6,7 @@ It rests on `UNTIL-SPEC.md`: the rule below is written with `UNTIL ANY PARTY`, w
 What is said here to come out was printed by a trial build that is not to be merged, 26 December 2026, unless a line says otherwise.
 This page owns the subject: a later ruling on it is recorded here.
 It answers the rest of issue #1201, with `UNTIL-SPEC.md`.
+Its snippets write `THE INSTANT`, as the trial build printed it: that noun was renamed `THE TIME OF THE ACTION` on 2026-12-26 (`NORM-LOG-SPEC.md`).
 
 **Words used here.**
 A _state_ is something that is so for a time, such as works going on, a register being kept, or an employer being insured.

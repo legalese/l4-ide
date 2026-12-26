@@ -1,0 +1,98 @@
+IMPORT daydate
+
+-- THE TIME OF THE ACTION: the time of the action a PROVIDED condition is checked against.
+-- See consequences.md, under PROVIDED.
+
+DECLARE Party IS ONE OF Buyer, Clerk
+DECLARE Action IS ONE OF
+  `pay invoice` HAS amount IS A NUMBER
+  `note the times` HAS arming IS A NUMBER, deadline IS A NUMBER, join IS A NUMBER
+
+-- The discounted price of 80 counts only if it arrives by day 10;
+-- after that the full 100 is due.
+GIVETH A DEONTIC Party Action
+`discounted payment` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE ACTION <= 10 THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+
+-- The same rule on a contract that starts on 1 January 2026.
+-- The time of the action is then a day number, 740 000 or more, so the comparison
+-- with 10 never holds: the payment of 80 on 7 January does not count.
+-- The checker warns about it (lint/dated-time-of-the-action), and the first
+-- trace below is left owing; this is the trap.
+#TRACE `discounted payment` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)
+
+-- Write the day as a date, counted the way the clock counts: DATE_SERIAL.
+GIVETH A DEONTIC Party Action
+`discounted payment by date` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE ACTION <= DATE_SERIAL (YMD 2026 1 10) THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+
+#TRACE `discounted payment by date` AT (YMD 2026 1 1) WITH
+  PARTY Buyer DOES `pay invoice` 80 AT (YMD 2026 1 7)
+
+-- The four times of one duty. The duty is `discounted payment`: begun on day 0,
+-- pay 80 by day 10 or 100 after it, within 30. The table in consequences.md, under
+-- THE TIME OF THE ACTION, gives a number to each of four names; each is checked here.
+--
+-- THE TIME OF THE ACTION is read only inside a PROVIDED, so it is checked by a guard
+-- that holds on one day. A payment is looked at on the day it is made.
+GIVETH A DEONTIC Party Action
+`counts only on day 12` MEANS
+  PARTY Buyer MUST `pay invoice` amount PROVIDED THE TIME OF THE ACTION EQUALS 12 WITHIN 30
+
+GIVETH A DEONTIC Party Action
+`counts only on day 13` MEANS
+  PARTY Buyer MUST `pay invoice` amount PROVIDED THE TIME OF THE ACTION EQUALS 13 WITHIN 30
+
+-- FULFILLED: the payment on day 12 is looked at on day 12.
+#TRACE `counts only on day 12` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+
+-- Not fulfilled, the duty is still owing: a payment on day 13 is not looked at on day 12.
+#TRACE `counts only on day 12` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+
+-- FULFILLED: the payment on day 12 is passed over, and the one on day 13 is looked at on day 13.
+#TRACE `counts only on day 13` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+
+-- THE ARMING, THE DEADLINE and THE JOIN are read after the duty by HENCE, and in the guard of what follows
+-- they still name the duty before it. The clerk's note is accepted only if it gives
+-- the arming, the deadline and the join as the duty had them.
+GIVETH A DEONTIC Party Action
+`discounted payment with a note` MEANS
+  PARTY Buyer
+  MUST `pay invoice` amount
+  PROVIDED IF THE TIME OF THE ACTION <= 10 THEN amount >= 80 ELSE amount >= 100
+  WITHIN 30
+  HENCE (PARTY Clerk MUST `note the times` arming deadline join
+           PROVIDED arming EQUALS THE ARMING AND deadline EQUALS THE DEADLINE AND join EQUALS THE JOIN
+           WITHIN 5)
+
+-- FULFILLED: the arming is 0, the deadline 30 and the join 13, the day of the payment of 100.
+#TRACE `discounted payment with a note` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+  PARTY Clerk DOES `note the times` 0 30 13 AT 14
+
+-- Not fulfilled, the clerk's note is still owing, because it gives 12 for the join: the payment of 80 did not meet the duty.
+#TRACE `discounted payment with a note` AT 0 WITH
+  PARTY Buyer DOES `pay invoice` 80 AT 12
+  PARTY Buyer DOES `pay invoice` 100 AT 13
+  PARTY Clerk DOES `note the times` 0 30 12 AT 14
+
+-- If nobody pays, no payment comes to be checked, so THE TIME OF THE ACTION is never used.
+-- The deadline, 30, passes; with no LEST, the first thing after it, the note on day 35, finds the duty breached.
+#TRACE `discounted payment with a note` AT 0 WITH
+  PARTY Clerk DOES `note the times` 0 30 13 AT 35
