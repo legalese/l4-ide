@@ -1,0 +1,4 @@
+`scaled` where `base` is 10 and `rate` is 3 is equal to 30
+`scaled` where `rate` is 3 and `base` is 10 is equal to `scaled` with 3 and 10
+`shade` where `n` is 5 and `c` is `Green` is equal to 7
+`shade` where `c` is `Red` and `n` is 5 is equal to `shade` with `Red` and 5
