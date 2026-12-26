@@ -169,3 +169,51 @@ GIVETH A DEONTIC Party Act
 
 #TRACE `held inside an ROR` AT 0 WITH
     PARTY P DOES x AT 1
+
+-- ---------------------------------------------------------------------------
+-- A refusal is held, and the records the refused alternative could still have
+-- made are held to the check of reads on the other side (card S1, condition
+-- (2)), in either written order: what the read saw cannot turn on which side
+-- is written first. `writes then refuses` records `c` at 1 and refuses; the
+-- reader, on the other side, reads `c` at 3.
+
+GIVETH A DEONTIC Party Act
+`writes then refuses` MEANS
+    PARTY P MUST x WITHIN 5
+    HENCE COMMIT `c` IS TRUE HENCE REFUSE "after the record"
+
+GIVETH A DEONTIC Party Act
+`reader` MEANS
+    PARTY R MUST z PROVIDED (RECALL OFFICIAL's `c`) EQUALS JUST TRUE WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`writes then fulfils` MEANS
+    PARTY P MUST x WITHIN 5
+    HENCE COMMIT `c` IS TRUE HENCE FULFILLED
+
+GIVETH A DEONTIC Party Act
+`refuser left` MEANS `writes then refuses` ROR `reader`
+
+GIVETH A DEONTIC Party Act
+`refuser right` MEANS `reader` ROR `writes then refuses`
+
+GIVETH A DEONTIC Party Act
+`control left` MEANS `writes then fulfils` ROR `reader`
+
+GIVETH A DEONTIC Party Act
+`control right` MEANS `reader` ROR `writes then fulfils`
+
+-- both stop, with the same message
+#TRACE `refuser left` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+#TRACE `refuser right` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+-- FULFILLED: the alternative that fulfils is not held
+#TRACE `control left` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3
+#TRACE `control right` AT 0 WITH
+    PARTY P DOES x AT 1
+    PARTY R DOES z AT 3

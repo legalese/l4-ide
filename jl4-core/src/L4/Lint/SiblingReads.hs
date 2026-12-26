@@ -6,9 +6,12 @@
 -- @#TRACE@, against one shared ledger, and it never runs the right operand
 -- of one of those once the left one is fulfilled: an @ROR@ with an operand
 -- that reads an assumed name ('L4.EvaluateLazy.Machine.heldBackFromStep').
--- Every other @ROR@ runs in step, like a @RAND@, and is not compared here
--- (one with an operand that could refuse among them, since card S1's held
--- refusal was built). So an operand that @RECALL@s a cell its
+-- An @ROR@ with an operand that could refuse runs in step since card S1's held
+-- refusal was built, but it is compared here all the same: the side that
+-- refuses makes no more records, and what it could still have made is held to
+-- the run-time check as an alternative not run ('registerUnrun'), which can
+-- stop the run. Every other @ROR@ runs in step, like a @RAND@, and is not
+-- compared here. So an operand that @RECALL@s a cell its
 -- sibling @RECORD@s or @COMMIT@s can see a record from its future, or miss one
 -- from its past, or miss one the unrun alternative would have made. The
 -- run-time check ('L4.EvaluateLazy.SiblingReads') stops evaluation when one
@@ -52,6 +55,7 @@ module L4.Lint.SiblingReads
   , copiesOfARule
     -- * For the run-time check's walk over an unrun @ROR@ alternative
   , writeSitesIn
+  , refusesIn
   , namesIn
   , actionExprs
   , deontonExprs
@@ -353,12 +357,12 @@ laterAlternatives :: Expr Resolved -> [(Maybe SrcRange, Expr Resolved, Expr Reso
 laterAlternatives e = [ (rangeOf ann, node, r) | node@(ROr ann _ r) <- Optics.toListOf cosmosExpr e ]
 
 -- | The literal reads and writes in an expression itself, not through names,
--- and whether it holds one of the @assumed@ names.
+-- and whether it holds a @REFUSE@ or one of the @assumed@ names.
 directly :: Set Unique -> Expr Resolved -> Reach
 directly assumed e = MkReach (readsOf subs) (literalWrites subs) Set.empty held
   where
     subs = Optics.toListOf cosmosExpr e
-    held = not (Set.disjoint assumed (namesIn e))
+    held = refusesIn e || not (Set.disjoint assumed (namesIn e))
 
 readsOf :: [Expr Resolved] -> Set Access
 readsOf subs = Set.fromList
@@ -393,6 +397,12 @@ writeSitesIn e =
   , let cellName = case cellE of
           Lit _ (StringLit _ c) -> Just c
           _                     -> Nothing ]
+
+-- | Does the expression hold a @REFUSE@ anywhere inside it? For the lint's
+-- pairs, and no longer for the machine: since card S1's held refusal was built
+-- an @ROR@ with an alternative that could refuse runs in step.
+refusesIn :: Expr Resolved -> Bool
+refusesIn e = not (null [ () | Refuse {} <- Optics.toListOf cosmosExpr e ])
 
 -- | The expressions an act holds (its @PROVIDED@, its arguments), for the
 -- same walk.

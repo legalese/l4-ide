@@ -18,7 +18,6 @@ module L4.EvaluateLazy.Machine
 , traceEval
 , traceDefaultForce
 , raiseException
-, holdingRefusals
 -- * The step counter and the unknowns a directive reached (UNKNOWN-EVALUATION-SPEC §4.5, build step 3)
 , tickUnknownSteps
 , resetUnknownSteps
@@ -242,7 +241,7 @@ import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstan
 import Text.Read (readMaybe)
 import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
-import Control.Exception (Exception, SomeException, catch, fromException, throwIO, uninterruptibleMask_)
+import Control.Exception (SomeException, catch, fromException, throwIO, uninterruptibleMask_)
 import Data.Int (Int64)
 import Data.Word (Word64)
 import GHC.Stats (GCDetails (..), RTSStats (..), getRTSStats, getRTSStatsEnabled)
@@ -536,16 +535,6 @@ data OperandSlot
     -- 'holdRefusal', 'lockstepSettle')
   deriving stock Show
 
--- | A refusal that an in-step @ROR@ holds for the alternative it came from. It
--- is thrown by 'raiseException', once it has unwound the alternative down to
--- the @ROR@'s frame, and caught by 'holdingRefusals' round the step that raised
--- it, which goes on with the frame with the alternative's slot refused. It is
--- never an 'EvalException': nothing outside the machine's own steps sees it.
-newtype HeldRefusal = MkHeldRefusal LockstepFrame
-  deriving stock Show
-
-instance Exception HeldRefusal
-
 -- | An operand that waits: the frames it had pushed above the compound's
 -- frame, top first, what it waits for, and the dynamic state it had.
 data PausedOperand = MkPausedOperand
@@ -721,11 +710,6 @@ data EvalState =
                                      -- @ROR@ runs in step too. 'False' only to compare
                                      -- a @RAND@ in step with one run one operand after
                                      -- the other ('L4.EvaluateLazy.EvalConfig').
-    , holdsRefusals :: !(IORef Bool)
-                                     -- ^ has an @ROR@ been run in step in this evaluation? From
-                                     -- then on every step of the machine is run where a
-                                     -- refusal can be held by the @ROR@ it refused in
-                                     -- ('holdingRefusals'); before, no step pays for it
     , traceMuted :: !(IORef Int)
                                      -- ^ while above 0, 'traceEval' records nothing: an
                                      -- operand of an in-step compound is running, whose
@@ -2371,62 +2355,110 @@ plainStep clock ev scrutiny norm outcome = MkDeonticStep
 -- frame still on the stack, and 'runEval' unwinds it. The mask is only on this
 -- exception path, so evaluation that raises nothing pays nothing.
 raiseException :: EvalException -> Eval a
-raiseException e0 = loop 0 e0
+raiseException e0 = loop e0
  where
   -- 'Exit' before every 'Pop', as when this called itself once per frame:
   -- the trace builder closes a node on 'Pop' and drops one without a result.
   -- Neither touches a frame, so both stay outside the mask.
   -- What a frame turns the exception into ('rewriteUnwinding') goes on to the
   -- next frame, so the exception thrown at the bottom is the rewritten one.
-  -- @open@ counts the obligations that waited in the frames unwound so far,
-  -- for the one place that does not unwind to the bottom ('holdRefusal').
-  loop open e = do
+  loop e = do
     traceEval (Exit (Left e))
-    r <- case unwindOne open e of MkEval g -> MkEval (uninterruptibleMask_ . g)
+    r <- case unwindOne e of MkEval g -> MkEval (uninterruptibleMask_ . g)
     case r of
-      Nothing        -> liftIO (Control.Exception.throwIO e)
-      Just (n, e')   -> loop n e'
-  unwindOne open e = withPoppedFrame \ case
+      Nothing -> liftIO (Control.Exception.throwIO e)
+      Just e' -> loop e'
+  unwindOne e = withPoppedFrame \ case
     Nothing -> pure Nothing
-    Just f
-      | Lockstep ls <- f, RefusalException r <- e, Just i <- ls.lsRunning, ValROr <- ls.lsOp, isNothing ls.lsGroup ->
-          holdRefusal ls i r open
-      | otherwise -> unwindFrame f >> pure (Just (open + waitingIn [f], rewriteUnwinding f e))
+    Just f  -> unwindFrame f >> pure (Just (rewriteUnwinding f e))
 
--- | An @ROR@ run in step holds the refusal of the alternative that was running
--- (card S1): the alternative's frames above the @ROR@'s have been unwound, as
--- an exception unwinds them, the obligations they waited on are no longer open,
--- and the @ROR@'s frame, with that alternative refused, is thrown to
--- 'holdingRefusals', which goes on with it. The refusal is the one that
--- reached the frame: one that crossed a frame that turns it into 'Stuck'
--- ('rewriteUnwinding') is not a refusal any more and is not held. A refusal
--- that reaches the frame of a compound that is not an @ROR@, or of an @ROR@
--- while it forces its stream, or of a barrier's member, unwinds on as before.
-holdRefusal :: LockstepFrame -> Int -> Refusal -> Int -> Eval a
-holdRefusal ls i r open = do
+-- | Refuse as 'refuseWith' does, unless an @ROR@ run in step is waiting for the
+-- alternative that is running (card S1): it holds the refusal for that
+-- alternative, and the machine goes on with the others ('holdRefusal'). Every
+-- place that can raise a refusal calls this and not 'raiseException': the
+-- 'REFUSE' expression, an @ROR@ whose alternatives are all refused, and a
+-- refusal kept from the working out of a time ('Fails').
+raiseOrHold :: EvalException -> Machine Config
+raiseOrHold e = case e of
+  RefusalException r -> do
+    stack <- liftIO . readIORef =<< asks (.stack)
+    case heldBy stack.frames of
+      Just (above, ls, i) -> holdRefusal above ls i r
+      Nothing             -> raiseException e
+  _ -> raiseException e
+
+-- | The frame of the @ROR@ that holds a refusal raised now, with the frames
+-- above it, innermost first, and the alternative that was running: the first
+-- frame of an @ROR@ run in step, with an alternative running and no barrier,
+-- that the refusal reaches as a refusal. A frame that turns it into 'Stuck' on
+-- the way ('rewriteUnwinding') is not one it passes: it is not a refusal then,
+-- and is not held. A refusal that reaches any other frame of a compound, or the
+-- frame of an @ROR@ while it forces its stream, unwinds on as before.
+heldBy :: [Frame] -> Maybe ([Frame], LockstepFrame, Int)
+heldBy = go []
+  where
+    go above = \ case
+      []     -> Nothing
+      f : fs
+        | Lockstep ls <- f, Just i <- ls.lsRunning, ValROr <- ls.lsOp, isNothing ls.lsGroup -> Just (reverse above, ls, i)
+        | isJust (speculativeLeft f) -> Nothing
+        | otherwise -> go (f : above) fs
+
+-- | An @ROR@ run in step holds the refusal of the alternative that was running:
+-- its frames above the @ROR@'s have been unwound as an exception unwinds them
+-- ('raiseException': every frame is popped with an 'Exit' before its 'Pop', and
+-- unwound under 'uninterruptibleMask_'), the obligations that waited in them are
+-- no longer open, and the @ROR@ goes on with its slot refused.
+holdRefusal :: [Frame] -> LockstepFrame -> Int -> Refusal -> Machine Config
+holdRefusal above ls i r = do
+  let e = RefusalException r
+      -- one frame, as 'raiseException' unwinds it
+      popOne :: Eval Int
+      popOne = do
+        traceEval (Exit (Left e))
+        case withPoppedFrame (\ case
+               Nothing -> pure 0
+               Just f  -> unwindFrame f >> pure (openIn f)) of
+          MkEval g -> MkEval (uninterruptibleMask_ . g)
+  open <- sum <$> traverse (const popOne) above
+  -- the @ROR@'s own frame: popped like the others, and not unwound
+  traceEval (Exit (Left e))
+  withPoppedFrame \ _ -> pure ()
   when (open > 0) do
     closedRef <- asks (.closes)
     liftIO (modifyIORef' closedRef (+ open))
-  liftIO (Control.Exception.throwIO (MkHeldRefusal ls {lsRunning = Nothing, lsSlots = setSlot i (SlotRefused r) ls.lsSlots}))
+  lockstepNext ls {lsRunning = Nothing, lsSlots = setSlot i (SlotRefused r) ls.lsSlots}
 
--- | Run one step of the machine. Once an @ROR@ has been run in step, the step
--- is run where a refusal of an alternative of an in-step @ROR@ can be held
--- ('holdRefusal'): the @ROR@ goes on with its other alternatives. Until then
--- nothing is caught, and a run with no @ROR@ in step costs a read of one flag
--- per step.
-holdingRefusals :: Machine Config -> Machine Config
-holdingRefusals step = do
-  holds <- asks (.holdsRefusals) >>= liftIO . readIORef
-  if not holds then step else MkEval \ s -> attempt s step
+-- | The obligations armed and not yet handed on, breached or let go that a
+-- frame holds, for the ones an unwinding drops: the frame of an obligation that
+-- is being looked at or waits for an event (every contract frame that is one
+-- obligation's scrutiny, from 'Contract1' to 'Contract10'), and what the paused
+-- operands of a compound in step hold. The obligation of a 'PROVIDED' or a
+-- deadline that is being worked out is one of them, which 'waitingIn' does not
+-- count.
+openIn :: Frame -> Int
+openIn = \ case
+  ContractFrame c | scrutiny c -> 1
+  Lockstep inner -> sum [ waitingIn po.poFrames | SlotPaused po <- slotsOf inner ]
+  _ -> 0
   where
-    -- not in the handler of a 'catch', which runs with asynchronous exceptions
-    -- masked: what follows can be long. The frame goes on in the same guard,
-    -- because settling it can hold another refusal, in an @ROR@ around it.
-    attempt :: EvalState -> Machine Config -> IO Config
-    attempt s (MkEval run) =
-      Control.Exception.try (run s) >>= \ case
-        Right next              -> pure next
-        Left (MkHeldRefusal ls) -> attempt s (lockstepNext ls)
+    scrutiny = \ case
+      Contract1 {}   -> True
+      Contract2 {}   -> True
+      Contract3 {}   -> True
+      Contract4 {}   -> True
+      Contract4b {}  -> True
+      Contract4o {}  -> True
+      Contract4oa {} -> True
+      Contract5 {}   -> True
+      Contract5b {}  -> True
+      Contract5c {}  -> True
+      Contract6 {}   -> True
+      Contract7 {}   -> True
+      Contract8 {}   -> True
+      Contract9 {}   -> True
+      Contract10 {}  -> True
+      _              -> False
 
 -- | What an exception becomes as it unwinds through a frame. Only the frames
 -- that hold a term on the left of what is still being evaluated change it
@@ -3143,12 +3175,12 @@ termValue = \ case
 -- that goes on is the other alternatives', never one with something in the
 -- refusal's place. The refusal is the answer unless another alternative is
 -- fulfilled, and the run then ends as it does for any refusal. The catch is
--- 'holdingRefusals', round one step of the machine and never round the
--- directive; a refusal that is not held, or an error, still ends the
+-- 'raiseOrHold', which looks for the @ROR@ among the frames and catches
+-- nothing; a refusal that is not held, or an error, still ends the
 -- directive. S1's condition (3), which would keep the held refusal as an
 -- alternative of the residual, is a value, and is not built.
-refuseWith :: Refusal -> Eval a
-refuseWith = raiseException . RefusalException
+refuseWith :: Refusal -> Machine Config
+refuseWith = raiseOrHold . RefusalException
 
 pushFrame :: Frame -> Eval ()
 pushFrame frame = do
@@ -3766,10 +3798,6 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   case rs of
     [time, events] | inStep -> do
       liftIO (modifyIORef' sref (addStep scope))
-      -- from here on a refusal of one of its alternatives can be held
-      when (opText == "ROR") do
-        holdsRef <- asks (.holdsRefusals)
-        liftIO (writeIORef holdsRef True)
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
         { lsGate = begun, lsScope = scope, lsOp = op, lsAlts = [rexpr1, rexpr2], lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
@@ -4218,12 +4246,12 @@ lockstepSettle ls = case () of
         -- smucclaw/l4-ide#1069: an alternative never started, because one
         -- before it was fulfilled before the first event, is held to the
         -- check as the operand-major short cut holds it ('RBinOp1')
-        for_ [ rexpr | (_, SlotPending rexpr) <- others ] (registerUnrunOf ls)
+        for_ [ (i, rexpr) | (i, SlotPending rexpr) <- others ] \ (i, rexpr) -> registerUnrunOf ls i False rexpr
         -- and so is one that refused, for what it could have written had it
         -- not (card S1, condition (2)): its refusal is held, and what it never
         -- got to do is unknown
         let refused = [ i | (i, SlotRefused _) <- others ]
-        for_ refused \ i -> for_ (take 1 (drop i ls.lsAlts)) (registerUnrunOf ls)
+        for_ refused \ i -> for_ (take 1 (drop i ls.lsAlts)) (registerUnrunOf ls i True)
         rorSettled ls (map fst others <> map fst ls.lsDropped)
         -- with a refusal held at or before this event, which alternative would
         -- have settled the choice first is not known (card S1, condition (2)),
@@ -4298,13 +4326,14 @@ lockstepSettle ls = case () of
 -- | An alternative of an @ROR@ that settled without it, or that refused and was
 -- held: what it could have recorded is held to the sibling-read check, as it
 -- holds an alternative that is not run ('registerUnrun').
-registerUnrunOf :: LockstepFrame -> MaybeEvaluated -> Machine ()
-registerUnrunOf ls rexpr = do
+registerUnrunOf :: LockstepFrame -> Int -> Bool -> MaybeEvaluated -> Machine ()
+registerUnrunOf ls side refused rexpr = do
   writes <- possibleWrites ls.lsEnv rexpr
   unless (null writes) do
     start <- peekClock ls.lsTime
-    restoreSibling ((ls.lsScope, 0) : ls.lsBase.dyPath) ls.lsBase.dyClock ls.lsBase.dyHosts
-    siblingCheck (registerUnrun ls.lsScope ls.lsBase.dyPath (maybe (StartOf ls.lsGate) At start) writes)
+    -- the path the machine is on is the other alternative's
+    restoreSibling ((ls.lsScope, 1 - side) : ls.lsBase.dyPath) ls.lsBase.dyClock ls.lsBase.dyHosts
+    siblingCheck (registerUnrun ls.lsScope side refused ls.lsBase.dyPath (maybe (StartOf ls.lsGate) At start) writes)
     setDyn ls.lsBase
 
 -- | An in-step compound with a side that waits, and nothing decided: the next
@@ -6817,7 +6846,7 @@ backwardContractFrame val = \ case
         _                -> pure clock
       writes <- possibleWrites env rexpr2
       unless (null writes) $
-        siblingCheck (registerUnrun scope outerPath (maybe (StartOf begun) At clock') writes)
+        siblingCheck (registerUnrun scope 1 False outerPath (maybe (StartOf begun) At clock') writes)
       continueBackward ValFulfilled
 
   RBinOp1 MkRBinOp1 {..} -> do
@@ -11747,7 +11776,7 @@ evalRef rf = do
           back <- isJust <$> readEvalRef (.moment)
           busy <- if back then blackholedHere rf else pure False
           if busy then workedAfresh e env else forceIt
-        Just (Fails err)   -> raiseException err
+        Just (Fails err)   -> raiseOrHold err
         Just (AsOf part m) -> do
           saved <- swapCtxReads noReads
           pushFrame (UpdateThunk rf saved Nothing)

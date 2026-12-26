@@ -425,12 +425,11 @@ withFreshLedger m = do
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshMuted <- liftIO (newIORef 0)
-  freshHolds <- liftIO (newIORef False)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, holdsRefusals = freshHolds, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -497,24 +496,24 @@ runConfigStep :: Config -> Eval WHNF
 runConfigStep = \ case
   ForwardMachine env expr -> do
     traceEval (Enter expr)
-    next <- holdingRefusals (forwardExpr env expr)
+    next <- forwardExpr env expr
     runConfig next
   MatchBranchesMachine clauses scrutinee env branches -> do
-    next <- holdingRefusals (matchBranches clauses scrutinee env branches)
+    next <- matchBranches clauses scrutinee env branches
     runConfig next
   MatchPatternMachine r env pat -> do
-    next <- holdingRefusals (matchPattern r env pat)
+    next <- matchPattern r env pat
     runConfig next
   BackwardMachine whnf -> do
     traceEval (Exit (Right whnf))
-    next <- holdingRefusals (backward whnf)
+    next <- backward whnf
     runConfig next
   EvalRefMachine r -> do
     -- W8: a default being forced for the first time is an event of its own,
     -- and it comes before the force it belongs to, in the caller's trace
     traceDefaultForce r
     traceEval (SetRef r)
-    next <- holdingRefusals (evalRef r)
+    next <- evalRef r
     runConfig next
   DoneMachine whnf ->
     pure whnf
@@ -2145,7 +2144,6 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   siblings     <- newIORef emptySiblingState
   siblingStarts <- newIORef IntMap.empty
   traceMuted   <- newIORef 0
-  holdsRefusals <- newIORef False
   notes        <- newIORef mempty
   -- P2b: off by default (R5); 'captureDeonticSteps' installs one per directive
   let deonticLog = Nothing
@@ -2175,7 +2173,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, holdsRefusals, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = evalConfig.normLog

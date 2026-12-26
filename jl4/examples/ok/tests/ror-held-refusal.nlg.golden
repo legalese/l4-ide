@@ -14,3 +14,7 @@ executing contract `refused, breached` at 0 with the following events: party `R`
 executing contract `two refused` at 0 with the following events: party `R` did `z` at 1
 executing contract `held inside a RAND` at 0 with the following events: party `P` did `x` at 1 party `Q` did `y` at 2
 executing contract `held inside an ROR` at 0 with the following events: party `P` did `x` at 1
+executing contract `refuser left` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
+executing contract `refuser right` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
+executing contract `control left` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
+executing contract `control right` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3

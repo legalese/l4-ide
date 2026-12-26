@@ -177,7 +177,7 @@ In a `#TRACE` whose events are dated in May and June 2026, `l4 run` lists every 
 Put a date the contract needs inside the recorded value.
 
 **A read on one side of a `RAND` or an `ROR` of a record the other side makes is refused in some orders.**
-`l4 check` warns `lint/sibling-ledger-read` on an `ROR` that runs one side after the other (one with a side that uses an assumed name) and whose sides read each other's records, and `l4 run` stops with an error when the answer would depend on which side ran first; `doc/reference/regulative/consequences.md`, the list headed "What this does **not** promise", says which orders are refused.
+`l4 check` warns `lint/sibling-ledger-read` on an `ROR` whose sides read each other's records and that either runs one side after the other (one with a side that uses an assumed name) or has a side that can refuse, and `l4 run` stops with an error when the answer would depend on which side ran first; `doc/reference/regulative/consequences.md`, the list headed "What this does **not** promise", says which orders are refused.
 Two copies of one rule joined by `RAND` are each offered every event, so both take the same event and each makes its own record: two records, as Meng ruled on 2026-12-24 (NORM-LOG-SPEC N19, legalese/l4-ide#1252).
 A `RECALL ALL` lists both and a count over it counts both; a plain `RECALL` gives the last.
 That is the ruling for the two sides of an "and", a `RAND` (or the members of an `EVERY`); over the two alternatives of an `ROR` a `RECALL ALL` of two equal records is still refused (assumed, not ruled), so an `ROR` of charging and booking that calls itself still stops at run time.
