@@ -18,3 +18,7 @@ executing contract `refuser left` at 0 with the following events: party `P` did 
 executing contract `refuser right` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
 executing contract `control left` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
 executing contract `control right` at 0 with the following events: party `P` did `x` at 1 party `R` did `z` at 3
+`EVALTRACE` with `refused, owed`, 0 and list of `EVENT` with `R`, `z` and 1
+`EVALTRACE` with `EVALTRACE` with `refused, owed`, 0 and list of `EVENT` with `R`, `z` and 1, 1 and list of `EVENT` with `P`, `x` and 2
+`EVALTRACE` with `EVALTRACE` with `refused, owed`, 0 and list of `EVENT` with `R`, `z` and 1, 1 and list of `EVENT` with `P`, `x` and 7
+`EVALTRACE` with `EVALTRACE` with `late refusal, owed`, 0 and list of `EVENT` with `R`, `z` and 1, 1 and list of `EVENT` with `P`, `x` and 2

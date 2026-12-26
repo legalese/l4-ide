@@ -117,7 +117,7 @@ module GeneratorCoverageSpec
 
 import Control.Exception (evaluate)
 import Control.Monad (forM_, unless, when)
-import Data.Foldable (for_, toList)
+import Data.Foldable (asum, for_, toList)
 import Data.IORef (atomicModifyIORef', newIORef, readIORef)
 import Data.Char (isAlphaNum, isUpper)
 import Data.List (isPrefixOf, nub, sort, (\\))
@@ -1685,8 +1685,21 @@ answerKey res = case res.result of
 -- | The message of the refusal a run answered with, if it did.
 refusalOf :: EvalDirectiveResult -> Maybe Text
 refusalOf res = case res.result of
-  Reduction (ReducedRefused r) -> Just r.message
-  _                            -> Nothing
+  Reduction (ReducedRefused r)     -> Just r.message
+  Reduction (Reduced (MkNF v))     -> heldRefusalIn v
+  _                                -> Nothing
+
+-- | The reason of a refusal that an @ROR@ holds in the residual it answers
+-- (card S1, condition (3)): an operand that is the expression @REFUSE "reason"@.
+heldRefusalIn :: Value a -> Maybe Text
+heldRefusalIn = \ case
+  ValROp _ _ l r -> asum [ side l, side r ]
+  _              -> Nothing
+  where
+    side = \ case
+      Left (Refuse _ (Lit _ (StringLit _ t))) -> Just t
+      Left _                                  -> Nothing
+      Right v                                 -> heldRefusalIn v
 
 -- | The whole answer of a run, printed and serialised, as C2 compares it
 -- (BreachClocksSpec's @report@).
@@ -2188,7 +2201,7 @@ c2ClassNote = \ case
   SameWaiting   -> "a barrier waited at an end of a call (something happened to it after the cut), and the answers are the same (not a difference)"
   Loud          -> "the calls stop with an error where one run does not (until #1315 the error of #1266: must be 0)"
   LostSide      -> "the calls' answer is the one run's without the lost side an open ROR prints, and no barrier waited (Strategy's ruling: the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; every case before #1315, at the ci scope, held a barrier on a side of the ROR that was armed and that nothing happened to after the cut, and a lost side across a call where a group waited is a Silent class; none at all since #1315, which keeps the group across the call)"
-  RefuseInOr    -> "known gap (NORM-LOG-SPEC §6.1 card S1 condition 3, not built): the calls refuse with the message of a REFUSE beside an open ROR side, one run does not"
+  RefuseInOr    -> "NORM-LOG-SPEC §6.1 card S1 condition 3 (built, so 0 at the ci scope): the calls refuse with the message of a REFUSE beside an open ROR side, one run does not"
   SilentNoRor   -> "a barrier waited at an end of a call, the calls answer without an error, and differ; no ROR in the contract (#1266, silent, fixed by #1315: must be 0)"
   SilentWithRor -> "the same, with an ROR in the contract (#1266, silent, and holds a lost side across a call where a group waited: fixed by #1315, must be 0)"
   LedgerDiffers -> "known, legalese/l4-ide#1260 case 3, in a contract with a RECORD, COMMIT or ATTEST on a side of an ROR: the answers are the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the dropped side's record was not marked in the second call, and a RECALL there read it: must be 0)"
@@ -2208,14 +2221,17 @@ c2ClassNote = \ case
 -- 'RefuseInOr' is not #1315's: it is NORM-LOG-SPEC
 -- §6.1 card S1 condition (3), "if the trace ends with the refusal held and
 -- another alternative still owed, the answer is the residual, which keeps the
--- held refusal as an alternative", answered 2026-12-15 and not built (only
--- condition (1) is), and whoever builds it will see this pin fail.
+-- held refusal as an alternative", answered 2026-12-15. Until it was built
+-- (step C of S1's build, 2026-12-26) the pin was 27, and 45 between its step A
+-- and step C, where more RORs held a refusal; it is at zero at the @ci@ scope
+-- now, so a pin that fails is a fault that has come back. The @full@ pin was
+-- not measured again when it was built.
 -- The counts are from a run on the head of unstable at bf4c95cf1b (the merge of
 -- #1315) with this module's commits, on 2026-12-24, and for 'SameWaiting' and
 -- 'LedgerDiffers' from #1342, on 2026-12-25.
 c2Pins :: Scope -> [(C2Class, Int)]
 c2Pins = \ case
-  Ci   -> zip [minBound .. maxBound] [953, 0, 0, 45, 0, 0, 0, 0, 0]
+  Ci   -> zip [minBound .. maxBound] [953, 0, 0, 0, 0, 0, 0, 0, 0]
   Full -> zip [minBound .. maxBound] [6100, 0, 0, 67, 0, 0, 0, 0, 0]
 
 -- | The golden file of C2's cases at the @ci@ scope: one case a line, sorted,

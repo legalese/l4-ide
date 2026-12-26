@@ -3177,11 +3177,14 @@ termValue = \ case
 -- the @ROR@ keeps is a slot that refused ('SlotRefused'), and the evaluation
 -- that goes on is the other alternatives', never one with something in the
 -- refusal's place. The refusal is the answer unless another alternative is
--- fulfilled, and the run then ends as it does for any refusal. The catch is
+-- fulfilled, and the run then ends as it does for any refusal; or unless
+-- another is still owed when the events end, and the answer is then what is
+-- left of the @ROR@, with the refusal kept beside it as the expression
+-- @REFUSE "reason"@, unevaluated ('refusedAlternative', S1's condition (3)):
+-- no value either, so the invariant is not crossed. The catch is
 -- 'raiseOrHold', which looks for the @ROR@ among the frames and catches
 -- nothing; a refusal that is not held, or an error, still ends the
--- directive. S1's condition (3), which would keep the held refusal as an
--- alternative of the residual, is a value, and is not built.
+-- directive.
 refuseWith :: Refusal -> Machine Config
 refuseWith = raiseOrHold . RefusalException
 
@@ -3877,13 +3880,13 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
 -- An alternative that refuses is held (card S1, built in two steps; the first
 -- is 'holdRefusal'): it takes no more events, and the others go on. A
 -- fulfilled alternative outweighs it at any event, so the refusal is never
--- seen; with none fulfilled, the refusal is the answer, once no alternative
--- is waiting ('lockstepSettle'). An error or a loop in any alternative is
--- reported at once, at the event where it happens, whichever alternative is
--- written first. Not built: S1's condition (3), which keeps a refusal beside
--- an alternative still owed when the events end (the refusal is the answer
--- there, as it was before), and the order an undetermined alternative takes
--- (U14, proposed). Not in step, and so left to the check: an @ROR@ with an
+-- seen; with none fulfilled and none still owed when the events end, the
+-- refusal is the answer, once no alternative is waiting ('lockstepSettle'); with
+-- one still owed, the answer is what is left of the @ROR@, with the refusal
+-- kept beside it ('refusedAlternative', card S1's condition (3), the second
+-- step). An error or a loop in any alternative is reported at once, at the
+-- event where it happens, whichever alternative is written first. Not built:
+-- the order an undetermined alternative takes (U14, proposed). Not in step, and so left to the check: an @ROR@ with an
 -- alternative that could read an unknown input ('heldBackFromStep'). Such an
 -- @ROR@ records no dropped alternative, so a @RECALL@ sees what both sides
 -- wrote. N17's merging of identical alternatives is not built either (its
@@ -4310,14 +4313,26 @@ lockstepSettle ls = case () of
     -- (card S1); when none is waiting and none is fulfilled, every other
     -- alternative is breached or has run out of events still owed, and the
     -- refusal is the answer, the first one written when several refused. An
-    -- alternative still owed beside it is not kept as one (card S1, condition
-    -- (3), not built): the refusal is the answer there too, as it was when
-    -- the alternatives ran one after the other
+    -- alternative still owed beside it, when the events end, is kept beside
+    -- it: the answer is the residual, which holds the refusal as an
+    -- alternative (card S1, condition (3); 'refusedAlternative')
     | ValROr <- ls.lsOp
     , null (pausedSlots ls.lsSlots)
     , r : _ <- [ r | SlotRefused r <- slotsOf ls ] -> do
         setDyn ls.lsBase
-        refuseWith r
+        let owed = [ () | SlotDone v <- slotsOf ls, stillOpen v ]
+            kept = flip map (slotsOf ls) \ case
+              SlotRefused rf -> Just (refusedAlternative rf)
+              SlotDone v     -> Just (Right v)
+              _              -> Nothing
+        case (owed, sequence kept) of
+          (_ : _, Just [l, rr]) -> do
+            -- nothing has won, so no settle is recorded, and what the refused
+            -- alternative recorded stays visible (as for an ROR that ends with
+            -- a side failed and the other still waiting, RAINDELAY)
+            joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
+            continueBackward =<< leftOpenWith ls.lsScope ls.lsEnv ls.lsOp l rr
+          _ -> refuseWith r
     | not (null (pausedSlots ls.lsSlots)) -> lockstepGoOn ls
     | [SlotDone v1, SlotDone v2] <- slotsOf ls -> do
         setDyn ls.lsBase
@@ -4384,11 +4399,25 @@ rorSurvivor ls v
 -- mark by which a run that applies it to more events knows it again
 -- ('reopenScope').
 leftOpen :: Int -> Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
-leftOpen scope env op l r = do
+leftOpen scope env op l r = leftOpenWith scope env op (Right l) (Right r)
+
+-- | 'leftOpen' for operands that need not be values: an alternative that
+-- refused is kept as the expression that refuses ('refusedAlternative').
+leftOpenWith :: Int -> Environment -> RBinOp -> MaybeEvaluated -> MaybeEvaluated -> Eval WHNF
+leftOpenWith scope env op l r = do
   mark <- instantCarrier (ValNumber (fromIntegral scope))
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref (leaveScope mark scope))
-  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op (Right l) (Right r))
+  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op l r)
+
+-- | What an alternative that refused is, in the residual of an @ROR@ whose
+-- events ended with it held and another alternative still owed (card S1,
+-- condition (3)): the expression @REFUSE "reason"@, unevaluated. A run that
+-- applies the residual to more events starts it again, and it refuses at once
+-- and is held again, so a run cut in two answers as one run does. It is no
+-- value: a refusal is never turned into one.
+refusedAlternative :: Refusal -> MaybeEvaluated
+refusedAlternative r = Left (Refuse emptyAnno (Lit emptyAnno (StringLit emptyAnno r.message)))
 
 -- | The frame of an in-step compound gets a value: the operand that was
 -- running has finished, or the next cell of the stream has arrived.
