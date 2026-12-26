@@ -1608,7 +1608,7 @@
       {
         "clock": 40,
         "norm": {
-          "activation": 2,
+          "activation": 1,
           "modal": "MUST",
           "party": "Provider"
         },
