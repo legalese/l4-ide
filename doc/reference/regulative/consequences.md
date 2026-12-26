@@ -66,7 +66,8 @@ The last day is then day 44, whether the missed payment is noticed on day 31 or 
 
 A `WITHIN` can work out below zero, so that the deadline has passed before the rule starts.
 The rule fails at its deadline, or at the moment it started if that is later.
-So a rule that starts after its deadline fails when it starts, whatever events come first.
+So a rule that starts after its deadline fails when it starts, even when an event dated before the start shows the miss first.
+A performance dated before the start still fulfils it.
 The rule after its `LEST` counts from the moment of failure.
 
 Alice's rule below starts on day 10 with a deadline of day 0, so it fails on day 10.
@@ -93,8 +94,7 @@ GIVETH A DEONTIC Person Action
   PARTY Bob DOES deliver AT 12
 ```
 
-Until 26 December 2026, an event stamped before the start moved the start back to its own time, and the second `#TRACE` was a breach: Alice's rule counted from its deadline, day 0, so that Bob's delivery on day 12 was late.
-That was decided on 24 December 2026.
+Before 26 December 2026 the second `#TRACE` was a breach: Alice's rule counted from its deadline, day 0, so that Bob's delivery on day 12 was late.
 A rule like this with no `LEST` ends in a breach that says when the rule started: see [A breach that came to light before it took effect](#a-breach-that-came-to-light-before-it-took-effect).
 
 ## HENCE and LEST
@@ -416,7 +416,8 @@ When both sides of a `RAND` are breached, or every alternative of an `ROR`, the 
 - An `ROR` is lost when its last alternative fails, so it took effect at the later moment.
 - The result is the breach of the side that fixes that moment.
 - When both sides took effect at the same moment, the one that came to light first is named.
-- When they came to light together too, the left side is named, for a `RAND` and for an `ROR`.
+- Of two failures that came to light together, the left one is named, for a `RAND` and for an `ROR`. One that came to light later is named only if it took effect earlier.
+- A `BREACH` written after `LEST` comes to light when the rule before it fails, not at the event that showed that failure. For a rule that started after its deadline, that is the moment it started.
 - A `RAND` or `ROR` inside another is worked out first.
 
 In this example P misses day 1, Q day 10 and R day 5, and one event on day 12 shows all three:
@@ -487,7 +488,6 @@ GIVETH A DEONTIC Person Action
 ```
 
 The tenant's failure came to light first, so it is the result in all three runs, however the two rules are written.
-Before 26 December 2026 the runs named different breaches: the landlord's rule counted from the event on day 5, so its failure took effect on day 8, and the run to day 20 named the landlord.
 
 A `BREACH` that a rule declares is named as it is written, and it took effect at the moment that its `HENCE` or `LEST` counts from.
 Here Alice's deadline is day 8, and Bob's is day 2, with a `BREACH` after it:
