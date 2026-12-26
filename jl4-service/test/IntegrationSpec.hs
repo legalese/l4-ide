@@ -2243,6 +2243,18 @@ spec = describe "integration" do
       -- An MCP tool lists a spaced input as the tool's schema spells it, and an
       -- error's text is put in those words; so is a warning, or the guess in it
       -- would name an input the caller cannot send.
+      -- a batch case is answered as it was, and with presumption hard is an @error
+      -- in the same words; the batch endpoint reports no warnings
+      it "is refused in a batch case with presumption hard, and answered without it" do
+        withServiceFromSources "unk-batch" scaleSource \baseUrl mgr -> do
+          let case1 = Aeson.object ["@id" Aeson..= (1 :: Int), "base" Aeson..= (10 :: Int), "unused flag" Aeson..= False, "factro" Aeson..= (2 :: Int)]
+          soft <- askBatchCases baseUrl mgr "unk-batch" "scale it" [case1]
+          soft `shouldBe` [Right (Map.fromList [("value", FnLitInt 30)])]
+          hardCases <- askBatchCasesWith baseUrl mgr "unk-batch" "scale it" ["presumption" Aeson..= ("hard" :: Text)] [case1]
+          case hardCases of
+            [Left msg] -> msg `shouldSatisfy` Text.isInfixOf "Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored"
+            other -> expectationFailure ("expected one refused case, got " <> show other)
+
       it "names the nearest input as the MCP tool lists it" do
         withServiceFromSources "unk-mcp-spaced" [("spaced.l4", Text.unlines
           [ "@export default scale"

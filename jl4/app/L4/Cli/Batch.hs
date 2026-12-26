@@ -257,7 +257,7 @@ batchOptionsParser = BatchOptions
         <> metavar "MODE"
         <> value PresumeSoft
         <> showDefaultWith (const "soft")
-        <> help "soft (default): an input a row leaves out takes its TYPICALLY default; hard: it is a missing input, and the row is an error naming it"
+        <> help "soft (default): an input a row leaves out takes its TYPICALLY default, and a name that matches no input is warned of; hard: the input is missing, and a name that matches no input is refused, and the row is an error naming it"
         )
   <*> evalLimitsParser
 
