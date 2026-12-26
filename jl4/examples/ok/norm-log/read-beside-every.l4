@@ -1,0 +1,153 @@
+-- A read of the norm log beside the members of an EVERY (NORM-LOG-SPEC, STATES condition 5,
+-- 2026-12-26; N19 and N20). The members of an EVERY run as the sides of a RAND (assumed, not
+-- ruled), so this table tests that and does not expect it: for each way the members and the
+-- sibling can meet, the answer is the same with the members listed either way round and with
+-- the sides of the RAND written either way round.
+--
+--   A  a member's guard reads whether anyone has used the permission: the member that goes
+--      second is blocked, whichever member is listed first and whichever goes first;
+--   B  two members for the same party meet at one event: the second reads what the first
+--      wrote at that event, so it is refused by name;
+--   D  a sibling reads what a member wrote at an earlier event: answered;
+--   D2 a sibling reads what a member writes at the same event: refused by name.
+--
+-- The `#EVAL EVALTRACE (EVALTRACE ...)` directives cut each trace in two calls. A cut run
+-- answers differently from the whole run where a read looks at what the first call wrote: the
+-- second call keeps its own record (a run keeps its own record, N11), so what it reads is
+-- only what it wrote. That is not an order dependence, and the table shows it on purpose.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF P, Q
+DECLARE Step IS ONE OF
+    Go HAS who IS AN Actor
+    Look
+
+-- A first-PQ-p
+GIVETH A DEONTIC Actor Step
+`e0` MEANS EVERY a IN LIST P, Q MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- A first-PQ-q
+GIVETH A DEONTIC Actor Step
+`e1` MEANS EVERY a IN LIST P, Q MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- B same party PQ
+GIVETH A DEONTIC Actor Step
+`e2` MEANS EVERY a IN LIST P, P MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- D PQ swapped False
+GIVETH A DEONTIC Actor Step
+`e3` MEANS (EVERY a IN LIST P, Q MAY Go a WITHIN 100) RAND (PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100)
+
+-- D2 PQ swapped False
+GIVETH A DEONTIC Actor Step
+`e4` MEANS (EVERY a IN LIST P, Q MAY Go a WITHIN 100) RAND (PARTY P MAY Go P PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100)
+
+-- D PQ swapped True
+GIVETH A DEONTIC Actor Step
+`e5` MEANS (PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100) RAND (EVERY a IN LIST P, Q MAY Go a WITHIN 100)
+
+-- D2 PQ swapped True
+GIVETH A DEONTIC Actor Step
+`e6` MEANS (PARTY P MAY Go P PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100) RAND (EVERY a IN LIST P, Q MAY Go a WITHIN 100)
+
+-- A first-QP-p
+GIVETH A DEONTIC Actor Step
+`e7` MEANS EVERY a IN LIST Q, P MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- A first-QP-q
+GIVETH A DEONTIC Actor Step
+`e8` MEANS EVERY a IN LIST Q, P MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- B same party QP
+GIVETH A DEONTIC Actor Step
+`e9` MEANS EVERY a IN LIST P, P MAY Go a PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100
+
+-- D QP swapped False
+GIVETH A DEONTIC Actor Step
+`e10` MEANS (EVERY a IN LIST Q, P MAY Go a WITHIN 100) RAND (PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100)
+
+-- D2 QP swapped False
+GIVETH A DEONTIC Actor Step
+`e11` MEANS (EVERY a IN LIST Q, P MAY Go a WITHIN 100) RAND (PARTY P MAY Go P PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100)
+
+-- D QP swapped True
+GIVETH A DEONTIC Actor Step
+`e12` MEANS (PARTY P MAY Look PROVIDED EXERCISED (PARTY _ MAY Go _) WITHIN 100) RAND (EVERY a IN LIST Q, P MAY Go a WITHIN 100)
+
+-- D2 QP swapped True
+GIVETH A DEONTIC Actor Step
+`e13` MEANS (PARTY P MAY Go P PROVIDED NOT (EXERCISED (PARTY _ MAY Go _)) WITHIN 100) RAND (EVERY a IN LIST Q, P MAY Go a WITHIN 100)
+
+-- A first-PQ-p
+#TRACE `e0` AT 0 WITH
+  PARTY P DOES Go P AT 1
+  PARTY Q DOES Go Q AT 2
+#EVAL EVALTRACE (EVALTRACE `e0` 0 (LIST (EVENT P (Go P) 1))) 1 (LIST (EVENT Q (Go Q) 2))
+
+-- A first-PQ-q
+#TRACE `e1` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Go P AT 2
+#EVAL EVALTRACE (EVALTRACE `e1` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Go P) 2))
+
+-- B same party PQ
+#TRACE `e2` AT 0 WITH
+  PARTY P DOES Go P AT 1
+
+-- D PQ swapped False
+#TRACE `e3` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Look AT 2
+#EVAL EVALTRACE (EVALTRACE `e3` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Look) 2))
+
+-- D2 PQ swapped False
+#TRACE `e4` AT 0 WITH
+  PARTY P DOES Go P AT 1
+
+-- D PQ swapped True
+#TRACE `e5` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Look AT 2
+#EVAL EVALTRACE (EVALTRACE `e5` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Look) 2))
+
+-- D2 PQ swapped True
+#TRACE `e6` AT 0 WITH
+  PARTY P DOES Go P AT 1
+
+-- A first-QP-p
+#TRACE `e7` AT 0 WITH
+  PARTY P DOES Go P AT 1
+  PARTY Q DOES Go Q AT 2
+#EVAL EVALTRACE (EVALTRACE `e7` 0 (LIST (EVENT P (Go P) 1))) 1 (LIST (EVENT Q (Go Q) 2))
+
+-- A first-QP-q
+#TRACE `e8` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Go P AT 2
+#EVAL EVALTRACE (EVALTRACE `e8` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Go P) 2))
+
+-- B same party QP
+#TRACE `e9` AT 0 WITH
+  PARTY P DOES Go P AT 1
+
+-- D QP swapped False
+#TRACE `e10` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Look AT 2
+#EVAL EVALTRACE (EVALTRACE `e10` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Look) 2))
+
+-- D2 QP swapped False
+#TRACE `e11` AT 0 WITH
+  PARTY P DOES Go P AT 1
+
+-- D QP swapped True
+#TRACE `e12` AT 0 WITH
+  PARTY Q DOES Go Q AT 1
+  PARTY P DOES Look AT 2
+#EVAL EVALTRACE (EVALTRACE `e12` 0 (LIST (EVENT Q (Go Q) 1))) 1 (LIST (EVENT P (Look) 2))
+
+-- D2 QP swapped True
+#TRACE `e13` AT 0 WITH
+  PARTY P DOES Go P AT 1
+

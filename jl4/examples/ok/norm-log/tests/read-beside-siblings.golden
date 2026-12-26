@@ -201,14 +201,12 @@ read-beside-siblings.l4:472:1-474:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:475:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 1 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:476:1-478:23:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -231,7 +229,6 @@ read-beside-siblings.l4:480:1-482:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:483:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -240,7 +237,6 @@ read-beside-siblings.l4:483:1-84:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:484:1-485:25:
   (PARTY P MAY go WITHIN 95 HENCE FULFILLED) RAND PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MAY go)) WITHIN 95 HENCE FULFILLED
   NOTE: the clock stands at 5
@@ -266,7 +262,6 @@ read-beside-siblings.l4:490:1-491:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:492:1-494:25:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -288,14 +283,12 @@ read-beside-siblings.l4:496:1-498:25:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:499:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:500:1-502:23:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
@@ -320,7 +313,6 @@ read-beside-siblings.l4:504:1-506:23:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:507:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -329,7 +321,6 @@ read-beside-siblings.l4:507:1-84:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
     FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:508:1-509:25:
   (PARTY P MAY go WITHIN 95 HENCE FULFILLED) RAND PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MUST go)) WITHIN 95 HENCE FULFILLED
@@ -356,7 +347,6 @@ read-beside-siblings.l4:514:1-515:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:516:1-518:25:
   FULFILLED RAND PARTY Q MAY look PROVIDED (OUTSTANDING (PARTY P MAY go)) WITHIN 98 HENCE FULFILLED
@@ -608,14 +598,12 @@ read-beside-siblings.l4:568:1-570:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:571:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 1 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:572:1-574:23:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -638,7 +626,6 @@ read-beside-siblings.l4:576:1-578:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:579:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -647,7 +634,6 @@ read-beside-siblings.l4:579:1-84:
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MUST go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:580:1-581:25:
   DEONTIC BREACHED:
     party
@@ -699,7 +685,6 @@ read-beside-siblings.l4:586:1-587:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:588:1-590:25:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -720,14 +705,12 @@ read-beside-siblings.l4:592:1-594:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:595:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:596:1-598:23:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -750,7 +733,6 @@ read-beside-siblings.l4:600:1-602:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:603:1-84:
   The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -759,7 +741,6 @@ read-beside-siblings.l4:603:1-84:
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MUST go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:604:1-605:25:
   DEONTIC BREACHED:
     party
@@ -811,7 +792,6 @@ read-beside-siblings.l4:610:1-611:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:612:1-614:25:
   FULFILLED
   Norm log:
@@ -1002,14 +982,12 @@ read-beside-siblings.l4:664:1-666:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:667:1-84:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 1 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:668:1-670:23:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1032,7 +1010,6 @@ read-beside-siblings.l4:672:1-674:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:675:1-84:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-may`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1041,7 +1018,6 @@ read-beside-siblings.l4:675:1-84:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:676:1-677:25:
   (PARTY P MAY go WITHIN 95 HENCE FULFILLED) ROR PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MAY go)) WITHIN 95 HENCE FULFILLED
   NOTE: the clock stands at 5
@@ -1067,7 +1043,6 @@ read-beside-siblings.l4:682:1-683:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:684:1-686:25:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1089,14 +1064,12 @@ read-beside-siblings.l4:688:1-690:25:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:691:1-84:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:692:1-694:23:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
@@ -1121,7 +1094,6 @@ read-beside-siblings.l4:696:1-698:23:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:699:1-84:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-may`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1130,7 +1102,6 @@ read-beside-siblings.l4:699:1-84:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
     FATE exercised MAY go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:700:1-701:25:
   (PARTY P MAY go WITHIN 95 HENCE FULFILLED) ROR PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MUST go)) WITHIN 95 HENCE FULFILLED
@@ -1157,7 +1128,6 @@ read-beside-siblings.l4:706:1-707:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
     FATE exercised MAY go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:708:1-710:25:
   FULFILLED
@@ -1357,14 +1327,12 @@ read-beside-siblings.l4:760:1-762:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:763:1-85:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 1 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:764:1-766:23:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1387,7 +1355,6 @@ read-beside-siblings.l4:768:1-770:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:771:1-85:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event` read the norms of `go` as at 2 (line 31), but `w-must`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1396,7 +1363,6 @@ read-beside-siblings.l4:771:1-85:
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MUST go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:772:1-773:25:
   PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MAY go)) WITHIN 95 HENCE FULFILLED
   NOTE: the clock stands at 5
@@ -1424,7 +1390,6 @@ read-beside-siblings.l4:778:1-779:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:780:1-782:25:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1445,14 +1410,12 @@ read-beside-siblings.l4:784:1-786:25:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:787:1-85:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 1 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 1 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]
 read-beside-siblings.l4:788:1-790:23:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 0 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1475,7 +1438,6 @@ read-beside-siblings.l4:792:1-794:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=1]
 read-beside-siblings.l4:795:1-85:
   The sides of an ROR read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. `r-same-event-must` read the norms of `go` as at 2 (line 34), but `w-must`, on the other side, writes an entry for them that holds from 2 at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
   
@@ -1484,7 +1446,6 @@ read-beside-siblings.l4:795:1-85:
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MAY go   [bearer=P, effective=1, observed=1, activation=2]
     FATE armed MUST go   [bearer=P, effective=1, observed=1, activation=2]
-    FATE performed MUST go   [bearer=P, effective=2, observed=2, activation=2]
 read-beside-siblings.l4:796:1-797:25:
   PARTY P MAY go PROVIDED (NOT OUTSTANDING (PARTY P MUST go)) WITHIN 95 HENCE FULFILLED
   NOTE: the clock stands at 5
@@ -1512,4 +1473,3 @@ read-beside-siblings.l4:802:1-803:23:
   Norm log:
     FATE armed MAY go   [bearer=P, effective=0, observed=0, activation=1]
     FATE armed MUST go   [bearer=P, effective=0, observed=0, activation=1]
-    FATE performed MUST go   [bearer=P, effective=1, observed=1, activation=1]

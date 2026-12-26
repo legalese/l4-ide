@@ -1440,12 +1440,15 @@ writtenOn path e = e {neOperand = path}
 -- never re-writes one.
 tellFate :: NormEntry -> Eval ()
 tellFate e = do
-  store <- asks (.envLedger)
-  liftIO (modifyIORef' store (storeAppendNorm e))
   -- an entry written inside an operand is a write to the norm log, which a
   -- read on a sibling may or may not have seen ('checkNormWrite'); the cell is
-  -- the entry's action, which is what a read matches a norm by
-  siblingCheck (checkNormWrite (fromMaybe "" e.neActionHead) (case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }) Nothing)
+  -- the entry's action, which is what a read matches a norm by. The check
+  -- comes first, so an entry that is refused is not in the log
+  -- (an entry with no action, a compound's outcome, is nothing a read matches by action)
+  for_ e.neActionHead \ cell ->
+    siblingCheck (checkNormWrite cell (case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }) Nothing)
+  store <- asks (.envLedger)
+  liftIO (modifyIORef' store (storeAppendNorm e))
   -- the deliberately wrong writer of the observer test: it also writes where
   -- a drafter's read and the printed listing can see it
   mutant <- asks (.normLogMutant)

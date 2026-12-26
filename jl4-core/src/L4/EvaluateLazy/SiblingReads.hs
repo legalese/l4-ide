@@ -2,7 +2,9 @@
 -- (smucclaw/l4-ide#1069; NORM-LOG-SPEC card N10, "a run-time check now,
 -- lockstep operands as the goal", extended here to black ink, which N10's
 -- option B does not cover: N12 proposes that extension, and N12's ruling of
--- 2026-10-26 holds it until goal A lands, so that reach is not ruled).
+-- 2026-10-26 holds it until goal A lands, so that reach is not ruled; the
+-- norm log, red ink, is reached too since 2026-12-26: 'checkNormRead' and
+-- 'checkNormWrite', NORM-LOG-SPEC §6.5, STATES condition 5).
 -- N20 amends N10: once goal A is built as N20 says, the check is unruled for
 -- streams whose stamps never go backwards. It is not built as N20 says
 -- (below), so the check is still N10's option B here.
