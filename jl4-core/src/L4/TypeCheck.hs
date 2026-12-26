@@ -1543,6 +1543,7 @@ canMatch candidate pat = case (candidate, pat) of
   (PatApp _ c ps, PatApp _ c' ps')
     -> c `sameResolved` c' && length ps == length ps' && and (zipWith canMatch ps ps')
   (PatCons _ p ps, PatCons _ p' ps') -> canMatch p p' && canMatch ps ps'
+  (PatCons {}, PatApp a c [p', ps']) | getUnique c == consUnique -> canMatch candidate (PatCons a p' ps')
   (PatLit _ l, PatLit _ l') -> litKey l == litKey l'
   (PatVar {}, PatLit {}) -> False
   (PatVar {}, _) -> True
@@ -6597,6 +6598,8 @@ prettyMissingPattern nested0 = go nested0 . writable
   where
     writable = \ case
       PatApp a c [at] | c `sameResolved` waitUntilRef -> PatApp a eventCRef [wildcard, wildcard, at]
+      -- a list, which the analysis lists by its constructor's internal name
+      PatApp a c [p, ps] | getUnique c == consUnique -> PatCons a (writable p) (writable ps)
       PatApp a c ps  -> PatApp a c (map writable ps)
       PatCons a p ps -> PatCons a (writable p) (writable ps)
       p              -> p

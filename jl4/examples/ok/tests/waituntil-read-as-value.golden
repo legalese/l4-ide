@@ -19,49 +19,49 @@ waituntil-read-as-value.l4:119:1-44:
   0
 waituntil-read-as-value.l4:122:1-38:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of GREATER THAN.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:123:1-31:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:124:1-31:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:125:1-30:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as a NUMBER.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:126:1-33:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a STRING.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:127:1-40:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a STRING.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:128:1-41:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as text.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:129:1-41:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as JSON.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:130:1-35:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a condition.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:131:1-41:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a condition.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:132:1-36:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a condition.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:133:1-39:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a DATE.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:134:1-39:
   The event is a WAITUNTIL: nobody acted in it, so it has no party to use as a TIME.
-  The party of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no party of yours.
+  Use the party only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:135:1-39:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as a DATETIME.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:136:1-137:28:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as a NUMBER.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
 waituntil-read-as-value.l4:138:1-139:28:
   The event is a WAITUNTIL: nobody acted in it, so it has no action to use as a condition.
-  The action of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no action of yours.
+  Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.

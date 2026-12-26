@@ -1821,6 +1821,21 @@ waitUntilSpec = describe "An event that is a WAITUNTIL" $ do
     , "  WHEN EVENT (EXACTLY bob) a t THEN 2"
     ] `asksFor` ["WHEN EVENT `_` `_` `_` THEN"]
 
+  it "is missing after parties declared in another file, whose other values are not listed" $ do
+    ws <- warningsWith (vfsFromList [("people", "DECLARE Person IS ONE OF Seller, Buyer\n")]) $ Text.unlines
+      [ "IMPORT people"
+      , "GIVEN e IS AN EVENT Person NUMBER"
+      , "f e MEANS"
+      , "  CONSIDER e"
+      , "  WHEN EVENT Seller a t THEN 1"
+      , "  WHEN EVENT Buyer a t THEN 2"
+      , "GIVEN e IS AN EVENT Person NUMBER"
+      , "g (EVENT Seller a t) MEANS 1"
+      , "g (EVENT Buyer a t) MEANS 2"
+      ]
+    missingArms ws `shouldBe` ["WHEN EVENT `_` `_` `_` THEN"]
+    missingClauses ws `shouldBe` ["DECIDE `g` (EVENT `_` `_` `_`) IS"]
+
   it "is missing inside a list, a MAYBE and a record" $
     [ "DECLARE Entry HAS"
     , "  what IS AN EVENT Person Action"

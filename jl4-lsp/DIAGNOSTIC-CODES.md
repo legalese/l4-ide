@@ -137,6 +137,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/division-by-zero`        | A division by zero.                                         |
 | `eval/infinite-loop`           | A value defined in terms of itself.                         |
 | `eval/internal-error`          | A bug in the evaluator.                                     |
+| `eval/missing-field`           | A field is read of a value that does not have it.           |
 | `eval/non-exhaustive-patterns` | No branch or clause matched a value at run time.            |
 | `eval/not-an-integer`          | An operation that needs integers got something else.        |
 | `eval/refused`                 | A rule reached a REFUSE: it declined to answer.             |

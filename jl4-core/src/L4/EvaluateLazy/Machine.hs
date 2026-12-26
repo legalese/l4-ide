@@ -127,7 +127,7 @@ data Frame =
   | Post3 WHNF WHNF {- -}
   | App1 {- -} [Reference] (Maybe (Type' Resolved)) -- Added type for type-directed builtins
   | IfThenElse1 {- -} (Expr Resolved) (Expr Resolved) Environment
-  | ConsiderWhen1 (Maybe PmGroup) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
+  | ConsiderWhen1 (Maybe PmSynthetic) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
   | PatNil0
   | PatCons0 (Pattern Resolved) Environment (Pattern Resolved)
   | PatCons1 {- -} Reference Environment (Pattern Resolved)
@@ -1902,9 +1902,9 @@ preAllocateRef r = do
 
 data Config
   = ForwardMachine Environment (Expr Resolved)
-  | MatchBranchesMachine (Maybe PmGroup) Reference Environment [Branch Resolved]
-    -- ^ the group, when the CONSIDER was generated from a multi-clause
-    -- definition's clauses (see 'NonExhaustivePatterns')
+  | MatchBranchesMachine (Maybe PmSynthetic) Reference Environment [Branch Resolved]
+    -- ^ what the CONSIDER was generated from, if the drafter did not write it:
+    -- a multi-clause definition's clauses, or the reading of a field
   | MatchPatternMachine Reference Environment (Pattern Resolved)
   | BackwardMachine WHNF
   | EvalRefMachine Reference
@@ -1917,15 +1917,9 @@ continueExpr :: Environment -> Expr Resolved -> Machine Config
 continueExpr env e = pure (ForwardMachine env e)
 {-# INLINE continueExpr #-}
 
-continueBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+continueBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
 continueBranches g r env e = pure (MatchBranchesMachine g r env e)
 {-# INLINE continueBranches #-}
-
--- | The multi-clause group a CONSIDER was generated from, if it was.
-consideredClauses :: Anno -> Maybe PmGroup
-consideredClauses ann = case view annPmSynthetic ann of
-  Just (PmConsider g _ _) -> Just g
-  _ -> Nothing
 
 continuePattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
 continuePattern r env pat = pure (MatchPatternMachine r env pat)
@@ -2059,7 +2053,7 @@ forwardExpr env = \ case
     desugarMultiWayIf (MkGuardedExpr _ann c f : es') o = IfThenElse emptyAnno c f $ desugarMultiWayIf es' o
   Consider ann e branches -> do
     rf <- allocate_ e env
-    continueBranches (consideredClauses ann) rf env branches
+    continueBranches (view annPmSynthetic ann) rf env branches
   Lit _ann lit -> do
     rval <- runLit lit
     continueBackward rval
@@ -2217,7 +2211,7 @@ backward val = withPoppedFrame $ \ case
 
       _ -> notUsable val "a condition" $
         "expected a BOOLEAN but found: " <> prettyLayout val <> " when evaluating IF-THEN-ELSE"
-  Just (ConsiderWhen1 _clauses _scrutinee e _branches env) -> do
+  Just (ConsiderWhen1 _generated _scrutinee e _branches env) -> do
     case val of
       ValEnvironment env' ->
         continueExpr (Map.union env' env) e
@@ -2996,6 +2990,17 @@ matchGivens' ns f rs = do
       internalException $
         RuntimeTypeError "given signatures' values' lengths do not match"
 
+-- | Stops the run on a value that no branch of a CONSIDER matches, in terms of
+-- what the drafter wrote: the CONSIDER, the clauses or the reading of a field.
+noBranchFor :: Maybe PmSynthetic -> WHNF -> Machine a
+noBranchFor generated val = case generated of
+  Just (PmFieldRead field con)
+    | Just part <- waitUntilPart val ->
+        userException (WaitUntilPartUsed part ("a value with the field " <> quotedName (MkName emptyAnno field)))
+    | otherwise -> userException . MissingField field con =<< peekNF val
+  Just (PmConsider g _ _) -> userException . NonExhaustivePatterns (Just g) =<< unmatchedValue val
+  _                       -> userException . NonExhaustivePatterns Nothing =<< unmatchedValue val
+
 -- | What a CONSIDER that has no branch for a value shows of it. The party or the
 -- action of a WAITUNTIL, and an event that is one, are shown as what they are
 -- and not as a constructor or the heap references of one: no branch that names
@@ -3009,20 +3014,30 @@ unmatchedValue val = case waitUntilPart val of
     ValEvent p a t -> do
       clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) && isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
       if clock
-        then UnmatchedWaitUntil <$> timeAsWritten t
-        else pure (UnmatchedValue val)
-    _ -> pure (UnmatchedValue val)
+        then UnmatchedWaitUntil . timeIfKnown <$> peekFieldNF maximumStackSize t
+        else UnmatchedValue <$> peekNF val
+    _ -> UnmatchedValue <$> peekNF val
  where
-  -- the time of the event as it is written, where it is a number or a date
-  -- already, or a literal that has not been looked at
-  timeAsWritten t = readThunk t >>= \ case
-    WHNF w                      -> pure (shown w)
-    Unevaluated _ (Lit _ lit) _ -> shown <$> runLit lit
-    Unevaluated {}              -> pure Nothing
-  shown = \ case
-    w@(ValNumber _) -> Just (prettyLayout w)
-    w@(ValDate _)   -> Just (prettyLayout w)
-    _               -> Nothing
+  timeIfKnown = \ case
+    Omitted   -> Nothing
+    MkNF time -> Just (prettyLayout time)
+
+-- | A value as far as it is known, for a message: a part that has not been
+-- evaluated is 'Omitted' (printed @...@), unless it is a number or a piece of
+-- text as written. Nothing is forced, since the run has already stopped.
+peekNF :: WHNF -> Machine NF
+peekNF = knownParts maximumStackSize
+
+knownParts :: Int -> WHNF -> Machine NF
+knownParts depth val
+  | depth <= 0 = pure Omitted
+  | otherwise  = MkNF <$> traverse (peekFieldNF (depth - 1)) val
+
+peekFieldNF :: Int -> Reference -> Machine NF
+peekFieldNF depth rf = readThunk rf >>= \ case
+  WHNF v                      -> knownParts depth v
+  Unevaluated _ (Lit _ lit) _ -> knownParts depth =<< runLit lit
+  Unevaluated {}              -> pure Omitted
 
 -- | The party or the action of a WAITUNTIL, if this value is one: the two
 -- constructors that stand in an event whatever its party and action types are
@@ -3044,19 +3059,17 @@ notUsable val purpose msg = case waitUntilPart val of
   Just part -> userException (WaitUntilPartUsed part purpose)
   Nothing   -> internalException (RuntimeTypeError msg)
 
-matchBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
-matchBranches clauses scrutinee _env [] = do
-  -- The scrutinee has been forced by the failed branch matches, so we can
-  -- usually show the actual value in the error instead of a heap reference.
-  thunk <- readThunk scrutinee
-  shown <- case thunk of
-    WHNF val      -> unmatchedValue val
-    Unevaluated{} -> pure (UnmatchedUnforced scrutinee)
-  userException $ NonExhaustivePatterns clauses shown
-matchBranches _clauses _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
+matchBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+matchBranches generated scrutinee _env [] =
+  -- The failed branch matches have forced the scrutinee, so its value is there
+  -- to show; a CONSIDER with no branches at all has not looked at it.
+  readThunk scrutinee >>= \ case
+    WHNF val      -> noBranchFor generated val
+    Unevaluated{} -> userException (NonExhaustivePatterns Nothing (UnmatchedValue Omitted))
+matchBranches _generated _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
   continueExpr env e
-matchBranches clauses scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
-  pushFrame (ConsiderWhen1 clauses scrutinee e branches env)
+matchBranches generated scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
+  pushFrame (ConsiderWhen1 generated scrutinee e branches env)
   continuePattern scrutinee env pat
 
 matchPattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
@@ -3086,8 +3099,8 @@ patternMatchFailure :: Machine Config
 patternMatchFailure = withPoppedFrame $ \ case
   Nothing ->
     internalException UnhandledPatternMatch
-  Just (ConsiderWhen1 clauses scrutinee _ branches env) ->
-    continueBranches clauses scrutinee env branches
+  Just (ConsiderWhen1 generated scrutinee _ branches env) ->
+    continueBranches generated scrutinee env branches
   -- we have unwound the frame that would reenter when scrutinizing the event
   Just (ContractFrame (Contract11 ActionDoesn'tmatch {..})) -> do
     -- the step log: the action pattern did not match; next event
@@ -4685,7 +4698,7 @@ evalConDecl env (MkConDecl _ann n tns) = do
       sel =
         ValClosure
           (MkGivenSig emptyAnno [MkOptionallyTypedName emptyAnno arg Nothing])      -- \ x ->
-          (Consider emptyAnno (App emptyAnno argRef [])                             -- case x of
+          (Consider (setPmSynthetic (PmFieldRead (rawName (TypeCheck.getName sn)) (rawName (TypeCheck.getName n))) emptyAnno) (App emptyAnno argRef []) -- case x of
             [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno conRef (PatVar emptyAnno <$> args)))  --   Con y_1 ... y_n ->
                 (App emptyAnno body [])                                             --     y_i
             ]

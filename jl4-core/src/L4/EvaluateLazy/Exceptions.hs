@@ -93,10 +93,8 @@ data InternalEvalException =
 
 -- | What a CONSIDER could not match, as its message shows it.
 data Unmatched
-  = UnmatchedValue WHNF
-    -- ^ the forced scrutinee
-  | UnmatchedUnforced Reference
-    -- ^ the raw reference, where the scrutinee is not forced
+  = UnmatchedValue NF
+    -- ^ the scrutinee as far as it is known
   | UnmatchedWaitUntil (Maybe Text)
     -- ^ an event that is a WAITUNTIL, with its time as it is written where
     -- the time is known: no party or action of the types a rule declares is
@@ -114,6 +112,9 @@ data UserEvalException =
     -- CONSIDER was generated from the clauses of a multi-clause definition
     -- ('PmConsider'), so that the message is about the clauses the drafter
     -- wrote. What it could not match is in 'Unmatched'.
+  | MissingField RawName RawName NF
+    -- ^ A field was read of a value that does not have it: the field, the one
+    -- constructor that has it, and the value as far as it is known.
   | WaitUntilPartUsed Text Text
     -- ^ A rule used the party or the action of a WAITUNTIL (@party@ or
     -- @action@) as a value of the type it declares for it, and as what
@@ -147,6 +148,7 @@ evalExceptionCode = \ case
     BlackholeForced {}           -> "eval/infinite-loop"
     EqualityOnUnsupportedType {} -> "eval/unsupported-equality"
     NonExhaustivePatterns {}     -> "eval/non-exhaustive-patterns"
+    MissingField {}              -> "eval/missing-field"
     WaitUntilPartUsed {}         -> "eval/waituntil-part-used"
     StackOverflow _              -> "eval/stack-overflow"
     DivisionByZero {}            -> "eval/division-by-zero"
@@ -186,7 +188,6 @@ indentSingle = ("  " <>)
 unmatchedLines :: Unmatched -> [Text]
 unmatchedLines = \ case
   UnmatchedValue v            -> indentMany v
-  UnmatchedUnforced r         -> indentMany r
   UnmatchedWaitUntil time     -> [ indentSingle (waitUntilAsWritten time) ]
   UnmatchedWaitUntilPart part -> [ indentSingle ("the " <> part <> " of a WAITUNTIL") ]
 
@@ -214,19 +215,16 @@ prettyUserEvalException = \ case
     , "A WAITUNTIL is an event that nobody acted in: its party and its action are not any party or action of yours, so a branch that names one of them does not match it, and one that names its time matches only that time."
     , "Add a branch that takes the party, the action and the time as names (WHEN EVENT party action time), or a catch-all OTHERWISE branch."
     ]
-  -- A field read is compiled to a CONSIDER with one branch, so this is also
-  -- what a rule that reads a field of the party or the action is told.
   NonExhaustivePatterns Nothing (UnmatchedWaitUntilPart part) ->
-    [ "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to read a field of or to match in a CONSIDER."
-    , "In a CONSIDER of the " <> part <> ", add a catch-all OTHERWISE branch."
-    , "Read a field of the " <> part <> " only where a test that it EQUALS a value of yours has come out TRUE."
+    [ "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " for a CONSIDER to match."
+    , "Add a catch-all OTHERWISE branch to the CONSIDER of the " <> part <> "."
     ]
   NonExhaustivePatterns Nothing val ->
     [ "The value" ]
     <> unmatchedLines val
     <> [ "reached a CONSIDER that has no branch for it."
        , "Add a WHEN branch for this case, or a catch-all OTHERWISE branch."
-       , "The typechecker's exhaustiveness warning lists all missing branches."
+       , "If the CONSIDER has a warning, it lists the branches still needed."
        ]
   -- Only the last clause's generated CONSIDERs have no OTHERWISE, so a
   -- generated CONSIDER that runs out of branches is always in the last
@@ -244,9 +242,22 @@ prettyUserEvalException = \ case
         <> [ "Add a clause for this case, or end the clauses with one that matches every input." ]
     where
       h = quotedName (MkName emptyAnno g.groupHead)
+  -- The value's constructor says which case it is; its fields say nothing
+  -- about the one that is missing.
+  MissingField field con val ->
+    case val of
+      MkNF (ValConstructor r _) ->
+        [ quotedName (getActual r) <> " has no field " <> quoted field <> ": only " <> quoted con <> " has." ]
+      _ ->
+        [ "The value" ]
+        <> indentMany val
+        <> [ "has no field " <> quoted field <> ": only " <> quoted con <> " has." ]
+    <> [ "Use a CONSIDER with a branch for " <> quoted con <> ", and say what the answer is for the others." ]
+    where
+      quoted = quotedName . MkName emptyAnno
   WaitUntilPartUsed part purpose ->
     [ "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to use as " <> purpose <> "."
-    , "The " <> part <> " of a WAITUNTIL can only be compared, with EQUALS or in a CONSIDER, and it is equal to no " <> part <> " of yours."
+    , "Use the " <> part <> " only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL."
     ]
   StackOverflow depth ->
     [ "Stack overflow: "

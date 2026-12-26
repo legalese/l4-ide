@@ -54,10 +54,12 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Non-exhaustive pattern match](#non-exhaustive-pattern-match)
 - [Redundant pattern match branch](#redundant-pattern-match-branch)
 - [Non-exhaustive patterns at runtime](#non-exhaustive-patterns-at-runtime)
+- [A field the value does not have](#a-field-the-value-does-not-have)
 
 **Regulative rules**
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
+- [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -1158,7 +1160,7 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing `NOTHING` or `EMPTY` branch, or a missing value of an enumeration declared in another file, gets no warning. A directive that stops this way makes `l4 run` exit with an error.
@@ -1177,6 +1179,38 @@ Add a clause for this case, or end the clauses with one that matches every input
 ```
 
 Here `label` has a clause for `Active` and one for `Closed`, and was asked about `Suspended`. Add a clause for the missing case (the warning [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases) lists the clauses still needed), or end the list with a clause whose pattern matches anything. A rule with only one clause says "The only clause of `label` does not match these inputs." instead.
+
+---
+
+<a id="eval-missing-field"></a>
+
+### A field the value does not have
+
+**Error:**
+
+```text
+`delivery` has no field `amount`: only `payment` has.
+Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+```
+
+A value of an enumeration can have fields that the others do not. `l4 check` lets you read such a field of any of them, and reading it stops with this error when the value turns out to be another one.
+
+**How to fix it:** Take the field in a CONSIDER, and give an answer for the rest:
+
+```l4
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount THEN amount
+  OTHERWISE 0
+
+#EVAL `the amount paid` delivery
+```
 
 ---
 
@@ -1205,6 +1239,21 @@ GIVETH A DEONTIC Party Action
 ```
 
 This gives `FULFILLED`. See [Regulative rules](../regulative/README.md) and [EVENT](../regulative/EVENT.md).
+
+---
+
+<a id="eval-waituntil-part-used"></a>
+
+### The party or action of a WAITUNTIL
+
+**Error:**
+
+```text
+The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS.
+Use the action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a WAITUNTIL.
+```
+
+A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
 
 ---
 
