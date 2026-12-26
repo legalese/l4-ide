@@ -2,8 +2,8 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 
 -- | The reasons a definition may refuse to answer with, read from what is
--- written ('L4.Refusal.refusalReasons'). (main's tests of its planner's decline,
--- 'planDecline', are not carried: the 2026-11 sync's D4 keeps unstable's planner.)
+-- written ('L4.Refusal.refusalReasons'), and the one answer a query planner
+-- gives for a rule that may refuse ('L4.Refusal.planDecline').
 --
 -- A REFUSE reached through a name is the house style, one named definition
 -- per refusal, so most cases follow names: through calls, a WHERE, a LET, an
@@ -13,13 +13,15 @@ module MayRefuseSpec (spec) where
 
 import Test.Hspec
 
+import qualified Data.Aeson as Aeson
+import Data.Foldable (for_)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 
 import L4.API.VirtualFS (ResolvedImport (..), TypeCheckWithDepsResult (..), checkWithImportsAndUri, vfsFromList)
 import L4.Cycles (apiLibraryFile)
-import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusalReasonsApart)
+import L4.Refusal (PlanDecline (..), Refusals (..), declineMessage, placeholderDefinitions, planDecline, refusalReasons, refusalReasonsApart)
 import L4.Syntax (AppForm (..), Decide (..), Module, Resolved, foldTopLevelDecides, getActual, rawName, rawNameToText)
 import L4.TypeCheck (severity)
 import L4.TypeCheck.Types (CheckResult (..), Severity (..))
@@ -156,6 +158,53 @@ henceNamed body =
   , "    HENCE `what follows payment`"
   ]
 
+-- | A helper that refuses for a person who is not insured, and two rules that
+-- read it: one with a refusal of its own as well, and a third rule that
+-- cannot refuse.
+coverage :: [Text]
+coverage =
+  [ "GIVEN person IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the person is insured` person MEANS"
+  , "    IF person THEN TRUE"
+  , "    ELSE REFUSE \"insurance is not modelled\""
+  , ""
+  , "GIVEN adult IS A BOOLEAN"
+  , "      applicant IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE covered IF adult AND `the person is insured` applicant"
+  , ""
+  , "GIVEN adult IS A BOOLEAN"
+  , "      applicant IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE checked IF"
+  , "    IF adult THEN `the person is insured` applicant"
+  , "    ELSE REFUSE \"minors are not modelled\""
+  , ""
+  , "GIVEN adult IS A BOOLEAN"
+  , "      resident IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE planned IF adult AND resident"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the fee for` n MEANS"
+  , "    IF n > 0 THEN n"
+  , "    ELSE IF n EQUALS 0"
+  , "           THEN REFUSE \"a fee of nothing is not modelled\""
+  , "           ELSE REFUSE \"a negative fee is not modelled\""
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `the fee is due` IF `the fee for` n GREATER THAN 0"
+  ]
+
+-- | What a planner answers for the definition of that name in 'coverage'.
+declineFor :: Text -> IO (Maybe PlanDecline)
+declineFor name = do
+  mods <- checkedModules [] coverage
+  planDecline mods <$> decideNamed name mods
+
 spec :: Spec
 spec = do
   describe "the reasons a definition may refuse with" do
@@ -247,6 +296,39 @@ spec = do
       mods <- checkedModules importDiamond ("IMPORT older" : "IMPORT newer" : "" : feeInYear [] "`the old fee in year` y")
       rule <- decideNamed "rule" mods
       refusalReasons (mods <> mods) rule `shouldBe` refusalReasons mods rule
+
+  describe "what a query planner answers for a rule that may refuse" do
+    it "plans a rule that cannot refuse" do
+      declineFor "planned" `shouldReturn` Nothing
+    it "declines a rule that may refuse through a definition it calls, with the reason" do
+      declineFor "covered" `shouldReturn` Just (MkPlanDecline "covered" ["insurance is not modelled"])
+    it "declines a rule with each reason it may refuse with, its own and a called definition's" do
+      declineFor "checked" `shouldReturn` Just (MkPlanDecline "checked" ["insurance is not modelled", "minors are not modelled"])
+    it "declines a rule whose refusals sit inside one comparison, and names the rule as L4 writes it" do
+      declineFor "the fee is due" `shouldReturn`
+        Just (MkPlanDecline "`the fee is due`" ["a fee of nothing is not modelled", "a negative fee is not modelled"])
+    it "says why in one sentence, which names the rule and every reason" do
+      for_
+        [ ( MkPlanDecline "covered" ["insurance is not modelled"]
+          , "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"." )
+        , ( MkPlanDecline "checked" ["insurance is not modelled", "minors are not modelled"]
+          , "No query plan for checked: it may refuse to answer, with the reason \"insurance is not modelled\" or \"minors are not modelled\"." )
+        , ( MkPlanDecline "`the fee is due`" ["a", "b", "c"]
+          , "No query plan for `the fee is due`: it may refuse to answer, with the reason \"a\", \"b\" or \"c\"." )
+        ]
+        \(d, msg) -> declineMessage d `shouldBe` msg
+    it "is one JSON value, which carries that sentence, the rule and its reasons" do
+      Aeson.toJSON (MkPlanDecline "checked" ["insurance is not modelled", "minors are not modelled"])
+        `shouldBe` Aeson.object
+          [ "error" Aeson..= ("No query plan for checked: it may refuse to answer, with the reason \"insurance is not modelled\" or \"minors are not modelled\"." :: Text)
+          , "kind" Aeson..= ("declined" :: Text)
+          , "rule" Aeson..= ("checked" :: Text)
+          , "reasons" Aeson..= (["insurance is not modelled", "minors are not modelled"] :: [Text])
+          ]
+    it "declines a rule that reaches the prelude's TBD, with TBD's reason: only l4 verify sets it apart" do
+      mods <- checkedModules [] ("IMPORT prelude" : "" : feeInYear [] "TBD")
+      rule <- decideNamed "rule" mods
+      planDecline mods rule `shouldBe` Just (MkPlanDecline "rule" [tbdReason])
 
   describe "with the prelude's TBD set apart (ruling R7)" do
     it "keeps the reason of TBD apart from the reasons of the refusals" do

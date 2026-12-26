@@ -3411,8 +3411,9 @@ spec bin = do
   -- refuse, where the ladder would draw nothing. The language server answers
   -- l4/queryPlan for the rule whose decision graph it drew last, and decides
   -- the decline when it draws the graph.
-  -- Pending: this asserts main's #762 design; the 2026-11 sync keeps unstable's (D4).
-  xdescribe "the query planners on a rule that may refuse" $ do
+  -- QUESTIONS, option A, accepted by Meng 2026-12-26: no question list for a
+  -- rule that may refuse, and the planner says why.
+  describe "the query planners on a rule that may refuse" $ do
     mRepl <- runIO locateReplBinary
     let mainFile = queryPlanDeclineDir </> "main.l4"
         coveredDeclined :: T.Text

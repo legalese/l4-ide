@@ -30,7 +30,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.Utils.Ratio
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
-import Control.Exception (throwIO)
+import Control.Exception (evaluate, throwIO)
 import EvalLimits (currentAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
 import LSP.Core.Types.Diagnostics (FileDiagnostic (..), messageOfL, prettyDiagnostic)
@@ -46,6 +46,8 @@ import Data.Char (isSpace)
 import qualified Data.Map.Strict as StrictMap
 import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
+
+import L4.Refusal (PlanDecline, planDecline)
 
 import Backend.Api
 import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
@@ -82,6 +84,10 @@ data CompiledModule = CompiledModule
   , compiledUndeclared :: !UndeclaredNames           -- ^ The entry file and the files it imports that read names they
                                                      -- never declare, which the deploy tolerates ('isOutOfScope'),
                                                      -- so that a call that reaches one is told so ('notInScopeAnswer').
+  , compiledDecline :: !(Maybe PlanDecline)          -- ^ Why the function's rule may refuse ('L4.Refusal.planDecline'),
+                                                     -- worked out once, when it is compiled, from the entry module and
+                                                     -- every module it imports. Only this result is kept: keeping the
+                                                     -- modules would keep every import's check result alive.
   }
   deriving (Generic)
 
@@ -122,6 +128,10 @@ data SharedModuleContext = SharedModuleContext
   , sharedUndeclared :: !UndeclaredNames
     -- ^ The entry file and the files it imports that read names they never
     --   declare ('undeclaredNamesOf').
+  , sharedDependencies :: ![Module Resolved]
+    -- ^ Every module the entry file imports, directly or not. Read only
+    --   while each function is compiled, for 'CompiledModule.compiledDecline';
+    --   the shared context is not kept after compilation.
   }
 
 -- | Build shared context from an already-typechecked module.
@@ -131,10 +141,12 @@ buildSharedContext
   -> Text
   -> ModuleContext
   -> Module Resolved
+  -> [Module Resolved]
+  -- ^ every module it imports, directly or not
   -> Environment
   -> EntityInfo
   -> IO SharedModuleContext
-buildSharedContext filepath source moduleContext resolvedModule env entityInfo = do
+buildSharedContext filepath source moduleContext resolvedModule dependencies env entityInfo = do
   importEnv <- buildImportEnvironment filepath source moduleContext entityInfo
   pure SharedModuleContext
     { sharedModule = resolvedModule
@@ -151,6 +163,7 @@ buildSharedContext filepath source moduleContext resolvedModule env entityInfo =
     -- This path has not the check's errors either; the bundle-compile path
     -- in Compiler.hs gives them ('undeclaredNamesOf').
     , sharedUndeclared = Map.empty
+    , sharedDependencies = dependencies
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -158,6 +171,7 @@ buildSharedContext filepath source moduleContext resolvedModule env entityInfo =
 buildCompiledFromShared :: SharedModuleContext -> RawName -> IO (Either Text CompiledModule)
 buildCompiledFromShared shared funName = runExceptT $ do
   decide <- withExceptT evalErrorToText $ getFunctionDefinition funName shared.sharedModule
+  decline <- liftIO $ evaluate $ force $ planDecline (shared.sharedModule : shared.sharedDependencies) decide
   pure CompiledModule
     { compiledModule = shared.sharedModule
     , compiledEnvironment = shared.sharedEnvironment
@@ -166,6 +180,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledImportEnv = shared.sharedImportEnv
     , compiledAllDeclares = shared.sharedAllDeclares
     , compiledUndeclared = shared.sharedUndeclared
+    , compiledDecline = decline
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -365,6 +380,10 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
   -- environment to be pre-computed (it only evaluates the current module fresh)
   importEnv <- liftIO $ buildImportEnvironment filepath source moduleContext tcRes.entityInfo
 
+  -- Whether the rule may refuse, worked out now so the imports are not kept.
+  decline <- liftIO $ evaluate $ force $
+    planDecline (tcRes.module' : map (.module') (Rules.transitiveDependencies tcRes)) decide
+
   -- Build the compiled module. precompileModule is the single-file
   -- fallback — bundle compilation populates `compiledAllDeclares` from
   -- the full import graph in Compiler.hs. Here we only have the entry
@@ -380,6 +399,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     -- Which of the file's IMPORTs resolve to nothing is not known here: only
     -- the bundle's session tells ('typecheckAndEvalBundle').
     , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
+    , compiledDecline = decline
     }
  where
   evalErrorToText :: EvaluatorError -> Text

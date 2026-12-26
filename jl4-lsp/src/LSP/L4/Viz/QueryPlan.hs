@@ -135,7 +135,9 @@ buildQueryPlanCache :: VizExpr.RenderAsLadderInfo -> LadderViz.VizState -> QP.Ca
 buildQueryPlanCache ladderInfo vizState =
   let
     (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-    -- A leaf evaluation can only refuse at is not a question (R7).
+    -- A leaf evaluation can only refuse at is not a question (R7). A caller that
+    -- plans a rule gives none: it has declined a rule that may refuse before it
+    -- drew the ladder ('L4.Refusal.planDecline').
     refusals = LadderViz.getRefusingAtoms vizState
     compiled = BDQ.compileDecisionQuery order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
     deps :: IntMap IntSet

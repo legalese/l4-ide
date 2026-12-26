@@ -3785,35 +3785,28 @@ spec = describe "integration" do
         _ <- httpLbs reReq mgr
         awaitVersion (major <> ".0.1") 50
 
-  -- REFUSE (R7) is a throw at force, never a value. The plan must reach it where
-  -- evaluation does: a rule of no inputs that always refuses is not a question
-  -- (no answer to it is ever used), and a case that reaches a refusal is reported
-  -- as one, with evaluation's reason. /evaluation is the oracle.
-  describe "query-plan and evaluation agree on refusals" do
+  -- REFUSE (R7) is a throw at force, never a value. A rule that may refuse is
+  -- not planned: /query-plan answers 400 with the one value core gives for such
+  -- a rule, which names every reason the rule may refuse with, whatever answers
+  -- the request carries. /evaluation is the oracle: every refusal it gives, for
+  -- any answers to the inputs, has its reason among the decline's.
+  -- QUESTIONS, option A, accepted by Meng 2026-12-26.
+  describe "query-plan declines a rule that may refuse, and evaluation refuses with a reason it names" do
     let args :: [(Text, Bool)] -> Aeson.Value
         args bs = Aeson.object ["arguments" Aeson..= Aeson.object [Aeson.Key.fromText k Aeson..= v | (k, v) <- bs]]
 
-        refusalReasons :: Maybe Aeson.Object -> [Text]
-        refusalReasons plan = case lookupKey "refusal" plan of
-          Just (Aeson.Object r) | Just (Aeson.Array rs) <- Aeson.KeyMap.lookup "reasons" r -> [t | Aeson.String t <- toList rs]
+        declinedReasons :: LBS.ByteString -> [Text]
+        declinedReasons body = case lookupKey "reasons" (decodeObject body) of
+          Just (Aeson.Array rs) -> [t | Aeson.String t <- toList rs]
           _ -> []
 
-        -- The questions a plan asks, by label.
-        askedLabels :: Maybe Aeson.Object -> [Text]
-        askedLabels plan = case lookupKey "stillNeeded" plan of
-          Just (Aeson.Array xs) -> [l | Aeson.Object a <- toList xs, Just (Aeson.String l) <- [Aeson.KeyMap.lookup "label" a]]
-          _ -> []
-
-        -- Every complete set of answers to the inputs is evaluated, and the plan
-        -- for it must say the same: the same truth value, or a refusal whose one
-        -- reason is the reason /evaluation gives. Every partial set is planned too,
-        -- and where the plan settles the case early, every way of answering the
-        -- rest must agree with it: the same truth value, or a refusal, with the
-        -- plan's reasons exactly the ones those completions reach. No plan asks
-        -- anything but an input.
+        -- Every set of answers to the inputs is evaluated, and every refusal
+        -- gives a reason the decline names. Every partial set is planned too,
+        -- and the answer is the same decline each time: a 400 that names the
+        -- rule and its reasons, with no plan.
         oracle :: Text -> Text -> [Text] -> SpecWith ()
         oracle dep src inputs =
-          it (Text.unpack dep <> ": the plan agrees with /evaluation on every set of answers") do
+          it (Text.unpack dep <> ": a decline for every set of answers, with every reason /evaluation gives") do
             withServiceFromSources dep [("rule.l4", src)] \baseUrl mgr -> do
               let completions bs =
                     [ List.sort (bs <> zip rest vals)
@@ -3821,34 +3814,26 @@ spec = describe "integration" do
                     , vals <- replicateM (length rest) [False, True]
                     ]
                   partials = [[a | Just a <- answers] | answers <- traverse (\n -> [Nothing, Just (n, False), Just (n, True)]) inputs]
-              evaluated <- fmap Map.fromList $ forM (completions []) \bs -> do
+              refusedWith <- fmap concat $ forM (completions []) \bs -> do
                 ev <- evalFunction baseUrl mgr dep "eligible" (args bs)
                 case Aeson.decode (responseBody ev) :: Maybe SimpleResponse of
-                  Just (SimpleError (EvaluatorRefused reason _)) -> pure (bs, Left reason)
-                  Just (SimpleResponse r) | Just (FnLitBool b) <- Map.lookup "value" r.fnResult -> pure (bs, Right b)
+                  Just (SimpleError (EvaluatorRefused reason _)) -> pure [reason]
+                  Just (SimpleResponse _) -> pure []
                   other -> fail ("unexpected evaluation of " <> show bs <> ": " <> show other)
-              for_ partials \bs -> do
+              bodies <- forM partials \bs -> do
                 qp <- queryPlan' baseUrl mgr dep "eligible" (args bs)
-                statusCode' qp `shouldBe` 200
-                let plan = decodeObject (responseBody qp)
-                    outs = [evaluated Map.! c | c <- completions bs]
-                    reasons = refusalReasons plan
-                    verdict = lookupKey "verdict" plan
-                (bs, filter (`notElem` inputs) (askedLabels plan)) `shouldBe` (bs, [])
-                case lookupKey "determined" plan of
-                  Just (Aeson.Bool b) -> do
-                    (bs, reasons) `shouldBe` (bs, [])
-                    (bs, verdict `elem` map (Just . Aeson.String) ["Undetermined", "Refused"]) `shouldBe` (bs, False)
-                    (bs, outs) `shouldBe` (bs, map (const (Right b)) outs)
-                  Just Aeson.Null
-                    | not (null reasons) -> do
-                        (bs, verdict) `shouldBe` (bs, Just (Aeson.String "Refused"))
-                        (bs, length reasons, List.nub (List.sort [r | Left r <- outs]), length [() | Left _ <- outs])
-                          `shouldBe` (bs, length (List.nub reasons), List.sort reasons, length outs)
-                    | otherwise -> do
-                        (bs, verdict) `shouldBe` (bs, Just (Aeson.String "Undetermined"))
-                        (bs, length bs < length inputs) `shouldBe` (bs, True)
-                  other -> expectationFailure (show bs <> ": determined is " <> show other)
+                (bs, statusCode' qp) `shouldBe` (bs, 400)
+                pure (responseBody qp)
+              case List.nub bodies of
+                [body] -> do
+                  let declined = decodeObject body
+                  lookupKey "kind" declined `shouldBe` Just (Aeson.String "declined")
+                  lookupKey "rule" declined `shouldBe` Just (Aeson.String "eligible")
+                  lookupKey "determined" declined `shouldBe` Nothing
+                  -- The oracle is only one if some answers do refuse.
+                  refusedWith `shouldSatisfy` (not . null)
+                  for_ refusedWith \reason -> declinedReasons body `shouldContain` [reason]
+                other -> expectationFailure ("expected one decline for every set of answers, got " <> show (length other))
 
     -- The measured rule: `adult AND` a rule of no inputs that refuses.
     oracle "refuse-and" refusingConditionJL4 ["adult"]
@@ -3862,54 +3847,54 @@ spec = describe "integration" do
     oracle "refuse-seam-open" refusingSeamOpenJL4 ["adult"]
     -- Three rules of no inputs deep, one under a WHERE.
     oracle "refuse-deep" refusingDeepJL4 ["adult"]
-    -- Inside a disjunction of conjunctions: planned as written, not simplified.
+    -- Inside a disjunction of conjunctions.
     oracle "refuse-dist" refusingDistributedJL4 ["adult", "resident"]
     -- A REFUSE written on an arm of the rule.
     oracle "refuse-arm" refusingArmJL4 ["resident", "adult"]
     oracle "refuse-both-arms" refusingBothArmsJL4 ["resident"]
 
-    it "asks only adult, never the rule that refuses" do
-      withServiceFromSources "refuse-asks" [("rule.l4", refusingConditionJL4)] \baseUrl mgr -> do
-        qp <- queryPlan' baseUrl mgr "refuse-asks" "eligible" (args [])
-        statusCode' qp `shouldBe` 200
-        let plan = decodeObject (responseBody qp)
-        lookupKey "verdict" plan `shouldBe` Just (Aeson.String "Undetermined")
-        askedLabels plan `shouldBe` ["adult"]
-
-    it "both arms of an IF refuse: refused before the condition is answered, with both reasons" do
+    it "names both reasons of an IF whose arms both refuse, before any input is answered" do
       withServiceFromSources "refuse-both" [("rule.l4", refusingBothArmsJL4)] \baseUrl mgr -> do
         qp <- queryPlan' baseUrl mgr "refuse-both" "eligible" (args [])
-        let plan = decodeObject (responseBody qp)
-        lookupKey "verdict" plan `shouldBe` Just (Aeson.String "Refused")
-        askedLabels plan `shouldBe` []
-        List.sort (refusalReasons plan)
-          `shouldBe` ["the rules for non-residents are not modelled", "the rules for residents are not modelled"]
+        statusCode' qp `shouldBe` 400
+        Aeson.decode (responseBody qp) `shouldBe` Just (Aeson.object
+          [ "error" Aeson..= ("No query plan for eligible: it may refuse to answer, with the reason \"the rules for non-residents are not modelled\" or \"the rules for residents are not modelled\"." :: Text)
+          , "kind" Aeson..= ("declined" :: Text)
+          , "rule" Aeson..= ("eligible" :: Text)
+          , "reasons" Aeson..= (["the rules for non-residents are not modelled", "the rules for residents are not modelled"] :: [Text])
+          ])
 
-    it "an answer for the rule that refuses changes nothing: evaluation takes none" do
+    it "an answer for the rule that refuses changes nothing: the decline is the same" do
       withServiceFromSources "refuse-bound" [("rule.l4", refusingConditionJL4)] \baseUrl mgr -> do
-        qp <- queryPlan' baseUrl mgr "refuse-bound" "eligible"
+        bare <- queryPlan' baseUrl mgr "refuse-bound" "eligible" (args [])
+        bound <- queryPlan' baseUrl mgr "refuse-bound" "eligible"
           (args [("adult", True), ("the other conditions are not modelled", True)])
-        let plan = decodeObject (responseBody qp)
-        lookupKey "verdict" plan `shouldBe` Just (Aeson.String "Refused")
-        refusalReasons plan `shouldBe` ["the other conditions are not modelled"]
+        (statusCode' bare, statusCode' bound) `shouldBe` (400, 400)
+        responseBody bound `shouldBe` responseBody bare
+        declinedReasons (responseBody bound) `shouldBe` ["the other conditions are not modelled"]
 
-    -- The guards: a rule of no inputs that cannot refuse, or refuses on only one
-    -- path, is still a question, exactly as before.
+    -- The guard: a rule of no inputs that cannot refuse is still a question,
+    -- exactly as before.
     it "still asks a rule of no inputs that cannot refuse" do
       withServiceFromSources "answered-cond" [("rule.l4", answeredConditionJL4)] \baseUrl mgr -> do
         qp <- queryPlan' baseUrl mgr "answered-cond" "eligible" (args [("adult", True)])
+        statusCode' qp `shouldBe` 200
         let plan = decodeObject (responseBody qp)
         lookupKey "verdict" plan `shouldBe` Just (Aeson.String "Undetermined")
-        askedLabels plan `shouldBe` ["the fee is paid"]
+        let asked = case lookupKey "stillNeeded" plan of
+              Just (Aeson.Array xs) -> [l | Aeson.Object a <- toList xs, Just (Aeson.String l) <- [Aeson.KeyMap.lookup "label" a]]
+              _ -> []
+        asked `shouldBe` ["the fee is paid"]
         lookupKey "refusal" plan `shouldSatisfy` maybe True (== Aeson.Null)
 
-    it "still asks a rule of no inputs that refuses on only one path" do
+    -- A rule of no inputs that refuses on only one path was a question, as
+    -- whether it refuses can turn on what the plan does not see. It may refuse,
+    -- so it is declined with the rest.
+    it "declines a rule of no inputs that refuses on only one path" do
       withServiceFromSources "conditional-refuser" [("rule.l4", conditionalRefuserJL4)] \baseUrl mgr -> do
         qp <- queryPlan' baseUrl mgr "conditional-refuser" "eligible" (args [("adult", True)])
-        let plan = decodeObject (responseBody qp)
-        lookupKey "verdict" plan `shouldBe` Just (Aeson.String "Undetermined")
-        askedLabels plan `shouldBe` ["the cap applies"]
-        lookupKey "refusal" plan `shouldSatisfy` maybe True (== Aeson.Null)
+        statusCode' qp `shouldBe` 400
+        declinedReasons (responseBody qp) `shouldBe` ["the cap is not modelled for unpaid fees"]
 
   describe "query-plan" do
     it "returns a query plan with no bindings" do
@@ -4051,6 +4036,50 @@ spec = describe "integration" do
         resp <- queryPlan' baseUrl mgr "qp-404" "no_such_fn"
           (Aeson.object ["arguments" Aeson..= Aeson.object []])
         statusCode' resp `shouldBe` 404
+
+    -- A rule that may refuse to answer is not planned. The service answers 400
+    -- with the one value core gives for such a rule, which names the rule and
+    -- every reason it may refuse with, read from the rule as written and from
+    -- the definitions it calls, here in a file it imports.
+    describe "a rule that may refuse" do
+      let noArguments = Aeson.object ["arguments" Aeson..= Aeson.object []]
+          sources = [("helper.l4", mayRefuseHelperJL4), ("main.l4", mayRefuseMainJL4)]
+      it "is declined with a 400, also with an answer for every input, and a rule beside it is planned" do
+        withServiceFromSources "qp-may-refuse" sources \baseUrl mgr -> do
+          declined <- queryPlan' baseUrl mgr "qp-may-refuse" "covered" noArguments
+          statusCode' declined `shouldBe` 400
+          Aeson.decode (responseBody declined) `shouldBe` Just (Aeson.object
+            [ "error" Aeson..= ("No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"." :: Text)
+            , "kind" Aeson..= ("declined" :: Text)
+            , "rule" Aeson..= ("covered" :: Text)
+            , "reasons" Aeson..= (["insurance is not modelled"] :: [Text])
+            ])
+          answered <- queryPlan' baseUrl mgr "qp-may-refuse" "covered"
+            (Aeson.object ["arguments" Aeson..= Aeson.object ["adult" Aeson..= False, "applicant" Aeson..= True]])
+          statusCode' answered `shouldBe` 400
+          responseBody answered `shouldBe` responseBody declined
+          planned <- queryPlan' baseUrl mgr "qp-may-refuse" "planned" noArguments
+          statusCode' planned `shouldBe` 200
+          lookupKey "determined" (decodeObject (responseBody planned)) `shouldBe` Just Aeson.Null
+      it "is declined with every reason it may refuse with, its own and a called definition's" do
+        withServiceFromSources "qp-may-refuse-both" sources \baseUrl mgr -> do
+          declined <- queryPlan' baseUrl mgr "qp-may-refuse-both" "checked" noArguments
+          statusCode' declined `shouldBe` 400
+          Aeson.decode (responseBody declined) `shouldBe` Just (Aeson.object
+            [ "error" Aeson..= ("No query plan for checked: it may refuse to answer, with the reason \"insurance is not modelled\" or \"minors are not modelled\"." :: Text)
+            , "kind" Aeson..= ("declined" :: Text)
+            , "rule" Aeson..= ("checked" :: Text)
+            , "reasons" Aeson..= (["insurance is not modelled", "minors are not modelled"] :: [Text])
+            ])
+      -- Decided by Claude 2026-12-26, pending Meng's review: GET /ladder reads
+      -- the one cache that /query-plan reads, so it answers a rule that may
+      -- refuse with the same decline, as on main.
+      it "is declined on /ladder with the same body, which reads the same cache" do
+        withServiceFromSources "qp-may-refuse-ladder" sources \baseUrl mgr -> do
+          declined <- queryPlan' baseUrl mgr "qp-may-refuse-ladder" "covered" noArguments
+          ladder <- getLadder baseUrl mgr "qp-may-refuse-ladder" "covered"
+          (statusCode' declined, statusCode' ladder) `shouldBe` (400, 400)
+          responseBody ladder `shouldBe` responseBody declined
 
   describe "ladder" do
     it "returns the ladder IR for a boolean DECIDE" do
@@ -8071,6 +8100,45 @@ tbdBundleJL4 = Text.unlines
   , "GIVEN n IS A NUMBER"
   , "GIVETH A NUMBER"
   , "`draft via` n MEANS `pending` n"
+  ]
+
+-- | A helper, in a file of its own, that refuses for a person who is not
+-- insured.
+mayRefuseHelperJL4 :: Text
+mayRefuseHelperJL4 = Text.unlines
+  [ "GIVEN person IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`the person is insured` person MEANS"
+  , "    IF person THEN TRUE"
+  , "    ELSE REFUSE \"insurance is not modelled\""
+  ]
+
+-- | Three published rules: one that may refuse through the imported helper,
+-- one that may also refuse with a reason of its own, and one that cannot
+-- refuse.
+mayRefuseMainJL4 :: Text
+mayRefuseMainJL4 = Text.unlines
+  [ "IMPORT helper"
+  , ""
+  , "@export Whether the applicant is covered"
+  , "GIVEN adult IS A BOOLEAN"
+  , "      applicant IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE covered IF adult AND `the person is insured` applicant"
+  , ""
+  , "@export Whether the applicant is checked"
+  , "GIVEN adult IS A BOOLEAN"
+  , "      applicant IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE checked IF"
+  , "    IF adult THEN `the person is insured` applicant"
+  , "    ELSE REFUSE \"minors are not modelled\""
+  , ""
+  , "@export Whether the applicant is planned for"
+  , "GIVEN adult IS A BOOLEAN"
+  , "      resident IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE planned IF adult AND resident"
   ]
 
 -- | A clause group published with @export, under the given signature lines

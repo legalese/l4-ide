@@ -7,6 +7,7 @@ module QueryPlanSpec (spec) where
 
 import Test.Hspec
 
+import qualified Data.Aeson as Aeson
 import Data.Either (isLeft, isRight)
 import Data.Foldable (for_)
 import qualified Data.List as List
@@ -156,6 +157,71 @@ GIVETH A BOOLEAN
 DECIDE eligible IF adult AND `not modelled`
 |]
 
+-- | A helper that refuses for a person who is not insured.
+insuredHelperL4 :: Text
+insuredHelperL4 = [l4|
+GIVEN person IS A BOOLEAN
+GIVETH A BOOLEAN
+`the person is insured` person MEANS
+    IF person THEN TRUE
+    ELSE REFUSE "insurance is not modelled"
+|]
+
+-- | The same helper, with an answer for every person.
+insuredHelperAnswersL4 :: Text
+insuredHelperAnswersL4 = [l4|
+GIVEN person IS A BOOLEAN
+GIVETH A BOOLEAN
+`the person is insured` person MEANS person
+|]
+
+-- | A rule that reads the helper in a file it imports.
+coveredL4 :: Text
+coveredL4 = [l4|
+IMPORT helper
+
+GIVEN adult IS A BOOLEAN
+      applicant IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE covered IF adult AND `the person is insured` applicant
+|]
+
+-- | The helper and a rule that reads it, in one file.
+coveredHereL4 :: Text
+coveredHereL4 = [l4|
+GIVEN person IS A BOOLEAN
+GIVETH A BOOLEAN
+`the person is insured` person MEANS
+    IF person THEN TRUE
+    ELSE REFUSE "insurance is not modelled"
+
+GIVEN adult IS A BOOLEAN
+      applicant IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE covered IF adult AND `the person is insured` applicant
+|]
+
+-- | A rule over a number that refuses below zero.
+feeL4 :: Text
+feeL4 = [l4|
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+fee n MEANS IF n < 0 THEN REFUSE "a negative fee is not modelled" ELSE n
+|]
+
+-- | A rule that refuses on one path only, through a rule of no inputs.
+oneArmRefusesL4 :: Text
+oneArmRefusesL4 = [l4|
+GIVETH A BOOLEAN
+`the fee is paid` MEANS
+    IF TRUE THEN TRUE
+    ELSE REFUSE "payment is not modelled"
+
+GIVEN adult IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE eligible IF adult AND `the fee is paid`
+|]
+
 -- A rule with the shape of a real one: a scope, a requirement, and a seam between
 -- them. Both sides are compound, so the support assertions below are about more than
 -- one atom apiece.
@@ -174,6 +240,32 @@ DECIDE compliant IF
 -- ----------------------------------------------------------------------------
 -- Helpers
 -- ----------------------------------------------------------------------------
+
+-- | What the service's plan builder answers for the rule of that name, in
+-- @main.l4@ checked beside the given files, under the shipped node budget.
+serviceAnswer :: [(FilePath, Text)] -> Text -> Text -> IO (Either ServerError Service.CachedDecisionQuery)
+serviceAnswer neighbours fnName source = do
+  result <- precompileModule "main.l4" source (Map.fromList neighbours) (NormalName fnName)
+  cm <- either (fail . ("Compilation failed: " <>) . show) pure result
+  runExceptT $ Service.buildDecisionQueryCacheFromCompiled defaultLadderNodeBudget fnName cm source
+
+-- | The answer is the 400 that declines a rule, with this body.
+declinedWith :: Either ServerError a -> Aeson.Value -> Expectation
+declinedWith answer body = case answer of
+  Left err -> do
+    errHTTPCode err `shouldBe` 400
+    Aeson.decode (errBody err) `shouldBe` Just body
+  Right _ -> expectationFailure "a plan was built for a rule that may refuse"
+
+-- | The decline of a rule, as the 400 body gives it.
+declineBody :: Text -> [Text] -> Text -> Aeson.Value
+declineBody rule reasons sentence =
+  Aeson.object
+    [ "error" Aeson..= sentence
+    , "kind" Aeson..= ("declined" :: Text)
+    , "rule" Aeson..= rule
+    , "reasons" Aeson..= reasons
+    ]
 
 -- | Compile L4 source and return the CompiledModule.
 compile :: Text -> Text -> IO CompiledModule
@@ -591,6 +683,42 @@ serviceTests = do
       let r = svcQP c [("a", False), ("b", True)]
       r.determined `shouldBe` Just True
 
+  -- A rule that may refuse to answer gets no plan: the builder declines it
+  -- before it draws a ladder, from what the rule and the definitions it calls
+  -- are written to do, in a file it imports or in its own.
+  -- QUESTIONS, option A, accepted by Meng 2026-12-26.
+  describe "a rule that may refuse" do
+    it "is declined with a 400 that names the rule and the reason of a definition it imports" do
+      answer <- serviceAnswer [("helper.l4", insuredHelperL4)] "covered" coveredL4
+      answer `declinedWith` declineBody "covered"
+        ["insurance is not modelled"]
+        "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
+    it "is declined with the reason of a definition in its own file" do
+      answer <- serviceAnswer [] "covered" coveredHereL4
+      answer `declinedWith` declineBody "covered"
+        ["insurance is not modelled"]
+        "No query plan for covered: it may refuse to answer, with the reason \"insurance is not modelled\"."
+    it "is declined whatever it answers with, a number here" do
+      answer <- serviceAnswer [] "fee" feeL4
+      answer `declinedWith` declineBody "fee"
+        ["a negative fee is not modelled"]
+        "No query plan for fee: it may refuse to answer, with the reason \"a negative fee is not modelled\"."
+    it "is declined where it refuses through a rule of no inputs, which a plan once reached as a refusal (R7)" do
+      answer <- serviceAnswer [] "eligible" refusingL4
+      answer `declinedWith` declineBody "eligible"
+        ["the other conditions are not modelled"]
+        "No query plan for eligible: it may refuse to answer, with the reason \"the other conditions are not modelled\"."
+    it "is declined where it refuses on one path only, which a plan once asked as a question" do
+      answer <- serviceAnswer [] "eligible" oneArmRefusesL4
+      answer `declinedWith` declineBody "eligible"
+        ["payment is not modelled"]
+        "No query plan for eligible: it may refuse to answer, with the reason \"payment is not modelled\"."
+    it "is planned when the definition it imports has an answer for every input" do
+      answer <- serviceAnswer [("helper.l4", insuredHelperAnswersL4)] "covered" coveredL4
+      case answer of
+        Left err -> expectationFailure ("no plan: " <> show err)
+        Right c -> (svcQP c [("adult", False)]).determined `shouldBe` Just False
+
   describe "elicitation" do
     it "returns asks when no bindings" do
       c <- serviceCache "compute_qualifies" threeWayAndL4
@@ -605,23 +733,40 @@ serviceTests = do
 
   -- The guard for a corpus that refuses on one path only: Reg CF's money rules
   -- refuse for a rule date before 2022-09-20 (`the aggregate offering cap`, a
-  -- NUMBER that refuses on one arm of a BRANCH). None of its boolean decisions has
-  -- a leaf the plan treats as a refusal, so every one is planned exactly as before.
-  describe "regcf-denovo: no boolean decision has a refusing leaf" do
-    let exports =
-          [ "the exemption is available"
-          , "the ongoing reporting obligation continues"
+  -- NUMBER that refuses on one arm of a BRANCH), and a date written with `YMD`
+  -- from the daydate library may refuse. A boolean decision that reaches either
+  -- is declined, with the reasons it may refuse with; one that reaches neither is
+  -- planned, with no refusing leaf. Of the seven, two are declined: the figure
+  -- is the corpus as it stands, so a change to it moves this test.
+  -- QUESTIONS, option A, accepted by Meng 2026-12-26.
+  describe "regcf-denovo: a boolean decision that may refuse is declined, the rest are planned" do
+    let regcf fn = do
+          src <- Text.pack <$> readFile "../jl4/examples/canon/us/regcf/cleanroom/regcf-denovo.l4"
+          pure (fn, src)
+        planned =
+          [ "the ongoing reporting obligation continues"
           , "the resale is permitted"
-          , "the person is a disqualifying covered person"
           , "the offering may be closed early"
           , "the person may act as an intermediary"
           , "the funding portal activity is within the safe harbour"
           ]
-    for_ exports \fn ->
-      it (Text.unpack fn) do
-        src <- Text.pack <$> readFile "../jl4/examples/canon/us/regcf/cleanroom/regcf-denovo.l4"
-        c <- serviceCache fn src
+    for_ planned \fn ->
+      it (Text.unpack fn <> " is planned") do
+        (name, src) <- regcf fn
+        c <- serviceCache name src
         c.core.refusalsByUnique `shouldBe` mempty
+    it "the exemption is available is declined, with both its reasons" do
+      (name, src) <- regcf "the exemption is available"
+      answer <- serviceAnswer [] name src
+      answer `declinedWith` declineBody "`the exemption is available`"
+        ["YMD refused an out-of-range month or day", "no encoding of Part 227 exists for rule dates before 2022-09-20"]
+        "No query plan for `the exemption is available`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\" or \"no encoding of Part 227 exists for rule dates before 2022-09-20\"."
+    it "the person is a disqualifying covered person is declined, through YMD" do
+      (name, src) <- regcf "the person is a disqualifying covered person"
+      answer <- serviceAnswer [] name src
+      answer `declinedWith` declineBody "`the person is a disqualifying covered person`"
+        ["YMD refused an out-of-range month or day"]
+        "No query plan for `the person is a disqualifying covered person`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\"."
 
   -- The VERDICT, end to end from L4 source (DESIGN §25.7). `determined` is the
   -- function's truth value and stays correct throughout; what these pin is that it is
@@ -714,9 +859,11 @@ lspTests = do
       r.determined `shouldBe` Just True
       r.stillNeeded `shouldBe` []
 
-  -- The editor's wizard plans from the same ladder state the service does, so it
-  -- reaches a refusal where evaluation does too, and never asks the rule that
-  -- refuses.
+  -- The planner's own function, 'LspQP.queryPlanFromLadder', reaches a refusal
+  -- where evaluation does too, and never asks the rule that refuses. No query
+  -- planner reaches it for such a rule: each declines the rule first (see "a
+  -- rule that may refuse" above, and 'L4.Refusal.planDecline'), so this pins the
+  -- function for a caller that builds a plan from a ladder it drew itself.
   describe "a refusal" do
     it "is reached where evaluation reaches it, and the refusing rule is never asked" do
       (info, state, params) <- lspCache "eligible" refusingL4

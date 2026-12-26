@@ -202,13 +202,19 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
           Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
           Right x -> pure x
 
-  -- A ladder with a leaf evaluation can only refuse at is drawn again as
-  -- written. Simplifying distributes OR over AND, which keeps every leaf but can
-  -- change which refusal evaluation, reading left to right, reaches first (R7).
-  -- Every other ladder is the simplified one, as before.
-  simplified <- draw True
-  (ladderInfo, vizState) <-
-    if IntMap.null (LadderViz.getRefusingAtoms (snd simplified)) then pure simplified else draw False
+  -- A rule that may refuse to answer gets no plan: a plan would say which
+  -- inputs settle an answer the rule may not give. The decline is read from
+  -- what the rule and the definitions it calls are written to do, through
+  -- every module it imports, once, when the function is compiled
+  -- ('compiledDecline'), before any ladder is drawn. QUESTIONS, option A,
+  -- accepted by Meng 2026-12-26: no question list for such a rule, and the
+  -- answer says why. So the ladder below holds no leaf that evaluation can only
+  -- refuse at ('LadderViz.getRefusingAtoms'): such a leaf is a REFUSE that the
+  -- rule's reasons hold.
+  forM_ compiled.compiledDecline \declined ->
+    throwError err400 {errBody = Aeson.encode declined}
+
+  (ladderInfo, vizState) <- draw True
 
   when (exceedsNodeBudget nodeBudget ladderInfo.funDecl.body) $
     throwError err400
@@ -227,7 +233,8 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       }
 
   let (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
-      -- A leaf evaluation can only refuse at is not a question (R7).
+      -- A leaf evaluation can only refuse at is not a question (R7); the rule
+      -- was declined above if it may refuse, so none is here.
       refusals = LadderViz.getRefusingAtoms vizState
       bddCompiled = BDQ.compileDecisionQuery order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
       deps = LadderViz.getAtomDeps vizState

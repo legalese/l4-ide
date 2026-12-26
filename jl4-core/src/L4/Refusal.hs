@@ -1,4 +1,6 @@
--- | Which definitions of a module always REFUSE (ruling R7,
+-- | Whether a definition may refuse to answer, and with which reasons, read
+-- from what is written; the one answer a query planner gives for a rule that
+-- may refuse; and which definitions of a module always REFUSE (ruling R7,
 -- @specs/todo/IMPLICIT-PROPS-DESIGN.md@ §11.9).
 --
 -- A refusal is a throw at force, never a value, and it cannot be caught. A
@@ -7,15 +9,22 @@
 -- a @WHERE@ or a @LET@. House style writes each refusal as such a definition,
 -- one per reason (R7).
 --
--- The query plan reads it: a reference to one is not a question a user can
--- answer, since evaluation never takes an answer for it, it forces the
--- definition and refuses ('L4.Decision.BooleanDecisionQuery.BRefuse').
+-- Every query planner asks 'planDecline' before it draws a rule's ladder, and
+-- declines a rule that may refuse ('refusalReasons' is not empty), with the
+-- reasons it may refuse with. QUESTIONS, option A, accepted by Meng
+-- 2026-12-26 and confirmed after the count: a rule that may refuse has no
+-- question list, and the planner says why. So no planner reaches
+-- 'alwaysRefusing' or the refusing leaves it gives the ladder
+-- ('L4.Decision.BooleanDecisionQuery.BRefuse'): a leaf that always refuses
+-- sits in a rule whose 'refusalReasons' holds its reason, and that rule is
+-- declined before its ladder is drawn. 'alwaysRefusing' remains for the
+-- ladder's own drawing, and the planner's functions that read a refusing leaf
+-- remain for the callers that build a plan from a ladder directly.
 --
 -- A definition that refuses on only some paths (a @REFUSE@ on one arm of an
--- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of them, and stays a question:
--- whether it refuses can turn on what the plan does not see, such as the date
--- the rules are read at. Reporting a refusal there would be a new wrong answer.
--- Names from other modules are not followed.
+-- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of those that 'alwaysRefusing'
+-- keeps, but it may refuse, and 'refusalReasons' holds its reason.
+-- 'alwaysRefusing' does not follow a name from another module.
 module L4.Refusal
   ( AlwaysRefusing
   , alwaysRefusing
@@ -24,12 +33,16 @@ module L4.Refusal
   , Refusals (..)
   , refusalReasonsApart
   , placeholderDefinitions
+  , PlanDecline (..)
+  , planDecline
+  , declineMessage
   ) where
 
-import Base (NormalizedUri)
+import Base (Generic, NFData, NormalizedUri)
 import L4.Print (prettyLayout)
 import L4.Syntax
 
+import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
 import Data.Foldable (toList)
 import Data.Set (Set)
@@ -184,3 +197,55 @@ refusesIn =
     -- still a refusal, so it is kept, printed as its reason.
     Refuse _ message -> Set.singleton (prettyLayout message)
     _ -> Set.empty
+
+-- | A query planner's answer for a rule that may refuse to answer: no plan,
+-- because a plan would say which inputs settle an answer the rule may not
+-- give. It names the rule as L4 writes it, and every reason the rule may
+-- refuse with, in order.
+data PlanDecline = MkPlanDecline
+  { rule :: !Text
+  , reasons :: ![Text]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+-- | The decline for the definition, if it may refuse to answer
+-- ('refusalReasons'); 'Nothing' if it cannot. The reasons are every one
+-- 'refusalReasons' holds, the prelude's @TBD@ among them: only @l4 verify@ sets
+-- that apart ('refusalReasonsApart').
+--
+-- Pass the module and every module it imports, directly or not, as for
+-- 'refusalReasons'.
+planDecline :: [Module Resolved] -> Decide Resolved -> Maybe PlanDecline
+planDecline mods = decline
+ where
+  reasonsOf = refusalReasons mods
+  decline d@(MkDecide _ _ (MkAppForm _ h _ _) _) =
+    let reasons = reasonsOf d
+    in if Set.null reasons
+        then Nothing
+        else Just MkPlanDecline {rule = prettyLayout (getActual h), reasons = Set.toList reasons}
+
+-- | The sentence that says why there is no plan, naming the rule and every
+-- reason.
+declineMessage :: PlanDecline -> Text
+declineMessage d =
+  "No query plan for " <> d.rule <> ": it may refuse to answer, with the reason " <> orList (map quoted d.reasons) <> "."
+ where
+  quoted r = "\"" <> r <> "\""
+  orList = \case
+    [] -> ""
+    [r] -> r
+    [r1, r2] -> r1 <> " or " <> r2
+    r : rs -> r <> ", " <> orList rs
+
+-- | The sentence under @error@, so that a client that reads only @error@ shows
+-- it, beside @kind@ (always @declined@), the rule and its reasons.
+instance Aeson.ToJSON PlanDecline where
+  toJSON d =
+    Aeson.object
+      [ "error" Aeson..= declineMessage d
+      , "kind" Aeson..= ("declined" :: Text)
+      , "rule" Aeson..= d.rule
+      , "reasons" Aeson..= d.reasons
+      ]

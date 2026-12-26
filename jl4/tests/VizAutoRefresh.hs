@@ -76,6 +76,7 @@ spec =
                   , type' = decideType staleF
                   , vizState = vizStateStale
                   , ladderInfo = ladderStale
+                  , decline = Nothing
                   }
 
               freshTc = partialTypeCheckResult fresh
