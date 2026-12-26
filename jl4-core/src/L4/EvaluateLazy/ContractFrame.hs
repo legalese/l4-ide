@@ -894,6 +894,8 @@ data CountFrom = MkCountFrom
   , day    :: RExpr
     -- ^ the last day, or the length of time until it
   , isLength :: Bool
+  , len    :: Maybe WHNF
+    -- ^ the length, once it is worked out
   , time   :: Reference
   , events :: Reference
   , from   :: Maybe Rational

@@ -525,8 +525,6 @@ data LockstepFrame = MkLockstepFrame
   , lsOver :: !Bool
     -- ^ the part of an @UNTIL@ that this is in has ended, and the event in hand is not
     -- for it: a group's own deadline is not looked at again
-  , lsPartCell :: !(Maybe Reference)
-    -- ^ an @UNTIL@'s part: the cell it was handed last
   , lsAllLost :: !Bool
     -- ^ an @ROR@ whose every alternative it has not dropped was lost at the
     -- end of its last round ('readLostAlternatives'), read by 'lostIn' when
@@ -3861,7 +3859,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
         { lsGate = begun, lsScope = scope, lsOp = op, lsAlts = sides, lsEnv = if op == ValRUntil then numbered scope time env else env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
         , lsStream = events, lsSlots = Seq.fromList (SlotPending <$> sides)
         , lsRunning = Nothing, lsRound = if op == ValRUntil then [1 .. length sides - 1] <> [0] else [0 .. length sides - 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsPartCell = Nothing, lsOver = False, lsAllLost = False }
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False, lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, clocks = concat [ startClocks t [rexpr1, rexpr2] | t <- take 1 rs ], ..}
@@ -4041,10 +4039,7 @@ lockstepNext ls = case ls.lsRound of
   i : is -> do
     leave <- if null is then leaveOf ls i else pure Nothing
     let running = ls
-          { lsRound = is, lsRunning = Just i, lsLeave = leave, lsSlots = setSlot i SlotRunning ls.lsSlots
-          , lsPartCell = case Seq.lookup i ls.lsSlots of
-              Just (SlotPaused MkPausedOperand {poFor = NextEvent cell}) | ValRUntil <- ls.lsOp, i == 0 -> Just cell
-              _ -> ls.lsPartCell }
+          { lsRound = is, lsRunning = Just i, lsLeave = leave, lsSlots = setSlot i SlotRunning ls.lsSlots }
     case Seq.lookup i ls.lsSlots of
       Just (SlotPending (Right member)) | isJust ls.lsGroup -> do
         setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
@@ -4570,18 +4565,6 @@ closePart closeEnv follows at after how = do
       for_ (zip [0 :: Int ..] (slotsOf ls)) \ case
         (j, SlotPaused po) | j > 0 -> dropPaused po
         _                          -> pure ()
-      -- a side of the part that has not started yet, because an ROR in it runs
-      -- one after the other, is to see that the time has come, and not the act.
-      -- 'endPart' then tells it what it told the side before it
-      for_ ls.lsPartCell \ cell -> peekWHNF cell >>= \ case
-        Just (ValCons e _) -> do
-          inHand <- (\ case { Just (ValEvent _ _ t) -> t; _ -> at }) <$> peekWHNF e
-          tick <- ValEvent <$> allocateValue ValNeverMatchesParty <*> allocateValue ValNeverMatchesAct <*> pure inHand
-          tickR <- allocateValue tick
-          -- its own gate: the other side's is at the end of the events by then
-          gate <- mintGate ls.lsGate
-          updateThunkToWHNF cell (ValCons tickR gate)
-        _ -> pure ()
       let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
       lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
     _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
@@ -4616,10 +4599,11 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
       -- a side that starts only now has yet to miss what it missed before the act
       Lapse d | maybe False (d <) act -> ls {lsRound = [0], lsTurn = Just turn}
       _                               -> ls {lsRound = [0], lsTelling = Just PassOver}
-  Just (SlotPaused _) -> do
+  Just (SlotPaused po) -> do
     whenDeonticLog \ l -> liftIO (writeIORef l.dlEnding (Just (endingOf ls)))
     -- a side that starts only now has been asked nothing yet
-    lockstepNext ls {lsRound = [0], lsTelling = Nothing, lsCell = Just Nothing, lsClosing = Just closing {asked = False}}
+    frames <- lateSides po.poFrames
+    lockstepNext ls {lsSlots = setSlot 0 (SlotPaused po {poFrames = frames}) ls.lsSlots, lsRound = [0], lsTelling = Nothing, lsCell = Just Nothing, lsClosing = Just closing {asked = False}}
   _ | NeverBegan _ <- closing.how -> do
     setDyn ls.lsBase
     continueBackward ValFulfilled
@@ -4661,6 +4645,32 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
   _ -> internalException $ RuntimeTypeError "an UNTIL ended without its part"
   where
     followEnv = closing.closeEnv
+
+-- | The part is about to be told that no more events come, and it may hold a compound
+-- that runs one side after the other, with the second still to start. That side goes
+-- over the same events, and with the last of them it has to ask for its turn, as the
+-- first did, and be told what the first was told: so the events after that one are
+-- behind a gate of its own.
+lateSides :: [Frame] -> Machine [Frame]
+lateSides = traverse \ frame -> case frame of
+  ContractFrame (RBinOp1 MkRBinOp1 {args = [_, events]}) -> frame <$ ownGate events
+  Lockstep ls | any starts [ f | SlotPaused po <- slotsOf ls, f <- po.poFrames ] -> do
+    slots <- for ls.lsSlots \ case
+      SlotPaused po -> (\ fs -> SlotPaused po {poFrames = fs}) <$> lateSides po.poFrames
+      sl            -> pure sl
+    stream <- turnOwner ls.lsStream >>= maybe (pure ls.lsStream) mintGate
+    pure (Lockstep ls {lsSlots = slots, lsStream = stream})
+  _ -> pure frame
+  where
+    starts = \ case
+      ContractFrame RBinOp1 {} -> True
+      Lockstep ls              -> or [ any starts po.poFrames | SlotPaused po <- slotsOf ls ]
+      _                        -> False
+    ownGate cell = peekWHNF cell >>= \ case
+      Just (ValCons e rest) -> turnOwner rest >>= \ case
+        Just g  -> updateThunkToWHNF cell . ValCons e =<< mintGate g
+        Nothing -> ownGate rest
+      _ -> pure ()
 
 -- | What is kept of a part that is ended, given what it still waits for: a breach,
 -- and what is owed for an earlier failure ('Standing').
@@ -5914,8 +5924,8 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       ValObligation env party act _ (Left (Just (MkDeadline _ len on))) _ (Just lest)
         | Just (kind, _) <- countKind lest, [time, events] <- rs
         , Just (day, isLength) <- case on of { Just (AnchorAt _ e) -> Just (e, False); Nothing -> Just (len, True); _ -> Nothing } -> do
-            pushFrame (ContractFrame (CountFrom MkCountFrom {env, party, act, kind, lest, day, isLength, time, events, from = Nothing}))
-            continueRef time
+            pushFrame (ContractFrame (CountFrom MkCountFrom {env, party, act, kind, lest, day, isLength, len = Nothing, time, events, from = Nothing}))
+            if isLength then continueExpr env day else continueRef time
       ValObligation env0 _ _ _ _ _ _ -> do
         (time, events) <- case rs of
           [t, r] -> pure (t, r)
@@ -6683,10 +6693,19 @@ backwardContractFrame val = \ case
       continueBackward val
     Nothing -> continueBackward val
   Settle MkSettle {..} -> continueWithFollowup party lifecycle env followup events time seen
+  -- a length of time needs no clock, unless it is a period or below nothing
+  CountFrom count@MkCountFrom {isLength = True, len = Nothing} -> case val of
+    _ | Just ns <- unknownNames val -> stuckOn ns
+    ValNumber n | n >= 0 -> do
+      pushFrame (App1 [count.time, count.events] Nothing)
+      continueBackward (ValObligation count.env count.party count.act (Left Nothing) (Right val) fulfilExpr (Just count.lest))
+    _ -> do
+      pushFrame (ContractFrame (CountFrom count {len = Just val}))
+      continueRef count.time
   CountFrom count@MkCountFrom {from = Nothing} -> do
     clock <- assertTime val
     pushFrame (ContractFrame (CountFrom count {from = Just clock}))
-    continueExpr count.env count.day
+    maybe (continueExpr count.env count.day) continueBackward count.len
   CountFrom MkCountFrom {from = Just clock, ..} -> do
     case val of
       -- L4's service runs a contract by the second, and which day a second is on is
@@ -8205,7 +8224,7 @@ startBarrier ctx members mdue = do
         , lsTime = ctx.time, lsClocks = [ctx.time], lsType = Nothing
         , lsStream = ctx.events, lsSlots = Seq.fromList (map (SlotPending . Right) armed)
         , lsRunning = Nothing, lsRound = [0 .. length armed - 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsPartCell = Nothing, lsOver = False
+        , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False
         , lsGroup = Just BarrierStepFrame
             { ctx, checkpoint = cp, failpoint = fmap fst mfail
             , current = 0, tLast = Nothing, roster = armed, doneBy = [], dueLatest = Nothing, failures = [], lapsed = False, before = 0
@@ -8660,7 +8679,7 @@ resumeGroup grp start from events = do
     , lsTime = start, lsClocks = startClocks start (Right <$> grp.left), lsType = Nothing
     , lsStream = events, lsSlots = Seq.fromList [ if stillOpen v then SlotPending (Right v) else SlotDone v | v <- grp.left ]
     , lsRunning = Nothing, lsRound = waiting, lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = grp.taken, lsHead = Nothing
-    , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsPartCell = Nothing, lsOver = False
+    , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False
     , lsGroup = Just BarrierStepFrame
         { ctx, checkpoint = grp.checkpoint, failpoint = grp.failpoint, current = 0, tLast
         , roster = grp.roster, doneBy = second (+ by) <$> grp.doneBy
@@ -9053,7 +9072,7 @@ settled who st = case st.stepping of
     pure st {owed = failed <$ st.inside, stepping = Nothing}
   Just DidIt | failed : _ <- Map.elems st.owed -> do
     inBreach <- partiesIn failed
-    cured <- or <$> sequence [ fromMaybe False <$> sameParty a b | a <- who, b <- inBreach ]
+    cured <- or <$> sequence [ (\ case { SameOne -> True; _ -> False }) <$> sameParty a b | a <- who, b <- inBreach ]
     pure (if cured then st {owed = Map.empty, stepping = Nothing} else st {stepping = Nothing})
   _ -> pure st {stepping = Nothing}
 
@@ -9062,34 +9081,53 @@ partiesIn list = peekWHNF list >>= \ case
   Just (ValCons p rest) -> maybe id (:) <$> peekWHNF p <*> partiesIn rest
   _ -> pure []
 
--- | Are these one party, as @EQUALS@ would say? 'Nothing' while a part of one has not
--- been worked out.
-sameParty :: WHNF -> WHNF -> Eval (Maybe Bool)
-sameParty a b = do
-  known <- liftIO ((,) <$> readWhole a <*> readWhole b)
-  case known of
-    (Just v, Just w) -> pure (Just (maybe False null (PartyKey.undecided v w)))
-    _                -> do
-      alike <- (==) <$> (prettyLayout <$> peekNF a) <*> (prettyLayout <$> peekNF b)
-      pure (if alike then Just True else Nothing)
+-- | Whether two parties are one, as @EQUALS@ would say.
+data SameParty
+  = TwoParties
+  | Unread Reference
+    -- ^ this part has to be worked out first: nothing worked out so far differs
+  | NotKnown
+    -- ^ a value that nobody supplied decides it
+  | SameOne
 
--- | The first part of a party that has to be worked out before 'settled' can say if
+sameParty :: WHNF -> WHNF -> Eval SameParty
+sameParty a b = do
+  budget <- liftIO (newIORef maximumPartyParts)
+  let values v w = case (v, w) of
+        (ValConstructor c as, ValConstructor d bs)
+          | getUnique c == getUnique d, length as == length bs -> parts (zip as bs)
+        (ValCons x xs, ValCons y ys) -> parts [(x, y), (xs, ys)]
+        _ -> pure case PartyKey.undecided (Omitted <$ v) (Omitted <$ w) of
+          Nothing -> TwoParties
+          Just [] -> SameOne
+          Just _  -> NotKnown
+      parts [] = pure SameOne
+      parts ((x, y) : rest) = one x y >>= \ case
+        TwoParties -> pure TwoParties
+        SameOne  -> parts rest
+        so         -> flip fmap (parts rest) \ rest' -> case (so, rest') of
+          (_, TwoParties)      -> TwoParties
+          (NotKnown, Unread _) -> rest'
+          _                    -> so
+      one x y
+        | x.pointer == y.pointer = pure SameOne
+        | otherwise = do
+            left <- liftIO (atomicModifyIORef' budget (\ n -> (n - 1, n)))
+            if left <= 0 then pure NotKnown else (,) <$> peekWHNF x <*> peekWHNF y >>= \ case
+              (Just v, Just w) -> values v w
+              (Nothing, _)     -> pure (Unread x)
+              _                -> pure (Unread y)
+  values a b
+
+-- | The part of a party that has to be worked out next before 'settled' can say if
 -- the party who failed is the one who has now done what was asked.
 unreadPart :: [WHNF] -> Standing -> Machine (Maybe Reference)
 unreadPart who st = case (st.stepping, Map.elems st.owed) of
   (Just DidIt, failed : _) -> do
     inBreach <- partiesIn failed
-    undecidedPairs <- concat <$> sequence [ maybe [a, b] (const []) <$> sameParty a b | a <- who, b <- inBreach ]
-    firstJustM' (concatMap toList undecidedPairs)
+    pairs <- sequence [ sameParty a b | a <- who, b <- inBreach ]
+    pure (if or [ True | SameOne <- pairs ] then Nothing else listToMaybe [ r | Unread r <- pairs ])
   _ -> pure Nothing
-  where
-    firstJustM' = go (0 :: Int)
-    go _ [] = pure Nothing
-    go n (r : rest)
-      | n > maximumPartyParts = pure Nothing
-      | otherwise = peekWHNF r >>= \ case
-          Nothing -> pure (Just r)
-          Just v  -> go (n + 1) (toList v <> rest)
 
 -- | The contract would go on from here, and it has ended.
 isDead :: Standing -> Bool
