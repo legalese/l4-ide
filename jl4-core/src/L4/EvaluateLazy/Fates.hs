@@ -166,9 +166,10 @@ fatesOfStep s = case (s.dsNorm, s.dsOutcome) of
     -- a compound's own entry: its identity and parent link, and the two
     -- instants of the breach it reduced to (SEESAW rule 2). A fulfilled
     -- compound has none: FULFILLED carries no time (review of P1, W3a)
-    joinedEntry op note =
-      let jop = case op of { ValRAnd -> JoinAnd; ValROr -> JoinOr }
-          mk fate = [MkNormEntry
+    -- an UNTIL joins nothing: its part's entries are its own
+    joinedEntry op note = foldMap (`joinedAs` note) case op of { ValRAnd -> Just JoinAnd; ValROr -> Just JoinOr; ValRUntil -> Nothing }
+    joinedAs jop note =
+      let mk fate = [MkNormEntry
             { neFate = fate, neNorm = note.jnRef, neModal = Nothing, neBearer = NobodyBearer
             , neAction = Nothing, neActionHead = Nothing, neEnclosing = note.jnEnclosing
             , neOrigin = note.jnOrigin, neMember = Nothing, neOperand = []

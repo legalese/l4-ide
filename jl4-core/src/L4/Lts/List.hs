@@ -673,6 +673,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
     opWords = \ case
       ValRAnd -> "both parts together"
       ValROr  -> "either part"
+      ValRUntil -> "the part"  -- an UNTIL has no join step
     joinResultWords note = case note.jnResult of
       JoinFulfilled  -> "fulfilled" <> sideWords note
       JoinBreached b -> "breached" <> maybe "" (" by " <>) (partyText b.bsBlameName b.bsBlame) <> sideWords note <> namedWords b
@@ -940,7 +941,7 @@ stepJson s = Aeson.object $ catMaybes
       Expired br d     -> Aeson.object ["what" .= ("expired" :: Text), "deadline" .= ratio d, "then" .= branchToken br]
       Breached b       -> Aeson.object ["what" .= ("breached" :: Text), "by" .= partyText b.bsBlameName b.bsBlame, "names" .= map failureJson b.bsFailures, "anchor" .= b.bsAnchor]
       Joined op note   -> Aeson.object $
-        [ "what" .= ("joined" :: Text), "operator" .= (case op of ValRAnd -> "and"; ValROr -> "or" :: Text), "result" .= joinResultToken note
+        [ "what" .= ("joined" :: Text), "operator" .= (case op of ValRAnd -> "and"; ValROr -> "or"; ValRUntil -> "until" :: Text), "result" .= joinResultToken note
         , "winner" .= fmap sideToken note.jnWinner, "tieBreak" .= note.jnTieBreak ]
         -- a breached join carries the same blame the text prints (R-T3)
         <> case note.jnResult of

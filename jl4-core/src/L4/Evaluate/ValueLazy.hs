@@ -292,12 +292,17 @@ termNames = nubOrdered . go
 instance NFData Connective where
   rnf c = c `seq` ()
 
-data RBinOp = ValROr | ValRAnd
+data RBinOp
+  = ValROr
+  | ValRAnd
+  | ValRUntil
+    -- ^ a part and the lines that end it ("L4.EvaluateLazy.Endings")
   deriving stock (Eq, Show)
 
 instance NFData RBinOp where
   rnf ValROr = ()
   rnf ValRAnd = ()
+  rnf ValRUntil = ()
 
 -- | One failed obligation, as a breach records it (R-T3, EVERY-EACH-QUANTIFIER-SPEC
 -- §6.1, RULED 2026-09-15: _"let's not bother deduping the ReasonForBreach — maybe
