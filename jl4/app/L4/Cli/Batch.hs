@@ -257,7 +257,7 @@ batchOptionsParser = BatchOptions
         <> metavar "MODE"
         <> value PresumeSoft
         <> showDefaultWith (const "soft")
-        <> help "soft (default): an input a row leaves out takes its TYPICALLY default, and a name that matches no input is warned of; hard: the input is missing, and a name that matches no input is refused, and the row is an error naming it"
+        <> help "soft (default): an input a row leaves out takes its TYPICALLY default, and a name that matches no input is warned of; hard: an input a row leaves out is missing, a name that matches no input is refused, and the row is an error naming each"
         )
   <*> evalLimitsParser
 
@@ -401,10 +401,10 @@ batchCmd opts = do
 
   -- The names a row sent that match no input and that the run ignored, for
   -- the one warning each at the end of the run (legalese/l4-ide#1390).
-  ignored <- newIORef []
+  ignored <- newIORef Map.empty
   let processed = processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared
       process idx row = noteIgnoredNames ignored opts.batchPresumption schema declared idx row >> processed idx row
-      report = reportIgnoredNames (map (.paramName) schema) ignored
+      report = reportIgnoredNames (rootNoun (formatSource fmt)) (map (.paramName) schema) ignored
   withOutputHandle opts.batchOutput \h ->
     case opts.batchOutputFormat of
       -- NDJSON streams line-by-line so huge batches stay memory-flat: we emit
@@ -412,20 +412,22 @@ batchCmd opts = do
       FmtNdjson -> do
         outcome <- streamRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
           (\env -> BSL8.hPutStrLn h (Aeson.encode env) >> hFlush h)
-        finish report outcome
+        finish h report outcome
       -- The buffered formats must see every row before they can render, so
       -- here (and only here) we retain the whole list of envelopes.
       _ -> do
         (envs, outcome) <- bufferRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
         writeBuffered h opts.batchOutputFormat envs
-        finish report outcome
+        finish h report outcome
   where
     -- A batch exits 1 if any row failed, and also if any row was
     -- undetermined, once every row has run: an undetermined row never stops
     -- the batch, but the batch has not answered every case
     -- (UNKNOWN-EVALUATION-SPEC §4.7.4, U7b, build step 3). What it ignored is
-    -- said on stderr first, after the rows are written, on every way it ends.
-    finish report outcome = report >> case outcome of
+    -- said on stderr after the rows are written, on every way it ends: the
+    -- output is flushed first, so that where both go to one place the warning
+    -- follows the rows.
+    finish h report outcome = hFlush h >> report >> case outcome of
       RowFine         -> exitSuccess
       RowUndetermined -> exitFailure
       RowFailed       -> exitFailure
@@ -553,7 +555,7 @@ processRow opts _ _ _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
       , RowFailed )
 processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared idx (BatchRow source cells)
   | opts.batchValidateOnly =
-      let errs = validateRow opts.batchPresumption synonyms schema shapes input
+      let errs = validateRow (rootNoun source) opts.batchPresumption synonyms schema shapes input
           ok   = null errs
           env  = Aeson.object
             [ Key.fromString "input"  Aeson..= input
@@ -562,19 +564,25 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
             ]
       in pure (env, if ok then RowFine else RowFailed)
   -- With presumption hard, a name that matches no input refuses the case
-  -- before it is evaluated, with everything --validate-only says of it, so
-  -- that a misspelt input is named with the input left out in its place
-  -- (legalese/l4-ide#1390; assumed, not ruled, 2026-12-26: decided by Claude,
-  -- pending Meng's review). With presumption soft, the case is answered as it
-  -- always was and the run says what it ignored at its end ('noteIgnoredNames').
+  -- before it is evaluated. It says the name and then the inputs the case
+  -- leaves out, so that a misspelt input is named with the input left out in
+  -- its place, and nothing else of what --validate-only says: its type checks
+  -- disagree with the run in places (a @{}@ for a @MAYBE@), and a refusal
+  -- must not tell the caller to mend what is not wrong (legalese/l4-ide#1390;
+  -- assumed, not ruled, 2026-12-26: decided by Claude, pending Meng's review).
+  -- With presumption soft, the case is answered as it always was and the run
+  -- says what it ignored at its end ('noteIgnoredNames').
   | opts.batchPresumption == PresumeHard
-  , not (null (unknownInputNames schema input)) = pure
+  , unknown@(_ : _) <- unknownInputNames schema input = pure
       ( Aeson.object
           [ Key.fromString "input"       Aeson..= input
           , Key.fromString "output"      Aeson..= Aeson.Null
           , Key.fromString "status"      Aeson..= ("error" :: Text)
           , Key.fromString "presumed"    Aeson..= ([] :: [Text])
-          , Key.fromString "diagnostics" Aeson..= validateRow opts.batchPresumption synonyms schema shapes input
+          , Key.fromString "diagnostics" Aeson..=
+              ( unknownRootText (rootNoun source) UnknownRefusedHard schema unknown
+                  : concat [ missingField opts.batchPresumption synonyms p
+                           | p <- schema, absentFrom input p ] )
           ]
       , RowFailed )
   -- An input typed EITHER, sent in another form than {"LEFT": [v]} or
@@ -769,8 +777,8 @@ resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
 -- soft and nothing taking a default it is ignored, the row is valid and the run
 -- warns of it ('noteIgnoredNames'). A key inside a record, where no field left
 -- out takes a default, is ignored and not warned of.
-validateRow :: Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> TypeShapes -> Aeson.Value -> [Text]
-validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
+validateRow :: Text -> Presumption -> Map.Map Unique (Type' Resolved) -> [ExportedParam] -> TypeShapes -> Aeson.Value -> [Text]
+validateRow noun presumption synonyms schema shapes input@(Aeson.Object o) =
   unknownAtRoot <> concatMap checkParam schema <> eitherFieldErrors presumption synonyms schema input
     <> concat [ unknownIn presumption shapes.records [p.paramName] ty v
               | p <- schema, Just ty <- [p.paramType], Just v <- [KeyMap.lookup (Key.fromText p.paramName) o] ]
@@ -780,24 +788,14 @@ validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
     unknownAtRoot = case (unknownTreatment presumption schema input, unknownInputNames schema input) of
       (UnknownIgnored, _) -> []
       (_, [])             -> []
-      (reason, unknown)   -> [ unknownNamesText reason "field" [ (k, near reason k) | k <- unknown ] ]
-    names = map (.paramName) schema
-    -- the refusal of review M1 names the nearest input whatever its distance,
-    -- the others only a close one
-    near UnknownRefusedForDefault k = nearestName k names
-    near _ k = nearbyName k names
+      (reason, unknown)   -> [ unknownRootText noun reason schema unknown ]
     -- a synonym for @MAYBE@ is a @MAYBE@ (@DECLARE MaybeYear IS A MAYBE NUMBER@),
     -- as evaluation reads it, though the export's own flag does not see that
     isOptional p = maybe False (isMaybeType . expandSynonyms synonyms) p.paramType
     required p = p.paramRequired && not (isOptional p)
-    mustSupply p = case presumption of
-      PresumeSoft -> isRequiredInput p && not (isOptional p)
-      PresumeHard -> True
     checkParam p =
       case KeyMap.lookup (Key.fromText p.paramName) o of
-        Nothing ->
-          [ "Missing required field: '" <> p.paramName <> "'" <> descSuffix p
-          | mustSupply p ]
+        Nothing -> missingField presumption synonyms p
         Just Aeson.Null ->
           [ "Field '" <> p.paramName <> "' is null but required" <> descSuffix p
           | required p ]
@@ -806,11 +804,59 @@ validateRow presumption synonyms schema shapes input@(Aeson.Object o) =
             [ "Type mismatch for field '" <> p.paramName <> "': expected "
               <> kindName k <> ", got " <> jsonKindName v <> descSuffix p ]
           _ -> []
-    descSuffix p = case p.paramDescription of
-      Just d | not (Text.null d) -> " (" <> d <> ")"
-      _ -> ""
-validateRow _ _ _ _ other =
+    descSuffix = paramDescSuffix
+validateRow _ _ _ _ _ other =
   [ "Input record is not a JSON object: " <> jsonKindName other ]
+
+-- | An input's description, in brackets, for the end of a message about it.
+paramDescSuffix :: ExportedParam -> Text
+paramDescSuffix p = case p.paramDescription of
+  Just d | not (Text.null d) -> " (" <> d <> ")"
+  _ -> ""
+
+-- | What it says that a row leaves an input out, if nothing fills it (T4,
+-- T1b): with presumption soft, an input with a default or a @MAYBE@ type may be
+-- left out, and with it hard, nothing may.
+missingField :: Presumption -> Map.Map Unique (Type' Resolved) -> ExportedParam -> [Text]
+missingField presumption synonyms p =
+  [ "Missing required field: '" <> p.paramName <> "'" <> paramDescSuffix p | mustSupply ]
+  where
+    -- a synonym for @MAYBE@ is a @MAYBE@, as evaluation reads it
+    isOptional = maybe False (isMaybeType . expandSynonyms synonyms) p.paramType
+    mustSupply = case presumption of
+      PresumeSoft -> isRequiredInput p && not isOptional
+      PresumeHard -> True
+
+-- | Whether a row leaves an input out: its name is not a key of the row.
+absentFrom :: Aeson.Value -> ExportedParam -> Bool
+absentFrom (Aeson.Object o) p = not (KeyMap.member (Key.fromText p.paramName) o)
+absentFrom _ _ = False
+
+-- | What a row's top-level names that match no input are called, in a file of
+-- this format: a column of a CSV file, and otherwise a field. Review M1's
+-- refusal keeps its word, @field@, which the run's decoder says for either.
+rootNoun :: RowSource -> Text
+rootNoun FromCsv = "column"
+rootNoun FromStructured = "field"
+
+-- | The source a file of this format gives its rows ('parseBatchInput').
+formatSource :: Text -> RowSource
+formatSource fmt
+  | Text.toLower fmt == "csv" = FromCsv
+  | otherwise = FromStructured
+
+-- | The words for the names @unknown@ of a row, which match no input of the
+-- export, under this reason: review M1's refusal names the nearest input
+-- whatever its distance and the other two only a close one.
+unknownRootText :: Text -> UnknownName -> [ExportedParam] -> [Text] -> Text
+unknownRootText noun reason schema unknown =
+  unknownNamesText reason (case reason of UnknownRefusedForDefault -> "field"; _ -> noun)
+    [ (k, near k) | k <- unknown ]
+  where
+    names = map (.paramName) schema
+    near k = case reason of
+      UnknownRefusedForDefault -> nearestName k names
+      _ -> nearbyName k names
 
 -- | The top-level names of a case that match no input of the export, in
 -- alphabetical order: its inputs are the schema's, the rule's own @GIVEN@s and
@@ -830,9 +876,15 @@ unknownTreatment PresumeSoft schema (Aeson.Object o)
   | or [ True | p <- schema, isJust (honouredDefault p), not (KeyMap.member (Key.fromText p.paramName) o) ] = UnknownRefusedForDefault
 unknownTreatment PresumeSoft _ _ = UnknownIgnored
 
--- | The names a run ignored, each with the number of rows that sent it and the
--- first of them, in the order they were first seen.
-type IgnoredNames = [(Text, (Int, Int))]
+-- | What a run knows of a name it ignored: the number of rows that sent it and
+-- the first of them. Strict, so that a long run keeps two numbers for a name
+-- and not a thunk for every row.
+data IgnoredName = MkIgnoredName !Int !Int
+  -- ^ the number of rows that sent the name, and the first of them
+
+-- | The names a run ignored, by name, so that they are reported in
+-- alphabetical order.
+type IgnoredNames = Map.Map Text IgnoredName
 
 -- | Remember the names this row sent that match no input and that the run
 -- ignores ('UnknownIgnored'), once for each row. A row that is refused, as one
@@ -843,25 +895,23 @@ noteIgnoredNames _ _ _ _ _ (RefusedRow _ _) = pure ()
 noteIgnoredNames ref presumption schema declared idx (BatchRow source cells) =
   when (unknownTreatment presumption schema input == UnknownIgnored) $
     atomicModifyIORef' ref \seen ->
-      (foldl' (bump idx) seen (unknownInputNames schema input), ())
+      (foldl' (\m k -> Map.insertWith again k (MkIgnoredName 1 idx) m) seen (unknownInputNames schema input), ())
   where
     input = declareInputs declared source cells
-    bump row seen k = case lookup k seen of
-      Nothing -> seen <> [(k, (1, row))]
-      Just _  -> [ if k' == k then (k', (n + 1, first)) else e | e@(k', (n, first)) <- seen ]
+    again _ (MkIgnoredName n first) = MkIgnoredName (n + 1) first
 
 -- | Say on stderr, after the rows are written, which names the run ignored:
 -- one line for each, with how many rows sent it and the first. It is one line
 -- for a name however many rows send it, so a CSV column that labels the rows
 -- gives one, and it never enters the output: what a file or a pipe receives is
 -- what it was.
-reportIgnoredNames :: [Text] -> IORef IgnoredNames -> IO ()
-reportIgnoredNames names ref = do
+reportIgnoredNames :: Text -> [Text] -> IORef IgnoredNames -> IO ()
+reportIgnoredNames noun names ref = do
   seen <- readIORef ref
-  mapM_ (TIO.hPutStrLn stderr . line) seen
+  mapM_ (TIO.hPutStrLn stderr . line) (Map.toList seen)
   where
-    line (k, (rows, first)) =
-      "l4 batch: warning: " <> unknownNamesText UnknownIgnored "field" [(k, nearbyName k names)]
+    line (k, MkIgnoredName rows first) =
+      "l4 batch: warning: " <> unknownNamesText UnknownIgnored noun [(k, nearbyName k names)]
         <> " (in " <> (if rows == 1 then "row " <> Text.pack (show first) else Text.pack (show rows)
                          <> " rows, the first is row " <> Text.pack (show first)) <> ")"
 

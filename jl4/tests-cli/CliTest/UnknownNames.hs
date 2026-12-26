@@ -23,6 +23,7 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 import CliTest.Common
@@ -30,7 +31,7 @@ import CliTest.Common
 dir :: FilePath
 dir = fixtureDir </> "unknown-names"
 
-removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames, sometimes, labelled, clean, knownSection, nullFactor :: FilePath
+removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames, sometimes, labelled, clean, knownSection, nullFactor, emptyObject, zetaAlpha :: FilePath
 removed         = dir </> "removed.l4"
 misspelt        = dir </> "misspelt.l4"
 sendsFactor     = dir </> "sends-factor.json"
@@ -42,6 +43,8 @@ labelled        = dir </> "labelled.csv"
 clean           = dir </> "clean.json"
 knownSection    = dir </> "known-section.json"
 nullFactor      = dir </> "null-factor.json"
+emptyObject     = dir </> "empty-object.json"
+zetaAlpha       = dir </> "zeta-alpha.json"
 
 -- | A section @GIVEN@ with a @TYPICALLY@, and a file whose first row misspells
 -- it while leaving it out, and whose second row misspells it while giving it.
@@ -52,7 +55,7 @@ sectionTypos = fixtureDir </> "batch-typically-typo.json"
 fixtures :: [FilePath]
 fixtures =
   [ removed, misspelt, sendsFactor, sendsFactorYaml, misspeltJson, twoNames
-  , sometimes, labelled, clean, knownSection, nullFactor, sectionRule, sectionTypos
+  , sometimes, labelled, clean, knownSection, nullFactor, emptyObject, zetaAlpha, sectionRule, sectionTypos
   ]
 
 -- | The warnings a run printed, one for each line that says so.
@@ -153,7 +156,8 @@ soft bin = describe "with presumption soft, the answer is what it was and the ru
     out.outStdout `shouldBe` labelledNdjson
     case warningsOf out of
       [w] -> do
-        w `shouldSatisfy` ("Unknown field 'id'." `isInfixOf`)
+        -- a column of a CSV file; a JSON or YAML file's names are fields
+        w `shouldSatisfy` ("Unknown column 'id'." `isInfixOf`)
         w `shouldSatisfy` ("(in 5 rows, the first is row 1)" `isInfixOf`)
       ws -> expectationFailure ("expected one warning, got " <> show ws)
 
@@ -186,6 +190,30 @@ soft bin = describe "with presumption soft, the answer is what it was and the ru
         b `shouldSatisfy` ("Unknown field 'factro' (did you mean 'factor'?)." `isInfixOf`)
       ws -> expectationFailure ("expected two warnings, got " <> show ws)
 
+  it "reports the names in alphabetical order, whatever order the rows brought them in" $ do
+    out <- runL4 bin ["batch", removed, "-i", zetaAlpha]
+    out.outExit `shouldBe` ExitSuccess
+    case warningsOf out of
+      [a, z] -> do
+        a `shouldSatisfy` ("Unknown field 'alpha'." `isInfixOf`)
+        a `shouldSatisfy` ("(in row 2)" `isInfixOf`)
+        z `shouldSatisfy` ("Unknown field 'zeta'." `isInfixOf`)
+        z `shouldSatisfy` ("(in 2 rows, the first is row 1)" `isInfixOf`)
+      ws -> expectationFailure ("expected two warnings, got " <> show ws)
+
+  -- Where both go to one place, the warning follows the rows: the rows of a
+  -- buffered format are flushed before the run says what it ignored.
+  it "comes after the rows where stdout and stderr go to one place" $ do
+    (code, both, _) <- readProcessWithExitCode "sh"
+      (["-c", "exec \"$0\" \"$@\" 2>&1", bin, "batch", removed, "-i", labelled, "--format", "json"]) ""
+    code `shouldBe` ExitSuccess
+    case reverse (lines both) of
+      lastLine : rest -> do
+        lastLine `shouldSatisfy` ("l4 batch: warning: Unknown column 'id'." `isPrefixOf`)
+        rest `shouldSatisfy` all (not . ("l4 batch: warning:" `isPrefixOf`))
+        take 1 (reverse rest) `shouldBe` ["["]
+      [] -> expectationFailure "no output"
+
   it "says nothing where every name is one the rule knows, a section GIVEN included" $ do
     plain <- runL4 bin ["batch", removed, "-i", clean]
     plain.outExit `shouldBe` ExitSuccess
@@ -199,7 +227,7 @@ soft bin = describe "with presumption soft, the answer is what it was and the ru
     out.outExit `shouldBe` ExitSuccess
     length (filter ("\"status\":\"valid\"" `isInfixOf`) (lines out.outStdout)) `shouldBe` 5
     case warningsOf out of
-      [w] -> w `shouldSatisfy` ("Unknown field 'id'." `isInfixOf`)
+      [w] -> w `shouldSatisfy` ("Unknown column 'id'." `isInfixOf`)
       ws -> expectationFailure ("expected one warning, got " <> show ws)
 
 hard :: FilePath -> Spec
@@ -222,12 +250,26 @@ hard bin = describe "with --presumption hard, the case is refused" $ do
     sentence `shouldSatisfy` ("Unknown field 'factro' (did you mean 'factor'?)" `isInfixOf`)
     sentence `shouldSatisfy` ("Missing required field: 'factor'" `isInfixOf`)
 
+  -- --validate-only calls a {} for a MAYBE a type mismatch, though the run
+  -- takes it as NOTHING; a refusal must not repeat that
+  it "names the unknown name and what is left out, and nothing else --validate-only says" $ do
+    out <- runL4 bin ["batch", misspelt, "-i", emptyObject, "-c", "--presumption", "hard", "--format", "json"]
+    out.outExit `shouldBe` ExitFailure 1
+    rows <- rowsOf out
+    statusesOf rows `shouldBe` [Just (String "error"), Just (String "success")]
+    case rows of
+      first : _ -> diagnosticsOf first `shouldBe`
+        [ "Unknown field 'zzz'. Presumption is hard, so a name that matches no input is refused rather than ignored" ]
+      [] -> expectationFailure "no rows"
+    -- a row with no unknown name is answered, as the run always answered it
+    map (`objField` "output") (drop 1 rows) `shouldSatisfy` all (/= Just Null)
+
   it "every row of a CSV with a label column is refused, and the way out is dropping the column" $ do
     out <- runL4 bin ["batch", removed, "-i", labelled, "-c", "--presumption", "hard", "--format", "json"]
     out.outExit `shouldBe` ExitFailure 1
     rows <- rowsOf out
     statusesOf rows `shouldBe` replicate 5 (Just (String "error"))
-    map said rows `shouldSatisfy` all ("Unknown field 'id'." `isInfixOf`)
+    map said rows `shouldSatisfy` all ("Unknown column 'id'. Presumption is hard, so a name that matches no input is refused rather than ignored" `isInfixOf`)
     warningsOf out `shouldBe` []
 
   it "a name sent as null is refused too" $ do
@@ -236,6 +278,13 @@ hard bin = describe "with --presumption hard, the case is refused" $ do
     rows <- rowsOf out
     statusesOf rows `shouldBe` [Just (String "error")]
     map said rows `shouldSatisfy` all ("Unknown field 'factor'. Presumption is hard" `isInfixOf`)
+
+  it "--validate-only calls a CSV row with such a column invalid, in the same words" $ do
+    out <- runL4 bin ["batch", removed, "-i", labelled, "--presumption", "hard", "--validate-only", "--format", "json", "-c"]
+    out.outExit `shouldBe` ExitFailure 1
+    rows <- rowsOf out
+    statusesOf rows `shouldBe` replicate 5 (Just (String "invalid"))
+    map said rows `shouldSatisfy` all ("Unknown column 'id'. Presumption is hard" `isInfixOf`)
 
   it "--validate-only calls such a row invalid" $ do
     out <- runL4 bin ["batch", removed, "-i", sendsFactor, "--presumption", "hard", "--validate-only", "--format", "json"]
