@@ -492,13 +492,12 @@ These rules govern what counts as leaving a fact out:
 - **A name that matches nothing is refused where a default is taken.** In a
   case that leaves out a fact with a default, a name that is not a fact is
   refused, naming the nearest one, since it may misspell the fact left out.
-  Where no default is taken, the answer is the one it always was and the name
-  is warned of.
+  Where no default is taken, the answer is the one it always was and the name is warned of.
   `l4 batch` prints one line for each such name on standard error, once for the run.
-  The decision service lists it under `warnings` in the answer.
+  The decision service lists it under `warnings` in the answer, and the batch endpoint under `@warnings` in the case.
+  A refusal of the rule's own has no `warnings`, because it has no place for one, and its `presumed` still lists the input a misspelt name left out.
   With `presumption` hard it is refused wherever it is.
-  Only a name at the top of the case or request is looked at, not a field inside a
-  record, unless a field left out of that record takes a default.
+  Only a name at the top of the case or request is looked at, not a field inside a record, unless a field left out of that record takes a default.
 - **The presumption can be switched off.**
   `l4 batch --presumption hard`, or `"presumption": "hard"` in a service request, uses no default for a fact the case leaves out.
   That fact is missing, and the case is refused, naming it.

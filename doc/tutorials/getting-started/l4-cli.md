@@ -701,9 +701,12 @@ What counts as leaving a fact out:
   It prints one line for each such name, after the cases are written, with the number of cases that sent it and the first of them, and the nearest fact when one is close.
   For `{"is adult": true, "has capasity": false}` against the rule above it prints `l4 batch: warning: Unknown field 'has capasity' (did you mean 'has capacity'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name (in row 1)`.
   The line is not part of the output, so a file or a pipe receives exactly what it did before.
-  A CSV column that only labels the cases, `id` say, gets one line and not one for every row.
+  A CSV column that only labels the cases, `id` say, gets one line and not one for every row, and the line calls it a column: `Unknown column 'id'. ...`.
+  A JSON or YAML file's names are fields.
   With `--presumption hard` the case is refused instead, because of the name alone, and its diagnostics name it, with any fact the case also leaves out.
-  Every row of a CSV with a label column is then refused, so drop the column, or run without `hard`.
+  Every row of a CSV with a label column is then refused: without `--continue-on-error` the run stops at the first row, and with it every row is answered with its refusal.
+  So drop the column, or run without `hard`.
+  The warning is given whatever a row's status, so a row that fails for another reason still has its unknown names reported.
   `--validate-only` says the same: a warning, with the row still valid, and under `hard` an invalid row.
   Only a name at the top of the case is looked at: a misspelled field of a record fact is not reported, unless a field left out of that record takes a usual value.
   A left-out `MAYBE` fact does not make a name an error: `{"is adult": true, "has capasity": false}` is answered, with the warning, and lists `has capacity` under `presumed`, and `--presumption hard` refuses it, naming `has capasity` and the missing `has capacity`.

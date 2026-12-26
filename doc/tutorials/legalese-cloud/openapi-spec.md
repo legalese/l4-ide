@@ -69,7 +69,8 @@ Each entry says which name was ignored and, when one is close, the input it may 
 ```
 
 A response with nothing to warn of has no `warnings` key at all.
-A refusal has none either, nor does a case of the batch endpoint, which reports only `@presumed`.
+A refusal has none either, because it has no place for one: `presumed` still lists the input that a misspelt name left out.
+A case of the batch endpoint has `@warnings` instead.
 Only a name at the top of `arguments` is looked at, not a misspelt field inside a record input.
 
 ## Read the answer
@@ -163,6 +164,7 @@ What else a case can carry:
 - **`@limit`**, beside `@error`: the service stopped the case because it took longer than the service allows (`"time"`) or used more memory than it allows (`"memory"`). Sending it again may give an answer, for a `"time"` case especially when the service is less busy. A `"memory"` stop does not depend on what earlier cases worked out, so the same case sent again under the same limit is stopped again; a `"time"` stop can differ from one try to the next, because the time limit is measured on the clock and depends on how busy the service is. <!-- ruled by Meng 2026-11-26 (CLEANSLATE), smucclaw/l4-ide#1116 -->
 - **`@refused`**: the rule itself declined to answer this case, and says why. A case turned away before the rules ran is an `@error`, not `@refused`.
 - **`@presumed`**: the usual values the case's answer rests on, as [What `presumed` lists](../../reference/types/TYPICALLY.md#what-presumed-lists) describes them. An empty list means the answer rests only on what the case supplied.
+- **`@warnings`**: one entry for each name in an answered case that matches no input of the rule, as the `warnings` of an `/evaluation` answer lists them. A case with none has no `@warnings` at all, and a refused or errored case has none.
 
 For every detail of the request and the response, see the [decision service's own documentation](../../../jl4-service/README.md#batch-evaluation).
 

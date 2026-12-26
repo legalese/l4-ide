@@ -320,11 +320,14 @@ A refusal (`EvaluatorRefused`, from a `REFUSE` the rule reached) is an answer to
 Any other error response has no `presumed`, since it carries no answer.
 An answer also has `warnings`, a list of text, when `arguments` (or an MCP call's arguments) held a name that matches no input of the rule.
 There is one entry for each name, in the order of the names, saying that it was ignored and the input it may misspell when one is close: `Unknown parameter 'factro' (did you mean 'factor'?). A name that matches no input is ignored, and the answer does not use it. Presumption hard refuses such a name`.
-It is left out of the JSON when empty, so a response with nothing to warn of is what it always was, and a refusal has none.
+It is left out of the JSON when empty, so a response with nothing to warn of is what it always was.
+A refusal (`EvaluatorRefused`) has none, because it has no place for one, and its `presumed` still lists the input that a misspelt name left out; an evaluation that stops with an error has none either.
 A name sent with the value `null` counts as sent.
-The batch endpoint answers a case that has such a name in the same way but does not report the warnings: a case's `@presumed` is all it carries.
+A name that the function's published schema lists is an input here, whether or not the rule reads it, so a caller that follows the schema is not warned of one.
+The batch endpoint carries the same entries for an answered case as `@warnings`, beside its `@presumed`, and leaves the key out when there are none.
 With `"presumption": "hard"` such a name refuses the request instead (`Unknown parameter 'factro' (did you mean 'factor'?). Presumption is hard, so a name that matches no input is refused rather than ignored`), and a batch case that has one is an `@error` in the same words.
-Where an input left out takes its `TYPICALLY` default it is refused in either mode.
+With presumption soft it is refused too where an input left out takes its `TYPICALLY` default, in case the name misspells the input left out; under hard no default is taken, and the name is refused for being unknown.
+`presumption` and `evalBackend` sent among the arguments are not inputs: they are read at the top level of the request, beside `arguments`, so the warning says that, and that the request was answered with presumption soft.
 An MCP tool's answer has the names in the spelling its tool lists them.
 The query-plan endpoint is not changed: its `arguments` are keyed by an atom's `unique`, its `atomId` or an input's name.
 An input the rule never reached is not listed, even if it was left out.
