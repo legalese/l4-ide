@@ -275,6 +275,7 @@ GIVETH A DEONTIC Party Action
 ```
 
 - A rule that restarts itself after a missed deadline needs a `WITHIN` above 0. Otherwise L4 stops with an error that says the chain "has stalled".
+- Choose a unit of time that keeps the number of missed deadlines in the thousands, such as days instead of seconds. With millions, L4 can stop with a [stack overflow error](../errors/README.md#infinite-loop-detected).
 - When several rules restart each other with `RAND` or `ROR`, work out the next input the same way in all of them, such as `month + 1`. For a longer calculation, define one function and use it in every rule. Otherwise L4 can list the same duty many times, and a long `#TRACE` becomes slow.
 - The same happens when one of those rules uses `RAND` and another `ROR`. There is no way around that yet.
 

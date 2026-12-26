@@ -1054,7 +1054,7 @@ To find `x`, L4 needs `x + 1`, which needs `x` again. L4 notices this for a valu
 A function that calls itself with new inputs, and never reaches a case that stops, is not caught as a loop.
 If each call waits for the next one's answer, as in `1 + f (n + 1)`, L4 stops a million calls deep with `Stack overflow: Recursion depth of 1000000 exceeded.` (set `JL4_MAX_FRAME_DEPTH` to change the limit).
 If the call is the last thing the function does, as in `f n MEANS f (n + 1)`, its `#EVAL` never answers.
-A contract can reach the same limit although it ends: where a rule that names itself, or rules that name each other, through `LEST` are joined by a `RAND` or an `ROR`, an event very many windows past a deadline can be slow to evaluate and, near a million windows, can stop with this error, so choose a unit of time that keeps the count in thousands (see [Repeating rules](../regulative/consequences.md#repeating-rules)).
+A contract can also reach this limit, if a rule restarts itself after `LEST` through a `RAND` or an `ROR` and more than a million deadlines have passed. Use a larger unit of time, such as days instead of seconds (see [Repeating rules](../regulative/consequences.md#repeating-rules)).
 
 **How to fix it:** If you meant recursion, give it a case that stops:
 

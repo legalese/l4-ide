@@ -78,7 +78,7 @@ If day 9 passes without payment, the buyer is not in breach yet: they then owe 1
 
 - A section with nothing to show is left out.
 - Times are the numbers used in the `#TRACE`. "Now" is the time of the last event.
-- A deadline of 9 is missed when the clock reaches 10, because acting on day 9 is still in time.
+- For a deadline of 9, acting at 9 is in time and acting at 9.5 is late. The list tries a missed deadline one full step later, so it says `the clock reaches 10`.
 - The list looks one step ahead. It tries each owed action, done now, and each deadline passing, and reports what the contract says. It does not try other events.
 - A rule can take the party or the action as an input. The list then shows the action with its values, such as `alice does repay OF 1000`, while **Owed now** keeps the rule's name for the party, such as `borrower`.
 
@@ -162,9 +162,9 @@ A line about a missed deadline starts with the time before the event that reveal
 
 If you write a program that reads it:
 
-- Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule.
+- Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule. `dueBy` is missing if there is no deadline, or if it is not known yet.
 - In `steps`, `party` is `null` until the party is worked out. Until then, `partyAsWritten` has the words of the rule.
-- An entry in `owed` with the kind `lapsed` is a missed alternative. Several can share one entry, so do not count them.
+- An entry in `owed` with the kind `lapsed` is a missed alternative. It has a `breach` instead of a `party`, `action` and deadline. Several can share one entry, so do not count them.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
 - A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.
