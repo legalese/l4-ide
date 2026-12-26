@@ -431,11 +431,11 @@ queryPlanHandler' vis deployId fnName fnArgs = do
   -- inputs settle an answer the rule may not give. The decline is read from
   -- what the rule and the definitions it calls are written to do, through
   -- every module it imports, once, when the function is compiled
-  -- ('compiledDecline'). It comes before the cache is asked for, for three
-  -- reasons: a cache that 'ladderHandler' built and stored first cannot let a
-  -- plan be made from it; a declined rule that does not return a BOOLEAN is
-  -- told why, and not that it cannot be drawn; and a declined rule costs no
-  -- drawing here.
+  -- ('compiledDecline'). It is checked in this handler and not where the
+  -- cache is built, so a cache that 'ladderHandler' built and stored first
+  -- cannot let a plan be made from it. It comes before the cache is asked
+  -- for, so that a declined rule that does not return a BOOLEAN is told why,
+  -- and not that it cannot be drawn, and costs no drawing here.
   --
   -- QUESTIONS, option A, accepted by Meng 2026-12-26: no question list for such
   -- a rule, and the answer says why. Only this route declines. The ladder route

@@ -146,7 +146,9 @@ data Refusals = MkRefusals
 -- some definition that reaches it is asked, once, however many reach it; each
 -- cycle of definitions that call one another is answered once. A definition
 -- that is not one of the modules' own is read from its body, and what that
--- body names from the same answers.
+-- body names from the same answers. A definition that is one of the modules'
+-- own is looked up by the Unique of its name, and the body of the 'Decide'
+-- given is then not read: pass a 'Decide' taken from the modules given.
 refusalReasonsApart :: Set Unique -> [Module Resolved] -> Decide Resolved -> Refusals
 refusalReasonsApart setApart mods = reasonsOf
  where

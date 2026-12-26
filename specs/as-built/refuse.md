@@ -71,7 +71,7 @@ Code is cited by module and function, not by line.
   Three differences from `main` that #1208 lists are left for a separate decision and remain: the MCP door rewrites input names in a refusal's reason (`main` keeps it word for word), the service's wrapper does not set `answerInJust`, and its query plan does not take `?route=true`.
 - A query planner declines a rule whose `refusalReasons` is not empty, whatever inputs it is given.
   The service answers `400` with `"kind": "declined"`, the `rule`, its `reasons` and `declineMessage`'s sentence, `No query plan for <rule>: it may refuse to answer, with the reason "…".`
-  It answers before it asks for the cache that a plan is built from, so a ladder fetched first does not change it (`queryPlanHandler'` in `jl4-service/src/DataPlane.hs`).
+  It declines in the plan handler and not where the cache that a plan is built from is made, so a ladder fetched first does not change the answer; and it declines before it asks for that cache, so a declined rule that does not return a `BOOLEAN` is told why, and not that it cannot be drawn (`queryPlanHandler'` in `jl4-service/src/DataPlane.hs`).
   `GET .../ladder` is not declined: the cache of such a rule holds the ordinary simplified drawing, and the route serves it.
   Decided by Claude 2026-12-26, pending Meng's review: only the plan route declines, because Meng's ruling is about the question list and not the picture.
   `main` keeps its own way: its service has no separate ladder route, the ladder comes inside the plan answer, and that answer declines, so a declined rule has no picture on `main`'s service and has one here.
