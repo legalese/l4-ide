@@ -1,24 +1,26 @@
--- The name `presumed` gives a default taken at a named site is the rule's (or
--- record's) own name as its declaration writes it, behind the section it is
--- declared in, whatever the site called it (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T6b,
--- review m1, 2026-10-03; the section, overnight card O6, 2026-10-11). Two
--- things used to leak into it: an AKA alias and a mixfix rule's canonical
--- pattern. `scaled` is called by its own name, by its alias and by its
--- section-qualified name; the answer lists it once, as `Pricing.scaled`.
+-- A named (WITH) call through the batch re-print: `scaled` is called by its
+-- own name, by its AKA alias and by its section-qualified name, a mixfix rule
+-- (`scaled by`) is called by the name its pattern gives it, and a record is
+-- constructed with WITH; every input is written at the call. The row is
+-- answered, and `presumed` is empty, whichever name the site used. Two things
+-- used to leak into the name `presumed` gave a rule: an AKA alias and a
+-- mixfix rule's canonical pattern (TYPICALLY-ONE-BEHAVIOUR-SPEC.md T6b,
+-- review m1, 2026-10-03; the section, overnight card O6, 2026-10-11).
+-- The file keeps its name from the days when its inputs had defaults.
 
 § `Pricing`
 
 DECLARE Config
-  HAS timeout IS A NUMBER TYPICALLY 30
+  HAS timeout IS A NUMBER
       retries IS A NUMBER
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled AKA rescaled MEANS rate TIMES base
 
 GIVEN base IS A NUMBER
-      factor IS A NUMBER TYPICALLY 2
+      factor IS A NUMBER
 GIVETH A NUMBER
 base `scaled by` factor MEANS base TIMES factor
 
@@ -28,8 +30,8 @@ base `scaled by` factor MEANS base TIMES factor
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 DECIDE combine IS
-  (scaled WITH base IS n)
-    PLUS (rescaled WITH base IS n)
-    PLUS (`Pricing`.scaled WITH base IS n)
-    PLUS (`scaled by` WITH base IS n)
-    PLUS (Config WITH retries IS n)'s timeout
+  (scaled WITH base IS n, rate IS 3)
+    PLUS (rescaled WITH base IS n, rate IS 3)
+    PLUS (`Pricing`.scaled WITH base IS n, rate IS 3)
+    PLUS (`scaled by` WITH base IS n, factor IS 2)
+    PLUS (Config WITH retries IS n, timeout IS 30)'s timeout

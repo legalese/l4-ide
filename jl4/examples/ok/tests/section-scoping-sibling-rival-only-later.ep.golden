@@ -1,15 +1,15 @@
--- legalese/l4-ide#1352: why a rival that fits only through a later section's name
--- cannot simply be ignored. Part 1's own `x` is a BOOLEAN, which fits neither `f`;
--- Part 2's `x`, a STRING not inferred yet, is the only one that fits (the flat
--- fallback of spec §12, FIX D), and then both `f` would succeed through it. The
--- rival counts, `a` takes no default, and the call is 100, as it is with Part 2
--- above Part 1. Counting only what the section's own `x` fits makes the call
--- ambiguous with Part 2 below.
+-- legalese/l4-ide#1352: a named call whose own section's `x` fits no `f` falls
+-- back to the `x` of a later section. Part 1's own `x` is a BOOLEAN, which fits
+-- neither `f`; Part 2's `x`, a STRING not inferred yet, is the only one that fits
+-- (the flat fallback of spec §12, FIX D), and the `f` whose `b` is a STRING takes
+-- it, so the call is 100, as it is with Part 2 above Part 1. The file was written
+-- for a rival `f` that had a default; with the default gone it keeps the fallback,
+-- and not the ambiguity that the rival could cause.
 
 § `Part 1`
 x MEANS TRUE
 
-GIVEN a IS A NUMBER TYPICALLY 3
+GIVEN a IS A NUMBER
       b IS A NUMBER
 GIVETH A NUMBER
 f MEANS a PLUS b

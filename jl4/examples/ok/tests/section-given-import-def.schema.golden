@@ -5,12 +5,12 @@
             "type": "number"
         },
         "the rate": {
-            "default": 5.0e-2,
             "type": "number"
         }
     },
     "required": [
-        "amount"
+        "amount",
+        "the rate"
     ],
     "title": "tax on",
     "type": "object"

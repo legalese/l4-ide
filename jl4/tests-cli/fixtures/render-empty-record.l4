@@ -1,6 +1,6 @@
--- How `l4 render` and `l4 nlg` show `T WITHAL` on a record with no fields.
--- It checks to a named application with nothing written, so there is no field
--- list to show and no "where" to say: it reads as the record's own name.
+-- How `l4 render` and `l4 nlg` show the constructor of a record with no fields,
+-- written bare. It checks to a named application with nothing written, so there
+-- is no field list to show and no "where" to say: it reads as the record's own name.
 
 DECLARE Marker HAS
 
@@ -9,16 +9,16 @@ DECLARE Holder HAS
   n    IS A NUMBER
 
 GIVETH A Marker
-`the marker` MEANS Marker WITHAL
+`the marker` MEANS Marker
 
 GIVEN m IS A Marker
 GIVETH A BOOLEAN
 `is marker` m MEANS TRUE
 
 GIVETH A BOOLEAN
-`check` MEANS `is marker` (Marker WITHAL)
+`check` MEANS `is marker` (Marker)
 
 -- An empty record as the value of a field in a record that has fields.
-`a holder` MEANS Holder WITH mark IS (Marker WITHAL), n IS 1
+`a holder` MEANS Holder WITH mark IS (Marker), n IS 1
 
-#ASSERT `is marker` (Marker WITHAL)
+#ASSERT `is marker` (Marker)

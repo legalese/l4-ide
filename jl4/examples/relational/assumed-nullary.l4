@@ -16,8 +16,8 @@
 -- shape away from three legs that can emit it (#258 §2.5 — the middle end
 -- records, each leg rejects).
 --
--- It also pins the TYPICALLY drop. `days allowed` carries a default; the
--- lowering does not read it, and says so in the fidelity report rather than
+-- It once also pinned the TYPICALLY drop: `days allowed` carried a default,
+-- which the lowering did not read, and said so in the fidelity report rather than
 -- silently seeding the input. An input predicate is a fact the target asks
 -- about, and answering it in advance is not a lossless carry — it is a
 -- different program.
@@ -26,7 +26,7 @@
 
 § `Appeals`
     GIVEN `the notice was served` IS A BOOLEAN @desc the notice was served on the recipient
-          `days allowed` IS A NUMBER TYPICALLY 28
+          `days allowed` IS A NUMBER
 
 @export whether the recipient is in time to appeal
 GIVEN n IS A NUMBER

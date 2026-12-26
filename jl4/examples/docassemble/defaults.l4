@@ -1,5 +1,5 @@
--- Defaults and optionality: TYPICALLY -> `default:` prefill (R7, Advisory)
--- and MAYBE erased to optionality (R8):
+-- Optionality (R8; this file once also carried a TYPICALLY `default:` prefill, R7):
+-- MAYBE erased to optionality:
 --   MAYBE BOOLEAN -> yesnomaybe   (None IS NOTHING — exact, no loss)
 --   MAYBE STRING  -> required: False, with '' read back as NOTHING (Advisory)
 --
@@ -11,7 +11,7 @@
 DECLARE Purchase
     HAS
       @desc Whether the contract was concluded without the simultaneous physical presence of trader and consumer
-      `was concluded at a distance` IS A BOOLEAN TYPICALLY TRUE
+      `was concluded at a distance` IS A BOOLEAN
       @desc Whether the consumer expressly waived the cooling-off period; unanswered if the trader never asked
       `consumer confirmed waiver`   IS A MAYBE BOOLEAN
       @desc % off is shown at checkout as ${ discount_percent }; enter the code itself, or leave blank if none was used

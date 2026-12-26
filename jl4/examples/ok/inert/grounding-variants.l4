@@ -2,7 +2,7 @@
 --
 --   * grounding        — how to read an atom nobody answered:
 --                        'show what's known' (Kleene) / closed world / open world
---   * respect defaults — whether the TYPICALLY presumptions below are in play at all
+--   * respect defaults — whether a TYPICALLY presumption is in play at all (none is, in this file now)
 --
 -- The point of the file is that ONE GLOBAL SETTING IS THE WRONG SHAPE, and the first
 -- two decisions demonstrate why by disagreeing about which reading is safe.
@@ -82,19 +82,19 @@ DECIDE `rule 7 is satisfied` IF
         AND `the escape route is clear`
 
 
--- == 4. DEFAULTS — the other axis ==
+-- == 4. DEFAULTS — the other axis (nothing is in play here now) ==
 
--- `respect defaults` off demotes each TYPICALLY from a value to a mere mark: the box
--- stays fine-dashed and keeps its tag (so you can still see WHERE a presumption was
--- available) while the value it supplied disappears. Answer: how much of this verdict
--- was resting on presumptions rather than facts?
+-- This section once showed `respect defaults`, which demotes each TYPICALLY from a
+-- value to a mere mark. The file has no TYPICALLY now, so the knob has nothing to act
+-- on here; the section stays for the grounding reading of the atoms below.
+-- Answer: how much of this verdict was resting on unanswered atoms rather than facts?
 --
--- Turn defaults OFF and grounding to CLOSED and every leaf here reads
--- "assumed false (typically off)" — both things that happened to it, named.
+-- Turn grounding to CLOSED and an atom nobody answered reads as assumed false.
+--
 GIVEN
-  `the applicant is of age`     IS A BOOLEAN TYPICALLY TRUE
-  `the applicant is bankrupt`   IS A BOOLEAN TYPICALLY FALSE
-  `a guarantor has signed`      IS A BOOLEAN TYPICALLY FALSE
+  `the applicant is of age`     IS A BOOLEAN
+  `the applicant is bankrupt`   IS A BOOLEAN
+  `a guarantor has signed`      IS A BOOLEAN
   `the deposit has cleared`     IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `the tenancy may proceed` IF
@@ -139,9 +139,9 @@ DECIDE `perm3 — negation over a group` IF
         AND q )
     OR      r
 
-GIVEN p IS A BOOLEAN TYPICALLY TRUE
+GIVEN p IS A BOOLEAN
       q IS A BOOLEAN
-      r IS A BOOLEAN TYPICALLY FALSE
+      r IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `perm4 — presumed and assumed on one rung` IF
         p

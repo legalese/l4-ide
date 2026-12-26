@@ -1,8 +1,8 @@
 -- A rule that lacks a name the site writes still counts as a reading of the
--- site, so a default is not taken to choose the other rule. Only a value that
+-- site, so the other rule is not chosen by it. Only a value that
 -- does not fit the type of an input the rule HAS rules it out
--- (ok/typically-overload-fit.l4). Each site below is ambiguous, as it was
--- before TYPICALLY.
+-- (ok/typically-overload-fit.l4). Each site below is ambiguous, and says so.
+--
 
 -- 1. The author means the flat fee, the second rule, and writes `amount`, the
 -- first rule's spelling of its input, by mistake. If the second rule were ruled
@@ -10,7 +10,7 @@
 -- the misspelling would go unreported.
 GIVEN amount IS A NUMBER
       currency IS A STRING
-      rate IS A NUMBER TYPICALLY 0.02
+      rate IS A NUMBER
 GIVETH A NUMBER
 fee MEANS amount TIMES rate
 
@@ -23,7 +23,7 @@ fee MEANS 5
 
 -- 2. The other rule shares no name with the site at all. It is still a reading
 -- the author may have meant, and the site does not say which.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base

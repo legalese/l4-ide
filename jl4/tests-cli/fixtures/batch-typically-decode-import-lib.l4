@@ -4,4 +4,4 @@
 § `Stock items`
 
 DECLARE `Paint Order` HAS
-  coats IS A NUMBER TYPICALLY 2
+  coats IS A MAYBE NUMBER

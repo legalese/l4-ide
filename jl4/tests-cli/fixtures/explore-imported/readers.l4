@@ -15,7 +15,7 @@ GIVETH A BOOLEAN
 `is taken` dflt MEANS fromMaybe dflt (RECALL OFFICIAL's `taken`)
 
 § `Terms`
-    GIVEN rate IS A NUMBER TYPICALLY 3
+    GIVEN rate IS A NUMBER
 
 GIVETH A NUMBER
 `the window` MEANS rate TIMES 10

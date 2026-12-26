@@ -1,12 +1,17 @@
--- l4 batch over two defaulted inputs, one of them with a name holding a
--- semicolon: names may contain the characters a separator would need, which
--- is why the CSV `presumed` column is a JSON list.
-
-§ `Capacity`
-    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
+-- l4 batch over two MAYBE inputs a row leaves out, one of them with a name
+-- holding a semicolon: names may contain the characters a separator would need,
+-- which is why the CSV `presumed` column is a JSON list.
 
 @export Can contract
 GIVEN `is adult` IS A BOOLEAN
-      `of sound mind; sober` IS A BOOLEAN TYPICALLY TRUE
+      `has capacity` IS A MAYBE BOOLEAN
+      `of sound mind; sober` IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
-`can contract` MEANS `is adult` AND `has capacity` AND `of sound mind; sober`
+`can contract` MEANS
+  `is adult` AND
+  (CONSIDER `has capacity`
+     WHEN JUST b THEN b
+     WHEN NOTHING THEN TRUE) AND
+  (CONSIDER `of sound mind; sober`
+     WHEN JUST b THEN b
+     WHEN NOTHING THEN TRUE)

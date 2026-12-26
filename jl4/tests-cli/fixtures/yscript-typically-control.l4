@@ -1,5 +1,5 @@
--- The control for the two TYPICALLY refusals beside it: the same module with no
--- TYPICALLY, which compiles. Without it the refusals could be about anything.
+-- The control for the yscript refusals beside it: a module of two BOOLEAN ASSUMEs
+-- and an @export rule over them, which compiles. Without it the refusals could be about anything.
 ASSUME `has capacity` IS A BOOLEAN
 ASSUME `is adult` IS A BOOLEAN
 

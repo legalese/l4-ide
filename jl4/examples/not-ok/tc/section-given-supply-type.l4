@@ -16,7 +16,7 @@
 -- The remedy is to supply a number. See doc/reference/syntax/section-given.md.
 
 § `Rates`
-    GIVEN rate IS A NUMBER TYPICALLY 0.05
+    GIVEN rate IS A NUMBER
 
 GIVETH A NUMBER
 scaled MEANS 100 TIMES rate

@@ -1,10 +1,16 @@
--- l4 batch over a rule GIVEN with a TYPICALLY default
--- (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md, W3).
+-- l4 batch over a MAYBE input of a rule that a row leaves out
+-- (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md, W3): NOTHING, while presumption
+-- is soft, and listed in `presumed`; missing while it is hard.
+-- The vehicle of the YAML and CSV forms of a row with the input left out.
 
 @export Rule default
-GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
+GIVEN `has capacity` IS A MAYBE BOOLEAN
       `is adult` IS A BOOLEAN
 GIVETH A BOOLEAN
-`can contract` MEANS `is adult` AND `has capacity`
+`can contract` MEANS
+  `is adult` AND
+  (CONSIDER `has capacity`
+     WHEN JUST b THEN b
+     WHEN NOTHING THEN TRUE)
 
-#EVAL `can contract` TRUE TRUE
+#EVAL `can contract` (JUST TRUE) TRUE

@@ -9,11 +9,11 @@
 -- call (sections 2 and 3) is compared with the other rule's types, so the types
 -- settle which rule a call means.
 
--- 1. Two `f` rules; the first takes its default for `b`, the second takes `a`
--- alone and is the one the site means. Every site below has the first `f` as a
--- rival that could take `a`. Each level doubles the value: 2^14 = 16384.
+-- 1. Two `f` rules; the first takes `a` and `b`, the second takes `a` alone and
+-- is the one the site means. Every site below has the first `f` as a rival that
+-- could take `a`. Each level doubles the value: 2^14 = 16384.
 GIVEN a IS A NUMBER
-      b IS A NUMBER TYPICALLY 1
+      b IS A NUMBER
 GIVETH A NUMBER
 f MEANS a PLUS b
 
@@ -24,7 +24,7 @@ f MEANS a TIMES 2
 #EVAL (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS (f WITH a IS 1))))))))))))))
 
 -- 2. A value that is a positional call is checked, so the types settle the choice.
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
@@ -38,13 +38,13 @@ GIVEN x IS A NUMBER
 GIVETH A NUMBER
 double MEANS x TIMES 2
 
-#EVAL scaled WITH base IS (double 5)               -- 30: `rate` takes its default
+#EVAL scaled WITH base IS (double 5), rate IS 3    -- 30
 
 -- 3. A value that holds a named call can be given a name first, and the name is
 -- checked.
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
-viaWhere MEANS scaled WITH base IS m
+viaWhere MEANS scaled WITH base IS m, rate IS 3
   WHERE m MEANS double WITH x IS n
 
 #EVAL viaWhere 5                                   -- 30

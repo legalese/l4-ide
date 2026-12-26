@@ -8,7 +8,7 @@
 -- jl4/tests/Main.hs rather than a whole-directory glob.
 
 § `Rates`
-    GIVEN `the rate` IS A NUMBER TYPICALLY 0.05
+    GIVEN `the rate` IS A NUMBER
 
 GIVEN amount IS A NUMBER
 GIVETH A NUMBER
