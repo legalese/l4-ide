@@ -43,14 +43,14 @@ GIVETH A DEONTIC Actor Msg
 `a rule swaps` MEANS
     PARTY Alice MUST swap Alice Bob WITHIN 10
 
--- (4) a rule called by name, with an input left to its default: `sender` is
--- Alice, and `recipient` is listed first
+-- (4) a rule called by name, with the inputs written out of their listed order:
+-- `sender` is written as Alice, and `recipient` is listed first
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `message to` recipient sender MEANS Msg sender recipient "hi"
 
-`a message to bob` MEANS `message to` WITH recipient IS Bob
+`a message to bob` MEANS `message to` WITH recipient IS Bob, sender IS Alice
 
 GIVETH A DEONTIC Actor Msg
 `bob is not the sender` MEANS
@@ -65,10 +65,10 @@ GIVETH A DEONTIC Actor Msg
     AT 1 PARTY Bob DOES `message to` Bob Alice
 
 -- (6) a rule that builds its act the other way round from how it lists its
--- inputs: the performer of `write crossed Bob Alice` is Alice, and of the call
--- that leaves `sender` to its default, Alice
+-- inputs: the performer of `write crossed Bob Alice` is Alice, and of the named
+-- call that writes `sender` as Alice, also Alice
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `write crossed` MEANS Msg sender recipient "x"
 
@@ -78,7 +78,7 @@ GIVETH A DEONTIC Actor Msg
 
 GIVETH A DEONTIC Actor Msg
 `crossed, by default` MEANS
-    PARTY Bob MUST (`write crossed` WITH recipient IS Alice) WITHIN 10
+    PARTY Bob MUST (`write crossed` WITH recipient IS Alice, sender IS Alice) WITHIN 10
 
 -- (7) a chain of rules, each calling the one before, is read to its end: the
 -- performer of `g4 Alice Bob` is Alice, however many rules it passes through

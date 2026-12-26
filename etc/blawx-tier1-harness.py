@@ -76,7 +76,6 @@ SEEDS = [
     "antisocial", "antisocial-twin",
     "alcohol", "alcohol-twin",
     "housing-grounds",
-    "defaults",
     # NOT over a computed decision, written as its classical dual (#1177)
     "negated-decision", "negated-decision-or", "negated-decision-and",
     "negated-decision-comparison", "negated-decision-conditional",

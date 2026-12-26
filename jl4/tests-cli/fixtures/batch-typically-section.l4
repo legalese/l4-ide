@@ -1,14 +1,13 @@
--- l4 batch over a section GIVEN with a TYPICALLY default
--- (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md, W3). A row that leaves
--- `has capacity` out takes TRUE, and lists it in `presumed`, but only when
--- the rule actually reads it: `is adult` FALSE short-circuits it away.
+-- l4 batch over a section GIVEN (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md, W3).
+-- A row supplies `has capacity` as it supplies any other input; this is the
+-- vehicle of the CSV, JSON and YAML format checks (a byte-order mark, CRLF line
+-- ends, a ragged record, null and {} for an input), and of the section case of
+-- the unknown-name warnings.
 
 § `Capacity`
-    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
+    GIVEN `has capacity` IS A BOOLEAN
 
 @export Can contract
 GIVEN `is adult` IS A BOOLEAN
 GIVETH A BOOLEAN
 `can contract` MEANS `is adult` AND `has capacity`
-
-#EVAL `can contract` TRUE

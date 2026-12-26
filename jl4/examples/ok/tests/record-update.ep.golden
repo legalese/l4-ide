@@ -222,8 +222,8 @@ GIVETH A Labelled NUMBER
 
 -- A field with a usual value keeps what the BASE holds, not the usual value.
 DECLARE Paint HAS
-    colour IS A STRING TYPICALLY "red"
-    coats  IS A NUMBER TYPICALLY 2
+    colour IS A STRING
+    coats  IS A NUMBER
 
 `green paint` MEANS Paint WITH colour IS "green", coats IS 3
 

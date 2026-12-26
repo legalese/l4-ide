@@ -1,11 +1,11 @@
 -- R8 does not rule on overloads, so a named site that two rules of the same name
--- could each take gets no default (TYPICALLY-ONE-BEHAVIOUR-SPEC.md section 4.2;
--- review silent F3, 2026-10-03; narrowed by decision O3, 2026-10-11). Before W4
--- the first #EVAL below was ambiguous: neither `scaled` had every input it needs.
--- It must stay so, and not quietly become the first `scaled`, run on a presumed
--- rate, when what the author meant was the second and forgot `factor`.
+-- could each take chooses neither (TYPICALLY-ONE-BEHAVIOUR-SPEC.md section 4.2;
+-- review silent F3, 2026-10-03; narrowed by decision O3, 2026-10-11). The first
+-- #EVAL below is ambiguous: neither `scaled` has every input it needs.
+-- It must stay so, and not quietly become one of the two `scaled`, when what
+-- the author meant was the second and forgot `factor`.
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
@@ -15,8 +15,8 @@ GIVEN base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS base PLUS factor
 
--- ambiguous, as before W4: a named site that leaves out a defaulted input does
--- not choose the overload that has a default for it
+-- ambiguous: a named site that leaves out an input of each overload chooses
+-- neither
 #EVAL scaled WITH base IS 10
 
 -- these two write every input one overload needs and are fine (11 and 20); the error above stops evaluation

@@ -6,7 +6,7 @@ IMPORT `period-deadline-own`
 -- A deadline written as a calendar period (Time Units card U1, option B).
 -- Every way of reaching WITHIN or AFTER with a period checks with no
 -- annotation: a literal count, a count that is an input, a period that is an
--- input, a period bound in a WHERE, a period with a TYPICALLY default, a
+-- input, a period bound in a WHERE, a count that is a section GIVEN, a
 -- period anchored to the join, an opening edge, and a period a module defines
 -- for itself. A bare number keeps its meaning beside them.
 
@@ -15,9 +15,9 @@ DECLARE Action IS ONE OF pay HAS amount IS A NUMBER
                          deliver
 
 § `Terms`
-    -- A TYPICALLY default must be a literal, and a period is not one, so
-    -- the default goes on the count, and the period word comes after it.
-    GIVEN `grace` IS A NUMBER TYPICALLY 14
+    -- The count is a section GIVEN, and the period word comes after it:
+    -- `grace` days.
+    GIVEN `grace` IS A NUMBER
 
 GIVETH A DEONTIC Person Action
 `literal count` MEANS

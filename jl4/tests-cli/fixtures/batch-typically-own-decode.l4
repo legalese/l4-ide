@@ -1,10 +1,10 @@
 -- l4 batch over a rule that decodes JSON of its own (review M3). The
 -- presumption switch reaches only the request's decode: here the rule's
--- `Settings` takes its `limit` default in both modes, because no row can
--- supply it, and in both modes the answer says it rests on it.
+-- `Settings` takes NOTHING for its MAYBE `limit` in both modes, because no row
+-- can supply it, and in both modes the answer says it rests on it.
 
 DECLARE Settings HAS
-  limit IS A NUMBER TYPICALLY 10
+  limit IS A MAYBE NUMBER
 
 GIVEN s IS A STRING
 GIVETH AN EITHER STRING Settings
@@ -15,5 +15,8 @@ GIVEN amount IS A NUMBER
 GIVETH A BOOLEAN
 DECIDE `within limit` amount IF
   CONSIDER parseSettings "{}"
-    WHEN RIGHT st THEN amount <= st's limit
+    WHEN RIGHT st THEN
+      CONSIDER st's limit
+        WHEN JUST l THEN amount <= l
+        WHEN NOTHING THEN TRUE
     WHEN LEFT e THEN FALSE

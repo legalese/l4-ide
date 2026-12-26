@@ -21,14 +21,13 @@ GIVETH A DEONTIC Actor Act
 
 #EVAL EVALTRACE `rent` 0 (LIST (EVENT tenant pay 1), (EVENT tenant ping (`spin` 0)))
 
--- the time a default gives: `grace` takes its default, 3, and the event is at 5.
--- Reached, the trace says so, as the same events given to EVALTRACE do; the
--- note is in tests-cli/fixtures/stamp-order/default-note.l4
-GIVEN `grace` IS A NUMBER TYPICALLY 3
+-- the time a call gives: `day` is `base` plus `grace`, written as 2 and 3, so the event is at 5.
+-- Reached, the trace gives the same time as the same events given to EVALTRACE do.
+GIVEN `grace` IS A NUMBER
       `base` IS A NUMBER
 GIVETH A NUMBER
 `day` MEANS `base` PLUS `grace`
 
 #TRACE `rent` AT 0 WITH
-  PARTY tenant DOES ping AT (`day` WITH `base` IS 2)
+  PARTY tenant DOES ping AT (`day` WITH `base` IS 2, `grace` IS 3)
   PARTY tenant DOES pay AT 6

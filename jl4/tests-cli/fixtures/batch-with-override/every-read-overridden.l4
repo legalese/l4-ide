@@ -2,7 +2,7 @@
 -- overridden, so the row's `r` is never read. `l4 run` answers 300.
 
 § `Rates`
-    GIVEN r IS A NUMBER TYPICALLY 3
+    GIVEN r IS A NUMBER
 
 GIVETH A NUMBER
 inner MEANS r

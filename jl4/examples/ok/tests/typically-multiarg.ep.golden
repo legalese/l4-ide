@@ -4,8 +4,7 @@
 -- directives first, so the #ASSERT lines below are not part of that check: the
 -- printed directive is covered by jl4-core/test/PrintRoundtripSpec.hs and by the
 -- evaluation differential of CLAUDE.md section 3.2.1.
--- Every default here is a literal (HAIRCUT, 2026-10-12): the call sites, not the
--- defaults, are what has several arguments.
+-- No input here has a default: it is the call sites that have several arguments.
 
 GIVEN a IS A NUMBER
       b IS A NUMBER
@@ -17,7 +16,7 @@ GIVEN x IS A NUMBER
 GIVETH A NUMBER
 pair MEANS x TIMES y
 
-GIVEN rate IS A NUMBER TYPICALLY 3
+GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER
 scaled MEANS rate TIMES base
@@ -28,5 +27,5 @@ GIVETH A NUMBER
 total MEANS (combine WITH a IS n, b IS 1) PLUS (pair WITH x IS (combine WITH a IS 2, b IS 3), y IS n) PLUS (scaled WITH base IS n, rate IS 2)
 
 #ASSERT (scaled WITH base IS 10, rate IS 2) EQUALS 20
-#ASSERT (scaled WITH base IS 10) EQUALS 30
+#ASSERT (scaled WITH rate IS 3, base IS 10) EQUALS 30
 #ASSERT (total 4) EQUALS 33

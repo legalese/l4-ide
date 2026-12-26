@@ -1,4 +1,4 @@
-`f`
-`g`
-`f` is equal to 40
-`g` is equal to 990
+`f` where `foo` is 4
+`g` where `foo` is 99
+`f` where `foo` is 4 is equal to 40
+`g` where `foo` is 99 is equal to 990

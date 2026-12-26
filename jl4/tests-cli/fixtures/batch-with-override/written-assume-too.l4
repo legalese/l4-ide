@@ -7,7 +7,7 @@
 ASSUME `flat fee` IS A NUMBER
 
 § `Rates`
-    GIVEN r IS A NUMBER TYPICALLY 3
+    GIVEN r IS A NUMBER
 
 GIVETH A NUMBER
 inner MEANS r

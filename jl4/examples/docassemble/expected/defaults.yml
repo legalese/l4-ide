@@ -15,7 +15,6 @@ question: |
 fields:
   - "was concluded at a distance": p.was_concluded_at_a_distance
     datatype: yesnoradio
-    default: True
     help: "Whether the contract was concluded without the simultaneous physical presence of trader and consumer"
 ---
 id: q_p.consumer_confirmed_waiver

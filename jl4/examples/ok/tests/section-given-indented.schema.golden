@@ -11,13 +11,13 @@
             "type": "number"
         },
         "surcharge": {
-            "default": 2,
             "type": "number"
         }
     },
     "required": [
         "amount",
-        "applicable rate"
+        "applicable rate",
+        "surcharge"
     ],
     "title": "tax on",
     "type": "object"

@@ -4,14 +4,15 @@
 -- A section GIVEN, and a rule that reads it. Discharge runs per module, so this
 -- rule gains a trailing input for `the rate` when THIS file is discharged --
 -- while an importer's call site was checked against the arity written here.
+-- `the rate` has no default, so a run here supplies it with WITH.
 
 § `Rates`
-    GIVEN `the rate` IS A NUMBER TYPICALLY 0.05
+    GIVEN `the rate` IS A NUMBER
 
 @export
 GIVEN amount IS A NUMBER
 GIVETH A NUMBER
 `tax on` amount MEANS amount TIMES `the rate`
 
-#EVAL `tax on` 100
-#ASSERT (`tax on` 100) EQUALS 5
+#EVAL `tax on` WITH amount IS 100, `the rate` IS 0.05
+#ASSERT (`tax on` WITH amount IS 100, `the rate` IS 0.05) EQUALS 5

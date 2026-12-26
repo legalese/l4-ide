@@ -3383,11 +3383,8 @@ spec = describe "l4 explore" do
         pure (f, r)
       let skipped = [ f | (f, Nothing) <- results ]
           done = [ (f, r) | (f, Just r) <- results ]
-      -- the files that import a sibling file cannot be read alone, and are the only ones not checked
-      sort skipped `shouldBe`
-        [ "jl4/examples/ok/section-given-import-contract-call.l4"
-        , "jl4/examples/ok/section-given-import-contract-chain.l4"
-        , "jl4/examples/ok/section-given-import-contract-mid.l4" ]
+      -- a file that imports a sibling file cannot be read alone and would be the only kind not checked: none is listed now
+      sort skipped `shouldBe` []
       -- every other file explored, and had walks checked
       -- no library is loaded here (the command line loads it), so a start written as a date is not read and a
       -- contract that calls a library function (`elem`, `filter`) cannot run at its outset: the explorer says
@@ -3592,7 +3589,7 @@ spec = describe "l4 explore" do
         notes `shouldSatisfy` any (why `Text.isInfixOf`)
         notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
     forM_ ["a call that reads a section GIVEN", "an in-place call that reads a section GIVEN"] \ name ->
-      it ("does not draw the act of the party the GIVEN's default gives where a WITH supplies another: " <> Text.unpack name) do
+      it ("does not draw the act of the party the GIVEN names where a WITH supplies another: " <> Text.unpack name) do
         (_, _, acts) <- exploreReads name
         filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
   where

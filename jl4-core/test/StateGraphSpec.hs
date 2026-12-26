@@ -1584,7 +1584,7 @@ considerListSrc =
 -- drawn, so its operand is the dead-end state the base drew, named @branch@;
 -- the second is a junction named @one of@. Review of 2c64a4b8fe, finding I2:
 -- naming the first @one of@ made a dead end look like a junction, and changed
--- the base's output for @ok/section-given-import-contract-call.l4@.
+-- the base's output for @ok/section-given-import-contract-call.l4@ (a fixture since deleted).
 considerOperandSrc :: Bool -> [Text]
 considerOperandSrc followable =
   [ "GIVEN duty IS A DEONTIC Person Action"

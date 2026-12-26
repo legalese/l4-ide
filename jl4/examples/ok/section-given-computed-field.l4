@@ -10,7 +10,7 @@
 -- it has a file of its own.
 
 § `Rates`
-    GIVEN `the rate` IS A NUMBER TYPICALLY 0.05
+    GIVEN `the rate` IS A NUMBER
 
 DECLARE Sale
     HAS amount IS A NUMBER
@@ -22,9 +22,8 @@ GIVETH A NUMBER
 -- Supplied at the call: the value reaches the field's own body.
 #EVAL `tax of the sample sale` WITH `the rate` IS 0.07
 
--- Nothing supplied: the binder's TYPICALLY is filled in at the root, and the
--- computed field sees it.
-#EVAL `tax of the sample sale`
+-- Supplied again, with another value: the computed field sees that one.
+#EVAL `tax of the sample sale` WITH `the rate` IS 0.05
 
 -- `WITH` attaches to a NAME, not to an arbitrary expression, so a projection
 -- cannot carry one directly: `(Sale WITH amount IS 200)'s tax WITH ...` is a
@@ -32,4 +31,4 @@ GIVETH A NUMBER
 -- projection, as `tax of the sample sale` does above.
 
 #ASSERT (`tax of the sample sale` WITH `the rate` IS 0.07) EQUALS 7
-#ASSERT `tax of the sample sale` EQUALS 5
+#ASSERT (`tax of the sample sale` WITH `the rate` IS 0.05) EQUALS 5

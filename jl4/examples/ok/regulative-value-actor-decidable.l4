@@ -80,16 +80,16 @@ GIVETH A DEONTIC Actor Msg
     PARTY Alice MUST EXACTLY (send e Bob) WITHIN 10
 
 -- A rule that lists its inputs recipient first. What it builds is sent by the
--- sender, whichever order the inputs are listed or written in, and `sender`
--- is Alice unless the call says otherwise.
+-- sender, whichever order the inputs are listed or written in.
+-- `a message to bob` writes `sender` as Alice.
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `message to` recipient sender MEANS Msg sender recipient "hi"
 
 `bob writes to alice` MEANS `message to` WITH recipient IS Alice, sender IS Bob
 
-`a message to bob` MEANS `message to` WITH recipient IS Bob
+`a message to bob` MEANS `message to` WITH recipient IS Bob, sender IS Alice
 
 GIVETH A DEONTIC Actor Msg
 `bob writes` MEANS
@@ -107,16 +107,16 @@ GIVETH A DEONTIC Actor Msg
     AT 1 PARTY Bob DOES `bob writes to alice`
 
 -- A rule that lists its inputs in the GIVEN order and builds its act the other
--- way round, with no inputs written after its name. The call that leaves `sender`
--- to its default, and the positional call, are both from Alice.
+-- way round, with no inputs written after its name. The call that writes `sender`
+-- as Alice, and the positional call, are both from Alice.
 GIVEN recipient IS AN Actor
-      sender    IS AN Actor TYPICALLY Alice
+      sender    IS AN Actor
 GIVETH A Msg
 `write crossed` MEANS Msg sender recipient "x"
 
 GIVETH A DEONTIC Actor Msg
 `crossed, by default` MEANS
-    PARTY Alice MUST (`write crossed` WITH recipient IS Bob) WITHIN 10
+    PARTY Alice MUST (`write crossed` WITH recipient IS Bob, sender IS Alice) WITHIN 10
 
 GIVETH A DEONTIC Actor Msg
 `crossed, positionally` MEANS

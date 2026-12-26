@@ -1,10 +1,11 @@
--- l4 batch over an export whose only input has a default. A CSV row whose
--- one cell is "" (T3c: empty, so absent) is still a row and takes the
--- default; so does a JSON row {} that supplies nothing.
-
-§ `Capacity`
-    GIVEN `has capacity` IS A BOOLEAN TYPICALLY TRUE
+-- l4 batch over an export whose only input is a MAYBE. A CSV row whose
+-- one cell is "" (T3c: empty, so absent) is still a row and is NOTHING;
+-- so is a JSON row {} that supplies nothing.
 
 @export Capacity check
+GIVEN `has capacity` IS A MAYBE BOOLEAN
 GIVETH A BOOLEAN
-`capacity check` MEANS `has capacity`
+`capacity check` MEANS
+  CONSIDER `has capacity`
+    WHEN JUST b THEN b
+    WHEN NOTHING THEN TRUE

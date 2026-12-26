@@ -101,16 +101,16 @@ GIVETH A DEONTIC Person Action
 #TRACE `from noon` AT (YMD 2026 6 1) WITH
   PARTY Buyer DOES order AT (YMD 2026 6 2)
 
--- A count with a TYPICALLY default that only working out the residual's
--- date reads: the run names the default it took to show that date.
+-- A count that only working out the residual's date reads, supplied at the trace.
+-- (It was a TYPICALLY default before this file was converted.)
 § `Grace`
-    GIVEN `grace` IS A NUMBER TYPICALLY 14
+    GIVEN `grace` IS A NUMBER
 
 GIVETH A DEONTIC Person Action
 `pay within the grace period` MEANS
   PARTY Buyer MUST pay 100 WITHIN `grace` days
 
-#TRACE `pay within the grace period` AT (YMD 2026 6 1) WITH
+#TRACE (`pay within the grace period` WITH `grace` IS 14) AT (YMD 2026 6 1) WITH
 
 -- A count that is not known: the period is not known either, and the run
 -- says what it waits on.
