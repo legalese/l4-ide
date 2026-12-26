@@ -11922,7 +11922,7 @@ allocate_ (Var ann n) env = do
         -- The guard is the one 'autoApplyDischargedImport' and 'matchGivens''
         -- use. A rule with inputs of its own, and a record constructor, each
         -- passed on as a value, still fail it and stay functions
-        -- (ok/section-given-import-operand-call.l4).
+        -- (pinned by a fixture that has since been deleted with TYPICALLY).
         discharged <- dischargedImportClosure r
         if discharged
           then fst <$> allocateRecursive (App ann n []) (const env)
