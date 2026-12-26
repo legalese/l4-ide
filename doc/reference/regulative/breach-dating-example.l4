@@ -1,8 +1,24 @@
--- Two rules that each end in a breach, for the section "When a breach happened"
--- of consequences.md.
+-- The examples of consequences.md for a rule that starts after its deadline
+-- and for the section "When a breach happened".
 
-DECLARE Party IS ONE OF P, Q
-DECLARE Action IS ONE OF x, y
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Person IS ONE OF Alice, Bob, Tenant, Landlord
+DECLARE Action IS ONE OF x, y, z, pay, deliver, `give notice`, `inspect the flat`
+
+-- a rule that starts on day 10 with a deadline of day 0
+GIVETH A DEONTIC Person Action
+`late start` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN -10
+  LEST PARTY Bob MUST deliver WITHIN 3
+
+#TRACE `late start` AT 10 WITH
+  PARTY Bob DOES deliver AT 12
+
+#TRACE `late start` AT 10 WITH
+  PARTY Bob DOES deliver AT -5
+  PARTY Bob DOES deliver AT 12
 
 -- both deadlines are 5, and one event at 10 shows both missed
 GIVETH A DEONTIC Party Action
@@ -18,7 +34,21 @@ GIVETH A DEONTIC Party Action
 #TRACE `both due at 5, the other way round` AT 0 WITH
   WAITUNTIL 10
 
-DECLARE Person IS ONE OF Alice, Bob
+-- the rule starts on day 10, after its deadline, and an event on day 5 shows the miss
+GIVETH A DEONTIC Person Action
+`pay at once` MEANS PARTY Alice MUST pay WITHIN -10
+
+#TRACE `pay at once` AT 10 WITH
+  WAITUNTIL 5
+
+-- P misses day 1, Q day 10 and R day 5, and one event on day 12 shows all three
+GIVETH A DEONTIC Party Action
+`three duties` MEANS
+  ((PARTY P MUST x WITHIN 1) ROR (PARTY Q MUST y WITHIN 10))
+    RAND (PARTY R MUST z WITHIN 5)
+
+#TRACE `three duties` AT 0 WITH
+  WAITUNTIL 12
 
 -- Alice's deadline is 8, Bob's is 2 and a BREACH follows it
 GIVETH A DEONTIC Person Action
@@ -29,3 +59,23 @@ GIVETH A DEONTIC Person Action
 
 #TRACE `alice and bob` AT 0 WITH
   WAITUNTIL 10
+
+-- the same events to day 5, to day 20, and to day 5 stepped on to day 20
+GIVEN `days left` IS A NUMBER
+GIVETH A DEONTIC Person Action
+`move out` `days left` MEANS
+  (PARTY Tenant MUST `give notice` WITHIN `days left`)
+  RAND
+  (PARTY Landlord MUST `inspect the flat` WITHIN `days left` + 8 LEST BREACH BY Landlord BECAUSE "no inspection")
+
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+  WAITUNTIL 20
+
+GIVETH A DEONTIC Person Action
+`after day 5` MEANS EVALTRACE (`move out` (0 - 10)) 10 (LIST WAITUNTIL 5)
+
+#EVAL EVALTRACE `after day 5` 5 (LIST WAITUNTIL 20)
