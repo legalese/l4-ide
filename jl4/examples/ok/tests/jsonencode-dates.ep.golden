@@ -1,0 +1,57 @@
+-- JSONENCODE writes a DATE, a TIME and a DATETIME as strings that JSONDECODE
+-- reads. A DATETIME is written in UTC, so it reads back as the same instant.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT time
+IMPORT datetime
+
+TIMEZONE IS "Asia/Singapore"
+
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS
+    amount     IS A NUMBER
+    `due date` IS A DATE
+
+DECLARE Appointment HAS
+  day      IS A DATE
+  opens    IS A TIME
+  starts   IS A DATETIME
+  reminder IS A MAYBE DATE
+
+DECIDE `half past ten` IS TIME_FROM_HMS 10 30 0
+
+DECIDE `the appointment` IS
+  Appointment WITH
+    day      IS Date 31 1 2026
+    opens    IS `half past ten`
+    starts   IS Datetime (Date 31 1 2026) `half past ten`
+    reminder IS JUST (Date 5 1 2026)
+
+#EVAL JSONENCODE (Date 31 1 2026)
+#EVAL JSONENCODE `half past ten`
+#EVAL JSONENCODE (TIME_FROM_HMS 10 30 15.5)
+#EVAL JSONENCODE (Datetime (Date 31 1 2026) `half past ten`)
+#EVAL JSONENCODE (Datetime (Date 1 6 2026) (TIME_FROM_HMS 9 0 0) "Europe/London")
+#EVAL JSONENCODE (LIST (Date 31 1 2026), (Date 1 2 2026))
+#EVAL JSONENCODE `the appointment`
+#EVAL JSONENCODE (EVENT "Ann" (payment 5 (Date 31 1 2026)) 3)
+
+-- read back
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING Appointment
+`appointment in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING TIME
+`time in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING (EVENT STRING Action)
+`event in` text MEANS JSONDECODE text
+
+#EVAL `event in` (JSONENCODE (EVENT "Ann" (payment 5 (Date 31 1 2026)) 3))
+#ASSERT `appointment in` (JSONENCODE `the appointment`) EQUALS RIGHT `the appointment`
+#ASSERT `time in` (JSONENCODE (TIME_FROM_HMS 10 30 15.5)) EQUALS RIGHT (TIME_FROM_HMS 10 30 15.5)

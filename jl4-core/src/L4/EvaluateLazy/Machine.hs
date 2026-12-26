@@ -167,6 +167,8 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeEvent1 {- -} Reference Reference Reference -- party, action and time of an event; waiting for the party
+  | JsonEncodeEvent2 Reference {- -} Reference Reference -- the same; waiting for the action
   deriving stock Show
 
 -- ----------------------------------------------------------------------------
@@ -2404,7 +2406,7 @@ backward val = withPoppedFrame $ \ case
             -- All fields encoded! Build the final JSON object
             -- Note: acc is in reverse order, so reverse it
             let allPairs = reverse newAcc
-                jsonFields = map (\(fname, fval) -> "\"" <> fname <> "\":" <> fval) allPairs
+                jsonFields = map (\(fname, fval) -> "\"" <> escapeJson fname <> "\":" <> fval) allPairs
                 jsonObject = "{" <> Text.intercalate "," jsonFields <> "}"
             continueBackward $ ValString jsonObject
           ((nextFieldName, nextFieldRef):rest) -> do
@@ -2415,6 +2417,15 @@ backward val = withPoppedFrame $ \ case
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
+  Just (JsonEncodeEvent1 party act time) -> do
+    party' <- nobodyAsNothing val party
+    pushFrame (JsonEncodeEvent2 party' act time)
+    continueRef act
+  Just (JsonEncodeEvent2 party act time) -> do
+    act' <- nobodyAsNothing val act
+    pushFrame (JsonEncodeConstructorFrame [] "party" [("action", act'), ("at", time)])
+    pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
+    continueRef party
   Just (UpdateThunk _ rf) -> do
     updateThunkToWHNF rf val
     continueBackward val
@@ -3224,6 +3235,10 @@ encodeValueToJson = \case
     | otherwise -> pure $ Text.pack $ show (fromRational n :: Double)
   ValBool True -> pure "true"
   ValBool False -> pure "false"
+  -- "2026-01-31", "10:30:00", and the instant in UTC, "2026-01-31T02:30:00Z"
+  ValDate day -> pure $ aesonText day
+  ValTime tod -> pure $ aesonText tod
+  ValDateTime utc _tzName -> pure $ aesonText utc
   ValNil -> pure "[]"
   ValCons _x _xs ->
     -- This should not be reached as lists are handled in runBuiltin with frames
@@ -3242,14 +3257,18 @@ encodeValueToJson = \case
       nameToText (TypeCheck.getName conRef)
   val -> internalException $ RuntimeTypeError $ "Cannot encode value to JSON: " <> prettyLayout val
   where
-    escapeJson :: Text -> Text
-    escapeJson = Text.concatMap \case
-      '"' -> "\\\""
-      '\\' -> "\\\\"
-      '\n' -> "\\n"
-      '\r' -> "\\r"
-      '\t' -> "\\t"
-      c -> Text.singleton c
+    aesonText :: Aeson.ToJSON a => a -> Text
+    aesonText = TE.decodeUtf8 . BSL.toStrict . Aeson.encode
+
+-- | The text of a JSON string or of an object's key, without its quotes.
+escapeJson :: Text -> Text
+escapeJson = Text.concatMap \case
+  '"' -> "\\\""
+  '\\' -> "\\\\"
+  '\n' -> "\\n"
+  '\r' -> "\\r"
+  '\t' -> "\\t"
+  c -> Text.singleton c
 
 -- | Decode JSON string to L4 value wrapped in EITHER
 -- Returns LEFT errorMsg on parse error, RIGHT value on success
@@ -3328,6 +3347,30 @@ jsonValueToWHNFTyped jsonValue ty0 = do
                   "RIGHT" -> Just (TypeCheck.rightRef, rightType, v)
                   _ -> Nothing
           _ -> Nothing
+
+    -- An EVENT is read in the form JSONENCODE writes. One with neither a party
+    -- nor an action is a WAITUNTIL. One with only one of the two null is read
+    -- at the types of its party and its action, so it is refused, unless that
+    -- type is a MAYBE: read as an event that nobody acted in, a null left by a
+    -- mistake would go unnoticed.
+    TyApp _anno eventRef [partyType, actType]
+      | getUnique eventRef == TypeCheck.eventUnique ->
+        case jsonValue of
+          Aeson.Object obj
+            | Just Aeson.Null <- KeyMap.lookup "party" obj
+            , Just Aeson.Null <- KeyMap.lookup "action" obj -> do
+                party <- allocateValue ValNeverMatchesParty
+                act <- allocateValue ValNeverMatchesAct
+                at <- decodeFields [timeField] obj
+                pure $ ValConstructor TypeCheck.eventCRef (party : act : at)
+            | otherwise ->
+                ValConstructor TypeCheck.eventCRef
+                  <$> decodeFields [("party", partyType), ("action", actType), timeField] obj
+          _ ->
+            userException $ UserError $
+              "Expected an EVENT written {\"party\": ..., \"action\": ..., \"at\": ...} but got: " <> jsonForMessage jsonValue
+      where
+        timeField = ("at", TypeCheck.number)
 
     -- A declared type given types (Box OF NUMBER): read as the type is, with
     -- what it is given put in place of its parameters in each constructor's
@@ -3506,6 +3549,18 @@ isRecordShaped typeName = \case
   [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
   _ -> False
 
+-- | Whether JSONENCODE writes the fields of a constructor, given the
+-- constructor's type, under its name: when its type is not a record. That is
+-- the form 'jsonValueToDeclared' reads.
+writtenTagged :: EntityInfo -> Type' Resolved -> Bool
+writtenTagged entityInfo conType = case conType of
+  Forall _ _ t -> writtenTagged entityInfo t
+  Fun _ _ t -> writtenTagged entityInfo t
+  TyApp _ tyRef _
+    | Just (typeName, _) <- Map.lookup (getUnique tyRef) entityInfo ->
+        not (isRecordShaped typeName (constructorsOf entityInfo tyRef))
+  _ -> False
+
 -- | A constructor's type with what its type is given put in place of the
 -- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
 -- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
@@ -3603,9 +3658,14 @@ decodeConstructorFields :: Resolved -> Type' Resolved -> Aeson.Object -> Machine
 decodeConstructorFields conRef conType obj = do
   -- Extract BOTH field names AND types from the constructor type
   fieldNamesAndTypes <- extractFieldNamesAndTypes conType
-  -- Decode each field from the JSON object WITH TYPE INFORMATION
-  -- Note: We ignore extra fields in the JSON (Postel's Law)
-  fieldRefs <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
+  -- Construct the record with the decoded fields
+  ValConstructor conRef <$> decodeFields fieldNamesAndTypes obj
+
+-- | Decode each field from the JSON object WITH TYPE INFORMATION
+-- Note: We ignore extra fields in the JSON (Postel's Law)
+decodeFields :: [(Text, Type' Resolved)] -> Aeson.Object -> Machine [Reference]
+decodeFields fieldNamesAndTypes obj =
+  forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
     -- a synonym for MAYBE is a MAYBE: expand before deciding
     fieldType <- expandTypeSynonyms fieldType0
     case KeyMap.lookup (Key.fromText fieldName) obj of
@@ -3621,8 +3681,6 @@ decodeConstructorFields conRef conType obj = do
         -- RECURSIVELY decode the field value WITH TYPE INFORMATION
         fieldWHNF <- jsonValueToWHNFTyped fieldValue fieldType
         allocateValue fieldWHNF
-  -- Construct the record with the decoded fields
-  pure $ ValConstructor conRef fieldRefs
 
 -- | A type with its synonyms expanded at the head, as far as they go. The
 -- checker records a synonym's body on its 'TypeCheck.KnownType'; a
@@ -3825,6 +3883,13 @@ formatDateParts year month day =
            then raw
            else Text.replicate (width - Text.length raw) "0" <> raw
 
+-- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
+-- which nobody acted in, is written as NOTHING is, null.
+nobodyAsNothing :: WHNF -> Reference -> Machine Reference
+nobodyAsNothing val part
+  | isJust (waitUntilPart val) = allocateValue (ValConstructor TypeCheck.nothingRef [])
+  | otherwise                  = pure part
+
 runBuiltin :: WHNF -> UnaryBuiltinFun -> Maybe (Type' Resolved) -> Machine Config
 runBuiltin es op mTy = do
   case op of
@@ -3853,6 +3918,11 @@ runBuiltin es op mTy = do
             -- JUST wraps a single value, evaluate it and encode
             pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
             continueRef field
+        -- EVENT is builtin and its arguments have no names to take from its
+        -- type, so they are given here.
+        ValEvent party act time -> do
+          pushFrame (JsonEncodeEvent1 party act time)
+          continueRef party
         ValConstructor conRef fields -> do
           -- Encode record constructors as JSON objects with field names
           entityInfo <- getEntityInfo
@@ -3887,6 +3957,10 @@ runBuiltin es op mTy = do
                         jsonStr <- encodeValueToJson (ValString conName)
                         continueBackward $ ValString jsonStr
                       ((fn, fr):rest) -> do
+                        -- {"payment": {its fields}}, except for a record,
+                        -- which is its fields alone
+                        when (writtenTagged entityInfo conType) $
+                          pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
                         -- Start frame-based encoding of fields
                         -- The frame stores: accumulated pairs, current field name being encoded, remaining pairs
                         pushFrame (JsonEncodeConstructorFrame [] fn rest)
