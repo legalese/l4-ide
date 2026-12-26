@@ -720,7 +720,7 @@ class1Note = \ case
     SameWaiting   -> "not a difference: a barrier waited at an end of a call (something happened to it after the cut), and the answers are the same"
     Loud          -> "an error where one run does not (until #1315 the error of #1266: must be 0)"
     LostSide      -> "listed exception (Strategy's ruling): the answer of a call that ends with an open ROR has to show the lost side while the other side can still fail at that instant; with no barrier waiting. Every case before #1315, at the ci scope, held a barrier on a side of the ROR that was armed and that nothing happened to after the cut; a lost side across a call where a group waited is a Silent class. None at all since #1315, which keeps the group across the call"
-    RefuseInOr    -> "known gap, NORM-LOG-SPEC 6.1 card S1 condition (3), not built"
+    RefuseInOr    -> "NORM-LOG-SPEC 6.1 card S1 condition (3), built (0 at the ci scope): the calls refuse where one run does not"
     SilentNoRor   -> "#1266, silent, no ROR in the contract (fixed by #1315: must be 0)"
     SilentWithRor -> "#1266, silent, an ROR in the contract; holds a lost side across a call where a group waited (fixed by #1315: must be 0)"
     LedgerDiffers -> "known, #1260 case 3, a RECORD, COMMIT or ATTEST on a side of an ROR in the contract: the answer is the same, the ledger or the notes differ (which side of an open ROR made a record: until #1342 the second call took a new number for the ROR, so when a side won the dropped side's record was not marked. It must be 0)"
@@ -1125,14 +1125,14 @@ pinKeys =
 -- of it that #1342 left in each pass of the full scope, and the 350 of 'Unexplained',
 -- were one run's note about a duty of a lost side, which the calls did not print:
 -- #1337, mended on 2026-12-25 too.
--- 'RefuseInOr' is NORM-LOG-SPEC §6.1 card S1 condition (3), not built.
+-- 'RefuseInOr' is NORM-LOG-SPEC §6.1 card S1 condition (3), built in step C of S1's build (210 and 192 before it, 378 and 342 between steps A and C), and zero now at the ci scope.
 pinsFor :: Scope -> Maybe [Int]
 pinsFor = \ case
   Ci      -> Just
     -- law 1, AtLastEvent: Agree, SameWaiting, Loud, LostSide, RefuseInOr, SilentNoRor, SilentWithRor, LedgerDiffers, NoteOnly, Unexplained
-    [ 26273, 9417, 0, 0, 378, 0, 0, 0, 0, 0
+    [ 26651, 9417, 0, 0, 0, 0, 0, 0, 0, 0
     -- law 1, AtNextEvent, in the same order
-    , 15132, 8419, 0, 0, 342, 0, 0, 0, 0, 0
+    , 15474, 8419, 0, 0, 0, 0, 0, 0, 0, 0
     -- a cut that answers FULFILLED where the one run does not, in each pass
     , 0, 0
     -- law 2, RollReversed then SidesSwapped: agree, known1181, other

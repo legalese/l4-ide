@@ -4310,14 +4310,26 @@ lockstepSettle ls = case () of
     -- (card S1); when none is waiting and none is fulfilled, every other
     -- alternative is breached or has run out of events still owed, and the
     -- refusal is the answer, the first one written when several refused. An
-    -- alternative still owed beside it is not kept as one (card S1, condition
-    -- (3), not built): the refusal is the answer there too, as it was when
-    -- the alternatives ran one after the other
+    -- alternative still owed beside it, when the events end, is kept beside
+    -- it: the answer is the residual, which holds the refusal as an
+    -- alternative (card S1, condition (3); 'refusedAlternative')
     | ValROr <- ls.lsOp
     , null (pausedSlots ls.lsSlots)
     , r : _ <- [ r | SlotRefused r <- slotsOf ls ] -> do
         setDyn ls.lsBase
-        refuseWith r
+        let owed = [ () | SlotDone v <- slotsOf ls, stillOpen v ]
+            kept = flip map (slotsOf ls) \ case
+              SlotRefused rf -> Just (refusedAlternative rf)
+              SlotDone v     -> Just (Right v)
+              _              -> Nothing
+        case (owed, sequence kept) of
+          (_ : _, Just [l, rr]) -> do
+            -- nothing has won, so no settle is recorded, and what the refused
+            -- alternative recorded stays visible (as for an ROR that ends with
+            -- a side failed and the other still waiting, RAINDELAY)
+            joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinPending noInstants Nothing False
+            continueBackward =<< leftOpenWith ls.lsScope ls.lsEnv ls.lsOp l rr
+          _ -> refuseWith r
     | not (null (pausedSlots ls.lsSlots)) -> lockstepGoOn ls
     | [SlotDone v1, SlotDone v2] <- slotsOf ls -> do
         setDyn ls.lsBase
@@ -4384,11 +4396,25 @@ rorSurvivor ls v
 -- mark by which a run that applies it to more events knows it again
 -- ('reopenScope').
 leftOpen :: Int -> Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
-leftOpen scope env op l r = do
+leftOpen scope env op l r = leftOpenWith scope env op (Right l) (Right r)
+
+-- | 'leftOpen' for operands that need not be values: an alternative that
+-- refused is kept as the expression that refuses ('refusedAlternative').
+leftOpenWith :: Int -> Environment -> RBinOp -> MaybeEvaluated -> MaybeEvaluated -> Eval WHNF
+leftOpenWith scope env op l r = do
   mark <- instantCarrier (ValNumber (fromIntegral scope))
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref (leaveScope mark scope))
-  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op (Right l) (Right r))
+  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op l r)
+
+-- | What an alternative that refused is, in the residual of an @ROR@ whose
+-- events ended with it held and another alternative still owed (card S1,
+-- condition (3)): the expression @REFUSE "reason"@, unevaluated. A run that
+-- applies the residual to more events starts it again, and it refuses at once
+-- and is held again, so a run cut in two answers as one run does. It is no
+-- value: a refusal is never turned into one.
+refusedAlternative :: Refusal -> MaybeEvaluated
+refusedAlternative r = Left (Refuse emptyAnno (Lit emptyAnno (StringLit emptyAnno r.message)))
 
 -- | The frame of an in-step compound gets a value: the operand that was
 -- running has finished, or the next cell of the stream has arrived.
