@@ -321,7 +321,8 @@ renderRuleText rt =
 -- (§8.5, "as proposed") requires in the emitted header. It says how @NOT@ is
 -- written because the first half of it is only true if no rule negates a
 -- decision by failure to prove it: #1177 was exactly that, and the line
--- promised the opposite. Decided by Claude 2026-12-25, pending Meng's review.
+-- promised the opposite. Decided by Claude 2026-12-25, accepted by Meng
+-- 2026-12-26.
 renderPlDump :: Text -> BlawxDoc -> Text
 renderPlDump = renderPlDumpWith []
 

@@ -815,7 +815,7 @@ factorFindAlls env prog =
 --
 -- Nothing falls back to @not p@.
 --
--- Decided by Claude 2026-12-25, pending Meng's review. The ruled R5 (2026-08-18)
+-- Decided by Claude 2026-12-25, accepted by Meng 2026-12-26. The ruled R5 (2026-08-18)
 -- said NOT over a computed decision is @not p@ and left classical complements
 -- for later \"driven by a corpus need\"; issue #1177 is that need, because the
 -- ruled behaviour breaks the ruled header.
@@ -2085,7 +2085,7 @@ convertGoals env cctx = go
       -- holds only when the decision is provably false; negation as failure
       -- would also hold when an input it reads is merely unanswered (#1177).
       --
-      -- Decided by Claude 2026-12-25, pending Meng's review: there is no
+      -- Decided by Claude 2026-12-25, accepted by Meng 2026-12-26: there is no
       -- fallback to @not p@. A decision with no dual is refused by 'dualise'
       -- before this runs, so the last arm is unreachable.
       case Map.lookup n.rnUnique env.envPredKind of
@@ -2541,7 +2541,7 @@ convertQuery env q = do
 --   negative abducible is an @assume@ block holding a @logical_negation@, and
 --   the headless fixpoint harness regenerates it byte for byte. A value-typed
 --   input is never negated, so it keeps its one declaration. Decided by Claude
---   2026-12-25, pending Meng's review.
+--   2026-12-25, accepted by Meng 2026-12-26.
 interviewTest :: Env -> RelProgram -> [RPred] -> Either [LowerError] (Maybe BTest)
 interviewTest env prog exported = case (inputs, exported) of
   ([], _)         -> Right Nothing
