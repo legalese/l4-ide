@@ -305,6 +305,7 @@ describeUnsupported e = "uses a construct outside yscript's propositional fragme
   AppNamed{}   -> "a named-argument application"
   Regulative{} -> "a deontic/regulative clause — yscript concludes facts, not obligations \
                   \(research memo §D)"
+  Ended{}      -> "an UNTIL or an EXPIRES"
   RAnd{}       -> "a regulative AND"
   ROr{}        -> "a regulative OR"
   Plus{}       -> "arithmetic (PLUS)"

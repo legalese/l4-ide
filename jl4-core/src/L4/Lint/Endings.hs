@@ -10,6 +10,10 @@
 --   price for a delivery, is dropped when the part is ended before it is due. A
 --   duty after a failure is kept, and one that follows from the same party's own
 --   act (next month's service) is what an ending is for.
+-- * 'InstalmentDropped': a remedy is kept until the party in breach has done what it
+--   asks, so a second payment written after the first, in its @HENCE@, is dropped.
+--   Not said of a remedy that leads back into the contract, which an ending is to
+--   stop.
 -- * 'FollowsDropped': what follows an ending goes the same way when a part round
 --   it is ended.
 -- * 'WindowOnPower': a time on an ending line limits when the act may be used, and
@@ -47,6 +51,15 @@ data EndingNotice
       -- ^ the act it follows from, as @PARTY Seller DOES deliver@
     , beside  :: Text
       -- ^ the clause to write beside the part
+    , endedAt :: Maybe SrcRange
+    }
+  | InstalmentDropped
+    { site    :: Maybe SrcRange
+      -- ^ the second duty
+    , duty    :: Text
+    , after   :: Text
+    , beside  :: Text
+      -- ^ the two side by side
     , endedAt :: Maybe SrcRange
     }
   | FollowsDropped
@@ -93,6 +106,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
     key n = (constructorOf n, n.site)
     constructorOf = \ case
       PerformanceUnpaid {} -> 0 :: Int
+      InstalmentDropped {} -> 6
       FollowsDropped {}    -> 1
       WindowOnPower {}     -> 2
       BanForbidsEnding {}  -> 3
@@ -106,11 +120,11 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
       Ended ann ends part _ ->
         concatMap ofLine ends
           <> concat [ ofPart (rangeOf ann) ends x | x <- reached defs part ]
+          <> instalments (rangeOf ann) part
       ROr {} -> exits (sidesOf e)
       _ -> []
 
-    ofLine line = concatMap (window line) acts <> concatMap (anything line) acts
-      where acts = actsOf line
+    ofLine line = (case line of { EndsUpon _ acts _ -> concatMap (window line) acts; EndsOnDay {} -> [] }) <> concatMap (anything line) (actsOf line)
 
     window _ act =
       [ WindowOnPower {site = rangeOf act, window = w}
@@ -154,6 +168,29 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
     actorText = \ case
       OneParty _ e -> "PARTY " <> render.expr e
       AnyParty _   -> "ANY PARTY"
+
+    -- in the remedies of a part, what comes after the party in breach has done what
+    -- was asked, unless it is a duty that the part has without any failure
+    instalments endedAt part = concat [ remedy Set.empty (render.expr p) l | (p, l) <- lests (reached defs part) ]
+      where
+        ordinary = Set.fromList (map rangeOf (reached defs part))
+        lests xs = [ (p, l) | Regulative _ d <- xs, Party _ p <- [d.subject], Just l <- [d.lest] ]
+        remedy seen inBreach l
+          | rangeOf l `Set.member` seen = []
+          | otherwise =
+              [ InstalmentDropped
+                  { site = rangeOf owed, duty = oneLine (Regulative emptyAnno (alone o)), after = "PARTY " <> inBreach <> " DOES " <> render.pat d.action.action
+                  , beside = oneLine (Regulative emptyAnno d {hence = Nothing}) <> " RAND " <> oneLine owed
+                  , endedAt }
+              | Regulative _ d <- xs
+              , d.action.modal `elem` [DMust, DDo]
+              , Party _ p <- [d.subject], render.expr p == inBreach
+              , Just next <- [d.hence]
+              , owed@(Regulative _ o) <- starting next
+              , o.action.modal `elem` [DMust, DDo]
+              , rangeOf owed `Set.notMember` ordinary ]
+              <> concat [ remedy (Set.insert (rangeOf l) seen) (render.expr p) l' | (p, l') <- lests xs ]
+          where xs = reached defs l
 
     -- the inner ending once more, with nothing of its own to end
     again line f = case line of

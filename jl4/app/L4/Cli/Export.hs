@@ -96,7 +96,7 @@ import L4.Dmn.Lower
 import L4.Dmn.Markdown (emitMarkdown, markdownReport)
 import L4.Interchange.Fidelity
   (FidelityNote (..), FidelityReport (..), FidelitySeverity (..), addNote, emptyReport, renderReport)
-import L4.StateGraph (StateGraph (..), extractStateGraphs)
+import L4.StateGraph (ContractState (..), FanKind (..), StateGraph (..), extractStateGraphs)
 import L4.Syntax
 
 import L4.Cli.Common
@@ -863,6 +863,11 @@ noDecisionsMessage drg
 exportBpmn :: ExportOptions -> Rules.TypeCheckResult -> IO FidelityReport
 exportBpmn opts tcRes = do
   sg <- selectGraph opts.exportRule (extractStateGraphs tcRes.module')
+  -- An ending stops a part that is running. A gateway cannot say that, and the
+  -- event on the edge of a subprocess that can is not written yet.
+  when (any ((== Ends) . (.stateFan)) sg.sgStates) $ do
+    hPutStrLn stderr $ "`" <> Text.unpack sg.sgName <> "` has a part that UNTIL or EXPIRES can end, and this export cannot write that yet."
+    exitFailure
   -- The same lowering @l4 export dmn@ would perform, run for its NAMES rather than
   -- its XML: a gateway is wired only to a decision this graph actually contains
   -- (PROCESS-TRACK.md §8.3). Unconditional — a module with no decisions yields

@@ -343,6 +343,7 @@ coverExpr = \ case
   IfThenElse {}  -> writes "(IF 1 EQUALS 1 THEN c ELSE c'), the condition fixed at check time" ["IfThenElse"]
   MultiWayIf {}  -> Skips "NOT covered: a guard that reads the ledger (RECALL) can depend on the trace; the generator's IF has a condition that is constant at check time (its one RECALL is in a duty's PROVIDED), and a guard over givens only picks one of the shapes written"
   Regulative {}  -> writes "a duty (PARTY …) or a group (EVERY …)" ["Regulative"]
+  Ended {}       -> Skips "NOT covered: UNTIL and EXPIRES are read and checked, and nothing runs them yet (UNTIL-SPEC §8)"
   Consider {}    -> Skips "NOT covered: a pattern over the ledger (RECALL) can depend on the trace, as for MultiWayIf; one over givens only picks one of the shapes written"
   Lit {}         -> NotContract "a literal"
   Percent {}     -> NotContract "a NUMBER"
@@ -521,7 +522,7 @@ exprWitnesses =
   , Leq a e e, Geq a e e, Lt a e e, Gt a e e
   , Proj a e (), Lam a (MkGivenSig a []) e, App a () [], AppNamed a () [] Nothing
   , Update a e [] Nothing, Phrase a [], IfThenElse a e e e, MultiWayIf a [] e
-  , Regulative a deonton, Consider a e [], e, Percent a e, List a [], Where a e [], LetIn a [] e
+  , Regulative a deonton, Ended a [] e Nothing, Consider a e [], e, Percent a e, List a [], Where a e [], LetIn a [] e
   , Event a (MkEvent a e e e False), Fetch a e, Env a e, Post a e e e
   , Record a Nothing e e False Nothing, ReadCell a Nothing False RecallLast e
   , Concat a [], AsString a e, Breach a Nothing Nothing, Refuse a e
@@ -536,6 +537,7 @@ exprWitnesses =
       , action = MkAction {anno = a, modal = DMust, action = PatVar a (), provided = Nothing}
       , opens = Nothing
       , due = Nothing
+      , until = Nothing
       , join = Nothing
       , hence = Nothing
       , lest = Nothing

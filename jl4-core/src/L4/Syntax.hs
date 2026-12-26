@@ -959,6 +959,14 @@ endingPowers = \ case
       OneParty ann e -> Party ann e
       AnyParty ann   -> Party ann (Lit ann (StringLit ann "ANY PARTY"))
 
+-- | What this expression itself waits for: a duty, and the acts of a line that ends
+-- a part, each as a permission.
+waitedFor :: Expr n -> [Deonton n]
+waitedFor = \ case
+  Ended _ ends _ _ -> concatMap endingPowers ends
+  Regulative _ d   -> d : foldMap endingPowers d.until
+  _                -> []
+
 -- | What an anchored edge counts from: @WITHIN d OF anchor@ (R-Q7B and
 -- R-Q7C, §5.1.1), and since 2026-09-16 @AFTER d OF anchor@ too (§5.1.2).
 -- The connective is @OF@ and only @OF@ (R-Q7A).

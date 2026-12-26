@@ -213,7 +213,11 @@ extractOntology ms =
     [ (ty, party, clause m dec d)
     | m <- ms, m.role /= LibraryModule
     , dec <- decidesOf m.checked
-    , Regulative _ d <- toListOf (gplate @(Expr Resolved) % cosmosExpr) dec
+    , e <- toListOf (gplate @(Expr Resolved) % cosmosExpr) dec
+    -- a line that ends a part is listed as the permission it is; one open to
+    -- any party is nobody's
+    , d <- waitedFor e
+    , case d.subject of { Party _ Lit{} -> False; _ -> True }
     , Just (ty, party) <- [partyOf dec (subjectExpr d.subject)]
     ]
 

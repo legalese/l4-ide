@@ -12023,13 +12023,23 @@ prettyCheckWarning = \ case
       , ""
       , "  " <> n.beside
       ]
+    InstalmentDropped {} ->
+      [ "This is part of what follows from a failure. If the contract is ended" <> upTo n.endedAt <> " and this is not done, it is dropped:"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "What follows from a failure is kept until the party who failed does what is asked, and this comes after " <> n.after <> "."
+      , "To keep both, write them side by side, each with a date of its own:"
+      , ""
+      , "  " <> n.beside
+      ]
     FollowsDropped {} ->
       [ "This follows an ending that is itself in a part that can be ended" <> upTo n.endedAt <> "."
       , "If that comes first, or before this is done, this is dropped:"
       , ""
       , "  " <> n.follows
       , ""
-      , "To keep it, write beside the outer part, joined with RAND, a clause of its own:"
+      , "To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:"
       , ""
       , "  " <> n.beside
       ]

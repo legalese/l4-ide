@@ -1257,6 +1257,8 @@ severity :: CheckErrorWithContext -> Severity
 severity (MkCheckErrorWithContext e _) =
   case e of
     CheckInfo {}               -> SInfo
+    -- a time on an ending line can be what was meant, and nothing would silence it
+    CheckWarning (EndingRemark WindowOnPower {}) -> SInfo
     CheckWarning {}            -> SWarn
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
@@ -1444,6 +1446,7 @@ checkWarningCode = \ case
   SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
   EndingRemark n                  -> case n of
     PerformanceUnpaid {} -> "lint/ending-drops-a-duty"
+    InstalmentDropped {} -> "lint/ending-drops-an-instalment"
     FollowsDropped {}    -> "lint/ending-drops-what-follows"
     WindowOnPower {}     -> "lint/time-on-an-ending-line"
     BanForbidsEnding {}  -> "lint/ending-act-is-forbidden"

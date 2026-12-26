@@ -7827,6 +7827,7 @@ rowsElided body rs = case body of
 isRegulative :: Expr Resolved -> Bool
 isRegulative = anyOf (cosmosOf (gplate @(Expr Resolved))) $ \case
   Regulative {} -> True
+  Ended {}      -> True
   Event {}      -> True
   Breach {}     -> True
   _             -> False
@@ -7887,7 +7888,7 @@ verdictRows rs = do
 -- strings are pinned by goldens, not sacred.
 verdictOf :: Expr Resolved -> Maybe Text
 verdictOf = \case
-  Regulative _ d -> do
+  Regulative _ d | isNothing d.until -> do
     nm <- actionName d.action.action
     let modal = case d.action.modal of
           DMust    -> ""

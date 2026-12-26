@@ -153,6 +153,7 @@ stateToNode _ ContractState{..} =
         -- are; the fan-out is the whole point of the node.
         (AllOf, _)                    -> (allOfColor, "diamond", "filled")
         (OneOf, _)                    -> (oneOfColor, "diamond", "filled")
+        (Ends, _)                     -> (endsColor, "octagon", "filled")
         (Linear, InitialState)        -> ("#e8f4fd", "ellipse", "filled")
         (Linear, IntermediateState)   -> ("#ffffff", "ellipse", "filled")
         (Linear, TerminalFulfilled)   -> ("#d4edda", "doublecircle", "filled")
@@ -173,6 +174,12 @@ allOfColor = "#e6dcf5"
 oneOfColor :: Text
 oneOfColor = "#fde8cc"
 
+-- | Fill colour for an @UNTIL@ or an @EXPIRES@ (grey), and that of the edges by
+-- which the part is left.
+endsColor, endsEdgeColor :: Text
+endsColor = "#e9ecef"
+endsEdgeColor = "#495057"
+
 -- | The junction kind, spelled out on the node label so no reader has to
 -- infer it from the shape alone, prefixed by the rule construct that fanned
 -- it when the graph recorded one ('L4.StateGraph.stateConstruct').
@@ -192,6 +199,7 @@ fanSuffix construct = \case
   Linear -> ""
   AllOf  -> "\n" <> qualified "ALL OF"
   OneOf  -> "\n" <> qualified "ONE OF"
+  Ends   -> "\n" <> qualified "RUNS, AND CAN BE ENDED"
  where
   qualified kind = maybe kind (<> ": " <> kind) construct
 
@@ -225,6 +233,8 @@ transitionToEdge opts fromFan fromSite mDominates Transition{..} =
       (color, style) = case (transType, fromFan) of
         (DefaultTransition, AllOf) -> (allOfEdgeColor, "solid")  -- Violet: every branch
         (DefaultTransition, OneOf) -> (oneOfEdgeColor, "dotted") -- Amber: one branch
+        (DefaultTransition, Ends)
+          | not (Text.null transLabel.labelAction) -> (endsEdgeColor, "dashed") -- the way out of the part
         (HenceTransition, _)       -> ("#28a745", "solid")       -- Green for success
         (LestTransition, _)        -> ("#dc3545", "dashed")      -- Red dashed for failure
         (DefaultTransition, _)     -> ("#6c757d", "solid")       -- Gray for neutral
