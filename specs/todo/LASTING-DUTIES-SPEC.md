@@ -6,7 +6,7 @@ It rests on `UNTIL-SPEC.md`: the rule below is written with `UNTIL ANY PARTY`.
 What is said here to come out was printed by a trial build that was not merged, 26 December 2026, unless a line says otherwise; the rule was then run on the build of `UNTIL`, and gave the same answers on 1,000 random histories as the program that says its meaning.
 This page owns the subject: a later ruling on it is recorded here.
 It answers the rest of issue #1201, with `UNTIL-SPEC.md`.
-Its snippets write `THE INSTANT`, as the trial build printed it: that noun was renamed `THE TIME OF THE ACTION` on 2026-12-26 (`NORM-LOG-SPEC.md`).
+What the trial build called `THE INSTANT` is `THE TIME OF THE ACTION` in the snippets, its name since 2026-12-26 (`NORM-LOG-SPEC.md`).
 
 **Words used here.**
 A _state_ is something that is so for a time, such as works going on, a register being kept, or an employer being insured.
@@ -377,7 +377,7 @@ GIVEN p         IS A TYPE
       last      IS A NUMBER
 GIVETH A DEONTIC p a
 `in order until` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE EVENT AT MOST limit AND (breaks act OR `last day` (mends act) AT LEAST THE TIME OF THE EVENT)
+  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST limit AND (breaks act OR `last day` (mends act) AT LEAST THE TIME OF THE ACTION)
     IF last AT LEAST ends
     THEN PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
     ELSE PARTY who MAY act PROVIDED FALSE WITHIN 0 OF limit LEST failed who breaks mends opens ends then otherwise limit
@@ -404,7 +404,7 @@ GIVEN p         IS A TYPE
       due       IS A NUMBER
 GIVETH A DEONTIC p a
 `out of order` MEANS
-  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE EVENT AT MOST due AND `last day` (mends act) AT LEAST THE TIME OF THE EVENT
+  UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST due AND `last day` (mends act) AT LEAST THE TIME OF THE ACTION
     PARTY who MAY act PROVIDED FALSE WITHIN 0 OF due LEST failed who breaks mends opens ends then otherwise due
   HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
 
@@ -427,7 +427,7 @@ failed MEANS
   WHERE
     late MEANS PARTY who MUST act PROVIDED FALSE WITHIN 0 OF (day MINUS 1) LEST otherwise
     again MEANS
-      UNTIL ANY PARTY DOES act PROVIDED `last day` (mends act) AT LEAST THE TIME OF THE EVENT
+      UNTIL ANY PARTY DOES act PROVIDED `last day` (mends act) AT LEAST THE TIME OF THE ACTION
         PARTY who MAY act PROVIDED FALSE WITHIN 0 OF ends
       HENCE `in order until` who breaks mends opens ends then otherwise (`last day` (mends act))
 ```

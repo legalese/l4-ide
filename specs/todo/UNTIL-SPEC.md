@@ -44,7 +44,7 @@ HENCE PARTY Seller MUST `return the deposit` WITHIN 30
 
 ```
 EXPIRES ON end
-  WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
+  WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE ACTION)
   UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
     `the services` RAND `the notice clause`
 HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
@@ -390,13 +390,13 @@ The notice names the last day, and the 45 days are a test of whether it is good.
 ```
 `the agreement` MEANS
   EXPIRES ON end
-    WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
+    WHEN PARTY Recipient DOES `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE ACTION)
     UNLESS PARTY Recipient DOES `withdraw the notice` end WITHIN 5
       `the services from month` 1 RAND `the notice clause`
   HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
 
 `the notice clause` MEANS
-  PARTY Recipient MAY `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE EVENT)
+  PARTY Recipient MAY `give notice` end PROVIDED `gives 45 days` end (THE TIME OF THE ACTION)
     HENCE `the handover plan` end RAND `the notice clause`
 
 `the handover plan` MEANS                 -- GIVEN end IS A NUMBER

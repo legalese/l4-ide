@@ -146,7 +146,7 @@ When it is over, the agreement ends as if it were cancelled then.
 GIVETH A DEONTIC Party Act
 `services on notice` MEANS
   EXPIRES ON end
-    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE EVENT PLUS 45)
+    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 45)
     UNLESS PARTY Customer DOES `withdraw the notice` end WITHIN 5
       `the services`
   HENCE PARTY Provider MUST `cut off access` WITHIN 1
