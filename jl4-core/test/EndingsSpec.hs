@@ -263,6 +263,12 @@ spec = do
     it "ends a group whose own time is up only after the last day" $
       answers ["EXPIRES ON 10", "  EVERY p IN (LIST Buyer, Seller) MUST deliver", "    ONCE ALL HAVE WITHIN 20 HENCE FULFILLED"] ["(WAITUNTIL 21)"]
         `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Buyer MUST deliver, due by 20; PARTY Seller MUST deliver, due by 20."])
+    it "keeps a group that a failure led to, with its own time, however late the next event is" $
+      for_ [["(WAITUNTIL 15)"], ["(WAITUNTIL 8)", "(WAITUNTIL 15)"]] \ events -> do
+        (text, notes) <- answers
+          [ "EXPIRES ON 7", "  PARTY Buyer MUST pay WITHIN 1 LEST (EVERY p IN (LIST Buyer, Seller) MUST deliver WITHIN 30 ONCE ALL HAVE WITHIN 10 HENCE FULFILLED)" ] events
+        (T.isPrefixOf "DEONTIC BREACHED" text, "11" `elem` T.words text) `shouldBe` (True, True)
+        notes `shouldBe` ["The last day, 7, is over. Kept, for an earlier failure: PARTY Buyer MUST deliver, due by 11; PARTY Seller MUST deliver, due by 11."]
     it "leaves a breach by one of a group standing, whoever still waits in it" $ do
       let brokenAt3 body events = do
             (text, _) <- answers body events

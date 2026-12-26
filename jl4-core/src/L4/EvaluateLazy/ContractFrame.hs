@@ -414,6 +414,10 @@ data CheckTiming = CheckTiming
 data LookAtEvent = LookAtEvent
   { party :: MaybeEvaluated
   , look  :: PartyWHNF
+  , late  :: Bool
+    -- ^ the group it is a member of had its own deadline before the event, so the
+    -- event is not looked at. A group in the part of an @UNTIL@ waits for its turn
+    -- even so, because a last day may have come first
   }
   deriving stock Show
 

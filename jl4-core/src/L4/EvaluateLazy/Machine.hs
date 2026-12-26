@@ -3567,10 +3567,13 @@ checkWhoseCell key store cell = do
       | other == key || Text.null other || Text.null key = Nothing
       | not (any (\ case { Assign path _ _ -> path == cell; _ -> False }) led) = Nothing
       | otherwise = concatMap waitsOn <$> mightBeSame (formOf key ps) (formOf other ps)
-    waitsOn = \ case
-      ValAssumed r ty -> [TInput r ty]
-      ValTerm t       -> termNames t
-      _               -> []
+
+-- | The inputs an unknown value waits on.
+waitsOn :: Value NF -> [Term]
+waitsOn = \ case
+  ValAssumed r ty -> [TInput r ty]
+  ValTerm t       -> termNames t
+  _               -> []
 
 -- ----------------------------------------------------------------------------
 -- The sibling-read check (smucclaw/l4-ide#1069; 'L4.EvaluateLazy.SiblingReads').
@@ -6666,7 +6669,7 @@ backwardContractFrame val = \ case
           lapses <- maybe deadline (max deadline) <$> peekClock armed
           awaitTurn events (Lapse lapses) was (Contract5b frame) (backwardContractFrame was (Contract5b frame))
     -- it waits for the act
-    Just (ContractFrame (Contract5c LookAtEvent {party, look = look@PartyWHNF {..}})) -> case signal of
+    Just (ContractFrame (Contract5c LookAtEvent {party, late, look = look@PartyWHNF {..}})) -> case signal of
       PassOver -> do
         newTime <- allocateValue time
         tryNextEvent ScrutinizeEvents {time = newTime, ..} events
@@ -6686,7 +6689,7 @@ backwardContractFrame val = \ case
             stamp <- assertTime time
             backwardContractFrame (ValNumber (day - stamp)) (Contract5b CheckTiming {ev'time = time, origin = Nothing, openT = Nothing, openAbsolute = False, dueNow = Nothing, ..})
         | otherwise -> do
-            let later = Contract5c LookAtEvent {party, look}
+            let later = Contract5c LookAtEvent {party, look, late}
             awaitTurn events Act ValNil later (backwardContractFrame ValNil later)
     Just other -> do
       pushFrame other
@@ -6982,6 +6985,9 @@ backwardContractFrame val = \ case
         let fixedOpen = if opensOnDate then openT <|> fixed.fixedOpen else Nothing
             fixedDue  = if closesOnDate then Just deadline else fixed.fixedDue
         lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..}
+  Contract5c LookAtEvent {party, late = True, look = PartyWHNF {..}} -> do
+    newTime <- allocateValue time
+    tryNextEvent ScrutinizeEvents {time = newTime, ..} events
   Contract5c LookAtEvent {party, look} -> do
     memberLooked look.norm
     pushCFrame (Contract6 look)
@@ -7640,12 +7646,12 @@ backwardContractFrame val = \ case
       tooLate <- case followup of
         App _ r [] | isSentinel r -> pastGroup stamp
         _                         -> pure False
-      if tooLate
+      if tooLate && Map.null (marksOf 'm' env)
         then do
           newTime <- allocateValue time
           tryNextEvent ScrutinizeEvents {time = newTime, ..} events
         else do
-          let later = Contract5c LookAtEvent {party, look = frame}
+          let later = Contract5c LookAtEvent {party, look = frame, late = tooLate}
           awaitTurn events Act ValNil later (backwardContractFrame ValNil later)
 
     -- An anchor, put to the machine: an expression is evaluated in the
@@ -9086,8 +9092,8 @@ data SameParty
   = TwoParties
   | Unread Reference
     -- ^ this part has to be worked out first: nothing worked out so far differs
-  | NotKnown
-    -- ^ a value that nobody supplied decides it
+  | NotKnown [Value NF]
+    -- ^ these values, which nobody supplied, decide it
   | SameOne
 
 sameParty :: WHNF -> WHNF -> Eval SameParty
@@ -9100,24 +9106,29 @@ sameParty a b = do
         _ -> pure case PartyKey.undecided (Omitted <$ v) (Omitted <$ w) of
           Nothing -> TwoParties
           Just [] -> SameOne
-          Just _  -> NotKnown
+          Just ns -> NotKnown ns
       parts [] = pure SameOne
       parts ((x, y) : rest) = one x y >>= \ case
         TwoParties -> pure TwoParties
         SameOne  -> parts rest
         so         -> flip fmap (parts rest) \ rest' -> case (so, rest') of
           (_, TwoParties)      -> TwoParties
-          (NotKnown, Unread _) -> rest'
+          (NotKnown _, Unread _) -> rest'
           _                    -> so
       one x y
         | x.pointer == y.pointer = pure SameOne
         | otherwise = do
             left <- liftIO (atomicModifyIORef' budget (\ n -> (n - 1, n)))
-            if left <= 0 then pure NotKnown else (,) <$> peekWHNF x <*> peekWHNF y >>= \ case
+            if left <= 0 then pure (NotKnown []) else (,) <$> peekWHNF x <*> peekWHNF y >>= \ case
               (Just v, Just w) -> values v w
               (Nothing, _)     -> pure (Unread x)
               _                -> pure (Unread y)
-  values a b
+  -- a party that is only a name nobody gave a value goes by the name, as its record does
+  if isName a || isName b
+    then (\ case { SameOne -> SameOne; _ -> TwoParties }) <$> values a b
+    else values a b
+  where
+    isName = PartyKey.isUnknown . (Omitted <$)
 
 -- | The part of a party that has to be worked out next before 'settled' can say if
 -- the party who failed is the one who has now done what was asked.
@@ -9126,7 +9137,11 @@ unreadPart who st = case (st.stepping, Map.elems st.owed) of
   (Just DidIt, failed : _) -> do
     inBreach <- partiesIn failed
     pairs <- sequence [ sameParty a b | a <- who, b <- inBreach ]
-    pure (if or [ True | SameOne <- pairs ] then Nothing else listToMaybe [ r | Unread r <- pairs ])
+    let missing = nubTerms (concatMap waitsOn (concat [ ns | NotKnown ns <- pairs ]))
+    case [ r | Unread r <- pairs ] of
+      _ | or [ True | SameOne <- pairs ] -> pure Nothing
+      r : _ -> pure (Just r)
+      []    -> maybe (pure Nothing) stuckOn (nonEmpty missing)
   _ -> pure Nothing
 
 -- | The contract would go on from here, and it has ended.
