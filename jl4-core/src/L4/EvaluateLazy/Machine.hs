@@ -3592,7 +3592,7 @@ finishNormRead word d who modal con branch site = do
         <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
       for_ (NormRead.readCells word pat entries) \ cell ->
-        siblingCheck (checkNormRead acts cell d site)
+        siblingCheck (checkNormRead acts cell d (word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]) site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at

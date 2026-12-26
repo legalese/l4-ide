@@ -3,3 +3,4 @@ executing contract `decided at 2` at 0 with the following events: `WAITUNTIL` wi
 executing contract `undecided` at 0 with the following events: party `Bob` did `a0` at 3
 executing contract `settled at the event` at 0 with the following events: party `Bob` did `a2` at 2
 executing contract `at the act` at 0 with the following events: party `Bob` did `a2` at 2
+executing contract `ordinary` at 0 with the following events: party `Customer` did `terminate` at 40

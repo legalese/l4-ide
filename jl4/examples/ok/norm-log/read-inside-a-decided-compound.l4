@@ -62,3 +62,22 @@ GIVETH A DEONTIC Person Action
 
 #TRACE `at the act` AT 0 WITH
   PARTY Bob DOES a2 AT 2
+
+-- `ordinary` is a contract as it is usually written: a price beside a part, and a
+-- permission to terminate once the supplier has failed. The customer misses the
+-- price at 35, which breaches the outer RAND, and terminates at 40: the guard reads
+-- EVER FAILED, a word that a compound's decision cannot change, so it is answered
+-- (and the run ends in the breach, as it did before the check). Only the words about
+-- what is outstanding and about repair look at whether a compound had decided; a read
+-- of one of those in the same place is refused (`decided at 2`).
+DECLARE Party IS ONE OF Customer, Provider
+DECLARE Act IS ONE OF deliver, repair, terminate, pay
+
+GIVETH A DEONTIC Party Act
+ordinary MEANS
+  ((PARTY Provider MUST deliver WITHIN 30 LEST PARTY Provider MUST repair WITHIN 20)
+   RAND (PARTY Customer MAY terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver) WITHIN 60))
+  RAND (PARTY Customer MUST pay WITHIN 35)
+
+#TRACE ordinary AT 0 WITH
+  PARTY Customer DOES terminate AT 40
