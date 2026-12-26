@@ -1673,9 +1673,7 @@ eventListKey' memoR reofferedR rf = do
 -- replaced by the other, and every other compound keeps its place and its
 -- nesting. The rest is not rebuilt as a chain, because a residual that is
 -- stepped on with one call of EVALTRACE folds its compounds as they are nested,
--- as one run folds the contract as it was written, and of two breaches that
--- took effect together the nesting decides which is named (the left operand's
--- for a RAND, the right operand's for an ROR).
+-- as one run folds the contract as it was written.
 --
 -- Which appearance is cut out ('cutOutRepeats'): that of the right operand
 -- for a RAND and of the left for an ROR, so that the first copy stays under a
