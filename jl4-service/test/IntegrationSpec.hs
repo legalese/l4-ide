@@ -5693,14 +5693,16 @@ spec = describe "integration" do
     -- The batch response schema names exactly the keys a batch response
     -- carries: every case key the code emits for an answered, refused,
     -- errored and limit-stopped case, plus @graphviz, which needs
-    -- ?trace=full&graphviz=true; and every summary key.
+    -- ?trace=full&graphviz=true; and every summary key. Case 1 is answered
+    -- and sends a name that matches no input, so it carries @warnings
+    -- (legalese/l4-ide#1390).
     it "documents in OpenAPI exactly the keys a batch response carries" do
       let stingy = testOptions { maxEvalMemoryMb = 64 }
       withServiceFromSourcesOpts stingy "batch-doc" [("spin.l4", spinOrRefuseJL4)] \baseUrl mgr -> do
         let body = Aeson.object
               [ "outcomes" Aeson..= ([] :: [Text])
               , "cases" Aeson..=
-                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "n" Aeson..= (1_000 :: Int)]
+                  [ Aeson.object ["@id" Aeson..= (1 :: Int), "n" Aeson..= (1_000 :: Int), "zzz" Aeson..= (1 :: Int)]
                   , Aeson.object ["@id" Aeson..= (2 :: Int), "n" Aeson..= (-1 :: Int)]
                   , Aeson.object ["@id" Aeson..= (3 :: Int)]
                   , Aeson.object ["@id" Aeson..= (4 :: Int), "n" Aeson..= spinFast]
@@ -5730,6 +5732,7 @@ spec = describe "integration" do
               _ -> Nothing
         length batchOps `shouldBe` 1
         map (\c -> Aeson.KeyMap.member "@limit" c) emittedCases `shouldBe` [False, False, False, True]
+        map (\c -> Aeson.KeyMap.member "@warnings" c) emittedCases `shouldBe` [True, False, False, False]
         keysOf (schema >>= at "properties" >>= at "cases" >>= at "items" >>= at "properties")
           `shouldBe` emittedCaseKeys
         keysOf (schema >>= at "properties") `shouldBe` keysOf emitted
