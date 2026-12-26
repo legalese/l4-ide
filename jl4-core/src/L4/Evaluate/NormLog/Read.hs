@@ -184,6 +184,7 @@ isNormFate = \case
   FateKept      -> True
   FateExercised -> True
   FateLapsed    -> True
+  FateDropped   -> True
   _             -> False
 
 -- | The outcomes that decide a compound or a barrier: the reduction of an
@@ -224,6 +225,7 @@ stateOfFate = \case
   FateKept      -> Kept
   FateExercised -> Exercised
   FateLapsed    -> Lapsed
+  FateDropped   -> Lapsed
   _             -> Outstanding
 
 -- | The log, indexed once for a read at one instant.

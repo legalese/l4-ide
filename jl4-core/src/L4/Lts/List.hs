@@ -381,7 +381,9 @@ placementLine inst confirmed actions clock place = \ case
   Lapsed b -> "no longer available (this alternative was lost; the contract stands): " <> blameLine inst b
   where
     dueWords n known = case (n.lnDue, known) of
-      (NoDeadline, _)               -> ["— no deadline" <> opensClause]
+      (NoDeadline, _)
+        | n.lnToLastDay             -> ["— no deadline of its own; due on the last day" <> opensClause]
+        | otherwise                 -> ["— no deadline" <> opensClause]
       -- an unanchored WITHIN counts from now; an anchored one (@WITHIN d OF
       -- anchor@) counts from its anchor, so "from now" would be false of it
       -- — and so would it be of a bare WITHIN beside an AFTER, which counts
@@ -480,7 +482,10 @@ candidateLine inst o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical)
   (ActBy n, hyp) | Just b <- o.ocCandidate.cdBound ->
     actorText o n <> " does " <> boundSetText b (shapeOr n)
       <> either (const "") (\ h -> " now (at " <> inst h.hyAt <> ")") hyp
-  (ActBy n, Right h)       -> actorText o n <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
+  -- tried with one party, and the verdict is that one's
+  (ActBy n, Right h)
+    | n.lnBearer == KnownParty "any party" -> prettyLayout h.hyParty <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> "; any party may, and this one was tried)"
+    | otherwise -> actorText o n <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
   (ActBy n, Left _)        -> actorText o n <> " does " <> shapeOr n
   (TickPast d _, Right h)  -> "nothing happens by " <> inst d <> " (the clock reaches " <> inst h.hyAt <> ")"
   (TickPast d _, Left _)   -> "nothing happens by " <> inst d
@@ -666,6 +671,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
       , Just "—" ]
     outcomeWords = \ case
       Waiting          -> "no more events; still waiting"
+      DroppedByEnd          -> "the part it is in has ended; dropped"
       PartyMismatch    -> "not this party's event; passed over"
       ActionMismatch   -> "not the act awaited; passed over"
       GuardFailed      -> "the act matched but its condition did not hold; passed over"
@@ -953,6 +959,7 @@ stepJson s = Aeson.object $ catMaybes
     -- one token per 'StepOutcome' constructor; the sentence is 'outcomeWords'
     outcomeJson = \ case
       Waiting          -> Aeson.object ["what" .= ("waiting" :: Text)]
+      DroppedByEnd          -> Aeson.object ["what" .= ("dropped" :: Text)]
       PartyMismatch    -> Aeson.object ["what" .= ("partyMismatch" :: Text)]
       ActionMismatch   -> Aeson.object ["what" .= ("actionMismatch" :: Text)]
       GuardFailed      -> Aeson.object ["what" .= ("guardFailed" :: Text)]

@@ -83,6 +83,7 @@ A repair that is done after the end leads to nothing more, and a note names what
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
 A note says so.
+But a part with a last day that something follows goes on to that day, even when all in it is done, so an act that comes before the day still ends it.
 
 ## What goes on after the end
 
@@ -132,7 +133,7 @@ The first ending that comes ends the part, and only what follows that one runs.
 The last day is the deadline of whatever has none.
 When it is over, the agreement ends as if it were cancelled then.
 
-- `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). `EXPIRES AFTER length` counts from the start of the part, or, with a `WHEN`, from the notice.
+- `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). L4's service counts seconds and refuses a DATE here. `EXPIRES AFTER length` counts from the start of the part, or, with a `WHEN`, from the notice.
 - The last day counts: an act on it is in time.
 - A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
 - A duty due after the last day is dropped, with a note.

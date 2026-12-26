@@ -831,7 +831,7 @@ refusal inst st key cell rule r w s = Text.unwords $
   ( if lockstep
       then
         [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time:"
-        , "first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right,"
+        , "first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right" <> (if op == "UNTIL" then " (an act is looked at by the lines that end the part, and then by the part)" else "") <> ","
         , "so a read and a record made at one instant while the sides take the same event,"
         , "or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken,"
         , "come in an order that need not be the order of their instants; at one instant the trace gives them no order at all."

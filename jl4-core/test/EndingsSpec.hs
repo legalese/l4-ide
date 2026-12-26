@@ -260,6 +260,85 @@ spec = do
           , "   UNLESS PARTY Buyer DOES withdraw end WITHIN 5"
           , "     PARTY Seller MUST deliver HENCE FULFILLED LEST (BREACH BY Seller)) RAND PARTY Seller MUST NOT leak WITHIN 78 HENCE FULFILLED" ]
 
+    it "ends a group whose own time is up only after the last day" $
+      answers ["EXPIRES ON 10", "  EVERY p IN (LIST Buyer, Seller) MUST deliver", "    ONCE ALL HAVE WITHIN 20 HENCE FULFILLED"] ["(WAITUNTIL 21)"]
+        `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Buyer MUST deliver, due by 20; PARTY Seller MUST deliver, due by 20."])
+    it "leaves a breach by one of a group standing, whoever still waits in it" $ do
+      let brokenAt3 body events = do
+            (text, _) <- answers body events
+            T.words text `shouldSatisfy` (["DEONTIC", "BREACHED:"] `isPrefixOf`)
+            text `shouldSatisfy` (\ t -> "3" `elem` T.words t)
+          both = ["  EVERY p IN (LIST Buyer, Seller) MUST deliver WITHIN (IF p EQUALS Buyer THEN 3 ELSE 9)", "    ONCE ALL HAVE HENCE FULFILLED"]
+      brokenAt3 ("UNTIL PARTY Buyer DOES terminate" : both) ["PARTY Buyer DOES terminate AT 5"]
+      brokenAt3 ("EXPIRES ON 5" : both) ["(WAITUNTIL 6)"]
+      brokenAt3 ["UNTIL PARTY Buyer DOES terminate", "  EVERY p IN (LIST Buyer, Seller) SHANT leak ONCE ALL HAVE HENCE FULFILLED"] ["PARTY Seller DOES leak AT 3", "PARTY Buyer DOES terminate AT 5"]
+    it "keeps a remedy whose window has still to open with that window" $ do
+      let body = ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay AFTER 10 WITHIN 5"]
+      answers body ["(WAITUNTIL 11)"]
+        `shouldReturn` ("PARTY Seller MUST pay AFTER 4 WITHIN 5 HENCE FULFILLED", ["The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 20."])
+      for_ [["PARTY Seller DOES pay AT 14"], ["(WAITUNTIL 11)", "PARTY Seller DOES pay AT 14"]] \ early -> do
+        (text, _) <- answers body (early <> ["(WAITUNTIL 60)"])
+        text `shouldSatisfy` ("DEONTIC BREACHED" `T.isPrefixOf`)
+      fst <$> answers body ["PARTY Seller DOES pay AT 16"] `shouldReturn` "FULFILLED"
+    it "lists what ended with the day it was due, also while its window had still to open" $
+      answers ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST pay AFTER 10 WITHIN 5"] ["PARTY Buyer DOES terminate AT 3"]
+        `shouldReturn` ("FULFILLED", ["The part under UNTIL ended at 3. Ended unfinished: PARTY Seller MUST pay, due by 15."])
+    it "treats a length of time below nothing as a last day that is over" $
+      answers ["EXPIRES AFTER (2 MINUS 5)", "  sale", "HENCE deposit"] ["(WAITUNTIL 1)"]
+        `shouldReturn` ("FULFILLED", ["The last day, -3, was over before this part began at 0: nothing in it is owed."])
+    it "counts what follows a last day from that day, also as OF THE JOIN" $
+      fst <$> answers ["EXPIRES ON 20", "  PARTY Seller SHANT leak", "HENCE PARTY Buyer MUST pay WITHIN 5 OF THE JOIN"] ["(WAITUNTIL 21)"]
+        `shouldReturn` "PARTY Buyer MUST pay WITHIN 4 HENCE FULFILLED"
+    it "makes a record that follows an act in the record of whoever did it, also under ANY PARTY" $
+      for_ ["PARTY Buyer", "ANY PARTY"] \ who ->
+        fst <$> answers
+          [ "UNTIL " <> who <> " DOES terminate", "  sale"
+          , "HENCE RECORD `ended it` IS TRUE HENCE PARTY Seller MUST pay PROVIDED (RECALL Buyer's `ended it`) EQUALS JUST TRUE WITHIN 5" ]
+          ["PARTY Buyer DOES terminate AT 3", "PARTY Seller DOES pay AT 4"]
+          `shouldReturn` "FULFILLED"
+    it "tells whether the party in breach has done what was asked by what the party is, and not by how it is written" $ do
+      results <- ran $ T.unlines
+        [ "DECLARE Person HAS name IS A STRING, size IS A NUMBER"
+        , "DECLARE Act IS ONE OF go, pay, fix, stop"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A Person"
+        , "Ann n MEANS Person WITH name IS \"Ann\", size IS n MINUS n"
+        , "bob MEANS Person WITH name IS \"Bob\", size IS 1"
+        , "GIVETH A DEONTIC Person Act"
+        , "c MEANS"
+        , "  UNTIL PARTY bob DOES stop"
+        , "    PARTY (Ann 2) MUST go WITHIN 10 LEST PARTY (Ann 3) MUST fix WITHIN 20 HENCE PARTY bob MUST pay WITHIN 7"
+        , "#TRACE c AT 0 WITH"
+        , "  PARTY bob DOES stop AT 11"
+        , "  PARTY (Ann 4) DOES fix AT 12"
+        , "  (WAITUNTIL 60)" ]
+      map fst results `shouldBe` ["FULFILLED"]
+    it "ends both sides of an ROR alike, also when one runs after the other" $ do
+      let contract = \ end side ->
+            [ "GIVETH A DEONTIC Party Act", "a MEANS", "  " <> end, "    " <> side "5"
+            , "GIVETH A DEONTIC Party Act", "b MEANS", "  " <> end, "    " <> side "unsupplied" ]
+          part due x = "(PARTY P MUST go" <> due <> " HENCE PARTY P MAY pay WITHIN " <> x <> ") ROR (PARTY R MUST pay" <> due <> " LEST PARTY R MUST fix WITHIN 5)"
+          runs end due traces = ran $ T.unlines $
+            [ "DECLARE Party IS ONE OF P, Q, R", "DECLARE Act IS ONE OF go, pay, fix, stop", "ASSUME unsupplied IS A NUMBER" ]
+            <> contract end (part due)
+            <> concat [ ("#TRACE " <> name <> " AT 0 WITH") : map ("  " <>) happens | happens <- traces, name <- ["a", "b"] ]
+          alike end due traces = do
+            results <- runs end due traces
+            length results `shouldBe` 2 * length traces
+            for_ (zip (everyOther results) (everyOther (drop 1 results))) (uncurry shouldBe)
+          everyOther = \ case { x : rest -> x : everyOther (drop 1 rest); [] -> [] }
+      for_ [" WITHIN 7", " WITHIN 9", " WITHIN 5", ""] \ due -> do
+        alike "EXPIRES ON 7" due [["(WAITUNTIL 60)"], ["(WAITUNTIL 8)", "PARTY R DOES fix AT 9"], ["(WAITUNTIL 7)", "(WAITUNTIL 60)"]]
+        alike "UNTIL PARTY Q DOES stop" due [["PARTY Q DOES stop AT 7", "(WAITUNTIL 60)"], ["PARTY Q DOES stop AT 5", "PARTY R DOES fix AT 9"]]
+    it "does not take a number of seconds for a day, as the service's clock would give it" $ do
+      let stops at' body wanted = do
+            r <- checkedText (source (body <> ["", "#TRACE c AT " <> at' <> " WITH"]))
+            cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 31) 0)) apiDefaultPolicy
+            (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+            T.concat (map (T.unwords . T.words . T.pack . show . prettyEvalDirectiveResult) results) `shouldSatisfy` (wanted `T.isInfixOf`)
+      stops "1766700000" ["EXPIRES ON (DATE_FROM_DMY 31 12 2026)", "  sale"] "L4 does not say yet which day a second is on for a contract"
+      stops "0" ["EXPIRES AFTER 1 months", "  sale"] "EXPIRES AFTER takes a calendar period here"
+
     it "leaves no duty open behind it, however often the part begins again" $ do
       let rounds = T.unlines (map ("  " <>) [ "PARTY Buyer DOES terminate AT " <> T.pack (show n) | n <- [1 .. 200 :: Int] ])
       r <- checkedText (source ["UNTIL PARTY Buyer DOES terminate", "  sale", "HENCE c", "", "#TRACE c AT 0 WITH"] <> rounds)

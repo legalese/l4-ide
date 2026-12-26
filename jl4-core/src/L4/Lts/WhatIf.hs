@@ -1512,7 +1512,9 @@ ownDeadlineOf closed pos raw = case raw.roDue of
     Right (Just other) -> Left ("the residual opening is not a number: " <> Text.pack (show other))
     _ -> Right (clock + r)
   Right other         -> pure (Left ("the residual deadline is not a number: " <> Text.pack (show other)))
-  Left Nothing        -> pure (Left "no WITHIN: the obligation has no deadline to tick past")
+  Left Nothing
+    | raw.roToLastDay, raw.roAction.modal `elem` [DMust, DDo] -> pure (Left "no WITHIN of its own: it is due on the last day, whose passing is tried for itself")
+    | otherwise       -> pure (Left "no WITHIN: the obligation has no deadline to tick past")
   Left (Just (MkDeadline _ e anchor)) -> do
     duration <- case closed.clEval of
       Nothing -> reifyExpr raw.roEnv e >>= pure . \ case
@@ -2399,6 +2401,7 @@ eventTaken = any \ s -> case s.dsOutcome of
   JoinStalled     -> True
   Joined _ _      -> False
   Waiting         -> False
+  DroppedByEnd         -> False
   PartyMismatch   -> False
   ActionMismatch  -> False
   GuardFailed     -> False
@@ -2531,6 +2534,7 @@ confirmTick kind hyp steps replayed verdict = case (kind, hyp) of
       Expired _ _     -> True
       JoinExpired _ _ -> True
       Waiting         -> False
+      DroppedByEnd         -> False
       PartyMismatch   -> False
       ActionMismatch  -> False
       GuardFailed     -> False

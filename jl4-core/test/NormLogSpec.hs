@@ -140,6 +140,7 @@ isNormFate = \case
   FateKept      -> True
   FateExercised -> True
   FateLapsed    -> True
+  FateDropped   -> True
   _             -> False
 
 uniqueOf :: Eq a => [a] -> [a]

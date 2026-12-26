@@ -128,6 +128,7 @@ fatesOfStep s
     JoinStalled  -> [joinEntry k FateJoinStalled s.dsClock s.dsClock]
     -- looks, and the steps that are not a norm's fate
     Waiting -> []
+    DroppedByEnd -> [entryFor k FateDropped s.dsClock s.dsClock]
     PartyMismatch -> []
     ActionMismatch -> []
     GuardFailed -> []

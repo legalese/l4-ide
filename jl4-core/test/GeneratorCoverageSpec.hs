@@ -420,6 +420,7 @@ data JoinEnd = Released | Lost | Stalled
 effectOf :: StepOutcome -> Effect
 effectOf = \ case
   Waiting         -> Looks
+  DS.DroppedByEnd -> Looks
   PartyMismatch   -> Looks
   ActionMismatch  -> Looks
   GuardFailed     -> Looks
@@ -2181,7 +2182,8 @@ spec = describe "the generators' coverage (phase A)" do
       [ n | InAnswers ns <- claims, n <- ns, n `notElem` unseen, not (seen n) ] `shouldBe` []
       [ n | n <- unseen, seen n ] `shouldBe` []
     it "reaches every outcome of the step log" \ r ->
-      [ o | o <- conNames (Proxy :: Proxy StepOutcome), Map.findWithDefault 0 o r.tally.outcomes == 0 ] `shouldBe` []
+      -- only the part of an UNTIL or EXPIRES drops a duty, and those are EndingsSpec's
+      [ o | o <- conNames (Proxy :: Proxy StepOutcome), Map.findWithDefault 0 o r.tally.outcomes == 0 ] `shouldBe` ["DroppedByEnd"]
     it "finds the log and the parent's route in agreement about what was reached" \ r ->
       Map.toList r.tally.anomalies `shouldBe` []
     it "settles no obligation twice (which is why a duty is partly done only when it is armed more than once)" \ r ->
@@ -2278,7 +2280,7 @@ outcomeWitnesses =
   [ Waiting, PartyMismatch, ActionMismatch, GuardFailed, EarlyAct 0, Matched DS.ToHence, Expired DS.ToHence 0
   , Breached (DS.MkBreachSummary Nothing Nothing Nothing Nothing [] 0)
   , Joined ValRAnd (DS.MkJoinNote DS.JoinPending Nothing Nothing [] Nothing Nothing Nothing False)
-  , JoinReleased, JoinExpired DS.ToHence 0, JoinFailed DS.ToHence, JoinStalled ]
+  , JoinReleased, JoinExpired DS.ToHence 0, JoinFailed DS.ToHence, JoinStalled, DS.DroppedByEnd ]
 
 -- | Time modules of N directives of one contract: what the type checker and
 -- the evaluator cost, in CPU seconds, to choose a batch size

@@ -139,6 +139,7 @@ Assumed:
 
 - Each ending line may have a `HENCE` of its own (§2.1).
 - When all in a part was done before an act ends it, or before a notice is given, there is nothing left to end: what follows does not run, and a note says so. A day fixed at the start is different: it comes in any case, and what follows it runs.
+  So a part with a last day that something follows is not over before that day, and an act or a notice that comes earlier ends it, and what follows that act or notice runs.
 - A duty with no date that arises only because the last day is over never starts, and nor does a part whose fixed last day is over before it begins (§6.1).
 - Where a remedy ends, and which failures count (§2, rule 4).
 - The rules for several notices and for a withdrawal, in §6.3.
@@ -479,6 +480,7 @@ RAND (EXPIRES ON 90
   The checker says of the `LEST` of a duty with no date that it can never be reached; under `EXPIRES` it can, and there the checker does not say it.
 - **A notice that puts the end off** is not designed. One of the four agreements allows an extension; it can wait.
 - **Dates and months** work where the trace starts on a date (EXPIRES, condition 6).
+  The service's ledger counts seconds since 1970, a number larger than that of any date, and a last day given as a DATE is refused on such a clock, in the heading or in a notice.
 
 ## 7. Real agreements
 
@@ -504,6 +506,7 @@ Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; th
 - **How the run is held to the rules.** A second program, written from §2 and §6 and knowing nothing of the evaluator, makes random contracts and says what each comes to.
   It and the build gave the same answers on every contract tried, in one call, in one call with each day passing on its own, and cut into two calls.
   Twelve copies of that program, each with one rule wrong, all disagree with the build.
+  The contracts include groups with a deadline of their own, and an `ROR` whose sides run one after the other because one of them could read an input that nobody supplied.
   A selection of the contracts is `jl4-core/test/golden/endings-cases.l4`, picked so that each of the twelve gets at least four of them wrong; `EndingsSpec` runs it.
 - **What a note says.** Which duties ended unfinished and which are kept, by whom and by when, with values and not the names of variables; what would have come next after a kept remedy, or after an ending inside a part that was ended first; that all was done before the ending came; that a withdrawal came too late; that a notice ends nothing.
 - **An `ROR` with a side that refuses** holds the refusal (card S1 in `NORM-LOG-SPEC.md`), so the order of §2 holds inside it.

@@ -14,6 +14,7 @@ module L4.EvaluateLazy.PartyKey
   , partyKeyIn
   , hasNoEquality
   , mightBeSame
+  , undecided
   , readWhole
   , maximumPartyParts
   ) where

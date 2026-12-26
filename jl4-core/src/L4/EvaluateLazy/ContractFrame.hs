@@ -47,6 +47,9 @@ data ContractFrame
   --    to a breach and return that instead
   | CountFrom CountFrom
   -- ^ the last day of an ending line is being worked out, as its count begins
+  | Settle SettleFrame
+  -- ^ a part of a party is worked out, to know if the party who failed is the one
+  -- who has now done what was asked
   | Told Signal
   -- ^ what waits under this frame is told something in the place of an event
   | Contract5b CheckTiming
@@ -858,6 +861,18 @@ data ResolvePartyFrame = ResolvePartyFrame
   }
   deriving stock Show
 
+-- | A hand-off that waits to know if two parties are one.
+data SettleFrame = MkSettle
+  { party     :: Maybe WHNF
+  , lifecycle :: Lifecycle
+  , env       :: Environment
+  , followup  :: RExpr
+  , events    :: Reference
+  , time      :: Reference
+  , seen      :: Int
+  }
+  deriving stock Show
+
 -- | What waits in the part of an @UNTIL@ is told, in the place of the event in hand.
 data Signal
   = PassOver
@@ -877,6 +892,8 @@ data CountFrom = MkCountFrom
   , kind   :: CountKind
   , lest   :: RExpr
   , day    :: RExpr
+    -- ^ the last day, or the length of time until it
+  , isLength :: Bool
   , time   :: Reference
   , events :: Reference
   , from   :: Maybe Rational

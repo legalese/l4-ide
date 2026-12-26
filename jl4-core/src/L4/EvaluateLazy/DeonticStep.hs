@@ -348,6 +348,9 @@ data Scrutiny
 data StepOutcome
   = Waiting
     -- ^ @Contract1@, @ValNil@: no events left; the residual stands
+  | DroppedByEnd
+    -- ^ the part of an @UNTIL@ or @EXPIRES@ that it was in has ended, and it is not
+    -- owed for a failure there. The step's clock is the ending's
   | PartyMismatch
     -- ^ @Contract8@, the event's party is not the obligation's; next event
   | ActionMismatch
@@ -617,6 +620,9 @@ data DeonticLog = MkDeonticLog
     -- too, since a barrier nested under another's @LEST@ is handed cells
     -- the outer members had looked at. Empty outside any such hand-off, so
     -- members' own parallel looks at one stream are never marked.
+  , dlEnding :: !(IORef (Maybe Int))
+    -- ^ the @UNTIL@ or @EXPIRES@ whose part is told that no more events come, by its
+    -- number: what waits in it does not wait on ('DroppedByEnd')
   }
 
 -- | The step log: steps kept, no fates written.
@@ -630,4 +636,4 @@ newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
-    <*> newIORef Nothing <*> newIORef []
+    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing
