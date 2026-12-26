@@ -2,7 +2,7 @@
 -- and for the section "When a breach happened".
 
 DECLARE Party IS ONE OF P, Q, R
-DECLARE Person IS ONE OF Alice, Bob, Tenant, Landlord
+DECLARE Person IS ONE OF Alice, Bob, Carol, Tenant, Landlord
 DECLARE Action IS ONE OF x, y, z, pay, deliver, `give notice`, `inspect the flat`
 
 -- a rule that starts on day 10 with a deadline of day 0
@@ -60,7 +60,8 @@ GIVETH A DEONTIC Person Action
 #TRACE `alice and bob` AT 0 WITH
   WAITUNTIL 10
 
--- the same events to day 5, to day 20, and to day 5 stepped on to day 20
+-- both rules start on day 10, after their deadlines, and the tenant's failure came to light first:
+-- the events to day 5, to day 20, and to day 5 stepped on to day 20
 GIVEN `days left` IS A NUMBER
 GIVETH A DEONTIC Person Action
 `move out` `days left` MEANS
@@ -79,3 +80,24 @@ GIVETH A DEONTIC Person Action
 `after day 5` MEANS EVALTRACE (`move out` (0 - 10)) 10 (LIST WAITUNTIL 5)
 
 #EVAL EVALTRACE `after day 5` 5 (LIST WAITUNTIL 20)
+
+-- a RAND that holds an ROR: the runs to day 6, to day 20, and to day 6 stepped on to day 20
+GIVETH A DEONTIC Person Action
+`three rules` MEANS
+  (PARTY Alice MUST x WITHIN -5)
+    RAND
+      ((PARTY Bob MUST y WITHIN -8) ROR (PARTY Carol MUST z WITHIN -2))
+
+#TRACE `three rules` AT 10 WITH
+  WAITUNTIL 4
+  WAITUNTIL 6
+
+#TRACE `three rules` AT 10 WITH
+  WAITUNTIL 4
+  WAITUNTIL 6
+  WAITUNTIL 20
+
+GIVETH A DEONTIC Person Action
+`after day 6` MEANS EVALTRACE `three rules` 10 (LIST WAITUNTIL 4, WAITUNTIL 6)
+
+#EVAL EVALTRACE `after day 6` 6 (LIST WAITUNTIL 20)
