@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+jsonencode-dates.l4:32:1-34:
+  "\"2026-01-31\""
+jsonencode-dates.l4:33:1-33:
+  "\"10:30:00\""
+jsonencode-dates.l4:34:1-44:
+  "\"10:30:15.5\""
+jsonencode-dates.l4:35:1-61:
+  "\"2026-01-31T02:30:00Z\""
+jsonencode-dates.l4:36:1-82:
+  "\"2026-06-01T08:00:00Z\""
+jsonencode-dates.l4:37:1-58:
+  "[\"2026-01-31\",\"2026-02-01\"]"
+jsonencode-dates.l4:38:1-35:
+  "{\"day\":\"2026-01-31\",\"opens\":\"10:30:00\",\"starts\":\"2026-01-31T02:30:00Z\",\"reminder\":\"2026-01-05\"}"
+jsonencode-dates.l4:39:1-62:
+  "{\"party\":\"Ann\",\"action\":{\"payment\":{\"amount\":5,\"due date\":\"2026-01-31\"}},\"at\":3}"
+jsonencode-dates.l4:55:1-75:
+  RIGHT OF (EVENT OF "Ann", (payment OF 5, (DATE OF 31, 1, 2026)), 3)
+jsonencode-dates.l4:56:1-87:
+  assertion satisfied
+jsonencode-dates.l4:57:1-98:
+  assertion satisfied

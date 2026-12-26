@@ -58,6 +58,9 @@ DECIDE `the API key` IS
 | NUMBER                                    | a number                                                            |
 | STRING                                    | a string, with escapes                                              |
 | BOOLEAN                                   | `true` or `false`                                                   |
+| DATE                                      | a string: `"2026-01-31"`                                            |
+| TIME                                      | a string: `"10:30:00"`                                              |
+| DATETIME                                  | a string with the time in UTC: `"2026-01-31T02:30:00Z"`             |
 | LIST                                      | an array                                                            |
 | record (`DECLARE ... HAS`)                | an object with one entry per field                                  |
 | constructor without fields, such as `Red` | its name as a string: `"Red"`                                       |

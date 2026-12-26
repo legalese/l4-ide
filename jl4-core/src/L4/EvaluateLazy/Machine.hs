@@ -3235,6 +3235,10 @@ encodeValueToJson = \case
     | otherwise -> pure $ Text.pack $ show (fromRational n :: Double)
   ValBool True -> pure "true"
   ValBool False -> pure "false"
+  -- "2026-01-31", "10:30:00", and the instant in UTC, "2026-01-31T02:30:00Z"
+  ValDate day -> pure $ aesonText day
+  ValTime tod -> pure $ aesonText tod
+  ValDateTime utc _tzName -> pure $ aesonText utc
   ValNil -> pure "[]"
   ValCons _x _xs ->
     -- This should not be reached as lists are handled in runBuiltin with frames
@@ -3252,6 +3256,9 @@ encodeValueToJson = \case
       "Internal error: Constructor encoding should be handled in runBuiltin, not encodeValueToJson: " <>
       nameToText (TypeCheck.getName conRef)
   val -> internalException $ RuntimeTypeError $ "Cannot encode value to JSON: " <> prettyLayout val
+  where
+    aesonText :: Aeson.ToJSON a => a -> Text
+    aesonText = TE.decodeUtf8 . BSL.toStrict . Aeson.encode
 
 -- | The text of a JSON string or of an object's key, without its quotes.
 escapeJson :: Text -> Text
