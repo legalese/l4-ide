@@ -1286,7 +1286,9 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
     Regulative _ d -> printWithLayout d
     -- the lines that end the part stand over it, in one column, and the part is
     -- further right. What follows the only line stands in line with it
-    Ended _ ends part next -> vsep $
+    -- on lines of their own whatever stands round it, and in line with the first
+    -- word: whose a HENCE is goes by its column
+    Ended _ ends part next -> align $ vcatHard $
       map printWithLayout ends
         <> [ indent 2 (printWithLayout part) ]
         <> foldMap (\ e -> [ "HENCE" <+> align (parensIfNeeded e) ]) next
@@ -1861,7 +1863,7 @@ printEnded
   -> Either RExpr (Lazy.Value a)
   -> Doc ann
 printEnded _ _ _ (Left _) (Left whole) = printWithLayout whole
-printEnded styled window dayLeft part closings = vsep $
+printEnded styled window dayLeft part closings = align $ vcatHard $
   headings
     <> [ indent (if length headings > 1 then 4 else 2) (either printWithLayout styled part) ]
     <> [ d | alone, e <- endings, d <- endingFollows e ]
@@ -1955,7 +1957,7 @@ instance LayoutPrinterWithName n => LayoutPrinter (Ending n) where
 instance LayoutPrinterWithName n => LayoutPrinter (EndingAct n) where
   printWithLayout (MkEndingAct _ who a o t) = hsep $
     [ case who of { OneParty _ e -> "PARTY" <+> parensIfNeeded e; AnyParty _ -> "ANY PARTY" }
-    , "DOES", printWithLayout a.action ]
+    , "DOES", printActionPattern a.action ]
       <> foldMap (\ g -> [ "PROVIDED", parensIfNeeded g ]) a.provided
       <> windowClauses o t
 

@@ -3967,8 +3967,17 @@ ended = do
   current <- Lexer.indentLevel
   attachAnno do
     ends <- annoHole ((:) <$> endingLine current <*> many (inLine current isEnding *> endingLine current))
-    part <- annoHole (local (\ e -> e { clauseCtx = (topClauseCtx current) { nestedIn = Just InHence } }) (indentedExpr current))
+    -- what is left of the part is not the part's: a HENCE there would be read as
+    -- a duty's by the parser, and as the ending's by everybody else
+    partCol <- noAnno Lexer.indentLevel
+    let leftOfPart = if partCol > current then mkPos (unPos partCol - 1) else current
+    part <- annoHole (local (\ e -> e { clauseCtx = (topClauseCtx leftOfPart) { nestedIn = Just InHence } }) (indentedExpr current))
     here <- noAnno getOffset
+    between <- noAnno (optional (try (withIndent GT current (const (hidden ("HENCE" <$ spacedKeyword_ TKHence <|> "LEST" <$ spacedKeyword_ TKLest)))) <* indentedExpr current))
+    noAnno $ for_ between \ kw -> refuseEnding here EndingHenceUnclear $
+      "This " <> kw <> " stands left of the part that ends, and right of the line that ends it, so it is not clear which it is for. "
+        <> (if kw == "HENCE" then "What follows the ending goes in line with that line, or on it. " else "")
+        <> "What follows a rule in the part starts no further left than the part does."
     next <- optionalWithHole do
       -- a HENCE elsewhere is for the rule around this, if there is one
       noAnno (inLine current (spacedKeyword_ TKHence))

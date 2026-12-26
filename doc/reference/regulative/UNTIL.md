@@ -26,6 +26,7 @@ HENCE what follows the ending
 ```
 
 An ending line stands over the part that it ends, and the part is indented under it.
+A `HENCE` in line with the ending line says what follows the ending; one in the part belongs to a rule there, and starts no further left than the part does.
 Until the ending, the part runs as it would without the line.
 
 **Example file:** [until-example.l4](until-example.l4)

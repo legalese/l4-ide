@@ -41,6 +41,8 @@ spec = do
       it ("is written back as it was: " <> what) $ sameText lines'
       it ("is printed so that it reads back the same: " <> what) $ readsBack lines'
 
+    it "is printed so that it reads back the same: the contracts in golden/endings-cases.l4" $
+      readsBackText =<< readCases
     it "keeps each ending line with its own HENCE, in order" $ do
       e <- endedOf several
       case e of
@@ -86,6 +88,8 @@ spec = do
     refuses "a time after a ban's UNTIL" ["PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate WITHIN 5"] (0, 24) "parse/ending-hence-unclear" "how long the ban lasts"
     refuses "a HENCE after a ban's UNTIL" ["PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate HENCE deposit"] (0, 24) "parse/ending-hence-unclear" "when the ban is kept"
     refuses "one HENCE under two endings" ["UNTIL PARTY Buyer DOES terminate", "UNTIL PARTY Seller DOES terminate", "  sale", "HENCE deposit"] (3, 0) "parse/ending-hence-unclear" "which of them"
+    refuses "a HENCE between the ending line and the part" ["UNTIL PARTY Buyer DOES terminate", "    sale", "  HENCE deposit"] (2, 2) "parse/ending-hence-unclear" "left of the part"
+    refuses "a LEST between the ending line and the part" ["UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST pay WITHIN 5", "  LEST deposit"] (2, 2) "parse/ending-hence-unclear" "left of the part"
     refuses "a second HENCE" ["UNTIL PARTY Buyer DOES terminate HENCE deposit", "  sale", "HENCE deposit"] (2, 0) "parse/ending-hence-unclear" "already has a HENCE"
     it "a last day that is no day" $
       errorsOf ["EXPIRES ON \"soon\"", "  sale"] `shouldReturn` ["check/last-day-not-a-day"]
@@ -199,11 +203,11 @@ spec = do
       fst <$> answers (notice <> ["RAND PARTY Seller SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "(WAITUNTIL 12)"]
         `shouldReturn` T.intercalate "\n"
           [ "(EXPIRES AFTER 48"
-          , "  UNLESS PARTY Buyer DOES withdraw end WITHIN 3"
-          , "EXPIRES ON end"
-          , "  WHEN PARTY Buyer DOES `give notice` end"
-          , "  UNLESS PARTY Buyer DOES withdraw end WITHIN 5"
-          , "    PARTY Seller MUST deliver HENCE FULFILLED LEST (BREACH BY Seller)) RAND PARTY Seller MUST NOT leak WITHIN 78 HENCE FULFILLED" ]
+          , "   UNLESS PARTY Buyer DOES withdraw end WITHIN 3"
+          , " EXPIRES ON end"
+          , "   WHEN PARTY Buyer DOES `give notice` end"
+          , "   UNLESS PARTY Buyer DOES withdraw end WITHIN 5"
+          , "     PARTY Seller MUST deliver HENCE FULFILLED LEST (BREACH BY Seller)) RAND PARTY Seller MUST NOT leak WITHIN 78 HENCE FULFILLED" ]
 
     it "leaves no duty open behind it, however often the part begins again" $ do
       let rounds = T.unlines (map ("  " <>) [ "PARTY Buyer DOES terminate AT " <> T.pack (show n) | n <- [1 .. 200 :: Int] ])
@@ -251,6 +255,10 @@ forms =
   , ("an ending on notice", ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end PROVIDED end AT LEAST (THE INSTANT PLUS 45)", "    deposit"])
   , ("a notice that can be withdrawn", ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5", "    deposit", "HENCE deposit"])
   , ("an ending in an ending", ["UNTIL PARTY Seller DOES terminate", "  EXPIRES ON 90", "    deposit"])
+  , ("an ending in an ending, with what follows it and what stands beside it",
+      ["UNTIL PARTY Buyer DOES terminate", "  (UNTIL PARTY Buyer DOES leak", "     PARTY Seller MUST deliver WITHIN 30", "   HENCE deposit)", "  RAND monthly"])
+  , ("an ending inside brackets, in a HENCE",
+      ["PARTY Seller MUST pay WITHIN 5", "  HENCE (UNTIL PARTY Buyer DOES leak", "           PARTY Seller MUST deliver WITHIN 30", "         HENCE deposit)"])
   , ("a ban's own line", ["PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate"])
   , ("a ban's own line, and its LEST", ["PARTY Seller SHANT leak", "  UNTIL PARTY Buyer DOES terminate", "  LEST BREACH BY Seller"])
   ]
@@ -399,12 +407,19 @@ sameText body = case execProgramParser uri src of
   where src = source body
 
 readsBack :: [Text] -> IO ()
-readsBack body = do
-  r <- checked body
+readsBack = readsBackText . source
+
+readsBackText :: Text -> IO ()
+readsBackText src = do
+  r <- checkedText src
   let printed = prettyLayout r.tcdModule
   again <- checkedText printed
   [ prettyCheckErrorWithContext e | e <- again.tcdErrors, severity e == SError ] `shouldBe` []
   prettyLayout again.tcdModule `shouldBe` printed
+  endedIn again.tcdModule `shouldBe` endedIn r.tcdModule
+  where
+    -- what each ending ends, and what follows it
+    endedIn m = [ (map (fmap prettyLayout . endingHence) ends, prettyLayout part, fmap prettyLayout next) | Ended _ ends part next <- everyExpr m ]
 
 everyExpr :: Module Resolved -> [Expr Resolved]
 everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved)))

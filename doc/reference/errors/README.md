@@ -343,6 +343,9 @@ GIVETH A DEONTIC Party Action
 
 **How to fix it:** write what follows each ending at the end of its own line, `UNTIL PARTY Buyer DOES terminate HENCE …`, and give it a name if it is long.
 
+The same error comes for a `HENCE` that stands further right than the ending line and further left than the part under it.
+In line with the ending line it is what follows the ending; at the start of the part or further right, it belongs to a rule in the part.
+
 The same error is given for a second `HENCE`, where the ending line has one already, and for a `HENCE` or a time after a ban's own `UNTIL`, which could be the ban's or the ending's.
 For those, write the `UNTIL` as a heading, with the ban under it.
 
