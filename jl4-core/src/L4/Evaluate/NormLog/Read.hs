@@ -474,8 +474,21 @@ isCured d es v = case v.nvState of
     -- nothing a norm armed is a breach that has been reached, and every norm
     -- it armed is fulfilled
     childrenFulfilled stateOf by seen r = do
-      reached <- anyM (breachReached r) [ e | e <- kidsOf r, isBreach e.neFate ]
       let kids = nubOrd [ c | e <- kidsOf r, isNormFate e.neFate, Just c <- [e.neNorm] ]
+      -- Before anything is answered: a norm this one armed that sits inside a
+      -- compound which sits inside an @ROR@ that was fulfilled belongs to an
+      -- alternative that is itself a compound, and nothing in the log says
+      -- whether that alternative settled the @ROR@ or lost it. A breach of the
+      -- compound, or a miss of a member, is then no answer: it would be the
+      -- loser's. Every group is checked first because the conjunction below
+      -- stops at the first group that answers no, and the group that would
+      -- refuse need not be that one (an @AND@ alternative that breached, beside
+      -- an alternative that was done, answered no for a repair the @ROR@ had
+      -- received; review of #893 by another session, 2026-12-27).
+      case [ c | k <- kids, c <- nestedSettledOr r k ] of
+        c : _ -> Left (CompoundNoInstant c)
+        []    -> Right ()
+      reached <- anyM (breachReached r) [ e | e <- kidsOf r, isBreach e.neFate ]
       if reached then Right False else allM (groupFulfilled stateOf by kids seen) (groupByCompound r kids)
 
     -- the norms a norm armed, in groups by the compound each was armed
@@ -487,10 +500,17 @@ isCured d es v = case v.nvState of
     chainOf k = case entriesOf k of
       g : _ -> (armedOf g (entriesOf k)).neEnclosing
       []    -> []
-    newInnermost r k =
+    -- the compounds a norm was armed inside that the armer was not already in,
+    -- innermost first
+    newChain r k =
       let kc = chainOf k
           rc = chainOf r
-      in listToMaybe (if rc `isSuffixOf` kc then take (length kc - length rc) kc else kc)
+      in if rc `isSuffixOf` kc then take (length kc - length rc) kc else kc
+    newInnermost r k = listToMaybe (newChain r k)
+    -- the @ROR@s that were fulfilled and that a norm sits inside through another
+    -- compound (not the innermost one it sits in)
+    nestedSettledOr r k =
+      [ c | c <- drop 1 (newChain r k), Just j <- [Map.lookup c ctx.cxJoins], j.neFate == FateJoinedFulfilled JoinOr ]
 
     groupFulfilled stateOf by kids seen (key, ks) = case key >>= \ c -> (,) c <$> Map.lookup c ctx.cxJoins of
       Just (c, j) | j.neFate == FateJoinedFulfilled JoinOr -> settledGroup by kids seen c ks

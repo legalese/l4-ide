@@ -329,6 +329,25 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       -- compound (8) that is itself an alternative of 9, and may have settled it first
       let nested = settled <> [ winner, within [8, 9] (child ViaLest 1 (armedAt 10 4)), within [8, 9] (fateAt FatePerformed 11 4) ]
       cured 13 nested 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+    it "cannot be read when the alternative that breached is a compound and the other was performed: the breach is the loser's, and no group may answer before that is known" do
+      -- norm 1 failed at 10; its LEST armed an ROR (9) of a compound (8) of norms 2 and 3, and norm 4.
+      -- Norm 2 failed at 12 and the compound breached with it; norm 4 was performed at 15, and the
+      -- ROR was fulfilled. Counting the compound's breach among the breaches the failure's own LEST
+      -- reached read this as "not cured", and the group that would refuse was never looked at, since the
+      -- conjunction over groups stops at the first no (review of #893, 2026-12-27)
+      let nestedBreach =
+            [ armedAt 1 1, fateAt (FateFailed FailedToLest) 10 1
+            , within [8, 9] (child ViaLest 1 (armedAt 10 2)), within [8, 9] (child ViaLest 1 (armedAt 10 3))
+            , within [9] (child ViaLest 1 (armedAt 10 4))
+            , within [8, 9] (fateAt (FateFailed FailedToBreach) 12 2)
+            , within [9] (child ViaLest 1 (joinBreached 8 12))
+            , within [9] (fateAt FatePerformed 15 4)
+            , child ViaLest 1 (joinFulfilled 9) ]
+      cured 16 nestedBreach 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+      -- as at any instant after the failure: the answer does not turn on which group is read first
+      for_ [10, 12, 14, 15] \ d -> cured d nestedBreach 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+      -- and with the ROR not fulfilled (nothing settled it) the compound's breach is read as before
+      cured 16 (filter (\ e -> e.neFate /= FateJoinedFulfilled JoinOr) nestedBreach) 1 `shouldBe` Right False
     it "a failure under a compound that was fulfilled by an ROR is a refusal, not a failure: the reader cannot tell it from one the compound made moot" do
       let es = settled <> [ within [9] (fateAt (FateFailed FailedToBreach) 11 3), winner ]
       states 12 anyNorm es `shouldBe` Left (CompoundNoInstant (ref 9))

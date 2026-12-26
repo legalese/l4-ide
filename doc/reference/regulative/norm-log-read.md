@@ -122,6 +122,8 @@ Loud, each a named error and never a quiet "no":
 - A bearer the machine never had to look at (a norm still waiting, whose party nothing has evaluated yet), when the pattern names one: the read stops, saying so.
   `PARTY _` is never refused for this.
 - A norm whose deadline or alternative cannot be placed in time well enough to answer.
+- `REPAIRED` and `UNCURED` of a failure whose reparation is an `ROR` that was met, when one of its alternatives is itself a compound, such as a `RAND` of two duties: the record does not say which alternative settled the `ROR`, so the read refuses, whichever side was done, and at every instant after the failure (`jl4/examples/ok/norm-log/repaired-by-a-nested-alternative.l4`).
+  Where the other alternative was done and the compound breached, the true answer is yes, and L4 refuses anyway: assumed, not ruled, and recorded as legalese/l4-ide#1443.
 - A read that runs with the record switched off, which can happen only for a read in an imported module (below).
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:
