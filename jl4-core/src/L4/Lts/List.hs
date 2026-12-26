@@ -58,6 +58,7 @@ module L4.Lts.List
     -- * Rendering
   , renderReport
   , renderStep
+  , renderReports
   , reportJson
     -- * Spelling a party as a step names it
   , partyText
@@ -208,6 +209,14 @@ freshTrace info m@(MkModule a uri (MkSection sa sn saka decls)) wanted = do
 ----------------------------------------------------------------------------
 -- Text
 ----------------------------------------------------------------------------
+
+-- | The lists of a file's traces, one after another. A file with no @#TRACE@
+-- has nothing to list, and is told so: which traces a file holds is its
+-- author's choice, so its rules are not listed in their place.
+renderReports :: Bool -> [TraceReport] -> Text
+renderReports withSteps = \ case
+  [] -> "No #TRACE directives found in this file. Nothing to do."
+  rs -> Text.intercalate "\n" (map (renderReport withSteps) rs)
 
 -- | The list, as text. The step log is appended when asked for.
 renderReport :: Bool -> TraceReport -> Text

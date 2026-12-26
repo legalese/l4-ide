@@ -154,7 +154,7 @@ Three things are being said, and it is worth keeping them apart:
    This is the contract's own answer, and it is an answer about **one** act: the list picked a value, ran the whole trace again with that act appended, and reports what came back.
 3. **Which act that was**: the last line.
    The value is never invented.
-   It is the other side of the condition when there is one (`price >= 20` gives 20), else the simplest value of the type the rule declares for that place (`0` for a number, the first choice of a `DECLARE … IS ONE OF`), else, for an act the rule leaves open entirely, an act the file's own `#TRACE` already writes.
+   It is the other side of the condition when there is one (`price >= 20` gives 20, and `` price >= `the reserve` `` gives what the reserve comes to), else the simplest value of the type the rule declares for that place (`0` for a number, the first choice of a `DECLARE … IS ONE OF`), else, for an act the rule leaves open entirely, an act the file's own `#TRACE` already writes.
 
 If the contract turns out not to take the act the list picked (a `PROVIDED price > 20` is not satisfied by 20), then nothing has been shown about the rest of the set, and the line moves to **What could not be tried** saying exactly that.
 The same happens when no value could be built at all.
@@ -321,10 +321,11 @@ In that case it lists each rule with the line it is defined on, because two sect
 
   One event later, the machine has worked the deadline out, and the list says ``Next deadline: 7 (Tenant: `pay rent`)``.
 
-- **An act by a party the list cannot work out is not tried.**
-  A rule can take its party as an input (`PARTY borrower`).
-  The list works the party out as the contract does when an event arrives, and lists each act under that party (`alice does repay`), where **Owed now** keeps the rule's words (`borrower MUST repay`).
-  It does not try the act when the party is, or holds, a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
+- **An act the list cannot work out is not tried.**
+  A rule can take its party, or what has to be done, as an input: `PARTY borrower MUST repay amount`.
+  The list works both out as the contract does when an event arrives, and lists the act with their values: `alice does repay OF 1000`.
+  **Owed now** keeps the rule's words for the party (`borrower MUST repay OF 1000`).
+  It does not try the act when either is, or holds, a value with no written form (a function, an assumed term, a date with a time and a zone, or a value nested more than 200 levels deep), or when working it out fails, and lists it under **What could not be tried**, with the reason.
 - **When one rule is used for several obligations, the list can sometimes not tell which of them passed an act over.**
   The list tries an act for each obligation in force, and says why the contract passed it over, for example that its `PROVIDED` condition does not hold.
   It gets that reason from the steps that the act's own obligation logged.
@@ -373,7 +374,7 @@ In that case it lists each rule with the line it is defined on, because two sect
   The list runs a `#TRACE` once as written, and once more for every act and every tick it tries.
   A trace of _n_ events with _k_ obligations in force and _d_ distinct deadlines is at most _1 + k + d_ runs, the first of _n_ events and each of the others of _n + 1_.
   Nothing is cached between them.
-  The party of each of the _k_ obligations is also worked out once, so a party that is slow to compute is paid for once more for each obligation.
+  The party and the act of each of the _k_ obligations are also worked out once, so one that is slow to compute is paid for once more for each obligation.
   The list has no time limit: a rule, a party or an act that never finishes evaluating makes `l4 lts` never finish, and only the evaluator's limit on nested calls stops one that nests without end.
 - **A contract that reaches an outbound call makes it in every run.**
   A rule that reaches `FETCH`, `POST` or an LLM call makes that call in each run that gets there, as `l4 run` does, so one `#TRACE` can make it several times.
