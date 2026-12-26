@@ -1,5 +1,5 @@
--- Imported by batch-typically-imported.l4: a record whose field default
--- lives in another module than the export that takes it.
+-- Imported by batch-typically-imported.l4: a record that is
+-- declared in another module than the export that takes it.
 
 DECLARE Config HAS
   timeout IS A NUMBER

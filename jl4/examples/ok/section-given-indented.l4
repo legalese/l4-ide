@@ -10,11 +10,11 @@
 -- is supplied. It does appear in the export schema as a required request
 -- parameter, which is what the .schema.golden beside this file shows.
 --
--- Read that golden with one thing in mind: `surcharge` carries a TYPICALLY and
--- so has a JSON Schema `default`, yet is still listed in `required`. That is
--- today's ASSUME behaviour, inherited deliberately; making a TYPICALLY
--- parameter optional is separate, later work, so this is not a difference to
--- "fix".
+-- Read that golden with one thing in mind: `surcharge` is a section GIVEN, so it is
+-- listed in `required`, as an ASSUME is. That is today's ASSUME behaviour, inherited
+-- deliberately (a TYPICALLY on `surcharge` once gave it a JSON Schema `default` and
+-- left it in `required` all the same); making such a parameter optional is separate,
+-- later work, so this is not a difference to "fix".
 
 § `Rates`
     GIVEN `applicable rate` IS A NUMBER @desc The rate that applies to this transaction

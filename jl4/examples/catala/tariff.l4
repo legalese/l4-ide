@@ -1,11 +1,11 @@
--- CONSIDER-on-enum and TYPICALLY, in one exhibit.
+-- CONSIDER-on-enum in one exhibit.
 --
 -- `unit rate` scrutinises an enumeration, which Catala renders as a `match`
--- over an `enumeration` (§4.3). `tariff payable` carries a `TYPICALLY` on one
--- of its GIVEN parameters, which R10 lowers to a Catala `context` variable
--- plus an in-scope `definition` of the default — so a Catala caller may omit
--- the cap where an L4 caller must still supply it. That divergence is
--- disclosed in the emitted document's notes block.
+-- over an `enumeration` (§4.3). `tariff payable` takes a `cap` as a GIVEN
+-- parameter, which Catala renders as an `input` of the scope: a Catala caller must
+-- supply it, as an L4 caller must. (It once carried a TYPICALLY, which R10 lowered
+-- to a `context` variable with an in-scope default; the exhibit no longer has one.)
+-- The emitted document therefore has no lowering notes.
 
 IMPORT prelude
 
@@ -36,10 +36,10 @@ GIVETH A NUMBER
 
 #EVAL `tariff payable` (Account WITH class IS commercial, unitsUsed IS 1000) 500
 #EVAL `tariff payable` (Account WITH class IS domestic, unitsUsed IS 100) 500
--- The cap BINDS here (2000 units at 0.50 is 1000, over the 500 cap), which is
--- what makes the emitted `definition cap equals 500.0` observable: the twin
--- test scope R10 emits for this directive omits `cap`, so a wrong default
--- would change its answer. With a non-binding cap it would not.
+-- The cap BINDS here (2000 units at 0.50 is 1000, over the 500 cap), so the
+-- answer, 500, shows that the cap is read. With a non-binding cap the answer
+-- would be the rate's and would not show it.
+--
 #EVAL `tariff payable` (Account WITH class IS industrial, unitsUsed IS 2000) 500
 
 #EVAL `unit rate` (Account WITH class IS industrial, unitsUsed IS 0)

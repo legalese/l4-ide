@@ -1,4 +1,4 @@
--- legalese/l4-ide#1255, the library of section-party-supplied-main.l4: a section GIVEN with a default that a WITH in this file
+-- legalese/l4-ide#1255, the library of section-party-supplied-main.l4: a section GIVEN that a WITH in this file
 -- names, in a rule the importing file never reaches, and a rule that reads the GIVEN.
 DECLARE Actor IS ONE OF Alice, Bob
 DECLARE Act IS ONE OF ask, pay

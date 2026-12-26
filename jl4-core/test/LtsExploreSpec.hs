@@ -3589,7 +3589,7 @@ spec = describe "l4 explore" do
         notes `shouldSatisfy` any (why `Text.isInfixOf`)
         notes `shouldSatisfy` all (not . ("Internal error" `Text.isInfixOf`))
     forM_ ["a call that reads a section GIVEN", "an in-place call that reads a section GIVEN"] \ name ->
-      it ("does not draw the act of the party the GIVEN's default gives where a WITH supplies another: " <> Text.unpack name) do
+      it ("does not draw the act of the party the GIVEN names where a WITH supplies another: " <> Text.unpack name) do
         (_, _, acts) <- exploreReads name
         filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
   where

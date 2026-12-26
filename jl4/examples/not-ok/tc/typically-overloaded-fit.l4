@@ -1,10 +1,10 @@
 -- Where two rules of the same name could each take the inputs a named site
--- writes, a TYPICALLY default does not decide between them. Each site below
--- is ambiguous, or an arity error, as it was before TYPICALLY, and says so.
+-- writes, nothing but the written inputs decides between them. Each site below
+-- is ambiguous, or an arity error, and says so.
 -- (ok/typically-overload-fit.l4 has the sites where the written inputs do
 -- settle the choice.)
 
--- 1. Each rule completes the site by a default of its own, and both take a
+-- 1. Neither rule is complete as the site writes it, and both take a
 -- NUMBER for `base`.
 GIVEN rate IS A NUMBER
       base IS A NUMBER
@@ -20,8 +20,8 @@ scaled MEANS offset PLUS base
 
 -- 2. A third rule that takes a STRING for `base` cannot take the site, but the
 -- other two still can, and neither is complete as written, so the third rule
--- does not make the call any less ambiguous. The first rule's default for
--- `rate` is not taken.
+-- does not make the call any less ambiguous. The first rule's `rate` is
+-- not written.
 GIVEN rate IS A NUMBER
       base IS A NUMBER
 GIVETH A NUMBER

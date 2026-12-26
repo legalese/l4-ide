@@ -1,5 +1,5 @@
--- Defaults and optionality: TYPICALLY -> `default:` prefill (R7, Advisory)
--- and MAYBE erased to optionality (R8):
+-- Optionality (R8; this file once also carried a TYPICALLY `default:` prefill, R7):
+-- MAYBE erased to optionality:
 --   MAYBE BOOLEAN -> yesnomaybe   (None IS NOTHING — exact, no loss)
 --   MAYBE STRING  -> required: False, with '' read back as NOTHING (Advisory)
 --

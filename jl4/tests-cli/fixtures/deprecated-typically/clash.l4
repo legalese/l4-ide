@@ -1,7 +1,7 @@
--- As defaults.l4, and a record of the name the batch wrapper declares for a
--- row's inputs, so that the wrapper does not check and the row's diagnostics are
--- what the checker said of the program: the clash, and not the deprecation
--- warnings, which are about the file and are given for it by `l4 check`.
+-- A record of the name the batch wrapper declares for a row's inputs, so that
+-- the wrapper does not check and the row's diagnostics are what the checker said
+-- of the program: the clash. The file once carried TYPICALLY defaults, whose
+-- deprecation warnings `l4 check` gives for the file and the batch left out.
 -- (CliTest.DeprecatedTypically)
 
 DECLARE InputArgs HAS x IS A NUMBER

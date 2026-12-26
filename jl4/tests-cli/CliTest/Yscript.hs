@@ -57,7 +57,7 @@ spec bin = do
       code `shouldNotBe` ExitSuccess
       shouldContain' "stderr" serr "not BOOLEAN"
 
-    it "compiles the same module once the TYPICALLY is gone (the control)" $ do
+    it "compiles a module of two boolean ASSUMEs and a rule over them (the control)" $ do
       Output code sout _ <- runL4 bin ["export", "yscript", fixtureDir </> "yscript-typically-control.l4"]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("RULE" `isInfixOf`)

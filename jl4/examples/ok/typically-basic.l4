@@ -1,34 +1,34 @@
 -- Kept on ASSUME deliberately (IMPLICIT-PROPS-DESIGN.md §11.1, R0: ASSUME is deprecated): jl4-service/test/QueryPlanSpec.hs pins the ladder atomIds of `may purchase alcohol` captured from a live jl4-lsp (and a TS fixture in another repo pins the same ids); an atomId names a binder by its name, not by its position, section or kind (smucclaw/l4-ide#1013), so moving these declarations, or turning them into section GIVENs, does not move those ids; renaming them does.
--- Test file for the TYPICALLY keyword on DECLARE fields, GIVEN parameters and
--- ASSUME declarations. The value is type-checked against the annotated type.
--- What a default does is in doc/reference/types/TYPICALLY.md, and is exercised
--- by ok/typically-named-site.l4 and ok/typically-record-construction.l4.
+-- Test file for DECLARE fields, GIVEN parameters and ASSUME declarations. They once
+-- carried TYPICALLY defaults; the file was converted to have none.
+-- Named sites are exercised by ok/typically-overload-fit.l4
+-- and ok/typically-multiarg.l4.
 
 IMPORT prelude
 
--- TYPICALLY with BOOLEAN in DECLARE fields
+-- BOOLEAN fields in a DECLARE
 DECLARE Person HAS
   name IS A STRING
   has_capacity IS A BOOLEAN
   is_under_duress IS A BOOLEAN
 
--- TYPICALLY with NUMBER in DECLARE fields
+-- NUMBER fields in a DECLARE
 DECLARE Config HAS
   timeout IS A NUMBER
   max_retries IS A NUMBER
 
--- TYPICALLY with STRING in DECLARE fields
+-- A STRING field in a DECLARE
 DECLARE Contract HAS
   governing_law IS A STRING
 
--- A computed field (one with a MEANS clause) takes no TYPICALLY: its value
--- always comes from the MEANS expression, and a default is an error here.
+-- A computed field (one with a MEANS clause): its value always comes from
+-- the MEANS expression.
 DECLARE Widget HAS
   price IS A NUMBER
   taxed IS A NUMBER
     MEANS price * 1.09
 
--- TYPICALLY on ASSUME declarations
+-- ASSUME declarations
 ASSUME jurisdiction IS A STRING
 ASSUME `person has capacity` IS A BOOLEAN
 
@@ -36,8 +36,8 @@ DECLARE Buyer
   HAS `of age`         IS A BOOLEAN
       `is emancipated` IS A BOOLEAN
 
--- TYPICALLY in GIVEN parameters on an exported decision
--- (boolean parameter defaults plus nested Buyer field defaults)
+-- GIVEN parameters on an exported decision
+-- (boolean parameters plus nested Buyer fields)
 @export Decide whether a buyer may purchase alcohol
 GIVEN
   b                       IS A Buyer
@@ -51,9 +51,9 @@ DECIDE `may purchase alcohol` IF
           OR  `has parental approval`
           OR  `has spousal approval` )
 
--- GIVEN parameters with TYPICALLY defaults (each with an explicit type).
+-- GIVEN parameters (each with an explicit type).
 -- Marked as the default export so the generated schema surfaces both
--- boolean and numeric TYPICALLY defaults (see `age` and `bonus`).
+-- boolean and numeric parameters (see `age` and `bonus`).
 @export default Decide whether a person can vote
 GIVEN
   married IS A BOOLEAN

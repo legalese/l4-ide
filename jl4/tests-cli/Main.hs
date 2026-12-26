@@ -710,13 +710,14 @@ batchTyString        = fixtureDir </> "batch-typically-string.l4"
 batchTyOwnDecode     = fixtureDir </> "batch-typically-own-decode.l4"
 batchTyEnum          = fixtureDir </> "batch-typically-enum.l4"
 
-batchTyOmitted, batchTyNull, batchTyYaml
+batchTyOmitted, batchTyNull, batchTyUnread, batchTyYaml
   , batchTyNoCol, batchTyMaybeCsv, batchTyImportedJson
   , batchTyOneColCsv, batchTyEmptyRow, batchTyUncertain
   , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson
   , batchTyRaggedCsv, batchTyRecordEmptyJson :: FilePath
 batchTyOmitted    = fixtureDir </> "batch-typically-omitted.json"
 batchTyNull       = fixtureDir </> "batch-typically-null.json"
+batchTyUnread     = fixtureDir </> "batch-typically-unread.json"
 batchTyYaml       = fixtureDir </> "batch-typically-omitted.yaml"
 batchTyNoCol      = fixtureDir </> "batch-typically-nocol.csv"
 batchTyMaybeCsv   = fixtureDir </> "batch-typically-maybe.csv"
@@ -737,6 +738,13 @@ batchTyRecordEmptyJson = fixtureDir </> "batch-typically-record-empty.json"
 batchTyOverload, batchTyOverloadJson :: FilePath
 batchTyOverload     = fixtureDir </> "batch-typically-overload.l4"
 batchTyOverloadJson = fixtureDir </> "batch-typically-overload.json"
+
+-- | A named site that calls a rule by its AKA alias, by its section-qualified
+-- name and by its mixfix pattern, and constructs a record, with every value
+-- written at the site.
+batchTyLabels, batchTyLabelsJson :: FilePath
+batchTyLabels     = fixtureDir </> "batch-typically-named-labels.l4"
+batchTyLabelsJson = fixtureDir </> "batch-typically-named-labels.json"
 
 -- | The @output@ result and @presumed@ list of one batch envelope.
 resultAndPresumed :: Value -> (Maybe Value, Maybe Value)
@@ -1348,9 +1356,9 @@ coreFixtures =
   , batchTyString, batchTyOwnDecode, batchTyEnum
   , batchTyBomCsv, batchTyCrlfCsv, batchTyStringCsv, batchTyOwnDecodeJson, batchTyEnumJson
   , batchTyRaggedCsv, batchTyRecordEmptyJson
-  , batchTyOmitted, batchTyNull, batchTyYaml
+  , batchTyOmitted, batchTyNull, batchTyUnread, batchTyYaml
   , batchTyNoCol, batchTyMaybeCsv
-  , batchTyOverload, batchTyOverloadJson
+  , batchTyOverload, batchTyOverloadJson, batchTyLabels, batchTyLabelsJson
   , cycle3Entry, cycle2Entry, selfImportEntry, cleanImportEntry
   , cycle3OutsideEntry, warningImportEntry, brokenImportEntry
   , syntaxImportEntry, lexImportEntry, missingImportEntry
@@ -1564,8 +1572,9 @@ spec bin = do
 
     -- Review N1 of W11: the encoding skill's check.sh reports "satisfied" and
     -- "failed" counts, which are the deliverable of an encoding, by reading the
-    -- text of `l4 run`. The fixture has four assertions, three satisfied and one
-    -- failed.
+    -- text of `l4 run`. The fixture has five assertions, three satisfied and two
+    -- failed: the third keeps its message on the `Message:` line, and the fifth,
+    -- `REFUSED (1 PLUS 1)`, puts it on the line below, the script's second layout.
     it "is counted by the encoding skill's check.sh" $ do
       mbash  <- findExecutable "bash"
       hasIt  <- doesFileExist checkShScript
@@ -1581,9 +1590,9 @@ spec bin = do
                       : filter ((`notElem` ["L4", "L4_TARGET"]) . fst) parent
           Output _ sout _ <- runL4In Nothing (Just env) bash [script, dir]
           let rows = [ words l | l <- lines sout, "rates.l4" `isPrefixOf` l ]
-          -- errors, satisfied, failed, refused, expected: the failed assertion is
-          -- the one error
-          rows `shouldBe` [["rates.l4", "1", "3", "1", "0", "0"]]
+          -- errors, satisfied, failed, refused, expected: each failed assertion
+          -- is an error
+          rows `shouldBe` [["rates.l4", "2", "3", "2", "0", "0"]]
         _ -> pendingWith "needs bash and the skills/ directory beside jl4/"
 
     -- The R-X6 note must reach the machine-readable surface too: a consumer
@@ -5597,6 +5606,13 @@ spec bin = do
       objField env "status" `shouldBe` Just (String "success")
       resultAndPresumed env `shouldBe` (Just (Bool True), presumedOf ["has capacity"])
 
+    -- The positive control for `presumed`: it lists the MAYBE inputs the
+    -- evaluation FORCED (T6), not the inputs the row left out. `is adult` FALSE
+    -- short-circuits `has capacity` away, so the same omission presumes nothing.
+    it "lists only a MAYBE input left out that the evaluation actually read" $ do
+      env <- jsonEnvelope bin ["batch", batchTyRule, "--inputs", batchTyUnread]
+      resultAndPresumed env `shouldBe` (Just (Bool False), presumedOf [])
+
     -- R3: a row that evaluates must also validate. Before: "invalid",
     -- "Missing required field".
     it "S3: --validate-only accepts the row that evaluates" $ do
@@ -5724,6 +5740,14 @@ spec bin = do
       map resultAndPresumed (drop 1 rows) `shouldBe`
         [ (Just (Bool True), presumedOf []), (Just (Bool True), presumedOf ["second"]) ]
 
+    -- Hard refuses a MAYBE input left out before anything runs, even one the
+    -- rule would not have read: the same eager refusal as for an input with no
+    -- default. The batch page says so.
+    it "with --presumption hard refuses a MAYBE input left out that the rule would not read" $ do
+      Output code sout _ <- runL4 bin ["batch", batchTyRule, "--inputs", batchTyUnread, "--presumption", "hard"]
+      code `shouldSatisfy` (/= ExitSuccess)
+      sout `shouldSatisfy` ("Missing required field 'has capacity'" `isInfixOf`)
+
     it "with --presumption hard names every MAYBE input left out" $ do
       Output code sout _ <- runL4 bin ["batch", batchTyTwo, "--inputs", batchTyOmitted, "--presumption", "hard"]
       code `shouldSatisfy` (/= ExitSuccess)
@@ -5821,6 +5845,20 @@ spec bin = do
       code `shouldBe` ExitSuccess
       rows <- decodeArray sout
       map (fst . resultAndPresumed) rows `shouldBe` [Just (Number 30)]
+
+  -- Review m1, 2026-10-03, and card O6 (ruled 2026-10-11): a rule called at a
+  -- named site by its AKA alias, by its section-qualified name or by its mixfix
+  -- pattern was named by whatever the site called it. With every value written
+  -- at the site nothing is presumed; what is pinned here is that each of those
+  -- calls is re-printed, evaluated and answered through the batch.
+  describe "l4 batch: a rule called at a named site by its alias or by its mixfix pattern" $ do
+    it "answers the row that calls it each way, and lists nothing as presumed" $ do
+      Output code sout _ <-
+        runL4 bin [ "batch", batchTyLabels, "--inputs", batchTyLabelsJson
+                  , "--presumption", "hard", "--format", "json" ]
+      code `shouldBe` ExitSuccess
+      rows <- decodeArray sout
+      map resultAndPresumed rows `shouldBe` [ (Just (Number 140), presumedOf []) ]
 
   -- Each example works in a directory of its own (`withSystemTempDirectory`):
   -- two runs of this suite on one machine, say two worktrees' gates at once,

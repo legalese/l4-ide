@@ -1,6 +1,6 @@
--- What a TYPICALLY default does NOT excuse (TYPICALLY-ONE-BEHAVIOUR-SPEC.md
--- W4 and W5). Each error below is a use that the defaults of
--- ok/typically-named-site.l4 and ok/typically-record-construction.l4 do not reach.
+-- What a named site still needs (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 and W5):
+-- every input the rule has. Each error below is a use that leaves one out, or
+-- names one the rule does not have.
 
 GIVEN rate IS A NUMBER
       base IS A NUMBER
@@ -11,17 +11,17 @@ DECLARE Config
   HAS timeout IS A NUMBER
       retries IS A NUMBER
 
--- R8 rule 1: a POSITIONAL site supplies every input, defaulted or not.
+-- R8 rule 1: a POSITIONAL site supplies every input.
 #EVAL scaled 10
 
--- A named site still needs every input that has no default.
+-- A named site needs every input.
 #EVAL scaled WITH rate IS 1
 
--- An input name the rule does not have is not read as a default taken: `rate`
--- is left out and would be defaulted, but `rte` is still unknown.
+-- An input name the rule does not have is unknown: `rate` is left out, and
+-- `rte` is not a name of the rule.
 #EVAL scaled WITH base IS 10, rte IS 2
 
--- The same for a record: a field with no default is required, and a
+-- The same for a record: a field a WITH leaves out is missing, and a
 -- positional construction supplies every field.
 required MEANS Config WITH timeout IS 1
 positional MEANS Config OF 1

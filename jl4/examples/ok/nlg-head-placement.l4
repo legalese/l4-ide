@@ -51,7 +51,7 @@
 --  15  GIVEN p q / GIVETH / DECIDE     under q, indented        BARE NAME       gloss      rule's own body
 --  16  GIVEN p / DECIDE `r` IF         under p, indented        BARE NAME       gloss      rule's own body
 --  17  GIVEN p / DECIDE `r` IF         under p, GIVEN's column  herald          herald     herald
---  18  GIVEN p q, both TYPICALLY       under each, indented     BARE NAME       glosses    rule's own body
+--  18  GIVEN p q, both with @nlg       under each, indented     BARE NAME       glosses    rule's own body
 --  19  section GIVEN p / GIVEN q ...   under p, indented        (no call)       gloss      gloss in body
 --
 -- Rows 5, 7, 8 and 12 are the repair. Before it they printed the bare rule name
@@ -292,8 +292,8 @@ DECIDE `row seventeen` IF amount GREATER THAN 100
 #EVAL `row seventeen` 200
 #EVAL `row seventeen` WITH amount IS 200
 
--- Row 18: both inputs carry a TYPICALLY default. The gloss under each is that
--- input's; the default does not stand between an input and the line below it.
+-- Row 18: both inputs carry an @nlg gloss. The gloss under each is that
+-- input's, and nothing stands between an input and the line below it.
 GIVEN floor  IS A NUMBER
       @nlg the floor
       amount IS A NUMBER

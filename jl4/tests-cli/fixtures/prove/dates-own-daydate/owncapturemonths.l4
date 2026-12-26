@@ -1,5 +1,5 @@
 -- The library's five definitions, written as the library writes them, except that `Days in month`
--- sits under a section whose GIVEN `Months in a year` (default 13) is nearer to its readings than the
+-- sits under a section whose GIVEN `Months in a year` (a default of 13 before this file was converted) is nearer to its readings than the
 -- definition of that name is: each of its three readings of `Months in a year` is the section GIVEN,
 -- which is 13 where the library's is 12. All five texts are reached and all are the library's, and
 -- what those three names are bound to is not. Under `l4 run` `Date 1 39 2021` is 3 March 2024 and

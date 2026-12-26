@@ -276,7 +276,7 @@ spec bin = do
       expectGolden bin ["export", "docassemble", "examples/docassemble/enum-triage.l4"]
                        "examples/docassemble/expected/enum-triage.yml"
 
-    it "compiles TYPICALLY prefills + MAYBE optionality with Mako-hostile @desc (R7/R8/R9)" $
+    it "compiles MAYBE optionality with Mako-hostile @desc (R8/R9)" $
       expectGolden bin ["export", "docassemble", "examples/docassemble/defaults.l4"]
                        "examples/docassemble/expected/defaults.yml"
 

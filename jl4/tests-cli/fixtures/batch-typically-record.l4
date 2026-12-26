@@ -1,7 +1,7 @@
--- l4 batch over record-field defaults, an enum default on a field, and an
--- enum default on a rule GIVEN (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md,
--- W3 and T1b). The JSON decoder fills a field the row leaves out from this
--- DECLARE, and `presumed` names it by its path, `cfg.timeout`.
+-- l4 batch over record fields, an enum field and an enum GIVEN of a rule, which the
+-- rows supply (specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md, W3 and T1b, where
+-- they were TYPICALLY defaults). The JSON decoder reads each field of a record
+-- from the row.
 
 DECLARE Colour IS ONE OF Red, Green
 

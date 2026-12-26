@@ -8,9 +8,12 @@
 -- supplies it by name, with @WITH@, as @#EVAL@ does; a written @ASSUME@ is
 -- still redefined over the row.
 --
--- Five of the seven tests fail on a binary built from 35aa3bd67 (measured
--- 2026-11-17), each with a row of status "error"; the two that pass there, the
--- one that runs @l4 run@ and the one that validates, are controls.
+-- Five of the seven tests, as they were written before TYPICALLY was taken out
+-- of their fixtures, failed on a binary built from 35aa3bd67 (measured
+-- 2026-11-17), each with a row of status "error"; the two that passed there, the
+-- one that runs @l4 run@ and the one that validates, were controls.
+-- The tests now refuse a row that leaves the section @GIVEN@ out where they
+-- once took its default, and that has not been measured on 35aa3bd67.
 module CliTest.WithOverride (spec, fixtures) where
 
 import qualified Data.Aeson as Aeson

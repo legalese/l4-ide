@@ -1,8 +1,11 @@
 § `Rates`
 
--- Four assertions for the encoding skill's check.sh (skills/encoding-a-subject/assets/check.sh),
--- which counts them from the text of `l4 run`: each supplies its inputs with WITH.
--- Counted as satisfied 3 and failed 1 (the failed one is the module's one error).
+-- Five assertions for the encoding skill's check.sh (skills/encoding-a-subject/assets/check.sh),
+-- which counts them from the text of `l4 run`: the first four supply their inputs with WITH,
+-- and the third of them fails with its message on the `Message:` line itself.
+-- The fifth, `REFUSED (1 PLUS 1)`, fails too, because the expression produces a value,
+-- and its message sits on the line below `Message:`, the second layout the script reads.
+-- Counted as satisfied 3 and failed 2 (each failed one is an error of the module).
 
     GIVEN `the rate` IS A NUMBER
           `the standard deduction` IS A NUMBER
@@ -17,3 +20,4 @@ GIVETH A NUMBER
 #ASSERT (`net` WITH `the standard deduction` IS 100) EQUALS 900
 #ASSERT (doubled WITH `the rate` IS 3) EQUALS 7
 #ASSERT (doubled WITH `the rate` IS 5) EQUALS 10
+#ASSERT REFUSED (1 PLUS 1)

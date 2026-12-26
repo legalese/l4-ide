@@ -193,7 +193,7 @@ spec bin = do
       expectGolden bin ["export", "catala", "examples/catala/household.l4"]
                        "examples/catala/expected/household.catala_en"
 
-    it "compiles CONSIDER-on-enum plus TYPICALLY → context (R10)" $
+    it "compiles CONSIDER-on-enum to a match over the enumeration (§4.3)" $
       expectGolden bin ["export", "catala", "examples/catala/tariff.l4"]
                        "examples/catala/expected/tariff.catala_en"
 
