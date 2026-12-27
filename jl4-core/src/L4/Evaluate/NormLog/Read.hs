@@ -577,7 +577,7 @@ isCured d es v = case v.nvState of
         []    -> Right ()
       -- The same for a breach among them: one that sits inside an @ROR@ that
       -- was fulfilled is the loser's, and counting it as reached answered "no"
-      -- to a repair the other alternative had made (found by the oracle,
+      -- to a repair the other alternative had made (found by a second program written from the specification,
       -- 2026-12-27: a declared BREACH as one alternative). A compound's breach
       -- says which compounds it sits in; a declared BREACH says only that it
       -- sits in some operand, so it is held to be under an @ROR@ this norm armed
@@ -597,7 +597,7 @@ isCured d es v = case v.nvState of
     -- A norm that the reparation armed is "decided without" only by a compound
     -- written inside the reparation: an alternative that lost, a compound that
     -- breached. A compound that the failed norm itself sits in having decided
-    -- leaves the reparation owed (found by the oracle, 2026-12-27: a failure
+    -- leaves the reparation owed (found by a second program written from the specification, 2026-12-27: a failure
     -- inside a RAND that had breached at 0 read as repaired as long as its
     -- reparation had no fate, and as not repaired once it had).
     stateWithin r stateOf k = stateOf k >>= \case
