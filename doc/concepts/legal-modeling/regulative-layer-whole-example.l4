@@ -97,6 +97,24 @@ GIVETH A DEONTIC Actor Action
     (WAITUNTIL 8)
 
 
+-- Under an ending: the rent rule does not know that it can end.
+GIVETH A DEONTIC Actor Action
+`rent, month after month` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  `rent, month after month`
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+GIVETH A DEONTIC Actor Action
+`a year of rent` MEANS
+    EXPIRES ON 365
+        `rent, month after month`
+
+#TRACE `a year of rent` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 28
+
+
 -- ====================================================================
 -- Question 3. What happened: a blank filled from the event, tested, handed on.
 -- ====================================================================

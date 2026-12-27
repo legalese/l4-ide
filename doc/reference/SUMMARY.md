@@ -73,6 +73,7 @@
   - [actus](libraries/actus.md)
   - [legal-persons](libraries/legal-persons.md)
   - [jurisdiction](libraries/jurisdiction.md)
+  - [lasting](libraries/lasting.md)
   - [llm](libraries/llm.md)
   - [Sets](libraries/sets.md)
   - [Negation as Failure Library](libraries/negation-as-failure.md)

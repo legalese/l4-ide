@@ -26,12 +26,13 @@ HENCE what follows the ending
 ```
 
 An ending line stands over the part that it ends, and the part is indented under it.
-An ending line is one line: give a long condition or a long day a name.
+An ending line is one line, and so is each `WHEN` and `UNLESS` under it: give a long condition or a long day a name.
 A `HENCE` in line with the ending line says what follows the ending; one in the part belongs to a rule there, and starts no further left than the part does.
 To write something beside the part, joined with `RAND`, put brackets round the ending line and all that belongs to it.
 Until the ending, the part runs as it would without the line.
 
 **Example file:** [until-example.l4](until-example.l4)
+**Tutorial:** [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md)
 
 ## Ending by an act
 
@@ -81,6 +82,7 @@ On day 30 itself, or before it, nothing has failed yet, so the same act ends not
 
 - Give the duty a `LEST`, which says what is owed for the failure. Without one the failure is a breach, and ending the contract does not undo a breach.
 - `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
+- **In a contract that repeats, `UNCURED` stays true after the failure was made good.** With "pay within 30 days, or with a fee within 14 more, and then the next month", the late payment leads on to the next month, and the failure counts as made good only when all that it leads to is done. Ask instead whether what the failure left owing is still open: ``OUTSTANDING (PARTY Tenant MUST `pay rent` UNDER LEST)``. `UNDER LEST` picks out a duty that is there because of an earlier failure.
 - `OUTSTANDING` says yes of a duty whose day has not come, also when something else in the contract is already breached. Asked in another place, the question is then [refused or answered no](norm-log-read.md). So with an inspection missed on day 20 and a delivery due on day 30, a customer who may terminate while the delivery is outstanding can do so on day 25, and what follows the ending starts.
 - The question is asked before the part has seen the act.
 - A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
@@ -106,10 +108,20 @@ What a `LEST` asks can have an ending line of its own, as in "repair it, until t
 An act on such a line is the party who failed doing what was asked only if the line names that party, and what follows it is then dropped.
 `ANY PARTY` asks nobody, so what follows `UNTIL ANY PARTY DOES …` is kept, also when the party who failed acts.
 
+**Start the next round in the right place.**
+In a contract that repeats, write the next round in the `HENCE` of what the `LEST` asks: "pay late, with a fee, and then the next month".
+If the `LEST` itself starts the next round, as in `LEST (… RAND the same rule)` or `LEST the same rule`, the next round is there because of a failure, so it is kept, and falls due after the contract has ended.
+Once it is met, no further round starts; if it is missed too, the one after it is kept in the same way.
+L4 does not warn of it (legalese/l4-ide#1469).
+
+**A breach ends the whole contract, a power to end it included.**
+If a debt is to stay open, so that the other side can still end the contract over it, let the last `LEST` lead to a duty with no `WITHIN`, and not to a `BREACH`.
+
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
 
 The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
+A permission or a ban that is dropped is not named.
 A repair that is done after the end leads to nothing more, and a note names what would have come next.
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
@@ -141,7 +153,8 @@ Without one it would still wait when the part has ended, and work done then woul
 If the work comes in rounds, give the clause a name and start it again after its `HENCE`: `HENCE (… RAND that name)`.
 
 When a file is checked, L4 warns of a price, or of any other duty that comes after somebody else's performance, that an ending would drop, and shows the clause to write.
-A duty of confidence, a warranty, or anything else that is to outlast the part is written beside it in the same way, and of those L4 does not warn.
+A duty of confidence, a warranty, or anything else that is to outlast the part is written beside it in the same way.
+L4 does not warn of a ban, such as a duty of confidence, of a duty that comes after the same party's own performance, such as a seller's warranty after the seller has delivered, or of one that comes after an act that was only permitted, with `MAY`.
 
 ## Several endings
 
@@ -239,5 +252,5 @@ The library [lasting](../libraries/lasting.md) has a rule for it, written with `
 
 - A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
 - **A notice may count although all was done before it.** That can happen where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
-- [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included.
+- [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included. It does not read a file that asks [what became of a duty](norm-log-read.md), and says so.
 - `l4 export bpmn` refuses a contract with an ending in it.

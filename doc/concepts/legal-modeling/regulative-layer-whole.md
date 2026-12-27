@@ -115,12 +115,34 @@ GIVETH A DEONTIC Actor Action
 
 `RAND` is fulfilled when every side is; `ROR` is fulfilled when any side is, and is broken only when every side has been lost. Without brackets, `A RAND B ROR C` is read as `(A RAND B) ROR C`; bracket every side, as the tutorials do. In a "still owed" line the screen writes them `RAND` and `ROR` too, and puts a side that is itself a `RAND` or an `ROR` in brackets, unless it is a right-hand side joined by the same word.
 
+**Under an ending.** A lease that runs month after month has to stop somewhere, and neither way of combining says where.
+An ending line does: `EXPIRES` names a last day, `UNTIL` an act, and everything indented under the line ends with it.
+
+```l4
+GIVETH A DEONTIC Actor Action
+`rent, month after month` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  `rent, month after month`
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+GIVETH A DEONTIC Actor Action
+`a year of rent` MEANS
+    EXPIRES ON 365
+        `rent, month after month`
+```
+
+The rent rule does not know that it can end; the line over it does.
+What is pending when the end comes falls away, unless it is there because somebody failed: that stays owed.
+[How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md) takes the forms one at a time.
+
 Two things about combining that are true today and that a reader should carry:
 
 - **A follow-on belongs to one obligation.** There is no `HENCE` for a `RAND` or a `ROR` as a whole. "When all have signed, then this, once" has no single place to be written, and a follow-on nested inside one side of a choice stays inside that side and joins the race. [Several Parties](../../tutorials/obligations/several-parties.md), Steps 2 and 4, shows both.
 - **A breach from a group names everyone who failed.** When several sides of a `RAND` fail, or several sides of an `ROR` fail at the same instant, the screen carries one line per failing side — whom, and why — in the order the rule wrote them, so nothing about one person's failure is read off another's. A side of an `ROR` that failed earlier, while another side could still be performed, was a choice nobody took, and is not named (since card S4 of the Semantics Rulings bench, 2026-12-16; see [RAND and ROR](../../reference/regulative/consequences.md#rand-and-ror)). (Until 2026-09-15 it reported a single side, the first written for `RAND` and the last for `ROR`, which the tutorials called the honest defect; [Several Parties](../../tutorials/obligations/several-parties.md), Step 1, shows the set.)
 
-**Built:** chains, `RAND`, `ROR`, a rule that gives an obligation and uses itself (instalments), and a breach that names every side of a `RAND` that failed, and every side of an `ROR` whose failure decided it. **Not built:** a follow-on for a group, which is Question 5.
+**Built:** chains, `RAND`, `ROR`, a rule that gives an obligation and uses itself (instalments), endings (since 2026-12-27), and a breach that names every side of a `RAND` that failed, and every side of an `ROR` whose failure decided it. **Not built:** a follow-on for a group, which is Question 5.
 
 ---
 
@@ -279,13 +301,13 @@ LEST   BREACH BY EVERY Flatmate
 
 Set the five side by side, and say what separate means: an answer to one question never constrains the answer to another. A `MAY` chains exactly as a `MUST` does; a shape with a blank sits under a `RAND` exactly as an exact act does; a fixed cast or one with particulars changes no obligation's five lines.
 
-| Question                   | Asked of                       | Its choices                                          | Changing it leaves alone                            |
-| -------------------------- | ------------------------------ | ---------------------------------------------------- | --------------------------------------------------- |
-| 1. What is one obligation? | one `PARTY … LEST` block       | duty / right / prohibition; deadline or none         | how it combines, what happened, who may act         |
-| 2. How do they combine?    | two or more obligations        | in sequence (`HENCE`/`LEST`); at once (`RAND`/`ROR`) | the first three lines of each; the cast; the events |
-| 3. What happened?          | the trace and the act-matching | exact act, or shape plus test                        | the obligations; the cast                           |
-| 4. Who may act?            | the cast and the acts          | a fixed list, or people with details                 | everything else — it is settled before any of it    |
-| 5. What about a group?     | an obligation on everyone      | once-after-all; once-each; enough-of-them            | 1 through 4, all of which it is built on            |
+| Question                   | Asked of                       | Its choices                                                                               | Changing it leaves alone                            |
+| -------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------- | --------------------------------------------------- |
+| 1. What is one obligation? | one `PARTY … LEST` block       | duty / right / prohibition; deadline or none                                              | how it combines, what happened, who may act         |
+| 2. How do they combine?    | two or more obligations        | in sequence (`HENCE`/`LEST`); at once (`RAND`/`ROR`); under an ending (`UNTIL`/`EXPIRES`) | the first three lines of each; the cast; the events |
+| 3. What happened?          | the trace and the act-matching | exact act, or shape plus test                                                             | the obligations; the cast                           |
+| 4. Who may act?            | the cast and the acts          | a fixed list, or people with details                                                      | everything else — it is settled before any of it    |
+| 5. What about a group?     | an obligation on everyone      | once-after-all; once-each; enough-of-them                                                 | 1 through 4, all of which it is built on            |
 
 The lease made the point concretely. The declarations at the top of the page never changed. The rent obligation in Question 1 was reused unchanged in the trace in Question 3; the chain in Question 2 kept its first three lines and rewrote its last two, which is where a chain lives. The `RAND` and the `ROR` in Question 2 would take a shape-matched side as readily as an exact one — [Several Parties](../../tutorials/obligations/several-parties.md), Step 5, puts shapes with blanks under a `ROR`. And the performer check in Question 4 applied identically to every obligation, chain, race and trace on the page, because it is a fact about the cast and the acts, not about any obligation.
 
@@ -302,6 +324,7 @@ One place where two questions meet deserves to be named, because it is where rea
 | `RAND`, `ROR`, and how they group without brackets; a breach that names every party who failed (since 2026-09-15), of an `ROR` only the sides whose failure decided it (since 2026-12-16) |                                                                                               |
 | `#TRACE`, `AT`, `DOES`, `WAITUNTIL`; the inclusive deadline; the clock rules for `HENCE` and `LEST` (the `LEST` clock counted from the missed deadline since 2026-09-16)                  |                                                                                               |
 | a name in an act requiring the value it names, on the whole act or on one figure; a shape with a blank; `PROVIDED`; handing a blank to a rule                                             |                                                                                               |
+| `UNTIL` and `EXPIRES`, which end a part of a contract, and the `lasting` library for a duty that something is so (both since 2026-12-27)                                                  |                                                                                               |
 | `EVERY` for a group, with `ONCE ALL HAVE` (barrier) or `UPON EACH` (fork), the group given as a list after `IN`                                                                           |                                                                                               |
 | the cast as a fixed list; the performer convention and check; one act in both directions; open-doer acts; procurement                                                                     | an obligation that says whom it is owed to (the layer has a party and an act, but no obligee) |
 
@@ -311,7 +334,7 @@ The last row of the right-hand column is one the design documents record as the 
 
 ## Further reading
 
-- [One Obligation](../../tutorials/obligations/one-obligation.md), [What Follows](../../tutorials/obligations/what-follows.md), [Several Parties](../../tutorials/obligations/several-parties.md), [What Is Coming](../../tutorials/obligations/what-is-coming.md) — the tutorial series this page maps
+- [One Obligation](../../tutorials/obligations/one-obligation.md), [What Follows](../../tutorials/obligations/what-follows.md), [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md), [Keeping Something So](../../tutorials/obligations/keeping-something-so.md), [Several Parties](../../tutorials/obligations/several-parties.md), [What Is Coming](../../tutorials/obligations/what-is-coming.md) — the tutorial series this page maps
 - [Regulative Rules](regulative-rules.md) — the reference-style account: defaults, the lifecycle, reparation, recursion
 - [Actors, Actions, and Agreement](actors-and-actions.md) — Question 4 in full, with what is and is not checked
 - [Constitutive vs Regulative Rules](constitutive-vs-regulative.md) — why definitions and duties are kept apart

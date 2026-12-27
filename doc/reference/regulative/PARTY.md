@@ -110,6 +110,13 @@ GIVETH A DEONTIC Party Action
   WITHIN 730
 ```
 
+A ban with no `WITHIN` never ends by itself, not even when everything else in the contract is done.
+To end it with something else, write it under an ending line, or give it one of its own: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES consent`.
+See [UNTIL and EXPIRES](UNTIL.md).
+
+"Shall maintain insurance" is neither a `MUST` nor a `SHANT`: one act does not settle it, and it can fail with no act at all.
+Use the library [lasting](../libraries/lasting.md).
+
 ## DO
 
 `DO` is the bare form, with no modal word.

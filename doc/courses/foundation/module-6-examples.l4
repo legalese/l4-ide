@@ -110,7 +110,34 @@ GIVETH A DEONTIC `Contract Party` `Sale Action`
     (PARTY `the seller` MUST `arrange a pickup` WITHIN 7 HENCE FULFILLED LEST BREACH)
 
 -- =============================================================================
--- SECTION 8: Tests
+-- SECTION 8: Ending a contract with UNTIL and EXPIRES
+-- =============================================================================
+
+DECLARE `Supply Action` IS ONE OF
+    `deliver a box`
+    `cancel the supply`
+
+GIVETH A DEONTIC `Contract Party` `Supply Action`
+`a box every month` MEANS
+    PARTY `the seller`
+    MUST `deliver a box`
+    WITHIN 30
+    HENCE `a box every month`
+    LEST BREACH BY `the seller` BECAUSE "no box was delivered"
+
+GIVETH A DEONTIC `Contract Party` `Supply Action`
+`the supply contract` MEANS
+    UNTIL PARTY `the buyer` DOES `cancel the supply`
+    EXPIRES ON 365
+        `a box every month`
+
+-- Cancelled on day 40: the box due by day 55 falls away.
+#TRACE `the supply contract` AT 0 WITH
+    PARTY `the seller` DOES `deliver a box` AT 25
+    PARTY `the buyer` DOES `cancel the supply` AT 40
+
+-- =============================================================================
+-- SECTION 9: Tests
 -- =============================================================================
 
 -- The delivery obligation: fulfilled

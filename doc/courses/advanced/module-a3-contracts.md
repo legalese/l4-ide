@@ -10,6 +10,7 @@ By the end of this module, you will be able to:
 - Implement recursive payment obligations
 - Create penalty and interest calculations
 - Handle multi-party contracts
+- End an agreement, and keep what outlasts it
 
 ---
 
@@ -469,6 +470,104 @@ GIVETH A DEONTIC `Service Party` `Milestone Action`
 
 ---
 
+## Ending an Agreement, and What Outlasts It
+
+An agreement for services usually has three kinds of clause, and its end treats them differently:
+
+- **the service itself**, which stops;
+- **money that was earned**, which is still to be paid;
+- **promises for afterwards**, such as secrecy, which go on.
+
+An ending line, `UNTIL` or `EXPIRES`, ends everything that is written under it.
+So the service goes under the line, and the other two stand beside it, joined with `RAND`:
+
+```l4
+DECLARE `Support Action` IS ONE OF
+    `run the help desk for a month`
+    `pay the monthly fee`
+    `give notice` HAS `the last day` IS A NUMBER
+    `disclose client data`
+
+-- What ends: a month of service, and the next, and the next.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the monthly service` MEANS
+    PARTY Provider
+    MUST `run the help desk for a month`
+    WITHIN 30
+    HENCE `the monthly service`
+    LEST BREACH BY Provider BECAUSE "the help desk was not run"
+
+-- What outlasts it: the fee for a month that was worked.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the fee for each month worked` MEANS
+    PARTY Provider
+    MAY `run the help desk for a month`
+    WITHIN 30
+    HENCE (PARTY Client
+           MUST `pay the monthly fee`
+           WITHIN 14
+           LEST BREACH BY Client BECAUSE "the monthly fee was not paid")
+          RAND `the fee for each month worked`
+
+-- And this: the client's data stays secret, for two years from the start.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the client's data stays secret` MEANS
+    PARTY Provider
+    SHANT `disclose client data`
+    WITHIN 730
+    LEST BREACH BY Provider BECAUSE "client data was disclosed"
+
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the support agreement` MEANS
+    (EXPIRES ON end
+        WHEN PARTY Client DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 30)
+     EXPIRES ON 365
+        `the monthly service`)
+    RAND `the fee for each month worked`
+    RAND `the client's data stays secret`
+```
+
+Four things in it are worth a second look.
+
+- **The fee is a clause of its own.** If it stood in the `HENCE` of the service, it would be under the ending line, and the last month's fee would be lost with the service. L4 warns of that when it checks the file. The clause says `MAY`, because the duty to run the help desk is already in the service; all it adds is that _if_ a month is worked, a fee is due.
+- **The clause starts itself again after its `HENCE`**, as the service does, so that a fee falls due after every month worked and not only after the first.
+- **It does not end with the service.** That is its purpose, but it also means that a month worked after the last day still earns a fee, if it comes within 30 days of the month before.
+- **One payment meets every fee that is open.** If two months are worked before either is paid for, a single `` `pay the monthly fee` `` settles both, because nothing in the act says which month it is for. Where that can happen, give the act a detail for the month.
+
+Here the client gives notice on day 40 for day 75, and does not pay for the last month:
+
+```l4
+-- Notice on day 40 for day 75. The last month was worked by day 74, so its fee
+-- is due by day 88, although the service has ended by then. It is not paid.
+#TRACE `the support agreement` AT 0 WITH
+    PARTY Provider DOES `run the help desk for a month` AT 28
+    PARTY Client   DOES `pay the monthly fee`           AT 35
+    PARTY Client   DOES `give notice` 75                AT 40
+    PARTY Provider DOES `run the help desk for a month` AT 55
+    PARTY Client   DOES `pay the monthly fee`           AT 60
+    PARTY Provider DOES `run the help desk for a month` AT 74
+    WAITUNTIL 90
+```
+
+```
+Result:
+  DEONTIC BREACHED:
+    BREACH
+    BY Client
+    BECAUSE "the monthly fee was not paid"
+    AT 88
+
+Notes:
+  The last day, 75, is over. Ended unfinished: PARTY Provider MUST `run the help desk for a month`, due by 104.
+```
+
+The service ended on day 75, and the fee was still due on day 88.
+
+If you have not met `UNTIL` and `EXPIRES` before, [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md) takes them one at a time, and shows how to end a contract because the other side has failed.
+A clause such as "the provider shall maintain insurance" is neither a service nor a ban: see [Keeping Something So](../../tutorials/obligations/keeping-something-so.md).
+
+---
+
 ## Exercise: Model a Security Deposit
 
 Encode this clause:
@@ -542,6 +641,8 @@ GIVETH A DEONTIC `Tenancy Party` `Tenancy Action`
 | **Multi-party**           | Escrow, three-way agreements        |
 | **RAND**                  | Multiple parallel obligations       |
 | **ROR**                   | Alternative ways to fulfill         |
+| **UNTIL**, **EXPIRES**    | Ending an agreement                 |
+| **RAND beside the end**   | Earned fees, secrecy, warranties    |
 
 Key insight: Complex contracts are **compositions of simpler patterns**, often with recursion for repeated obligations.
 
