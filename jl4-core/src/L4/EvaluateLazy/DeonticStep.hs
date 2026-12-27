@@ -634,6 +634,11 @@ data DeonticLog = MkDeonticLog
     -- record of that earlier run is not this run's, so a read whose answer
     -- could turn on it is refused ('finishNormRead'; the GM session's decision of 2026-12-26, pending Meng's review,
     -- on the treaty cut in two calls)
+  , dlEventStamps :: !(IORef (Map Rational (Set Address)))
+    -- ^ for each event stamp a guard has been matched at, the events (by the address of the
+    -- stream at them) that it was matched at: a stamp with two events is shared by them, and a read at the
+    -- second cannot tell a decision of the first from one of its own ('finishNormRead';
+    -- legalese/l4-ide#1456). Written only when 'dlWriteFates' is on
   }
 
 -- | Whether a run goes on from an earlier one ('dlResumedRun').
@@ -658,4 +663,4 @@ newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
-    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun
+    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty

@@ -1,0 +1,112 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-at-a-shared-stamp.l4:22:1-25:30:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a2` as at 3 (line 16), was made before the compound's outcome, which holds from 3, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE armed SHANT a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE violated SHANT a3   [bearer=Alice, effective=3, observed=3, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=3, observed=3, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=7/2, observed=7/2, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+read-at-a-shared-stamp.l4:25:27-30:
+  This #TRACE has a time stamp of 3.5, which is not a whole number.
+  `l4 run` uses it as written.
+  `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
+  By default it tries whole instants; `--grid 0.5`, a step that divides this stamp, also tries the multiples of 0.5.
+read-at-a-shared-stamp.l4:37:1-40:30:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a2` as at 3 (line 31), was made before the compound's outcome, which holds from 3, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE armed SHANT a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE violated SHANT a3   [bearer=Alice, effective=3, observed=3, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=3, observed=3, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=7/2, observed=7/2, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+read-at-a-shared-stamp.l4:40:27-30:
+  This #TRACE has a time stamp of 3.5, which is not a whole number.
+  `l4 run` uses it as written.
+  `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
+  By default it tries whole instants; `--grid 0.5`, a step that divides this stamp, also tries the multiples of 0.5.
+read-at-a-shared-stamp.l4:52:1-55:30:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a2` as at 1 (line 46), was made before the compound's outcome, which holds from 1, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Alice, effective=1, observed=1, activation=1]
+    FATE breached   [bearer=nobody named, effective=1, observed=1, origin=HENCE of activation 1 (line 45), activation=-]
+    FATE exercised MAY a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=3/2, observed=3/2, activation=1]
+read-at-a-shared-stamp.l4:55:27-30:
+  This #TRACE has a time stamp of 1.5, which is not a whole number.
+  `l4 run` uses it as written.
+  `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
+  By default it tries whole instants; `--grid 0.5`, a step that divides this stamp, also tries the multiples of 0.5.
+read-at-a-shared-stamp.l4:63:1-66:25:
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 61) read the norms of `a2` as at 3 (line 61), but the left side (line 60), on the other side, decides a compound that the norms sit in (an AND, an OR or an EVERY barrier) at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  
+  Norm log:
+    FATE armed SHANT a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE violated SHANT a3   [bearer=Alice, effective=3, observed=3, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=3, observed=3, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=3, observed=3, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-at-a-shared-stamp.l4:75:1-76:25:
+  DEONTIC BREACHED, PROVISIONALLY:
+    BREACH
+    AT 3
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=3, observed=3, activation=1]
+    FATE breached   [bearer=nobody named, effective=3, observed=3, origin=HENCE of activation 1 (line 72), activation=-]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+read-at-a-shared-stamp.l4:85:1-87:25:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a2` as at 3 (line 82), was made before the compound's outcome, which holds from 3, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=3, observed=3, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=3, observed=3, activation=1]
+    FATE breached   [bearer=nobody named, effective=3, observed=3, origin=HENCE of activation 1 (line 82), activation=-]
+read-at-a-shared-stamp.l4:95:1-97:25:
+  (FULFILLED RAND PARTY Carol MUST a2 WITHIN 3 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed MUST a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST a3   [bearer=Alice, effective=3, observed=3, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=3, observed=3, activation=1]
+read-at-a-shared-stamp.l4:104:1-107:30:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a2` as at 4 (line 16), was made before the compound's outcome, which holds from 3, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE armed SHANT a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE violated SHANT a3   [bearer=Alice, effective=3, observed=3, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=4, observed=4, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=9/2, observed=9/2, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+read-at-a-shared-stamp.l4:107:27-30:
+  This #TRACE has a time stamp of 4.5, which is not a whole number.
+  `l4 run` uses it as written.
+  `l4 explore` does not read it: from a #TRACE it takes only the contract and where it starts.
+  By default it tries whole instants; `--grid 0.5`, a step that divides this stamp, also tries the multiples of 0.5.

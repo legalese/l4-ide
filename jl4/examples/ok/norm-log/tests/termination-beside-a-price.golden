@@ -1,0 +1,46 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+termination-beside-a-price.l4:23:1-24:38:
+  DEONTIC BREACHED:
+    party
+      Customer
+    who did action
+      terminate
+    at
+      40
+    surpassed the deadline of party
+      Customer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      35
+  Norm log:
+    FATE armed MUST deliver   [bearer=Provider, effective=0, observed=0, activation=1]
+    FATE armed MAY terminate   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE armed MUST pay   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST deliver   [bearer=Provider, effective=30, observed=40, activation=1]
+    FATE armed MUST repair   [bearer=Provider, effective=30, observed=40, origin=LEST of activation 1 (line 18), activation=1]
+    FATE failed (to breach) MUST pay   [bearer=Customer, effective=35, observed=40, activation=1]
+    FATE exercised MAY terminate   [bearer=Customer, effective=40, observed=40, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=35, observed=40, activation=1]
+termination-beside-a-price.l4:27:1-29:38:
+  ((PARTY Provider MUST repair WITHIN 10 HENCE FULFILLED) RAND FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 40
+  Norm log:
+    FATE armed MUST deliver   [bearer=Provider, effective=0, observed=0, activation=1]
+    FATE armed MAY terminate   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE armed MUST pay   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE performed MUST pay   [bearer=Customer, effective=10, observed=10, activation=1]
+    FATE failed (to LEST) MUST deliver   [bearer=Provider, effective=30, observed=40, activation=1]
+    FATE armed MUST repair   [bearer=Provider, effective=30, observed=40, origin=LEST of activation 1 (line 18), activation=1]
+    FATE exercised MAY terminate   [bearer=Customer, effective=40, observed=40, activation=1]
+termination-beside-a-price.l4:32:1-35:38:
+  (FULFILLED RAND PARTY Customer MAY terminate PROVIDED (EVER FAILED (PARTY Provider MUST deliver)) WITHIN 20 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 40
+  Norm log:
+    FATE armed MUST deliver   [bearer=Provider, effective=0, observed=0, activation=1]
+    FATE armed MAY terminate   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE armed MUST pay   [bearer=Customer, effective=0, observed=0, activation=1]
+    FATE performed MUST pay   [bearer=Customer, effective=10, observed=10, activation=1]
+    FATE performed MUST deliver   [bearer=Provider, effective=20, observed=20, activation=1]

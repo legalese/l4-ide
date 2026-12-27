@@ -1,0 +1,127 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-beside-late-entries.l4:32:1-33:28:
+  (PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 20 HENCE FULFILLED) RAND FULFILLED RAND PARTY Bob MUST deliver WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 0
+  Norm log:
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE exercised MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+read-beside-late-entries.l4:35:1-36:28:
+  (PARTY Bob MUST deliver WITHIN 10 HENCE FULFILLED) RAND FULFILLED RAND PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 20 HENCE FULFILLED
+  NOTE: the clock stands at 0
+  Norm log:
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE exercised MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+read-beside-late-entries.l4:38:1-39:28:
+  (PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 19 HENCE FULFILLED) RAND FULFILLED RAND PARTY Bob MUST deliver WITHIN 9 HENCE FULFILLED
+  NOTE: the clock stands at 1
+  Norm log:
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE exercised MAY ask   [bearer=Alice, effective=1, observed=1, activation=1]
+read-beside-late-entries.l4:41:1-42:28:
+  (PARTY Bob MUST deliver WITHIN 9 HENCE FULFILLED) RAND FULFILLED RAND PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 19 HENCE FULFILLED
+  NOTE: the clock stands at 1
+  Norm log:
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE exercised MAY ask   [bearer=Alice, effective=1, observed=1, activation=1]
+read-beside-late-entries.l4:54:1-55:29:
+  (PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 10 HENCE FULFILLED) RAND PARTY Bob MUST deliver WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 10
+  Norm log:
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+read-beside-late-entries.l4:57:1-58:29:
+  (PARTY Bob MUST deliver WITHIN 0 HENCE FULFILLED) RAND PARTY Alice MAY ask PROVIDED (EVER FAILED (PARTY Bob MUST deliver)) WITHIN 10 HENCE FULFILLED
+  NOTE: the clock stands at 10
+  Norm log:
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+read-beside-late-entries.l4:60:1-62:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+  Norm log:
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST deliver   [bearer=Bob, effective=10, observed=12, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=12, activation=1]
+read-beside-late-entries.l4:64:1-66:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      12
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+  Norm log:
+    FATE armed MUST deliver   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY ask   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST deliver   [bearer=Bob, effective=10, observed=12, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=12, activation=1]
+read-beside-late-entries.l4:78:1-80:27:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST a0
+    before their deadline, which was at
+      2
+  Norm log:
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST a0   [bearer=Alice, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+read-beside-late-entries.l4:82:1-84:27:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST a0
+    before their deadline, which was at
+      2
+  Norm log:
+    FATE armed MAY look   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST a0   [bearer=Alice, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]

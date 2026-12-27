@@ -1,0 +1,5 @@
+executing contract `p11` at 0 with the following events: `WAITUNTIL` with 5 `WAITUNTIL` with 9 party `Obs` did `look1` at 10
+executing contract `p12` at 0 with the following events: `WAITUNTIL` with 5 `WAITUNTIL` with 9 party `Obs` did `look1` at 10
+executing contract `p13` at 0 with the following events: `WAITUNTIL` with 5 `WAITUNTIL` with 9 party `Obs` did `look1` at 10
+executing contract `p21` at 0 with the following events: party `Bob` did `a2` at 3 party `Obs` did `look1` at 4
+executing contract `p22` at 0 with the following events: party `Bob` did `a2` at 3 party `Obs` did `look1` at 4

@@ -1,0 +1,68 @@
+-- A read in a guard inside a compound that had already decided. The machine writes
+-- a compound's outcome after its operands have run their event, so a guard that
+-- asks about a norm of the compound at an event after the compound decided found
+-- no decision in the log and answered "outstanding", where the specification
+-- counts the norm as not outstanding from the instant the compound decided. Found
+-- by a second program written from the specification on fresh seeds (2026-12-27).
+-- Such a read is refused by name; one made at the event that decides the compound is
+-- the consequence of that event and is answered (the control, `undecided`).
+--
+-- `decided at the start`: the RAND with a BREACH decided at 0; Bob's guard asks at 3.
+-- `decided at 2`: Alice's duty to a2 (WITHIN 1) failed, shown at 2; Bob's guard asks at 3.
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+
+GIVETH A DEONTIC Person Action
+`decided at the start` MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND ((PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+        RAND (BREACH))
+
+GIVETH A DEONTIC Person Action
+`decided at 2` MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND ((PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+        RAND (PARTY Alice MUST a2 WITHIN 1))
+
+GIVETH A DEONTIC Person Action
+undecided MEANS
+  (PARTY Carol MUST a1 WITHIN 3)
+  RAND (PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a1) WITHIN 3 HENCE BREACH)
+
+#TRACE `decided at the start` AT 0 WITH
+  PARTY Bob DOES a0 AT 3
+
+#TRACE `decided at 2` AT 0 WITH
+  WAITUNTIL 2
+  PARTY Bob DOES a0 AT 3
+
+#TRACE undecided AT 0 WITH
+  PARTY Bob DOES a0 AT 3
+
+-- `settled at the event`: Carol's duty (WITHIN 1) is missed, and the event at 2 shows
+-- it before Bob's act is matched, so the RAND that her LEST BREACH decides had decided
+-- when Bob's guard asks, at the same event. The deadline's decision is the settle step's
+-- and a read sees it (N20); it is refused, not answered as if the RAND were open.
+-- `at the act` is the control: Carol's duty is not yet due, and nothing is decided.
+GIVETH A DEONTIC Person Action
+`settled at the event` MEANS
+  (PARTY Bob MAY a2 PROVIDED OUTSTANDING (PARTY Bob MAY a2))
+  RAND (PARTY Carol MAY a1 WITHIN 1 LEST BREACH)
+
+GIVETH A DEONTIC Person Action
+`at the act` MEANS
+  (PARTY Bob MAY a2 PROVIDED OUTSTANDING (PARTY Bob MAY a2))
+  RAND (PARTY Carol MAY a1 WITHIN 5 LEST BREACH)
+
+#TRACE `settled at the event` AT 0 WITH
+  PARTY Bob DOES a2 AT 2
+
+#TRACE `at the act` AT 0 WITH
+  PARTY Bob DOES a2 AT 2
+
+-- The contract as it is usually written, a duty with its power to end and a price beside
+-- them, is `termination-beside-a-price.l4`: its guard reads EVER FAILED, which a compound's
+-- decision cannot change, so it is answered after the price has been missed.

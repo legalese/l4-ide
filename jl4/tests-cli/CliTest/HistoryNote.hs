@@ -19,7 +19,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "history-note"
 
-wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart :: FilePath
+wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart, readsTheRecord, readsTheRecordBreach :: FilePath
 wrongParty = dir </> "wrong-party.l4"
 wrongAction = dir </> "wrong-action.l4"
 wrongPartyAndLapse = dir </> "wrong-party-and-lapse.l4"
@@ -30,9 +30,11 @@ taken = dir </> "taken.l4"
 twoTraces = dir </> "two-traces.l4"
 handoff = dir </> "handoff.l4"
 heldApart = dir </> "held-apart.l4"
+readsTheRecord = dir </> "reads-the-record.l4"
+readsTheRecordBreach = dir </> "reads-the-record-breach.l4"
 
 fixtures :: [FilePath]
-fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart]
+fixtures = [wrongParty, wrongAction, wrongPartyAndLapse, breach, late, afterFulfilled, taken, twoTraces, handoff, heldApart, readsTheRecord, readsTheRecordBreach]
 
 passedOver :: String
 passedOver = "HISTORY EVENTS PASSED OVER"
@@ -134,3 +136,21 @@ spec bin = describe "a history event no obligation took, under l4 run (legalese/
     eec `shouldBe` ExitSuccess
     occurrences note eout `shouldBe` 2
     eout `shouldNotSatisfy` ("no history event passed over" `isInfixOf`)
+
+  -- legalese/l4-ide#893: the replay behind the note cannot answer a read of the norm log, so it took
+  -- nothing, and the note named both acts of a history in which both were taken
+  it "does not name the acts of a contract that reads the norm log as passed over, and says that they were not checked" $ do
+    Output ec sout _ <- runL4 bin ["run", readsTheRecord]
+    ec `shouldBe` ExitSuccess
+    map (filter (/= '\r')) (lines sout) `shouldSatisfy` ("  FULFILLED" `elem`)
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)
+    sout `shouldNotSatisfy` ("no obligation took it" `isInfixOf`)
+    occurrences "Events passed over are not checked for a contract that reads the norm log" sout `shouldBe` 1
+    -- l4 explore refuses such a contract, so the note does not send the reader there
+    sout `shouldNotSatisfy` ("l4 explore FILE --from-trace" `isInfixOf`)
+
+  it "says nothing of the check where the result of a contract that reads is a breach" $ do
+    Output ec sout _ <- runL4 bin ["run", readsTheRecordBreach]
+    ec `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("not checked for a contract that reads" `isInfixOf`)
+    sout `shouldNotSatisfy` (passedOver `isInfixOf`)

@@ -134,6 +134,7 @@ module L4.Lts.Explore
   , PassedKind (..)
   , passedOverText
   , historyPassedOver
+  , passedOverUncheckedNote
     -- * What tests hold the scheme to
   , Explorer
   , newExplorer
@@ -2812,13 +2813,31 @@ eventsNotTaken ex steps = case passedEvents steps of
 -- @l4 explore --from-trace@ lists them on its coverage line ('fromNote'), and
 -- nothing else of the exploration: the history is replayed, one event at a
 -- time, and no state beyond it is searched (legalese/l4-ide#1232). 'Nothing'
--- when the history cannot be replayed.
+-- when the history cannot be replayed, and for a module that reads the norm
+-- log: the replay cannot answer a read, so it takes nothing, and every event
+-- would be named as one that no obligation took, with a pointer to
+-- @l4 explore@, which refuses such a module ('readsNormLogRefusal'; found by
+-- another session's use of #893, 2026-12-27). The caller says so instead
+-- ('passedOverUncheckedNote').
 historyPassedOver :: ExploreOptions -> ReadSites -> Rig -> Start -> IO (Maybe [PassedEvent])
-historyPassedOver opts sites rig start = do
-  ex <- newExplorer opts sites rig start
-  historyPosition ex >>= \ case
-    Nothing         -> pure Nothing
-    Just (_, steps) -> Just <$> eventsNotTaken ex steps
+historyPassedOver opts sites rig start
+  | sites.rsReadsNormLog = pure Nothing
+  | otherwise = do
+      ex <- newExplorer opts sites rig start
+      historyPosition ex >>= \ case
+        Nothing         -> pure Nothing
+        Just (_, steps) -> Just <$> eventsNotTaken ex steps
+
+-- | What @l4 run@ says under a @FULFILLED@ trace that has an event, in place of
+-- the note on events passed over, when the module reads the norm log: that the
+-- check was not made. Without it a contract that reads would be silent about an
+-- event that nothing took, as one that reads nothing is not.
+passedOverUncheckedNote :: Text
+passedOverUncheckedNote = Text.unwords
+  [ "Events passed over are not checked for a contract that reads the norm log:"
+  , "the replay that finds them cannot answer a read."
+  , "This note changes neither the result nor the exit status."
+  ]
 
 loop :: Explorer -> Accum -> IO Accum
 loop ex acc = case acc.acQueue of
