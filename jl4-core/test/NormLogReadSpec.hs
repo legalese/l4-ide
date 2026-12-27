@@ -563,3 +563,36 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       let written = [ (armedAt 1 1) {neBearer = WrittenBearer "Alice"} ]
       answerRead ReadOutstanding 5 (readPattern (BearerIs "Alice") DMust "pay" ReadAnyBranch) written
         `shouldBe` Left (BearerNotKnown (ref 1) (WrittenBearer "Alice"))
+
+  -- #1450, remedy 1: a read that matches no norm of the log is no read of a compound's outcome
+  describe "patternCouldMatch: whether some norm of the log could be what the pattern means" do
+    let pat who = readPattern who DMust "pay" ReadAnyBranch
+        alicePay = [ armedAt 1 1 ]
+    it "matches a norm of the action and modal, for any party, or for the party named" do
+      patternCouldMatch (pat AnyBearer) alicePay `shouldBe` True
+      patternCouldMatch (pat (BearerIs "Alice")) alicePay `shouldBe` True
+    it "does not match another party's norm, nor another action, nor another modal" do
+      patternCouldMatch (pat (BearerIs "Bob")) alicePay `shouldBe` False
+      patternCouldMatch (readPattern AnyBearer DMust "ship" ReadAnyBranch) alicePay `shouldBe` False
+      patternCouldMatch (readPattern AnyBearer DMay "pay" ReadAnyBranch) alicePay `shouldBe` False
+    it "does not match a log with no norm in it" do
+      patternCouldMatch (pat AnyBearer) [] `shouldBe` False
+    it "may match a norm whose party is not yet known, or only known as written: the read must still be asked" do
+      patternCouldMatch (pat (BearerIs "Bob")) [ (armedAt 1 1) {neBearer = UnknownBearer} ] `shouldBe` True
+      patternCouldMatch (pat (BearerIs "Bob")) [ (armedAt 1 1) {neBearer = WrittenBearer "who"} ] `shouldBe` True
+    it "does not match a norm of nobody when a party is named" do
+      patternCouldMatch (pat (BearerIs "Bob")) [ (armedAt 1 1) {neBearer = NobodyBearer} ] `shouldBe` False
+    it "takes the party from any entry of the norm: one entry that knows it decides" do
+      let es = [ (armedAt 1 1) {neBearer = UnknownBearer}, (fateAt FatePerformed 3 1) {neBearer = KnownBearer "Alice"} ]
+      patternCouldMatch (pat (BearerIs "Bob")) es `shouldBe` False
+      patternCouldMatch (pat (BearerIs "Alice")) es `shouldBe` True
+    it "UNDER LEST and UNDER HENCE match only a norm armed that way" do
+      let byLest = [ armedAt 1 1, child ViaLest 1 (armedAt 2 2) ]
+      patternCouldMatch (readPattern AnyBearer DMust "pay" ReadUnderLest) byLest `shouldBe` True
+      patternCouldMatch (readPattern AnyBearer DMust "pay" ReadUnderHence) byLest `shouldBe` False
+      patternCouldMatch (readPattern AnyBearer DMust "pay" ReadUnderLest) alicePay `shouldBe` False
+    it "does not look at the instant: a norm armed after the read's instant still counts, so the check stays on" do
+      patternCouldMatch (pat AnyBearer) [ armedAt 50 1 ] `shouldBe` True
+    it "one norm among several that could match is enough" do
+      patternCouldMatch (pat (BearerIs "Bob")) [ armedAt 1 1, bearer "Bob" (armedAt 2 2) ] `shouldBe` True
+

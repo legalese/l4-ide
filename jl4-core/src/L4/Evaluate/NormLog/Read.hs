@@ -371,8 +371,14 @@ shapeMatches p e =
 
 -- | Whether some norm of the log could be what the pattern means: one of its entries has the
 -- shape the pattern asks for, and its party is the one the pattern names or is not yet
--- known. A read for which none could be says "no" whatever any compound decided, and
--- whatever a sibling writes for another party's norm of the same action (#1450, remedy 1).
+-- known. A read for which none could be says "no" whatever any compound decided (#1450,
+-- remedy 1). It is still filed under the cell of the action it names, so an entry that a
+-- sibling writes for the same action at the same event, for any party, still stops it
+-- ('L4.EvaluateLazy.SiblingReads.checkNormWrite'), as the page says ("Beside a sibling").
+--
+-- The first alternative below is conservative: an entry with no norm of its own is a declared
+-- @BREACH@ today, which has no modal and cannot match, but a read must not be told "matches
+-- nothing" because of an entry kind that this function does not know.
 patternCouldMatch :: NormPattern -> [NormEntry] -> Bool
 patternCouldMatch pat es =
   any (\ e -> isNothing e.neNorm && shapeMatches pat e) es
