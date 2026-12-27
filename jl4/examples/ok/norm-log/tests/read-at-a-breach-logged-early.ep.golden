@@ -1,0 +1,36 @@
+-- A declared BREACH that a MUST's LEST reaches through a compound is logged at the
+-- deadline, not at the event that showed the miss, and the compound it decides is
+-- logged at the deadline too (NORM-LOG-SPEC N8; legalese/l4-ide#1445). A read as at an
+-- instant between the two saw the compound decided, and OUTSTANDING answered "no"
+-- where the specification counts the SHANT as still outstanding until the event
+-- that showed the miss. Found by a second program written from the specification
+-- on fresh seeds (2026-12-27). Such a read is refused by name; a read as at the
+-- event, or earlier than the deadline, is answered.
+--
+-- `a0` is due at 3 and nothing shows it until the event at 8.
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a3
+  look1
+
+GIVETH A DEONTIC Person Action
+cc MEANS
+  ((PARTY Alice DO a3 WITHIN 3) RAND (PARTY Bob SHANT a3 WITHIN 3))
+  ROR (PARTY Alice MUST a0 WITHIN 3 LEST ((BREACH) RAND (FULFILLED)))
+
+GIVETH A DEONTIC Person Action
+`asked at 4` MEANS
+  (cc) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ SHANT a3) AS OF 4)
+
+GIVETH A DEONTIC Person Action
+`asked at 2` MEANS
+  (cc) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ SHANT a3) AS OF 2)
+
+#TRACE `asked at 4` AT 0 WITH
+  WAITUNTIL 8
+  PARTY Obs DOES look1 AT 9
+
+#TRACE `asked at 2` AT 0 WITH
+  WAITUNTIL 8
+  PARTY Obs DOES look1 AT 9

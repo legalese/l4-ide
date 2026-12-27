@@ -1497,11 +1497,15 @@ tellFate e = do
   -- comes first, so an entry that is refused is not in the log
   -- (a compound's outcome has no action: it is a write that a read of any of the
   -- norms inside the compound can depend on, so it is filed under 'joinCell')
-  let seen = case catMaybes [e.neEffective, e.neObserved] of { [] -> Nothing; ts -> Just (minimum ts) }
+  -- the instant from which a read can see the entry is the instant it was observed:
+  -- the reader counts an entry from the first event that showed it, and never from the
+  -- instant it took effect (a failure took effect at its deadline and was shown by a
+  -- later event; a read at the deadline does not see it, and is not decided by it)
+  let seen = e.neObserved
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) False cell seen Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) False cell seen e.neEffective Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheck (checkNormWrite False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) joinCell seen Nothing)
+      siblingCheckWith True (checkNormWrite False False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) joinCell seen e.neEffective Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
@@ -3511,6 +3515,15 @@ noteHorizon = \ case
     liftIO (modifyIORef' l.dlHorizon (Just . maybe t (max t)))
   _ -> pure ()
 
+-- | Note that a guard is matched at an event of this stamp, by the address of the event stream at
+-- that event (its acts can be the same constant, its position cannot): two events at one stamp
+-- share it ('dlEventStamps'; legalese/l4-ide#1456).
+noteEventAt :: WHNF -> Reference -> Eval ()
+noteEventAt time stream = case time of
+  ValNumber t -> whenDeonticLog \ l -> when l.dlWriteFates $
+    liftIO (modifyIORef' l.dlEventStamps (Map.insertWith Set.union t (Set.singleton stream.address)))
+  _ -> pure ()
+
 -- | Review of P2b, B2 and S2: a contract value applied to its time and events
 -- while no run is on the stack starts a run. The run's reads see the norms
 -- the run writes from here on (not those of an earlier run in the same
@@ -3637,8 +3650,15 @@ finishNormRead word d who modal con branch site = do
         "a norm-log read (" <> readWordText word <> ") cannot be answered: it is asked in a line that ends a part of the contract, and an AND or OR in that part runs one side after the other,"
         <> " because a side could read an input that nobody supplied, so the record does not have the second side yet. Supply the input."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
+      -- a read at an event whose stamp another event shares cannot tell a decision of the
+      -- other from one of its own (legalese/l4-ide#1456): the check refuses where it could
+      -- matter, by name
+      tieStamp <- do
+        h <- liftIO (readIORef l.dlHorizon)
+        stamps <- liftIO (readIORef l.dlEventStamps)
+        pure (maybe False (\ t -> maybe False ((> 1) . Set.size) (Map.lookup t stamps)) h)
       for_ (NormRead.readCells word pat entries) \ cell ->
-        siblingCheck (checkNormRead acts cell d site)
+        siblingCheck (checkNormRead acts cell d (word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]) tieStamp site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at
@@ -3815,10 +3835,16 @@ waitsOn = \ case
 
 -- | One step of the check: refuse on a 'Left', else keep the new state.
 siblingCheck :: ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
-siblingCheck stepIt = do
+siblingCheck = siblingCheckWith False
+
+-- | 'siblingCheck', also when the write is made outside every compound: a
+-- compound's outcome is written there when the outermost compound decides, and the
+-- reads made inside compounds before it was written are what it is compared with.
+siblingCheckWith :: Bool -> ((Rational -> Text) -> SiblingState -> Either Text SiblingState) -> Eval ()
+siblingCheckWith outsideToo stepIt = do
   sref <- asks (.siblings)
   st0 <- liftIO (readIORef sref)
-  when (inCompound st0) do
+  when (outsideToo || inCompound st0) do
     -- a compound time that was a thunk may have been evaluated since, by an
     -- event the operands scanned: read it now, so that what was logged at the
     -- compound's start gets its instant
@@ -7338,6 +7364,7 @@ backwardContractFrame val = \ case
         -- event's stamp
         noteClockWHNF time
         noteHorizon time
+        noteEventAt time events
         pushCFrame $ Contract10 ScrutinizeActions {..}
         -- N4 (P2): THE TIME OF THE ACTION in the guard is the stamp of this event
         guardEnv <- case act.provided of
@@ -12958,7 +12985,7 @@ allocate_ (Var ann n) env = do
         -- The guard is the one 'autoApplyDischargedImport' and 'matchGivens''
         -- use. A rule with inputs of its own, and a record constructor, each
         -- passed on as a value, still fail it and stay functions
-        -- (ok/section-given-import-operand-call.l4).
+        -- (pinned by a fixture that has since been deleted with TYPICALLY).
         discharged <- dischargedImportClosure r
         if discharged
           then fst <$> allocateRecursive (App ann n []) (const env)

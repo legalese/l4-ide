@@ -693,7 +693,7 @@ spec = describe "L4.Prove.Smt" $ do
       Set.size (libraryDatesOf (proveDecides env)) `shouldBe` 1
       libraryDatesBuiltinsUsed (proveDecides env) `shouldBe` libraryDateBuiltins
     it "does not recognise it when a reading of a local resolves to a section GIVEN" $ do
-      (env, m) <- withTarget "§ `S`\n    GIVEN y IS A NUMBER TYPICALLY 1\n"
+      (env, m) <- withTarget "§ `S`\n    GIVEN y IS A NUMBER\n"
       u <- definedAs m
       recognised env (toUnique u) `shouldBe` Set.empty
     it "does not recognise it when a reading resolves to an ASSUME" $ do

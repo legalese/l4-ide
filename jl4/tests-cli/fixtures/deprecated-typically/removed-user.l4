@@ -1,0 +1,8 @@
+-- Imports a library that writes TYPICALLY. l4 batch refuses it, as l4 run does
+-- (import/module-has-errors), and does not answer the row with the library's default.
+IMPORT `removed-lib`
+
+@export Scale a number
+GIVEN base IS A NUMBER
+GIVETH A NUMBER
+`scale it` MEANS scaled 3 base

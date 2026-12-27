@@ -1,0 +1,8 @@
+-- A file that still writes TYPICALLY on an input of an exported rule.
+-- l4 batch refuses it, as every other command does (CliTest.DeprecatedTypically):
+-- it must not run the rule at the default and call the row a success.
+@export Is the rent late?
+GIVEN `days since the rent was due` IS A NUMBER
+      `grace period` IS A NUMBER TYPICALLY 5
+GIVETH A BOOLEAN
+`the rent is late` MEANS `days since the rent was due` GREATER THAN `grace period`

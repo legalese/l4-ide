@@ -1,0 +1,28 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: under-heading-second-refused.l4
+  Hidden: no
+  Range: 12:1-12:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: import/under-heading
+  Message:
+    An IMPORT must stand before the first § heading of the file, and this one, IMPORT `under-heading-helperlib`, stands below one, so it is not read.
+    The module `under-heading-helperlib` is not looked for, and none of its names come in.
+    Move this IMPORT (line 12) to above the first § heading, which is on line 4, or delete it if that module is already imported there.
+
+File: under-heading-second-refused.l4
+  Hidden: no
+  Range: 14:7-14:17
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      `twice of`
+
+    which I have inferred to be of type: 
+
+      FUNCTION FROM NUMBER TO res8

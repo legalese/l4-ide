@@ -1,0 +1,107 @@
+-- Two events can share one stamp, and the second sees what the first decided (NORM-LOG-SPEC
+-- N13, N20: a read sees what earlier events wrote, equal stamps included). The machine writes
+-- a compound's outcome after its operands have run, so a guard at the second event answered
+-- "outstanding" for a norm of a compound that the first event had breached, and Bob's act was
+-- matched on it (found by a second program written from the specification, 2026-12-27;
+-- legalese/l4-ide#1456). A read at an event whose stamp another event shares cannot tell a
+-- decision of that event from one of its own, so it is refused by name where a compound took
+-- effect at that stamp; a read at an event that has the stamp to itself is as it was.
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF a0, a2, a3, look1
+
+-- Alice's ban is broken at 3, which breaches both RANDs at 3; Bob acts at 3, and Obs looks
+GIVETH A DEONTIC Person Action
+`ban` MEANS
+  ((PARTY Alice SHANT a3 WITHIN 3) RAND (PARTY Carol MUST a2 WITHIN 6))
+  RAND (PARTY Bob MAY a0 PROVIDED OUTSTANDING (PARTY _ MUST a2) WITHIN 8)
+
+GIVETH A DEONTIC Person Action
+`ban, then an act at the same stamp` MEANS
+  (`ban`) RAND (PARTY Obs MAY look1 PROVIDED EXERCISED (PARTY Bob MAY a0))
+
+#TRACE `ban, then an act at the same stamp` AT 0 WITH
+  PARTY Alice DOES a3 AT 3
+  PARTY Bob DOES a0 AT 3
+  PARTY Obs DOES look1 AT 3.5
+
+-- the same guard asked as at 3
+GIVETH A DEONTIC Person Action
+`ban asked as at 3` MEANS
+  ((PARTY Alice SHANT a3 WITHIN 3) RAND (PARTY Carol MUST a2 WITHIN 6))
+  RAND (PARTY Bob MAY a0 PROVIDED OUTSTANDING (PARTY _ MUST a2) AS OF 3 WITHIN 8)
+
+GIVETH A DEONTIC Person Action
+`ban asked as at 3, then an act at the same stamp` MEANS
+  (`ban asked as at 3`) RAND (PARTY Obs MAY look1 PROVIDED EXERCISED (PARTY Bob MAY a0))
+
+#TRACE `ban asked as at 3, then an act at the same stamp` AT 0 WITH
+  PARTY Alice DOES a3 AT 3
+  PARTY Bob DOES a0 AT 3
+  PARTY Obs DOES look1 AT 3.5
+
+-- the decision is by a performed MUST whose HENCE is BREACH, at the first event of the stamp
+GIVETH A DEONTIC Person Action
+`hence breach` MEANS
+  (PARTY Alice MUST a0 WITHIN 3 HENCE BREACH)
+  RAND ((PARTY Carol MUST a2 WITHIN 6) RAND (PARTY Bob MAY a0 PROVIDED OUTSTANDING (PARTY _ MUST a2) WITHIN 8))
+
+GIVETH A DEONTIC Person Action
+`hence breach, then an act at the same stamp` MEANS
+  (`hence breach`) RAND (PARTY Obs MAY look1 PROVIDED EXERCISED (PARTY Bob MAY a0))
+
+#TRACE `hence breach, then an act at the same stamp` AT 0 WITH
+  PARTY Alice DOES a0 AT 1
+  PARTY Bob DOES a0 AT 1
+  PARTY Obs DOES look1 AT 1.5
+
+-- three events at one stamp: the decision is by the first, the read at the third
+GIVETH A DEONTIC Person Action
+`ban with a look` MEANS
+  ((PARTY Alice SHANT a3 WITHIN 3) RAND (PARTY Carol MUST a2 WITHIN 6))
+  RAND ((PARTY Obs MAY look1 WITHIN 8) RAND (PARTY Bob MAY a0 PROVIDED OUTSTANDING (PARTY _ MUST a2) WITHIN 8))
+
+#TRACE `ban with a look` AT 0 WITH
+  PARTY Alice DOES a3 AT 3
+  PARTY Obs DOES look1 AT 3
+  PARTY Bob DOES a0 AT 3
+
+-- a decision by the read's own act, at a stamp of its own: answered. Bob's guard reads, then
+-- Bob's act, which HENCE BREACHes, decides the compound
+GIVETH A DEONTIC Person Action
+`a decision by the read's own act` MEANS
+  (PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a2) WITHIN 3 HENCE BREACH)
+  RAND (PARTY Carol MUST a2 WITHIN 6)
+
+#TRACE `a decision by the read's own act` AT 0 WITH
+  PARTY Bob DOES a0 AT 3
+
+-- the same, with another event at the same stamp before it: the read cannot tell its own
+-- decision from an earlier event's, and is refused
+GIVETH A DEONTIC Person Action
+`a decision by the read's own act, with another event at the stamp` MEANS
+  ((PARTY Obs MAY look1 WITHIN 3) RAND (PARTY Bob MUST a0 PROVIDED OUTSTANDING (PARTY Carol MUST a2) WITHIN 3 HENCE BREACH))
+  RAND (PARTY Carol MUST a2 WITHIN 6)
+
+#TRACE `a decision by the read's own act, with another event at the stamp` AT 0 WITH
+  PARTY Obs DOES look1 AT 3
+  PARTY Bob DOES a0 AT 3
+
+-- two events at one stamp, and nothing decided: answered
+GIVETH A DEONTIC Person Action
+`a shared stamp and nothing decided` MEANS
+  ((PARTY Alice MUST a3 WITHIN 8) RAND (PARTY Carol MUST a2 WITHIN 6))
+  RAND (PARTY Bob MAY a0 PROVIDED OUTSTANDING (PARTY _ MUST a2) WITHIN 8)
+
+#TRACE `a shared stamp and nothing decided` AT 0 WITH
+  PARTY Alice DOES a3 AT 3
+  PARTY Bob DOES a0 AT 3
+
+-- the control: the decision is at an earlier stamp, which was refused before
+GIVETH A DEONTIC Person Action
+`ban, then an act at a later stamp` MEANS
+  (`ban`) RAND (PARTY Obs MAY look1 PROVIDED EXERCISED (PARTY Bob MAY a0))
+
+#TRACE `ban, then an act at a later stamp` AT 0 WITH
+  PARTY Alice DOES a3 AT 3
+  PARTY Bob DOES a0 AT 4
+  PARTY Obs DOES look1 AT 4.5

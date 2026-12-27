@@ -1,0 +1,5 @@
+-- TYPICALLY has been removed. On a field of a record it is an error that says
+-- what to write instead (check/typically-removed).
+DECLARE Person HAS
+  name IS A STRING
+  jurisdiction IS A STRING TYPICALLY "Singapore"

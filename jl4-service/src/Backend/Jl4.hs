@@ -226,7 +226,11 @@ bundleScope = Rules.EmbeddedStdlibOnly
 -- deployment is "Compiler".compileBundle's rule; 'L4.IgnoredAnnotation' says why
 -- the lexer lets one through.
 typecheckAndEvalBundle
-  :: ModuleContext
+  :: Bool
+  -- ^ Whether an IMPORT below a § heading is let through
+  -- ('Eval.allowImportsUnderHeadings'): 'True' when a deployment stored by an
+  -- earlier build is restored, 'False' for a new deploy, which it refuses.
+  -> ModuleContext
   -- ^ All source files in the bundle (filepath -> content)
   -> [FilePath]
   -- ^ Files that need evaluator import environments (i.e., files with exports).
@@ -246,9 +250,10 @@ typecheckAndEvalBundle
         -- a known one without the form it needs), with the bundle file each
         -- is in. Which of them refuse a deployment is the caller's rule.
         )
-typecheckAndEvalBundle moduleContext evalFiles = do
+typecheckAndEvalBundle allowUnderHeadings moduleContext evalFiles = do
   fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  baseConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  let evalConfig = baseConfig { Eval.allowImportsUnderHeadings = allowUnderHeadings }
 
   -- Core libraries (prelude, …) to register as virtual files, unless the
   -- deployment ships a file of the same basename. They are registered at
@@ -1221,6 +1226,11 @@ requestEvalConfig policy presumption viaWrapper = do
       -- The service never prints a ledger row (its JSON drops the ledger),
       -- so it does not force the rows for display. Assumed, not ruled.
     , Eval.ledgerDisplay   = Eval.LedgerNotShown
+      -- The sources of a deployment that is being served passed a new deploy's
+      -- check, which refuses an IMPORT below a § heading, or are a stored
+      -- deployment that a restore let through with one: see
+      -- 'compiledEvalConfig'.
+    , Eval.allowImportsUnderHeadings = True
     }
 
 -- | A top-level @null@ is the same request on every surface: a key with no
@@ -2203,8 +2213,7 @@ buildImportEnvironment
   -> EntityInfo
   -> IO EvalEnv.Environment
 buildImportEnvironment filepath source moduleContext _entityInfo = do
-  fixedNow <- Eval.readFixedNowEnv
-  evalConfig <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- compiledEvalConfig apiDefaultPolicy
 
   result <- oneshotL4ActionAndErrorsIn bundleScope evalConfig filepath $ \nfp -> do
     let uri = normalizedFilePathToUri nfp
@@ -2612,10 +2621,27 @@ serializeBreachReason ei = \case
 -- L4 helpers
 -- ----------------------------------------------------------------------------
 
+-- | The configuration of a session that checks the sources of a deployment
+-- once they are being compiled or served ('typecheckModule' and
+-- 'buildImportEnvironment'). Those sources have passed a new deploy's check,
+-- which refuses an IMPORT below a § heading, or are a stored deployment that a
+-- restore let through with that IMPORT ('typecheckAndEvalBundle'), so
+-- 'Eval.allowImportsUnderHeadings' is set here, as 'requestEvalConfig' sets it
+-- for the wrapper path ('evaluateModule'). Only the wrapper path is known to
+-- need it: with it off in 'requestEvalConfig', a restored deployment compiles
+-- and then fails at its first call that goes through a wrapper. The sessions
+-- here take the module as it is whatever its errors, or fall back to an empty
+-- environment, and no test depends on the setting in them. For a new deploy's
+-- sources it changes nothing, as they hold no such IMPORT.
+compiledEvalConfig :: TracePolicy -> IO Eval.EvalConfig
+compiledEvalConfig policy = do
+  fixedNow <- Eval.readFixedNowEnv
+  cfg <- Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow policy
+  pure cfg { Eval.allowImportsUnderHeadings = True }
+
 typecheckModule :: (MonadIO m) => FilePath -> Text -> ModuleContext -> m ([Text], Maybe Rules.TypeCheckResult)
 typecheckModule file input moduleContext = do
-  fixedNow <- liftIO Eval.readFixedNowEnv
-  evalConfig <- liftIO $ Eval.skipLedgerDisplay <$> Eval.resolveEvalConfig fixedNow apiDefaultPolicy
+  evalConfig <- liftIO $ compiledEvalConfig apiDefaultPolicy
   liftIO $ oneshotL4ActionAndErrorsIn bundleScope evalConfig file \nfp -> do
     let
       uri = normalizedFilePathToUri nfp

@@ -1,0 +1,8 @@
+-- A file that is correct itself and imports, at the top, a module that has the
+-- fault (`under-heading-faulty-lib.l4`, whose IMPORT stands below a § heading).
+-- This file is told the module has an error, on its IMPORT, and the error
+-- itself is reported in the module (legalese/l4-ide#1437).
+
+IMPORT `under-heading-faulty-lib`
+
+#EVAL `doubled` 4

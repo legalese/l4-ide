@@ -1,5 +1,6 @@
 module Compiler (
   compileBundle,
+  compileStoredBundle,
   computeVersion,
   toDecl,
 ) where
@@ -134,15 +135,40 @@ logUnresolvedImports logger deployId bundlePaths unresolved =
 -- results across the import graph. This avoids creating N independent IDE
 -- sessions that redundantly re-process overlapping imports.
 --
--- A deploy and a restart both come through here: the service keeps no cache
--- of a compiled deployment, so what it serves after a restart is what a deploy
--- of the same sources would serve, and is refused for the same reasons.
+-- A new deploy comes through here, and a restart through 'compileStoredBundle'.
+-- The service keeps no cache of a compiled deployment, so what it serves after
+-- a restart is what a deploy of the same sources would serve, and is refused
+-- for the same reasons, with one exception: a restart lets an IMPORT below a §
+-- heading through (the IMPORT is not read either way; 'DeploymentLoader' logs
+-- a warning for each).
 compileBundle
   :: Logger
   -> Text  -- ^ deployment ID for logging
   -> Map FilePath Text
   -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
-compileBundle logger deployId sources = do
+compileBundle = compileBundleWith False
+
+-- | 'compileBundle' for a deployment that the service restores from its store,
+-- at start-up or on first use. A deployment stored by an earlier build may
+-- hold an IMPORT below a § heading, which a new deploy is refused for
+-- (@import/under-heading@). Refusing it here would take away a deployment that
+-- was serving, and the IMPORT was never read, so here that error is left out
+-- of the check ('L4.EvaluateLazy.allowImportsUnderHeadings') and the stored
+-- sources are compiled as they are.
+compileStoredBundle
+  :: Logger
+  -> Text  -- ^ deployment ID for logging
+  -> Map FilePath Text
+  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
+compileStoredBundle = compileBundleWith True
+
+compileBundleWith
+  :: Bool  -- ^ let an IMPORT below a § heading through ('compileStoredBundle')
+  -> Logger
+  -> Text
+  -> Map FilePath Text
+  -> IO (Either Text (Map Text ValidatedFunction, DeploymentMetadata))
+compileBundleWith allowUnderHeadings logger deployId sources = do
   let l4Files = Map.toList $ Map.filterWithKey (\k _ -> takeExtension k == ".l4") sources
   if null l4Files
     then pure $ Left "No .l4 files found in bundle"
@@ -156,7 +182,7 @@ compileBundle logger deployId sources = do
       -- Pass all paths as needing eval environments — we'll discover which have
       -- exports from the typecheck results, then only the eval envs for those
       -- files will actually be used.
-      (errs, tcMap, evalMap, unresolved, ignored) <- typecheckAndEvalBundle moduleContext allPaths
+      (errs, tcMap, evalMap, unresolved, ignored) <- typecheckAndEvalBundle allowUnderHeadings moduleContext allPaths
       logUnresolvedImports logger deployId (Map.keys moduleContext) unresolved
 
       -- Phase 2: Process typecheck results per file

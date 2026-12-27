@@ -1,0 +1,84 @@
+-- Reads beside siblings that used to be refused for an entry that the read could
+-- not have seen (found in use of the nine words, 2026-12-27). Each contract is
+-- written with its sides both ways round, and the two give the same answer.
+--
+-- 1. On the first day of a contract, two permissions that each read one duty.
+--    The duty is armed by the contract's start, not by the event; the read that
+--    needs the entry forces it before it answers, so no side writes anything the
+--    other could have missed. It was refused on day 0 and answered on day 1.
+-- 2. A read made on a duty's last day, answered, and then a later event shows the
+--    duty was missed. The failure took effect at the deadline and was shown by the
+--    later event; a read counts an entry from the event that showed it, so a read at
+--    the deadline never saw it. The whole run was refused as soon as the later
+--    event came.
+-- 3. A read as at an instant before a compound decided, made after it decided.
+--    The page said to ask as at an earlier instant; it was refused all the same.
+-- A read at the same event that shows the failure is still refused (read-beside-siblings.l4).
+DECLARE Party IS ONE OF Alice, Bob, Obs
+DECLARE Act IS ONE OF deliver, ask, a0, a1, look
+
+GIVETH A DEONTIC Party Act
+`day one` MEANS
+  (PARTY Alice MAY ask PROVIDED EVER FAILED (PARTY Bob MUST deliver) WITHIN 20)
+  RAND (PARTY Alice MAY ask PROVIDED OUTSTANDING (PARTY Bob MUST deliver) WITHIN 20)
+  RAND (PARTY Bob MUST deliver WITHIN 10)
+
+GIVETH A DEONTIC Party Act
+`day one, sides reversed` MEANS
+  (PARTY Bob MUST deliver WITHIN 10)
+  RAND (PARTY Alice MAY ask PROVIDED OUTSTANDING (PARTY Bob MUST deliver) WITHIN 20)
+  RAND (PARTY Alice MAY ask PROVIDED EVER FAILED (PARTY Bob MUST deliver) WITHIN 20)
+
+#TRACE `day one` AT 0 WITH
+  PARTY Alice DOES ask AT 0
+
+#TRACE `day one, sides reversed` AT 0 WITH
+  PARTY Alice DOES ask AT 0
+
+#TRACE `day one` AT 0 WITH
+  PARTY Alice DOES ask AT 1
+
+#TRACE `day one, sides reversed` AT 0 WITH
+  PARTY Alice DOES ask AT 1
+
+GIVETH A DEONTIC Party Act
+`last day` MEANS
+  (PARTY Alice MAY ask PROVIDED EVER FAILED (PARTY Bob MUST deliver) WITHIN 20)
+  RAND (PARTY Bob MUST deliver WITHIN 10)
+
+GIVETH A DEONTIC Party Act
+`last day, sides reversed` MEANS
+  (PARTY Bob MUST deliver WITHIN 10)
+  RAND (PARTY Alice MAY ask PROVIDED EVER FAILED (PARTY Bob MUST deliver) WITHIN 20)
+
+#TRACE `last day` AT 0 WITH
+  PARTY Alice DOES ask AT 10
+
+#TRACE `last day, sides reversed` AT 0 WITH
+  PARTY Alice DOES ask AT 10
+
+#TRACE `last day` AT 0 WITH
+  PARTY Alice DOES ask AT 10
+  WAITUNTIL 12
+
+#TRACE `last day, sides reversed` AT 0 WITH
+  PARTY Alice DOES ask AT 10
+  WAITUNTIL 12
+
+GIVETH A DEONTIC Party Act
+`before the decision` MEANS
+  ((PARTY Alice MUST a0 WITHIN 2) RAND (PARTY Bob MUST a1 WITHIN 100))
+  RAND (PARTY Obs MAY look PROVIDED EVER FAILED (PARTY Alice MUST a0) AS OF 4)
+
+GIVETH A DEONTIC Party Act
+`before the decision, sides reversed` MEANS
+  (PARTY Obs MAY look PROVIDED EVER FAILED (PARTY Alice MUST a0) AS OF 4)
+  RAND ((PARTY Alice MUST a0 WITHIN 2) RAND (PARTY Bob MUST a1 WITHIN 100))
+
+#TRACE `before the decision` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Obs DOES look AT 6
+
+#TRACE `before the decision, sides reversed` AT 0 WITH
+  WAITUNTIL 5
+  PARTY Obs DOES look AT 6

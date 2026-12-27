@@ -217,50 +217,12 @@ a fixture under `jl4/examples/blawx/not-ok/`:
   itself: prose that merely starts with a numeral is quoted for you, and a genuine sub-provision
   index (`4. 5. …`) is refused, because Blawx v1 has no sub-provision anchor.
 
-**Lossy — the compiler emits anyway and tells you what it dropped.** The one to know is
-`TYPICALLY`, which is deprecated, to be removed (see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md)). Blawx has no default machinery, so a default is **not carried**, and the export says so
-for every place one can be written:
-
-- on a rule's own `GIVEN`: a rule's inputs are arguments of its predicate, which the caller always
-  supplies, so nothing applies the default;
-- on a record field: a Blawx attribute is a fact asserted about an object, or left out, and has no
-  default;
-- on the field of a sum type's constructor: a Blawx constructor is a term whose payload is positional,
-  so the field has no default either;
-- on an assumed input (an older `ASSUME`, or a section `GIVEN` that reaches here as one): the name
-  becomes an input predicate, and the default is deliberately **not** seeded, because seeding it
-  "would answer the question the target's interview exists to ask". That is a design decision
-  rather than a limitation: Blawx's whole value is asking the user, so pre-filling their answer
-  would defeat it.
-
-Each dropped default is one `R-TYPICALLY` note, in two places: on **standard error** when you run the
-command, and as a `%` comment line in the **header of the `.pl` dump** (so a saved file carries it
-too; the `.blawx` YAML is a fixture stream and is left byte-for-byte as it was):
-
-```
-l4 export blawx: 2 TYPICALLY defaults not carried — Blawx has no default machinery
-fidelity report — Blawx
-  [R-TYPICALLY] lossy — timeout  (defaults.l4:18:5-37)
-      the field `timeout` of `Config` carries TYPICALLY 30, which is dropped: a Blawx attribute is a fact asserted about an object, or left out; it has no default
-      lost: the default value: an object with no such fact has none
-```
-
-```
-% lossy R-TYPICALLY — timeout: the field `timeout` of `Config` carries TYPICALLY 30, which is dropped: …
-```
-
-A module that writes no `TYPICALLY` prints nothing and its `.pl` header is unchanged. The channel
-prints a loss, by severity and not by code: any note the lowering raises at `blocking` or `lossy`
-severity, and `R-TYPICALLY` is the only one it raises for the modules in this repository today. The
-advisory notes the lowering keeps (a sort recovered from how the name is used, a disjunction it
-factored) are not printed. A scalar section `GIVEN` with a default never gets as
-far as a note, because Blawx refuses a section input with no category to hang it on (an "input
-predicate with no category subject"); the older `ASSUME` spelling of a predicate over a category
-does, and says so.
-
-Worth setting beside [docassemble](docassemble.md), which consumes `TYPICALLY` as a `default:`
-prefill. The same L4 annotation is honoured by one interaction backend and deliberately dropped by
-the other, and both are right for what they are for. What neither may do is lose it quietly.
+**Lossy — the compiler emits anyway and tells you what it dropped.**
+Each loss is printed in two places: on **standard error** when you run the command, and as a `%` comment line in the **header of the `.pl` dump** (so a saved file carries it too; the `.blawx` YAML is a fixture stream and is left byte-for-byte as it was).
+The channel prints a loss by severity and not by code: any note the lowering raises at `blocking` or `lossy` severity.
+The one it raised for the modules in this repository was `R-TYPICALLY`, for a `TYPICALLY` default, which Blawx has no machinery to carry.
+`TYPICALLY` has been removed from L4 (see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md)), so a usual value is now written in the rule, and what Blawx does with that shape is under [what has no replacement](../reference/types/defaults-without-typically.md#what-has-no-replacement-yet).
+The advisory notes the lowering keeps (a sort recovered from how the name is used, a disjunction it factored) are not printed.
 
 **Emitted, and narrower than L4: a total over a list collected from input fields.**
 A decision such as `sum (map (GIVEN i YIELD i's price) (b's items))` is collected over the items whose `price` has been answered.

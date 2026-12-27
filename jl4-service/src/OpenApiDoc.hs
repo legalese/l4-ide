@@ -351,7 +351,7 @@ buildComponents = Aeson.object
                       , "warnings" .= Aeson.object
                           [ "type" .= ("array" :: Text)
                           , "items" .= Aeson.object ["type" .= ("string" :: Text)]
-                          , "description" .= ("One entry for each name in the request's arguments that matches no input of the rule: the name is ignored and the answer does not use it. Left out when there is none. With presumption hard such a request is refused instead, and so it is with presumption soft where the request leaves out an input that has a TYPICALLY default. A refusal, whether the rule's or the request's, has no warnings" :: Text)
+                          , "description" .= ("One entry for each name in the request's arguments that matches no input of the rule: the name is ignored and the answer does not use it. Left out when there is none. With presumption hard such a request is refused instead. A refusal, whether the rule's or the request's, has no warnings" :: Text)
                           ]
                       ]
                   ]
@@ -498,7 +498,7 @@ batchResponseSchema fn =
                     , "@warnings" .= Aeson.object
                         [ "type" .= ("array" :: Text)
                         , "items" .= Aeson.object ["type" .= ("string" :: Text)]
-                        , "description" .= ("One entry for each name in the case that matches no input of the rule: the name is ignored and the answer does not use it. Only on an answered case, and left out when there is none. With presumption hard such a case is an @error instead, and so it is with presumption soft where the case leaves out an input that has a TYPICALLY default" :: Text)
+                        , "description" .= ("One entry for each name in the case that matches no input of the rule: the name is ignored and the answer does not use it. Only on an answered case, and left out when there is none. With presumption hard such a case is an @error instead" :: Text)
                         ]
                     , "value" .= Aeson.object
                         [ "description" .= ("The answer, of type " <> fn.fsReturnType <> ". Only on an answered case" :: Text) ]

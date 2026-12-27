@@ -161,6 +161,16 @@ data Refusal
   = BearerNotKnown !NormRef !NormBearer
   | NoInstant !NormRef !Fate
   | CompoundNoInstant !NormRef
+  | BarrierMissNotPlaced !NormRef !Rational !Rational
+    -- ^ asked as at an instant between the group deadline of an @EVERY@
+    -- barrier (the join's effective instant) and the event that showed it was
+    -- missed (its observed instant): what the miss armed is logged at the
+    -- deadline (legalese/l4-ide#1445)
+  | BreachLoggedEarly !NormRef !Rational !Rational
+    -- ^ asked as at an instant between a declared breach's logged instant and the
+    -- instant of the event that showed the miss that armed it: the norm that
+    -- armed it, the breach's instant, the instant of the miss's fate
+    -- (legalese/l4-ide#1445)
   | FutureInstant !Rational !(Maybe Rational)
     -- ^ asked as at an instant the contract has not reached: the instant, and
     -- the latest instant the run has been at ('Nothing': it has not started)
@@ -181,6 +191,16 @@ prettyRefusal = \case
   CompoundNoInstant c ->
     "the compound at " <> siteText c
       <> " was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet"
+  BarrierMissNotPlaced c eff obs ->
+    "the group deadline of the barrier at " <> siteText c <> " passed at " <> ratText eff
+      <> " and was shown by the event at " <> ratText obs
+      <> ", and what the miss arms (a breach, a norm) is logged at the deadline and not at that event,"
+      <> " so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)"
+  BreachLoggedEarly p t shown ->
+    "a breach that the norm at " <> siteText p <> " armed is logged at " <> ratText t
+      <> ", but the event that showed the miss it answers was at " <> ratText shown
+      <> ", and the compounds that breach decided are logged at " <> ratText t
+      <> " too, so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)"
   FutureInstant d horizon ->
     "the read asks as at " <> ratText d <> ", "
       <> (case horizon of
@@ -288,7 +308,9 @@ instantOf r e = maybe (Left (NoInstant r e.neFate)) Right e.neObserved
 -- order. See the module header for what each state means and when a read
 -- refuses.
 readNorms :: Rational -> NormPattern -> [NormEntry] -> Either Refusal [NormView]
-readNorms d p es = catMaybes <$> traverse matching ctx.cxOrder
+readNorms d p es = case listToMaybe (catMaybes [barrierMissWindow d es, breachLoggedEarlyWindow d es]) of
+  Just r  -> Left r
+  Nothing -> catMaybes <$> traverse matching ctx.cxOrder
   where
     ctx = mkCtx d es
     matching r = case Map.lookup r ctx.cxNorms of
@@ -296,6 +318,42 @@ readNorms d p es = catMaybes <$> traverse matching ctx.cxOrder
         ok <- bearerMatches r grp p.npBearer
         if ok then viewNorm ctx r else Right Nothing
       _ -> Right Nothing
+
+-- | The first barrier whose group deadline had passed and whose miss was not
+-- yet shown, as at the instant, if any. A breach, or a norm, that a barrier's
+-- state-layer @LEST@ arms is logged with the deadline as its observed instant
+-- and not the instant of the event that showed the miss (the join's own entry
+-- has both: 'FateJoinExpired', effective at the deadline and observed at the
+-- event), so a read as at an instant in that window saw a compound decided, or a
+-- norm armed, that the specification counts from the event. A read in the
+-- window is refused; every other instant is as the log says (found by a second
+-- program written from the specification, 2026-12-27; the log's instant itself
+-- is legalese/l4-ide#1445).
+barrierMissWindow :: Rational -> [NormEntry] -> Maybe Refusal
+barrierMissWindow d es = listToMaybe
+  [ BarrierMissNotPlaced c eff obs
+  | e <- es, e.neFate == FateJoinExpired, Just c <- [e.neNorm]
+  , Just eff <- [e.neEffective], Just obs <- [e.neObserved], eff <= d, d < obs ]
+
+-- | A declared breach that an earlier norm's hand-off armed is logged at the
+-- hand-off's clock, and not at the event that showed the miss, when the events
+-- the breach was handed do not start with that event (a @LEST@ that is a
+-- compound, a barrier's state layer): its instant is then earlier than the
+-- instant its cause was shown, which cannot be, and the compounds it decides are
+-- logged at its instant too. A read as at an instant between the two saw a
+-- compound decided that the specification counts from the event (found by a
+-- second program written from the specification on fresh seeds, 2026-12-27;
+-- the instant itself is legalese/l4-ide#1445). Such a read is refused.
+breachLoggedEarlyWindow :: Rational -> [NormEntry] -> Maybe Refusal
+breachLoggedEarlyWindow d es = listToMaybe
+  [ BreachLoggedEarly p t shown
+  | e <- es, e.neFate == FateBreached, Just o <- [e.neOrigin], let p = o.noParent
+  , Just t <- [e.neObserved]
+  , Just shown <- [shownAt p], t < shown, t <= d, d < shown ]
+  where
+    shownAt p = case [ x | f <- es, f.neNorm == Just p, f.neFate /= FateArmed, Just x <- [f.neObserved] ] of
+      [] -> Nothing
+      xs -> Just (maximum xs)
 
 armedOf :: NormEntry -> [NormEntry] -> NormEntry
 armedOf g grp = fromMaybe g (find (\ e -> e.neFate == FateArmed) grp)
@@ -484,10 +542,54 @@ isCured d es v = case v.nvState of
 
     -- nothing a norm armed is a breach that has been reached, and every norm
     -- it armed is fulfilled
-    childrenFulfilled stateOf by seen r = do
-      reached <- anyM (breachReached r) [ e | e <- kidsOf r, isBreach e.neFate ]
+    childrenFulfilled stateOf0 by seen r = do
       let kids = nubOrd [ c | e <- kidsOf r, isNormFate e.neFate, Just c <- [e.neNorm] ]
+          stateOf = stateWithin r stateOf0
+      -- Before anything is answered: a norm this one armed that sits inside a
+      -- compound which sits inside an @ROR@ that was fulfilled belongs to an
+      -- alternative that is itself a compound, and nothing in the log says
+      -- whether that alternative settled the @ROR@ or lost it. A breach of the
+      -- compound, or a miss of a member, is then no answer: it would be the
+      -- loser's. Every group is checked first because the conjunction below
+      -- stops at the first group that answers no, and the group that would
+      -- refuse need not be that one (an @AND@ alternative that breached, beside
+      -- an alternative that was done, answered no for a repair the @ROR@ had
+      -- received; review of #893 by another session, 2026-12-27).
+      case [ c | k <- kids, c <- nestedSettledOr r k ] of
+        c : _ -> Left (CompoundNoInstant c)
+        []    -> Right ()
+      -- The same for a breach among them: one that sits inside an @ROR@ that
+      -- was fulfilled is the loser's, and counting it as reached answered "no"
+      -- to a repair the other alternative had made (found by the oracle,
+      -- 2026-12-27: a declared BREACH as one alternative). A compound's breach
+      -- says which compounds it sits in; a declared BREACH says only that it
+      -- sits in some operand, so it is held to be under an @ROR@ this norm armed
+      -- that was fulfilled, whichever.
+      let breaches = [ e | e <- kidsOf r, isBreach e.neFate ]
+          orsHere = [ c | e <- kidsOf r, e.neFate == FateJoinedFulfilled JoinOr, Just c <- [e.neNorm] ]
+          breachUnderOr e = case e.neFate of
+            FateJoinedBreached _ -> [ c | c <- beyond r e.neEnclosing, fulfilledOr c ]
+            _ | not (null e.neOperand) -> take 1 orsHere
+              | otherwise -> []
+      case concatMap breachUnderOr breaches of
+        c : _ -> Left (CompoundNoInstant c)
+        []    -> Right ()
+      reached <- anyM (breachReached r) breaches
       if reached then Right False else allM (groupFulfilled stateOf by kids seen) (groupByCompound r kids)
+
+    -- A norm that the reparation armed is "decided without" only by a compound
+    -- written inside the reparation: an alternative that lost, a compound that
+    -- breached. A compound that the failed norm itself sits in having decided
+    -- leaves the reparation owed (found by the oracle, 2026-12-27: a failure
+    -- inside a RAND that had breached at 0 read as repaired as long as its
+    -- reparation had no fate, and as not repaired once it had).
+    stateWithin r stateOf k = stateOf k >>= \case
+      Just DecidedWithout -> ownNorm ctx k >>= \case
+        Just (armed, _) -> do
+          moot <- decidedWithout ctx armed {neEnclosing = newChain r k}
+          pure (Just (if moot then DecidedWithout else Outstanding))
+        Nothing -> pure (Just DecidedWithout)
+      other -> pure other
 
     -- the norms a norm armed, in groups by the compound each was armed
     -- inside that the armer was not already in: a norm armed by an
@@ -498,10 +600,19 @@ isCured d es v = case v.nvState of
     chainOf k = case entriesOf k of
       g : _ -> (armedOf g (entriesOf k)).neEnclosing
       []    -> []
-    newInnermost r k =
-      let kc = chainOf k
-          rc = chainOf r
-      in listToMaybe (if rc `isSuffixOf` kc then take (length kc - length rc) kc else kc)
+    -- the compounds a norm was armed inside that the armer was not already in,
+    -- innermost first
+    newChain r k = beyond r (chainOf k)
+    -- the compounds of a chain that the armer was not already in
+    beyond r kc =
+      let rc = chainOf r
+      in if rc `isSuffixOf` kc then take (length kc - length rc) kc else kc
+    fulfilledOr c = maybe False (\ j -> j.neFate == FateJoinedFulfilled JoinOr) (Map.lookup c ctx.cxJoins)
+    newInnermost r k = listToMaybe (newChain r k)
+    -- the @ROR@s that were fulfilled and that a norm sits inside through another
+    -- compound (not the innermost one it sits in)
+    nestedSettledOr r k =
+      [ c | c <- drop 1 (newChain r k), Just j <- [Map.lookup c ctx.cxJoins], j.neFate == FateJoinedFulfilled JoinOr ]
 
     groupFulfilled stateOf by kids seen (key, ks) = case key >>= \ c -> (,) c <$> Map.lookup c ctx.cxJoins of
       Just (c, j) | j.neFate == FateJoinedFulfilled JoinOr -> settledGroup by kids seen c ks

@@ -1,0 +1,7 @@
+-- A module for the under-heading-*-refused fixtures: it defines `twice of` as
+-- n TIMES 2. It is in no golden glob, as `implicit-rate-lib.l4` is not.
+-- legalese/l4-ide#1437.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`twice of` n MEANS n TIMES 2

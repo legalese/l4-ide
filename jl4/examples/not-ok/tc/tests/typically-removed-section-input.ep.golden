@@ -1,0 +1,9 @@
+-- TYPICALLY has been removed. On the GIVEN of a section it is an error that
+-- says what to write instead (check/typically-removed): a heading can no longer
+-- give a value that a call may override.
+§ `Terms`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+
+GIVEN base IS A NUMBER
+GIVETH A NUMBER
+`scaled` MEANS rate TIMES base

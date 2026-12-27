@@ -1,0 +1,10 @@
+-- The same contract as reads-the-record.l4, with an act that nothing takes and a
+-- trace that ends in breach: no note, because the result is not FULFILLED.
+DECLARE Party IS ONE OF Customer, Provider
+DECLARE Act IS ONE OF deliver, pay, terminate, inspect
+GIVETH A DEONTIC Party Act
+`no ending` MEANS
+    (PARTY Customer MAY terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver) WITHIN 20) RAND (PARTY Provider MUST deliver WITHIN 10 LEST PARTY Provider MUST pay WITHIN 5)
+#TRACE `no ending` AT 0 WITH
+  PARTY Customer DOES inspect AT 1
+  WAITUNTIL 40

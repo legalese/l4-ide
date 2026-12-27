@@ -1,0 +1,4 @@
+-- TYPICALLY has been removed. On an ASSUME it is an error that says to delete
+-- the clause, since a run never took an ASSUME's default as its value
+-- (check/typically-removed). ASSUME itself has its own deprecation warning.
+ASSUME `the rate` IS A NUMBER TYPICALLY 3

@@ -335,6 +335,83 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       -- compound (8) that is itself an alternative of 9, and may have settled it first
       let nested = settled <> [ winner, within [8, 9] (child ViaLest 1 (armedAt 10 4)), within [8, 9] (fateAt FatePerformed 11 4) ]
       cured 13 nested 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+    it "cannot be read when the alternative that breached is a compound and the other was performed: the breach is the loser's, and no group may answer before that is known" do
+      -- norm 1 failed at 10; its LEST armed an ROR (9) of a compound (8) of norms 2 and 3, and norm 4.
+      -- Norm 2 failed at 12 and the compound breached with it; norm 4 was performed at 15, and the
+      -- ROR was fulfilled. Counting the compound's breach among the breaches the failure's own LEST
+      -- reached read this as "not cured", and the group that would refuse was never looked at, since the
+      -- conjunction over groups stops at the first no (review of #893, 2026-12-27)
+      let nestedBreach =
+            [ armedAt 1 1, fateAt (FateFailed FailedToLest) 10 1
+            , within [8, 9] (child ViaLest 1 (armedAt 10 2)), within [8, 9] (child ViaLest 1 (armedAt 10 3))
+            , within [9] (child ViaLest 1 (armedAt 10 4))
+            , within [8, 9] (fateAt (FateFailed FailedToBreach) 12 2)
+            , within [9] (child ViaLest 1 (joinBreached 8 12))
+            , within [9] (fateAt FatePerformed 15 4)
+            , child ViaLest 1 (joinFulfilled 9) ]
+      cured 16 nestedBreach 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+      -- as at any instant after the failure: the answer does not turn on which group is read first
+      for_ [10, 12, 14, 15] \ d -> cured d nestedBreach 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+      -- and with the ROR not fulfilled (nothing settled it) the compound's breach is read as before
+      cured 16 (filter (\ e -> e.neFate /= FateJoinedFulfilled JoinOr) nestedBreach) 1 `shouldBe` Right False
+    it "a reparation is owed although a compound the failed norm sits in has decided: that compound leaves it owing, not moot (found by the oracle, 2026-12-27)" do
+      -- norm 1 sits inside compound 9, a RAND that breached at 0; it failed at 5 and its LEST armed
+      -- norm 2. Norm 2 is "decided without" by compound 9 in the log's own terms, and was read as
+      -- fulfilled: REPAIRED while it was owing, and "not repaired" once it was breached at 9
+      let base = [ joinBreached 9 0, within [9] (armedAt 0 1), within [9] (fateAt (FateFailed FailedToLest) 5 1)
+                 , within [9] (child ViaLest 1 (armedAt 5 2)) ]
+      cured 5 base 1 `shouldBe` Right False
+      cured 9 (base <> [ within [9] (fateAt (FateFailed FailedToBreach) 9 2) ]) 1 `shouldBe` Right False
+      -- performed at 6: repaired as at 6 and after, and not as at 5
+      let done = base <> [ within [9] (fateAt FatePerformed 6 2) ]
+      cured 5 done 1 `shouldBe` Right False
+      cured 6 done 1 `shouldBe` Right True
+      cured 9 done 1 `shouldBe` Right True
+    it "a norm left behind by a compound inside the reparation is still not part of the answer" do
+      -- the reparation is an ROR (9) of norms 2 and 3; 2 was performed at 6 and settled it, and 3 is
+      -- decided without by that compound: the repair holds
+      let es = [ armedAt 1 1, fateAt (FateFailed FailedToLest) 5 1
+               , within [9] (child ViaLest 1 (armedAt 5 2)), within [9] (child ViaLest 1 (armedAt 5 3))
+               , within [9] (fateAt FatePerformed 6 2), child ViaLest 1 (joinFulfilled 9) ]
+      cured 6 es 1 `shouldBe` Right True
+    it "a declared BREACH that is one alternative of an ROR the other alternative fulfilled is a refusal, not a breach reached (found by the oracle, 2026-12-27)" do
+      -- norm 1 failed at 1; its LEST armed an ROR (9) of a BREACH and norm 2, a MAY exercised at 3
+      let ror = [ armedAt 0 1, fateAt (FateFailed FailedToLest) 1 1
+                , (breachFrom 1 1) {neOperand = [(9, 0)]}
+                , modalled DMay (within [9] (child ViaLest 1 (armedAt 1 2)))
+                , modalled DMay (within [9] (fateAt FateExercised 3 2))
+                , child ViaLest 1 (joinFulfilled 9) ]
+      cured 4 ror 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+      -- the BREACH that is the reparation itself, in no compound, is a breach reached
+      cured 4 [ armedAt 0 1, fateAt (FateFailed FailedToLest) 1 1, breachFrom 1 1 ] 1 `shouldBe` Right False
+      -- and with the ROR not yet settled nothing is fulfilled, and nothing refuses
+      cured 2 (filter (\ e -> e.neFate /= FateJoinedFulfilled JoinOr && e.neFate /= FateExercised) ror) 1 `shouldBe` Right False
+    it "a compound alternative that breached, beside an alternative that was done, is a refusal even when it has no norm of its own to read" do
+      -- the alternative is a RAND (8) of two literals that breached at 1; the other is norm 2, performed at 3
+      let es = [ armedAt 0 1, fateAt (FateFailed FailedToLest) 1 1
+               , within [9] (child ViaLest 1 (joinBreached 8 1))
+               , within [9] (child ViaLest 1 (armedAt 1 2)), within [9] (fateAt FatePerformed 3 2)
+               , child ViaLest 1 (joinFulfilled 9) ]
+      cured 4 es 1 `shouldBe` Left (CompoundNoInstant (ref 9))
+    it "a read as at an instant between a barrier's group deadline and the event that showed the miss is refused, and any other instant is as logged (legalese/l4-ide#1445)" do
+      -- barrier 7 expired at its group deadline 1, and the event at 2 showed it; the breach it armed is
+      -- logged at 1, so a read as at 1 saw a compound decided that the specification counts from 2
+      let expired = (compound FateJoinExpired 7) {neEffective = Just 1, neObserved = Just 2}
+          es = [ armedAt 0 1, expired ]
+      states 1 anyNorm es `shouldBe` Left (BarrierMissNotPlaced (ref 7) 1 2)
+      states 0 anyNorm es `shouldSatisfy` either (const False) (const True)
+      states 2 anyNorm es `shouldSatisfy` either (const False) (const True)
+      -- a miss shown at the event of its own deadline has no window
+      states 1 anyNorm [ armedAt 0 1, (compound FateJoinExpired 7) {neEffective = Just 1, neObserved = Just 1} ] `shouldSatisfy` either (const False) (const True)
+    it "a read as at an instant between a declared breach's logged instant and the event that showed the miss that armed it is refused (legalese/l4-ide#1445)" do
+      -- norm 1 failed to its LEST at 3 and was shown by the event at 8; its LEST reached a BREACH that is
+      -- logged at 3, though nothing could have shown it before 8
+      let es = [ armedAt 0 1, (fateAt (FateFailed FailedToLest) 8 1) {neEffective = Just 3}, breachFrom 1 3 ]
+      states 4 anyNorm es `shouldBe` Left (BreachLoggedEarly (ref 1) 3 8)
+      states 2 anyNorm es `shouldSatisfy` either (const False) (const True)
+      states 8 anyNorm es `shouldSatisfy` either (const False) (const True)
+      -- a breach logged at the instant of its cause has no window
+      states 4 anyNorm [ armedAt 0 1, (fateAt (FateFailed FailedToLest) 8 1) {neEffective = Just 3}, breachFrom 1 8 ] `shouldSatisfy` either (const False) (const True)
     it "a failure under a compound that was fulfilled by an ROR is a refusal, not a failure: the reader cannot tell it from one the compound made moot" do
       let es = settled <> [ within [9] (fateAt (FateFailed FailedToBreach) 11 3), winner ]
       states 12 anyNorm es `shouldBe` Left (CompoundNoInstant (ref 9))

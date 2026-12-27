@@ -1,0 +1,9 @@
+-- A call that names its inputs, of a rule and of a group of clauses that another
+-- file defines (the pair is ok/named-call-import-lib.l4): every input is named,
+-- in any order, and the answer is the same as for the positional call.
+IMPORT `named-call-import-lib`
+
+#ASSERT (scaled WITH base IS 10, rate IS 3) EQUALS 30
+#ASSERT (scaled WITH rate IS 3, base IS 10) EQUALS (scaled 3 10)
+#ASSERT (shade WITH n IS 5, c IS Green) EQUALS 7
+#ASSERT (shade WITH c IS Red, n IS 5) EQUALS (shade Red 5)
