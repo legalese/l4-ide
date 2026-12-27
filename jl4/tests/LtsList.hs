@@ -113,6 +113,12 @@ cases =
     -- do not say which use is which. The list says so, and gives no reason
     -- (legalese/l4-ide#1291)
   , MkCase "every-same-party" (\ d -> d </> "examples" </> "lts" </> "every-same-party.l4") []
+    -- an act the rule is handed as an input, in part or whole: the list reads each
+    -- name back, works the act out and tries it with its value, before any event
+    -- has made the machine do so (legalese/l4-ide#1415). Where it cannot (a
+    -- function the rule defines, a value the #TRACE leaves unknown, a value whose
+    -- evaluation fails), it says why; the file is main's, where #1410 built it
+  , MkCase "act-input" (\ d -> d </> "examples" </> "lts" </> "act-input.l4") []
     -- an event whose time is written as a name is put in time order as one
     -- written as a number is: the list's clock and the run's agree for every
     -- spelling of the same two times (legalese/l4-ide#1325); the file is the

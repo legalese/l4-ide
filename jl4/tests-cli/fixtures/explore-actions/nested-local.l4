@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1415: the price handed to `sale` applies a function local to another rule. The name that is left is of that rule's environment, which the list
+-- cannot see, so it says the act binds `price` as before and does not try it (it once tried it, and the replay said "Internal error: ... is not in scope").
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` price MEANS
+  PARTY buyer
+  MUST pay price
+  WITHIN 30
+
+-- the price `sale` is handed applies a function local to another rule
+GIVEN x IS A NUMBER
+GIVETH DEONTIC Side Action
+`outer` x MEANS `sale` (`with the fee` x)
+  WHERE
+    fee MEANS 25
+    `with the fee` p MEANS p PLUS fee
+
+#TRACE (`outer` 1000) AT 0 WITH
