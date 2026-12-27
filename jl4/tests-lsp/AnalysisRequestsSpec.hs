@@ -61,16 +61,18 @@ rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `t
 hoverRules :: Text
 hoverRules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` PLUS 1 ABOVE `the amount`\n\n#ASSERT 1 PLUS 1 EQUALS 2\n"
 
--- | Decisions that keep @l4/verify@ busy for seconds: each an OR of eight
--- pairs of conditions, about half a second each on a laptop.
+-- | Decisions that keep @l4/verify@ busy for seconds: each one flat OR of 400
+-- conditions, about 0.9 s each on a 10-core Mac, so twenty take far longer
+-- than the tests that cancel them wait. (An OR of eight pairs of conditions was
+-- used until #1458 made that shape take a fifth of a second.)
 slowRules :: Text
 slowRules = Text.unlines (concatMap decision [1 .. 20 :: Int])
  where
   decision n =
-    [ "GIVEN " <> Text.intercalate "\n      " [ "c" <> tshow i <> " IS A BOOLEAN" | i <- [1 .. 16 :: Int] ]
+    [ "GIVEN " <> Text.intercalate "\n      " [ "c" <> tshow i <> " IS A BOOLEAN" | i <- [1 .. 400 :: Int] ]
     , "GIVETH A BOOLEAN"
     , "DECIDE `rule " <> tshow n <> "` IF"
-    , "       " <> Text.intercalate "\n    OR " [ "(c" <> tshow (2 * k + 1) <> " AND c" <> tshow (2 * k + 2) <> ")" | k <- [0 .. 7 :: Int] ]
+    , "       " <> Text.intercalate "\n    OR " [ "c" <> tshow i | i <- [1 .. 400 :: Int] ]
     , ""
     ]
   tshow = Text.pack . show
