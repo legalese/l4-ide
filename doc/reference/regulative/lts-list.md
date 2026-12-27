@@ -181,4 +181,4 @@ If you write a program that reads it:
 - [Regulative rules](README.md): the parts of a rule and `#TRACE`
 - [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `RAND`, `ROR`
 - [EVENT](EVENT.md): events and `WAITUNTIL`
-- [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md)
+- [l4 lts](../../tutorials/getting-started/l4-cli/lts.md): the command at a glance, with common tasks

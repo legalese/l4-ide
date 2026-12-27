@@ -2296,7 +2296,7 @@ spec bin = do
   -- expression raises are caught for that one directive: the run fails, but the
   -- other directives still print. A POST or FETCH that fails throws an HTTP
   -- exception that nothing catches there, so the whole file loses its results.
-  -- doc/tutorials/getting-started/l4-cli.md and
+  -- doc/tutorials/getting-started/l4-cli/run.md and
   -- doc/reference/builtins/http-json.md say both. The same file used to exit 0
   -- and print "Checking succeeded." after a failed request.
   --

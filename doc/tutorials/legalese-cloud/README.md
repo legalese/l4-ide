@@ -61,7 +61,7 @@ The WebMCP key is visible to anyone who opens your web page. Treat it like a pub
 
 ## Self-hosted jl4-service
 
-If you run your own jl4-service (deploy to it with `l4 deploy FILE --server URL`; see [Using the l4 CLI](../getting-started/l4-cli.md)):
+If you run your own jl4-service (deploy to it with `l4 deploy FILE --server URL`; see [l4 deploy](../getting-started/l4-cli/deploy.md#deploy-to-your-own-server)):
 
 - Every per-deployment address also works with a `/deployments` prefix: `{serviceUrl}/deployments/{deploymentId}/.mcp` and `{serviceUrl}/deployments/{deploymentId}/openapi.json` are the same as the short forms in the table above. Under that prefix, rules sit under `functions/`: `{serviceUrl}/deployments/{deploymentId}/functions/{name}/evaluation`. These pages use the short forms.
 - Authentication is whatever your jl4-service is configured with, often none for a local instance.

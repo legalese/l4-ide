@@ -273,4 +273,4 @@ The files are standard SMT-LIB2, the solvers' common text format; every name fro
 - [Run the checks](running-checks.md): prove, and the other checks, from Legalese AI, the editor or the command line.
 - [Test your rules](testing-your-rules.md): `#EVAL`, `#ASSERT` and `#TRACE`, which check a rule at the inputs you give it.
 - [ASSUME](../../reference/types/ASSUME.md): facts whose value is supplied from outside.
-- [Using the l4 CLI](l4-cli.md): the other subcommands.
+- [l4 prove](l4-cli/prove.md): the command at a glance, with its options.
