@@ -220,7 +220,6 @@ GIVETH A `Change`
   WHEN `give up the register` THEN `out of order`
   OTHERWISE `no change`
 
-@ends-because each new start needs the Part to apply or to cease again
 GIVEN start IS A `Change`
       day   IS A NUMBER
 GIVETH A DEONTIC Side Move
@@ -235,7 +234,6 @@ GIVETH A DEONTIC Side Move
     PARTY Company MAY act PROVIDED FALSE
   HENCE `while the Part applies` `as recorded` THE JOIN
 
-@ends-because each new start needs a new act
 GIVETH A DEONTIC Side Move
 `no register` MEANS
   UNTIL ANY PARTY DOES `set up the register`

@@ -41,6 +41,7 @@ module L4.Cycles
     -- * Trusting a callee
   , libraryFile
   , apiLibraryFile
+  , isLastingLibrary
   , trustedLibrary
   , earnedByBody
   ) where
@@ -203,7 +204,8 @@ cycleFindingsWith library expand info m@(MkModule _ uri _) = map judge sccs
     | u == evalContractUnique = True
     | Map.member u defs || u.moduleUri == builtinUri = False
     | kind == Just Constructor = False
-    | u.moduleUri /= uri = maybe False (carriesFunction info (takes holds) . field) declared
+    | u.moduleUri /= uri =
+        not (isLastingLibrary u.moduleUri) && maybe False (carriesFunction info (takes holds) . field) declared
     | otherwise = any (carriesFunction info (touches (mayHold . Just)) . field) (catMaybes [expand <$> inferredType r, declared])
    where
     u = getUnique r
@@ -1205,7 +1207,20 @@ plainReferences m@(MkModule _ _ sec) =
 -- by the frame-depth guard); and a name from another module whose declared
 -- type carries a function that takes an obligation. "Carries" reads through
 -- synonyms, type arguments, record fields and returned functions
--- ('carriesFunction'). A function from another module that takes no
+-- ('carriesFunction').
+--
+-- A name from the shipped @lasting@ library ('isLastingLibrary') is not
+-- counted, though @lasting duty@ takes an obligation, @the consequence@:
+-- counting it meant that no cycle in a file that used it could be proved by
+-- waiting (legalese/l4-ide#1468). The library never names EVALTRACE; a test
+-- in CyclesSpec reads the checked names of every shipped library and fails if
+-- one does, so that this exception is looked at again. It goes by the
+-- module's name, and @project:/lasting.l4@ is taken for the library because
+-- the API names it so; in the editor that name is an author's own file, so a
+-- file of that name that EVALTRACEs would be missed there. No editor client
+-- opens a document under @project:/@ today.
+--
+-- A function from another module that takes no
 -- obligation by its declared type is not counted, even where it is
 -- instantiated at one (a polymorphic @same v MEANS v@): it cannot run what it
 -- is given as a contract, it cannot name this module's cycle, and a function
@@ -2183,6 +2198,12 @@ libraryFile u = asum
 -- library.
 apiLibraryFile :: NormalizedUri -> Maybe Text
 apiLibraryFile u = asum [libraryFile u, Text.stripPrefix "project:/" (fromNormalizedUri u).getUri]
+
+-- | Is this module the @lasting@ library that ships with L4? 'libraryFile'
+-- recognises it by its place; the API's pipeline names it
+-- @project:/lasting.l4@, and takes a library's name for the library.
+isLastingLibrary :: NormalizedUri -> Bool
+isLastingLibrary u = libraryFile u == Just "lasting.l4" || (fromNormalizedUri u).getUri == "project:/lasting.l4"
 
 -- | The type of the field a selector gives, read past the record it takes.
 fieldOf :: Type' Resolved -> Type' Resolved
