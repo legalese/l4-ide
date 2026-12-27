@@ -527,6 +527,7 @@ What is still not worked out is listed as untried (exit 2), and the reason in br
 - an `AFTER` written as a name (``AFTER `five days` WITHIN 10``): the window's opening is not worked out, and so neither is its deadline (`the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here`).
 
 A deadline whose working out is stopped at a limit is not listed as untried: the explorer refuses the contract and exits 1 (`the evaluator stopped at a limit working out a deadline: I stopped evaluating: it took more than 20000 steps, …` under `--max-steps 20000`, measured 2026-11-25), because a graph without that deadline's tick would be missing positions.
+The memory limit of `--max-memory-mb` is such a limit: `jl4/tests-cli/fixtures/explore-memory/closed.l4`, a `WITHIN` that never ends, is refused with `I stopped evaluating: it used more than 2048 MB of memory.` and exit status 1 (legalese/l4-ide#1433).
 
 ## The coverage line
 
@@ -992,7 +993,9 @@ These are sorted by which signal carries them.
   Once an event has made the contract look at such a value, it is a name with nothing to read back, and the act is untried with ``the action binds `price`, which the what-if cannot choose``.
   A reason that comes from the replay itself, for an act it tried and could not carry on with (an assumed term whose value it needs, `TODAY` with no `TIMEZONE`), is the evaluator's own text, over its lines, and the `Coverage` line spans them too (legalese/l4-ide#1447).
   An evaluation stopped at a limit is the same refusal for the act, and is remembered: the explorer does not run it to the limit again at each state.
-  Where an input never ends (`spin n MEANS spin (n PLUS 1)` handed as the price), the explorer works it out before any event and runs it to the limit once for each distinct value, which is many gigabytes under the default `--max-steps`; `--max-eval-memory-mb` or a smaller `--max-steps` stops it at once (legalese/l4-ide#1433).
+  Where an input never ends (`spin n MEANS spin (n PLUS 1)` handed as the price), the explorer works it out before any event, and the memory limit stops it (2048 MB by default, `--max-memory-mb` changes it, `none` removes it), once for each distinct value: the act is untried with the evaluator's message, which names the flag (`jl4/tests-cli/fixtures/explore-memory/price.l4`).
+  The step limit alone did not: its default is 10,000,000 steps, and a loop that keeps what it passes along holds many gigabytes by then (legalese/l4-ide#1433).
+  On that fixture, measured 2026-12-27, the explorer stopped after 2.4 s at a peak of 2.3 GB, and a watcher that stops a process at 2800 MB of memory had stopped the same file, without the limit, after 4 s.
   The explorer keeps what it worked out for an expression under the expression's text, the numbers in it as they are, and its names, and not under the text alone: a number with no terminating decimal prints through a `Double`, so two different numbers print alike (`jl4/tests-cli/fixtures/explore-actions/cached-values.l4`).
   Before legalese/l4-ide#1415 an act of this kind was untried until an event had made the contract work its value out, and `sale OF 1000`, whose price was an input, had 3 states and 3 transitions with `UNTRIED 2` where it now has 4 states, 6 transitions and nothing untried (measured 2026-12-26).
 - **An act that applies a function local to the rule (exit 2).** `pay (f 3)`, with `f` an input of the rule or a function a `WHERE` defines, however it is applied (``pay (`twice` WITH y IS 3)``), is untried with ``the action applies `f`, a function local to the rule, which the what-if cannot supply``.

@@ -2498,6 +2498,8 @@ const L4_RESERVED_WORDS = new Set([
   "UPON",
   "AFTER",
   "BEFORE",
+  "UNTIL",
+  "EXPIRES",
 ]);
 // END L4_RESERVED_WORDS
 

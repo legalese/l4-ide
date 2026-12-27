@@ -264,5 +264,5 @@ exprIsRegulative e =
     -- A refusal is not deontic, and it is deliberately NOT added here: this
     -- predicate routes a body to the BPMN leg, and a refusal belongs on
     -- neither leg. It is blocked in 'L4.Dmn.Lower' instead, by name.
-    , case c of Regulative {} -> True; Event {} -> True; Breach {} -> True; _ -> False
+    , case c of Regulative {} -> True; Ended {} -> True; Event {} -> True; Breach {} -> True; _ -> False
     ]

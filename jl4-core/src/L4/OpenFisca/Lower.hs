@@ -738,6 +738,7 @@ unsupported e = "unsupported construct for OpenFisca: " <> constructorName e
 constructorName :: Expr Resolved -> Text
 constructorName = \case
   Regulative{} -> "deontic/regulative rule (PARTY/MUST/MAY)"
+  Ended{}      -> "UNTIL / EXPIRES (the ending of a running contract)"
   Event{}      -> "EVENT"
   Fetch{}      -> "FETCH"; Post{} -> "POST"; Env{} -> "environment lookup"
   Breach{}     -> "BREACH"

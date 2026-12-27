@@ -176,6 +176,8 @@ data Stall
     -- ^ @AFTER d OF THE JOIN@ beside a bare @WITHIN@: not shown either way
   | BeforeDate
     -- ^ @BEFORE date@: an instant, already past once the trace has passed it
+  | LastDayFixed
+    -- ^ @EXPIRES ON day@: likewise
   | RecordHence
     -- ^ a @RECORD@'s @HENCE@ runs at once
   | BarrierMayBeEmpty
@@ -454,6 +456,7 @@ stallReason = \ case
   OpensNotLiteral -> "one of its duties opens at a moment that is not a number written out (AFTER …), which may be a fixed moment already past"
   OpensAtInstant -> "one of its duties opens at a time counted from a fixed moment (AFTER … OF …), so its deadline is fixed too, and once that is past, each new copy is already late"
   OpensAtJoin -> "one of its duties opens at a time counted from THE JOIN (AFTER … OF THE JOIN), and I cannot tell when that is"
+  LastDayFixed -> "one of its parts ends on a day (EXPIRES ON …), and once that day is past, each new copy is over as it begins"
   BeforeDate -> "one of its deadlines is a date (BEFORE …), and once that date is past, each new copy is already late"
   RecordHence -> "the HENCE after a RECORD goes on straight away, without waiting for anything"
   BarrierMayBeEmpty -> "it waits for everyone in a list to act (EVERY … ONCE ALL HAVE), the list may be empty, and over an empty list it goes on straight away"

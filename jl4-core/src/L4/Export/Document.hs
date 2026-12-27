@@ -1303,6 +1303,8 @@ decideRendering :: Set.Set Unique -> TypeSig Resolved -> Expr Resolved -> (Text,
 decideRendering calls tysig body
   | Just t <- nlgOf body =
       (connectorFor tysig body, CLeaf t)   -- an authored @nlg sentence wins
+  | Ended _ ends part next <- endedPart body =
+      ("provides that", endedClause ends part next)
   | Regulative _ deon <- body =
       ("provides that", deonticClause deon)
   | Just (cols, rows) <- bodyAsTable body =
@@ -1919,7 +1921,10 @@ toClause e0 = case carameliseNode e0 of
   MultiWayIf _ gs o  ->
     CIf [ (condText gc, toClause gf) | MkGuardedExpr _ gc gf <- gs ] (Just (toClause o))
   Consider _ s brs   -> CCases (inlineProse s) (map branchPair brs)
-  Regulative _ deon  -> deonticClause deon
+  Ended _ ends part next -> endedClause ends part next
+  Regulative _ deon
+    | Ended _ ends part next <- endedPart e0 -> endedClause ends part next
+    | otherwise -> deonticClause deon
   And{}              -> statuteList CAll (flattenAnd e0)
   Or{}               -> statuteList CAny (flattenOr e0)
   -- A negated list of three or more stays a list, and the denial leads it.
@@ -2455,7 +2460,7 @@ constructorWording con = normalizeWs . simpleLinearizer <$> wording
 -- ----------------------------------------------------------------------------
 
 deonticClause :: Deonton Resolved -> Clause
-deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _join mhence mlest) =
+deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _until _join mhence mlest) =
   -- The @ONCE …@ join line is not rendered by this export: 'CDeontic' has no
   -- slot for it. That was written when the barrier/fork distinction had no
   -- run-time meaning at all; it now has one (phase 2, 2026-09-08), so the
@@ -2466,21 +2471,39 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
     (modalWord modal)
     Nothing
     (actionText actPat)
-    (windowText mopens mdue)
+    (windowProse mopens mdue)
     (fmap toClause mprov)
     (mhence >>= henceClause)
     (fmap consequence mlest)
  where
-  -- The window as one phrase (EVERY-EACH-QUANTIFIER-SPEC §5.1.2): the
-  -- opening edge, "after 3" / "after 3 of the join" / "after 30 June", then
-  -- the closing edge, "within 30 of the join" / "before 30 June" — and,
-  -- beside an opening edge, a bare "within 30" reads "within 30 of that",
-  -- because it counts from the instant the window opened (re-anchor,
-  -- §5.1.2.2).
-  windowText mo md =
+  henceClause h
+    | Nlg.isFulfilledExpr h = Nothing
+    | otherwise     = Just (consequence h)
+  -- Who is in breach is part of the rule, so a BREACH BY says so. Without a BY
+  -- this names nobody. When the rule runs, a plain LEST BREACH on one party's
+  -- MUST, SHANT or DO is read as no LEST and its breach names that party
+  -- ('singlePartyLest', smucclaw/l4-ide#1141), but this prose reads the clause
+  -- as written, and "the obligation is breached" is still true of it.
+  consequence e = case e of
+    Breach _ mParty mReason ->
+      CLeaf (maybe (fw "the obligation is breached") (\p -> inlineProse p <> " " <> fw "is in breach") mParty
+               <> maybe "" (\r -> " " <> fw "because" <> " “" <> inlineProse r <> "”") mReason)
+    Refuse _ msg ->
+      CLeaf (fw "the model refuses to answer:" <> " “" <> inlineProse msg <> "”")
+    _ -> toClause e
+
+-- | The window as one phrase (EVERY-EACH-QUANTIFIER-SPEC §5.1.2): the
+-- opening edge, "after 3" / "after 3 of the join" / "after 30 June", then
+-- the closing edge, "within 30 of the join" / "before 30 June" — and,
+-- beside an opening edge, a bare "within 30" reads "within 30 of that",
+-- because it counts from the instant the window opened (re-anchor,
+-- §5.1.2.2).
+windowProse :: Maybe (Opening Resolved) -> Maybe (Deadline Resolved) -> Maybe Text
+windowProse mo md =
     case catMaybes [ fmap openingText mo, fmap (dueText (isJust mo)) md ] of
       []     -> Nothing
       phrases -> Just (Text.intercalate ", " phrases)
+ where
   openingText (MkOpening _ d ma) =
     fw "after" <> " " <> inlineProse d <> maybe "" (\ a -> " " <> fw "of" <> " " <> anchorProse a) ma
   -- The duration as prose, then the anchor when there is one (R-Q7,
@@ -2501,21 +2524,39 @@ deonticClause (MkDeonton _ subj (MkAction _ modal actPat mprov) mopens mdue _joi
     AnchorDeadline _ -> fw "the deadline"
     AnchorArming _   -> fw "the arming"
     AnchorAt _ e     -> inlineProse e
-  henceClause h
-    | Nlg.isFulfilledExpr h = Nothing
-    | otherwise     = Just (consequence h)
-  -- Who is in breach is part of the rule, so a BREACH BY says so. Without a BY
-  -- this names nobody. When the rule runs, a plain LEST BREACH on one party's
-  -- MUST, SHANT or DO is read as no LEST and its breach names that party
-  -- ('singlePartyLest', smucclaw/l4-ide#1141), but this prose reads the clause
-  -- as written, and "the obligation is breached" is still true of it.
-  consequence e = case e of
-    Breach _ mParty mReason ->
-      CLeaf (maybe (fw "the obligation is breached") (\p -> inlineProse p <> " " <> fw "is in breach") mParty
-               <> maybe "" (\r -> " " <> fw "because" <> " “" <> inlineProse r <> "”") mReason)
-    Refuse _ msg ->
-      CLeaf (fw "the model refuses to answer:" <> " “" <> inlineProse msg <> "”")
-    _ -> toClause e
+
+-- | A part of a contract that can be ended: what holds until then, and what follows
+-- each ending that something follows.
+endedClause :: [Ending Resolved] -> Expr Resolved -> Maybe (Expr Resolved) -> Clause
+endedClause ends part next = case follows of
+  [] -> running
+  _  -> CAll (running : follows)
+ where
+  running = led (fw "until" <> " " <> oxford (fw "or") (map endingProse ends)) part
+  -- a lead-in is printed over a list only
+  led lead e = CLed lead (case toClause e of { c@CAll{} -> c; c@CAny{} -> c; c -> CAll [c] })
+  follows =
+    [ led (if length ends == 1 then fw "when that has ended" else fw "when that ends because" <> " " <> endingProse e) f
+    | e <- ends, Just f <- [maybe next Just (endingHence e)], not (Nlg.isFulfilledExpr f) ]
+
+endingProse :: Ending Resolved -> Text
+endingProse = \ case
+  EndsUpon _ acts _ -> oxford (fw "or") (map actProse acts)
+  EndsOnDay _ day notice withdrawal _ ->
+    lastDay day
+      <> foldMap (\ a -> ", " <> fw "given that" <> " " <> actProse a) notice
+      <> foldMap (\ a -> ", " <> fw "unless" <> " " <> actProse a) withdrawal
+ where
+  lastDay = \ case
+    OnDay _ e       -> fw "the last day" <> " (" <> inlineProse e <> ") " <> fw "is over"
+    AfterLength _ e -> inlineProse e <> " " <> fw "have passed"
+  actProse a =
+    actor a.actor <> " " <> fw "does" <> " " <> actionText a.action.action
+      <> foldMap (\ g -> " " <> fw "if" <> " " <> condText g) a.action.provided
+      <> foldMap (\ w -> " " <> w) (windowProse a.opens a.due)
+  actor = \ case
+    OneParty _ p -> inlineProse p
+    AnyParty _   -> fw "any party"
 
 -- | The subject of a deontic clause as prose: the party, or the quantifier
 -- read aloud (@every Tenant t who …@).

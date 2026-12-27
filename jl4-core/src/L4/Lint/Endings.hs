@@ -1,0 +1,385 @@
+-- | What the checker says about the lines that end a running part of a contract,
+-- @UNTIL@ and @EXPIRES@ (specs/todo/UNTIL-SPEC.md, the conditions of cards UNTIL
+-- and OWED). A whole-module pass over the resolved tree, because it follows the
+-- names a part uses.
+--
+-- An ending says little about what it leaves behind, so most of this is about
+-- what a reader would not guess:
+--
+-- * 'PerformanceUnpaid': a duty that follows from somebody else's performance, a
+--   price for a delivery, is dropped when the part is ended before it is due. A
+--   duty after a failure is kept, and one that follows from the same party's own
+--   act (next month's service) is what an ending is for.
+-- * 'InstalmentDropped': a remedy is kept until the party in breach has done what it
+--   asks, so a second payment written after the first, in its @HENCE@, is dropped.
+--   Not said of a remedy that leads back into the contract, which an ending is to
+--   stop.
+-- * 'FollowsDropped': what follows an ending goes the same way when a part round
+--   it is ended.
+-- * 'WindowOnPower': a time on an ending line limits when the act may be used, and
+--   is easy to read as the time when the part ends.
+-- * 'BanForbidsEnding': the act that ends the part is one that the part forbids,
+--   and is then no breach (card CLOSING). Only where the two are plainly one act:
+--   with a @PROVIDED@ on either, nothing is said.
+-- * 'EndsAtAnything': the ending line names no act, but a new name, which any act
+--   matches.
+-- * 'ExitByRor': a contract that somebody may leave, written with @ROR@: leaving
+--   then counts as performing, and an earlier breach is forgotten.
+module L4.Lint.Endings
+  ( EndingNotice (..)
+  , ActRole (..), Mind (..)
+  , Render (..)
+  , endingNotices
+  , dueOnALastDay
+  , holdsEnding
+  ) where
+
+import Base
+import qualified Base.Map as Map
+import qualified Base.Set as Set
+import qualified Base.Text as Text
+import qualified Data.Ord as Ord
+import qualified Optics
+
+import L4.Annotation (HasSrcRange (..), emptyAnno)
+import L4.Parser.SrcSpan (SrcRange (..))
+import L4.Syntax
+
+data EndingNotice
+  = PerformanceUnpaid
+    { site    :: Maybe SrcRange
+      -- ^ the duty that is dropped
+    , duty    :: Text
+    , after   :: Text
+      -- ^ the act it follows from, as @PARTY Seller DOES deliver@
+    , beside  :: Text
+      -- ^ the clause to write beside the part
+    , mind    :: [Mind]
+      -- ^ what that clause does not do by itself
+    , endedAt :: Maybe SrcRange
+    }
+  | InstalmentDropped
+    { site    :: Maybe SrcRange
+      -- ^ the second duty
+    , duty    :: Text
+    , after   :: Text
+    , beside  :: Text
+      -- ^ the two side by side
+    , endedAt :: Maybe SrcRange
+    }
+  | FollowsDropped
+    { site    :: Maybe SrcRange
+      -- ^ what follows the inner ending
+    , follows :: Text
+    , again   :: Maybe Text
+      -- ^ the clause to write beside the outer part, where one can be written that
+      -- does the same
+    , mind    :: [Mind]
+    , endedAt :: Maybe SrcRange
+      -- ^ the outer ending
+    }
+  | WindowOnPower
+    { site    :: Maybe SrcRange
+    , window  :: Text
+    , opens   :: Bool
+      -- ^ it says from when, and not until when
+    }
+  | BanForbidsEnding
+    { site    :: Maybe SrcRange
+      -- ^ the ban
+    , ban     :: Text
+    , endedAt :: Maybe SrcRange
+    }
+  | EndsAtAnything
+    { site    :: Maybe SrcRange
+    , newName :: Text
+    , doer    :: Text
+    , role    :: ActRole
+    }
+  | ExitByRor
+    { site    :: Maybe SrcRange
+      -- ^ the permission to leave
+    , exit    :: Text
+    , heading :: Text
+      -- ^ the ending line to write in its place
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What an act in an ending line does.
+data ActRole = EndsThePart | SetsTheLastDay | TakesItBack
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What a clause taken out of a part has lost by it.
+data Mind
+  = InputsOutside [Text]
+    -- ^ names that mean something only where the duty stood
+  | OnlyOnce
+    -- ^ the act can be done again, and the clause waits for one
+  | NoTimeLimit
+    -- ^ it still waits when the part has ended
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | How this module's texts are printed: 'L4.Print' cannot be imported here.
+data Render = MkRender {expr :: Expr Resolved -> Text, pat :: Pattern Resolved -> Text, fulfilled :: Resolved}
+
+-- | Every notice of a module, each once however many endings reach it.
+endingNotices :: Render -> Module Resolved -> [EndingNotice]
+endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
+  where
+    key n = (constructorOf n, n.site)
+    constructorOf = \ case
+      PerformanceUnpaid {} -> 0 :: Int
+      InstalmentDropped {} -> 6
+      FollowsDropped {}    -> 1
+      WindowOnPower {}     -> 2
+      BanForbidsEnding {}  -> 3
+      EndsAtAnything {}    -> 4
+      ExitByRor {}         -> 5
+
+    everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
+    defs = definitionsOf m
+
+    ofExpr e = case endedPart e of
+      Ended ann ends part _ ->
+        concatMap ofLine ends
+          <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) x | let atTheStart = map rangeOf (standing part), x <- reached defs part ]
+          <> instalments (rangeOf ann) part
+      ROr {} -> exits (sidesOf e)
+      _ -> []
+
+    ofLine line = (case line of { EndsUpon _ acts _ -> concatMap window acts; EndsOnDay {} -> [] })
+      <> case line of
+           EndsUpon _ acts _           -> concatMap (anything EndsThePart) acts
+           EndsOnDay _ _ notice back _ -> concatMap (anything SetsTheLastDay) notice <> concatMap (anything TakesItBack) back
+
+    window act = take 1 $
+      [ WindowOnPower {site = rangeOf act, window = edge d, opens = False} | d <- toList act.due ]
+        <> [ WindowOnPower {site = rangeOf act, window = "AFTER " <> render.expr d, opens = True} | MkOpening _ d _ <- toList act.opens ]
+      where
+        edge = \ case
+          MkDeadline _ d _ -> "WITHIN " <> render.expr d
+          MkBefore _ d     -> "BEFORE " <> render.expr d
+
+    anything role act = case (act.action.action, act.action.provided) of
+      (PatVar {}, Nothing) -> [ EndsAtAnything {site = rangeOf act, newName = render.pat act.action.action, doer = actorText act.actor, role} ]
+      _                     -> []
+
+    ofPart endedAt ends atStart x = case x of
+      -- a kept ban leads to its HENCE by the clock, and nobody performed
+      Regulative ann d
+        | d.action.modal /= DMustNot
+        , d.action.modal /= DMay
+        , Party _ p <- d.subject
+        , Just next <- d.hence ->
+            [ PerformanceUnpaid
+                { site = rangeOf owed, duty = oneLine (Regulative emptyAnno (alone o)), after = doesText p d
+                , beside = oneLine clause, mind = mindOf (Just d) clause <> [ OnlyOnce | repeats ann next ] <> [ NoTimeLimit | not atStart || isNothing d.due ]
+                , endedAt }
+            | owed@(Regulative _ o) <- starting next
+            , o.action.modal `elem` [DMust, DDo]
+            , Party _ q <- [o.subject]
+            , render.expr q /= render.expr p
+            , let clause = permission atStart d owed ]
+      Regulative ann d
+        | d.action.modal == DMustNot, isNothing d.action.provided
+        , Party _ p <- d.subject
+        , or [ sameAct p d a | a <- concatMap actsOf ends, isNothing a.action.provided ] ->
+            [ BanForbidsEnding {site = rangeOf ann, ban = "PARTY " <> render.expr p <> " SHANT " <> render.pat d.action.action, endedAt} ]
+      Ended _ inner _ next ->
+        [ FollowsDropped {site = rangeOf f, follows = oneLine f, again = printed <$> clause, mind = foldMap (mindOf Nothing) clause <> [ NoTimeLimit | isJust clause, waitsOn ], endedAt}
+        | line <- inner, f <- toList (endingHence line) <> toList next, not (isFulfilledName f)
+        , let (clause, waitsOn) = onceMore atStart line f ]
+      _ -> []
+
+    -- the act that a duty asks for, as a permission that leads to what it led to.
+    -- Its times mean the same outside only if they count from the start of the part
+    permission :: Bool -> Deonton Resolved -> Expr Resolved -> Expr Resolved
+    permission atStart d leadsTo = Regulative emptyAnno d
+      { action = MkAction {anno = emptyAnno, modal = DMay, action = d.action.action, provided = d.action.provided}
+      , opens = if atStart then d.opens else Nothing, due = if atStart then d.due else Nothing
+      , until = Nothing, join = Nothing, hence = Just leadsTo, lest = Nothing }
+
+    -- the names in a clause that were bound where it stood
+    mindOf :: Maybe (Deonton Resolved) -> Expr Resolved -> [Mind]
+    mindOf mine clause = [ InputsOutside names | names@(_ : _) <- [nubOrd [ render.expr (App emptyAnno n []) | n <- used, getUnique n `Set.member` bound, getUnique n `Set.notMember` own ]] ]
+      where
+        used = Optics.toListOf (Optics.gplate @Resolved) clause
+        own = Set.fromList (foldMap (\ d -> map getUnique (bindersOf d.action.action)) mine <> concat [ map getUnique (bindersOf d.action.action) | Regulative _ d <- under clause ])
+    bound = Set.fromList
+      ( [ getUnique n | MkOptionallyTypedName _ n _ _ <- Optics.toListOf (Optics.gplate @(OptionallyTypedName Resolved)) m ]
+          <> [ getUnique n | p <- Optics.toListOf (Optics.gplate @(Pattern Resolved)) m, n <- bindersOf p ] )
+    bindersOf :: Pattern Resolved -> [Resolved]
+    bindersOf p = [ n | PatVar _ n <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Pattern Resolved))) p ]
+    under = Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
+
+    -- does what follows this duty lead to it again?
+    repeats ann next = isJust (rangeOf ann) && or [ rangeOf ann' == rangeOf ann | Regulative ann' _ <- reached defs next ]
+
+    oneLine = Text.unwords . Text.words . render.expr
+    doesText p d = "PARTY " <> render.expr p <> " DOES " <> render.pat d.action.action
+    actorText = \ case
+      OneParty _ e -> "PARTY " <> render.expr e
+      AnyParty _   -> "ANY PARTY"
+
+    -- in the remedies of a part, what comes after the party in breach has done what
+    -- was asked, unless it is a duty that the part has without any failure. Each
+    -- LEST is read once, whatever leads to it
+    instalments endedAt part = go Set.empty (lests (reached defs part))
+      where
+        ordinary = Set.fromList (map rangeOf (reached defs part))
+        lests xs = [ (render.expr p, l) | Regulative _ d <- xs, Party _ p <- [d.subject], Just l <- [d.lest] ]
+        go _ [] = []
+        go seen ((inBreach, l) : rest)
+          | rangeOf l `Set.member` seen = go seen rest
+          | otherwise = found <> go (Set.insert (rangeOf l) seen) (lests xs <> rest)
+          where
+            xs = reached defs l
+            found =
+              [ InstalmentDropped
+                  { site = rangeOf owed, duty = oneLine (Regulative emptyAnno (alone o)), after = doesText p d
+                  , beside = "(" <> oneLine (RAnd emptyAnno (Regulative emptyAnno d {hence = Nothing}) owed) <> ")"
+                  , endedAt }
+              | Regulative _ d <- xs
+              , d.action.modal `elem` [DMust, DDo]
+              , Party _ p <- [d.subject], render.expr p == inBreach
+              , Just next <- [d.hence]
+              , owed@(Regulative _ o) <- starting next
+              , o.action.modal `elem` [DMust, DDo]
+              , rangeOf owed `Set.notMember` ordinary ]
+
+    -- the inner ending once more, beside the outer part, with nothing of its own to
+    -- end; and whether it then waits for an act without end. Not where it would take
+    -- more than one clause, or a day that a notice names
+    onceMore atStart line f = case line of
+      EndsUpon _ [a@MkEndingAct {actor = OneParty pann p}] _ ->
+        ( Just (permission atStart MkDeonton {anno = emptyAnno, subject = Party pann p, action = a.action, opens = a.opens, due = a.due, until = Nothing, join = Nothing, hence = Nothing, lest = Nothing} f)
+        , not atStart || isNothing a.due )
+      EndsOnDay _ day Nothing Nothing _ | atStart || fixed day ->
+        (Just (Ended emptyAnno [EndsOnDay emptyAnno day Nothing Nothing Nothing] (App emptyAnno fulfilled []) (Just f)), False)
+      _ -> (Nothing, False)
+    -- an ending takes brackets round all of it to stand beside something
+    printed e = case e of
+      Ended {} | l : ls <- Text.lines (render.expr e) -> Text.intercalate "\n" (("(" <> l) : map (" " <>) ls) <> ")"
+      _ -> render.expr e
+    fixed = \ case { OnDay {} -> True; AfterLength {} -> False }
+
+    alone o = o {hence = Nothing, lest = Nothing}
+
+    -- the same party and the same act. A name that the ban or the line binds matches
+    -- any value there, and one whose act is left open is not one act with the other
+    sameAct p d a = sameParty && alike d.action.action a.action.action
+      where sameParty = case a.actor of
+              AnyParty _   -> True
+              OneParty _ q -> render.expr p == render.expr q
+    alike a b = case (a, b) of
+      (PatApp _ f xs, PatApp _ g ys) -> getUnique f == getUnique g && length xs == length ys && and (zipWith argument xs ys)
+      _ -> False
+    argument a b = case (a, b) of
+      (PatVar {}, _) -> True
+      (_, PatVar {}) -> True
+      (PatApp _ _ (_ : _), PatApp _ _ (_ : _)) -> alike a b
+      _ -> render.pat a == render.pat b
+
+    -- the duties an expression starts with, through what joins or chooses them
+    starting e = [ x | x@Regulative {} <- standing e ]
+    -- the duties and the endings that stand there from the start
+    standing = go (Set.empty)
+      where
+        go seen e = case e of
+          RAnd _ a b -> go seen a <> go seen b
+          ROr _ a b  -> go seen a <> go seen b
+          IfThenElse _ _ t f -> go seen t <> go seen f
+          MultiWayIf _ gs o -> concat [ go seen b | MkGuardedExpr _ _ b <- gs ] <> go seen o
+          Consider _ _ bs -> concat [ go seen b | MkBranch _ _ b <- bs ]
+          Where _ b _ -> go seen b
+          LetIn _ _ b -> go seen b
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
+          Regulative {} -> [e]
+          Ended _ _ part _ -> e : go seen part
+          _ -> []
+
+    -- @c ROR (PARTY p MAY leave)@, with nothing after the permission, beside a
+    -- side with a duty in it
+    exits sides =
+      [ ExitByRor {site = rangeOf s, exit = oneLine s, heading = Text.unwords (Text.words (Text.takeWhile (/= '\n') (render.expr (asHeading pann p d))))}
+      | (i, s@(Regulative _ d)) <- indexed
+      , d.action.modal == DMay, isNothing d.lest, isNothing d.due, maybe True isFulfilledName d.hence
+      , Party pann p <- [d.subject]
+      , or [ any isDuty (reached defs o) | (j, o) <- indexed, j /= i ] ]
+      where
+        indexed = zip [0 :: Int ..] sides
+        asHeading pann p d = Ended emptyAnno
+          [EndsUpon emptyAnno [MkEndingAct {anno = emptyAnno, actor = OneParty pann p, action = d.action, opens = d.opens, due = Nothing}] Nothing] (App emptyAnno fulfilled []) Nothing
+    fulfilled = render.fulfilled
+    isDuty = \ case
+      Regulative _ d -> d.action.modal `elem` [DMust, DDo, DMustNot]
+      _              -> False
+    sidesOf = \ case
+      ROr _ a b -> sidesOf a <> sidesOf b
+      e         -> [e]
+
+-- | Where the rules stand that a last day can reach: the parts of every @EXPIRES@
+-- and what they name. A rule there with no @WITHIN@ is due on the last day, so its
+-- @LEST@ is not out of reach. A remedy is kept without a date, and what it leads
+-- back to is in reach again. The question is asked of a place in a rule, which is
+-- that of the innermost rule round it.
+dueOnALastDay :: Module Resolved -> SrcRange -> Bool
+dueOnALastDay m
+  | null parts = const False
+  | otherwise = \ at -> case sortOn (Ord.Down . (.start)) [ r | Regulative ann _ <- everyExpr, Just r <- [rangeOf ann], at `isIn` r ] of
+      r : _ -> r `Set.member` due
+      []    -> False
+  where
+    due = go Set.empty parts
+    parts = [ part | Ended _ ends part _ <- everyExpr, or [ True | EndsOnDay {} <- ends ] ]
+    everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
+    a `isIn` b = a.moduleUri == b.moduleUri && b.start <= a.start && a.end <= b.end
+    defs = definitionsOf m
+    go seen [] = seen
+    go seen (e : rest) = go (Set.union seen (Set.fromList (map fst new))) (concatMap (back . snd) new <> rest)
+      where
+        new = [ (at, d) | Regulative ann d <- reached defs e, Just at <- [rangeOf ann], Set.notMember at seen ]
+        back d = [ next | l <- toList d.lest, Regulative _ remedy <- reached defs l, next <- toList remedy.hence ]
+
+-- | Is there a line that ends a part anywhere in this text?
+holdsEnding :: Expr Resolved -> Bool
+holdsEnding e = or [ True | x <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e, Ended {} <- [endedPart x] ]
+
+actsOf :: Ending Resolved -> [EndingAct Resolved]
+actsOf = \ case
+  EndsUpon _ acts _              -> acts
+  EndsOnDay _ _ notice back _    -> toList notice <> toList back
+
+isFulfilledName :: Expr Resolved -> Bool
+isFulfilledName = \ case
+  App _ n [] -> rawName (getActual n) == NormalName "FULFILLED"
+  _          -> False
+
+definitionsOf :: Module Resolved -> Map Unique (Expr Resolved)
+definitionsOf m =
+  Map.fromList
+    [ (getUnique n, body)
+    | MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m
+    ]
+
+-- | An expression and all in it, through the names it uses, each definition once.
+-- What stands in a @LEST@ is left out: it is owed for a failure, and an ending
+-- keeps it.
+reached :: Map Unique (Expr Resolved) -> Expr Resolved -> [Expr Resolved]
+reached defs = go Set.empty . pure
+  where
+    go _ [] = []
+    go seen (e : rest) = e : go seen' (named <> under <> rest)
+      where
+        used = case e of
+          App _ f _      | Set.notMember (getUnique f) seen -> Just (getUnique f)
+          AppNamed _ f _ _ | Set.notMember (getUnique f) seen -> Just (getUnique f)
+          _ -> Nothing
+        seen' = maybe seen (`Set.insert` seen) used
+        named = toList (used >>= (`Map.lookup` defs))
+        under = case e of
+          Regulative ann d | isJust d.lest -> Optics.toListOf (Optics.gplate @(Expr Resolved)) (Regulative ann (d {lest = Nothing}))
+          _ -> Optics.toListOf (Optics.gplate @(Expr Resolved)) e

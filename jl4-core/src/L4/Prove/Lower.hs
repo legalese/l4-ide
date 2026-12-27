@@ -2082,6 +2082,7 @@ lowerNode env cx = \case
   RAnd {}       -> refuse "out of fragment: a regulative expression"
   ROr {}        -> refuse "out of fragment: a regulative expression"
   Regulative {} -> refuse "out of fragment: a regulative expression"
+  Ended {}      -> refuse "out of fragment: a regulative expression"
   Event {}      -> refuse "out of fragment: a regulative expression"
   Fetch {}      -> refuse "out of fragment: FETCH performs I/O"
   Env {}        -> refuse "out of fragment: ENV reads the environment"

@@ -50,6 +50,9 @@
 -- @jl4\/jl4.cabal@). They belong to the executable and not to the library, so
 -- an extension that is to run the server as well as @l4@ does asks for them in
 -- its own cabal file.
+-- @-T@ is one of them for the commands too: the memory limit of @l4 prove@, @l4 lts@ and
+-- @l4 explore@ (@--max-memory-mb@) reads the collector's statistics, which a program
+-- started without it does not keep, and then says so on its error output and keeps no limit.
 --
 -- == How it fails
 --

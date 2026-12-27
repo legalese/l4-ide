@@ -133,6 +133,7 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       , (FateKept, Kept)
       , (FateExercised, Exercised)
       , (FateLapsed, Lapsed)
+      , (FateDropped, Dropped)
       ] \ (f, st) ->
       it ("the fate " <> Text.unpack (fateText f) <> " is the state " <> show st) do
         states 9 anyNorm [armedAt 1 1, fateAt f 5 1] `shouldBe` Right [st]
@@ -144,6 +145,11 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
   describe "N13's join condition: an operand a compound has decided is not outstanding" do
     -- a RAND (9) whose left operand (norm 1) failed at 5: the right operand
     -- (norm 2) is left armed with no fate
+    it "an ending after the compound had decided does not change that, so what was repaired stays repaired" do
+      let decided = [ within [9] (armedAt 1 1), within [9] (fateAt (FateFailed FailedToBreach) 5 1), within [9] (armedAt 1 2), joinBreached 9 5 ]
+      states 9 anyNorm (decided <> [within [9] (fateAt FateDropped 7 2)]) `shouldBe` Right [Failed FailedToBreach, DecidedWithout]
+      states 9 anyNorm (take 3 decided <> [within [9] (fateAt FateDropped 7 2)]) `shouldBe` Right [Failed FailedToBreach, Dropped]
+
     let randBreached =
           [ within [9] (armedAt 1 1), within [9] (fateAt (FateFailed FailedToBreach) 5 1)
           , within [9] (armedAt 1 2)

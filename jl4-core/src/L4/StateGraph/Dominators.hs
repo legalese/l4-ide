@@ -263,6 +263,9 @@ joinEdges sink sg =
       sequential n es = case fanOf sg n of
         AllOf  -> sink == ForFulfilled
         OneOf  -> sink == ForBreach && all (\(_, t) -> isNothing t.transLabel.labelBranch) es
+        -- The part and what follows its ending are two ways on, each with its own
+        -- way to either terminal.
+        Ends   -> False
         Linear -> False
       -- The walk's state: nodes seen, edge indices dropped, and where each
       -- redirected edge now points.

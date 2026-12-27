@@ -1293,6 +1293,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Expr n) where
     Regulative ann r -> do
       r' <- addNlg r
       pure $ Regulative ann r'
+    Ended ann ends part next -> Ended ann <$> traverse addNlg ends <*> addNlg part <*> traverse addNlg next
     Consider ann e branches  -> do
       e' <- addNlg e
       branches' <- traverse addNlg branches
@@ -1354,7 +1355,8 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Expr n) where
     Lifecycle ann p -> pure $ Lifecycle ann p
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Deonton n) where
-  addNlg (MkDeonton ann' subj event opens deadline mjoin followup lest) = do
+  addNlg (MkDeonton ann' subj event opens deadline mUntil mjoin followup lest) = do
+    until' <- traverse addNlg mUntil
     subj' <- addNlg subj
     event' <- addNlg event
     opens' <- traverse addNlg opens
@@ -1362,7 +1364,7 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Deonton n) where
     join' <- traverse addNlg mjoin
     followup' <- traverse addNlg followup
     lest' <- traverse addNlg lest
-    pure $  MkDeonton ann' subj' event' opens' deadline' join' followup' lest'
+    pure $  MkDeonton ann' subj' event' opens' deadline' until' join' followup' lest'
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Join n) where
   addNlg = \ case
@@ -1376,6 +1378,25 @@ instance (HasSrcRange n, HasNlg n) => HasNlg (Deadline n) where
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Opening n) where
   addNlg (MkOpening ann d ma) = MkOpening ann <$> addNlg d <*> traverse addNlg ma
+
+instance (HasSrcRange n, HasNlg n) => HasNlg (Ending n) where
+  addNlg = \ case
+    EndsUpon ann acts next -> EndsUpon ann <$> traverse addNlg acts <*> traverse addNlg next
+    EndsOnDay ann day notice back next -> EndsOnDay ann <$> addNlg day <*> traverse addNlg notice <*> traverse addNlg back <*> traverse addNlg next
+
+instance (HasSrcRange n, HasNlg n) => HasNlg (EndingAct n) where
+  addNlg (MkEndingAct ann who act opens due) =
+    MkEndingAct ann <$> addNlg who <*> addNlg act <*> traverse addNlg opens <*> traverse addNlg due
+
+instance (HasSrcRange n, HasNlg n) => HasNlg (LastDay n) where
+  addNlg = \ case
+    OnDay ann e       -> OnDay ann <$> addNlg e
+    AfterLength ann e -> AfterLength ann <$> addNlg e
+
+instance (HasSrcRange n, HasNlg n) => HasNlg (EndingActor n) where
+  addNlg = \ case
+    OneParty ann e -> OneParty ann <$> addNlg e
+    AnyParty ann   -> pure (AnyParty ann)
 
 instance (HasSrcRange n, HasNlg n) => HasNlg (Filter n) where
   addNlg (Who ann e)   = Who ann <$> addNlg e
@@ -1650,6 +1671,7 @@ instance HasDesc (Expr n) where
     IfThenElse ann c t e -> IfThenElse ann <$> addDesc c <*> addDesc t <*> addDesc e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addDesc gs <*> addDesc e
     Regulative ann d     -> Regulative ann <$> addDesc d
+    Ended      ann ends part next -> Ended ann <$> traverse addDesc ends <*> addDesc part <*> traverse addDesc next
     Consider   ann e bs  -> Consider   ann <$> addDesc e <*> traverse addDesc bs
     Lit        ann lit   -> pure (Lit ann lit)
     Percent    ann e     -> Percent    ann <$> addDesc e
@@ -1701,12 +1723,13 @@ instance HasDesc (NamedExpr n) where
   addDesc (MkNamedExpr ann n e) = MkNamedExpr ann n <$> addDesc e
 
 instance HasDesc (Deonton n) where
-  addDesc (MkDeonton ann subj act opens due mjoin hence lest) =
+  addDesc (MkDeonton ann subj act opens due mUntil mjoin hence lest) =
     MkDeonton ann
       <$> addDesc subj
       <*> addDesc act
       <*> traverse addDesc opens
       <*> traverse addDesc due
+      <*> traverse addDesc mUntil
       <*> traverse addDesc mjoin
       <*> traverse addDesc hence
       <*> traverse addDesc lest
@@ -1723,6 +1746,25 @@ instance HasDesc (Deadline n) where
 
 instance HasDesc (Opening n) where
   addDesc (MkOpening ann d ma) = MkOpening ann <$> addDesc d <*> traverse addDesc ma
+
+instance HasDesc (Ending n) where
+  addDesc = \ case
+    EndsUpon ann acts next -> EndsUpon ann <$> traverse addDesc acts <*> traverse addDesc next
+    EndsOnDay ann day notice back next -> EndsOnDay ann <$> addDesc day <*> traverse addDesc notice <*> traverse addDesc back <*> traverse addDesc next
+
+instance HasDesc (EndingAct n) where
+  addDesc (MkEndingAct ann who act opens due) =
+    MkEndingAct ann <$> addDesc who <*> addDesc act <*> traverse addDesc opens <*> traverse addDesc due
+
+instance HasDesc (LastDay n) where
+  addDesc = \ case
+    OnDay ann e       -> OnDay ann <$> addDesc e
+    AfterLength ann e -> AfterLength ann <$> addDesc e
+
+instance HasDesc (EndingActor n) where
+  addDesc = \ case
+    OneParty ann e -> OneParty ann <$> addDesc e
+    AnyParty ann   -> pure (AnyParty ann)
 
 instance HasDesc (Filter n) where
   addDesc (Who ann e)   = Who ann <$> addDesc e
@@ -2513,6 +2555,7 @@ instance (HasSrcRange n, HasRef n) => HasRef (Expr n) where
       e2' <- addRef e2
       pure $ MultiWayIf ann' es' e2'
     Regulative ann r -> attachRef expr ann >>= \ann' -> Regulative ann' <$> addRef r
+    Ended ann ends part next -> attachRef expr ann >>= \ann' -> Ended ann' <$> traverse addRef ends <*> addRef part <*> traverse addRef next
     Consider ann e branches -> attachRef expr ann >>= \ann' -> do
       e' <- addRef e
       branches' <- traverse addRef branches
@@ -2577,7 +2620,8 @@ instance (HasSrcRange n, HasRef n) => HasRef (Expr n) where
       pure $ f ann' e1' e2'
 
 instance (HasSrcRange n, HasRef n) => HasRef (Deonton n) where
-  addRef (MkDeonton ann subj event opens deadline mjoin followup lest) = do
+  addRef (MkDeonton ann subj event opens deadline mUntil mjoin followup lest) = do
+    until' <- traverse addRef mUntil
     -- 'Deonton' has no 'HasSrcRange' handle of its own here; attach via children.
     subj' <- addRef subj
     event' <- addRef event
@@ -2586,7 +2630,7 @@ instance (HasSrcRange n, HasRef n) => HasRef (Deonton n) where
     join' <- traverse addRef mjoin
     followup' <- traverse addRef followup
     lest' <- traverse addRef lest
-    pure $ MkDeonton ann subj' event' opens' deadline' join' followup' lest'
+    pure $ MkDeonton ann subj' event' opens' deadline' until' join' followup' lest'
 
 instance (HasSrcRange n, HasRef n) => HasRef (Join n) where
   addRef = \ case
@@ -2600,6 +2644,25 @@ instance (HasSrcRange n, HasRef n) => HasRef (Deadline n) where
 
 instance (HasSrcRange n, HasRef n) => HasRef (Opening n) where
   addRef (MkOpening ann d ma) = MkOpening ann <$> addRef d <*> traverse addRef ma
+
+instance (HasSrcRange n, HasRef n) => HasRef (Ending n) where
+  addRef = \ case
+    EndsUpon ann acts next -> EndsUpon ann <$> traverse addRef acts <*> traverse addRef next
+    EndsOnDay ann day notice back next -> EndsOnDay ann <$> addRef day <*> traverse addRef notice <*> traverse addRef back <*> traverse addRef next
+
+instance (HasSrcRange n, HasRef n) => HasRef (EndingAct n) where
+  addRef (MkEndingAct ann who act opens due) =
+    MkEndingAct ann <$> addRef who <*> addRef act <*> traverse addRef opens <*> traverse addRef due
+
+instance (HasSrcRange n, HasRef n) => HasRef (LastDay n) where
+  addRef = \ case
+    OnDay ann e       -> OnDay ann <$> addRef e
+    AfterLength ann e -> AfterLength ann <$> addRef e
+
+instance (HasSrcRange n, HasRef n) => HasRef (EndingActor n) where
+  addRef = \ case
+    OneParty ann e -> OneParty ann <$> addRef e
+    AnyParty ann   -> pure (AnyParty ann)
 
 instance (HasSrcRange n, HasRef n) => HasRef (Filter n) where
   addRef (Who ann e)   = Who ann <$> addRef e
@@ -3494,6 +3557,7 @@ instance HasSrcRange n => HasEndsBecause (Expr n) where
     IfThenElse ann c t e -> IfThenElse ann <$> addEndsBecause c <*> addEndsBecause t <*> addEndsBecause e
     MultiWayIf ann gs e  -> MultiWayIf ann <$> traverse addEndsBecause gs <*> addEndsBecause e
     Regulative ann d     -> Regulative ann <$> addEndsBecause d
+    Ended      ann ends part next -> Ended ann <$> traverse addEndsBecause ends <*> addEndsBecause part <*> traverse addEndsBecause next
     Consider   ann e bs  -> Consider   ann <$> addEndsBecause e <*> traverse addEndsBecause bs
     Lit        ann lit   -> pure (Lit ann lit)
     Percent    ann e     -> Percent    ann <$> addEndsBecause e
@@ -3558,12 +3622,13 @@ instance HasSrcRange n => HasEndsBecause (NamedExpr n) where
   addEndsBecause (MkNamedExpr ann n e) = MkNamedExpr ann n <$> addEndsBecause e
 
 instance HasSrcRange n => HasEndsBecause (Deonton n) where
-  addEndsBecause (MkDeonton ann subj act opens due mjoin hence lest) =
+  addEndsBecause (MkDeonton ann subj act opens due mUntil mjoin hence lest) =
     MkDeonton ann
       <$> addEndsBecause subj
       <*> addEndsBecause act
       <*> traverse addEndsBecause opens
       <*> traverse addEndsBecause due
+      <*> traverse addEndsBecause mUntil
       <*> traverse addEndsBecause mjoin
       <*> traverse addEndsBecause hence
       <*> traverse addEndsBecause lest
@@ -3580,6 +3645,25 @@ instance HasSrcRange n => HasEndsBecause (Deadline n) where
 
 instance HasSrcRange n => HasEndsBecause (Opening n) where
   addEndsBecause (MkOpening ann d ma) = MkOpening ann <$> addEndsBecause d <*> traverse addEndsBecause ma
+
+instance HasSrcRange n => HasEndsBecause (Ending n) where
+  addEndsBecause = \ case
+    EndsUpon ann acts next -> EndsUpon ann <$> traverse addEndsBecause acts <*> traverse addEndsBecause next
+    EndsOnDay ann day notice back next -> EndsOnDay ann <$> addEndsBecause day <*> traverse addEndsBecause notice <*> traverse addEndsBecause back <*> traverse addEndsBecause next
+
+instance HasSrcRange n => HasEndsBecause (EndingAct n) where
+  addEndsBecause (MkEndingAct ann who act opens due) =
+    MkEndingAct ann <$> addEndsBecause who <*> addEndsBecause act <*> traverse addEndsBecause opens <*> traverse addEndsBecause due
+
+instance HasSrcRange n => HasEndsBecause (LastDay n) where
+  addEndsBecause = \ case
+    OnDay ann e       -> OnDay ann <$> addEndsBecause e
+    AfterLength ann e -> AfterLength ann <$> addEndsBecause e
+
+instance HasSrcRange n => HasEndsBecause (EndingActor n) where
+  addEndsBecause = \ case
+    OneParty ann e -> OneParty ann <$> addEndsBecause e
+    AnyParty ann   -> pure (AnyParty ann)
 
 instance HasSrcRange n => HasEndsBecause (Filter n) where
   addEndsBecause (Who ann e)   = Who ann <$> addEndsBecause e

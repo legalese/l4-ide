@@ -63,6 +63,9 @@ data Fate
     -- ^ a @SHANT@ whose window closed without the forbidden action
   | FateExercised
     -- ^ a @MAY@ whose permitted action was done
+  | FateDropped
+    -- ^ the part of an @UNTIL@ or @EXPIRES@ that the norm was in ended before it was
+    -- done: nothing more is owed on it, and it is no failure
   | FateLapsed
     -- ^ a @MAY@ whose window closed unexercised; never a failure (N1)
   | FateBreached
@@ -300,6 +303,7 @@ fateText = \case
   FateKept              -> "kept"
   FateExercised         -> "exercised"
   FateLapsed            -> "lapsed"
+  FateDropped           -> "dropped"
   FateBreached          -> "breached"
   FateJoinedFulfilled op -> "joined (" <> joinOpText op <> ", fulfilled)"
   FateJoinedBreached op  -> "joined (" <> joinOpText op <> ", breached)"

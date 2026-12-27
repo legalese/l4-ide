@@ -1,0 +1,273 @@
+-- A part of a contract that is ended while it runs: UNTIL and EXPIRES
+-- (specs/todo/UNTIL-SPEC.md; the page for authors is
+-- doc/reference/regulative/UNTIL.md).
+--
+-- The comment above each trace says what it is to give, and why.
+
+IMPORT daydate
+
+DECLARE Party IS ONE OF Provider, Customer, Auditor
+DECLARE Act IS ONE OF
+    deliver
+    repair
+    test
+    pay
+    claim
+    leak
+    inspect
+    terminate
+    release
+    `return the deposit`
+    `pay a fee`
+    `give notice` HAS `last day` IS A NUMBER
+    withdraw HAS `day it named` IS A NUMBER
+
+§ `Ended by an act`
+
+GIVETH A DEONTIC Party Act
+`the sale` MEANS
+  PARTY Provider MUST deliver WITHIN 10
+    HENCE PARTY Customer MUST pay WITHIN 30
+    LEST PARTY Provider MUST pay WITHIN 14
+           LEST BREACH BY Provider BECAUSE "damages not paid"
+
+GIVETH A DEONTIC Party Act
+`the sale, cancellable` MEANS
+  UNTIL ANY PARTY DOES terminate
+    `the sale`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+
+-- FULFILLED: the delivery that was pending is dropped, and the deposit is returned
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Customer DOES terminate AT 5
+  PARTY Provider DOES `return the deposit` AT 8
+  WAITUNTIL 90
+
+-- breach at 15: what follows the ending runs from the act
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Provider DOES terminate AT 5
+  WAITUNTIL 90
+
+-- FULFILLED: a delivery due on the very day of the ending is dropped, not missed
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Customer DOES terminate AT 10
+  PARTY Provider DOES `return the deposit` AT 11
+  WAITUNTIL 90
+
+-- breach at 24: the damages for the late delivery are kept, with their own date
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Customer DOES terminate AT 12
+  PARTY Provider DOES `return the deposit` AT 13
+  WAITUNTIL 90
+
+-- FULFILLED: the price was not due because of a failure, so it is dropped; to keep
+-- it, write it beside the part
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Provider DOES deliver AT 4
+  PARTY Customer DOES terminate AT 5
+  PARTY Provider DOES `return the deposit` AT 8
+  WAITUNTIL 90
+
+-- FULFILLED: all was done before the act, so there was nothing left to end, and the
+-- deposit is not owed. A note says so
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Provider DOES deliver AT 4
+  PARTY Customer DOES pay AT 6
+  PARTY Customer DOES terminate AT 12
+  WAITUNTIL 90
+
+-- still running: it prints as its ending line over what is left of the part
+#TRACE `the sale, cancellable` AT 0 WITH
+  PARTY Provider DOES deliver AT 4
+
+§ `What a failure leaves owing`
+
+GIVETH A DEONTIC Party Act
+`delivery with a claim` MEANS
+  UNTIL PARTY Customer DOES terminate
+    PARTY Provider MUST deliver WITHIN 10
+      LEST PARTY Customer MAY claim
+             HENCE PARTY Provider MUST pay WITHIN 5
+                     LEST BREACH BY Provider BECAUSE "claim not paid"
+
+-- breach at 17: claimed before the ending
+#TRACE `delivery with a claim` AT 0 WITH
+  PARTY Customer DOES claim AT 12
+  PARTY Customer DOES terminate AT 13
+  WAITUNTIL 90
+
+-- breach at 18: claimed after it, and owed all the same
+#TRACE `delivery with a claim` AT 0 WITH
+  PARTY Customer DOES terminate AT 12
+  PARTY Customer DOES claim AT 13
+  WAITUNTIL 90
+
+GIVETH A DEONTIC Party Act
+`delivery with a repair` MEANS
+  UNTIL PARTY Customer DOES terminate
+    PARTY Provider MUST deliver WITHIN 10
+      LEST PARTY Provider MUST repair WITHIN 10
+             HENCE PARTY Provider MUST test WITHIN 30
+                     LEST BREACH BY Provider BECAUSE "not tested"
+
+-- FULFILLED: the repair makes good the failure, and the test that would have come next
+-- is dropped, whether the repair is done before the ending
+#TRACE `delivery with a repair` AT 0 WITH
+  PARTY Provider DOES repair AT 15
+  PARTY Customer DOES terminate AT 20
+  WAITUNTIL 90
+
+-- or after it
+#TRACE `delivery with a repair` AT 0 WITH
+  PARTY Customer DOES terminate AT 14
+  PARTY Provider DOES repair AT 15
+  WAITUNTIL 90
+
+§ `Several endings, each with what follows it`
+
+GIVETH A DEONTIC Party Act
+`a year of deliveries` MEANS
+  UNTIL PARTY Customer DOES terminate HENCE (PARTY Customer MUST `pay a fee` WITHIN 30 LEST BREACH BY Customer BECAUSE "fee not paid")
+  UNTIL PARTY Provider DOES terminate HENCE (PARTY Provider MUST `return the deposit` WITHIN 10 LEST BREACH BY Provider BECAUSE "deposit not returned")
+  EXPIRES AFTER 90 HENCE (PARTY Auditor MUST inspect WITHIN 5 LEST BREACH BY Auditor BECAUSE "no last inspection")
+    `deliver every month`
+
+GIVETH A DEONTIC Party Act
+`deliver every month` MEANS
+  PARTY Provider MUST deliver WITHIN 30
+    HENCE `deliver every month`
+
+-- breach at 42: only the customer's fee is owed
+#TRACE `a year of deliveries` AT 0 WITH
+  PARTY Customer DOES terminate AT 12
+  WAITUNTIL 200
+
+-- breach at 22: only the deposit is owed
+#TRACE `a year of deliveries` AT 0 WITH
+  PARTY Provider DOES terminate AT 12
+  WAITUNTIL 200
+
+-- breach at 95: the last day is over, and only the inspection is owed
+#TRACE `a year of deliveries` AT 0 WITH
+  PARTY Provider DOES deliver AT 25
+  PARTY Provider DOES deliver AT 50
+  PARTY Provider DOES deliver AT 75
+  WAITUNTIL 200
+
+§ `Ended on a day`
+
+GIVETH A DEONTIC Party Act
+`to the end of June` MEANS
+  EXPIRES ON (June 30 2026)
+    PARTY Provider MUST deliver LEST BREACH BY Provider BECAUSE "not delivered in time"
+
+-- FULFILLED: the last day counts
+#TRACE `to the end of June` AT (June 1 2026) WITH
+  PARTY Provider DOES deliver AT (June 30 2026)
+
+-- breach on 30 June: the last day is the deadline of a duty that has none
+#TRACE `to the end of June` AT (June 1 2026) WITH
+  WAITUNTIL (July 1 2026)
+
+-- FULFILLED, with a note: the last day was over before it began
+#TRACE `to the end of June` AT (July 2 2026) WITH
+  WAITUNTIL (August 1 2026)
+
+§ `Ended on notice, which can be withdrawn`
+
+GIVETH A DEONTIC Party Act
+`deliveries on notice` MEANS
+  EXPIRES ON end
+    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST 40
+    UNLESS PARTY Customer DOES withdraw end WITHIN 5
+      `deliver every month`
+  HENCE PARTY Customer MUST `pay a fee` WITHIN 10 LEST BREACH BY Customer BECAUSE "fee not paid"
+
+-- breach at 70: the deliveries go on in the notice period; the last day is 60
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Provider DOES deliver AT 25
+  PARTY Provider DOES deliver AT 50
+  WAITUNTIL 200
+
+-- breach at 55: withdrawn in time, so it is as if no notice had been given
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Customer DOES withdraw 60 AT 15
+  PARTY Provider DOES deliver AT 25
+  WAITUNTIL 200
+
+-- breach at 70: withdrawn too late, which does nothing, and a note says so
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Customer DOES withdraw 60 AT 16
+  PARTY Provider DOES deliver AT 25
+  PARTY Provider DOES deliver AT 50
+  WAITUNTIL 200
+
+-- breach at 60: of two notices, the earlier last day ends it
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Customer DOES `give notice` 50 AT 12
+  PARTY Provider DOES deliver AT 25
+  WAITUNTIL 200
+
+-- breach at 30: a notice that fails its condition ends nothing, and a note says so
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 20 AT 10
+  WAITUNTIL 200
+
+-- still running, with a notice given: the days left are printed
+#TRACE `deliveries on notice` AT 0 WITH
+  PARTY Customer DOES `give notice` 60 AT 10
+  PARTY Provider DOES deliver AT 12
+
+§ `A ban with an ending of its own`
+
+GIVETH A DEONTIC Party Act
+`keep it secret` MEANS
+  PARTY Provider SHANT leak UNTIL PARTY Customer DOES release
+
+-- breach at 8
+#TRACE `keep it secret` AT 0 WITH
+  PARTY Provider DOES leak AT 8
+
+-- FULFILLED: released first
+#TRACE `keep it secret` AT 0 WITH
+  PARTY Customer DOES release AT 5
+  PARTY Provider DOES leak AT 8
+
+§ `A group in the part, and what stands beside it`
+
+GIVETH A DEONTIC Party Act
+`both inspect` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     EVERY p IN (LIST Provider, Auditor)
+       MUST inspect
+       WITHIN 10)
+  RAND PARTY Provider SHANT leak WITHIN 50
+
+-- breach at 40, for the leak: the inspections are dropped, and the ban, which stands
+-- beside the part, goes on
+#TRACE `both inspect` AT 0 WITH
+  PARTY Auditor DOES inspect AT 3
+  PARTY Customer DOES terminate AT 5
+  PARTY Provider DOES leak AT 40
+
+§ `An ending inside a part that has one`
+
+GIVETH A DEONTIC Party Act
+`the project` MEANS
+  UNTIL PARTY Customer DOES terminate
+    (UNTIL PARTY Customer DOES release
+       PARTY Provider MUST deliver WITHIN 30
+     HENCE PARTY Customer MUST `pay a fee` WITHIN 20 LEST BREACH BY Customer BECAUSE "fee not paid")
+    RAND `deliver every month`
+
+-- FULFILLED: the fee that the inner ending led to is dropped with the rest, because
+-- nobody had failed. L4 warns of it when the file is checked
+#TRACE `the project` AT 0 WITH
+  PARTY Customer DOES release AT 5
+  PARTY Customer DOES terminate AT 8
+  WAITUNTIL 200

@@ -273,6 +273,7 @@ In the entries answered on 2026-10-26, "above" and "below" in the card's printed
 Plus an explicit `BREACH`, and the join outcomes of a compound.
 An `EVERY` member's fate is its own performance or failure, not its report to the barrier.
 Looks — `PartyMismatch`, `ActionMismatch`, `GuardFailed`, `EarlyAct`, `Waiting` — are never logged.
+_Not part of the ruling, assumed 2026-12-27:_ a norm of any modal whose part of the contract an `UNTIL` or `EXPIRES` ended has a further fate, `dropped`, which no word of a read sees (`UNTIL-SPEC.md` §8).
 Condition: the clock and blame a join outcome carries follow SEESAW (pending in session `every-each`) once it is ruled.
 _Not part of the ruling — SEESAW concurrency review, 2026-09-29:_ most join outcomes are `FULFILLED`, which carries no time (`ValFulfilled` is nullary).
 The proposed time for a fulfilment is the act's stamp for `MUST`/`DO` and the window's end for a kept `SHANT` or lapsed `MAY`; a `RAND` is fulfilled at the latest of its operands, an `ROR` at the earliest, a barrier at its last member.

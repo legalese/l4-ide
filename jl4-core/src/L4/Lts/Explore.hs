@@ -187,6 +187,7 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   )
 import L4.EvaluateLazy.DeonticStep (BreachSummary (..), Branch (..), DeonticStep (..), EventKey (..), FailureSummary (..), MemberOf (..), NamedParty (..), NormKey (..), StepOutcome (..), isBarrier)
+import L4.EvaluateLazy.Endings (canBeEnded)
 import L4.EvaluateLazy.Exceptions (EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
@@ -2597,6 +2598,12 @@ lateClockNotes g datedAt armed late =
 noteDated :: Explorer -> Int -> KeyNotes -> IO ()
 noteDated ex j notes = modifyIORef' ex.exDated (Map.insertWith Set.union j (Set.fromList notes.knDated))
 
+-- | Two positions of a part that can be ended may read the same and still differ in
+-- what an ending keeps, and what an ending drops is not told from what goes on
+-- ('carryBreach'). So such a position is not explored, and that is said.
+endingNotFollowed :: Text
+endingNotFollowed = "an UNTIL or EXPIRES can end a part of the contract here, and l4 explore does not follow that yet; l4 run and l4 lts do"
+
 -- | One exploration, with the hint its 'Explorer' carries.
 exploreWith :: Explorer -> IO (Either Text Graph)
 exploreWith ex = do
@@ -2607,6 +2614,7 @@ exploreWith ex = do
     Nothing -> pure (Left ("the contract produced no result " <> outset))
     Just (pos0, passed) -> case pos0.posResidual of
       Nothing -> pure (Left ("the contract could not be run " <> outset <> ": " <> standingText pos0.posResult))
+      Just v | canBeEnded v -> pure (Left endingNotFollowed)
       Just _
         | Just o <- ex.exStart.stFrom, Just t <- o.toNow, Just c <- historyClock passed, t < c ->
             pure (Left ("--now " <> prettyRatio t <> " is before the history's last instant, " <> prettyRatio c
@@ -3157,6 +3165,7 @@ expand ex node = do
           PassedOver r -> pure (TriedPassed label (case r of TooEarly open -> Just open; _ -> Nothing))
           _ -> case (cand.cdHypothetical, mpos) of
             -- what a breach leaves standing is carried to the position it leads to
+            (Right _, Just pos') | maybe False canBeEnded pos'.posResidual -> pure (TriedUntried label endingNotFollowed)
             (Right hyp, Just pos') | isJust pos'.posResidual -> do
               carried <- carryBreach ex.exClosed whole pos'
               pure (TriedEdge label kind (hypotheticalExpr hyp) carried (edgeInfoOf (listToMaybe (sort offeredTicks)) cand hyp outcome.ocSteps))

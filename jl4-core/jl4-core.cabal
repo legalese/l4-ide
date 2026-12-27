@@ -155,6 +155,7 @@ library
     L4.EvaluateLazy.SiblingReads
     L4.EvaluateLazy.ContractFrame
     L4.EvaluateLazy.DeonticStep
+    L4.EvaluateLazy.Endings
     L4.EvaluateLazy.Fates
     L4.EvaluateLazy.Exceptions
     L4.EvaluateLazy.GraphViz2
@@ -199,6 +200,7 @@ library
     L4.Lexer
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
+    L4.Lint.Endings
     L4.Lint.SiblingReads
     L4.Lint.Override
     L4.Mixfix
@@ -374,6 +376,7 @@ test-suite jl4-core-test
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
+    EndingsSpec
     TraceOrderingSpec
     StateGraphSpec
     DeonticStepSpec

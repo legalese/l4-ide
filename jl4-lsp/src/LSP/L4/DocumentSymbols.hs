@@ -166,6 +166,7 @@ functionSymbolKind regulativeBody retTy
 isRegulativeBody :: Expr Resolved -> Bool
 isRegulativeBody = \case
   Regulative{} -> True
+  Ended{} -> True
   _ -> False
 
 mkSymbol :: Text -> Maybe Text -> SymbolKind -> LSP.Range -> LSP.Range -> DocumentSymbol

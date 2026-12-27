@@ -500,6 +500,10 @@ divergence p q = listToMaybe [ s | (s, side) <- p, Just side' <- [lookup s q], s
 apart :: SiblingState -> Access -> Access -> Maybe (Int, Access, Access)
 apart st a b = (\ s -> (s, seenFrom st s a, seenFrom st s b)) <$> divergence a.acPath b.acPath
 
+-- | @an ROR@, @an UNTIL@, @a RAND@.
+withArticle :: Text -> Text
+withArticle op = (if op `elem` ["ROR", "UNTIL", "EVERY"] then "an " else "a ") <> op
+
 -- | The words every refusal message contains, so that a front end can tell a
 -- sibling-read refusal from other evaluation errors without parsing it.
 siblingReadMarker :: Text
@@ -715,7 +719,7 @@ changeRefusal inst st key cell r c s = Text.unwords
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     what
       | c.acVerb == "ROR" = "settles an ROR" <> at c <> ", which can stop a RECALL seeing a record of that cell that a dropped side made"
       | otherwise = "uses a name" <> at c <> " that brings back a record of that cell that an ROR had dropped"
@@ -808,7 +812,7 @@ checkNormRead pat cell d sensitive tie site inst st
     conflict = listToMaybe
       [ normRefusal inst st cell s r w
       | w0 <- toList cl.clWrites <> toList wild.clWrites, Just (s, r, w) <- [apart st theRead w0]
-      , inPast d w, not (precedes s w r) ]
+      , inPast d w, not (precedes s w r), not (asksFirst st s theRead) ]
 
 -- | The cell of a compound's outcome (an @AND@\/@OR@ reduced, an @EVERY@
 -- barrier released or failed): an entry for no action, which any read of the
@@ -838,8 +842,9 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- were refused for an entry that neither wrote (found in use, 2026-12-27). A norm
 -- that a @HENCE@ or @LEST@ armed at this event is a write of this event, and is
 -- checked as before.
-checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming rootArming cell seen effective site inst st
+-- @breached@ says that the entry is the breach of a compound.
+checkNormWrite :: Bool -> Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming rootArming breached cell seen effective site inst st
   | not (inCompound st) && cell /= joinCell = Right st
   | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
@@ -857,7 +862,10 @@ checkNormWrite isArming rootArming cell seen effective site inst st
     siblingConflicts =
       [ normRefusal inst st c s r w
       | (c, r0) <- readsToCheck, Just (s, r, w) <- [apart st r0 theWrite]
-      , Just d <- [r.acSeen], inPast d w, not (precedes s r w) ]
+      , Just d <- [r.acSeen], inPast d w, not (precedes s r w)
+      -- what the part of an UNTIL does at an event comes after what its ending lines
+      -- have asked there. An entry for an earlier instant would have been missed
+      , not (asksFirst st s r0 && (maybe True (>= d) (effective <|> seen) || breachesPart s w)) ]
     -- a read made inside the compound whose outcome this is, before the outcome
     -- was written, as at an instant by which it had decided: the machine writes a
     -- compound's outcome at the end of a round of its operands, so the read could
@@ -871,7 +879,7 @@ checkNormWrite isArming rootArming cell seen effective site inst st
           [ normRefusalInside inst c r theWrite
           | (c, r) <- readsToCheck, inside theWrite.acPath r.acPath
           , Just d <- [r.acSeen], Just t <- [seen], Just eff <- [effective], Just ri <- [r.acInstant]
-          , t <= d, eff < ri || (eff == ri && r.acTie) ]
+          , t <= d, eff < ri || (eff == ri && r.acTie), not (breached && inEndingLine r) ]
     -- Only a decision that took effect at an earlier instant than the read's own event counts: it
     -- was made by a deadline that passed, which the event's settle step shows before any act is
     -- matched (N20), and a read sees what the settle step decided, so it is refused if that is not
@@ -881,6 +889,21 @@ checkNormWrite isArming rootArming cell seen effective site inst st
     -- the path of the read passes through the compound whose outcome is written: the write's
     -- path, outside it, is the end of the read's (paths are innermost first)
     inside w r = length w < length r && drop (length r - length w) r == w
+    -- the ending line of an UNTIL in the compound asks after the breach, and the machine writes
+    -- that the UNTIL breached, and what is round it, only when all is done. The compound has
+    -- breached whatever the line answers, as in 'breachesPart'
+    inEndingLine r = or [ asksFirst st s r | (s, _) <- take (length r.acPath - length theWrite.acPath) r.acPath ]
+    -- An RAND says that it breached once its other side is done, which can be after an
+    -- ending line has asked. The answer does not matter then: a breach goes up through
+    -- every compound but an ROR, so the part had breached, and that stands
+    breachesPart s w = cell == joinCell && breached && not (any (isRor . fst) (takeWhile ((/= s) . fst) w.acPath))
+    isRor i = maybe True ((== "ROR") . (.scOp)) (IntMap.lookup i st.ssScopes)
+
+-- | Was this read made in an ending line of the @UNTIL@ with this scope? Those lines
+-- look at an act before the part does, and after every deadline that the event shows
+-- has passed, whichever way the contract is written (UNTIL-SPEC §2).
+asksFirst :: SiblingState -> Int -> Access -> Bool
+asksFirst st s r = maybe False ((== "UNTIL") . (.scOp)) (IntMap.lookup s st.ssScopes) && maybe False (> 0) (lookup s r.acPath)
 
 -- | Whether the first access was made strictly before the second, where the
 -- compound with scope @s@ parts them. An entry of the log is ordered by its
@@ -940,7 +963,7 @@ normRefusal inst st cell s r w = Text.unwords
       | otherwise = "writes an entry for them" <> maybe "" (\ t -> " that holds from " <> inst t) w.acSeen
     sc = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) sc
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     sideName a = case a.acPath of
       (s', side) : _ | Just sc' <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc'.scLeft else sc'.scRight
       _ -> "A side"
@@ -1009,7 +1032,7 @@ writeRefusal inst st key cell rule p w s = Text.unwords $ case rule of
   where
     scope = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) scope
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     record = keyName key <> " `" <> cell <> "`"
     who a = case a.acPath of
       (s', side) : _ | Just sc <- IntMap.lookup s' st.ssScopes -> if side == 0 then sc.scLeft else sc.scRight
@@ -1037,7 +1060,7 @@ refusal inst st key cell rule r w s = Text.unwords $
   ( if lockstep
       then
         [ "L4 runs the sides of " <> opName <> " in step, one event of the trace at a time:"
-        , "first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right,"
+        , "first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right" <> (if op == "UNTIL" then " (an act is looked at by the lines that end the part, and then by the part)" else "") <> ","
         , "so a read and a record made at one instant while the sides take the same event,"
         , "or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken,"
         , "come in an order that need not be the order of their instants; at one instant the trace gives them no order at all."
@@ -1065,8 +1088,7 @@ refusal inst st key cell rule r w s = Text.unwords $
     capitalised = \ case
       t : ts | "the " `Text.isPrefixOf` t, Just (c, rest) <- Text.uncons t -> Text.cons (toUpper c) rest : ts
       ts -> ts
-    opName = article op <> " " <> op
-    article o = if o == "ROR" then "an" else "a"
+    opName = withArticle op
     record = ledgerName key <> " `" <> cell <> "`"
     sideOf a = case (scope, lookup s a.acPath) of
       (Just sc, Just 0) -> sc.scLeft
@@ -1147,7 +1169,7 @@ unrunRefusal inst st key cell r un pw s = Text.unwords
   where
     sc = IntMap.lookup s st.ssScopes
     op = maybe "RAND" (.scOp) sc
-    opName = (if op == "ROR" then "an " else "a ") <> op
+    opName = withArticle op
     ror = IntMap.lookup un.unScope st.ssScopes
     unrunName
       | un.unSide == 0 = maybe "the first alternative" (.scLeft) ror

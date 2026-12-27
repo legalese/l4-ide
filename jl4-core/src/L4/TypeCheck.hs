@@ -110,7 +110,7 @@ import L4.Annotation
 import L4.Names
 import L4.Parser.ResolveAnnotation (pickDesc)
 import L4.Parser.SrcSpan (inRange, prettySrcRange, prettySrcRangeM, SrcPos (..), SrcRange (..), zeroSrcPos)
-import L4.Print (clauseBodies, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, quotedName)
+import L4.Print (clauseBodies, docText, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, printActionPattern, quotedName)
 import Data.Ratio (denominator)
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Instant (isDatedStart)
@@ -147,6 +147,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
+import L4.Lint.Endings (ActRole (..), EndingNotice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -192,6 +193,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , heldBackBinders = []
+    , toALastDay = Nothing
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
@@ -411,16 +413,28 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   [ MkCheckErrorWithContext (CheckWarning (SameRuleOnBothSides c)) None
                   | c <- copiesOfARule prettyLayout rprog
                   ]
+                  ++
+                  -- what an UNTIL or EXPIRES leaves behind (UNTIL-SPEC)
+                  [ MkCheckErrorWithContext (CheckWarning (EndingRemark n)) None
+                  | n <- endingNotices MkRender {expr = prettyLayout, pat = docText . printActionPattern, fulfilled = fulfilRef} rprog
+                  ]
                 -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
                 -- or left as it was (its type is unsolved).
                 typeParams = moduleTypeParameters s'.substitution rprog
                 decodeErrs = decodesAtTypeParameters s'.substitution typeParams rprog
+                -- a rule with no deadline whose LEST an EXPIRES can reach, by a
+                -- name used in its part
+                onALastDay = dueOnALastDay rprog
+                outOfReach = \ case
+                  MkCheckErrorWithContext (CheckWarning (LestWithoutDeadline info)) _ | Just r <- info.range ->
+                    not (onALastDay r)
+                  _ -> True
                 -- NORM-LOG-SPEC N4b, condition 2. Asked only of a module that
                 -- reads the norm log (a names-only question), because the
                 -- answer takes a walk over every expression.
                 readSiteErrs = readsMatchingNoSite checkEnv.moduleUri rprog
-                others = substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
+                others = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
                 -- smucclaw/l4-ide#1075: the rules that start themselves again
                 -- ('L4.Cycles.cycleNotices'). Only on a module with no error:
                 -- the cycles of one that does not check are not worth a
@@ -4005,12 +4019,91 @@ checkMultiWayIf ann es e t = do
 -- rule's type does not fit is reported as it is where this is not done: by the
 -- check that follows the rule.
 inferRegulative :: Maybe (Type' Resolved) -> Anno -> Deonton Name -> Check (Expr Resolved, Type' Resolved)
-inferRegulative expected ann (MkDeonton ann'' subj e2 mo me3 mj me4 me5) = do
+inferRegulative expected ann (MkDeonton ann'' subj e2 mo me3 mu mj me4 me5) = do
   party <- fresh (NormalName "party")
   action <- fresh (NormalName "action")
   given <- givenActionType expected
   ob <- checkDeonton ann'' subj e2 mo me3 mj me4 me5 party action given
-  pure (Regulative ann ob, contract party action)
+  untilR <- traverse (checkEnding party action given Nothing) mu
+  pure (Regulative ann ob {until = fst <$> untilR}, contract party action)
+
+-- | A part of a contract and the lines that end it (UNTIL-SPEC). The lines are read
+-- where the part is, and what follows an ending is read as a @HENCE@ of the act that
+-- brings it: it sees what that act bound, and @THE JOIN@ in it is the ending.
+inferEnded :: Maybe (Type' Resolved) -> Anno -> [Ending Name] -> Expr Name -> Maybe (Expr Name) -> Check (Expr Resolved, Type' Resolved)
+inferEnded expected ann ends part next = do
+  party <- fresh (NormalName "party")
+  action <- fresh (NormalName "action")
+  given <- givenActionType expected
+  let t = contract party action
+  givenContractType expected t
+  let expires = or [ True | EndsOnDay {} <- ends ]
+  partR <- local (\ env -> if expires then env { toALastDay = Just True } else env) (checkExpr ExpectEndedPartContext part t)
+  -- the parser lets a shared HENCE stand only under a single line
+  endsR <- traverse (checkEnding party action given next) ends
+  pure (Ended ann (map fst endsR) partR (asum (map snd endsR)), t)
+
+-- | One line that ends a part, and what follows it: its own @HENCE@, and the one
+-- under the part where there is only this line.
+checkEnding
+  :: Type' Resolved -> Type' Resolved -> Maybe (Type' Resolved) -> Maybe (Expr Name) -> Ending Name
+  -> Check (Ending Resolved, Maybe (Expr Resolved))
+checkEnding partyT actionT given shared = \ case
+  EndsUpon ann acts next -> do
+    checked <- traverse (checkEndingAct partyT actionT given) acts
+    let dated = all (isJust . (.due) . fst) checked
+        inNext k = case checked of
+          [(_, bound)] -> extendKnownBound bound k
+          _ -> local (\ env -> env { heldBackBinders = [ (r, HeldBackEndings) | (_, bound) <- checked, ci <- bound, r <- ci.names ] <> env.heldBackBinders }) k
+    nextR <- traverse (inNext . follows dated) next
+    sharedR <- traverse (inNext . follows dated) shared
+    pure (EndsUpon ann (map fst checked) nextR, sharedR)
+  EndsOnDay ann day notice back next -> do
+    noticeR <- traverse (checkEndingAct partyT actionT given) notice
+    let onNotice :: Check a -> Check a
+        onNotice = maybe id (extendKnownBound . snd) noticeR
+        -- with a notice the day is worked out when it is given, as a HENCE is
+        dayScope = case noticeR of
+          Just (n, _) -> onNotice . afterAct (isJust n.due)
+          Nothing     -> ownSlots
+    dayR <- dayScope (checkLastDay day)
+    backR <- onNotice (traverse (checkEndingAct partyT actionT given) back)
+    nextR <- traverse (onNotice . follows False) next
+    sharedR <- traverse (onNotice . follows False) shared
+    pure (EndsOnDay ann dayR (fst <$> noticeR) (fst <$> backR) nextR, sharedR)
+  where
+    follows dated e = afterAct dated (checkExpr ExpectRegulativeFollowupContext e (contract partyT actionT))
+    afterAct dated = local \ env -> env { enclosingObligation = Just (MkEnclosingObligation InHence dated DMay True), onJoinLine = False }
+
+-- | An act in an ending line, with the names it binds. It is read as the act of a
+-- permission is: a name in scope has to match, and any other is bound.
+checkEndingAct :: Type' Resolved -> Type' Resolved -> Maybe (Type' Resolved) -> EndingAct Name -> Check (EndingAct Resolved, [CheckInfo])
+checkEndingAct partyT actionT given (MkEndingAct ann who action opens due) = do
+  whoR <- case who of
+    OneParty pann e -> OneParty pann <$> ownSlots (checkExprExact ExpectRegulativePartyContext e partyT)
+    AnyParty pann   -> pure (AnyParty pann)
+  ((actionR, bound), _) <- alikeAsOne snd do
+    checked@(actionR, bound) <- ownSlots (checkAction action actionT given)
+    checkPartyActionAgreement partyT actionT
+    forM_ [ e | OneParty _ e <- [whoR] ] \ partyR ->
+      checkRegulativeActorAgreement partyT partyR (actionReadOfPattern actionR.action)
+    (checked,) <$> boundKey bound
+  opensR <- ownSlots (traverse checkOpening opens)
+  dueR <- ownSlots (traverse (checkDeadline ActDeadline) due)
+  checkWindowNotEmpty opens due
+  pure (MkEndingAct ann whoR actionR opensR dueR, bound)
+
+checkLastDay :: LastDay Name -> Check (LastDay Resolved)
+checkLastDay day = case day of
+  OnDay ann e       -> OnDay ann <$> oneOf e [number, date]
+  AfterLength ann e -> AfterLength ann <$> oneOf e [number, period]
+  where
+    oneOf e ts = softprune $ errorContext (WhileCheckingExpression e) do
+      (re, rt) <- inferExpr e
+      let accept t = do { ok <- unify t rt; if ok then pure t else empty }
+      t <- foldr (orElse . accept) (number <$ addError (LastDayNotADay day rt)) ts
+      setAnnResolvedType t Nothing re
+
 
 -- | The party type and the action type of a contract type, as the type stands
 -- now, through type synonyms; 'Nothing' for any type that is not the type of a
@@ -4073,7 +4166,8 @@ checkDeonton
   -> Maybe (Opening Name) -> Maybe (Deadline Name) -> Maybe (Join Name) -> Maybe (Expr Name) -> Maybe (Expr Name)
   -> Type' Resolved -> Type' Resolved -> Maybe (Type' Resolved) -> Check (Deonton Resolved)
 checkDeonton ann subject action opens due mjoin hence lest partyT actionT given = do
-  warnLestWithoutDeadline ann subject action.modal opens due mjoin lest
+  expires <- asks (.toALastDay)
+  unless (expires == Just True) (warnLestWithoutDeadline ann subject action.modal opens due mjoin lest)
   case subject of
     Party sann party -> do
       partyR <- ownSlots $ checkExprExact ExpectRegulativePartyContext party partyT
@@ -4082,7 +4176,7 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT given 
       joinR <- ownSlots $ traverse checkJoin mjoin
       (actionR, opensR, dueR, henceR, lestR) <-
         checkDeontonBody (Just partyR) partyT actionT given action opens due (hasJoinDeadline mjoin) False hence lest
-      pure (MkDeonton ann (Party sann partyR) actionR opensR dueR joinR henceR lestR)
+      pure (MkDeonton ann (Party sann partyR) actionR opensR dueR Nothing joinR henceR lestR)
     Every sann mCast v mRoll mFilter -> do
       -- EVERY-EACH-QUANTIFIER-SPEC §2.1/§2.4: the bound variable has the
       -- contract's party type (from @GIVETH DEONTIC Party Action@, or inferred
@@ -4160,7 +4254,7 @@ checkDeonton ann subject action opens due mjoin hence lest partyT actionT given 
         -- retired (R4). Its message would now be false.
         (actionR, opensR, dueR, henceR, lestR) <-
           checkDeontonBody Nothing partyT actionT given action opens due (hasJoinDeadline mjoin) (joinsAtOnce mjoin) hence lest
-        pure (MkDeonton ann (Every sann mCastR rv' mRollR filterR) actionR opensR dueR joinR henceR lestR)
+        pure (MkDeonton ann (Every sann mCastR rv' mRollR filterR) actionR opensR dueR Nothing joinR henceR lestR)
 
 -- | smucclaw/l4-ide#1097: a @LEST@ that nothing can reach. For @MUST@, @DO@
 -- and @MAY@ the only way into the @LEST@ is the deadline passing, so with no
@@ -4647,8 +4741,10 @@ checkDeontonBody mPartyR partyT actionT given action opens due joinHasDeadline b
       readInHence k = case followupBinders of
         Nothing  -> extendKnownBound boundByPattern k
         Just why -> local (\ env -> env { heldBackBinders = [ (r, why) | ci <- boundByPattern, r <- ci.names ] <> env.heldBackBinders }) k
-  henceR <- traverse (\e -> readInHence $ inSlot InHence $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
-  lestR <- traverse (\e -> inSlot InLest $ checkExpr ExpectRegulativeFollowupContext e rTy) lest
+  -- a remedy is kept without a date when a last day is over, and what it leads back
+  -- to is due then again
+  henceR <- traverse (\e -> readInHence $ inSlot InHence $ local (\ env -> env { toALastDay = True <$ env.toALastDay }) $ checkExpr ExpectRegulativeFollowupContext e rTy) hence
+  lestR <- traverse (\e -> inSlot InLest $ local (\ env -> env { toALastDay = False <$ env.toALastDay }) $ checkExpr ExpectRegulativeFollowupContext e rTy) lest
   pure (actionR, opensR, dueR, henceR, lestR)
 
 -- | What a rule can tell the names that its act binds apart by: each name and its
@@ -7549,6 +7645,7 @@ inferExpr' expected g =
       re <- checkMultiWayIf ann es e v
       pure (re, v)
     Regulative ann deonton -> inferRegulative expected ann deonton
+    Ended ann ends part next -> inferEnded expected ann ends part next
     Consider ann e branches -> do
       v <- fresh (NormalName "consider")
       re <- checkConsider ExpectConsiderBranchesContext ann e branches v
@@ -10413,6 +10510,7 @@ setInertContext = go True  -- True = we're at top level or direct boolean operan
       IfThenElse ann b t e -> IfThenElse ann (go True ctx b) (go False ctx t) (go False ctx e)
       MultiWayIf ann gs o -> MultiWayIf ann (map (goGuarded ctx) gs) (go False ctx o)
       Regulative ann obl -> Regulative ann (goObl ctx obl)
+      Ended ann ends part next -> Ended ann (map (goEnding ctx) ends) (go False ctx part) (fmap (go False ctx) next)
       Consider ann e branches -> Consider ann (go False ctx e) (map (goBranch ctx) branches)
       Percent ann e -> Percent ann (go False ctx e)
       List ann es -> List ann (map (go False ctx) es)
@@ -10439,8 +10537,15 @@ setInertContext = go True  -- True = we're at top level or direct boolean operan
 
     goNamed ctx' (MkNamedExpr ann n e) = MkNamedExpr ann n (go False ctx' e)
     goGuarded ctx' (MkGuardedExpr ann c f) = MkGuardedExpr ann (go True ctx' c) (go False ctx' f)
-    goObl ctx' (MkDeonton ann subj action opens due mjoin hence lest) =
-      MkDeonton ann (goSubject ctx' subj) (goRAction ctx' action) (fmap (goOpening ctx') opens) (fmap (goDeadline ctx') due) (fmap (goJoin ctx') mjoin) (fmap (go False ctx') hence) (fmap (go False ctx') lest)
+    goObl ctx' (MkDeonton ann subj action opens due line mjoin hence lest) =
+      MkDeonton ann (goSubject ctx' subj) (goRAction ctx' action) (fmap (goOpening ctx') opens) (fmap (goDeadline ctx') due) (fmap (goEnding ctx') line) (fmap (goJoin ctx') mjoin) (fmap (go False ctx') hence) (fmap (go False ctx') lest)
+    goEnding ctx' = \ case
+      EndsUpon ann acts next -> EndsUpon ann (map (goEndingAct ctx') acts) (fmap (go False ctx') next)
+      EndsOnDay ann day notice back next ->
+        EndsOnDay ann (case day of { OnDay a e -> OnDay a (go False ctx' e); AfterLength a e -> AfterLength a (go False ctx' e) }) (fmap (goEndingAct ctx') notice) (fmap (goEndingAct ctx') back) (fmap (go False ctx') next)
+    goEndingAct ctx' (MkEndingAct ann who action opens due) =
+      MkEndingAct ann (case who of { OneParty pann e -> OneParty pann (go False ctx' e); AnyParty pann -> AnyParty pann })
+        (goRAction ctx' action) (fmap (goOpening ctx') opens) (fmap (goDeadline ctx') due)
     goJoin ctx' = \ case
       JoinOnce ann th due -> JoinOnce ann th (fmap (goDeadline ctx') due)
       JoinUpon ann ue due -> JoinUpon ann ue (fmap (goDeadline ctx') due)
@@ -10896,6 +11001,7 @@ prettyCheckError (NameHasNoValueHere n b why)             =
     (bindsWhen, runsWhen) = case why of
       HeldBackKept  -> ("when somebody does the act", "runs when nobody did it")
       HeldBackGroup -> ("for each member who does the act", "runs once for the whole group")
+      HeldBackEndings -> ("when that act ends the part", "can also follow another of the acts in its UNTIL")
 prettyCheckError (KindError k ts)                          =
   [ "This type is given the wrong number of inputs."
   , "I expected " <> Text.textShow k <> ", but I found " <> Text.textShow (length ts) <> "."
@@ -11846,6 +11952,14 @@ prettyCheckError (OpeningNotAnInstant _ given) =
   , ""
   , "  " <> prettyTypeForDisplay given
   ]
+prettyCheckError (LastDayNotADay day given) =
+  [ case day of
+      OnDay {}       -> "EXPIRES ON takes a day: a DATE, or a NUMBER where the contract counts days."
+      AfterLength {} -> "EXPIRES AFTER takes a length of time: a NUMBER of days, or a PERIOD."
+  , "What is written here is of type"
+  , ""
+  , "  " <> prettyTypeForDisplay given
+  ]
 prettyCheckError (AbsoluteEdgeAnchored _) =
   [ "AFTER <date> names the instant the window opens, so it has nothing to"
   , "count from and cannot take OF <anchor>. Either drop the anchor (AFTER"
@@ -12179,6 +12293,78 @@ prettyCheckWarning = \ case
       at verb = \ case
         Just rng -> " (" <> verb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> verb <> ")"
+  EndingRemark n -> case n of
+    PerformanceUnpaid {} ->
+      [ "If this contract is ended after " <> n.after <> " and before this is done, it is dropped:"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "What follows from a failure is kept, and what follows from a performance is not" <> upTo n.endedAt <> "."
+      , "To keep it, take it out of the part that ends, and write beside that part, joined with RAND:"
+      , ""
+      , "  " <> n.beside
+      ] <> minding n.mind
+    InstalmentDropped {} ->
+      [ "This is part of what follows from a failure. If the contract is ended" <> upTo n.endedAt <> " and this is not done, it is dropped:"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "What follows from a failure is kept until the party who failed does what is asked, and this comes after " <> n.after <> "."
+      , "To keep both, write them side by side after the LEST:"
+      , ""
+      , "  " <> n.beside
+      , ""
+      , "Both times then count from the failure, so give the second one the time of both."
+      ]
+    FollowsDropped {} ->
+      [ "This follows an ending that is itself in a part that can be ended" <> upTo n.endedAt <> "."
+      , "If that comes first, or before this is done, this is dropped:"
+      , ""
+      , "  " <> n.follows
+      , ""
+      ] <> case n.again of
+        Just clause ->
+          [ "To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:", "" ]
+            <> map ("  " <>) (Text.lines clause) <> minding n.mind
+        Nothing -> [ "To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own that waits for the same ending and leads to this." ]
+    WindowOnPower {} ->
+      [ n.window <> " here says " <> (if n.opens then "from" else "until") <> " when this act can end the part. "
+          <> (if n.opens then "The part does not end by itself then." else "The part does not end when that time is over.")
+      , "To end it on a day, use EXPIRES ON or EXPIRES AFTER."
+      ]
+    BanForbidsEnding {} ->
+      [ "The act that ends this part" <> upTo n.endedAt <> " is one that this ban in it forbids:"
+      , ""
+      , "  " <> n.ban
+      , ""
+      , "The act that ends a promise is not judged by it, so doing it is no breach."
+      , "To make it one, write the ban beside the part, with an ending of its own that this act does not match."
+      ]
+    EndsAtAnything {} ->
+      [ quotedText n.newName <> " is not the name of an act, so it is a new name, and any act by " <> n.doer <> " "
+          <> (case n.role of { EndsThePart -> "ends the part."; SetsTheLastDay -> "sets the last day."; TakesItBack -> "takes the notice back." })
+      , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
+      ]
+    ExitByRor {} ->
+      [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:"
+      , ""
+      , "  " <> n.exit
+      , ""
+      , "If it is meant to end the contract, write this over the other side, as a heading:"
+      , ""
+      , "  " <> n.heading
+      ]
+    where
+      -- what the clause does not do by itself
+      minding = \ case
+        []    -> []
+        minds -> "" : map mindText minds
+      mindText = \ case
+        InputsOutside names -> Text.intercalate ", " names <> (if length names == 1 then " has" else " have") <> " no meaning there: make the clause a rule of its own, and give it what it needs as an input, or write the value."
+        OnlyOnce -> "It is for one performance. If the act can be done again, give the clause a name, and start it again after its HENCE: HENCE (… RAND that name)."
+        NoTimeLimit -> "It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that."
+      upTo = maybe "" (\ r -> " (the ending on line " <> Text.pack (show r.start.line) <> ")")
+      quotedText t = "`" <> Text.dropAround (== '`') t <> "`"
   SameRuleOnBothSides c ->
     [ "This " <> c.op <> " has the same rule " <> times <> ", " <> quoted <> ":"
     , ""
@@ -12577,6 +12763,8 @@ prettyTypeMismatch ExpectRegulativeDeadlineContext expected given =
   <> withinGotDate given
 prettyTypeMismatch ExpectRegulativeFollowupContext expected given =
   standardTypeMismatch [ "The HENCE clause of a regulative rule is expected to be of type" ] expected given
+prettyTypeMismatch ExpectEndedPartContext expected given =
+  standardTypeMismatch [ "What UNTIL or EXPIRES ends is a contract or a part of one, and is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeContractContext expected given =
   standardTypeMismatch [ "The contract passed to a TRACE directive is expected to be of type" ] expected given
 prettyTypeMismatch ExpectRegulativeTimestampContext expected given =

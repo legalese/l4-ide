@@ -2090,6 +2090,7 @@ fanName :: FanKind -> Text
 fanName = \case
   AllOf -> "all of"
   OneOf -> "one of"
+  Ends -> "until"
   Linear -> ""
 
 -- | The gateway's own @\<documentation\>@. A @OneOf@ junction is a @ROR@, an
@@ -2110,6 +2111,7 @@ fanDoc construct exhaustive = \case
     | construct == Just "CONSIDER" ->
         "CONSIDER: the arm the value matches applies; the arms may or may not cover every value"
     | otherwise -> "ROR: exactly one branch is entered"
+  Ends -> "UNTIL or EXPIRES: the part runs until it is ended"
   Linear -> ""
 
 modalWord :: DeonticModal -> Text

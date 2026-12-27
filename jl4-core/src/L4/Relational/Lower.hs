@@ -2256,6 +2256,7 @@ callee = \case
 kindOfExpr :: Expr Resolved -> LowerErrorKind
 kindOfExpr = \case
   Regulative{} -> LEDeontic
+  Ended{}      -> LEDeontic
   RAnd{}       -> LEDeontic
   ROr{}        -> LEDeontic
   Event{}      -> LEEvent
@@ -2285,6 +2286,7 @@ msgOfExpr :: Expr Resolved -> Text
 msgOfExpr = \case
   Regulative{} ->
     "a Horn clause says what HOLDS; it has no vocabulary for what a party must do, by when, or what a breach is"
+  Ended{} -> "the ending of a running contract has no image in a clause body"
   RAnd{} -> "regulative composition has no image in a clause body"
   ROr{}  -> "regulative composition has no image in a clause body"
   Event{}    -> "an event has no image in a clause body"
@@ -2313,6 +2315,7 @@ msgOfExpr = \case
 constructorName :: Expr Resolved -> Text
 constructorName = \case
   Regulative{} -> "deontic/regulative rule (PARTY/MUST/MAY)"
+  Ended{}      -> "UNTIL / EXPIRES"
   RAnd{}       -> "regulative AND"
   ROr{}        -> "regulative OR"
   Event{}      -> "EVENT"

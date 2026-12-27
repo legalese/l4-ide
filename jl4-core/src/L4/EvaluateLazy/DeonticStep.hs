@@ -256,6 +256,13 @@ data NormKey = MkNormKey
     -- earlier @EVALTRACE@ returned) and this one applies to more events. That
     -- entry's 'Waiting' step then says where the earlier run ended, and not
     -- where the contract stands
+  , nkPower :: !Bool
+    -- ^ a line that ends a part of the contract: it is a power and no norm, so the norm
+    -- log has no entry for it (UNTIL-SPEC §8)
+  , nkAside :: !Bool
+    -- ^ no norm of anybody's, but the count of a last day, or a withdrawal that
+    -- is waited for only to say that it came too late ("L4.EvaluateLazy.Endings"):
+    -- the norm log and the list of steps leave it out
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -352,6 +359,9 @@ data Scrutiny
 data StepOutcome
   = Waiting
     -- ^ @Contract1@, @ValNil@: no events left; the residual stands
+  | DroppedByEnd
+    -- ^ the part of an @UNTIL@ or @EXPIRES@ that it was in has ended, and it is not
+    -- owed for a failure there. The step's clock is the ending's
   | PartyMismatch
     -- ^ @Contract8@, the event's party is not the obligation's; next event
   | ActionMismatch
@@ -628,6 +638,10 @@ data DeonticLog = MkDeonticLog
     -- too, since a barrier nested under another's @LEST@ is handed cells
     -- the outer members had looked at. Empty outside any such hand-off, so
     -- members' own parallel looks at one stream are never marked.
+  , dlEnding :: !(IORef (Maybe (Int, [NormKey])))
+    -- ^ the @UNTIL@ or @EXPIRES@ whose part is told that no more events come, by its
+    -- number, and what waited in the part and does not wait on, latest first
+    -- ('DroppedByEnd')
   , dlHorizon     :: !(IORef (Maybe Rational))
     -- ^ the latest event stamp a guard has been matched at (N4b, review of
     -- P2b B1): with the entries' observed instants it is how far the run has
@@ -677,4 +691,4 @@ newDeonticLogWith keep write =
   MkDeonticLog <$> newIORef mempty <*> newIORef Map.empty <*> newIORef Map.empty <*> newIORef Map.empty
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
-    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty
+    <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty

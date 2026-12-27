@@ -344,6 +344,7 @@ coverExpr = \ case
   IfThenElse {}  -> writes "(IF 1 EQUALS 1 THEN c ELSE c'), the condition fixed at check time" ["IfThenElse"]
   MultiWayIf {}  -> Skips "NOT covered: a guard that reads the ledger (RECALL) can depend on the trace; the generator's IF has a condition that is constant at check time (its one RECALL is in a duty's PROVIDED), and a guard over givens only picks one of the shapes written"
   Regulative {}  -> writes "a duty (PARTY …) or a group (EVERY …)" ["Regulative"]
+  Ended {}       -> Skips "NOT covered here: EndingsSpec holds UNTIL and EXPIRES to the answers of a second program (golden/endings-cases.l4)"
   Consider {}    -> Skips "NOT covered: a pattern over the ledger (RECALL) can depend on the trace, as for MultiWayIf; one over givens only picks one of the shapes written"
   Lit {}         -> NotContract "a literal"
   Percent {}     -> NotContract "a NUMBER"
@@ -366,6 +367,7 @@ coverExpr = \ case
 -- | The two compounds.
 coverRBinOp :: RBinOp -> Cover
 coverRBinOp = \ case
+  ValRUntil -> Skips "NOT covered here: EndingsSpec holds UNTIL and EXPIRES to the answers of a second program (golden/endings-cases.l4)"
   ValRAnd -> writes "RAND" ["RAnd"]
   ValROr  -> writes "ROR" ["ROr"]
 
@@ -419,6 +421,7 @@ data JoinEnd = Released | Lost | Stalled
 effectOf :: StepOutcome -> Effect
 effectOf = \ case
   Waiting         -> Looks
+  DS.DroppedByEnd -> Looks
   PartyMismatch   -> Looks
   ActionMismatch  -> Looks
   GuardFailed     -> Looks
@@ -522,7 +525,7 @@ exprWitnesses =
   , Leq a e e, Geq a e e, Lt a e e, Gt a e e
   , Proj a e (), Lam a (MkGivenSig a []) e, App a () [], AppNamed a () [] Nothing
   , Update a e [] Nothing, Phrase a [], IfThenElse a e e e, MultiWayIf a [] e
-  , Regulative a deonton, Consider a e [], e, Percent a e, List a [], Where a e [], LetIn a [] e
+  , Regulative a deonton, Ended a [] e Nothing, Consider a e [], e, Percent a e, List a [], Where a e [], LetIn a [] e
   , Event a (MkEvent a e e e False), Fetch a e, Env a e, Post a e e e
   , Record a Nothing e e False Nothing, ReadCell a Nothing False RecallLast e
   , ReadNorm a ReadOutstanding () Nothing DMust () 0 ReadAnyBranch Nothing
@@ -538,6 +541,7 @@ exprWitnesses =
       , action = MkAction {anno = a, modal = DMust, action = PatVar a (), provided = Nothing}
       , opens = Nothing
       , due = Nothing
+      , until = Nothing
       , join = Nothing
       , hence = Nothing
       , lest = Nothing
@@ -2180,7 +2184,8 @@ spec = describe "the generators' coverage (phase A)" do
       [ n | InAnswers ns <- claims, n <- ns, n `notElem` unseen, not (seen n) ] `shouldBe` []
       [ n | n <- unseen, seen n ] `shouldBe` []
     it "reaches every outcome of the step log" \ r ->
-      [ o | o <- conNames (Proxy :: Proxy StepOutcome), Map.findWithDefault 0 o r.tally.outcomes == 0 ] `shouldBe` []
+      -- only the part of an UNTIL or EXPIRES drops a duty, and those are EndingsSpec's
+      [ o | o <- conNames (Proxy :: Proxy StepOutcome), Map.findWithDefault 0 o r.tally.outcomes == 0 ] `shouldBe` ["DroppedByEnd"]
     it "finds the log and the parent's route in agreement about what was reached" \ r ->
       Map.toList r.tally.anomalies `shouldBe` []
     it "settles no obligation twice (which is why a duty is partly done only when it is armed more than once)" \ r ->
@@ -2277,7 +2282,7 @@ outcomeWitnesses =
   [ Waiting, PartyMismatch, ActionMismatch, GuardFailed, EarlyAct 0, Matched DS.ToHence, Expired DS.ToHence 0
   , Breached (DS.MkBreachSummary Nothing Nothing Nothing Nothing [] 0 Nothing)
   , Joined ValRAnd (DS.MkJoinNote DS.JoinPending Nothing Nothing [] Nothing Nothing Nothing False)
-  , JoinReleased, JoinExpired DS.ToHence 0, JoinFailed DS.ToHence, JoinStalled ]
+  , JoinReleased, JoinExpired DS.ToHence 0, JoinFailed DS.ToHence, JoinStalled, DS.DroppedByEnd ]
 
 -- | Time modules of N directives of one contract: what the type checker and
 -- the evaluator cost, in CPU seconds, to choose a batch size

@@ -223,8 +223,9 @@ data EvalConfig = EvalConfig
     -- that one is evaluated.
   , directiveMegabytesInUse :: !(Maybe Int)
     -- ^ the limit on the memory each directive may use, in megabytes
-    -- ('MemoryLimit' 'InUse'). 'Nothing' by default, and set by @l4 prove@
-    -- (@--max-memory-mb@). Going over it stops that directive, and not the run.
+    -- ('MemoryLimit' 'InUse'). 'Nothing' by default, and set by @l4 prove@, @l4 lts@
+    -- and @l4 explore@ (@--max-memory-mb@). Going over it stops that directive,
+    -- and not the run.
   , runStop :: !(Maybe (IORef (Maybe (Budget, Maybe SrcRange))))
     -- ^ what says the run has stopped, shared by every module evaluated
     -- under this configuration ('withRunStop'), so that a stop in an

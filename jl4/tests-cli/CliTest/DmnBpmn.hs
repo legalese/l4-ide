@@ -622,6 +622,12 @@ spec bin = do
       Output code _ _ <- runL4 bin ["export", "bpmn", bpmnOfferingSource]
       code `shouldBe` ExitSuccess
 
+    it "refuses a contract with a part that UNTIL or EXPIRES can end, by name" $ do
+      Output code sout serr <- runL4 bin ["export", "bpmn", "examples/lts/endings.l4", "--rule", "the agreement"]
+      code `shouldBe` ExitFailure 1
+      sout `shouldBe` ""
+      serr `shouldSatisfy` ("`the agreement` has a part that UNTIL or EXPIRES can end" `isInfixOf`)
+
     it "exits non-zero on a Blocking note under --fail-on=blocking" $
       expectFail bin ["export", "bpmn", bpmnOfferingSource, "--fail-on=blocking"]
 
