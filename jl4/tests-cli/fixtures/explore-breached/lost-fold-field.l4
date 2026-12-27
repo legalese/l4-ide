@@ -1,0 +1,32 @@
+-- legalese/l4-ide#1436: acts that have a field (`pay five`, `pay seven`), one rule on the two sides of an ROR.
+-- An act with a field printed with a heap address in the key of the state and was left out of it; a failure that the
+-- breach prints (a violated prohibition) is keyed by the act's values now where the machine had forced them, and
+-- the sides are told apart by where each operand is written, so each history's state says what `l4 run` says.
+-- The same with the ROR built by a fold over a list.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF
+  pay HAS amount IS A NUMBER
+  stop
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY a WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVEN m IS A PAIR OF Person, Step
+GIVETH A DEONTIC Person Step
+`side` MEANS
+  CONSIDER m
+  WHEN PAIR OF who, what THEN
+    IF who EQUALS dave
+    THEN PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y"
+    ELSE `may then breach` who what
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+  foldr (GIVEN m, rest YIELD (`side` m) ROR rest)
+        (PARTY gus MAY stop WITHIN 10 HENCE BREACH BY gus)
+        (LIST (PAIR OF carol, pay 5), (PAIR OF dave, stop), (PAIR OF carol, pay 7))

@@ -120,7 +120,7 @@ fixtures =
   [ endings ]
   <> [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4", "lost-field-literal.l4", "lost-either.l4", "lost-either-ban.l4", "lost-nested.l4", "pending-connective.l4", "barrier-breach.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4", "lost-field-literal.l4", "lost-either.l4", "lost-either-ban.l4", "lost-nested.l4", "pending-connective.l4", "barrier-breach.l4", "lost-twice-field.l4", "lost-where-field.l4", "lost-passed-field.l4", "lost-fold-field.l4", "lost-must-hence-field.l4", "lost-must-lest-field.l4", "lost-shant-field.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
@@ -940,16 +940,45 @@ spec bin = describe "l4 explore" $ do
       sout `shouldSatisfy` ("two, explored from its outset at 0: 82 states, 271 transitions" `isInfixOf`)
       sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
 
-    it "lost-field-literal.l4: a failure of a lost side that an act with a field revealed is left out of the line, and the graph says so (exit 2)" $ do
+    it "lost-field-literal.l4: an act with a field that violates a prohibition is keyed by the values the machine had forced, and nothing is said (legalese/l4-ide#1436)" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "lost-field-literal.l4", "--contract", "two sides"]
-      code `shouldBe` ExitFailure 2
+      code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("two sides, explored from its outset at 0: 15 states, 33 transitions" `isInfixOf`)
-      lastLine sout `shouldSatisfy` ("UNTRIED 1: a failure of a lost side that an act with a field revealed (the state does not keep which act it was" `isInfixOf`)
-      lastLine sout `shouldSatisfy` ("(legalese/l4-ide#1436)" `isInfixOf`)
-      -- an act with no field is kept in the line, and says nothing
-      Output wcode wout _ <- runL4 bin ["explore", breached </> "lost-shant.l4", "--contract", "bans"]
-      wcode `shouldBe` ExitSuccess
-      lastLine wout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    -- legalese/l4-ide#1436: acts that have a field (`pay five`, `pay seven`) on the two sides of an ROR. The key line held
+    -- the act as it printed, with a heap address for a field, and left it out; it holds the values where the machine had
+    -- forced them (comparing the act with the pattern does), and each side by where its operand is written, so the histories
+    -- that lost different sides are two states and each says what `l4 run` says. The first paths of the states that a key
+    -- without the side joined to another (160, 178 and 195 states before; the first lines of `historiesOfField`)
+    let historiesOfField =
+          [ ["PARTY carol DOES pay OF 7 AT 0", "PARTY carol DOES pay OF 5 AT 1", "PARTY dave DOES stop AT 1", "PARTY gus DOES stop AT 1"]
+          , ["PARTY carol DOES pay OF 7 AT 0", "PARTY gus DOES stop AT 0", "PARTY carol DOES pay OF 5 AT 1", "PARTY dave DOES stop AT 1"] ]
+    forM_ [ ("lost-twice-field.l4", "177 states, 689 transitions", historiesOfField, True)
+          , ("lost-where-field.l4", "177 states, 689 transitions", historiesOfField, True)
+          , ("lost-passed-field.l4", "177 states, 689 transitions", historiesOfField, True)
+          , ("lost-fold-field.l4", "177 states, 689 transitions", historiesOfField, True)
+          , ("lost-must-hence-field.l4", "195 states, 707 transitions", historiesOfField, True)
+          , ("lost-must-lest-field.l4", "21 states, 73 transitions", [], True)
+          , ("lost-shant-field.l4", "212 states, 758 transitions"
+            , [ ["PARTY dave DOES stop AT 0", "PARTY carol DOES pay OF 7 AT 0", "PARTY carol DOES pay OF 5 AT 1", "PARTY gus DOES stop AT 1"]
+              , ["PARTY dave DOES stop AT 0", "PARTY carol DOES pay OF 7 AT 0", "PARTY carol DOES pay OF 5 AT 10", "PARTY gus DOES stop AT 10"] ], False)
+          ] \ (file, size, histories, noted) ->
+      it (file <> ": acts with a field on the two sides: " <> size <> ", each history's state says what l4 run says" <> (if noted then ", and the note on sites that print alike (exit 2)" else " (nothing untried)")) $ do
+        Output code sout _ <- runL4 bin ["explore", breached </> file, "--contract", "four"]
+        sout `shouldSatisfy` (("four, explored from its outset at 0: " <> size) `isInfixOf`)
+        if noted
+          then do
+            code `shouldBe` ExitFailure 2
+            lastLine sout `shouldSatisfy` (printAlike `isInfixOf`)
+          else do
+            code `shouldBe` ExitSuccess
+            lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        forM_ histories \ history -> do
+          run <- reachedBy bin (breached </> file) "`four`" history
+          case [ r | (_, rid, _, path) <- statesOf sout, path == history, Just r <- [lookup rid (residualTexts sout)] ] of
+            [r] -> r `shouldBe` run
+            other -> expectationFailure ("expected one state first reached by " <> show history <> ", got " <> show (length other))
 
     it "which-reason-party.l4: the note does not depend on the words in a party's name" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-party.l4", "--contract", "which reason"]

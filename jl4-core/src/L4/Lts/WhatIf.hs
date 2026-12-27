@@ -2629,7 +2629,7 @@ newSteps before after = go (map sameStep hadMore) [ (sameStep s, s) | s <- after
 -- against 'NobodyNamed'.
 sameStep :: DeonticStep -> DeonticStep
 sameStep s = s
-  { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing}) <$> s.dsEvent
+  { dsEvent = (\ e -> e {ekParty = Nothing, ekPartyName = Nothing, ekAction = Nothing, ekActionNF = Nothing}) <$> s.dsEvent
   , dsNorm = (\ k -> k {nkBearer = Nothing, nkBearerName = Nothing}) <$> s.dsNorm
   , dsOutcome = case s.dsOutcome of
       Breached b -> Breached (unnamed b)

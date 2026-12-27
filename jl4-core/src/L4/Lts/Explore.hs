@@ -967,13 +967,14 @@ lostFailureEntries pos = case pos.posResidual of
       Nothing -> ("", False)
     -- the module as well as the line and column: one in another file is another place
     writtenAt = maybe "" (\ r -> " at " <> textShow r.moduleUri <> " " <> textShow r.start.line <> ":" <> textShow r.start.column)
-    -- the act that showed the failure, as the breach prints it. An act with a field prints with
-    -- a heap address, which is new in each replay and says nothing across two positions, so it is
-    -- left out, and two failures that only that act tells apart are one line, as they were
+    -- the act that showed the failure, as the breach prints it. An act with a field whose values
+    -- the machine had forced is written by them ('ekActionNF'); one with a field it had not prints
+    -- with a heap address, which is new in each replay and says nothing across two positions, so it
+    -- is left out, and two failures that only that act tells apart are one line, as they were
     revealed st = case st.dsEvent of
       Nothing -> ("", False)
       Just e ->
-        let said = " revealed by " <> fromMaybe "an unforced party" (maybe e.ekParty Just e.ekPartyName) <> " " <> fromMaybe "an unforced act" e.ekAction
+        let said = " revealed by " <> fromMaybe "an unforced party" (maybe e.ekParty Just e.ekPartyName) <> " " <> fromMaybe "an unforced act" (maybe e.ekAction Just e.ekActionNF)
         in if holdsAddress said then ("", True) else (said, False)
 
 -- | One cell of one ledger, as the state keeps it.

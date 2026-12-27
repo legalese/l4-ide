@@ -2055,6 +2055,13 @@ noInstants = (Nothing, Nothing)
 peekAction :: Reference -> Eval (Maybe Text)
 peekAction rf = fmap prettyLayout <$> peekWHNF rf
 
+-- | The action of a forced action reference printed from its normal form, if every
+-- field of it has been forced too: what 'peekWholeNF' reads, without forcing anything.
+peekActionNF :: Reference -> Eval (Maybe Text)
+peekActionNF rf = peekWHNF rf >>= \ case
+  Nothing -> pure Nothing
+  Just w  -> fmap prettyLayout <$> peekWholeNF w
+
 -- | A forced value read through to normal form WITHOUT forcing anything:
 -- every reference under it is peeked, and the answer is 'Nothing' as soon
 -- as one is still a thunk. This is what lets the log carry a party in the
@@ -2090,9 +2097,10 @@ peekName v = fmap prettyLayout <$> peekWholeNF v
 eventKeyAt :: Rational -> Maybe WHNF -> Reference -> Eval EventKey
 eventKeyAt stamp mParty actRef = do
   action <- peekAction actRef
+  actionNF <- peekActionNF actRef
   name <- maybe (pure Nothing) peekName mParty
   pure MkEventKey
-    { ekStamp = stamp, ekParty = partyKeyWHNF <$> mParty, ekPartyName = name, ekAction = action }
+    { ekStamp = stamp, ekParty = partyKeyWHNF <$> mParty, ekPartyName = name, ekAction = action, ekActionNF = actionNF }
 
 -- | The scrutiny an event-bearing step reports (§4.4): a re-offered event's
 -- second look is always 'Reoffered'; otherwise the site says. The arguments
