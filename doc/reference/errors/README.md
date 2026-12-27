@@ -2240,6 +2240,58 @@ See [UNTIL and EXPIRES](../regulative/UNTIL.md#what-is-kept-and-what-is-dropped)
 
 ---
 
+<a id="lint-ending-keeps-the-next-round"></a>
+
+### A next round that an ending does not stop
+
+**Warning:** `If this contract is ended (the ending on line 12), the round that this LEST leads back to can still be owed after the end, as if for the failure.`
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `pay the fee`, `pay the fee late`, `end the lease`
+
+GIVETH A DEONTIC Party Action
+`the fees` MEANS
+  PARTY Tenant MUST `pay the fee` WITHIN 30
+    HENCE `the fees`
+    LEST  (PARTY Tenant MUST `pay the fee late` WITHIN 10) RAND `the fees`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES `end the lease`
+    `the fees`
+```
+
+An ending keeps what a `LEST` led to, so that damages are still owed after the contract is ended.
+Here the `LEST` also starts the next round, so when a fee is missed, the next round is owed for that failure, and `end the lease` does not stop it.
+A later round is kept only if the one before it is missed too.
+
+**How to fix it:** start the next round in the `HENCE` of the late payment, and not in the `LEST`.
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `pay the fee`, `pay the fee late`, `end the lease`
+
+GIVETH A DEONTIC Party Action
+`the fees` MEANS
+  PARTY Tenant MUST `pay the fee` WITHIN 30
+    HENCE `the fees`
+    LEST  PARTY Tenant MUST `pay the fee late` WITHIN 10
+            HENCE `the fees`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES `end the lease`
+    `the fees`
+```
+
+The late payment is still owed after the lease is ended, and the rounds that follow it are not.
+Only the `HENCE` of a duty of the party who failed does that: what follows somebody else's performance is still kept.
+Parties are compared as they are written, so a party that is a name other than one of the declared parties, such as a rule's input, is taken to be the one in breach, and nothing is said.
+See [What is kept, and what is dropped](../regulative/UNTIL.md#what-is-kept-and-what-is-dropped).
+
+---
+
 <a id="lint-time-on-an-ending-line"></a>
 
 ### A time on an ending line

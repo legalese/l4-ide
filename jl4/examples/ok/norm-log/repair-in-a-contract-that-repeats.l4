@@ -50,7 +50,7 @@ GIVETH A DEONTIC Who Step
 -- (b) the months run beside the repair, under the same LEST: that does not help. The months never
 -- reduce to FULFILLED, so the whole LEST continuation is still not fulfilled, UNCURED is still true,
 -- the lease ends at 50, and the next month's rent is now counted as owed for the failure, and kept
--- when the lease ends (the note under the answer says so)
+-- when the lease ends (the note under the answer says so, and `l4 check` warns of it)
 GIVETH A DEONTIC Who Step
 beside MEANS
     PARTY Alice

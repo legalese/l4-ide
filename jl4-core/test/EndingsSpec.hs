@@ -22,7 +22,7 @@ import L4.Export.Document (buildDocument, defaultExportConfig)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Lint.Endings (EndingNotice (..), Mind (..))
 import L4.Parser (PError (..), execProgramParser)
-import L4.Parser.SrcSpan (SrcPos (..), SrcSpan (..))
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), SrcSpan (..))
 import L4.Print (prettyLayout, prettyNFText)
 import qualified L4.StateGraph as SG
 import L4.Syntax
@@ -144,11 +144,58 @@ spec = do
       shown ["UNTIL PARTY Buyer DOES terminate OR PARTY Buyer DOES leak"] `shouldReturn` [Nothing]
       shown ["UNTIL ANY PARTY DOES leak"] `shouldReturn` [Nothing]
       shown ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end"] `shouldReturn` [Nothing]
+    it "warns of a LEST that starts its own round again, which the ending will keep" do
+      let warned = ["lint/ending-keeps-the-next-round"]
+          rounds remedy = ["UNTIL PARTY Buyer DOES terminate", "  round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "PARTY Seller MUST deliver WITHIN 30 HENCE round LEST " <> remedy]
+      kinds (rounds "round") `shouldReturn` warned
+      kinds (rounds "((PARTY Seller MUST pay WITHIN 10) RAND round)") `shouldReturn` warned
+      kinds (rounds "helper" <> ["", "#GIVETH A DEONTIC Party Act", "#helper MEANS (PARTY Seller MUST pay WITHIN 10) RAND round"]) `shouldReturn` warned
+      kinds (rounds "other" <> ["", "#GIVETH A DEONTIC Party Act", "#other MEANS PARTY Buyer MUST pay WITHIN 10 HENCE round"]) `shouldReturn` warned
+      -- the Seller is still the one in breach, so the Buyer's act does not cure it
+      kinds (rounds "PARTY Buyer MUST pay WITHIN 5 HENCE round") `shouldReturn` warned
+      kinds (rounds "PARTY Seller MUST pay WITHIN 5 LEST (PARTY Buyer MUST pay WITHIN 5 HENCE round)") `shouldReturn` warned
+      -- after the Buyer's own failure, theirs is the act that cures
+      kinds (rounds "(PARTY Buyer MUST pay WITHIN 5 LEST (PARTY Buyer MUST pay WITHIN 5 HENCE round))") `shouldReturn` []
+      kinds (rounds "PARTY Seller MUST pay WITHIN 5 HENCE deposit LEST round") `shouldReturn` ("lint/ending-drops-an-instalment" : warned)
+      kinds ["EXPIRES ON 90", "  round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "PARTY Seller MUST deliver WITHIN 30 HENCE round LEST round"] `shouldReturn` warned
+    it "names the rule and the line of the LEST" $ do
+      ns <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "PARTY Seller MUST deliver WITHIN 30 LEST round"]
+      [ (n.rule, fmap (\ r -> r.start.line) n.site) | n@RoundKeptByLest {} <- ns ] `shouldBe` [("round", Just (bodyLine + 5))]
+    it "says nothing where the next round follows the late payment, or there is none" do
+      let rounds remedy = ["UNTIL PARTY Buyer DOES terminate", "  round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "PARTY Seller MUST deliver WITHIN 30 HENCE round LEST " <> remedy]
+      kinds (rounds "PARTY Seller MUST pay WITHIN 10 HENCE round LEST BREACH BY Seller") `shouldReturn` []
+      kinds (rounds "PARTY Seller MUST pay WITHIN 10") `shouldReturn` []
+    it "takes a party given as an input to be the one in breach" $
+      kinds
+        [ "UNTIL PARTY Buyer DOES terminate", "  round Seller", ""
+        , "#GIVEN t IS A Party", "#GIVETH A DEONTIC Party Act"
+        , "#round t MEANS PARTY t MUST deliver WITHIN 30 HENCE round t LEST late t", ""
+        , "#GIVEN who IS A Party", "#GIVETH A DEONTIC Party Act"
+        , "#late who MEANS PARTY who MUST pay WITHIN 10 HENCE round who" ] `shouldReturn` []
+    it "knows the members of an EVERY by their variable" $ do
+      let rounds remedy =
+            [ "UNTIL PARTY Buyer DOES terminate", "  round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS"
+            , "EVERY t IN (LIST Seller) MUST deliver WITHIN 30", "  ONCE ALL HAVE", "  HENCE round", "  LEST " <> remedy ]
+      kinds (rounds "(PARTY t MUST pay WITHIN 10 HENCE round)") `shouldReturn` []
+      kinds (rounds "(EVERY l IN (LIST Buyer) MUST pay WITHIN 10 ONCE ALL HAVE HENCE round)") `shouldReturn` ["lint/ending-keeps-the-next-round"]
+    it "stops at a rule it has been through, in a cycle that does not come back" do
+      let next k = T.pack (show (if k >= 16 then k - 14 else k + 1))
+          rule n hence lest = ["#GIVETH A DEONTIC Party Act", "#r" <> T.pack (show n) <> " MEANS", "PARTY Seller MUST deliver WITHIN 5 HENCE r" <> hence <> " LEST r" <> lest]
+      -- r1 leads into r2 to r16, which lead to each other and never back to it
+      ns <- noticesOf (["UNTIL PARTY Buyer DOES terminate", "  r1", ""] <> rule (1 :: Int) "2" "2" <> concat
+        [ rule n (next n) (next (if n >= 16 then 2 else n + 1)) | n <- [2 .. 16 :: Int] ])
+      sort [ n.rule | n@RoundKeptByLest {} <- ns ] `shouldBe` sort [ "r" <> T.pack (show n) | n <- [2 .. 16 :: Int] ]
+    it "says nothing of such a LEST where no ending would keep it, or the ending is in the round" do
+      kinds ["round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "PARTY Seller MUST deliver WITHIN 30 LEST round"] `shouldReturn` []
+      kinds ["round", "", "#GIVETH A DEONTIC Party Act", "#round MEANS", "UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 30 LEST round"] `shouldReturn` []
+      kinds ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MAY deliver WITHIN 30 HENCE deposit LEST c"] `shouldReturn` []
     it "does not take a time without end over a contract whose rules lead to each other" $
       -- each LEST is read once: this took a time exponential in the number of rules
       kinds (["UNTIL PARTY Buyer DOES terminate", "  r1", ""] <> concat
         [ ["#GIVETH A DEONTIC Party Act", "#r" <> T.pack (show n) <> " MEANS", "PARTY Seller MUST deliver WITHIN 5 HENCE r" <> next n <> " LEST r" <> next (n + 1)]
-        | n <- [1 .. 16 :: Int], let next k = T.pack (show (k `mod` 16 + 1)) ]) `shouldReturn` []
+        | n <- [1 .. 16 :: Int], let next k = T.pack (show (k `mod` 16 + 1)) ])
+        -- after eight failures each rule is back to itself
+        `shouldReturn` replicate 16 "lint/ending-keeps-the-next-round"
     it "says that a time on an ending line does not end the part" $
       kinds ["UNTIL PARTY Buyer DOES terminate WITHIN 10", "  PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` ["lint/time-on-an-ending-line"]
     it "says nothing of the time to withdraw a notice in" $

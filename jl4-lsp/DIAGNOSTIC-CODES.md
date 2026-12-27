@@ -168,6 +168,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/ending-drops-a-duty`             | `check`  | A duty that follows from somebody else's performance is dropped when the part it is in ends. |
 | `lint/ending-drops-an-instalment`      | `check`  | A second step of a remedy is dropped when the part it is in ends.                            |
 | `lint/ending-drops-what-follows`       | `check`  | What follows an ending is dropped when a part round it ends first.                           |
+| `lint/ending-keeps-the-next-round`     | `check`  | A LEST leads back to its rule, so an ending can keep that round.                             |
 | `lint/ending-names-no-act`             | `check`  | An ending line has a new name where an act was probably meant, and any act matches it.       |
 | `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                          |
 | `lint/lang-overridden`                 | `parser` | A `@lang` line that a later one overrides.                                                   |

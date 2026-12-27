@@ -492,7 +492,7 @@ The `HENCE` branch reduces the balance; the `LEST` branch increases it with a pe
 - **Each period is counted from the act.** `WITHIN 30` starts at the last payment, so paying early or late moves every later due day.
   Where the source fixes the days ("on the first of each month", "every 30 days from the start"), number the periods and count each from the start: ``MUST `pay the fee` n WITHIN 0 OF (n TIMES 30)``.
 - **A `LEST` that starts the next round is wrong under an ending** (target `unstable`).
-  Everything a `LEST` led to is kept when an `UNTIL` or `EXPIRES` ends the part, so the next round falls due after the contract is over, and another after it if that one is missed too (legalese/l4-ide#1469).
+  Everything a `LEST` led to is kept when an `UNTIL` or `EXPIRES` ends the part, so the next round falls due after the contract is over, and another after it if that one is missed too; `l4 check` warns of it (`lint/ending-keeps-the-next-round`).
   In a contract that can end, let the `LEST` ask for the repair, and start the next round in the repair's `HENCE`.
 
 L4 checks every rule whose `HENCE` or `LEST` leads back to itself, and gives one of three warnings (`doc/reference/regulative/rules-that-start-themselves-again.md` quotes each):
@@ -584,7 +584,6 @@ GIVETH A DEONTIC Party Act
 - An ending for cause asks about the duty in `the consequence`, never about the lasting duty itself, which `l4 check` refuses.
 - Two penalties open at the same time are met by one payment, and the consequence cannot say which failure it is for (legalese/l4-ide#1470). Record it in `NOTES.md` where the source charges for each failure.
 - It knows one state. Two policies with one cancelled is reported as a breach, wrongly and with no warning.
-- An ordinary rule that starts itself again draws `lint/not-shown-to-end` in a file that uses the library (legalese/l4-ide#1468): put `@ends-because <reason>` above that rule.
 
 ---
 
