@@ -4789,6 +4789,15 @@ ofTheLibrary e = case rangeOf e of
   Just rng -> libraryFile rng.moduleUri == Just "lasting.l4" || (fromNormalizedUri rng.moduleUri).getUri == "project:/lasting.l4"
   Nothing  -> False
 
+-- | When a deadline that is over takes its turn. A permission that nobody can use only
+-- watches for the end of a day, so it runs out after everything else dated that day, the last
+-- day of the contract round it included: what follows from its running out then never starts.
+-- One that was over before it was entered watches for nothing, and takes its turn at once.
+lapsesAt :: RAction Resolved -> Rational -> Rational -> Rational
+lapsesAt act deadline day
+  | nobodyCan act, act.modal == DMay, day == deadline = day + 1 / 1000000000000
+  | otherwise                                         = day
+
 -- | A deadline that can lie before the duty that has it was entered: a date, or a time
 -- counted from something other than that.
 mayBeOver :: Deadline n -> Bool
@@ -5037,7 +5046,7 @@ noteEnded closing part left now = do
   inst <- instantRenderer
   let described = \ case
         ValObligation env party act opens due followup lest
-          | isCount lest || isLate followup -> pure []
+          | isCount lest || isLate followup || nobodyCan act -> pure []
           | otherwise -> do
               who <- either (named env) (fmap prettyLayout . peekNF) party
               what <- withValues env act
@@ -6828,7 +6837,7 @@ backwardContractFrame val = \ case
         continueRef e
       -- A duty that nobody can do, and whose day may be over already, needs no later event
       -- to show that it failed: it is looked at once more, on the day where the clock stands
-      ValNil | nobodyCan act, act.modal `elem` [DMust, DDo], Left (Just d) <- due, mayBeOver d -> do
+      ValNil | nobodyCan act, Left (Just d) <- due, mayBeOver d -> do
         party' <- allocateValue ValNeverMatchesParty
         act' <- allocateValue ValNeverMatchesAct
         events <- allocateValue ValNil
@@ -6982,7 +6991,7 @@ backwardContractFrame val = \ case
         -- it lapses at its instant, and before that everything that lapses
         -- earlier on another side (Note [One event, one instant at a time])
         lapses <- maybe deadline (max deadline) <$> peekClock armed
-        awaitTurn events (Lapse lapses) val (Contract5b frame {dueNow = Just val}) go
+        awaitTurn events (Lapse (lapsesAt act deadline lapses)) val (Contract5b frame {dueNow = Just val}) go
       else go
   -- what waits in the part of an UNTIL is told that the part is over, or that its
   -- last day is, instead of being given the event in hand (UNTIL-SPEC §2, §6.1)
@@ -6999,7 +7008,7 @@ backwardContractFrame val = \ case
         OverOn day -> goesOnFrom (ValNumber day) day
         DueBy _ _  -> do
           lapses <- maybe deadline (max deadline) <$> peekClock armed
-          awaitTurn events (Lapse lapses) was (Contract5b frame) (backwardContractFrame was (Contract5b frame))
+          awaitTurn events (Lapse (lapsesAt act deadline lapses)) was (Contract5b frame) (backwardContractFrame was (Contract5b frame))
     -- it waits for the act
     Just (ContractFrame (Contract5c LookAtEvent {party, late, look = look@PartyWHNF {..}})) -> case signal of
       PassOver -> do

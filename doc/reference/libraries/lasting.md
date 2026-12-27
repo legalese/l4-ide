@@ -43,7 +43,7 @@ GIVETH A DEONTIC Person Step
 ```
 
 The policy runs out and nobody says so.
-The answer is a breach on 31 December 2027, the last day on which it could have been renewed.
+The answer is a breach on 31 December 2027, the last day on which it could have been renewed: L4 dates a missed deadline on its last day.
 
 **Example:** [lasting-example.l4](lasting-example.l4)
 
@@ -56,7 +56,8 @@ That the library comes before a form of its own in the language was ruled by Men
 - **From then on, the act that puts it out of order is the failure**, on that day, also when it is put right the same day. (Ruled.)
 - **An act that nobody reported has not happened.** Works that started go on until somebody says that they stopped. (Ruled.)
 - **The person named is liable, whoever acts.** If the insurer cancels the policy, the employer is in breach. (Ruled.)
-- **The first day and the last day are both inside.**
+- **The first day and the last day are both inside**, and so is the last day of cover.
+- **In a contract that [ends on a day](../regulative/UNTIL.md#ending-on-a-day)**, cover through that day is enough.
 
 ## The inputs
 
@@ -72,6 +73,7 @@ That the library comes before a form of its own in the language was ruled by Men
 | `the consequence`            | What follows a failure: a `BREACH`, or a duty such as a penalty.                                   |
 
 All the days are numbers, or all are dates.
+With dates, a policy through day `365` is refused: write that day as a date too.
 
 What an act can do to the state:
 
@@ -92,6 +94,34 @@ No act says that a policy has run out, so a rule that waited for one would never
 - `each failure counts`: the duty goes on, and once things are in order again the next failure counts too. This is what an Act usually means.
 - `` `days to put it right` 2 ``: it is a failure only when the two days have passed, and the duty goes on. The days are counted as a `WITHIN 2` is: works that start on day 12 can stop on day 14.
   Each cure starts the time again, so works that stop and start every other day are never a failure under it.
+  Time that is given on the last day but one runs on past the end.
+
+Two penalties that are open at the same time are both met by one payment, as any two duties in L4 are, unless the act says which one it is for.
+
+## To set up, and to keep
+
+"The company shall set up a register within 60 days and keep it" can mean two things, and they differ if the register is set up on day 10 and given up on day 20:
+
+- **There has to be a register from day 60 on.** Write one lasting duty with `must be in order from` at day 60. A register that is set up again by then is enough.
+- **From the day it is set up, it has to be kept.** Write a duty to set it up, and the lasting duty after it:
+
+```l4
+GIVETH A DEONTIC Party Act
+`set up and keep` MEANS
+  PARTY Company MUST `set up the register` WITHIN 60
+    HENCE `lasting duty` WITH
+            `liable, whoever acts`     IS Company
+            `what each act changes`    IS `what each act does to the register`
+            `watched from`             IS THE JOIN
+            `at first it is`           IS `in order until changed`
+            `must be in order from`    IS THE JOIN
+            `must be in order through` IS `no end`
+            `if it is out of order`    IS `each failure counts`
+            `the consequence`          IS BREACH BY Company BECAUSE "no register"
+    LEST BREACH BY Company BECAUSE "no register"
+```
+
+`THE JOIN` is the day on which the register was set up.
 
 ## Ending a contract over it
 
@@ -117,23 +147,26 @@ A failure is printed as the consequence you wrote.
 A duty that is not disturbed prints as the rule that watches it, and not as "insured":
 
 ```
-UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
-  PARTY Contractor MAY act PROVIDED FALSE WITHIN 8 HENCE FULFILLED
-HENCE (`changed by` OF act, THE JOIN, last)
+FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (THE TIME OF THE ACTION AT MOST last AND (`changes it` OF act))
+                  PARTY Contractor MAY act PROVIDED FALSE WITHIN 8 HENCE FULFILLED
+                HENCE (`changed by` OF act, THE JOIN, last))
+NOTE: the clock stands at 12
 ```
 
 Read it as: in order so far, watched for another 8 days, and the next act that changes something decides.
-[`l4 lts`](../regulative/lts-list.md) says of the same duty by when somebody would be in breach if nothing happened.
+Nobody can use that `MAY`; it only watches for the end of the last day.
+While the state is out of order there is a `MUST` in its place, with the day by which it has to be put right, and [`l4 lts`](../regulative/lts-list.md) gives that day as the next deadline.
 
-Reading a word such as [`KEPT`](../regulative/norm-log-read.md) of a lasting duty does not work.
-`KEPT` asks whether one ban was held to its last day; a lasting duty is not one ban, and has no action of its own to name.
+The words that ask [what became of a norm](../regulative/norm-log-read.md) cannot be asked of a lasting duty itself, and `l4 check` refuses it.
+`KEPT`, for one, asks whether a ban was held to its last day; a lasting duty has no act of its own to name.
 
 ## What it does not do
 
-- **The past.** It sees only what happens after it begins. If it begins on another day than the one in `watched from`, it refuses to answer and says why. A duty that begins later in a contract has to be told how things stood on that day.
+- **The past.** It sees only what happens after it begins. If it begins on another day than the one in `watched from`, it refuses to answer and says why. A duty that begins later in a contract, in a `HENCE`, is watched from `THE JOIN`, and has to be told how things stood on that day.
 - **Several of a kind.** It knows one state. With two policies running, cancelling one of them is taken for the end of all cover: a breach, and wrongly.
 - **One state for two clauses.** Each clause follows its own copy.
 - **How long it lasted.** A fine for each day has to be worked out another way.
+- **Part of a day.** On a trace with hours, the last day of cover is the moment you gave, so a renewal later that day is late.
 - `l4 explore` does not follow a contract with a lasting duty in it, and says so.
 
 "Act honestly at all times" is not a lasting duty.

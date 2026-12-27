@@ -363,6 +363,7 @@ All rows were run.
 - What follows, the `HENCE`, runs from the last day. That is so even when all in the part was done before it: a lease whose rents are paid still ends, and its deposit is still due.
   If nothing follows the last day, a part in which all is done is `FULFILLED` at once, and the day is not waited for.
 - A duty with no date that arises only because the last day is over, such as what follows a ban that ran to that day, never starts. Nobody could have done it in time.
+- Nor does what follows a permission that nobody can use (`MAY … PROVIDED FALSE`) and that runs to that day, dated or not: such a permission only watches for the end of the day (`LASTING-DUTIES-SPEC.md` §9).
 - A day fixed at the start that is over before the part begins ends it there: nothing in it is owed, nothing follows, and a note says so. A record that stands at the head of such a part is not written. A contract that expires on 31 December, and is to begin when a licence is granted, never begins if the licence comes in January.
 - A duty with no date in an `ROR` is a breach only if no other side is left. "Hand back the keys, or pay by next month" is dropped, because on the last day paying was still open.
 

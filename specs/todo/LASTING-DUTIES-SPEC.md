@@ -63,7 +63,9 @@ Rules 1, 4 and 7 carry Meng's second, fourth and third answers; the rest is assu
 3. **What is wrong when the first day comes falls due that day**, like any deadline: it can be put right to the end of it.
 4. **From the first day on, the act that puts it out of order is the breach**, at once, as with any ban, also when it is mended the same day. (Ruled.) Cancelling later on the same day does not undo it either, and a penalty stays owed when the contract is ended.
 5. **Acts of one date count in the order written**, as everywhere in L4. Days are whole numbers here; on a trace with hours, "the first day" and "the last day" are moments: a break at 20.5 is outside a period that ends on 20.
-6. **The last day is inside**, and the period can also end at an act (`UNTIL`).
+6. **The last day is inside**, and the period can also end at an act (`UNTIL`), or with the contract (`EXPIRES`).
+   Cover through the last day of the contract is enough: nobody is out of order on any day of it.
+   What is out of order on that day, and had to be put right by then, is a breach.
 7. **The person named answers for it, whosever act it was.** (Ruled.) CSL's duties work so: a party is "responsible that (but need not be in charge of)" an act (thesis, p. 41).
 8. **The drafter says whether it is over after a breach.** `one failure ends the duty`: as with a ban. `each failure counts`: it goes on, and the next break counts again, as an Act usually means.
    Two penalties open at the same time are both met by one payment, unless the act says which it is for. That is so for any two duties in L4.
@@ -280,14 +282,19 @@ That reader put the date of a lapse on the day after the last good one, where L4
 
 - **Its meaning is also written as a program** that knows nothing of the rule.
   It makes histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, and an ending of the whole contract, and says on which days the duty fails.
-  On 27 December 2026 the two agreed on 2,800 new ones, 1,008 of them with a breach.
-- **`jl4-core/test/golden/lasting-cases.l4`** keeps 203 of them, in one call and in two.
+  On 27 December 2026 the two agreed on 4,800 new ones, 2,000 of them in a contract with a last day; 1,600 had a breach.
+- **`jl4-core/test/golden/lasting-cases.l4`** keeps 225 histories, most of them in one call and in two.
   Twelve copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
+- **An independent review** wrote a judge of its own from §2 and compared 4,686 histories, with dates, quarter days, and the rule in every place in a contract.
+  It found that cover through the last day of a contract was called a breach, and some smaller things; they are mended, each with a test.
 
 What the rule asked of the evaluator:
 
 - **A duty that nobody can do** (`PROVIDED FALSE`) and whose day is over fails as soon as it is entered, with no later event needed, and without the note that it was entered too late.
   The rule uses such a duty so that the consequence follows at once and counts as the consequence of a failure (`UNTIL-SPEC.md` §1).
+- **A permission that nobody can use** (`MAY … PROVIDED FALSE`) only watches for the end of a day.
+  It runs out after everything else dated that day, the last day of the contract round it included, so what follows from its running out never starts if the contract ends that day.
+- **Neither is listed** when a contract ends as something left unfinished or kept.
 - **An `UNTIL` that stands in this library** prints no note when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
 
 **Left for later:** the information-level message with the rule's `@ends-because` reason is shown to whoever imports the library, as the ruling on that mark asks of every use.

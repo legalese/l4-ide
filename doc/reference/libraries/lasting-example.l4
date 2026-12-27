@@ -108,3 +108,37 @@ GIVETH A DEONTIC Party Act
   PARTY Contractor DOES `start the works` AT 12
   PARTY Contractor DOES `stop the works` AT 14
   WAITUNTIL 21
+
+-- 4. A register that has to be set up within 60 days, and kept from then on.
+
+DECLARE Body IS ONE OF Company, Registrar
+DECLARE Deed IS ONE OF
+    `set up the register`
+    `give up the register`
+
+GIVEN deed IS A Deed
+GIVETH A `Change`
+`what each act does to the register` deed MEANS
+  CONSIDER deed
+  WHEN `set up the register`  THEN `in order until changed`
+  WHEN `give up the register` THEN `out of order`
+
+GIVETH A DEONTIC Body Deed
+`set up and keep` MEANS
+  PARTY Company MUST `set up the register` WITHIN 60
+    HENCE `lasting duty` WITH
+            `liable, whoever acts`     IS Company
+            `what each act changes`    IS `what each act does to the register`
+            `watched from`             IS THE JOIN
+            `at first it is`           IS `in order until changed`
+            `must be in order from`    IS THE JOIN
+            `must be in order through` IS `no end`
+            `if it is out of order`    IS `each failure counts`
+            `the consequence`          IS BREACH BY Company BECAUSE "no register"
+    LEST BREACH BY Company BECAUSE "no register"
+
+-- set up on day 10 and given up on day 20: a breach on day 20
+#TRACE `set up and keep` AT 0 WITH
+  PARTY Company DOES `set up the register` AT 10
+  PARTY Company DOES `give up the register` AT 20
+  WAITUNTIL 61

@@ -190,7 +190,8 @@ The rules that decide whether a reviewer can trust the result:
 - **What must be so is a lasting duty, not an act.**
   "Shall maintain insurance", "must at all times keep a register" and "no works during the exams" are about what goes on between two acts, and a trace holds only the acts: a ban on starting works says `FULFILLED` for works that started before the ban and never stopped.
   Write them with the library `lasting` (target `unstable`; [the page](https://legalese.com/l4/reference/libraries/lasting)): say in one small rule what each act does to the state, give the first and the last day, and name who is liable.
-  Where the text first asks for the thing to be brought about, give the time for that as `must be in order from`, as an input if the text gives none.
+  Where the text first asks for the thing to be brought about ("set up within 60 days and keep"), decide which it means and record the other reading as a fork: a duty to set it up with a lasting duty in its `HENCE`, watched from `THE JOIN`, so that it is kept from the day it exists; or one lasting duty that begins on day 60, which forgives a gap before that.
+  The time is an input if the text gives none.
   Name the act as the lapse itself (`cancel the policy`), and never as a report that carries yes or no.
   An undisturbed duty prints as the rule that watches it, `UNTIL ANY PARTY DOES act PROVIDED … HENCE …`, and not as "insured"; say in NOTES.md what that means, so that a reviewer does not take it for an error.
   A trace records what happened, and not who proved it: that the works stopped is for whoever writes the trace, and not a finding of the encoding.
