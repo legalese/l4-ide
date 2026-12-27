@@ -81,6 +81,7 @@ On day 30 itself, or before it, nothing has failed yet, so the same act ends not
 
 - Give the duty a `LEST`, which says what is owed for the failure. Without one the failure is a breach, and ending the contract does not undo a breach.
 - `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
+- `OUTSTANDING` says yes of a duty whose day has not come, also when something else in the contract is already breached. Asked in another place, the question is then [refused or answered no](norm-log-read.md). So with an inspection missed on day 20 and a delivery due on day 30, a customer who may terminate while the delivery is outstanding can do so on day 25, and what follows the ending starts.
 - The question is asked before the part has seen the act.
 - A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
 - It also stops, and says so, if an `ROR` in the part could read an input that nobody supplied.

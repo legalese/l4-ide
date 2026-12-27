@@ -435,6 +435,22 @@ spec = do
             [ "DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, pay, stop", "GIVETH A DEONTIC Party Act", "c MEANS"
             , "  UNTIL PARTY Q DOES stop PROVIDED " <> asked, "    " <> part, "#TRACE c AT 0 WITH" ] <> map ("  " <>) events
           (part, events, [ (T.isPrefixOf "DEONTIC BREACHED" t, "30" `T.isInfixOf` t) | (t, _) <- results ]) `shouldBe` (part, events, [(True, True)])
+    it "is answered for cause after a breach, with every word, whatever follows and whatever is round it" $
+      for_ [ (word, part, whole) | word <- ["EVER FAILED", "UNCURED", "NOT REPAIRED", "NOT OUTSTANDING"]
+           , part <- ["PARTY P MUST go WITHIN 30", "(PARTY P MUST go WITHIN 30) RAND (PARTY Q MUST pay WITHIN 60)"]
+           , whole <- [["  ended"], ["  EXPIRES ON 90", "    ended"], ["  ended RAND (PARTY P MUST see WITHIN 80)"], ["  (PARTY P MUST see WITHIN 80) RAND ended"]] ] \ (word, part, whole) -> do
+        results <- ran $ T.unlines $
+          [ "DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, pay, stop, refund, see", "GIVETH A DEONTIC Party Act", "ended MEANS"
+          , "  UNTIL PARTY Q DOES stop PROVIDED " <> word <> " (PARTY P MUST go)", "    " <> part, "  HENCE PARTY P MUST refund WITHIN 5 LEST BREACH BY P BECAUSE \"no refund\""
+          , "GIVETH A DEONTIC Party Act", "c MEANS" ] <> whole <> ["#TRACE c AT 0 WITH", "  PARTY Q DOES stop AT 40", "  WAITUNTIL 46"]
+        (word, part, whole, [ (T.isPrefixOf "DEONTIC BREACHED" t, "30" `T.isInfixOf` t, "no refund" `T.isInfixOf` t) | (t, _) <- results ]) `shouldBe` (word, part, whole, [(True, True, True)])
+    it "says that a duty of the part is outstanding, also when what stands round the UNTIL is breached" $
+      for_ [("OUTSTANDING", True), ("EVER FAILED", False)] \ (word, ends) -> do
+        results <- ran $ T.unlines
+          [ "DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, see, stop, refund", "GIVETH A DEONTIC Party Act", "ended MEANS"
+          , "  UNTIL PARTY Q DOES stop PROVIDED " <> word <> " (PARTY P MUST go)", "    PARTY P MUST go WITHIN 30", "  HENCE PARTY P MUST refund WITHIN 5 LEST BREACH BY P BECAUSE \"no refund\""
+          , "GIVETH A DEONTIC Party Act", "c MEANS (PARTY P MUST see WITHIN 20) RAND ended", "#TRACE c AT 0 WITH", "  PARTY Q DOES stop AT 25", "  WAITUNTIL 31" ]
+        (word, [ (T.isPrefixOf "DEONTIC BREACHED" t, "no refund" `T.isInfixOf` t) | (t, _) <- results ]) `shouldBe` (word, [(True, ends)])
     it "is a power and no permission: no read of the norm log sees an ending line" $
       for_ [("EXERCISED", ["PARTY Q DOES stop AT 5"]), ("OUTSTANDING", ["(WAITUNTIL 5)"])] \ (word, earlier) -> do
         results <- ran $ T.unlines $

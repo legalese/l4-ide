@@ -873,7 +873,7 @@ checkNormWrite isArming rootArming breached cell seen effective site inst st
           [ normRefusalInside inst c r theWrite
           | (c, r) <- readsToCheck, inside theWrite.acPath r.acPath
           , Just d <- [r.acSeen], Just t <- [seen], Just eff <- [effective], Just ri <- [r.acInstant]
-          , t <= d, eff < ri || (eff == ri && r.acTie) ]
+          , t <= d, eff < ri || (eff == ri && r.acTie), not (breached && inEndingLine r) ]
     -- Only a decision that took effect at an earlier instant than the read's own event counts: it
     -- was made by a deadline that passed, which the event's settle step shows before any act is
     -- matched (N20), and a read sees what the settle step decided, so it is refused if that is not
@@ -883,6 +883,10 @@ checkNormWrite isArming rootArming breached cell seen effective site inst st
     -- the path of the read passes through the compound whose outcome is written: the write's
     -- path, outside it, is the end of the read's (paths are innermost first)
     inside w r = length w < length r && drop (length r - length w) r == w
+    -- the ending line of an UNTIL in the compound asks after the breach, and the machine writes
+    -- that the UNTIL breached, and what is round it, only when all is done. The compound has
+    -- breached whatever the line answers, as in 'breachesPart'
+    inEndingLine r = or [ asksFirst st s r | (s, _) <- take (length r.acPath - length theWrite.acPath) r.acPath ]
     -- An RAND says that it breached once its other side is done, which can be after an
     -- ending line has asked. The answer does not matter then: a breach goes up through
     -- every compound but an ROR, so the part had breached, and that stands

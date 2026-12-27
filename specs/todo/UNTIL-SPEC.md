@@ -519,8 +519,12 @@ Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; th
   Ending lines look at an act before the part does, and after the deadlines that the event shows have passed, so a read in one of them about the part has one answer, and is not refused as a read beside a sibling's entry would be.
   One entry can come late: an `RAND` says that it breached only when its other side is done, and `OUTSTANDING`, `UNCURED` and `REPAIRED` look at that.
   That is let through where the breach is the breach of the whole part, since the breach stands whatever the ending line answers, and is refused under an `ROR`.
+  For the same reason a line can ask although the breach of the `UNTIL`, or of what is round it, is written only after the act.
   Two rare cases are left.
   After such a breach, `OUTSTANDING` in an ending line says yes of the other duty, which nobody needs to do any more: the breach stands, but a later failure of that duty is missing from the list of what was breached.
+  It says yes too when the breach came from what stands round the `UNTIL`.
+  In `(PARTY P MUST see WITHIN 20) RAND (UNTIL PARTY Q DOES stop PROVIDED OUTSTANDING (PARTY P MUST go) …)`, with `see` missed on day 20 and `go` due on day 30, Q can stop on day 25, and what follows the ending starts.
+  By N13 the answer would be no, since nothing in a breached whole is outstanding.
   And those three words, asked of a duty in an `EVERY … ONCE ALL HAVE` without a `LEST`, are still refused by name when one member's own deadline has passed and another's has not.
   It is refused where a side of the part has not been run (item 5 below).
 - **An `ROR` with a side that refuses** holds the refusal (card S1 in `NORM-LOG-SPEC.md`), so the order of §2 holds inside it.
