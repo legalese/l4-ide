@@ -93,8 +93,19 @@ GIVETH A DEONTIC p a
       WHEN `no change` THEN before
       WHEN `out of order` THEN 0 MINUS `no end`
       WHEN `in order until changed` THEN `no end`
-      WHEN `in order at least through` day THEN `the later` before day
-      WHEN `in order only through` day THEN day
+      WHEN `in order at least through` day THEN `the later` before (`the same kind of day` day)
+      WHEN `in order only through` day THEN `the same kind of day` day
+
+    -- a date is a number to this rule, and one from the year 1000 on is a large one. So a day
+    -- written `365` among dates would be taken for a day in the year 1
+    GIVEN day IS A NUMBER
+    GIVETH A NUMBER
+    `the same kind of day` day MEANS
+      IF day AT LEAST `no end` OR (day LESS THAN `the year 1000`) EQUALS (`watched from` LESS THAN `the year 1000`)
+      THEN day
+      ELSE REFUSE "some days of this lasting duty are dates and some are numbers: write them all in one of the two ways"
+
+    `the year 1000` MEANS DATE_SERIAL (YMD 1000 1 1)
 
     `at the start` MEANS
       CONSIDER `at first it is`
@@ -129,52 +140,49 @@ GIVETH A DEONTIC p a
     GIVETH A DEONTIC p a
     `in order` last MEANS
       UNTIL ANY PARTY DOES act PROVIDED `changes it` act THE TIME OF THE ACTION last
-        IF last AT LEAST `must be in order through`
+        IF last PLUS 1 GREATER THAN `must be in order through`
         THEN `to the last day`
-        ELSE PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF last LEST `failure on` (`due` (last PLUS 1))
+        ELSE PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF last LEST `right by the end of` (`due` (last PLUS 1))
       HENCE `changed by` act THE JOIN last
 
     -- out of order, and to be put right by the end of `day`
     GIVEN day IS A NUMBER
     GIVETH A DEONTIC p a
     `not in order` day MEANS
-      UNTIL ANY PARTY DOES act PROVIDED `puts it right` act THE TIME OF THE ACTION day
-        `failure on` day
+      UNTIL ANY PARTY DOES act PROVIDED THE TIME OF THE ACTION AT MOST day AND `puts it right` act THE TIME OF THE ACTION
+        `right by the end of` day
       HENCE `in order` (`last day` THE JOIN (`what each act changes` act))
 
-    -- nobody can do the first of these in time, so it fails when `day` is over and leads to
-    -- the consequence, which stays owed whatever ends. The second keeps the rule watching
+    -- a failure when `day` is over, and the watch goes on from there. No act ends this part
+    -- after that day, so nothing that follows a failure is ever cut off by putting it right
     GIVEN day IS A NUMBER
     GIVETH A DEONTIC p a
-    `failure on` day MEANS
+    `right by the end of` day MEANS
+      `failed` day (PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF day LEST `until it is right again`)
+
+    -- nobody can do this duty, so it fails when `day` is over, and leads to the consequence.
+    -- `watching on` goes on beside it, unless one failure is the end
+    GIVEN day IS A NUMBER
+          `watching on` IS A DEONTIC p a
+    GIVETH A DEONTIC p a
+    `failed` day `watching on` MEANS
       IF `if it is out of order` EQUALS `one failure ends the duty`
-      THEN PARTY `liable, whoever acts` MUST act PROVIDED FALSE WITHIN 0 OF day LEST `the consequence`
-      ELSE PARTY `liable, whoever acts` MUST act PROVIDED FALSE WITHIN 0 OF day LEST `the consequence`
-           RAND `to the last day`
+      THEN `the failure` day
+      ELSE (`the failure` day) RAND `watching on`
+
+    GIVEN day IS A NUMBER
+    GIVETH A DEONTIC p a
+    `the failure` day MEANS PARTY `liable, whoever acts` MUST act PROVIDED FALSE WITHIN 0 OF day LEST `the consequence`
+
+    GIVETH A DEONTIC p a
+    `until it is right again` MEANS
+      UNTIL ANY PARTY DOES act PROVIDED `puts it right` act THE TIME OF THE ACTION
+        `to the last day`
+      HENCE `in order` (`last day` THE JOIN (`what each act changes` act))
 
     -- a permission that nobody can use: it only watches, to the last day
     GIVETH A DEONTIC p a
     `to the last day` MEANS PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`
-
-    GIVEN act IS AN a
-          now IS A NUMBER
-          last IS A NUMBER
-    GIVETH A BOOLEAN
-    `changes it` act now last MEANS
-      CONSIDER `what each act changes` act
-      WHEN `no change` THEN FALSE
-      OTHERWISE now AT MOST last OR `puts it right` act now (`due` (last PLUS 1))
-
-    -- after its one failure there is nothing left to put right
-    GIVEN act IS AN a
-          now IS A NUMBER
-          day IS A NUMBER
-    GIVETH A BOOLEAN
-    `puts it right` act now day MEANS
-      CONSIDER `what each act changes` act
-      WHEN `no change` THEN FALSE
-      OTHERWISE (`last day` (now MINUS 1) (`what each act changes` act)) AT LEAST now
-            AND (now AT MOST day OR NOT `if it is out of order` EQUALS `one failure ends the duty`)
 
     GIVEN act IS AN a
           now IS A NUMBER
@@ -184,7 +192,24 @@ GIVETH A DEONTIC p a
       BRANCH
         IF (`last day` last (`what each act changes` act)) AT LEAST now THEN `in order` (`last day` last (`what each act changes` act))
         IF now LESS THAN `must be in order from` OR `there is time` THEN `not in order` (`due` now)
-        OTHERWISE `not in order` (now MINUS 1)
+        OTHERWISE `failed` (now MINUS 1) `until it is right again`
+
+    GIVEN act IS AN a
+          now IS A NUMBER
+          last IS A NUMBER
+    GIVETH A BOOLEAN
+    `changes it` act now last MEANS
+      CONSIDER `what each act changes` act
+      WHEN `no change` THEN FALSE
+      OTHERWISE now AT MOST last OR (now AT MOST (`due` (last PLUS 1)) AND `puts it right` act now)
+
+    GIVEN act IS AN a
+          now IS A NUMBER
+    GIVETH A BOOLEAN
+    `puts it right` act now MEANS
+      CONSIDER `what each act changes` act
+      WHEN `no change` THEN FALSE
+      OTHERWISE (`last day` (now MINUS 1) (`what each act changes` act)) AT LEAST now
 
 -- the same, with dates
 GIVEN p IS A TYPE
@@ -202,28 +227,10 @@ GIVETH A DEONTIC p a
 `lasting duty` MEANS
   `lasting duty` WITH
     `liable, whoever acts`     IS `liable, whoever acts`
-    `what each act changes`    IS `with real days`
+    `what each act changes`    IS `what each act changes`
     `watched from`             IS DATE_SERIAL `watched from`
     `at first it is`           IS `at first it is`
     `must be in order from`    IS DATE_SERIAL `must be in order from`
     `must be in order through` IS IF (DATE_SERIAL `must be in order through`) AT LEAST DATE_SERIAL (YMD 9999 12 31) THEN `no end` ELSE DATE_SERIAL `must be in order through`
     `if it is out of order`   IS `if it is out of order`
     `the consequence`          IS `the consequence`
-  WHERE
-    -- a day given as a number, 365, would be taken for a day in the year 1
-    GIVEN act IS AN a
-    GIVETH A `Change`
-    `with real days` act MEANS
-      CONSIDER `what each act changes` act
-      WHEN `in order at least through` day THEN `in order at least through` (`a real day` day)
-      WHEN `in order only through` day THEN `in order only through` (`a real day` day)
-      WHEN `no change` THEN `no change`
-      WHEN `out of order` THEN `out of order`
-      WHEN `in order until changed` THEN `in order until changed`
-
-    GIVEN day IS A NUMBER
-    GIVETH A NUMBER
-    `a real day` day MEANS
-      IF day LESS THAN DATE_SERIAL (YMD 1000 1 1)
-      THEN REFUSE "the days of this lasting duty are dates, and an act puts the state in order through a number: write that day as a date too"
-      ELSE day

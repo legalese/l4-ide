@@ -223,6 +223,11 @@ spec = do
         `shouldReturn` ("FULFILLED",
           [ "The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Seller MUST pay, due by 15."
           , "What would come next at 14 does not start, because the part it is in ended at 12: sale" ])
+    it "does not take an act of ANY PARTY that ends a remedy for the party in breach doing what it asks" $ do
+      let remedy who = ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 LEST", "    (UNTIL " <> who <> " DOES pay", "       PARTY Seller MUST collect WITHIN 30", "     HENCE PARTY Seller MUST deliver WITHIN 5)"]
+          acts = ["PARTY Buyer DOES terminate AT 12", "PARTY Seller DOES pay AT 14"]
+      fst <$> answers (remedy "ANY PARTY") acts `shouldReturn` "PARTY Seller MUST deliver WITHIN 5 HENCE FULFILLED"
+      fst <$> answers (remedy "PARTY Seller") acts `shouldReturn` "FULFILLED"
     it "names the day in a notice, and not the name it has in the rule" $
       snd <$> answers (bracketed notice <> ["RAND PARTY Buyer SHANT leak WITHIN 90"]) ["PARTY Buyer DOES `give notice` 60 AT 10", "PARTY Buyer DOES `withdraw` 60 AT 20"]
         `shouldReturn` ["The withdrawal at 20 came after the time for it was over, so it does nothing."]

@@ -103,7 +103,7 @@ lasting-duties.l4:145:1-148:17:
     AT 731
 lasting-duties.l4:149:1-152:16:
   FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
-                    PARTY Employer MAY act PROVIDED FALSE WITHIN 30 HENCE FULFILLED LEST (`failure on` OF (due OF (last PLUS 1)))
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 30 HENCE FULFILLED LEST (`right by the end of` OF (due OF (last PLUS 1)))
                   HENCE (`changed by` OF act, THE JOIN, last))
   NOTE: the clock stands at 700
 lasting-duties.l4:153:1-157:16:
@@ -114,7 +114,7 @@ lasting-duties.l4:153:1-157:16:
     AT 100
 lasting-duties.l4:159:1-162:16:
   FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
-                    PARTY Employer MAY act PROVIDED FALSE WITHIN 65 HENCE FULFILLED LEST (`failure on` OF (due OF (last PLUS 1)))
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 65 HENCE FULFILLED LEST (`right by the end of` OF (due OF (last PLUS 1)))
                   HENCE (`changed by` OF act, THE JOIN, last))
   NOTE: the clock stands at 300
 lasting-duties.l4:163:1-166:16:
@@ -132,9 +132,9 @@ lasting-duties.l4:168:1-171:47:
 lasting-duties.l4:195:1-200:16:
   DEONTIC BREACHED:
     BREACH
+    BY Bank BECAUSE "capital below the minimum" AT 50
     BY Bank BECAUSE "capital below the minimum" AT 120
     BY Bank BECAUSE "Authority not notified" AT 120
-    BY Bank BECAUSE "capital below the minimum" AT 50
 lasting-duties.l4:223:1-71:
   `while the Part applies` can start itself again: `while the Part applies` and `while it does not` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
   Its author says why it does, with the @ends-because above `while the Part applies`:

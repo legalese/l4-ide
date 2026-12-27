@@ -284,12 +284,13 @@ A first set of names was shown to a reader who knew no L4, and the ones that rea
 That reader dated a lapse on the day after the last good one, where the rule then said the last good day; the rule now says what the reader said.
 
 - **Its meaning is also written as a program** that knows nothing of the rule.
-  It makes histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, and an ending of the whole contract, and says on which days the duty fails.
-  On 27 December 2026 the two agreed on 3,000 new ones, 1,500 of them in a contract with a last day; 917 had a breach.
-- **`jl4-core/test/golden/lasting-cases.l4`** keeps 234 histories, most of them in one call and in two.
-  Fourteen copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
-- **An independent review** wrote a judge of its own from §2 and compared 4,686 histories, with dates, quarter days, and the rule in every place in a contract.
-  It found that cover through the last day of a contract was called a breach, because a lapse was dated on the last day of cover; and some smaller things. They are mended, each with a test.
+  It makes histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, the second by the other party too, and an ending of the whole contract, and says on which days the duty fails.
+  On 27 December 2026 the two agreed on 4,000 new ones, 2,448 of them in a contract with a last day; 1,221 had a breach.
+- **`jl4-core/test/golden/lasting-cases.l4`** keeps 258 histories, most of them in one call and in two.
+  Sixteen copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
+- **Two independent reviews** each wrote a judge of their own from §2, and compared 4,686 and 3,944 histories, with dates, quarter days, and the rule in every place in a contract.
+  The first found that cover through the last day of a contract was called a breach, because a lapse was dated on the last day of cover.
+  The second found that a cure cut off what a penalty leads to, in a form of the rule that was never published, and that a lasting duty owed for a failure ended at the first act of the party who failed. These and some smaller things are mended, each with a test.
 
 What the rule asked of the evaluator:
 
@@ -298,6 +299,8 @@ What the rule asked of the evaluator:
   So does a permission that nobody can use; the rule uses one to refuse at once when it begins on the wrong day.
   Only the word `FALSE` is recognised. With another condition that is never true, such as `PROVIDED (1 EQUALS 2)`, the answer is the same, but it is given when the next event comes, as for any duty entered too late: 800 histories were run with the rule written so, and none differed.
 - **Neither is listed** when a contract ends as something left unfinished or kept.
-- **An `UNTIL` that stands in this library** prints no note when it is ended, or when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
+- **An `UNTIL` that stands in this library** prints no note when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
+- **An act of `ANY PARTY` that ends a remedy** is not the party in breach doing what the remedy asks (`UNTIL-SPEC.md` §2, rule 4).
+  So a lasting duty that is itself owed for a failure goes on after the contract has ended, whoever acts.
 
 **Left for later:** the information-level message with the rule's `@ends-because` reason is shown to whoever imports the library, as the ruling on that mark asks of every use.
