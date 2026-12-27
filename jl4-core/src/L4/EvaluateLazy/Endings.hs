@@ -17,6 +17,7 @@ module L4.EvaluateLazy.Endings
   , endsPart
   , CountKind (..), countKind, isCount
   , isNotice
+  , asksNobody
   , isLate
   , EndingView (..), WithdrawalView (..), viewEndings
   , canBeEnded
@@ -27,7 +28,7 @@ import L4.Annotation (emptyAnno)
 import L4.Evaluate.ValueLazy
 import L4.Syntax
 
-untilRef, anyoneRef, nobodyRef, endsPartRef, lastDayRef, noticedDayRef, noticesRef, lateRef :: Resolved
+untilRef, anyoneRef, nobodyRef, endsPartRef, endsPartAnyoneRef, lastDayRef, noticedDayRef, noticesRef, lateRef :: Resolved
 untilRef      = endingName 1 "UNTIL"
 anyoneRef     = endingName 2 "ANY PARTY"
 nobodyRef     = endingName 3 "nobody"
@@ -36,6 +37,7 @@ lastDayRef    = endingName 5 "the last day is over"
 noticedDayRef = endingName 6 "the last day of a notice is over"
 noticesRef    = endingName 7 "another notice"
 lateRef       = endingName 8 "too late to withdraw"
+endsPartAnyoneRef = endingName 9 "the part ends, whoever acts"
 
 -- | @ANY PARTY@, as a running ending line holds it.
 isAnyone :: Either RExpr (Value a) -> Bool
@@ -56,7 +58,7 @@ endingLines :: [Ending Resolved] -> Maybe (Expr Resolved) -> [RExpr]
 endingLines ends shared = concatMap line ends
   where
     line = \ case
-      EndsUpon ann acts own -> [ power a (App ann endsPartRef (follows own)) | a <- acts ]
+      EndsUpon ann acts own -> [ power a (App ann (endsBy a.actor) (follows own)) | a <- acts ]
       EndsOnDay ann day Nothing _ own -> [count ann day (App ann lastDayRef (follows own))]
       EndsOnDay ann day (Just notice) back own ->
         let counted = count ann day (App ann noticedDayRef (follows own))
@@ -65,6 +67,9 @@ endingLines ends shared = concatMap line ends
                [ LocalDecide ann (MkDecide ann (MkTypeSig ann (MkGivenSig ann []) Nothing) (MkAppForm ann noticesRef [] Nothing)
                    (power notice (RAnd ann running (Var ann noticesRef)))) ] ]
     follows own = maybe (toList shared) pure own
+    endsBy = \ case
+      OneParty {} -> endsPartRef
+      AnyParty {} -> endsPartAnyoneRef
     power a next = Regulative a.anno ((permission a) {hence = Just next} :: Deonton Resolved)
     -- once its time is over, a withdrawal does nothing but be noted
     withdrawal w = Regulative w.anno ((permission w)
@@ -87,7 +92,7 @@ endingLines ends shared = concatMap line ends
 -- | Does this end the part, and what follows then?
 endsPart :: RExpr -> Maybe (Maybe RExpr)
 endsPart = \ case
-  App _ f next | f `is` endsPartRef -> Just (listToMaybe next)
+  App _ f next | f `is` endsPartRef || f `is` endsPartAnyoneRef -> Just (listToMaybe next)
   _ -> Nothing
 
 -- | Who set a last day: the contract, or a notice.
@@ -108,6 +113,13 @@ isCount = isJust . (countKind =<<)
 -- | What a notice leads to: its count, and more notices.
 isNotice :: RExpr -> Bool
 isNotice = isJust . noticeOf
+
+-- | An act that leads here is asked of nobody, so it is not the party in breach doing
+-- what a remedy asks (UNTIL-SPEC §2, rule 4): a notice, and an ending by @ANY PARTY@.
+asksNobody :: RExpr -> Bool
+asksNobody e = isNotice e || case e of
+  App _ f _ -> f `is` endsPartAnyoneRef
+  _         -> False
 
 noticeOf :: RExpr -> Maybe RExpr
 noticeOf = \ case

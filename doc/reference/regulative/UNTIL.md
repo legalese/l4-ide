@@ -101,6 +101,10 @@ When a part ends, what is still pending in it is sorted by one question: is it t
 
 An ending on a day is different in the last row: see [below](#ending-on-a-day).
 
+What a `LEST` asks can have an ending line of its own, as in "repair it, until the buyer calls it off".
+An act on such a line is the party who failed doing what was asked only if the line names that party, and what follows it is then dropped.
+`ANY PARTY` asks nobody, so what follows `UNTIL ANY PARTY DOES …` is kept, also when the party who failed acts.
+
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
 

@@ -166,6 +166,7 @@ Let `k` be the first event that matches a closing line; of two events with one d
    - A right to claim leads to what it claims: the buyer who claims before cancelling and the one who claims after it are both paid.
    - A repair, once done, leads to nothing: "repair, and then the next delivery" does not revive the contract.
    - A remedy with an ending of its own ("repair it, until the buyer releases you") is kept with that ending.
+     Where that ending is an act of `ANY PARTY`, it is asked of nobody, so it is not the party in breach doing what the remedy asks, whoever acts: what follows it is kept too. An act that the ending line gives to the party in breach is.
    - What follows a `MAY` that merely lapsed is no remedy (OWED, condition 4).
    - A failure from before `c` began does not count: a buyer who releases the repairer ends the repair, although the repair is there because of a failure.
 5. Everything else is dropped. A deadline that falls on the instant of `k` has not passed, so that duty is dropped and not breached (CLOSING, condition 1).

@@ -8051,7 +8051,7 @@ backwardContractFrame val = \ case
     -- See 'sentinelArgs'.
     continueWithFollowup :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
     continueWithFollowup mParty lifecycle0 env followup0 events time seen = do
-      unread <- if isNotice followup0 then pure Nothing else unreadPart (toList mParty) lifecycle0.standing
+      unread <- if asksNobody followup0 then pure Nothing else unreadPart (toList mParty) lifecycle0.standing
       case unread of
         Just part -> do
           pushFrame (ContractFrame (Settle MkSettle {party = mParty, lifecycle = lifecycle0, env, followup = followup0, events, time, seen}))
@@ -8060,7 +8060,7 @@ backwardContractFrame val = \ case
 
     partyKnown :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
     partyKnown mParty lifecycle0 env followup0 events time seen = do
-      standing <- if isNotice followup0 then pure lifecycle0.standing {stepping = Nothing} else settled (toList mParty) lifecycle0.standing
+      standing <- if asksNobody followup0 then pure lifecycle0.standing {stepping = Nothing} else settled (toList mParty) lifecycle0.standing
       followup <- unlessDead standing time followup0
       let lifecycle = lifecycle0 {standing}
       -- smucclaw/l4-ide#1075: every hand-off closes the obligation that
