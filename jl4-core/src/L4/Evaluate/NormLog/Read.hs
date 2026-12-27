@@ -140,6 +140,9 @@ data NormState
   | Violated
   | Kept
   | Lapsed
+  | Dropped
+    -- ^ the part of an @UNTIL@ or @EXPIRES@ that it was in ended first. None of the
+    -- words of a read sees it, and it repairs nothing (assumed, not ruled, 2026-12-27)
   | Failed !FailedTo
   deriving stock (Eq, Show)
 
@@ -224,6 +227,7 @@ isNormFate = \case
   FateKept      -> True
   FateExercised -> True
   FateLapsed    -> True
+  FateDropped   -> True
   _             -> False
 
 -- | The outcomes that decide a compound or a barrier: the reduction of an
@@ -246,6 +250,7 @@ fulfilling = \case
   Exercised -> True
   Kept      -> True
   Lapsed    -> True
+  Dropped   -> False
   _         -> False
 
 -- | A fate that is a miss or a breach of what the norm asked.
@@ -264,6 +269,7 @@ stateOfFate = \case
   FateKept      -> Kept
   FateExercised -> Exercised
   FateLapsed    -> Lapsed
+  FateDropped   -> Dropped
   _             -> Outstanding
 
 -- | The log, indexed once for a read at one instant.
@@ -290,7 +296,7 @@ mkCtx d es = MkCtx
   , cxJoins = Map.fromList [ (c, e) | e <- es, isJoinOutcome e.neFate, Just c <- [e.neNorm] ]
   , cxBound = Map.fromListWith max
       [ (c, t)
-      | e <- es, isNormFate e.neFate, e.neFate /= FateArmed
+      | e <- es, isNormFate e.neFate, e.neFate `notElem` [FateArmed, FateDropped]
       , c : _ <- [e.neEnclosing], Just t <- [e.neObserved] ]
   , cxKids = Map.fromListWith (flip (<>)) [ (o.noParent, [e]) | e <- es, Just o <- [e.neOrigin] ]
   }
@@ -421,6 +427,11 @@ viewNorm ctx r = ownNorm ctx r >>= \case
   Nothing -> Right Nothing
   Just (armed, seen) -> do
     st <- case seen of
+      -- the part it was in has ended. A compound that had decided without it before
+      -- that still has, so what was repaired then stays repaired
+      Just e | FateDropped <- e.neFate -> do
+        moot <- decidedWithout ctx armed
+        pure (if moot then DecidedWithout else Dropped)
       Just e  -> do
         -- a miss under a compound that an ROR fulfilled: an ROR held off the
         -- in-step path runs its left operand over the whole trace, so the log
@@ -667,6 +678,7 @@ isCured d es v = case v.nvState of
             -- 2026-12-26: "a permission that merely lapsed is not a repair"); before
             -- it, a lapse counted as one (decided by Claude 2026-11-24)
             Lapsed         -> Right False
+            Dropped        -> Right False
       where seen' = Set.insert r seen
 
     performedBy r = case (who, instanceBearer (entriesOf r)) of

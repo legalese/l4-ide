@@ -75,6 +75,7 @@ Obligations, permissions and prohibitions: who must, may or must not do what, by
 | [EVENT](regulative/EVENT.md)                             | What a party did and when; WAITUNTIL                                                                                                 |
 | [AFTER](regulative/AFTER.md)                             | When the window opens: the opening edge, after WITHIN's closing edge                                                                 |
 | [EVERY](regulative/EVERY.md)                             | An obligation on every member of a group at once                                                                                     |
+| [UNTIL and EXPIRES](regulative/UNTIL.md)                 | Ending a contract that is running: by an act, on a day, by a notice                                                                  |
 | [What is owed now: `l4 lts`](regulative/lts-list.md)     | Given what has happened, what is owed, what would discharge it                                                                       |
 | [The state graph](regulative/STATE-GRAPH.md)             | A map of a regulative rule: every state it can be in                                                                                 |
 

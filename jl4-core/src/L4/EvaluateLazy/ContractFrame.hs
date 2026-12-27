@@ -1,8 +1,9 @@
 module L4.EvaluateLazy.ContractFrame where
 
-import Base (Text)
+import Base (Map, Text)
 import L4.Evaluate.ValueLazy
 import L4.EvaluateLazy.DeonticStep (DeonticStep, NormKey)
+import L4.EvaluateLazy.Endings (CountKind)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
 
@@ -44,6 +45,13 @@ data ContractFrame
   -- 1. If there's a lest clause, then go on by evaluting the lest clause
   -- 2. If there's no lest clause, we attach all the information we have
   --    to a breach and return that instead
+  | CountFrom CountFrom
+  -- ^ the last day of an ending line is being worked out, as its count begins
+  | Settle SettleFrame
+  -- ^ a part of a party is worked out, to know if the party who failed is the one
+  -- who has now done what was asked
+  | Told Signal
+  -- ^ what waits under this frame is told something in the place of an event
   | Contract5b CheckTiming
   -- ^ 'Contract5' with its turn come: in a compound whose sides run in step, a
   -- deadline that an event has passed lapses when it is the earliest one left
@@ -385,6 +393,8 @@ data CheckTiming = CheckTiming
     -- the first event, when @time@ is still the arming time; after this
     -- frame the remaining due is relative again ('Right (ValNumber newDue)')
     -- and the anchor is spent.
+  , dueNow :: Maybe WHNF
+    -- ^ the closing edge, while the side waits for its turn to lapse
   , openT :: Maybe Rational
     -- ^ the instant the window opens, absolute, when the act has an
     -- @AFTER@ and the window has not yet opened; what the residual's
@@ -404,6 +414,10 @@ data CheckTiming = CheckTiming
 data LookAtEvent = LookAtEvent
   { party :: MaybeEvaluated
   , look  :: PartyWHNF
+  , late  :: Bool
+    -- ^ the group it is a member of had its own deadline before the event, so the
+    -- event is not looked at. A group in the part of an @UNTIL@ waits for its turn
+    -- even so, because a last day may have come first
   }
   deriving stock Show
 
@@ -851,6 +865,69 @@ data ResolvePartyFrame = ResolvePartyFrame
   }
   deriving stock Show
 
+-- | A hand-off that waits to know if two parties are one.
+data SettleFrame = MkSettle
+  { party     :: Maybe WHNF
+  , lifecycle :: Lifecycle
+  , env       :: Environment
+  , followup  :: RExpr
+  , events    :: Reference
+  , time      :: Reference
+  , seen      :: Int
+  }
+  deriving stock Show
+
+-- | What waits in the part of an @UNTIL@ is told, in the place of the event in hand.
+data Signal
+  = PassOver
+    -- ^ the act has ended the part, and is not for it
+  | DueBy !Rational !Int
+    -- ^ this last day of this ending is over, and what has no date was due on it
+  | OverOn !Rational
+    -- ^ the part ended with this day
+  deriving stock Show
+
+-- | The count of a last day, as it begins: first the time is worked out, and then
+-- the day.
+data CountFrom = MkCountFrom
+  { env    :: Environment
+  , party  :: MaybeEvaluated
+  , act    :: RAction Resolved
+  , kind   :: CountKind
+  , lest   :: RExpr
+  , day    :: RExpr
+    -- ^ the last day, or the length of time until it
+  , isLength :: Bool
+  , len    :: Maybe WHNF
+    -- ^ the length, once it is worked out
+  , time   :: Reference
+  , events :: Reference
+  , from   :: Maybe Rational
+    -- ^ when the count begins, once that is known
+  }
+  deriving stock Show
+
+-- | How a duty stands to the endings round it (UNTIL-SPEC §2, rule 4).
+--
+-- It is kept when one of them comes if it is there because a duty in that ending's
+-- part failed. What a remedy leads to is part of the remedy, until the party who
+-- failed has done what it asks: from there on the contract goes on.
+data Standing = MkStanding
+  { inside   :: !(Map Int Reference)
+    -- ^ the endings round it, each by its number
+  , owed     :: !(Map Int Reference)
+    -- ^ those of them in whose part something failed that this is owed for, each
+    -- with the party who failed
+  , afterEnd :: !(Maybe Reference)
+    -- ^ one of them has come, and this was kept
+  , stepping :: !(Maybe StandStep)
+    -- ^ the step that is being taken from a duty, until its party is known
+  }
+  deriving stock Show
+
+data StandStep = DidIt | FailedIt | LetItLapse
+  deriving stock (Eq, Show)
+
 -- | The positions in the life of an obligation that its continuation may
 -- anchor a @WITHIN@ to (EVERY-EACH-QUANTIFIER-SPEC §5.1.1, R-Q7B: @OF THE
 -- JOIN@, @OF THE DEADLINE@, @OF THE ARMING@). Built by the obligation at the
@@ -864,7 +941,9 @@ data ResolvePartyFrame = ResolvePartyFrame
 -- NEAREST enclosing one, dynamically, which for a continuation written
 -- inline is also the one the type checker assumes.
 data Lifecycle = MkLifecycle
-  { join     :: Maybe Reference
+  { standing :: !Standing
+    -- ^ what a duty that starts here is owed for
+  , join     :: Maybe Reference
     -- ^ the instant the join fired — the hand-off clock under @HENCE@. Absent
     -- under @LEST@: the join did not fire (the checker refuses @THE JOIN@
     -- there).

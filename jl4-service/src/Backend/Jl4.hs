@@ -2303,6 +2303,11 @@ valueToFnLiteral ei = \case
   Eval.ValHeld answer _ -> valueToFnLiteral ei answer
   Eval.ValGroup shown _ -> valueToFnLiteral ei shown
 
+  -- a part that is running, and the lines that can end it
+  Eval.ValROp _env Eval.ValRUntil part closings -> do
+    partLit <- serializeEitherValue ei part
+    pure $ FnObject [("UNTIL", FnArray (FnLitString <$> endingTexts closings)), ("PART", partLit)]
+
   Eval.ValROp _env op left right -> do
     leftLit <- serializeEitherValue ei left
     rightLit <- serializeEitherValue ei right

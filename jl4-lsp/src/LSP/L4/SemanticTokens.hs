@@ -235,6 +235,25 @@ instance ToSemTokens Context PosToken (Deadline Name) where
 -- AFTER is a keyword token of the node's own Anno, so the derived instance
 -- places it like WITHIN's (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, 2026-09-16).
 instance ToSemTokens Context PosToken (Opening Name) where
+-- | The identifier tokens of a node's own that act as keywords there, and what it
+-- holds as itself.
+ownWordsAreKeywords :: ToSemTokens c PosToken a => Anno -> a -> SemanticTokensM c PosToken [SemanticToken]
+ownWordsAreKeywords ann e = do
+  as' <- asks (.semanticTokenType)
+  withTokenType identIsKeyword $ traverseCsnWithHoles ann [local (\ i -> i {semanticTokenType = as'}) (toSemTokens e)]
+
+-- An ending line's ANY and ON are identifier tokens shown as the keywords they act
+-- as, and live in the node's own Anno (UNTIL-SPEC).
+instance ToSemTokens Context PosToken (Ending Name) where
+instance ToSemTokens Context PosToken (LastDay Name) where
+  toSemTokens = \ case
+    OnDay ann e       -> ownWordsAreKeywords ann e
+    AfterLength ann e -> ownWordsAreKeywords ann e
+instance ToSemTokens Context PosToken (EndingAct Name) where
+instance ToSemTokens Context PosToken (EndingActor Name) where
+  toSemTokens a = case a of
+    AnyParty{} -> withTokenType identIsKeyword $ genericToSemTokens a
+    OneParty{} -> genericToSemTokens a
 -- The anchor's words live in its own Anno (R-Q7B: JOIN, DEADLINE and ARMING
 -- are identifier tokens shown as the keywords they act as); the expression
 -- form has no such words, and its identifiers are highlighted as themselves.
@@ -383,6 +402,16 @@ instance ToSemTokens () PosToken (Deadline Resolved) where
 instance ToSemTokens () PosToken (Filter Resolved)
 
 instance ToSemTokens () PosToken (Opening Resolved) where
+instance ToSemTokens () PosToken (Ending Resolved) where
+instance ToSemTokens () PosToken (LastDay Resolved) where
+  toSemTokens = \ case
+    OnDay ann e       -> ownWordsAreKeywords ann e
+    AfterLength ann e -> ownWordsAreKeywords ann e
+instance ToSemTokens () PosToken (EndingAct Resolved) where
+instance ToSemTokens () PosToken (EndingActor Resolved) where
+  toSemTokens a = case a of
+    AnyParty{} -> withTokenType identIsKeyword $ genericToSemTokens a
+    OneParty{} -> genericToSemTokens a
 -- See the Name-phase instance above.
 instance ToSemTokens () PosToken (Anchor Resolved) where
   toSemTokens a = case a of

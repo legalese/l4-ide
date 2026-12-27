@@ -353,6 +353,11 @@ data Expr n =
   | IfThenElse Anno (Expr n) (Expr n) (Expr n)
   | MultiWayIf Anno [GuardedExpr n] (Expr n)
   | Regulative Anno (Deonton n)
+  | Ended      Anno [Ending n] (Expr n) (Maybe (Expr n))
+    -- ^ a part of a contract and the lines that end it (UNTIL-SPEC): the ending
+    -- lines, in the order written, the part, and what follows whichever ending
+    -- comes. That last is written only beside a single line with no @HENCE@ of
+    -- its own.
   | Consider   Anno (Expr n) [Branch n]
   -- | ParenExpr  Anno (Expr n) -- temporary
   | Lit        Anno Lit
@@ -703,6 +708,7 @@ trailingExpr bracketed wanted = go
         Env _ r                     -> go r
         Post _ _ _ r                -> go r
         Regulative _ d              -> ofLast (toList d.hence <> toList d.lest)
+        Ended _ _ part next         -> go (fromMaybe part next)
         Record _ _ _ v _ h          -> go (fromMaybe v h)
         Breach _ p r                -> ofLast (toList p <> toList r)
         _                           -> Nothing
@@ -745,6 +751,10 @@ data Deonton n
   , due :: Maybe (Deadline n)
     -- ^ @WITHIN d [OF anchor]@ \/ @BEFORE date@ on the act: bounds each
     -- performance — the window's CLOSING edge
+  , until :: Maybe (Ending n)
+    -- ^ @UNTIL PARTY p DOES a@ as a line of a ban: 'Ended' with the ban as its
+    -- part, for a ban that has only this one ending and nothing after it. On any
+    -- other rule the parser refuses it, and names the heading
   , join :: Maybe (Join n)
     -- ^ the @ONCE …@ line: when a quantified obligation's continuation fires
     -- (see 'Join'). Mandatory under an 'Every' that has a @HENCE@ or @LEST@;
@@ -959,6 +969,89 @@ data Opening n
   }
   deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
   deriving anyclass (SOP.Generic, NFData)
+
+-- | A line that ends a running part of a contract (UNTIL-SPEC §0), as a heading
+-- over the part or, on a ban alone, after it.
+data Ending n
+  = EndsUpon Anno [EndingAct n] (Maybe (Expr n))
+    -- ^ @UNTIL PARTY p DOES a [OR PARTY q DOES b …] [HENCE e]@: ends the part at
+    -- the first of these acts
+  | EndsOnDay Anno (LastDay n) (Maybe (EndingAct n)) (Maybe (EndingAct n)) (Maybe (Expr n))
+    -- ^ @EXPIRES ON day [WHEN notice [UNLESS withdrawal]] [HENCE e]@: ends the
+    -- part when that day is over. With a @WHEN@ the day is worked out when the
+    -- notice comes, and can name what the notice bound
+  deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
+  deriving anyclass (SOP.Generic, NFData)
+
+-- | The last day of an @EXPIRES@.
+data LastDay n
+  = OnDay Anno (Expr n)
+    -- ^ @ON day@: a DATE, or a NUMBER on a trace that counts days
+  | AfterLength Anno (Expr n)
+    -- ^ @AFTER length@: counted from the start of the part or, with a @WHEN@,
+    -- from the notice
+  deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
+  deriving anyclass (SOP.Generic, NFData)
+
+-- | An act that an ending line listens for: @PARTY p DOES a [PROVIDED g]
+-- [AFTER …] [WITHIN … or BEFORE …]@.
+data EndingAct n
+  = MkEndingAct
+  { anno   :: Anno
+  , actor  :: EndingActor n
+  , action :: RAction n
+    -- ^ its modal is 'DMay': the line gives a power to end the part, and asks
+    -- nobody to use it
+  , opens  :: Maybe (Opening n)
+  , due    :: Maybe (Deadline n)
+    -- ^ until when the power may be used. It does not end the part
+  }
+  deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
+  deriving anyclass (SOP.Generic, NFData)
+
+data EndingActor n
+  = OneParty Anno (Expr n)
+    -- ^ @PARTY p@
+  | AnyParty Anno
+    -- ^ @ANY PARTY@: whoever does it
+  deriving stock (GHC.Generic, Eq, Ord, Show, Functor, Foldable, Traversable)
+  deriving anyclass (SOP.Generic, NFData)
+
+-- | An expression as it is meant, with a ban's own @UNTIL@ line read as the heading
+-- it stands for.
+endedPart :: Expr n -> Expr n
+endedPart = \ case
+  Regulative ann d | Just line <- d.until -> Ended ann [line] (Regulative ann d {until = Nothing}) Nothing
+  e -> e
+
+-- | What follows an ending line's own ending, if it says so itself.
+endingHence :: Ending n -> Maybe (Expr n)
+endingHence = \ case
+  EndsUpon _ _ next      -> next
+  EndsOnDay _ _ _ _ next -> next
+
+-- | The acts an ending line listens for, each as the permission it is: for the
+-- checks that ask what waits for an event and what follows it. A last day with no
+-- notice waits for none. Whoever @ANY PARTY@ is stands there as a literal, which no
+-- check reads.
+endingPowers :: Ending n -> [Deonton n]
+endingPowers = \ case
+  EndsUpon _ acts next           -> map (power next) acts
+  EndsOnDay _ _ notice back next -> map (power next) (toList notice) <> map (power Nothing) (toList back)
+  where
+    power hence MkEndingAct {anno, actor, action, opens, due} =
+      MkDeonton {anno, subject = subjectOf actor, action, opens, due, until = Nothing, join = Nothing, hence, lest = Nothing}
+    subjectOf = \ case
+      OneParty ann e -> Party ann e
+      AnyParty ann   -> Party ann (Lit ann (StringLit ann "ANY PARTY"))
+
+-- | What this expression itself waits for: a duty, and the acts of a line that ends
+-- a part, each as a permission.
+waitedFor :: Expr n -> [Deonton n]
+waitedFor = \ case
+  Ended _ ends _ _ -> concatMap endingPowers ends
+  Regulative _ d   -> d : foldMap endingPowers d.until
+  _                -> []
 
 -- | What an anchored edge counts from: @WITHIN d OF anchor@ (R-Q7B and
 -- R-Q7C, §5.1.1), and since 2026-09-16 @AFTER d OF anchor@ too (§5.1.2).
@@ -1809,6 +1902,14 @@ deriving via L4Syntax (Deadline n)
   instance HasAnno (Deadline n)
 deriving via L4Syntax (Opening n)
   instance HasAnno (Opening n)
+deriving via L4Syntax (Ending n)
+  instance HasAnno (Ending n)
+deriving via L4Syntax (EndingAct n)
+  instance HasAnno (EndingAct n)
+deriving via L4Syntax (EndingActor n)
+  instance HasAnno (EndingActor n)
+deriving via L4Syntax (LastDay n)
+  instance HasAnno (LastDay n)
 deriving via L4Syntax (Filter n)
   instance HasAnno (Filter n)
 deriving via L4Syntax (Anchor n)
@@ -1863,6 +1964,10 @@ deriving anyclass instance ToConcreteNodes PosToken UponEach
 deriving anyclass instance ToConcreteNodes PosToken (Threshold Name)
 deriving anyclass instance ToConcreteNodes PosToken (Deadline Name)
 deriving anyclass instance ToConcreteNodes PosToken (Opening Name)
+deriving anyclass instance ToConcreteNodes PosToken (Ending Name)
+deriving anyclass instance ToConcreteNodes PosToken (EndingAct Name)
+deriving anyclass instance ToConcreteNodes PosToken (EndingActor Name)
+deriving anyclass instance ToConcreteNodes PosToken (LastDay Name)
 deriving anyclass instance ToConcreteNodes PosToken (Filter Name)
 deriving anyclass instance ToConcreteNodes PosToken (Anchor Name)
 -- DeonticModal has no source tokens, so return empty list
@@ -1923,6 +2028,10 @@ deriving anyclass instance ToConcreteNodes PosToken (Join Resolved)
 deriving anyclass instance ToConcreteNodes PosToken (Threshold Resolved)
 deriving anyclass instance ToConcreteNodes PosToken (Deadline Resolved)
 deriving anyclass instance ToConcreteNodes PosToken (Opening Resolved)
+deriving anyclass instance ToConcreteNodes PosToken (Ending Resolved)
+deriving anyclass instance ToConcreteNodes PosToken (EndingAct Resolved)
+deriving anyclass instance ToConcreteNodes PosToken (EndingActor Resolved)
+deriving anyclass instance ToConcreteNodes PosToken (LastDay Resolved)
 deriving anyclass instance ToConcreteNodes PosToken (Filter Resolved)
 deriving anyclass instance ToConcreteNodes PosToken (Anchor Resolved)
 -- Manual instance for RAction to skip the modal field (which has no source tokens)
@@ -2272,6 +2381,10 @@ deriving anyclass instance HasSrcRange UponEach
 deriving anyclass instance HasSrcRange (Threshold a)
 deriving anyclass instance HasSrcRange (Deadline a)
 deriving anyclass instance HasSrcRange (Opening a)
+deriving anyclass instance HasSrcRange (Ending a)
+deriving anyclass instance HasSrcRange (EndingAct a)
+deriving anyclass instance HasSrcRange (EndingActor a)
+deriving anyclass instance HasSrcRange (LastDay a)
 deriving anyclass instance HasSrcRange (Filter a)
 deriving anyclass instance HasSrcRange (Anchor a)
 deriving anyclass instance HasSrcRange (LocalDecl a)
@@ -2365,6 +2478,10 @@ deriving anyclass instance Serialise UponEach
 deriving anyclass instance Serialise n => Serialise (Threshold n)
 deriving anyclass instance Serialise n => Serialise (Deadline n)
 deriving anyclass instance Serialise n => Serialise (Opening n)
+deriving anyclass instance Serialise n => Serialise (Ending n)
+deriving anyclass instance Serialise n => Serialise (EndingAct n)
+deriving anyclass instance Serialise n => Serialise (EndingActor n)
+deriving anyclass instance Serialise n => Serialise (LastDay n)
 deriving anyclass instance Serialise n => Serialise (Filter n)
 deriving anyclass instance Serialise n => Serialise (Anchor n)
 deriving anyclass instance Serialise DeonticModal

@@ -2489,6 +2489,7 @@ unsupported :: Expr Resolved -> Text
 unsupported e = "this construct is outside the v1 Catala fragment (§6): " <> case e of
   Regulative{} -> "a deontic/regulative rule (PARTY / MUST / MAY / SHANT). Catala models no \
                   \obligation, party, or time-bounded action (§5.1)"
+  Ended{}      -> "UNTIL / EXPIRES — Catala models no deontic layer (§5.1)"
   Event{}      -> "EVENT — Catala has no event or trace notion (§5.1)"
   Fetch{}      -> "FETCH — emitted Catala is pure and self-contained (§5.1)"
   Post{}       -> "POST — emitted Catala is pure and self-contained (§5.1)"

@@ -16,6 +16,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A tab character](#a-tab-character)
 - [A HENCE or LEST for a rule that already has one](#a-hence-or-lest-for-a-rule-that-already-has-one)
 - [A HENCE or LEST that no rule can take](#a-hence-or-lest-that-no-rule-can-take)
+- [UNTIL or EXPIRES in the wrong place](#until-or-expires-in-the-wrong-place)
+- [A HENCE or a time that could belong to two lines](#a-hence-or-a-time-that-could-belong-to-two-lines)
 - [IF without ELSE](#if-without-else)
 - [Arguments on the lines below a function](#arguments-on-the-lines-below-a-function)
 - [Calls in a row that read two ways](#calls-in-a-row-that-read-two-ways)
@@ -83,6 +85,12 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
 - [A rule that starts itself again](#a-rule-that-starts-itself-again)
 - [A LEST that can never be reached](#a-lest-that-can-never-be-reached)
+- [Something that an ending drops](#something-that-an-ending-drops)
+- [A time on an ending line](#a-time-on-an-ending-line)
+- [A ban on the act that ends the part](#a-ban-on-the-act-that-ends-the-part)
+- [An ending line that names no act](#an-ending-line-that-names-no-act)
+- [A last day that is not a day](#a-last-day-that-is-not-a-day)
+- [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
 - [A function named in an action](#a-function-named-in-an-action)
@@ -284,6 +292,65 @@ Here it goes on: `To make it that rule's LEST, put what follows its HENCE in bra
 
 **How to fix it:** write the keyword where the message says, and put what follows the `HENCE` in brackets when the message asks for that too, or the rule written there takes the keyword.
 If the keyword's body is on the next line, move the body with it.
+
+---
+
+<a id="parse-ending-misplaced"></a>
+
+### UNTIL or EXPIRES in the wrong place
+
+**Error:** `Only a ban (SHANT or MUST NOT) can have UNTIL as a line of its own. Write the UNTIL as a heading on a line of its own, with the rule under it, further right.`
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  PARTY Seller MUST deliver WITHIN 10
+  UNTIL PARTY Buyer DOES terminate
+```
+
+After a rule it is not clear how much of what stands before it an `UNTIL` ends, so L4 reads it as a heading only.
+After a name, brackets or a list of rules the message starts `UNTIL does not go here`, and says the same.
+
+**How to fix it:**
+
+```l4
+  UNTIL PARTY Buyer DOES terminate
+    PARTY Seller MUST deliver WITHIN 10
+```
+
+A ban can have the line because it lasts anyway: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES consent`.
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+---
+
+<a id="parse-ending-hence-unclear"></a>
+
+### A HENCE or a time that could belong to two lines
+
+**Error:** `More than one line ends this part, so it is not clear which of them this HENCE follows.`
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  UNTIL PARTY Buyer DOES terminate
+  UNTIL PARTY Seller DOES terminate
+    PARTY Seller MUST deliver WITHIN 10
+  HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+```
+
+**How to fix it:** write what follows each ending at the end of its own line, `UNTIL PARTY Buyer DOES terminate HENCE …`, and give it a name if it is long.
+
+The same error comes for a `HENCE` that stands further right than the ending line and further left than the part under it.
+In line with the ending line it is what follows the ending; at the start of the part or further right, it belongs to a rule in the part.
+
+The same error is given for a second `HENCE`, where the ending line has one already, and for a `HENCE` or a time after a ban's own `UNTIL`, which could be the ban's or the ending's.
+For those, write the `UNTIL` as a heading, with the ban under it.
 
 ---
 
@@ -2124,6 +2191,163 @@ A `MUST NOT` (or `SHANT`) is never warned about: its `LEST` follows the forbidde
 **How to fix it:** add a `WITHIN` (or a `BEFORE`) to say by when the action is due, or, for a `MAY`, when the permission ends.
 If nothing should follow, remove the `LEST`.
 See [Deadlines and consequences](../regulative/consequences.md#hence-and-lest) for when a `LEST` is taken.
+
+---
+
+<a id="lint-ending-drops-a-duty"></a>
+
+<a id="lint-ending-drops-an-instalment"></a>
+
+<a id="lint-ending-drops-what-follows"></a>
+
+### Something that an ending drops
+
+**Warning:** `If this contract is ended after PARTY Seller DOES deliver and before this is done, it is dropped:`, and the duty.
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  UNTIL PARTY Buyer DOES terminate
+    PARTY Seller MUST deliver WITHIN 10
+      HENCE PARTY Buyer MUST pay WITHIN 30
+```
+
+When the buyer terminates after the delivery, the price is dropped with the rest of the part: it is there because the seller performed, and an ending keeps only what an earlier failure left owing.
+The warning prints the clause to write beside the part, so that the price outlasts it:
+
+```l4
+  (UNTIL PARTY Buyer DOES terminate
+     PARTY Seller MUST deliver WITHIN 10)
+  RAND PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)
+```
+
+Under the clause the warning says what it does not do by itself:
+
+- that a name in it means nothing outside the rule it was taken from. Make the clause a rule of its own, with that name as an input;
+- that it is for one performance, where the act can be done again. Start it again after its `HENCE`;
+- that it has no time limit, so that it still waits when the part has ended. Give it a `WITHIN`.
+
+Two more warnings say the same of other things that an ending drops, and print what to write instead:
+
+- `This is part of what follows from a failure.` A payment that comes after another in its `HENCE` is dropped when the first is made, because what follows from a failure is kept only until the party who failed has done what is asked. Write the two side by side after the `LEST`. Both times then count from the failure.
+- `This follows an ending that is itself in a part that can be ended.` What follows the inner ending goes when the outer one comes. Where one clause can wait for the same ending beside the outer part, the warning prints it.
+
+If the duty is meant to go, as rent for the months after a lease has ended does, nothing needs to be done.
+See [UNTIL and EXPIRES](../regulative/UNTIL.md#what-is-kept-and-what-is-dropped).
+
+---
+
+<a id="lint-time-on-an-ending-line"></a>
+
+### A time on an ending line
+
+**Note:** `WITHIN 10 here says until when this act can end the part. The part does not end when that time is over.`
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  UNTIL PARTY Buyer DOES terminate WITHIN 10
+    PARTY Seller MUST deliver WITHIN 60
+```
+
+The buyer can end this sale for ten days, and after that it can no longer be ended.
+If that is what you mean, leave it.
+If the sale is to end after ten days, write `EXPIRES AFTER 10` as the heading.
+
+---
+
+<a id="lint-ending-act-is-forbidden"></a>
+
+### A ban on the act that ends the part
+
+**Warning:** `The act that ends this part is one that this ban in it forbids`
+
+```l4
+DECLARE Party IS ONE OF Borrower, Lender
+DECLARE Action IS ONE OF repay, sell
+
+GIVETH A DEONTIC Party Action
+`the loan` MEANS
+  UNTIL PARTY Borrower DOES sell
+    PARTY Borrower SHANT sell
+```
+
+The act that ends a part is not seen by anything in it, so selling ends this ban and does not break it.
+
+**How to fix it:** write the ban beside the part, or give the ending line an act or a condition that is not what the ban forbids.
+
+---
+
+<a id="lint-ending-names-no-act"></a>
+
+### An ending line that names no act
+
+**Warning:** `` `termnate` is not the name of an act, so it is a new name, and any act by PARTY Buyer ends the part. ``
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  UNTIL PARTY Buyer DOES termnate
+    PARTY Seller MUST deliver WITHIN 60
+```
+
+A name in an action that is not in scope is a new name, which matches whatever is done (see [What a name in an action means](../regulative/consequences.md)).
+So the buyer's first act of any kind would end this sale.
+
+**How to fix it:** correct the spelling.
+If any act by that party is to end the part, say so with `PROVIDED TRUE`, and the warning goes.
+
+---
+
+<a id="check-last-day-not-a-day"></a>
+
+### A last day that is not a day
+
+**Error:** `EXPIRES ON takes a day: a DATE, or a NUMBER where the contract counts days.`
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  EXPIRES ON "31 December"
+    PARTY Seller MUST deliver WITHIN 60
+```
+
+**How to fix it:** write the day as a DATE, `EXPIRES ON (YMD 2026 12 31)`, or as a NUMBER.
+`EXPIRES AFTER` takes a length of time instead: a NUMBER of days, or a [period](../regulative/periods.md).
+
+---
+
+<a id="lint-exit-by-ror"></a>
+
+### A contract that is left by an ROR
+
+**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`
+
+```l4
+DECLARE Party IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF deliver, pay, terminate, `return the deposit`
+
+GIVETH A DEONTIC Party Action
+`the sale` MEANS
+  (PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate
+```
+
+An `ROR` is fulfilled as soon as one side is, so when the buyer terminates, the seller's late delivery is no longer a breach, and no damages are owed for it.
+
+**How to fix it:** if the permission is meant to end the contract, write it as a heading over the other side: `UNTIL PARTY Buyer DOES terminate`.
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ---
 

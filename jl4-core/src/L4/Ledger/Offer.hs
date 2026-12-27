@@ -118,7 +118,8 @@ offersOf info m = MkOffers
   }
   where
     exprs = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
-    results = concat [ clauseOffers info (actionTypeOf e) d | e@(Regulative _ d) <- exprs ]
+    results = concat [ clauseOffers info (actionTypeOf e) d | e <- exprs, d <- waitedFor e ]
+
 
 -- | The type of the actions of a clause: the second argument of the
 -- @DEONTIC@ the type checker recorded for it. Taken from the clause itself

@@ -34,6 +34,7 @@
 - [Regulative rules](regulative/README.md)
   - [PARTY, MUST, MAY, SHANT](regulative/PARTY.md)
   - [Deadlines and consequences](regulative/consequences.md)
+  - [UNTIL and EXPIRES](regulative/UNTIL.md)
   - [BECAUSE](regulative/BECAUSE.md)
   - [DEONTIC](regulative/DEONTIC.md)
   - [EVENT](regulative/EVENT.md)

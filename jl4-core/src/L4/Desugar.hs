@@ -112,6 +112,7 @@ carameliseExprWithContext nd ctx = nd.readNode >>> \ case
   IfThenElse ann b t e -> IfThenElse ann (carameliseExprWithContext nd InertCtxNone b) (carameliseExprWithContext nd InertCtxNone t) (carameliseExprWithContext nd InertCtxNone e)
   MultiWayIf ann es e -> MultiWayIf ann (map (\(MkGuardedExpr ann' a b) -> MkGuardedExpr ann' (carameliseExprWithContext nd InertCtxNone a) (carameliseExprWithContext nd InertCtxNone b)) es) (carameliseExprWithContext nd InertCtxNone e)
   Regulative ann o -> Regulative ann ((carameliseDeonton nd) o)
+  Ended      ann ends part next -> Ended ann (fmap (carameliseEnding nd) ends) (carameliseExprBy nd part) (fmap (carameliseExprBy nd) next)
   Consider   ann e branches -> Consider ann (carameliseExprWithContext nd InertCtxNone e) (fmap (carameliseBranch nd) branches)
   Lit        ann l -> Lit ann l
   Percent    ann e -> Percent ann (carameliseExprWithContext nd InertCtxNone e)
@@ -173,13 +174,14 @@ carameliseEvent nd = \ case
 
 carameliseDeonton :: HasName n => ReadBack n -> Deonton n -> Deonton n
 carameliseDeonton nd = \ case
-  MkDeonton { anno, subject, action, opens, due, join = mjoin, hence, lest} ->
+  MkDeonton { anno, subject, action, opens, due, until = mUntil, join = mjoin, hence, lest} ->
     MkDeonton
       { anno
       , subject = (carameliseSubject nd) subject
       , action = (carameliseRAction nd) action
       , opens = fmap (carameliseOpening nd) opens
       , due = fmap (carameliseDeadline nd) due
+      , until = fmap (carameliseEnding nd) mUntil
       , join = fmap (carameliseJoin nd) mjoin
       , hence = fmap (carameliseExprBy nd) hence
       , lest = fmap (carameliseExprBy nd) lest
@@ -203,6 +205,21 @@ carameliseFilter nd = \ case
 carameliseOpening :: HasName n => ReadBack n -> Syntax.Opening n -> Syntax.Opening n
 carameliseOpening nd (MkOpening anno d ma) =
   MkOpening anno ((carameliseExprBy nd) d) (fmap (carameliseAnchor nd) ma)
+
+carameliseEnding :: HasName n => ReadBack n -> Ending n -> Ending n
+carameliseEnding nd = \ case
+  EndsUpon anno acts next -> EndsUpon anno (fmap act acts) (fmap (carameliseExprBy nd) next)
+  EndsOnDay anno day notice back next ->
+    EndsOnDay anno (lastDay day) (fmap act notice) (fmap act back) (fmap (carameliseExprBy nd) next)
+  where
+    lastDay = \ case
+      OnDay a e       -> OnDay a (carameliseExprBy nd e)
+      AfterLength a e -> AfterLength a (carameliseExprBy nd e)
+    act (MkEndingAct anno who a opens due) =
+      MkEndingAct anno (actor who) (carameliseRAction nd a) (fmap (carameliseOpening nd) opens) (fmap (carameliseDeadline nd) due)
+    actor = \ case
+      OneParty anno e -> OneParty anno (carameliseExprBy nd e)
+      AnyParty anno   -> AnyParty anno
 
 carameliseAnchor :: HasName n => ReadBack n -> Anchor n -> Anchor n
 carameliseAnchor nd = \ case
@@ -858,6 +875,8 @@ openFields table shadowed (MkModule mAnn uri sect) =
     Refuse ann msg      -> Refuse ann <$> go frames msg
     Event {}            -> pure expr  -- regulative events are complex; leave as-is
     Regulative {}       -> pure expr  -- regulative rules: leave as-is
+    -- the part of an ending as a side of a RAND is; its lines as a rule is
+    Ended ann ends part next -> Ended ann ends <$> go frames part <*> traverse (go frames) next
     Inert {}            -> pure expr
     Lifecycle {}        -> pure expr
 

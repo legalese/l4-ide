@@ -1021,6 +1021,8 @@ extractDeonticContract inputs (MkDecide _ _ _ body) = exprToContract inputs body
 exprToContract :: (Text -> Bool) -> Expr Resolved -> Maybe DeonticContract
 exprToContract inputs = \case
   Regulative _ deonton -> deontonToContract inputs deonton
+  -- The JS interpreter does not end a running part, so the export falls back.
+  Ended{} -> Nothing
   Breach _ mBy mBec ->
     Just (DCBreach (partyDeonticExpr <$> mBy) (Print.prettyLayout <$> mBec))
   App _ headRes []
@@ -1063,6 +1065,8 @@ deontonToContract inputs deonton = do
   case deonton.action.provided of
     Just _  -> Nothing
     Nothing -> Just ()
+  -- A ban with an UNTIL of its own would lose it.
+  case deonton.until of { Just _ -> Nothing; Nothing -> Just () }
   -- Only a literal numeric deadline round-trips through Number();
   -- anything computed pretty-prints to a non-numeric string → NaN.
   -- An anchored deadline (@WITHIN d OF …@, EVERY-EACH-QUANTIFIER-SPEC
@@ -1741,6 +1745,7 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
       Concat     _ xs        -> chainList k n a r xs
       AsString   _ x         -> k False n a r x
       Regulative{}           -> (a, r, n)   -- not lowered to compiled wasm
+      Ended{}                -> (a, r, n)
       Event{}                -> (a, r, n)
       Fetch{}                -> (a, r, n)
       Env{}                  -> (a, r, n)

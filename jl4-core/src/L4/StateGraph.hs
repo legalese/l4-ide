@@ -100,6 +100,12 @@ import L4.Syntax
   , Branch(..)
   , BranchLhs(..)
   , AppForm(..)
+  , Ending(..)
+  , EndingAct(..)
+  , EndingActor(..)
+  , LastDay(..)
+  , endedPart
+  , endingHence
   , Unique (..)
   , unqualifiedNameToText
   , getOriginal
@@ -183,6 +189,9 @@ data FanKind
   = Linear   -- ^ Ordinary state; not a junction
   | AllOf    -- ^ @RAND@: every branch is entered (concurrent obligations)
   | OneOf    -- ^ @ROR@: exactly one branch is entered (choice)
+  | Ends     -- ^ @UNTIL@ or @EXPIRES@: the part is entered, by the one edge with no act
+             -- on it, and any other edge may be taken at any time while the part
+             -- runs, which stops it. The graph does not say what is kept of the part.
   deriving (Eq, Show)
 
 -- | A transition between states
@@ -671,6 +680,9 @@ data ExtractState = ExtractState
   , esReached     :: Set Unique
     -- ^ Every named rule an arm has pointed at, on any path. Unlike 'esMemo'
     -- it is never given back: it is the graph's 'sgReaches'.
+  , esLastDay     :: Bool
+    -- ^ Inside a part that ends on a day, which is the deadline of whatever
+    -- there has none.
   }
 
 -- | The regulative rules of a module, by the 'Unique' of their @DECIDE@:
@@ -843,6 +855,7 @@ findRegulativeExpr test known expr = case expr of
   Regulative{} -> Just expr
   RAnd{}       -> Just expr
   ROr{}        -> Just expr
+  Ended{}      -> Just expr
   Where _ e _  -> findRegulativeExpr test known e
   LetIn _ _ e  -> findRegulativeExpr test known e
   IfThenElse{}
@@ -907,6 +920,7 @@ followableArm known = \case
   Regulative{} -> True
   RAnd _ a b -> followableArm known a && followableArm known b
   ROr _ a b -> followableArm known a && followableArm known b
+  Ended _ ends part next -> all (followableArm known) (part : toList next <> mapMaybe endingHence ends)
   Where _ e _ -> followableArm known e
   LetIn _ _ e -> followableArm known e
   e@IfThenElse{} ->
@@ -1103,6 +1117,7 @@ runExtraction rules self name expr =
         , esRules = rules
         , esMemo = Map.singleton self initialStateId
         , esReached = Set.empty
+        , esLastDay = False
         }
       finalState = St.execState (extractExpr Nothing expr) initialState
   in StateGraph
@@ -1118,7 +1133,9 @@ runExtraction rules self name expr =
 -- The Maybe StateId is the "current" state we're transitioning from
 extractExpr :: Maybe StateId -> Expr Resolved -> ExtractM ()
 extractExpr mFromState expr = case expr of
-  Regulative _ obl -> extractDeonton mFromState obl
+  Regulative _ obl
+    | Ended _ ends part next <- endedPart expr -> extractEnded mFromState ends part next
+    | otherwise -> extractDeonton mFromState obl
 
   -- Parallel composition: every branch must be fulfilled.
   RAnd{} -> extractFan AllOf "RAND" mFromState (flattenRAnd expr)
@@ -1154,6 +1171,8 @@ extractExpr mFromState expr = case expr of
   -- created (the wildcard below would do the same; the arm is explicit so
   -- that the decision is recorded rather than inherited).
   Refuse _ _ -> pure ()
+
+  Ended _ ends part next -> extractEnded mFromState ends part next
 
   _ -> pure ()  -- Skip other expressions
 
@@ -1257,6 +1276,51 @@ extractConsider mFromState expr = do
   when (considerCounts EveryArm known expr) $
     extractGuardedFan OneOf "CONSIDER" mFromState
       [(Just g, b) | (g, b) <- guardedConsiderBranches expr]
+
+-- | Extract a part of a contract with the lines that end it: an edge into the part,
+-- which says nothing, and one for each act or day that ends it, to what follows.
+extractEnded :: Maybe StateId -> [Ending Resolved] -> Expr Resolved -> Maybe (Expr Resolved) -> ExtractM ()
+extractEnded mFromState ends part next = do
+  junction <- maybe (newState "initial" InitialState) pure mFromState
+  markFan junction Ends construct
+  outside <- St.gets (.esLastDay)
+  St.modify $ \st -> st { esLastDay = outside || any (\ case EndsOnDay{} -> True; EndsUpon{} -> False) ends }
+  perBranch (extractBranch junction Nothing part)
+  St.modify $ \st -> st { esLastDay = outside }
+  for_ ends \ line ->
+    for_ (endingLabels line) \ label ->
+      case endingHence line <|> next of
+        Just follows -> perBranch (wireTarget junction label DefaultTransition "HENCE of the ending" follows)
+        Nothing -> do
+          sid <- getTerminalState "Fulfilled" TerminalFulfilled
+          addTransition junction sid label DefaultTransition
+  where
+    construct = Text.intercalate " or " (nub (map (\ case EndsUpon{} -> "UNTIL"; EndsOnDay{} -> "EXPIRES") ends))
+
+-- | The captions of the edges by which an ending line leaves the part: one for each
+-- act that ends it, or one for its last day.
+endingLabels :: Ending Resolved -> [TransitionLabel]
+endingLabels = \ case
+  EndsUpon _ acts _ -> map byAct acts
+  EndsOnDay _ day notice withdrawal _ ->
+    [ (fanLabel Nothing)
+        { labelAction = lastDay day
+            <> foldMap (\ n -> ", when " <> whole n) notice
+            <> foldMap (\ w -> ", unless " <> whole w) withdrawal } ]
+  where
+    byAct a = (fanLabel Nothing)
+      { labelAction = actText a, labelGuard = guardOf a
+      , labelOpening = edgeText <$> a.opens, labelDeadline = windowText <$> a.due }
+    guardOf a = prettyLayout <$> a.action.provided
+    -- two acts on one edge, so each with its own condition and times, as written
+    whole a = let t = Text.unwords (Text.words (prettyLayout a)) in fromMaybe t (Text.stripPrefix "PARTY " t)
+    actText a = who a.actor <> " DOES " <> prettyPattern a.action.action
+    who = \ case
+      OneParty _ p -> edgeText p
+      AnyParty _   -> "ANY PARTY"
+    lastDay = \ case
+      OnDay _ e       -> "the last day is over: " <> edgeText e
+      AfterLength _ e -> "the time is over: " <> edgeText e
 
 -- | The rules of the module that are regulative, by 'Unique'.
 knownRules :: ExtractM (Set Unique)
@@ -1379,6 +1443,8 @@ branchStateName :: Set Unique -> Expr Resolved -> Text
 branchStateName known expr = case expr of
   RAnd{}       -> "all of"
   ROr{}        -> "one of"
+  Ended{}      -> "until"
+  Regulative{} -> "until"  -- a ban with an UNTIL of its own; any other has a name
   IfThenElse{} -> "one of"
   Consider{}
     | considerCounts EveryArm known expr -> "one of"
@@ -1417,7 +1483,9 @@ fanLabel mGuard = TransitionLabel
 -- and nothing warned. A positional pattern makes the next new field a type
 -- error on this line.
 extractDeonton :: Maybe StateId -> Deonton Resolved -> ExtractM ()
-extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence lest) = do
+-- The ban's own @UNTIL@ is drawn by 'extractEnded', which hands the ban on without it.
+extractDeonton mFromState (MkDeonton _anno subject action opens due _until mJoin hence lest) = do
+  onLastDay <- St.gets (.esLastDay)
   -- Create or get the source state
   fromState <- case mFromState of
     Just sid -> pure sid
@@ -1530,7 +1598,10 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       armTrigger = case action.modal of
         DMustNot -> Nothing
         _ | twoClocksTakeThisArm -> Nothing
-          | otherwise            -> memberDeadline label
+          | otherwise            -> clock
+
+      -- What expires a member: its own deadline, or the last day of the part.
+      clock = memberDeadline label <|> (if onLastDay then Just "the last day" else Nothing)
 
       -- The caption for whichever LEST arm this obligation turns out to have.
       -- It carries the modal too: without it a consumer holding only this edge
@@ -1547,7 +1618,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
       lestLabel = TransitionLabel
         { labelParty    = Nothing
         , labelModal    = modalVal
-        , labelAction   = lestArmWording action.modal (memberDeadline label)
+        , labelAction   = lestArmWording action.modal clock
         -- The arm is not the act, so it binds nothing: its caption is
         -- "timeout", and "the rule binds `amount`" under it would attach the
         -- act's open names to the edge taken when the act did NOT happen.
@@ -1654,7 +1725,7 @@ extractDeonton mFromState (MkDeonton _anno subject action opens due mJoin hence 
         -- arm has no such author, and inventing an unreachable edge where the
         -- source is silent would be the graph asserting something of its own.
         DMay
-          | isJust (memberDeadline label) -> do
+          | isJust clock -> do
               fulfilledId <- getTerminalState "Fulfilled" TerminalFulfilled
               addTransition fromState fulfilledId lestLabel LestTransition
           | otherwise -> pure ()
@@ -1708,7 +1779,7 @@ classifyTarget rules = \case
   -- any other target is, so a refusal written here and one reached through a
   -- name draw the same graph.
   Refuse{} -> TargetOther
-  Regulative _ obl -> TargetDeonton obl
+  Regulative _ obl | isNothing obl.until -> TargetDeonton obl
   Where _ e _ -> classifyTarget rules e
   LetIn _ _ e -> classifyTarget rules e
   _ -> TargetOther

@@ -168,6 +168,37 @@ nlgFilter = \ case
   Who ann e   -> Who ann <$> nlgExpr e
   Whose ann e -> Whose ann <$> nlgExpr e
 
+nlgAnchor :: Anchor Resolved -> Check (Anchor Resolved)
+nlgAnchor = \ case
+  AnchorAt ann e -> AnchorAt ann <$> nlgExpr e
+  a              -> pure a
+
+nlgDeadline :: Deadline Resolved -> Check (Deadline Resolved)
+nlgDeadline = \ case
+  MkDeadline ann d ma -> MkDeadline ann <$> nlgExpr d <*> traverse nlgAnchor ma
+  MkBefore ann e      -> MkBefore ann <$> nlgExpr e
+
+nlgOpening :: Opening Resolved -> Check (Opening Resolved)
+nlgOpening (MkOpening ann d ma) = MkOpening ann <$> nlgExpr d <*> traverse nlgAnchor ma
+
+-- | An ending line ('L4.Syntax.Ending').
+nlgEnding :: Ending Resolved -> Check (Ending Resolved)
+nlgEnding = \ case
+  EndsUpon ann acts next -> EndsUpon ann <$> traverse nlgAct acts <*> traverse nlgExpr next
+  EndsOnDay ann day notice back next ->
+    EndsOnDay ann <$> nlgLastDay day <*> traverse nlgAct notice <*> traverse nlgAct back <*> traverse nlgExpr next
+  where
+    nlgLastDay = \ case
+      OnDay dann e       -> OnDay dann <$> nlgExpr e
+      AfterLength dann e -> AfterLength dann <$> nlgExpr e
+    nlgAct (MkEndingAct ann who (MkAction ann' modal rule provided) opens due) = do
+      who' <- case who of
+        OneParty pann e -> OneParty pann <$> nlgExpr e
+        AnyParty pann   -> pure (AnyParty pann)
+      rule' <- nlgPattern rule
+      provided' <- traverse nlgExpr provided
+      MkEndingAct ann who' (MkAction ann' modal rule' provided') <$> traverse nlgOpening opens <*> traverse nlgDeadline due
+
 nlgExpr :: Expr Resolved -> Check (Expr Resolved)
 nlgExpr = \ case
     And ann e1 e2 -> do
@@ -274,30 +305,25 @@ nlgExpr = \ case
         pure $ MkGuardedExpr ann' c' f'
       e' <- nlgExpr e
       pure $ MultiWayIf ann es' e'
-    Regulative ann (MkDeonton ann'' subj (MkAction ann' modal rule provided) opens deadline mjoin followup lest) -> do
+    Regulative ann (MkDeonton ann'' subj (MkAction ann' modal rule provided) opens deadline mUntil mjoin followup lest) -> do
       subj' <- case subj of
         Party sann party -> Party sann <$> nlgExpr party
         Every sann mCast v mRoll mFilter ->
           Every sann mCast v <$> traverse nlgExpr mRoll <*> traverse nlgFilter mFilter
       rule' <- nlgPattern rule
       provided' <- traverse nlgExpr provided
-      let nlgAnchor = \ case
-            AnchorAt aann e -> AnchorAt aann <$> nlgExpr e
-            a               -> pure a
-          nlgDeadline = \ case
-            MkDeadline dann d ma -> MkDeadline dann <$> nlgExpr d <*> traverse nlgAnchor ma
-            MkBefore dann e      -> MkBefore dann <$> nlgExpr e
-          nlgOpening (MkOpening oann d ma) =
-            MkOpening oann <$> nlgExpr d <*> traverse nlgAnchor ma
       opens' <- traverse nlgOpening opens
       deadline' <- traverse nlgDeadline deadline
       let nlgJoin = \ case
             JoinOnce jann th d -> JoinOnce jann th <$> traverse nlgDeadline d
             JoinUpon jann ue d -> JoinUpon jann ue <$> traverse nlgDeadline d
       join' <- traverse nlgJoin mjoin
+      until' <- traverse nlgEnding mUntil
       followup' <- traverse nlgExpr followup
       lest' <- traverse nlgExpr lest
-      pure $ Regulative ann (MkDeonton ann'' subj' (MkAction ann' modal rule' provided') opens' deadline' join' followup' lest')
+      pure $ Regulative ann (MkDeonton ann'' subj' (MkAction ann' modal rule' provided') opens' deadline' until' join' followup' lest')
+    Ended ann ends part next ->
+      Ended ann <$> traverse nlgEnding ends <*> nlgExpr part <*> traverse nlgExpr next
     Consider ann e branches  -> do
       e' <- nlgExpr e
       -- Since the bindings in the branches bring new variables into

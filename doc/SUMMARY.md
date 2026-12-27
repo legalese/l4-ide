@@ -19,6 +19,7 @@
   - [Reading a contract's named facts: `l4 list-exports`](reference/syntax/list-exports.md)
 - [Regulative](reference/regulative/README.md)
   - [AFTER](reference/regulative/AFTER.md)
+  - [UNTIL and EXPIRES](reference/regulative/UNTIL.md)
   - [Traces on the calendar: starting a `#TRACE` at a date](reference/regulative/dated-traces.md)
   - [Deadlines in weeks, months and years: calendar periods](reference/regulative/periods.md)
   - [What is owed now: `l4 lts`](reference/regulative/lts-list.md)

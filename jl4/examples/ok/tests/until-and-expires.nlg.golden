@@ -1,0 +1,27 @@
+executing contract `the sale, cancellable` at 0 with the following events: party `Customer` did `terminate` at 5 party `Provider` did `return the deposit` at 8 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Provider` did `terminate` at 5 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Customer` did `terminate` at 10 party `Provider` did `return the deposit` at 11 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Customer` did `terminate` at 12 party `Provider` did `return the deposit` at 13 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Provider` did `deliver` at 4 party `Customer` did `terminate` at 5 party `Provider` did `return the deposit` at 8 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Provider` did `deliver` at 4 party `Customer` did `pay` at 6 party `Customer` did `terminate` at 12 `WAITUNTIL` with 90
+executing contract `the sale, cancellable` at 0 with the following events: party `Provider` did `deliver` at 4
+executing contract `delivery with a claim` at 0 with the following events: party `Customer` did `claim` at 12 party `Customer` did `terminate` at 13 `WAITUNTIL` with 90
+executing contract `delivery with a claim` at 0 with the following events: party `Customer` did `terminate` at 12 party `Customer` did `claim` at 13 `WAITUNTIL` with 90
+executing contract `delivery with a repair` at 0 with the following events: party `Provider` did `repair` at 15 party `Customer` did `terminate` at 20 `WAITUNTIL` with 90
+executing contract `delivery with a repair` at 0 with the following events: party `Customer` did `terminate` at 14 party `Provider` did `repair` at 15 `WAITUNTIL` with 90
+executing contract `a year of deliveries` at 0 with the following events: party `Customer` did `terminate` at 12 `WAITUNTIL` with 200
+executing contract `a year of deliveries` at 0 with the following events: party `Provider` did `terminate` at 12 `WAITUNTIL` with 200
+executing contract `a year of deliveries` at 0 with the following events: party `Provider` did `deliver` at 25 party `Provider` did `deliver` at 50 party `Provider` did `deliver` at 75 `WAITUNTIL` with 200
+executing contract `to the end of June` at 1 June 2026 with the following events: party `Provider` did `deliver` at 30 June 2026
+executing contract `to the end of June` at 1 June 2026 with the following events: `WAITUNTIL` with 1 July 2026
+executing contract `to the end of June` at 2 July 2026 with the following events: `WAITUNTIL` with 1 August 2026
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 60 at 10 party `Provider` did `deliver` at 25 party `Provider` did `deliver` at 50 `WAITUNTIL` with 200
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 60 at 10 party `Customer` did `withdraw` with 60 at 15 party `Provider` did `deliver` at 25 `WAITUNTIL` with 200
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 60 at 10 party `Customer` did `withdraw` with 60 at 16 party `Provider` did `deliver` at 25 party `Provider` did `deliver` at 50 `WAITUNTIL` with 200
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 60 at 10 party `Customer` did `give notice` with 50 at 12 party `Provider` did `deliver` at 25 `WAITUNTIL` with 200
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 20 at 10 `WAITUNTIL` with 200
+executing contract `deliveries on notice` at 0 with the following events: party `Customer` did `give notice` with 60 at 10 party `Provider` did `deliver` at 12
+executing contract `keep it secret` at 0 with the following events: party `Provider` did `leak` at 8
+executing contract `keep it secret` at 0 with the following events: party `Customer` did `release` at 5 party `Provider` did `leak` at 8
+executing contract `both inspect` at 0 with the following events: party `Auditor` did `inspect` at 3 party `Customer` did `terminate` at 5 party `Provider` did `leak` at 40
+executing contract `the project` at 0 with the following events: party `Customer` did `release` at 5 party `Customer` did `terminate` at 8 `WAITUNTIL` with 200

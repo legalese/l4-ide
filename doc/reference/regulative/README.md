@@ -32,6 +32,7 @@ LEST rule-if-not            -- optional: what follows when it is not
 | `HENCE`, `LEST`        | what follows                                             | [Deadlines and consequences](consequences.md#hence-and-lest)       |
 | `FULFILLED`, `BREACH`  | end states                                               | [Deadlines and consequences](consequences.md#fulfilled-and-breach) |
 | `BECAUSE`              | reason for a breach                                      | [BECAUSE](BECAUSE.md)                                              |
+| `UNTIL`, `EXPIRES`     | end a part of a contract that is running                 | [UNTIL and EXPIRES](UNTIL.md)                                      |
 | `RAND`, `ROR`          | rules that run side by side                              | [Deadlines and consequences](consequences.md#rand-and-ror)         |
 | `EXACTLY` (deprecated) | a name in an action already refers to the thing it names | [Deadlines and consequences](consequences.md#exactly-deprecated)   |
 
@@ -83,6 +84,7 @@ See [DEONTIC: Evaluation](DEONTIC.md#evaluation) and [EVENT](EVENT.md).
 - [EVERY](EVERY.md): one obligation for every member of a group; the group is given as a list after `IN`, as `EVERY Tenant t IN tenants`
 - [AFTER](AFTER.md): the window's opening edge; the two readings of a two-edged window
 - [Deadlines and consequences](consequences.md): `WITHIN` and its anchors, `BEFORE`, `HENCE`, `LEST`, `PROVIDED`, action patterns and the deprecated `EXACTLY`, `FULFILLED`, `BREACH`, `RAND`, `ROR`, and when a breach happened
+- [UNTIL and EXPIRES](UNTIL.md): ending a contract that is running, by an act, on a day or by a notice, and what is kept when it ends
 - [BECAUSE](BECAUSE.md): reasons for a breach
 - [DEONTIC](DEONTIC.md): the type of rules, and `EVALTRACE`
 - [EVENT](EVENT.md): events and `WAITUNTIL`

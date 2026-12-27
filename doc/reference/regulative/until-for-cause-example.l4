@@ -1,0 +1,31 @@
+-- Ending a contract for cause: the customer can terminate only once the provider has
+-- failed to deliver. See UNTIL.md, "Ending for cause".
+
+DECLARE Party IS ONE OF Customer, Provider
+DECLARE Act IS ONE OF
+    deliver
+    `pay damages`
+    terminate
+    `return the deposit`
+
+GIVETH A DEONTIC Party Act
+`the delivery` MEANS
+  PARTY Provider MUST deliver WITHIN 30
+    LEST PARTY Provider MUST `pay damages` WITHIN 14
+           LEST BREACH BY Provider BECAUSE "damages not paid"
+
+GIVETH A DEONTIC Party Act
+`terminable for cause` MEANS
+  UNTIL PARTY Customer DOES terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver)
+    `the delivery`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+
+-- the delivery has failed: the customer can end it, the damages stay owed, and the
+-- deposit is due
+#TRACE `terminable for cause` AT 0 WITH
+  PARTY Customer DOES terminate AT 32
+
+-- nothing has failed yet, so the act ends nothing and the delivery is still owed
+#TRACE `terminable for cause` AT 0 WITH
+  PARTY Customer DOES terminate AT 20

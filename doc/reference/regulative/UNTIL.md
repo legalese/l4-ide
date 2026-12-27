@@ -1,0 +1,238 @@
+# UNTIL and EXPIRES
+
+`UNTIL` and `EXPIRES` end a contract, or a part of one, while it is still running: when somebody acts, on a day, or on a day that a notice names.
+
+Think of a shop that announces its closing day.
+Until then it trades as usual; at the end of that day it shuts; and its bills are still to be paid.
+In L4 the last part is true only of what the shop owes for an earlier failure.
+A price that was earned is a bill you have to write beside the part that ends: see [What goes on after the end](#what-goes-on-after-the-end).
+
+## Syntax
+
+```text
+UNTIL PARTY party DOES act          -- the ending line; or ANY PARTY
+  the part that ends                -- everything under the heading
+HENCE what follows the ending       -- optional
+
+EXPIRES ON day                      -- the last day; or EXPIRES AFTER length
+  the part that ends
+HENCE what follows the ending
+
+EXPIRES ON day                      -- an ending on notice
+  WHEN PARTY party DOES notice day PROVIDED condition
+  UNLESS PARTY party DOES withdrawal day WITHIN length
+    the part that ends
+HENCE what follows the ending
+```
+
+An ending line stands over the part that it ends, and the part is indented under it.
+An ending line is one line: give a long condition or a long day a name.
+A `HENCE` in line with the ending line says what follows the ending; one in the part belongs to a rule there, and starts no further left than the part does.
+To write something beside the part, joined with `RAND`, put brackets round the ending line and all that belongs to it.
+Until the ending, the part runs as it would without the line.
+
+**Example file:** [until-example.l4](until-example.l4)
+
+## Ending by an act
+
+```l4
+GIVETH A DEONTIC Party Act
+`the services` MEANS
+  PARTY Provider MUST `do the work` WITHIN 30
+    HENCE `the services`
+    LEST PARTY Provider MUST pay WITHIN 14
+           LEST BREACH BY Provider BECAUSE "damages not paid"
+
+GIVETH A DEONTIC Party Act
+`the agreement` MEANS
+  UNTIL PARTY Customer DOES terminate
+    `the services`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+```
+
+The provider works every 30 days until the customer terminates, and then returns the deposit.
+
+- `OR` joins several acts that end the same part: `UNTIL PARTY Customer DOES terminate OR PARTY Provider DOES terminate`. `UNTIL ANY PARTY DOES terminate` does not mind who acts.
+- `PROVIDED` says on what condition the act ends the part.
+- `AFTER`, `WITHIN` or `BEFORE` says when the act may be used to end it. It does not end the part when that time is over; for that, use `EXPIRES`.
+- The ending line is a power. It says that the act ends the part, not that the party was allowed to do it. If ending the contract early is a breach, say so in a rule beside the part, which sees the act too.
+- The act that ends the part is not seen by anything in the part.
+
+A ban can carry the line itself, as the only kind of rule that can: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES consent`.
+
+### Ending for cause
+
+Many contracts can be ended only once the other side has failed.
+The condition of the ending line can ask [what became of a duty](norm-log-read.md):
+
+```l4
+GIVETH A DEONTIC Party Act
+`terminable for cause` MEANS
+  UNTIL PARTY Customer DOES terminate PROVIDED EVER FAILED (PARTY Provider MUST deliver)
+    `the delivery`
+  HENCE PARTY Provider MUST `return the deposit` WITHIN 10
+          LEST BREACH BY Provider BECAUSE "deposit not returned"
+```
+
+The delivery is due on day 30.
+If the customer terminates on day 32, the contract ends, and the damages for the late delivery stay owed.
+On day 30 itself, or before it, nothing has failed yet, so the same act ends nothing.
+
+- Give the duty a `LEST`, which says what is owed for the failure. Without one the failure is a breach, and ending the contract does not undo a breach.
+- `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
+- `OUTSTANDING` says yes of a duty whose day has not come, also when something else in the contract is already breached. Asked in another place, the question is then [refused or answered no](norm-log-read.md). So with an inspection missed on day 20 and a delivery due on day 30, a customer who may terminate while the delivery is outstanding can do so on day 25, and what follows the ending starts.
+- The question is asked before the part has seen the act.
+- A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
+- It also stops, and says so, if an `ROR` in the part could read an input that nobody supplied.
+
+**Example file:** [until-for-cause-example.l4](until-for-cause-example.l4)
+
+## What is kept, and what is dropped
+
+When a part ends, what is still pending in it is sorted by one question: is it there because somebody failed?
+
+| pending in the part                                                   | when the part ends |
+| --------------------------------------------------------------------- | ------------------ |
+| a duty, a ban or a permission of the contract itself                  | dropped            |
+| what an earlier failure left owing: anything a `LEST` led to          | kept               |
+| what comes after the party who failed has done what the `LEST` asked  | dropped            |
+| a breach                                                              | stands             |
+| a duty that falls due on the very day of the act, and is not yet done | dropped            |
+
+An ending on a day is different in the last row: see [below](#ending-on-a-day).
+
+What a `LEST` asks can have an ending line of its own, as in "repair it, until the buyer calls it off".
+An act on such a line is the party who failed doing what was asked only if the line names that party, and what follows it is then dropped.
+`ANY PARTY` asks nobody, so what follows `UNTIL ANY PARTY DOES …` is kept, also when the party who failed acts.
+
+So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
+If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
+
+The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
+A repair that is done after the end leads to nothing more, and a note names what would have come next.
+
+What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
+A note says so.
+But a part with a last day that something follows goes on to that day, even when all in it is done, so an act that comes before the day still ends it.
+
+## What goes on after the end
+
+**A price for work that was done is not kept.**
+It is there because somebody performed, and not because somebody failed.
+Write it beside the part, joined with `RAND`:
+
+```l4
+GIVETH A DEONTIC Party Act
+`pay for the work` MEANS
+  PARTY Provider MAY `do the work` WITHIN 30
+    HENCE PARTY Customer MUST pay WITHIN 30
+            LEST BREACH BY Customer BECAUSE "price not paid"
+
+GIVETH A DEONTIC Party Act
+`the job` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     PARTY Provider MUST `do the work` WITHIN 30)
+  RAND `pay for the work`
+```
+
+The clause beside the part has the time limit of the work.
+Without one it would still wait when the part has ended, and work done then would have to be paid for.
+If the work comes in rounds, give the clause a name and start it again after its `HENCE`: `HENCE (… RAND that name)`.
+
+When a file is checked, L4 warns of a price, or of any other duty that comes after somebody else's performance, that an ending would drop, and shows the clause to write.
+A duty of confidence, a warranty, or anything else that is to outlast the part is written beside it in the same way, and of those L4 does not warn.
+
+## Several endings
+
+Each ending line can have a `HENCE` of its own, on its line.
+A `HENCE` under the part belongs to the ending line, if there is only one.
+
+```l4
+GIVETH A DEONTIC Party Act
+`a year of services` MEANS
+  UNTIL PARTY Customer DOES terminate HENCE (PARTY Customer MUST `pay a termination fee` WITHIN 30)
+  UNTIL PARTY Provider DOES terminate HENCE (PARTY Provider MUST `return the deposit` WITHIN 10)
+  EXPIRES AFTER 365
+    `the services`
+```
+
+The first ending that comes ends the part, and only what follows that one runs.
+
+## Ending on a day
+
+The last day is the deadline of whatever has none.
+When it is over, the agreement ends as if it were cancelled then.
+
+- `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). L4's service counts seconds and refuses a DATE here. `EXPIRES AFTER length` counts from the start of the part, or, with a `WHEN`, from the notice.
+- The last day counts: an act on it is in time.
+- A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
+- A duty due after the last day is dropped, with a note.
+- If the last day was over before the part begins, nothing in it is owed and nothing follows.
+- If something follows the last day, it runs then, even if all in the part has been done before.
+
+## Ending on notice
+
+```l4
+GIVETH A DEONTIC Party Act
+`services on notice` MEANS
+  EXPIRES ON end
+    WHEN PARTY Customer DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 45)
+    UNLESS PARTY Customer DOES `withdraw the notice` end WITHIN 5
+      `the services`
+  HENCE PARTY Provider MUST `cut off access` WITHIN 1
+```
+
+The 45 days are those of a real clause.
+In a transition services agreement between Modine and Platinum SpinCo (1 October 2026, section 5.02), the recipient may end a service "upon the giving of at least forty-five (45) days' prior written notice".
+
+The notice names the last day, and from then on the rules above apply to it.
+Until then, in the notice period, the contract goes on as it was: the services are still owed.
+
+- The name in the notice, `end` here, can be used in the last day, the conditions, the withdrawal and what follows.
+- Where the notice names no day, count from it: `EXPIRES ON (THE JOIN PLUS 45) WHEN PARTY Customer DOES terminate`.
+- With `UNLESS`, the notice can be withdrawn. `WITHIN` counts from the notice.
+- Several notices can be given. The earliest last day that has not been withdrawn ends the part.
+- A notice that names a day already past, or that does not meet its condition, ends nothing, and a note says so.
+- What the notice itself sets off, such as a handover plan, is a permission of its own, in the part: ``PARTY Customer MAY `give notice` end HENCE …``.
+
+## An ending inside an ending
+
+A part can have an ending inside a part that has one.
+If the outer one comes before what follows the inner one is done, that is dropped with the rest, unless it is owed for a failure.
+
+Here a lease ends on day 90, and the deposit is then due within 30 days:
+
+```l4
+GIVETH A DEONTIC Party Act
+`lease in a larger agreement` MEANS
+  UNTIL PARTY Customer DOES terminate
+    EXPIRES ON 90
+      PARTY Customer SHANT sublet
+    HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+            LEST BREACH BY Provider BECAUSE "deposit not returned"
+```
+
+If the larger agreement is ended on day 100, the deposit is dropped, and a note names it.
+L4 warns of this when the file is checked, and shows the clause that keeps it, to write beside the larger agreement:
+
+```l4
+GIVETH A DEONTIC Party Act
+`lease with the deposit beside` MEANS
+  (UNTIL PARTY Customer DOES terminate
+     EXPIRES ON 90
+       PARTY Customer SHANT sublet)
+  RAND (EXPIRES ON 90
+          FULFILLED
+        HENCE PARTY Provider MUST `return the deposit` WITHIN 30
+                LEST BREACH BY Provider BECAUSE "deposit not returned")
+```
+
+Now the deposit is due by day 120 whether or not the larger agreement has ended.
+
+## What this does not do yet
+
+- A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
+- **A notice may count although all was done before it.** That can happen where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
+- [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included.
+- `l4 export bpmn` refuses a contract with an ending in it.

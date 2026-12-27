@@ -75,6 +75,7 @@ module L4.EvaluateLazy.Machine
 , partyKeyWHNF
 -- * What the marking (LTS-VISUALISER §4.2a, P2c) needs to read a residual:
 -- the barrier sentinels' names and the FULFILLED view.
+, keptFor
 , joinCheckpointName
 , joinFailpointName
 , pattern ValFulfilled
@@ -154,6 +155,7 @@ where
 
 import Base
 import qualified Base.DList as DList
+import qualified Data.List as List
 import qualified Base.Text as Text
 import qualified Base.Map as Map
 import qualified Base.Set as Set
@@ -224,6 +226,7 @@ import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
+import L4.EvaluateLazy.Endings
 import L4.Evaluate.NormLog
 import L4.Evaluate.NormLog.Read (BearerPattern (..), answerRead, readPattern)
 import qualified L4.Evaluate.NormLog.Read as NormRead
@@ -231,7 +234,8 @@ import L4.EvaluateLazy.DeonticStep hiding (Branch)
 import L4.EvaluateLazy.Fates
 import qualified L4.EvaluateLazy.DeonticStep as DS
 import L4.EvaluateLazy.Exceptions
-import L4.EvaluateLazy.PartyKey
+import L4.EvaluateLazy.PartyKey hiding (undecided)
+import qualified L4.EvaluateLazy.PartyKey as PartyKey
 import L4.EvaluateLazy.SiblingReads
 import qualified L4.Lint.SiblingReads as Lint
 import L4.EvaluateLazy.Trace (EvalTrace, EvalTraceAction (..), Presumed (..), PresumedKey, PresumedOrigin (..), presumedKey, renderPresumedPath)
@@ -531,6 +535,16 @@ data LockstepFrame = MkLockstepFrame
     -- ^ the gate the running member's stream ends in, in a group: a member
     -- that has finished hands on what follows its last event, so the gate is
     -- then linked to the group's own stream ('linkGate')
+  , lsTelling :: !(Maybe Signal)
+    -- ^ what the sides of an @UNTIL@'s part are told at the next turn, which is
+    -- not the event in hand ('Told')
+  , lsAsked :: !(Maybe Rational)
+    -- ^ the last day on which the part was told that what has no date is due
+  , lsClosing :: !(Maybe Closing)
+    -- ^ an @UNTIL@ whose closing act has come
+  , lsOver :: !Bool
+    -- ^ the part of an @UNTIL@ that this is in has ended, and the event in hand is not
+    -- for it: a group's own deadline is not looked at again
   , lsAllLost :: !Bool
     -- ^ an @ROR@ whose every alternative it has not dropped was lost at the
     -- end of its last round ('readLostAlternatives'), read by 'lostIn' when
@@ -538,6 +552,33 @@ data LockstepFrame = MkLockstepFrame
     -- not walked again at every level
   }
   deriving stock Show
+
+-- | A closing act: what follows it, with its environment, and the time and the
+-- events that it is applied to.
+data Closing = MkClosing
+  { closeEnv :: Environment
+  , follows  :: Maybe RExpr
+  , at       :: Reference
+  , after    :: Reference
+  , closedBy :: Maybe WHNF
+  , how      :: HowEnded
+  , asked    :: Bool
+    -- ^ what has no date has been told of the last day
+  , shownBy  :: Maybe Rational
+    -- ^ when the event in hand happened, which is after the last day that it shows is over
+  , dayAhead :: Bool
+    -- ^ a last day that something follows was still to come, so the part was not over
+    -- even if all in it was done
+  }
+  deriving stock Show
+
+-- | By an act, because its last day is over, or not at all, because that day was over
+-- before the part began.
+data HowEnded = ByAct | ByDay !Rational | NeverBegan !Rational
+  deriving stock Show
+
+lastDayOf :: HowEnded -> Maybe Rational
+lastDayOf = \ case { ByDay day -> Just day; _ -> Nothing }
 
 -- | One operand of a 'LockstepFrame'.
 data OperandSlot
@@ -1384,7 +1425,7 @@ inOwnRun outcome = do
 -- the norm, when one did (N3, review of P1 W2): the norm took effect at the
 -- hand-off clock and was seen on that event, which for a @LEST@ is later.
 tellArmed :: DeonticLog -> NormKey -> Reference -> Maybe Rational -> Eval ()
-tellArmed l norm time handoff = do
+tellArmed l norm time handoff = unless (norm.nkAside || norm.nkPower) do
   at <- peekClock time
   -- N18: the path is taken where the norm is armed, not where a waiting row
   -- is written, which may be while another operand runs
@@ -1462,9 +1503,9 @@ tellFate e = do
   -- later event; a read at the deadline does not see it, and is not decided by it)
   let seen = e.neObserved
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) cell seen e.neEffective Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) False cell seen e.neEffective Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheckWith True (checkNormWrite False False joinCell seen e.neEffective Nothing)
+      siblingCheckWith True (checkNormWrite False False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) joinCell seen e.neEffective Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
@@ -1481,7 +1522,7 @@ tellFate e = do
 -- a record update on @origin@ is ambiguous: 'CheckTiming' and 'Presumed' have
 -- a field of that name too.
 withOrigin :: Lifecycle -> Maybe Reference -> Lifecycle
-withOrigin lc o = MkLifecycle {join = lc.join, deadline = lc.deadline, armed = lc.armed, origin = o}
+withOrigin lc o = MkLifecycle {standing = lc.standing, join = lc.join, deadline = lc.deadline, armed = lc.armed, origin = o}
 
 -- | N8: register the norm a hand-off hands off from, and return the
 -- reference the continuation's environment binds ('lifecycleOriginUnique').
@@ -1842,17 +1883,17 @@ armObligation time clock events = \ case
     -- what an earlier run that left this obligation waiting said about it
     -- ('leaveResidual') is this obligation's alone: its HENCE and LEST
     -- are evaluated in 'env', and must not take it for their own
-    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique]
+    let env   = foldr Map.delete env0 [lifecycleResumedUnique, lifecycleArmedUnique, lifecycleClockUnique, lifecyclePausedUnique, lifecycleFixedDueUnique, lifecycleFixedOpenUnique, lifecycleActorUnique, lifecycleKeptUnique]
         armed = Map.findWithDefault time lifecycleArmedUnique env0
     -- P2b: this is the ENTRY into the obligation's site — the activation
     -- the step log's key counts. Lazy when the log is off.
-    norm <- armNormKey env0 party act
+    norm <- armNormKey (isJust (endsPart followup) || isNotice followup) (isCount lest || isLate followup) env0 party act
     fixed <- fixedLeft env0
     noteHandoff (rangeOf act)
     noteArming act
     -- NORM-LOG-SPEC N1/N13: the norm has met its stream and nothing has
     -- happened to it; the entry an "outstanding" read is made through
-    whenDeonticLog \ l -> when l.dlWriteFates do
+    whenDeonticLog \ l -> when (l.dlWriteFates && Map.notMember lifecycleKeptUnique env0) do
       handoff <- handoffFromEnv l env
       tellArmed l norm time (handoff >>= snd)
       -- the wrong writer of 'MutantForce': evaluate a party nothing
@@ -2112,8 +2153,8 @@ leaveRelookScope = whenDeonticLog \ l -> liftIO (modifyIORef' l.dlRelookScope (d
 -- @App1@ arm below). With the log off this is a lazy record that nothing
 -- forces; with it on, the site's activation counter is bumped and the cast
 -- register consulted for §4.9's per-member identity.
-armNormKey :: Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
-armNormKey env party act = do
+armNormKey :: Bool -> Bool -> Environment -> MaybeEvaluated -> RAction Resolved -> Eval NormKey
+armNormKey isPower isAside env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
       arrived = either (const Nothing) (Just . partyKeyWHNF) party
@@ -2121,10 +2162,15 @@ armNormKey env party act = do
       -- A party that arrived as a value (an EVERY member) has no written
       -- form here, and its bearer is known anyway.
       source = either (Just . prettyLayout) (const Nothing) party
+  -- the entry an earlier run left waiting and this one goes on with
+  left <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
+  -- what an ending in this run has kept is the norm it was
+  let kept = if Map.member lifecycleKeptUnique env then left else Nothing
+      resumes = if isJust kept then Nothing else left
   (activation, member, name, constant) <- case mlog of
     Nothing -> pure (0, Nothing, Nothing, Nothing)
     Just l  -> do
-      n <- liftIO (bumpCounter l.dlActivations site)
+      n <- maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
       m <- case arrived of
         Nothing -> pure Nothing
         Just b  -> liftIO (Map.lookup (site, b) <$> readIORef l.dlMembers)
@@ -2147,11 +2193,9 @@ armNormKey env party act = do
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
-  -- the entry an earlier run left waiting and this one goes on with
-  resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
   -- a norm that goes on from one an earlier run left waiting means this run
   -- does not have the record of that run, whichever evaluation left it
-  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env) $
+  for_ mlog \ l -> when (Map.member lifecycleResumedUnique env && Map.notMember lifecycleKeptUnique env) $
     liftIO (modifyIORef' l.dlResumedRun \ prior -> if isJust resumes then (if prior == ResumedElsewhere then prior else ResumedHere) else ResumedElsewhere)
   -- N13 (P2): the compounds whose operand this norm is armed inside, and for
   -- a member of an @EVERY ... ONCE@ barrier, the barrier itself: it is not an
@@ -2166,7 +2210,7 @@ armNormKey env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes }
+    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -2280,13 +2324,13 @@ joinSiteOf d = maybe (rangeOf d) rangeOf d.join
 -- | The join's own key, made when the quantified obligation is armed
 -- ('startRollCall'); it is what the barrier's 'JoinReleased' /
 -- 'JoinExpired' / 'JoinFailed' steps carry.
-armJoinKey :: Environment -> Deonton Resolved -> Eval NormKey
-armJoinKey env d = do
+armJoinKey :: Maybe Int -> Environment -> Deonton Resolved -> Eval NormKey
+armJoinKey kept env d = do
   mlog <- asks (.deonticLog)
   let site = joinSiteOf d
   activation <- case mlog of
     Nothing -> pure 0
-    Just l  -> liftIO (bumpCounter l.dlActivations site)
+    Just l  -> maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
@@ -2296,7 +2340,7 @@ armJoinKey env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -3619,6 +3663,12 @@ finishNormRead word d who modal con branch site = do
         "a norm-log read (" <> readWordText word <> ") cannot be answered: this run goes on from an earlier one, whose record it does not have, and that record holds "
         <> Text.pack (show (length before)) <> (if length before == 1 then " entry for `" else " entries for `") <> acts <> "` that the read matches, so what it says could turn on " <> (if length before == 1 then "it. " else "them. ")
         <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."
+      -- an ending line asks about the part it ends, and a side of that which has not
+      -- started has written nothing
+      unseen <- unseenInPart (const True)
+      when unseen $ userException $ UserError $
+        "a norm-log read (" <> readWordText word <> ") cannot be answered: it is asked in a line that ends a part of the contract, and an AND or OR in that part runs one side after the other,"
+        <> " because a side could read an input that nobody supplied, so the record does not have the second side yet. Supply the input."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
       -- a read at an event whose stamp another event shares cannot tell a decision of the
       -- other from one of its own (legalese/l4-ide#1456): the check refuses where it could
@@ -3787,10 +3837,13 @@ checkWhoseCell key store cell = do
       | other == key || Text.null other || Text.null key = Nothing
       | not (any (\ case { Assign path _ _ -> path == cell; _ -> False }) led) = Nothing
       | otherwise = concatMap waitsOn <$> mightBeSame (formOf key ps) (formOf other ps)
-    waitsOn = \ case
-      ValAssumed r ty -> [TInput r ty]
-      ValTerm t       -> termNames t
-      _               -> []
+
+-- | The inputs an unknown value waits on.
+waitsOn :: Value NF -> [Term]
+waitsOn = \ case
+  ValAssumed r ty -> [TInput r ty]
+  ValTerm t       -> termNames t
+  _               -> []
 
 -- ----------------------------------------------------------------------------
 -- The sibling-read check (smucclaw/l4-ide#1069; 'L4.EvaluateLazy.SiblingReads').
@@ -4032,9 +4085,11 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   let opText = case op of
         ValRAnd -> "RAND"
         ValROr  -> "ROR"
+        _       -> "UNTIL"
       inStep = case (op, rs) of
         (ValRAnd, [_, _]) -> stepOn
         (ValROr, [_, _])  -> rorInStep
+        (ValRUntil, [_, _]) -> True
         _                 -> False
       fork = case rexpr1 of
         Right ValObligation {} -> True
@@ -4044,7 +4099,18 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
         Nothing ->
           let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
           in ((s, s), st)
-      env = Map.delete lifecycleScopeUnique env0
+      env = Map.delete lifecycleKeptUnique (Map.delete lifecycleScopeUnique env0)
+      -- one that an ending in this run has kept is the compound it was
+      sameOne = isJust known && Map.member lifecycleKeptUnique env0
+      -- an UNTIL's part comes first, then each of its closing lines
+      sides = case op of
+        ValRUntil -> rexpr1 : closingLines rexpr2
+        _         -> [rexpr1, rexpr2]
+      closingLines = \ case
+        Left (ROr _ a b)                -> closingLines (Left a) <> closingLines (Left b)
+        Right (ValROp _ ValROr a b)     -> closingLines a <> closingLines b
+        Left (Ended _ ends _ shared)    -> Left <$> endingLines ends shared
+        w                               -> [w]
       outerPath = outer.ssPath
       rsite = operandsSite rexpr1 rexpr2
   liftIO (writeIORef sref opened)
@@ -4052,7 +4118,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   -- this is, for the entry its join will write. The site is the one the
   -- machine already keeps for the compound ('rsite', 'operandsSite'): the
   -- place of its first operand that is still an expression
-  whenDeonticLog \ l -> when l.dlWriteFates do
+  whenDeonticLog \ l -> when (l.dlWriteFates && not sameOne) do
     n <- liftIO (bumpCounter l.dlActivations rsite)
     -- the compounds this one is an operand of: the path as it stood before
     -- this compound opened its own scope, innermost first
@@ -4071,10 +4137,10 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
       liftIO (modifyIORef' sref (addStep scope))
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
-        { lsGate = begun, lsScope = scope, lsOp = op, lsAlts = [rexpr1, rexpr2], lsEnv = env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
-        , lsStream = events, lsSlots = Seq.fromList [SlotPending rexpr1, SlotPending rexpr2]
-        , lsRunning = Nothing, lsRound = [0, 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsAllLost = False }
+        { lsGate = begun, lsScope = scope, lsOp = op, lsAlts = sides, lsEnv = if op == ValRUntil then numbered scope time env else env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
+        , lsStream = events, lsSlots = Seq.fromList (SlotPending <$> sides)
+        , lsRunning = Nothing, lsRound = if op == ValRUntil then [1 .. length sides - 1] <> [0] else [0 .. length sides - 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
+        , lsBase = dyn0 {dyPath = outerPath, dyClock = outer.ssClock}, lsEvents = events, lsDropped = [], lsHeld = [], lsGroup = Nothing, lsRest = Nothing, lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False, lsAllLost = False }
     _ -> do
       -- make sure to reassemble the operation after returning
       pushFrame $ ContractFrame $ RBinOp1 MkRBinOp1 {args = rs, clocks = concat [ startClocks t [rexpr1, rexpr2] | t <- take 1 rs ], ..}
@@ -4239,6 +4305,8 @@ setDyn d = do
 -- an operand is waiting for one; when none is, combine the operands' values.
 lockstepNext :: LockstepFrame -> Machine Config
 lockstepNext ls = case ls.lsRound of
+  [] | isJust ls.lsTelling -> lockstepNext ls {lsTelling = Nothing}
+  [] | Just closing <- ls.lsClosing -> endPart ls closing
   -- before the first event no alternative has an event to take, so an ROR
   -- with an alternative already fulfilled settles before the next one is
   -- started (card S1's condition 1 is about events); otherwise
@@ -4251,7 +4319,8 @@ lockstepNext ls = case ls.lsRound of
         lockstepNext ls {lsRound = []}
   i : is -> do
     leave <- if null is then leaveOf ls i else pure Nothing
-    let running = ls {lsRound = is, lsRunning = Just i, lsLeave = leave, lsSlots = setSlot i SlotRunning ls.lsSlots}
+    let running = ls
+          { lsRound = is, lsRunning = Just i, lsLeave = leave, lsSlots = setSlot i SlotRunning ls.lsSlots }
     case Seq.lookup i ls.lsSlots of
       Just (SlotPending (Right member)) | isJust ls.lsGroup -> do
         setDyn ls.lsBase {dyMuted = ls.lsBase.dyMuted + 1}
@@ -4273,8 +4342,18 @@ lockstepNext ls = case ls.lsRound of
         pushFrame (App1Operand [ls.lsTime, gate] ls.lsType)
         -- R-Q7B: the operand is handed off here, exactly as a HENCE's value
         -- is ('operandHandoff')
-        operandHandoff ls.lsEnv rexpr
-        maybeEvaluate (operandEnv ls.lsEnv) rexpr
+        --
+        -- what is owed for a failure before the part began is not, in the part,
+        -- owed for a failure of the part
+        let partEnv
+              | ls.lsOp /= ValRUntil = ls.lsEnv
+              | i == 0 = Map.insert (endingUnique 'm' (endingOf ls)) ls.lsTime (withMarks 'i' Map.empty ls.lsEnv)
+              | otherwise = withMarks 'i' Map.empty ls.lsEnv
+        case (lifecycleOf partEnv, rexpr) of
+          (Nothing, Left _) | ls.lsOp == ValRUntil, i == 0 ->
+            pushFrame (ContractFrame (Handoff SamePlace (Just MkLifecycle {standing = standingIn partEnv, join = Nothing, deadline = Nothing, armed = ls.lsTime, origin = Nothing})))
+          _ -> operandHandoff partEnv rexpr
+        maybeEvaluate (operandEnv partEnv) rexpr
       Just (SlotPaused po) -> do
         setDyn po.poDyn
         (val, rest) <- case (po.poFor, ls.lsCell) of
@@ -4289,6 +4368,9 @@ lockstepNext ls = case ls.lsRound of
             pure (ValNil, Nothing)
         pushFrame (Lockstep running {lsRest = rest})
         traverse_ pushFrame (reverse po.poFrames)
+        for_ ls.lsTelling \ signal -> case po.poFor of
+          ItsTurn {} -> pushFrame (ContractFrame (Told signal))
+          _          -> pure ()
         continueBackward val
       _ -> lockstepNext ls {lsRound = is}
   [] -> do
@@ -4350,7 +4432,7 @@ nextTurn :: LockstepFrame -> Machine (Maybe Turn)
 nextTurn ls = do
   -- a barrier that no member of is still waiting is over
   ofGroup <- case ls.lsGroup of
-    Just step | not (null (pausedSlots ls.lsSlots)) -> fmap (.failsAt) <$> groupLateBy ls step
+    Just step | not ls.lsOver, not (null (pausedSlots ls.lsSlots)) -> fmap (.failsAt) <$> groupLateBy ls step
     _                                               -> pure Nothing
   pure case maybeToList ofGroup <> lapsesOf ls of
     d : ds -> Just (Lapse (foldl' min d ds))
@@ -4367,17 +4449,43 @@ lapsesOf ls = [ d | Lapse d <- turnsOf ls ]
 
 -- | The sides whose turn it is take it.
 takeTurn :: LockstepFrame -> Turn -> Machine Config
-takeTurn ls turn = do
+takeTurn ls (Lapse now)
+  -- a last day is over: first what has no date is due on it, then what lapses on
+  -- it, and what comes of that and has no date never starts
+  | ls.lsOp == ValRUntil, ls.lsAsked /= Just now
+  , SlotPaused MkPausedOperand {poFor = ItsTurn {}} : closings <- slotsOf ls
+  , counts@(_ : _) <- concat [ countsDue now po | SlotPaused po <- closings ] = do
+      -- a day that was over when it was named ends nothing, and nothing is due on it
+      inTime <- for counts \ f -> case f.dueNow of
+        Just was -> do
+          deadline <- closingInstant f was
+          maybe True (<= deadline) <$> peekClock f.armed
+        Nothing -> pure True
+      if or inTime
+        then do
+          newStep ls
+          lockstepNext ls {lsAsked = Just now, lsTurn = Just Act, lsAsking = Nothing, lsReached = Just now, lsRound = [0], lsTelling = Just (DueBy now (endingOf ls))}
+        else turnTaken ls (Lapse now)
+takeTurn ls turn = turnTaken ls turn
+
+turnTaken :: LockstepFrame -> Turn -> Machine Config
+turnTaken ls turn = do
   unless (ls.lsTurn == Just turn) (newStep ls)
   lockstepNext ls
    { lsTurn = Just turn
    , lsAsking = Nothing
    , lsReached = case turn of { Lapse now -> Just now; Act -> ls.lsReached }
-   , lsRound = [ i | (i, SlotPaused MkPausedOperand {poFor = ItsTurn t _ _}) <- zip [0 ..] (slotsOf ls), due t ] }
+   , lsRound = closingFirst [ i | (i, SlotPaused MkPausedOperand {poFor = ItsTurn t _ _}) <- zip [0 ..] (slotsOf ls), due t ] }
   where
     due t = case (t, turn) of
       (Lapse d, Lapse now) -> d <= now
       _                    -> t == turn
+    -- the closing lines of an UNTIL look at an act before its part does
+    closingFirst is = case (ls.lsOp, turn) of
+      (ValRUntil, Act) -> filter (> 0) is <> filter (== 0) is
+      -- and all that is due in the part by a last day lapses before it is over
+      (ValRUntil, Lapse _) | 0 `elem` is -> [0]
+      _                -> is
 
 -- | The sides of an in-step compound go on: with a new event, or with their next
 -- turn with the one they have. What they read and record from here on comes after
@@ -4414,6 +4522,8 @@ awaitTurn events turn val later now = turnOwner events >>= \ case
 -- deadline that one late event has passed.
 leaveOf :: LockstepFrame -> Int -> Machine (Maybe Leave)
 leaveOf ls i = case ls.lsTurn of
+  -- a last day may be in an ending line, and what has no date in the part is due on it
+  _ | ls.lsOp == ValRUntil, i > 0 || isJust ls.lsClosing -> pure Nothing
   Just (Lapse _) | isNothing ls.lsGroup -> around >>= \ case
     Nothing    -> pure Nothing
     Just outer -> do
@@ -4434,6 +4544,7 @@ leaveOf ls i = case ls.lsTurn of
       ValROr
         | or [ True | (_, SlotDone ValFulfilled) <- others ] -> pure True
         | otherwise -> or <$> sequence [ lostIn po.poFrames | (_, SlotPaused po) <- others ]
+      ValRUntil -> pure outer.watched
       ValRAnd
         | not outer.watched -> pure False
         | or [ True | (_, SlotDone (shownValue -> ValBreached _)) <- others ] -> pure True
@@ -4503,6 +4614,7 @@ startOfCompound ls = do
 lockstepSettle :: LockstepFrame -> Machine Config
 lockstepSettle ls = case () of
   _
+    | ValRUntil <- ls.lsOp -> untilSettle ls
     -- NORM-LOG-SPEC N17, checked when every alternative has taken the event
     -- (card S1, condition 1): a fulfilled alternative settles the ROR
     | ValROr <- ls.lsOp
@@ -4619,6 +4731,383 @@ registerUnrunOf ls side refused rexpr = do
     siblingCheck (registerUnrun ls.lsScope side refused ls.lsBase.dyPath (maybe (StartOf ls.lsGate) At start) writes)
     setDyn ls.lsBase
 
+-- | The end of a turn of an @UNTIL@ (UNTIL-SPEC §2): the part's answer is the
+-- answer, unless it is a breach, which stands beside what a closing act would
+-- still lead to.
+untilSettle :: LockstepFrame -> Machine Config
+untilSettle ls = case slotsOf ls of
+  SlotDone part : closings
+    -- a last day comes whether or not all has been done before it
+    | ValFulfilled <- shownValue part, or [ countsDown po.poFrames | SlotPaused po <- closings ] -> lockstepGoOn ls
+    | ValFulfilled <- shownValue part, not (or [ hasCount v | SlotDone v <- closings ]) -> do
+        noteOwnEnd ls closings
+        for_ closings \ case
+          SlotPaused po -> dropPaused po
+          SlotDone v    -> noteDropped [v]
+          _             -> pure ()
+        setDyn ls.lsBase
+        continueBackward ValFulfilled
+    | null (pausedSlots ls.lsSlots) -> do
+        setDyn ls.lsBase
+        case [ v | SlotDone v <- closings, stillOpen v ] of
+          []     -> continueBackward part
+          w : ws -> do
+            let lines' = foldl' (\ a b -> ValROp ls.lsEnv ValROr (Right a) (Right b)) w ws
+            whole <- leftOpen ls.lsScope ls.lsEnv ls.lsOp part lines'
+            let waits = case shownValue part of { ValFulfilled -> any hasCount (w : ws); _ -> stillOpen part }
+            continueBackward (if waits then whole else heldBeside part whole)
+  _ -> lockstepGoOn ls
+
+-- | The instant of the closing edge, forced. A NUMBER is a duration: unanchored and with
+-- no AFTER, it counts from the obligation's clock — its arming, on this
+-- first evaluation — and after that evaluation it is the REMAINING due
+-- relative to the clock, so the same sum holds. Anchored (@WITHIN d OF
+-- …@, R-Q7) it is ABSOLUTE, the anchor's instant plus @d@, which may
+-- already be in the past at arming; then this very event reveals the
+-- expiry, which is right and not an error. Beside an AFTER, a bare
+-- WITHIN counts from the instant the window opens ('origin' is that
+-- instant: R-X5 as amended, re-anchor). A DATE is a @BEFORE@: the
+-- instant itself, lowered by its serial ('lowerInstant' refuses a clock
+-- that is not on that scale).
+closingInstant :: CheckTiming -> WHNF -> Machine Rational
+closingInstant CheckTiming {time, origin, armed} = \ case
+  ValNumber due' -> do
+    time' <- case time of
+      ValNumber t -> pure t
+      v -> internalException $ RuntimeTypeError $ "expected a NUMBER as the clock but got: " <> prettyLayout v
+    pure (fromMaybe time' origin + due')
+  v@(ValDate _) -> lowerInstant "BEFORE" armed v
+  -- a duration that is not known (a section GIVEN with no value): say
+  -- what the run waits on, as an unknown elsewhere does
+  v | Just ns <- unknownNames v -> stuckOn ns
+  v -> typeMismatch [v] "the deadline" $
+    "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
+
+-- | The last days on this side that are over at this instant.
+countsDue :: Rational -> PausedOperand -> [CheckTiming]
+countsDue now po = case (po.poFor, po.poFrames) of
+  (ItsTurn (Lapse d) _ _, ContractFrame (Contract5b f) : _) -> [ f | d <= now, isCount f.lest ]
+  (ItsTurn {}, frames) -> concat [ countsDue now p | Lockstep ls <- frames, SlotPaused p <- slotsOf ls ]
+  _ -> []
+
+-- | Is a last day running here that something follows? It comes whether or not all
+-- has been done before it. The frames are those of a closing line.
+countsDown :: [Frame] -> Bool
+countsDown = any \ case
+  Lockstep ls -> or [ countsDown po.poFrames | SlotPaused po <- slotsOf ls ] || or [ hasCount v | SlotDone v <- slotsOf ls ]
+  ContractFrame (Contract1 f)  -> followedDay f.lest
+  ContractFrame (Contract5b f) -> followedDay f.lest
+  ContractFrame (Contract5c f) -> followedDay f.look.lest
+  _ -> False
+
+hasCount :: WHNF -> Bool
+hasCount = \ case
+  ValObligation _ _ _ _ _ _ lest -> followedDay lest
+  ValROp _ _ l r -> either (const False) hasCount l || either (const False) hasCount r
+  ValHeld _ v -> hasCount v
+  _ -> False
+
+followedDay :: Maybe RExpr -> Bool
+followedDay lest = isJust (somethingOf =<< snd =<< countKind =<< lest)
+
+-- | The part has done all that was in it, and what would have followed its ending
+-- does not start: say so.
+noteOwnEnd :: LockstepFrame -> [OperandSlot] -> Machine ()
+noteOwnEnd _ closings = when (or [ any leadsOn po.poFrames | SlotPaused po <- closings ]) do
+  tellNote doneBefore
+  where
+    leadsOn = \ case
+      ContractFrame (Contract1 f)  -> led f.followup || isNotice f.followup
+      ContractFrame (Contract5c f) -> led f.look.followup || isNotice f.look.followup
+      ContractFrame (Contract5b f) -> led f.followup || isNotice f.followup
+      _ -> False
+    led = isJust . (somethingOf =<<) . join . endsPart
+
+doneBefore :: Text
+doneBefore = "All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."
+
+-- | What follows an ending, unless that is nothing.
+somethingOf :: RExpr -> Maybe RExpr
+somethingOf = \ case
+  App _ r [] | getUnique r == TypeCheck.fulfilUnique -> Nothing
+  e -> Just e
+
+-- | An act has matched a closing line, whose next step is now applied to this time
+-- and these events: end the part.
+closePart :: Environment -> Maybe RExpr -> Reference -> Reference -> HowEnded -> Machine Config
+closePart closeEnv follows at after how = do
+  stackRef <- asks (.stack)
+  s <- liftIO (readIORef stackRef)
+  case break isEnding s.frames of
+    (segment, Lockstep ls : under) | isJust ls.lsRunning -> do
+      closedBy <- getCurrentParty
+      liftIO (writeIORef stackRef (MkStack (s.size - 1 - length segment) under))
+      traverse_ unwindFrame segment
+      for_ (zip [0 :: Int ..] (slotsOf ls)) \ case
+        (j, SlotPaused po) | j > 0 -> dropPaused po
+        _                          -> pure ()
+      shownBy <- maybe (pure Nothing) peekStamp (join ls.lsCell)
+      let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
+      lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, shownBy, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
+    _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
+  where
+    -- the second side of an ROR that runs one after the other, begun because the first
+    -- was lost on the last day itself: it was not there to be told of it
+    begunNow = \ case
+      ContractFrame (RBinOp2 MkRBinOp2 {op = ValROr, rval1 = shownValue -> ValBreached reason}) -> isJust (lastDayOf how) && fst (breachInstants reason) == lastDayOf how
+      Lockstep inner -> or [ any begunNow po.poFrames | SlotPaused po <- slotsOf inner ]
+      _              -> False
+    -- the compound of which this is an ending line. The UNTIL of a withdrawal
+    -- may stand between, and has the count as its part
+    isEnding = \ case
+      Lockstep ls -> ls.lsOp == ValRUntil && maybe False (> 0) ls.lsRunning
+      _           -> False
+
+-- | The part of an @UNTIL@ passes over the closing act and is told that no more
+-- events come. Of what it still waits for, what is owed for an earlier failure is
+-- kept, beside what follows; the rest is dropped.
+endPart :: LockstepFrame -> Closing -> Machine Config
+endPart ls closing = case Seq.lookup 0 ls.lsSlots of
+  -- the last day is the deadline of whatever has none, and what that leads to on
+  -- the day itself is due too
+  Just (SlotPaused MkPausedOperand {poFor = ItsTurn {}}) | isJust (lastDayOf closing.how), not closing.asked ->
+    lockstepNext ls {lsRound = [0], lsTurn = Just Act, lsTelling = (\ day -> DueBy day (endingOf ls)) <$> (lastDayOf closing.how), lsClosing = Just closing {asked = True}}
+  Just (SlotPaused MkPausedOperand {poFor = ItsTurn (Lapse d) _ _}) | Just day <- (lastDayOf closing.how), d <= day ->
+    lockstepNext ls {lsRound = [0], lsTurn = Just (Lapse d), lsClosing = Just closing {asked = False}}
+  Just (SlotPaused MkPausedOperand {poFor = ItsTurn {}}) | Just day <- (lastDayOf closing.how) -> lockstepNext ls {lsRound = [0], lsTurn = Just Act, lsTelling = Just (OverOn day)}
+  Just (SlotPaused MkPausedOperand {poFor = ItsTurn turn _ _}) -> do
+    act <- peekClock closing.at
+    lockstepNext case turn of
+      -- a side that starts only now has yet to miss what it missed before the act
+      Lapse d | maybe False (d <) act -> ls {lsRound = [0], lsTurn = Just turn}
+      _                               -> ls {lsRound = [0], lsTelling = Just PassOver}
+  Just (SlotPaused po) -> do
+    whenDeonticLog \ l -> liftIO (modifyIORef' l.dlEnding (Just . maybe (endingOf ls, []) (first (const (endingOf ls)))))
+    -- a side that starts only now has been asked nothing yet
+    frames <- lateSides po.poFrames
+    lockstepNext ls {lsSlots = setSlot 0 (SlotPaused po {poFrames = frames}) ls.lsSlots, lsRound = [0], lsTelling = Nothing, lsCell = Just Nothing, lsClosing = Just closing {asked = False}}
+  _ | NeverBegan _ <- closing.how -> do
+    setDyn ls.lsBase
+    continueBackward ValFulfilled
+  -- the second side of an ROR that runs one after the other was done before the act,
+  -- which is known only now
+  Just (SlotDone part) | ByAct <- closing.how, ValFulfilled <- shownValue part, not closing.dayAhead -> do
+    setDyn ls.lsBase
+    tellDropped closing.at closing.shownBy
+    linkGate closing.after ls.lsStream
+    when (isJust (somethingOf =<< closing.follows)) (tellNote doneBefore)
+    setDyn ls.lsBase
+    continueBackward ValFulfilled
+  Just (SlotDone part) -> do
+    setDyn ls.lsBase
+    tellDropped closing.at closing.shownBy
+    -- what is kept is armed again below, for the events after this one
+    noteDropped [part]
+    if isNothing (lastDayOf closing.how)
+      then linkGate closing.after ls.lsStream
+      else peekWHNF closing.after >>= \ case
+        Just (ValCons _ rest) -> linkGate rest ls.lsStream
+        _                     -> pure ()
+    now <- peekClock closing.at
+    let left = keptFrom (endingOf ls) closing.at part
+        stands = standingIn closing.closeEnv
+        goesOn = if isDead stands then Nothing else somethingOf =<< closing.follows
+    for_ now (noteEnded closing part left)
+    when (isDead stands) $ for_ closing.follows (noteNotStarted stands closing.at)
+    -- nobody's act brought a last day: what follows it is written where the contract
+    -- itself writes
+    when (isNothing (lastDayOf closing.how)) (actingAs closing.closedBy)
+    noteClock closing.at
+    pushFrame (App1 [closing.at, closing.after] Nothing)
+    case (left, goesOn) of
+      (_, Nothing) -> continueBackward (fromMaybe ValFulfilled left)
+      (Just v, Just next) -> continueBackward (ValROp followEnv ValRAnd (Left next) (Right v))
+      (Nothing, Just next) -> do
+        operandHandoff followEnv (Left next)
+        continueExpr (operandEnv followEnv) next
+  _ -> internalException $ RuntimeTypeError "an UNTIL ended without its part"
+  where
+    followEnv = closing.closeEnv
+
+-- | The part is about to be told that no more events come, and it may hold a compound
+-- that runs one side after the other, with the second still to start. That side goes
+-- over the same events, and with the last of them it has to ask for its turn, as the
+-- first did, and be told what the first was told: so the events after that one are
+-- behind a gate of its own.
+lateSides :: [Frame] -> Machine [Frame]
+lateSides = traverse \ frame -> case frame of
+  ContractFrame (RBinOp1 MkRBinOp1 {args = [_, events]}) -> frame <$ ownGate events
+  Lockstep ls | any starts [ f | SlotPaused po <- slotsOf ls, f <- po.poFrames ] -> do
+    slots <- for ls.lsSlots \ case
+      SlotPaused po -> (\ fs -> SlotPaused po {poFrames = fs}) <$> lateSides po.poFrames
+      sl            -> pure sl
+    stream <- turnOwner ls.lsStream >>= maybe (pure ls.lsStream) mintGate
+    pure (Lockstep ls {lsSlots = slots, lsStream = stream})
+  _ -> pure frame
+  where
+    starts = \ case
+      ContractFrame RBinOp1 {} -> True
+      Lockstep ls              -> or [ any starts po.poFrames | SlotPaused po <- slotsOf ls ]
+      _                        -> False
+    ownGate cell = peekWHNF cell >>= \ case
+      Just (ValCons e rest) -> turnOwner rest >>= \ case
+        Just g  -> updateThunkToWHNF cell . ValCons e =<< mintGate g
+        Nothing -> ownGate rest
+      _ -> pure ()
+
+-- | Write in the step log what an ending dropped, at the instant of the ending and as
+-- shown by the event in hand (its time is the second argument). All of it comes after whatever the ending lines read, so
+-- it is written as the act of the whole @UNTIL@ and not of a side of it: a read in an
+-- ending line is no read beside a sibling's write (NORM-LOG-SPEC N19). The dynamic state
+-- is the compound's.
+tellDropped :: Reference -> Maybe Rational -> Machine ()
+tellDropped at' shownBy = whenDeonticLog \ l -> do
+  inPart <- liftIO (readIORef l.dlEnding)
+  liftIO (writeIORef l.dlEnding Nothing)
+  let dropped = reverse (maybe [] snd inPart)
+  unless (null dropped) do
+    noteClock at'
+    at <- peekClock at'
+    for_ dropped \ norm -> logStep l (plainStep at Nothing NoEvent norm DroppedByEnd) {dsEffective = at, dsObserved = shownBy <|> at}
+
+-- | A notice ends nothing if all in the part was done before it. The second side of an
+-- @ROR@ that runs one side after the other has not been looked at yet, so there the run
+-- cannot tell, and says so (UNTIL-SPEC §8, item 5).
+noteUnseenSide :: Reference -> Machine ()
+noteUnseenSide time = do
+  unseen <- unseenInPart (== ValROr)
+  when unseen do
+    at <- peekClock time
+    inst <- instantRenderer
+    tellNote $ "The notice" <> foldMap (\ t -> " at " <> inst t) at <> " is taken to count, and that may be wrong: an ROR in the part it is to end runs one side after the other,"
+      <> " because a side could read an input that nobody supplied, and L4 has not looked at the second side yet."
+      <> " If all of that side was done before the notice, the part was over and the notice ends nothing. Supply the input to be sure."
+
+-- | Is an ending line running now, over a part that holds a compound of this kind which
+-- runs one side after the other and has not started the second?
+unseenInPart :: (RBinOp -> Bool) -> Machine Bool
+unseenInPart kind = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  pure (or [ any unseen po.poFrames | Lockstep ls <- stack.frames, ls.lsOp == ValRUntil, maybe False (> 0) ls.lsRunning, SlotPaused po <- take 1 (slotsOf ls) ])
+  where
+    unseen = \ case
+      ContractFrame (RBinOp1 MkRBinOp1 {op}) -> kind op
+      Lockstep ls -> or [ any unseen po.poFrames | SlotPaused po <- slotsOf ls ]
+      _ -> False
+
+-- | What is kept of a part that is ended, given what it still waits for: a breach,
+-- and what is owed for an earlier failure ('Standing').
+keptFrom :: Int -> Reference -> WHNF -> Maybe WHNF
+keptFrom c at' = \ case
+  v@(ValBreached _) -> Just v
+  ValObligation env party act opens due followup lest | owed env -> Just (ValObligation (ended env) party act opens due followup lest)
+  ValQuantified env d | owed env -> Just (ValQuantified (ended env) d)
+  ValGroup shown grp | owed grp.env -> Just (ValGroup shown (keptGroup at' grp))
+  -- an ROR that is lost is a breach, whatever still waits in it
+  ValHeld answer (ValROp _ ValROr _ _) | not (stillOpen answer) -> Just answer
+  -- a breach by one of a group stands, whoever still waits in it
+  ValHeld answer whole@(ValGroup _ _) | not (stillOpen answer) -> Just (maybe answer (ValHeld answer) (keptFrom c at' whole))
+  ValHeld _ whole -> keptFrom c at' whole
+  -- a remedy with an ending of its own is kept with it
+  ValROp env ValRUntil part closings -> case side part of
+    Just v | owed env -> Just (ValROp (ended env) ValRUntil (Right v) (either Left (Right . afterTheEnd at') closings))
+    kept -> kept
+  ValROp env ValRAnd l r -> joined env ValRAnd (side' env l) (side' env r)
+  -- a side of an ROR that is lost while the other is open is no breach
+  ValROp env ValROr l r -> joined env ValROr (open env l) (open env r)
+  _ -> Nothing
+  where
+    owed = Map.member (endingUnique 'o' c)
+    ended = keptAt at'
+    side = either (const Nothing) (keptFrom c at')
+    -- a side that has not begun, or that has refused, goes with its compound
+    side' env = either (\ e -> if owed env then Just (Left e) else Nothing) (fmap Right . keptFrom c at')
+    open env s = if either (const False) (not . stillOpen) s then Nothing else side' env s
+    joined env op l r = case (l, r) of
+      (Just a, Just b)          -> Just (ValROp (ended env) op a b)
+      (Just (Right v), Nothing) -> Just v
+      (Nothing, Just (Right v)) -> Just v
+      -- an expression is no value: beside FULFILLED it is all that is left
+      (Just a, Nothing)         -> Just (ValROp (ended env) ValRAnd a (Right ValFulfilled))
+      (Nothing, Just b)         -> Just (ValROp (ended env) ValRAnd (Right ValFulfilled) b)
+      (Nothing, Nothing)        -> Nothing
+
+keptAt :: Reference -> Environment -> Environment
+keptAt at' = Map.insert lifecycleKeptUnique at' . Map.insert lifecycleEndedUnique at'
+
+keptGroup :: Reference -> Group -> Group
+keptGroup at' MkGroup {env, left, ..} = MkGroup {env = keptAt at' env, left = member' <$> left, ..}
+  where
+    member' = \ case
+      ValObligation e party act opens due followup lest -> ValObligation (Map.insert lifecycleKeptUnique at' e) party act opens due followup lest
+      v -> v
+
+-- | The ending lines of a remedy that is kept go on after the end.
+afterTheEnd :: Reference -> WHNF -> WHNF
+afterTheEnd at' = go
+  where
+    mark = keptAt at'
+    go = \ case
+      ValObligation env party act opens due followup lest -> ValObligation (mark env) party act opens due followup lest
+      ValQuantified env d -> ValQuantified (mark env) d
+      ValGroup shown grp -> ValGroup (go shown) (keptGroup at' grp)
+      ValHeld answer whole -> ValHeld answer (go whole)
+      ValROp env op l r -> ValROp (mark env) op (go <$> l) (go <$> r)
+      v -> v
+
+-- | Say what an act ended: which duties are dropped, and which stay owed.
+noteEnded :: Closing -> WHNF -> Maybe WHNF -> Rational -> Machine ()
+noteEnded closing part left now = do
+  inst <- instantRenderer
+  let described = \ case
+        ValObligation env party act opens due followup lest
+          | isCount lest || isLate followup -> pure []
+          | otherwise -> do
+              who <- either (named env) (fmap prettyLayout . peekNF) party
+              what <- withValues env act
+              -- while the window has still to open, its end counts from the opening
+              let pending = case opens of
+                    Right (Just (ValNumber o)) -> o
+                    _                          -> 0
+                  by = case due of
+                    Right (ValNumber n) -> ", due by " <> inst (now + pending + n)
+                    _                   -> ""
+              pure [(act.modal `elem` [DMust, DDo], "PARTY " <> who <> " " <> Text.strip (prettyLayout what) <> by)]
+        ValHeld _ whole   -> described whole
+        ValROp _ ValRUntil l _ -> side l
+        ValROp _ _ l r    -> (<>) <$> side l <*> side r
+        ValGroup shown _  -> described shown
+        _                 -> pure []
+      side = either (const (pure [])) described
+      named env e = case e of
+        App _ r [] | Just rf <- lookupTerm env r -> peekWHNF rf >>= \ case
+          -- a value with a part that nothing has needed yet is better called by its name
+          Just v | all (const False) v -> prettyLayout <$> peekNF v
+                 | otherwise -> maybe (prettyLayout e) prettyLayout <$> liftIO (readWhole v)
+          Nothing -> pure (prettyLayout e)
+        _ -> pure (prettyLayout e)
+  every <- described part
+  kept <- maybe (pure []) described left
+  -- a ban or a permission that stops has nothing unfinished in it
+  let dropped = [ d | (True, d) <- every List.\\ kept ]
+  unless (null dropped && null kept) $ tellNote $ (if isJust (lastDayOf closing.how) then "The last day, " <> inst now <> ", is over." else "The part under UNTIL ended at " <> inst now <> ".")
+    <> (if null dropped then "" else " Ended unfinished: " <> Text.intercalate "; " dropped <> ".")
+    <> (if null kept then "" else " Kept, for an earlier failure: " <> Text.intercalate "; " (map snd kept) <> ".")
+
+-- | An act with the values in it that its environment already holds, where they are
+-- numbers, strings or plain names: @provide month 3@, and not @provide month n@.
+withValues :: Environment -> RAction Resolved -> Eval (RAction Resolved)
+withValues env act = Optics.traverseOf (Optics.gplate @(Expr Resolved)) (Optics.transformMOf (Optics.gplate @(Expr Resolved)) written) act
+  where
+    binders = [ getUnique r | PatVar _ r <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Pattern Resolved))) act.action ]
+    written = \ case
+      e@(App ann r []) | getUnique r `notElem` binders, Just rf <- lookupTerm env r -> flip fmap (peekWHNF rf) \ case
+        Just (ValNumber n)         -> Lit ann (NumericLit ann n)
+        Just (ValString t)         -> Lit ann (StringLit ann t)
+        Just (ValConstructor c []) -> App ann c []
+        _                          -> e
+      e -> pure e
+
 -- | An in-step compound with a side that waits, and nothing decided: the next
 -- turn, or the next cell of the stream.
 lockstepGoOn :: LockstepFrame -> Machine Config
@@ -4683,6 +5172,15 @@ leftOpenWith scope env op l r = do
 -- value: a refusal is never turned into one.
 refusedAlternative :: Refusal -> MaybeEvaluated
 refusedAlternative r = Left (Refuse emptyAnno (Lit emptyAnno (StringLit emptyAnno r.message)))
+
+-- | A compound inside the part of an @UNTIL@ that waits for its turn is told what
+-- the part is told, and hands it to its own sides.
+lockstepTold :: LockstepFrame -> Signal -> Machine Config
+lockstepTold ls signal = lockstepNext ls {lsAsking = Nothing, lsTurn = Just Act, lsTelling = Just signal, lsRound = holding, lsOver = isOver}
+  where
+    isOver = case signal of { DueBy {} -> False; _ -> True }
+    -- the sides that have the event in hand
+    holding = [ i | (i, SlotPaused MkPausedOperand {poFor = ItsTurn {}}) <- zip [0 ..] (slotsOf ls) ]
 
 -- | The frame of an in-step compound gets a value: the operand that was
 -- running has finished, or the next cell of the stream has arrived.
@@ -4860,6 +5358,7 @@ lostIn frames = case dropWhile passesOnFrame frames of
       _ | Just step <- ls.lsGroup -> anyM (settledBy (lockstepSpan ls)) (groupBreaches step)
       ValROr  -> pure ls.lsAllLost
       ValRAnd -> anyM slotLost (slotsOf ls)
+      _       -> anyM slotLost (take 1 (slotsOf ls))
       where
         slotLost = \ case
           SlotDone (shownValue -> ValBreached r) -> settledBy (lockstepSpan ls) r
@@ -4949,6 +5448,12 @@ settledRandIn frames = case dropWhile passesOnFrame frames of
       _ | Just step <- ls.lsGroup -> groupBreachIn ls step
       ValRAnd -> randBreachIn ls
       ValROr  -> rorBreachIn ls
+      -- an UNTIL is lost as its part is
+      _       -> case Seq.lookup 0 ls.lsSlots of
+        Just (SlotDone (shownValue -> ValBreached r)) -> pure (Just (Just (r, [])))
+        Just (SlotDone _)                             -> pure (Just Nothing)
+        Just (SlotPaused po)                          -> pausedBreachIn po
+        _                                             -> pure Nothing
     -- a barrier with no LEST is lost as a RAND of its members is
     -- ('barrierFinish'); one with a LEST has no member that is breached
     groupBreachIn ls step = do
@@ -5000,6 +5505,7 @@ settledRandIn frames = case dropWhile passesOnFrame frames of
             ValROr
               | inner.lsAllLost -> rorBreachIn inner
               | otherwise       -> rorOpenIn inner
+            _ -> breachIn inner
       fs | all plainWait fs -> pure (Just Nothing)
       _ -> pure Nothing
     -- an ROR run in step inside a waiting operand: not lost yet if one of
@@ -5330,6 +5836,9 @@ continueDone whnf = pure (DoneMachine whnf)
 forwardExpr :: Environment -> Expr Resolved -> Machine Config
 forwardExpr env = \ case
   RAnd _ann e1 e2 -> continueBackward (ValROp env ValRAnd (Left e1) (Left e2))
+  -- an ending line, as 'endingLines' writes it
+  App _ann f [part, closing] | f `sameResolved` untilRef -> continueBackward (ValROp env ValRUntil (Left part) (Left closing))
+  App _ann f [] | any (sameResolved f) [anyoneRef, nobodyRef] -> continueBackward (ValConstructor f [])
   ROr  _ann e1 e2 -> continueBackward (ValROp env ValROr (Left e1) (Left e2))
   -- The surface connectives do not survive type checking (it rewrites them to
   -- applications of the built-ins, below), but should one reach here it gets
@@ -5533,7 +6042,10 @@ forwardExpr env = \ case
     env' <- evalRecLocalDecls env ds
     let combinedEnv = Map.union env' env
     continueExpr combinedEnv e
-  Regulative _ann deonton@(MkDeonton _ subject action opens due _join followup lest) ->
+  -- the part runs beside the lines that end it ("L4.EvaluateLazy.Endings")
+  e@(Ended _ _ part _) -> continueBackward (ValROp env ValRUntil (Left part) (Left e))
+  e@(Regulative _ann MkDeonton {until = Just _}) -> forwardExpr env (endedPart e)
+  Regulative _ann deonton@(MkDeonton _ subject action opens due _until _join followup lest) ->
     case subject of
       Party _ party ->
         continueBackward (ValObligation env (Left party) action (Left opens) (Left due) (fromMaybe fulfilExpr followup) (singlePartyLest action.modal lest))
@@ -5759,6 +6271,12 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         continueExpr (Map.union env'' env') e
       ValUnappliedConstructor r ->
         continueBackward (ValConstructor r rs)
+      -- the count of a last day: the day is worked out as the count begins
+      ValObligation env party act _ (Left (Just (MkDeadline _ len on))) _ (Just lest)
+        | Just (kind, _) <- countKind lest, [time, events] <- rs
+        , Just (day, isLength) <- case on of { Just (AnchorAt _ e) -> Just (e, False); Nothing -> Just (len, True); _ -> Nothing } -> do
+            pushFrame (ContractFrame (CountFrom MkCountFrom {env, party, act, kind, lest, day, isLength, len = Nothing, time, events, from = Nothing}))
+            if isLength then continueExpr env day else continueRef time
       ValObligation env0 _ _ _ _ _ _ -> do
         (time, events) <- case rs of
           [t, r] -> pure (t, r)
@@ -6337,7 +6855,11 @@ backwardContractFrame val = \ case
         -- not forced: with no event seen yet it may still be a thunk.
         whenDeonticLog \ l -> do
           clock <- peekClock time
-          logStep l (plainStep clock Nothing NoEvent norm Waiting)
+          ending <- liftIO (readIORef l.dlEnding)
+          case ending of
+            Nothing -> logStep l (plainStep clock Nothing NoEvent norm Waiting)
+            -- what is kept is armed again and goes on
+            Just (c, before) -> unless (Map.member (endingUnique 'o' c) env) $ liftIO (writeIORef l.dlEnding (Just (c, norm : before)))
         -- NORM-LOG-SPEC N3: the residual may be armed again in another trace
         residualEnv <- withoutHandoffStamp env
         -- Time Units U4: on a dated trace the residual keeps its own clock,
@@ -6426,7 +6948,7 @@ backwardContractFrame val = \ case
     -- serial (what DATE_SERIAL computes), a NUMBER as it is ('lowerInstant',
     -- which guards 'anchorInstant' with the floating-clock refusal)
     instant <- lowerInstant "The anchor of the WITHIN" armed val
-    pushCFrame (Contract5 CheckTiming {origin = Just instant, ..})
+    pushCFrame (Contract5 CheckTiming {dueNow = Nothing, origin = Just instant, ..})
     continueExpr env duration
   -- A calendar period as the closing edge (Time Units U1): counted from the
   -- day of the instant a NUMBER would be added to ('periodEdge'), it comes
@@ -6476,8 +6998,98 @@ backwardContractFrame val = \ case
         -- it lapses at its instant, and before that everything that lapses
         -- earlier on another side (Note [One event, one instant at a time])
         lapses <- maybe deadline (max deadline) <$> peekClock armed
-        awaitTurn events (Lapse lapses) val (Contract5b frame) go
+        awaitTurn events (Lapse lapses) val (Contract5b frame {dueNow = Just val}) go
       else go
+  -- what waits in the part of an UNTIL is told that the part is over, or that its
+  -- last day is, instead of being given the event in hand (UNTIL-SPEC §2, §6.1)
+  Told signal -> withPoppedFrame \ case
+    Just (Lockstep ls) -> lockstepTold ls signal
+    -- it waits for its deadline to pass
+    Just (ContractFrame (Contract5b frame@CheckTiming {dueNow = Just was, ..})) -> do
+      deadline <- closingInstant frame was
+      let goesOnFrom clock at = do
+            newTime <- allocateValue clock
+            tryNextEvent ScrutinizeEvents {time = newTime, opens = relOpening openT at opens, due = Right (ValNumber (deadline - relativeDue openT at)), ..} events
+      case signal of
+        PassOver   -> goesOnFrom time =<< assertTime time
+        OverOn day -> goesOnFrom (ValNumber day) day
+        DueBy _ _  -> do
+          lapses <- maybe deadline (max deadline) <$> peekClock armed
+          awaitTurn events (Lapse lapses) was (Contract5b frame) (backwardContractFrame was (Contract5b frame))
+    -- it waits for the act
+    Just (ContractFrame (Contract5c LookAtEvent {party, late, look = look@PartyWHNF {..}})) -> case signal of
+      PassOver -> do
+        newTime <- allocateValue time
+        tryNextEvent ScrutinizeEvents {time = newTime, ..} events
+      OverOn day -> do
+        stamp <- assertTime time
+        newTime <- allocateValue (ValNumber day)
+        -- while the window has still to open, its end counts from the opening
+        let back n = ValNumber (n + stamp - day)
+            (opensThen, dueThen) = case (opens, due) of
+              (Right (Just (ValNumber o)), _) -> (Right (Just (back o)), due)
+              (_, Right (ValNumber n))        -> (opens, Right (back n))
+              _                               -> (opens, due)
+        tryNextEvent ScrutinizeEvents {time = newTime, opens = opensThen, due = dueThen, ..} events
+      DueBy day ending
+        -- a duty with no date is due on the last day, unless a failure left it owing
+        | Left Nothing <- due, act.modal `elem` [DMust, DDo], not (Map.member (endingUnique 'o' ending) env) -> do
+            stamp <- assertTime time
+            backwardContractFrame (ValNumber (day - stamp)) (Contract5b CheckTiming {ev'time = time, origin = Nothing, openT = Nothing, openAbsolute = False, dueNow = Nothing, ..})
+        | otherwise -> do
+            let later = Contract5c LookAtEvent {party, look, late}
+            awaitTurn events Act ValNil later (backwardContractFrame ValNil later)
+    Just other -> do
+      pushFrame other
+      continueBackward val
+    Nothing -> continueBackward val
+  Settle MkSettle {..} -> continueWithFollowup party lifecycle env followup events time seen
+  -- a length of time needs no clock, unless it is a period or below nothing
+  CountFrom count@MkCountFrom {isLength = True, len = Nothing} -> case val of
+    _ | Just ns <- unknownNames val -> stuckOn ns
+    ValNumber n | n >= 0 -> do
+      pushFrame (App1 [count.time, count.events] Nothing)
+      continueBackward (ValObligation count.env count.party count.act (Left Nothing) (Right val) fulfilExpr (Just count.lest))
+    _ -> do
+      pushFrame (ContractFrame (CountFrom count {len = Just val}))
+      continueRef count.time
+  CountFrom count@MkCountFrom {from = Nothing} -> do
+    clock <- assertTime val
+    pushFrame (ContractFrame (CountFrom count {from = Just clock}))
+    maybe (continueExpr count.env count.day) continueBackward count.len
+  CountFrom MkCountFrom {from = Just clock, ..} -> do
+    case val of
+      -- L4's service runs a contract by the second, and which day a second is on is
+      -- not ruled yet (UNTIL-SPEC §1.3, condition 6)
+      ValDate d | clock > latestDateSerial -> userException (UserError (noDayRefusal d clock))
+      _ | isLength, not (case val of { ValNumber _ -> True; _ -> False }) -> asks (.traceClock) >>= \ case
+            NumberClock -> userException (UserError (periodRefusal "EXPIRES AFTER" (Just clock)))
+            DatedClock  -> pure ()
+        | otherwise -> pure ()
+    counted <- if isLength
+      then case val of
+        ValNumber n -> pure (Just (clock + n))
+        -- a period is counted on the calendar, as any WITHIN is
+        _           -> pure Nothing
+      else Just <$> lowerInstant "The last day of an EXPIRES" time val
+    case counted of
+     Nothing -> do
+       pushFrame (ContractFrame (CountFrom MkCountFrom {from = Just clock, isLength = False, ..}))
+       countPeriodFrom val (Time.utctDay (serialToUTCTime clock))
+     Just lastDay -> if lastDay < clock
+      then do
+        inst <- instantRenderer
+        case kind of
+          -- nothing in the part has started, and nothing follows
+          FixedDay -> do
+            tellNote ("The last day, " <> inst lastDay <> ", was over before this part began at " <> inst clock <> ": nothing in it is owed.")
+            closePart env Nothing time events (NeverBegan lastDay)
+          NoticedDay -> do
+            tellNote ("A notice given at " <> inst clock <> " names " <> inst lastDay <> " as the last day, which is over: it ends nothing.")
+            continueBackward ValFulfilled
+      else do
+        pushFrame (App1 [time, events] Nothing)
+        continueBackward (ValObligation env party act (Left Nothing) (Right (ValNumber (lastDay - clock))) fulfilExpr (Just lest))
   Contract5b frame@CheckTiming {..} -> do
     stamp <- assertTime ev'time
     time' <- assertTime time
@@ -6630,7 +7242,8 @@ backwardContractFrame val = \ case
         let effective = maybe deadline (max deadline) armedT
         clockR <- case armedT of
           Just a | a > deadline -> do
-            do { inst <- instantRenderer; tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline) }
+            inst <- instantRenderer
+            tellNote (armedAfterDeadlineNote inst act.modal act.action due a deadline)
             allocateValue (ValNumber a)
           _ -> pure deadlineR
         -- P2b: the 'Expired' step. It is built here, where the deadline and
@@ -6653,7 +7266,8 @@ backwardContractFrame val = \ case
                     (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) norm' (Expired branch deadline))
                     {dsEffective = Just effective}
         let lifecycleAt isHence = MkLifecycle
-              { join = if isHence then Just clockR else Nothing
+              { standing = standingAfter env act.modal isHence
+              , join = if isHence || isCount lest then Just clockR else Nothing
               , deadline = Just deadlineR
               , armed
               , origin = Nothing } -- set at 'ResolveParty', once the party is keyed
@@ -6719,6 +7333,9 @@ backwardContractFrame val = \ case
         let fixedOpen = if opensOnDate then openT <|> fixed.fixedOpen else Nothing
             fixedDue  = if closesOnDate then Just deadline else fixed.fixedDue
         lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, due = Right $ ValNumber newDue, fixed = MkFixed {fixedDue, fixedOpen}, ..}
+  Contract5c LookAtEvent {party, late = True, look = PartyWHNF {..}} -> do
+    newTime <- allocateValue time
+    tryNextEvent ScrutinizeEvents {time = newTime, ..} events
   Contract5c LookAtEvent {party, look} -> do
     memberLooked look.norm
     pushCFrame (Contract6 look)
@@ -6727,6 +7344,10 @@ backwardContractFrame val = \ case
     -- P2b: the party is forced now; every later frame's key knows the bearer.
     pushCFrame (Contract7 PartyEqual {party = val, norm = bearing val norm, ..})
     continueRef ev'party
+  -- ANY PARTY, or nobody, in an ending line
+  Contract7 PartyEqual {..} | ValConstructor who [] <- party, any (sameResolved who) [anyoneRef, nobodyRef] -> do
+    let somebody = who `sameResolved` anyoneRef && case val of { ValNeverMatchesParty -> False; _ -> True }
+    backwardContractFrame (ValBool somebody) (Contract8 ScrutinizeParty {ev'party = val, ..})
   Contract7 PartyEqual {..} -> do
     pushCFrame (Contract8 ScrutinizeParty {ev'party = val, ..})
     runBinOpEquals party val
@@ -6817,6 +7438,8 @@ backwardContractFrame val = \ case
                 (plainStep (Just stamp) (Just ev) (scrutinyOf ev'reoffered ev'relooked Consumed) norm (Matched branch))
         -- Action matched! What happens depends on the deontic modal:
         -- MUST/MAY/DO: action done = success → continue with HENCE (followup)
+        -- what follows is the act's doer's, also where the line names nobody
+        let actor = if isAnyone (Right party) then ev'party else party
         -- MUST NOT: action done = VIOLATION → continue with LEST (or BREACH if no LEST)
         case act.modal of
           DMustNot -> case lest of
@@ -6839,8 +7462,8 @@ backwardContractFrame val = \ case
               let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
               datedClockGuard "the instant a hand-off is seen at" time
               origin <- handoffOrigin norm ViaLest seenAt
-              let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
-              continueWithFollowup (Just party) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
+              let lifecycle = MkLifecycle {standing = standingAfter env act.modal False, join = Just timeR, deadline = deadlineR, armed, origin}
+              continueWithFollowup (Just actor) lifecycle (env `Map.union` henceEnv) lestFollowup events timeR seen
             -- No LEST clause: immediate breach
             Nothing -> do
               matchedStep ToBreach
@@ -6873,9 +7496,13 @@ backwardContractFrame val = \ case
             let seenAt = case time of { ValNumber t -> Just t; _ -> Nothing }
             datedClockGuard "the instant a hand-off is seen at" time
             origin <- handoffOrigin norm ViaHence seenAt
-            let lifecycle = MkLifecycle {join = Just timeR, deadline = deadlineR, armed, origin}
-            continueWithFollowup (Just party) lifecycle (env `Map.union` henceEnv) followup events timeR seen
+            let lifecycle = MkLifecycle {standing = standingAfter env act.modal True, join = Just timeR, deadline = deadlineR, armed, origin}
+            continueWithFollowup (Just actor) lifecycle (env `Map.union` henceEnv) followup events timeR seen
       ValBool False -> do
+        when (isNotice followup) do
+          stamp <- assertTime time
+          inst <- instantRenderer
+          tellNote $ "The notice at " <> inst stamp <> " did not meet its condition, so it ends nothing."
         -- P2b: the action matched but the PROVIDED did not hold; next event.
         whenDeonticLog \ l -> do
           stamp <- assertTime time
@@ -7061,7 +7688,7 @@ backwardContractFrame val = \ case
   BarrierEmpty BarrierEmptyFrame {..} -> do
     t <- assertTime val
     case joinStateDue ctx of
-      Nothing -> barrierJoined ctx t ctx.events Nothing
+      Nothing -> barrierJoined ctx [] t ctx.events Nothing
       Just d  -> readGroupDeadline ctx (Just t) d
   -- EVERY, the barrier: a failing member's anchor, forced. Kept in roll
   -- order; 'barrierFinish' picks the earliest. The failure's stream position
@@ -7144,8 +7771,8 @@ backwardContractFrame val = \ case
     case empty of
       Nothing -> onBarrier \ step -> step {within = GroupDeadline stateDeadline}
       Just t
-        | t > stateDeadline -> barrierStateMissed ctx t stateDeadline t ctx.events
-        | otherwise         -> barrierJoined ctx t ctx.events (Just stateDeadline)
+        | t > stateDeadline -> barrierStateMissed ctx [] t stateDeadline t ctx.events
+        | otherwise         -> barrierJoined ctx [] t ctx.events (Just stateDeadline)
   RBinOp1 MkRBinOp1 {..}
     -- NOTE: this is weirdly asymmetric because
     -- in case of AND we can never abort earlier but have to instead
@@ -7345,44 +7972,21 @@ backwardContractFrame val = \ case
       -- the window's opening while that is still ahead, the clock otherwise
       -- ('relativeDue'); 'openT' is that opening exactly when it is ahead
       Right due' -> do
-        pushCFrame (Contract5 CheckTiming {time = timeW, origin = openT, openT, openAbsolute, ..})
+        pushCFrame (Contract5 CheckTiming {time = timeW, origin = openT, openT, openAbsolute, dueNow = Nothing, ..})
         continueBackward due'
       Left (Just (MkDeadline _ duration Nothing)) -> do
-        pushCFrame (Contract5 CheckTiming {time = timeW, origin = openT, openT, openAbsolute, ..})
+        pushCFrame (Contract5 CheckTiming {time = timeW, origin = openT, openT, openAbsolute, dueNow = Nothing, ..})
         continueExpr env duration
       Left (Just (MkDeadline _ duration (Just anchor))) -> do
         pushCFrame (Contract4b ScrutinizeAnchor {time = timeW, openT, openAbsolute, ..})
         resolveAnchor env armed anchor
       Left (Just (MkBefore _ instant)) -> do
-        pushCFrame (Contract5 CheckTiming {time = timeW, origin = Nothing, openT, openAbsolute, ..})
+        pushCFrame (Contract5 CheckTiming {time = timeW, origin = Nothing, openT, openAbsolute, dueNow = Nothing, ..})
         continueExpr env instant
       Left Nothing -> do
         stamp <- assertTime ev'time
         let fixedOpen = if opensOnDateOf openAbsolute fixed opens then openT <|> fixed.fixedOpen else Nothing
         lookAt stamp party PartyWHNF {time = ev'time, opens = relOpening openT stamp opens, fixed = fixed {fixedOpen}, ..}
-
-    -- The instant of the closing edge, forced. A NUMBER is a duration: unanchored and with
-    -- no AFTER, it counts from the obligation's clock — its arming, on this
-    -- first evaluation — and after that evaluation it is the REMAINING due
-    -- relative to the clock, so the same sum holds. Anchored (@WITHIN d OF
-    -- …@, R-Q7) it is ABSOLUTE, the anchor's instant plus @d@, which may
-    -- already be in the past at arming; then this very event reveals the
-    -- expiry, which is right and not an error. Beside an AFTER, a bare
-    -- WITHIN counts from the instant the window opens ('origin' is that
-    -- instant: R-X5 as amended, re-anchor). A DATE is a @BEFORE@: the
-    -- instant itself, lowered by its serial ('lowerInstant' refuses a clock
-    -- that is not on that scale).
-    closingInstant :: CheckTiming -> WHNF -> Machine Rational
-    closingInstant CheckTiming {time, origin, armed} = \ case
-      ValNumber due' -> do
-        time' <- assertTime time
-        pure (fromMaybe time' origin + due')
-      v@(ValDate _) -> lowerInstant "BEFORE" armed v
-      -- a duration that is not known (a section GIVEN with no value): say
-      -- what the run waits on, as an unknown elsewhere does
-      v | Just ns <- unknownNames v -> stuckOn ns
-      v -> typeMismatch [v] "the deadline" $
-        "expected a NUMBER or a DATE as the closing edge but got: " <> prettyLayout v
 
     -- An event in the obligation's window: is it the act? A member of a barrier
     -- does not ask once the group's own deadline has passed: what is done after
@@ -7392,12 +7996,12 @@ backwardContractFrame val = \ case
       tooLate <- case followup of
         App _ r [] | isSentinel r -> pastGroup stamp
         _                         -> pure False
-      if tooLate
+      if tooLate && Map.null (marksOf 'm' env)
         then do
           newTime <- allocateValue time
           tryNextEvent ScrutinizeEvents {time = newTime, ..} events
         else do
-          let later = Contract5c LookAtEvent {party, look = frame}
+          let later = Contract5c LookAtEvent {party, look = frame, late = tooLate}
           awaitTurn events Act ValNil later (backwardContractFrame ValNil later)
 
     -- An anchor, put to the machine: an expression is evaluated in the
@@ -7493,7 +8097,19 @@ backwardContractFrame val = \ case
     -- it had one (what @OF THE DEADLINE@ in the barrier's @LEST@ names).
     -- See 'sentinelArgs'.
     continueWithFollowup :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
-    continueWithFollowup mParty lifecycle env followup events time seen = do
+    continueWithFollowup mParty lifecycle0 env followup0 events time seen = do
+      unread <- if asksNobody followup0 then pure Nothing else unreadPart (toList mParty) lifecycle0.standing
+      case unread of
+        Just part -> do
+          pushFrame (ContractFrame (Settle MkSettle {party = mParty, lifecycle = lifecycle0, env, followup = followup0, events, time, seen}))
+          continueRef part
+        Nothing -> partyKnown mParty lifecycle0 env followup0 events time seen
+
+    partyKnown :: Maybe WHNF -> Lifecycle -> Environment -> RExpr -> Reference -> Reference -> Int -> Machine Config
+    partyKnown mParty lifecycle0 env followup0 events time seen = do
+      standing <- if asksNobody followup0 then pure lifecycle0.standing {stepping = Nothing} else settled (toList mParty) lifecycle0.standing
+      followup <- unlessDead standing time followup0
+      let lifecycle = lifecycle0 {standing}
       -- smucclaw/l4-ide#1075: every hand-off closes the obligation that
       -- makes it; whatever the continuation arms is counted when it arms
       noteClose
@@ -7509,9 +8125,22 @@ backwardContractFrame val = \ case
           posRef <- allocateValue (ValNumber (fromIntegral seen))
           pure ([time, events, posRef] <> maybeToList lifecycle.deadline)
         _ -> pure [time, events]
-      pushFrame (App1 args Nothing)
-      pushCFrame (Handoff NextStep (Just lifecycle))
-      continueExpr (bindLifecycle lifecycle env) followup
+      let next = bindLifecycle lifecycle env
+      case followup of
+        _ | Just follows <- endsPart followup -> closePart next follows time events ByAct
+          | Just (_, follows) <- countKind followup -> do
+              day <- peekClock time
+              closePart next follows time events (maybe ByAct ByDay day)
+          | isLate followup -> do
+              at <- peekClock time
+              inst <- instantRenderer
+              tellNote ("The withdrawal" <> foldMap (\ t -> " at " <> inst t) at <> " came after the time for it was over, so it does nothing.")
+              continueBackward ValFulfilled
+        _ -> do
+          when (isNotice followup) (noteUnseenSide time)
+          pushFrame (App1 args Nothing)
+          pushCFrame (Handoff NextStep (Just lifecycle))
+          continueExpr next followup
 
     -- the obligation's absolute deadline at hand-off, if it has one: after
     -- 'Contract5' the due is the REMAINING due relative to 'time', so the
@@ -7653,7 +8282,7 @@ startRollCall env deonton time events =
       "a PARTY obligation reached the quantifier's roll call"
     Every _ cast var roll mFilt -> do
       -- P2b: arming is the join's own entry into its site.
-      norm <- armJoinKey env deonton
+      norm <- armJoinKey Nothing env deonton
       -- WHO and WHOSE are one filter to the machine: the checker has already
       -- rewritten a WHOSE operand's first word into @v's field@ (§13.6), so
       -- what runs here is a Boolean expression either way.
@@ -7952,7 +8581,7 @@ startBarrier ctx members mdue = do
         , lsTime = ctx.time, lsClocks = [ctx.time], lsType = Nothing
         , lsStream = ctx.events, lsSlots = Seq.fromList (map (SlotPending . Right) armed)
         , lsRunning = Nothing, lsRound = [0 .. length armed - 1], lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = 0, lsHead = Nothing
-        , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = []
+        , lsBase = dyn0, lsEvents = ctx.events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False
         , lsGroup = Just BarrierStepFrame
             { ctx, checkpoint = cp, failpoint = fmap fst mfail
             , current = 0, tLast = Nothing, roster = armed, doneBy = [], dueLatest = Nothing, failures = [], lapsed = False, before = 0
@@ -8089,7 +8718,7 @@ groupSettle ls step = do
           | otherwise -> do
               letGo
               events <- allocateValue (ValCons e ls.lsStream)
-              barrierStateMissed step.ctx stamp d at events
+              barrierStateMissed step.ctx (membersIn (snd <$> undone end)) stamp d at events
         Nothing -> decide
   where
     decide = settle step
@@ -8104,13 +8733,14 @@ groupSettle ls step = do
         "expected a barrier member's obligation but got: " <> prettyLayout other
     settle st
       | f : fs <- sortOn fst st.failures
-      , (_, BarrierFailedAt {failTimeRef, failEvsRef, failDueRef}) <- earliestFailure (snd <$> f :| fs) = do
+      , (_, first'@BarrierFailedAt {failTimeRef, failEvsRef, failDueRef}) <- earliestFailure (snd <$> f :| fs) = do
           -- the LEST is handed the anchor, the residual stream AND the missed
           -- deadline of the member whose failure anchors it (R-Q7B's THE
           -- DEADLINE under a barrier's LEST is the earliest failer's, by the
           -- same choice)
           letGo
-          barrierFail st.ctx failDueRef failTimeRef failEvsRef
+          let atOnce = [ m | (i, g) <- st.failures, failedAt g == failedAt first', m <- take 1 (drop i st.roster) ]
+          barrierFail st.ctx (membersIn atOnce) failDueRef failTimeRef failEvsRef
       | st.lapsed = letGo >> barrierStalled st.ctx
       | not (null (pausedSlots ls.lsSlots)) = lockstepGoOn ls {lsGroup = Just st}
       | otherwise = do
@@ -8341,7 +8971,7 @@ barrierFinish ls step members = case step.failures of
         "the barrier finished with every member complete but no completion recorded"
       Just l -> do
         when (l.actRound < ls.lsTaken) takenBefore
-        barrierJoined step.ctx l.actAt l.actRest case step.within of
+        barrierJoined step.ctx (membersIn step.roster) l.actAt l.actRest case step.within of
           GroupDeadline d -> Just d
           _               -> step.dueLatest
   where
@@ -8353,12 +8983,13 @@ leaveGroup :: LockstepFrame -> BarrierStepFrame -> [WHNF] -> Eval Group
 leaveGroup ls step left = do
   lastAct <- for step.tLast \ l -> (l.actAt, l.actRound,) <$>
     if l.actRound > step.before then after (l.actRound - step.before) ls.lsEvents else pure l.actRest
+  logged <- asks (.deonticLog) >>= traverse \ l -> instantCarrier (ValNumber (originKey l step.ctx.norm.nkActivation))
   pure MkGroup
     { rule = step.ctx.deonton, member = step.ctx.var, env = step.ctx.env, armed = step.ctx.time
     , checkpoint = step.checkpoint, failpoint = step.failpoint, roster = step.roster, left
     , doneBy = step.doneBy, lastAct, latestDue = step.dueLatest
     , failed = [ (i, failReason) | (i, BarrierBreached {failReason}) <- step.failures ]
-    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, paused = Nothing, dated = False }
+    , onceWithin = step.within, taken = ls.lsTaken, actor = ls.lsBase.dyParty, logged, paused = Nothing, dated = False }
   where
     -- the call's own list of events, which has been read to its end
     after :: Int -> Reference -> Eval Reference
@@ -8383,10 +9014,13 @@ resumeGroup grp start from events = do
       case from of
         ValNumber begun -> pure (begun - ended)
         v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
-  norm <- armJoinKey grp.env grp.rule
+  kept <- asks (.deonticLog) >>= \ case
+    Just l | Map.member lifecycleKeptUnique grp.env, Just rf <- grp.logged -> resumedFrom l (Map.singleton lifecycleResumedUnique rf)
+    _ -> pure Nothing
+  norm <- armJoinKey kept grp.env grp.rule
   let moved = isJust grp.paused
       ctx = MkQuantCtx
-        { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = grp.env
+        { deonton = grp.rule, var = grp.member, cast = Nothing, roll = Nothing, filt = Nothing, env = Map.delete lifecycleKeptUnique grp.env
         , time = if moved then start else grp.armed, events, norm }
       waiting = [ i | (i, v) <- zip [0 ..] grp.left, stillOpen v ]
   -- as the next step of another contract it is there because of whoever acted
@@ -8406,7 +9040,7 @@ resumeGroup grp start from events = do
     , lsTime = start, lsClocks = startClocks start (Right <$> grp.left), lsType = Nothing
     , lsStream = events, lsSlots = Seq.fromList [ if stillOpen v then SlotPending (Right v) else SlotDone v | v <- grp.left ]
     , lsRunning = Nothing, lsRound = waiting, lsCell = Nothing, lsTurn = Nothing, lsAsking = Nothing, lsReached = Nothing, lsLeave = Nothing, lsTaken = grp.taken, lsHead = Nothing
-    , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = []
+    , lsBase = dyn0, lsEvents = events, lsDropped = [], lsHeld = [], lsTelling = Nothing, lsAsked = Nothing, lsClosing = Nothing, lsOver = False
     , lsGroup = Just BarrierStepFrame
         { ctx, checkpoint = grp.checkpoint, failpoint = grp.failpoint, current = 0, tLast
         , roster = grp.roster, doneBy = second (+ by) <$> grp.doneBy
@@ -8504,11 +9138,11 @@ earliestFailure (f :| fs) = foldl' pick (0, f) (zip [1 ..] fs)
 -- by which all performance fell due (spec §5.1.1: "the cure period runs from
 -- the date performance fell due"), which no roll order can change — and nothing
 -- for an empty cast, where nobody had one ('lifecycleRefusal' names that case).
-barrierJoined :: QuantCtx -> Rational -> Reference -> Maybe Rational -> Machine Config
-barrierJoined ctx t evs deadline = do
+barrierJoined :: QuantCtx -> [WHNF] -> Rational -> Reference -> Maybe Rational -> Machine Config
+barrierJoined ctx who t evs deadline = do
   tRef <- allocateValue (ValNumber t)
   dRef <- traverse (allocateValue . ValNumber) deadline
-  fireBarrierHence ctx dRef tRef evs
+  fireBarrierHence ctx who dRef tRef evs
 
 -- | A @BEFORE@ on a join line is refused by the checker
 -- ('L4.TypeCheck.checkDeadline', @BeforeOnJoinLine@); the machine never
@@ -8531,8 +9165,8 @@ beforeOnJoinLine = internalException $ RuntimeTypeError
 -- DEADLINE is the @ONCE@ line's when it has one, else the latest of the
 -- members' act deadlines ('barrierJoined' decides which); THE ARMING is the
 -- EVERY's.
-fireBarrierHence :: QuantCtx -> Maybe Reference -> Reference -> Reference -> Machine Config
-fireBarrierHence ctx deadlineRef timeRef eventsRef = do
+fireBarrierHence :: QuantCtx -> [WHNF] -> Maybe Reference -> Reference -> Reference -> Machine Config
+fireBarrierHence ctx who deadlineRef timeRef eventsRef = do
   -- P2b: the join's own step. Peeked, not forced: for an empty cast the
   -- anchor is the arming time, which may still be a thunk.
   whenDeonticLog \ l -> do
@@ -8545,9 +9179,11 @@ fireBarrierHence ctx deadlineRef timeRef eventsRef = do
   pushFrame (App1 [timeRef, eventsRef] Nothing)
   releasedAt <- peekClock timeRef
   origin <- handoffOriginJoin ctx.norm ViaHence releasedAt
-  let lifecycle = MkLifecycle {join = Just timeRef, deadline = deadlineRef, armed = ctx.time, origin}
+  standing <- settled who (standingAfter ctx.env ctx.deonton.action.modal True)
+  let lifecycle = MkLifecycle {standing, join = Just timeRef, deadline = deadlineRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
-  continueExpr (bindLifecycle lifecycle ctx.env) (fromMaybe fulfilExpr ctx.deonton.hence)
+  next <- unlessDead standing timeRef (fromMaybe fulfilExpr ctx.deonton.hence)
+  continueExpr (bindLifecycle lifecycle ctx.env) next
 
 -- | Some member did not complete, so the barrier cannot: run the barrier's
 -- LEST, once, with the anchor and the residual stream the EARLIEST failing
@@ -8576,8 +9212,8 @@ fireBarrierHence ctx deadlineRef timeRef eventsRef = do
 -- 'barrierFinish'); THE ARMING is the EVERY's; there is no THE JOIN.
 --
 -- When the barrier has NO LEST this is unreachable: no sentinel is minted.
-barrierFail :: QuantCtx -> Maybe Reference -> Reference -> Reference -> Machine Config
-barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
+barrierFail :: QuantCtx -> [WHNF] -> Maybe Reference -> Reference -> Reference -> Machine Config
+barrierFail ctx who deadlineRef timeRef eventsRef = case ctx.deonton.lest of
   Nothing -> internalException $ RuntimeTypeError
     "the barrier's LEST sentinel fired for a barrier that has no LEST"
   Just lestExpr -> do
@@ -8595,7 +9231,8 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
     pushFrame (RestoreCurrentParty mOriginal False)
     pushFrame (App1 [timeRef, eventsRef] Nothing)
     origin <- handoffOriginJoin ctx.norm ViaLest revealedAt
-    let lifecycle = MkLifecycle {join = Nothing, deadline = deadlineRef, armed = ctx.time, origin}
+    standing <- settled who (standingAfter ctx.env ctx.deonton.action.modal False)
+    let lifecycle = MkLifecycle {standing, join = Nothing, deadline = deadlineRef, armed = ctx.time, origin}
     pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
     continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
@@ -8613,23 +9250,27 @@ barrierFail ctx deadlineRef timeRef eventsRef = case ctx.deonton.lest of
 -- P2b logs the 'JoinExpired' step here, in each arm beside the routing it
 -- records, so the log cannot classify the routing differently from the
 -- machine.
-barrierStateMissed :: QuantCtx -> Rational -> Rational -> Rational -> Reference -> Machine Config
-barrierStateMissed ctx seenAt deadline failedAt events = case ctx.deonton.lest of
+barrierStateMissed :: QuantCtx -> [WHNF] -> Rational -> Rational -> Rational -> Reference -> Machine Config
+barrierStateMissed ctx who seenAt deadline failedAt events = case ctx.deonton.lest of
   Just lestExpr -> do
     tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToLest deadline)
     dueRef <- allocateValue (ValNumber deadline)
     tRef <- if failedAt == deadline then pure dueRef else allocateValue (ValNumber failedAt)
-    barrierStateLest ctx lestExpr dueRef tRef events seenAt
+    barrierStateLest ctx who lestExpr dueRef tRef events seenAt
   Nothing | ctx.deonton.action.modal == DMay -> barrierStalled ctx
   Nothing -> do
     tellDeonticStep $ plainStep (Just seenAt) Nothing NoEvent ctx.norm (JoinExpired ToBreach deadline)
     continueBackward . ValBreached =<< groupLate failedAt seenAt
 
+-- | The parties of a group's members.
+membersIn :: [WHNF] -> [WHNF]
+membersIn members = [ p | ValObligation _ (Right p) _ _ _ _ _ <- members ]
+
 -- | The state-layer LEST. A member has looked at the first of its events
 -- already, and the step log marks a second look at one ('enterRelookScope';
 -- the 'RestoreCurrentParty' frame leaves it).
-barrierStateLest :: QuantCtx -> RExpr -> Reference -> Reference -> Reference -> Rational -> Machine Config
-barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
+barrierStateLest :: QuantCtx -> [WHNF] -> RExpr -> Reference -> Reference -> Reference -> Rational -> Machine Config
+barrierStateLest ctx who lestExpr dueRef tRef cellRef seenAt = do
   mOriginal <- getCurrentParty
   putCurrentParty Nothing
   noteClock tRef -- smucclaw/l4-ide#1069: the state deadline's clock
@@ -8637,7 +9278,8 @@ barrierStateLest ctx lestExpr dueRef tRef cellRef seenAt = do
   pushFrame (RestoreCurrentParty mOriginal scoped)
   pushFrame (App1 [tRef, cellRef] Nothing)
   origin <- handoffOriginJoin ctx.norm ViaLest (Just seenAt)
-  let lifecycle = MkLifecycle {join = Nothing, deadline = Just dueRef, armed = ctx.time, origin}
+  standing <- settled who (standingAfter ctx.env ctx.deonton.action.modal False)
+  let lifecycle = MkLifecycle {standing, join = Nothing, deadline = Just dueRef, armed = ctx.time, origin}
   pushFrame (ContractFrame (Handoff NextStep (Just lifecycle)))
   continueExpr (bindLifecycle lifecycle ctx.env) lestExpr
 
@@ -8736,6 +9378,155 @@ lifecycleScopeUnique    = MkUnique 'l' 19 lifecycleUri
 ranContractUnique :: Unique
 ranContractUnique = MkUnique 'l' 18 lifecycleUri
 
+-- | 'Standing', in the environment of a duty. The endings are
+-- numbered, and each mark is a name of its own: 'm' for an ending round the duty,
+-- 'o' for one in whose part it is owed for a failure (bound to the party who
+-- failed), 'i' for the number of the compound the environment is of.
+lifecycleEndedUnique :: Unique
+lifecycleEndedUnique   = MkUnique 'l' 21 lifecycleUri
+
+-- | On what is kept of a part that has ended, until it is armed again for the
+-- events after that: it is the same norm in the log, and is not armed anew there.
+lifecycleKeptUnique :: Unique
+lifecycleKeptUnique    = MkUnique 'l' 22 lifecycleUri
+
+endingUnique :: Char -> Int -> Unique
+endingUnique kind n = MkUnique kind n lifecycleUri
+
+marksOf :: Char -> Environment -> Map Int Reference
+marksOf kind env = Map.fromList
+  [ (u.unique, r) | (u, r) <- Map.toAscList (Map.takeWhileAntitone ((== kind) . (.sort)) (Map.dropWhileAntitone ((< kind) . (.sort)) env)) ]
+
+withMarks :: Char -> Map Int Reference -> Environment -> Environment
+withMarks kind marks env
+  -- a contract without an ending has none, at every step of it
+  | Map.null marks, Map.null (marksOf kind env) = env
+  | otherwise = Map.fromList [ (endingUnique kind n, r) | (n, r) <- Map.toList marks ] `Map.union` before `Map.union` later
+  where
+    (before, rest) = Map.spanAntitone ((< kind) . (.sort)) env
+    later = Map.dropWhileAntitone ((== kind) . (.sort)) rest
+
+-- | An UNTIL keeps the number it got when it was first run, across runs.
+numbered :: Int -> Reference -> Environment -> Environment
+numbered scope at' env
+  | Map.null (marksOf 'i' env) = Map.insert (endingUnique 'i' scope) at' env
+  | otherwise = env
+
+-- | Is a duty, given its environment, owed for a failure in the part of the compound
+-- whose environment comes first?
+keptFor :: Environment -> Environment -> Bool
+keptFor whole env = or [ Map.member (endingUnique 'o' c) env | c <- Map.keys (marksOf 'i' whole) ]
+
+endingOf :: LockstepFrame -> Int
+endingOf ls = maybe 0 fst (Map.lookupMin (marksOf 'i' ls.lsEnv))
+
+standingIn :: Environment -> Standing
+standingIn env = MkStanding {inside = marksOf 'm' env, owed = marksOf 'o' env, afterEnd = Map.lookup lifecycleEndedUnique env, stepping = Nothing}
+
+-- | The next step after a duty, given its environment and modal and whether the
+-- step is its @HENCE@.
+standingAfter :: Environment -> DeonticModal -> Bool -> Standing
+standingAfter env modal isHence = (standingIn env) {stepping = Just (if isHence then DidIt else if modal == DMay then LetItLapse else FailedIt)}
+
+-- | The step, once the party of the duty is known: what a failure leads to is owed
+-- for it, and goes on being so until the party who failed does what is asked.
+settled :: [WHNF] -> Standing -> Eval Standing
+settled who st = case st.stepping of
+  Just FailedIt -> do
+    refs <- traverse allocateValue who
+    failed <- allocateValue =<< foldrM (\ p rest -> ValCons p <$> allocateValue rest) ValNil refs
+    pure st {owed = failed <$ st.inside, stepping = Nothing}
+  Just DidIt | failed : _ <- Map.elems st.owed -> do
+    inBreach <- partiesIn failed
+    cured <- or <$> sequence [ (\ case { SameOne -> True; _ -> False }) <$> sameParty a b | a <- who, b <- inBreach ]
+    pure (if cured then st {owed = Map.empty, stepping = Nothing} else st {stepping = Nothing})
+  _ -> pure st {stepping = Nothing}
+
+partiesIn :: Reference -> Eval [WHNF]
+partiesIn list = peekWHNF list >>= \ case
+  Just (ValCons p rest) -> maybe id (:) <$> peekWHNF p <*> partiesIn rest
+  _ -> pure []
+
+-- | Whether two parties are one, as @EQUALS@ would say.
+data SameParty
+  = TwoParties
+  | Unread Reference
+    -- ^ this part has to be worked out first: nothing worked out so far differs
+  | NotKnown [Value NF]
+    -- ^ these values, which nobody supplied, decide it
+  | SameOne
+
+sameParty :: WHNF -> WHNF -> Eval SameParty
+sameParty a b = do
+  budget <- liftIO (newIORef maximumPartyParts)
+  let values v w = case (v, w) of
+        (ValConstructor c as, ValConstructor d bs)
+          | getUnique c == getUnique d, length as == length bs -> parts (zip as bs)
+        (ValCons x xs, ValCons y ys) -> parts [(x, y), (xs, ys)]
+        _ -> pure case PartyKey.undecided (Omitted <$ v) (Omitted <$ w) of
+          Nothing -> TwoParties
+          Just [] -> SameOne
+          Just ns -> NotKnown ns
+      parts [] = pure SameOne
+      parts ((x, y) : rest) = one x y >>= \ case
+        TwoParties -> pure TwoParties
+        SameOne  -> parts rest
+        so         -> flip fmap (parts rest) \ rest' -> case (so, rest') of
+          (_, TwoParties)      -> TwoParties
+          (NotKnown _, Unread _) -> rest'
+          _                    -> so
+      one x y
+        | x.pointer == y.pointer = pure SameOne
+        | otherwise = do
+            left <- liftIO (atomicModifyIORef' budget (\ n -> (n - 1, n)))
+            if left <= 0 then pure (NotKnown []) else (,) <$> peekWHNF x <*> peekWHNF y >>= \ case
+              (Just v, Just w) -> values v w
+              (Nothing, _)     -> pure (Unread x)
+              _                -> pure (Unread y)
+  -- a party that is only a name nobody gave a value goes by the name, as its record does
+  if isName a || isName b
+    then (\ case { SameOne -> SameOne; _ -> TwoParties }) <$> values a b
+    else values a b
+  where
+    isName = PartyKey.isUnknown . (Omitted <$)
+
+-- | The part of a party that has to be worked out next before 'settled' can say if
+-- the party who failed is the one who has now done what was asked.
+unreadPart :: [WHNF] -> Standing -> Machine (Maybe Reference)
+unreadPart who st = case (st.stepping, Map.elems st.owed) of
+  (Just DidIt, failed : _) -> do
+    inBreach <- partiesIn failed
+    pairs <- sequence [ sameParty a b | a <- who, b <- inBreach ]
+    let missing = nubTerms (concatMap waitsOn (concat [ ns | NotKnown ns <- pairs ]))
+    case [ r | Unread r <- pairs ] of
+      _ | or [ True | SameOne <- pairs ] -> pure Nothing
+      r : _ -> pure (Just r)
+      []    -> maybe (pure Nothing) stuckOn (nonEmpty missing)
+  _ -> pure Nothing
+
+-- | The contract would go on from here, and it has ended.
+isDead :: Standing -> Bool
+isDead st = isJust st.afterEnd && Map.null st.owed
+
+-- | What follows a duty, where the contract may have ended before it. What does not
+-- start for that reason is named in a note, with the time at which it would have.
+unlessDead :: Standing -> Reference -> RExpr -> Eval RExpr
+unlessDead st at next = case next of
+  App _ r []  | isSentinel r -> pure next
+  _ | isDead st, isNothing (endsPart next), isNothing (countKind next), not (isNotice next) -> do
+        noteNotStarted st at next
+        pure fulfilExpr
+    | otherwise -> pure next
+
+noteNotStarted :: Standing -> Reference -> RExpr -> Eval ()
+noteNotStarted st at next = for_ (somethingOf next) \ e -> do
+  inst <- instantRenderer
+  now <- peekClock at
+  ended <- join <$> traverse peekClock st.afterEnd
+  let what = Text.unwords (Text.words (prettyLayout e))
+  tellNote $ "What would come next" <> maybe "" ((" at " <>) . inst) now <> " does not start, because the part it is in ended"
+    <> maybe " before" ((" at " <>) . inst) ended <> (if Text.length what > 160 then "." else ": " <> what)
+
 lifecycleUri :: NormalizedUri
 lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
 
@@ -8748,6 +9539,9 @@ lifecycleUri = toNormalizedUri (Uri "jl4:lifecycle")
 bindLifecycle :: Lifecycle -> Environment -> Environment
 bindLifecycle lc =
   Map.insert lifecycleArmingUnique lc.armed
+  . maybe (Map.delete lifecycleEndedUnique) (Map.insert lifecycleEndedUnique) lc.standing.afterEnd
+  . withMarks 'm' lc.standing.inside
+  . withMarks 'o' lc.standing.owed
   . maybe (Map.delete lifecycleOriginUnique) (Map.insert lifecycleOriginUnique) lc.origin
   . maybe (Map.delete lifecycleDeadlineUnique) (Map.insert lifecycleDeadlineUnique) lc.deadline
   . maybe (Map.delete lifecycleJoinUnique) (Map.insert lifecycleJoinUnique) lc.join
@@ -8866,7 +9660,8 @@ lifecycleOf :: Environment -> Maybe Lifecycle
 lifecycleOf env = do
   armed <- Map.lookup lifecycleArmingUnique env
   pure MkLifecycle
-    { join     = Map.lookup lifecycleJoinUnique env
+    { standing = standingIn env
+    , join     = Map.lookup lifecycleJoinUnique env
     , deadline = Map.lookup lifecycleDeadlineUnique env
     , armed
     , origin   = Map.lookup lifecycleOriginUnique env
@@ -13115,14 +13910,17 @@ periodEdge what armed v base resume = asks (.traceClock) >>= \ case
       WHNF (ValNumber t)           -> pure (Just t)
       WHNFWhen _ (ValNumber t) _ _ -> pure (Just t)
       _                            -> pure Nothing
-    userException $ UserError $ Text.unwords
-      [ what <> " takes a calendar period here, which counts calendar days, but this trace"
-      , "does not start at a date"
-        <> maybe "" (\ t -> ": this obligation's clock read " <> prettyRatio t <> " when it was entered") armedT
-        <> "."
-      , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
-      , "or write the edge as a number of the trace's units."
-      ]
+    userException (UserError (periodRefusal what armedT))
+
+periodRefusal :: Text -> Maybe Rational -> Text
+periodRefusal what armedT = Text.unwords
+  [ what <> " takes a calendar period here, which counts calendar days, but this trace"
+  , "does not start at a date"
+    <> maybe "" (\ t -> ": this obligation's clock read " <> prettyRatio t <> " when it was entered") armedT
+    <> "."
+  , "Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates,"
+  , "or write the edge as a number of the trace's units."
+  ]
 
 -- | Apply a calendar period's counting function to the day it is counted
 -- from (Time Units U1). The result, the period's last day, goes to the
@@ -13143,6 +13941,17 @@ countPeriodFrom v day = case v of
 -- clock reading below it is not on the date-serial scale ('lowerInstant').
 earliestDateSerial :: Rational
 earliestDateSerial = fromIntegral (dayNumberFromDay (Time.fromGregorian 1 1 1))
+
+latestDateSerial :: Rational
+latestDateSerial = fromIntegral (dayNumberFromDay (Time.fromGregorian 9999 12 31))
+
+noDayRefusal :: Time.Day -> Rational -> Text
+noDayRefusal d t = Text.unwords
+  [ "EXPIRES names the date " <> Text.pack (Time.showGregorian d) <> ", but this contract's clock read"
+  , prettyRatio t <> ", which is later than any date's number (" <> prettyRatio latestDateSerial <> " is 31 December 9999)."
+  , "L4's service counts seconds, and L4 does not say yet which day a second is on for a contract, so it runs no end date there."
+  , "Write the end as a length of time, EXPIRES AFTER a number of the clock's units, or run the contract from a date with l4 run."
+  ]
 
 floatingClockRefusal :: Text -> Time.Day -> Rational -> Text
 floatingClockRefusal what d t = Text.unwords

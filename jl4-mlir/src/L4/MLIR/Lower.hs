@@ -2217,6 +2217,7 @@ lowerExprCases expr expectedTy = case expr of
   -- log-stream sink can resume from a checkpointed intermediate
   -- state without re-instantiating wasm.)
   Regulative{} -> emitVal $ \vid -> arithConstantFloat vid 0.0
+  Ended{}      -> markUnsupported "UNTIL and EXPIRES are not supported by the WASM backend"
   Breach{}     -> emitVal $ \vid -> arithConstantFloat vid 0.0
   -- Event / IO constructs still aren't supported — they don't have a
   -- runtime interpretation in the schema yet.
@@ -3381,6 +3382,7 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
       Inert{} -> Set.empty
       Lifecycle{} -> Set.empty
       Regulative{} -> Set.empty
+      Ended{} -> Set.empty
       Event{} -> Set.empty
       Fetch _ a -> go bound a
       Env _ a -> go bound a

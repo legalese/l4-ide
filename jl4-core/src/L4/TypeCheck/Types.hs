@@ -11,6 +11,7 @@ import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..))
 import L4.Lexer (PosToken, FixityDirection)
+import L4.Lint.Endings (EndingNotice (..))
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
@@ -525,6 +526,9 @@ data CheckError =
     -- ^ The expression after @AFTER@ (EVERY-EACH-QUANTIFIER-SPEC §5.1.2,
     -- R-X5) is neither a NUMBER (a duration) nor a DATE (the instant the
     -- window opens). Carries the expression, for its range, and its type.
+  | LastDayNotADay (LastDay Name) (Type' Resolved)
+    -- ^ the day of an @EXPIRES ON@ that is neither a DATE nor a NUMBER, or the
+    -- length of an @EXPIRES AFTER@ that is neither a NUMBER nor a PERIOD
   | AbsoluteEdgeAnchored (Anchor Name)
     -- ^ @AFTER date OF anchor@: a DATE is already an instant, so it has
     -- nothing to count from. Carries the anchor, for its range.
@@ -768,6 +772,9 @@ data CheckWarning
     -- ('L4.Lint.SiblingReads'). A warning, as NORM-LOG-SPEC N10 requires of
     -- a static check: the run-time check is the refusal, and a
     -- writer-before-reader order is legitimate.
+  | EndingRemark EndingNotice
+    -- ^ what an @UNTIL@ or @EXPIRES@ drops, or does not do, that its reader may
+    -- not expect ('L4.Lint.Endings')
   | SameRuleOnBothSides CopiesOfARule
     -- ^ legalese/l4-ide#1252: the same rule, with the same inputs, appears
     -- more than once in one chain of @RAND@s and makes a record
@@ -1120,6 +1127,7 @@ data ExpectationContext =
   | ExpectRegulativeTimestampContext -- timestamp of a regulative event
   | ExpectDatedTraceStampContext -- a time written in the events of a #TRACE that starts at a DATE (Time Units U4)
   | ExpectRegulativeFollowupContext -- hence clause of regulative rule
+  | ExpectEndedPartContext -- the part under an UNTIL or EXPIRES
   | ExpectRegulativeContractContext -- when invoking a contract directive
   | ExpectRegulativeEventContext -- check an event expr
   | ExpectRegulativeProvidedContext -- the provided clauses are predicates on the variables bound by the pattern
@@ -1265,6 +1273,8 @@ data HeldBackWhy
     -- ^ the @HENCE@ of a prohibition that was kept
   | HeldBackGroup
     -- ^ the @HENCE@ of a group that joins at @ONCE ALL HAVE@
+  | HeldBackEndings
+    -- ^ what follows an @UNTIL@ that names more than one act
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -1300,6 +1310,8 @@ severity :: CheckErrorWithContext -> Severity
 severity (MkCheckErrorWithContext e _) =
   case e of
     CheckInfo {}               -> SInfo
+    -- a time on an ending line can be what was meant, and nothing would silence it
+    CheckWarning (EndingRemark WindowOnPower {}) -> SInfo
     CheckWarning {}            -> SWarn
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
@@ -1438,6 +1450,7 @@ checkErrorCode = \ case
   ArmingUnavailable {}            -> "check/arming-unavailable"
   AnchorNotAnInstant {}           -> "check/anchor-not-an-instant"
   OpeningNotAnInstant {}          -> "check/opening-not-an-instant"
+  LastDayNotADay {}               -> "check/last-day-not-a-day"
   AbsoluteEdgeAnchored {}         -> "check/absolute-edge-anchored"
   EmptyWindow {}                  -> "check/empty-window"
   BeforeOnJoinLine {}             -> "check/before-on-join-line"
@@ -1489,6 +1502,14 @@ checkWarningCode = \ case
   DeprecatedAssume {}             -> "lint/deprecated-assume"
   SiblingLedgerRead {}            -> "lint/sibling-ledger-read"
   SameRuleOnBothSides {}          -> "lint/same-rule-on-both-sides"
+  EndingRemark n                  -> case n of
+    PerformanceUnpaid {} -> "lint/ending-drops-a-duty"
+    InstalmentDropped {} -> "lint/ending-drops-an-instalment"
+    FollowsDropped {}    -> "lint/ending-drops-what-follows"
+    WindowOnPower {}     -> "lint/time-on-an-ending-line"
+    BanForbidsEnding {}  -> "lint/ending-act-is-forbidden"
+    EndsAtAnything {}    -> "lint/ending-names-no-act"
+    ExitByRor {}         -> "lint/exit-by-ror"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
@@ -1618,6 +1639,7 @@ instance HasSrcRange CheckError where
   rangeOf (ArmingUnavailable e)             = rangeOf e
   rangeOf (AnchorNotAnInstant _ e _)        = rangeOf e
   rangeOf (OpeningNotAnInstant e _)         = rangeOf e
+  rangeOf (LastDayNotADay d _)              = rangeOf d
   rangeOf (AbsoluteEdgeAnchored a)          = rangeOf a
   rangeOf (EmptyWindow d _ _)               = rangeOf d
   rangeOf (BeforeOnJoinLine d)              = rangeOf d
@@ -1649,6 +1671,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (LestWithoutDeadline info)) = info.range
   rangeOf (CheckWarning (SiblingLedgerRead w)) = w.compound
   rangeOf (CheckWarning (SameRuleOnBothSides c)) = c.compound
+  rangeOf (CheckWarning (EndingRemark n)) = n.site
   rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b
@@ -1877,6 +1900,11 @@ data CheckEnv =
     -- them ('NameHasNoValueHere') where 'outOfScope' would report it unknown.
     -- Set via 'local' in 'L4.TypeCheck.checkDeontonBody'; empty at the top
     -- level and never carried across imports.
+    , toALastDay           :: !(Maybe Bool)
+    -- ^ Are we in the part of an @EXPIRES@ ('Just'), and not in a remedy there, which
+    -- the last day does not touch ('True')? There a rule with no @WITHIN@ is due
+    -- on the last day, so its @LEST@ can be reached ('L4.TypeCheck.inferEnded').
+    -- Never carried across imports.
     , onJoinLine           :: !Bool
     -- ^ Are we checking a join line's own @WITHIN@ (its duration or its
     -- anchor)? There a lifecycle VALUE (@THE JOIN@ \/ @THE DEADLINE@,
@@ -2049,6 +2077,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , inNonexhaustiveDecide = False
     , enclosingObligation = Nothing
     , heldBackBinders = []
+    , toALastDay = Nothing
     , onJoinLine = False
     , datedTraceList = False
     , inGuard = False
@@ -3986,6 +4015,7 @@ extendEnv cis env0 =
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide
     , enclosingObligation = e.enclosingObligation
     , heldBackBinders = e.heldBackBinders
+    , toALastDay = e.toALastDay
     , onJoinLine = e.onJoinLine
     , datedTraceList = e.datedTraceList
     , inGuard = e.inGuard

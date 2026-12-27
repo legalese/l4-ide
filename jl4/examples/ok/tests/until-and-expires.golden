@@ -1,0 +1,214 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+until-and-expires.l4:30:11-44:
+  If this contract is ended after PARTY Provider DOES deliver and before this is done, it is dropped:
+  
+    PARTY Customer MUST pay WITHIN 30
+  
+  What follows from a failure is kept, and what follows from a performance is not (the ending on line 36).
+  To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
+  
+    PARTY Provider MAY deliver WITHIN 10 HENCE (PARTY Customer MUST pay WITHIN 30)
+until-and-expires.l4:42:1-45:15:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 5. Ended unfinished: PARTY Provider MUST deliver, due by 10.
+until-and-expires.l4:48:1-50:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "deposit not returned"
+    AT 15
+  NOTE: The part under UNTIL ended at 5. Ended unfinished: PARTY Provider MUST deliver, due by 10.
+until-and-expires.l4:53:1-56:15:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Provider MUST deliver, due by 10.
+until-and-expires.l4:59:1-62:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "damages not paid"
+    AT 24
+  NOTE: The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Provider MUST pay, due by 24.
+until-and-expires.l4:66:1-70:15:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 5. Ended unfinished: PARTY Customer MUST pay, due by 34.
+until-and-expires.l4:74:1-78:15:
+  FULFILLED
+  NOTE: All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start.
+until-and-expires.l4:81:1-82:35:
+  UNTIL ANY PARTY DOES terminate
+    PARTY Customer MUST pay WITHIN 30 HENCE FULFILLED
+  HENCE (PARTY Provider MUST `return the deposit` WITHIN 10 LEST (BREACH BY Provider BECAUSE "deposit not returned"))
+  NOTE: the clock stands at 4
+until-and-expires.l4:95:1-98:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "claim not paid"
+    AT 17
+  NOTE: The part under UNTIL ended at 13. Kept, for an earlier failure: PARTY Provider MUST pay, due by 17.
+until-and-expires.l4:101:1-104:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "claim not paid"
+    AT 18
+  NOTE: The part under UNTIL ended at 12. Kept, for an earlier failure: PARTY Customer MAY claim.
+until-and-expires.l4:111:20-112:66:
+  This is part of what follows from a failure. If the contract is ended (the ending on line 108) and this is not done, it is dropped:
+  
+    PARTY Provider MUST test WITHIN 30
+  
+  What follows from a failure is kept until the party who failed does what is asked, and this comes after PARTY Provider DOES repair.
+  To keep both, write them side by side after the LEST:
+  
+    ((PARTY Provider MUST repair WITHIN 10) RAND (PARTY Provider MUST test WITHIN 30 LEST (BREACH BY Provider BECAUSE "not tested")))
+  
+  Both times then count from the failure, so give the second one the time of both.
+until-and-expires.l4:116:1-119:15:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 20. Ended unfinished: PARTY Provider MUST test, due by 45.
+until-and-expires.l4:122:1-125:15:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 14. Kept, for an earlier failure: PARTY Provider MUST repair, due by 20.
+  NOTE: What would come next at 15 does not start, because the part it is in ended at 14: PARTY Provider MUST test WITHIN 30 LEST (BREACH BY Provider BECAUSE "not tested")
+until-and-expires.l4:142:1-144:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Customer
+    BECAUSE "fee not paid"
+    AT 42
+  NOTE: The part under UNTIL ended at 12. Ended unfinished: PARTY Provider MUST deliver, due by 30.
+until-and-expires.l4:147:1-149:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "deposit not returned"
+    AT 22
+  NOTE: The part under UNTIL ended at 12. Ended unfinished: PARTY Provider MUST deliver, due by 30.
+until-and-expires.l4:152:1-156:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Auditor
+    BECAUSE "no last inspection"
+    AT 95
+  NOTE: The last day, 90, is over. Ended unfinished: PARTY Provider MUST deliver, due by 105.
+until-and-expires.l4:166:1-167:48:
+  FULFILLED
+until-and-expires.l4:170:1-171:26:
+  DEONTIC BREACHED:
+    BREACH
+    BY Provider
+    BECAUSE "not delivered in time"
+    AT 2026-06-30, Tuesday
+until-and-expires.l4:174:1-175:28:
+  FULFILLED
+  NOTE: The last day, 2026-06-30, Tuesday, was over before this part began at 2026-07-02, Thursday: nothing in it is owed.
+until-and-expires.l4:188:1-192:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Customer
+    BECAUSE "fee not paid"
+    AT 70
+  NOTE: The last day, 60, is over. Ended unfinished: PARTY Provider MUST deliver, due by 80.
+until-and-expires.l4:195:1-199:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      200
+    surpassed the deadline of party
+      Provider
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      55
+until-and-expires.l4:202:1-207:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Customer
+    BECAUSE "fee not paid"
+    AT 70
+  NOTE: The withdrawal at 16 came after the time for it was over, so it does nothing.
+  NOTE: The last day, 60, is over. Ended unfinished: PARTY Provider MUST deliver, due by 80.
+until-and-expires.l4:210:1-214:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Customer
+    BECAUSE "fee not paid"
+    AT 60
+  NOTE: The last day, 50, is over. Ended unfinished: PARTY Provider MUST deliver, due by 55.
+until-and-expires.l4:217:1-219:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      200
+    surpassed the deadline of party
+      Provider
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      30
+  NOTE: The notice at 10 did not meet its condition, so it ends nothing.
+until-and-expires.l4:222:1-224:36:
+  EXPIRES AFTER 48
+    UNLESS PARTY Customer DOES withdraw end WITHIN 3
+    HENCE (PARTY Customer MUST `pay a fee` WITHIN 10 LEST (BREACH BY Customer BECAUSE "fee not paid"))
+  EXPIRES ON end
+    WHEN PARTY Customer DOES `give notice` end PROVIDED (end AT LEAST 40)
+    UNLESS PARTY Customer DOES withdraw end WITHIN 5
+    HENCE (PARTY Customer MUST `pay a fee` WITHIN 10 LEST (BREACH BY Customer BECAUSE "fee not paid"))
+      PARTY Provider MUST deliver WITHIN 30 HENCE `deliver every month`
+  NOTE: the clock stands at 12
+until-and-expires.l4:233:1-234:32:
+  DEONTIC BREACHED:
+    party
+      Provider
+    who did action
+      leak
+    at
+      8
+    violated the prohibition binding party
+      Provider
+    who must not do the action
+      leak
+    the violation was at
+      8
+until-and-expires.l4:237:1-239:32:
+  FULFILLED
+until-and-expires.l4:253:1-256:33:
+  DEONTIC BREACHED:
+    party
+      Provider
+    who did action
+      leak
+    at
+      40
+    violated the prohibition binding party
+      Provider
+    who must not do the action
+      leak
+    the violation was at
+      40
+  NOTE: The part under UNTIL ended at 5. Ended unfinished: PARTY Provider MUST inspect, due by 10.
+until-and-expires.l4:265:12-100:
+  This follows an ending that is itself in a part that can be ended (the ending on line 262).
+  If that comes first, or before this is done, this is dropped:
+  
+    PARTY Customer MUST `pay a fee` WITHIN 20 LEST (BREACH BY Customer BECAUSE "fee not paid")
+  
+  To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:
+  
+    PARTY Customer MAY release HENCE (PARTY Customer MUST `pay a fee` WITHIN 20 LEST (BREACH BY Customer BECAUSE "fee not paid"))
+  
+  It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that.
+until-and-expires.l4:270:1-273:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 5. Ended unfinished: PARTY Provider MUST deliver, due by 30.
+  NOTE: The part under UNTIL ended at 8. Ended unfinished: PARTY Customer MUST `pay a fee`, due by 25; PARTY Provider MUST deliver, due by 30.

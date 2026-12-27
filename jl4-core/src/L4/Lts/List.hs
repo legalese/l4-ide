@@ -196,7 +196,7 @@ reportFrom tr es =
         _          -> []
     , rpDeadlines = [ (ix, d) | (d, _, ixs) <- confirmedTicks, ix <- ixs ]
     , rpActions  = [ (ix, prettyLayout a) | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], Just ix <- [o.ocCandidate.cdObligation], Just a <- [o.ocCandidate.cdShape] ]
-    , rpSteps    = pos.posAllSteps
+    , rpSteps    = [ s | s <- pos.posAllSteps, not (maybe False (.nkAside) s.dsNorm) ]
     }
   where
     pos = es.esPosition
@@ -367,7 +367,10 @@ passOverWords inst = \ case
 -- the pattern.
 placementLine :: (Rational -> Text) -> [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Text
 placementLine inst confirmed actions clock place = \ case
-  InEffect n -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember
+  InEffect n
+    | n.lnEnding == Just LastDayCounts ->
+        Text.unwords ("the last day" : map (Text.replace "due by " "") (dueWords n (place >>= \ ix -> lookup ix confirmed)))
+    | otherwise -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember <> endingWords n.lnEnding
   Awaiting {awProgress} -> case awProgress of
     Nothing -> "the next step is held back until the group has acted (how many have is not known here)"
     Just p ->
@@ -378,7 +381,9 @@ placementLine inst confirmed actions clock place = \ case
   Lapsed b -> "no longer available (this alternative was lost; the contract stands): " <> blameLine inst b
   where
     dueWords n known = case (n.lnDue, known) of
-      (NoDeadline, _)               -> ["— no deadline" <> opensClause]
+      (NoDeadline, _)
+        | n.lnToLastDay             -> ["— no deadline of its own; due on the last day" <> opensClause]
+        | otherwise                 -> ["— no deadline" <> opensClause]
       -- an unanchored WITHIN counts from now; an anchored one (@WITHIN d OF
       -- anchor@) counts from its anchor, so "from now" would be false of it
       -- — and so would it be of a bare WITHIN beside an AFTER, which counts
@@ -416,6 +421,11 @@ placementLine inst confirmed actions clock place = \ case
           NoOpening            -> ""
           OpensIn o            -> "; the window opens at " <> inst (clock + o)
           UnforcedOpening o ma -> "; the window opens AFTER " <> o <> maybe "" (" OF " <>) ma
+    endingWords = \ case
+      Just EndsThePart     -> ["(this ends the part under UNTIL)"]
+      Just SetsTheLastDay  -> ["(this sets the last day)"]
+      Just WithdrawsNotice -> ["(this withdraws the notice)"]
+      _                    -> []
     familyWords = \ case
       Nothing -> []
       Just f  -> ["(" <> familyLine f <> ")"]
@@ -424,10 +434,14 @@ placementLine inst confirmed actions clock place = \ case
 
 -- | @who MUST what@, as the contract says it.
 normLine :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
-normLine actions place n = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions place n ]
+normLine actions place n
+  | n.lnEnding == Just LastDayCounts = "the last day"
+  | otherwise = Text.unwords [ bearerText n.lnBearer, modalWord n.lnModal, actionText actions place n ]
 
 whoseNorm :: [(Int, Text)] -> Maybe Int -> LiveNorm -> Text
-whoseNorm actions place n = bearerText n.lnBearer <> ": " <> actionText actions place n
+whoseNorm actions place n
+  | n.lnEnding == Just LastDayCounts = "the last day"
+  | otherwise = bearerText n.lnBearer <> ": " <> actionText actions place n
 
 -- | The act as it would be written, when known; else the pattern. The place
 -- is the obligation's among the live ones, since two obligations of one rule
@@ -468,7 +482,10 @@ candidateLine inst o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical)
   (ActBy n, hyp) | Just b <- o.ocCandidate.cdBound ->
     actorText o n <> " does " <> boundSetText b (shapeOr n)
       <> either (const "") (\ h -> " now (at " <> inst h.hyAt <> ")") hyp
-  (ActBy n, Right h)       -> actorText o n <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
+  -- tried with one party, and the verdict is that one's
+  (ActBy n, Right h)
+    | n.lnBearer == KnownParty "any party" -> prettyLayout h.hyParty <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> "; any party may, and this one was tried)"
+    | otherwise -> actorText o n <> " does " <> prettyLayout h.hyAction <> " now (at " <> inst h.hyAt <> ")"
   (ActBy n, Left _)        -> actorText o n <> " does " <> shapeOr n
   (TickPast d _, Right h)  -> "nothing happens by " <> inst d <> " (the clock reaches " <> inst h.hyAt <> ")"
   (TickPast d _, Left _)   -> "nothing happens by " <> inst d
@@ -654,6 +671,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
       , Just "—" ]
     outcomeWords = \ case
       Waiting          -> "no more events; still waiting"
+      DroppedByEnd          -> "the part it is in has ended; dropped"
       PartyMismatch    -> "not this party's event; passed over"
       ActionMismatch   -> "not the act awaited; passed over"
       GuardFailed      -> "the act matched but its condition did not hold; passed over"
@@ -673,6 +691,7 @@ renderStepWith inst s = Text.unwords $ catMaybes
     opWords = \ case
       ValRAnd -> "both parts together"
       ValROr  -> "either part"
+      ValRUntil -> "the part"  -- an UNTIL has no join step
     joinResultWords note = case note.jnResult of
       JoinFulfilled  -> "fulfilled" <> sideWords note
       JoinBreached b -> "breached" <> maybe "" (" by " <>) (partyText b.bsBlameName b.bsBlame) <> sideWords note <> namedWords b
@@ -810,7 +829,9 @@ standingJson = \ case
 
 placementJson :: [(Int, Rational)] -> [(Int, Text)] -> Rational -> Maybe Int -> NormPlacement -> Aeson.Value
 placementJson confirmed actions clock place = \ case
-  InEffect n -> Aeson.object $ ["kind" .= ("owed" :: Text)] <> normFields n
+  InEffect n
+    | n.lnEnding == Just LastDayCounts -> Aeson.object $ ["kind" .= ("lastDay" :: Text)] <> dueFields n
+    | otherwise -> Aeson.object $ ["kind" .= ("owed" :: Text)] <> normFields n
   Awaiting {awProgress} -> Aeson.object $
     ["kind" .= ("heldBack" :: Text)]
     <> maybe [] (\ p -> ["done" .= p.prDone, "total" .= p.prTotal, "until" .= thresholdToken p.prThreshold]) awProgress
@@ -823,6 +844,12 @@ placementJson confirmed actions clock place = \ case
       , "modal"  .= modalWord n.lnModal
       , "action" .= actionText actions place n
       ] <> dueFields n <> maybe [] (\ f -> ["group" .= familyJson f]) n.lnMember
+        <> maybe [] (\ e -> ["ending" .= endingToken e]) n.lnEnding
+    endingToken = \ case
+      EndsThePart     -> "endsThePart" :: Text
+      SetsTheLastDay  -> "setsTheLastDay"
+      WithdrawsNotice -> "withdrawsTheNotice"
+      LastDayCounts   -> "lastDay"
     dueFields n = opensFields n <> case (n.lnDue, place >>= \ ix -> lookup ix confirmed) of
       (NoDeadline, _)               -> []
       (UnforcedDeadline t ma, Just d)  -> ["dueBy" .= ratio d, "dueWithin" .= t] <> dueAnchor ma
@@ -932,6 +959,7 @@ stepJson s = Aeson.object $ catMaybes
     -- one token per 'StepOutcome' constructor; the sentence is 'outcomeWords'
     outcomeJson = \ case
       Waiting          -> Aeson.object ["what" .= ("waiting" :: Text)]
+      DroppedByEnd          -> Aeson.object ["what" .= ("dropped" :: Text)]
       PartyMismatch    -> Aeson.object ["what" .= ("partyMismatch" :: Text)]
       ActionMismatch   -> Aeson.object ["what" .= ("actionMismatch" :: Text)]
       GuardFailed      -> Aeson.object ["what" .= ("guardFailed" :: Text)]
@@ -940,7 +968,7 @@ stepJson s = Aeson.object $ catMaybes
       Expired br d     -> Aeson.object ["what" .= ("expired" :: Text), "deadline" .= ratio d, "then" .= branchToken br]
       Breached b       -> Aeson.object ["what" .= ("breached" :: Text), "by" .= partyText b.bsBlameName b.bsBlame, "names" .= map failureJson b.bsFailures, "anchor" .= b.bsAnchor]
       Joined op note   -> Aeson.object $
-        [ "what" .= ("joined" :: Text), "operator" .= (case op of ValRAnd -> "and"; ValROr -> "or" :: Text), "result" .= joinResultToken note
+        [ "what" .= ("joined" :: Text), "operator" .= (case op of ValRAnd -> "and"; ValROr -> "or"; ValRUntil -> "until" :: Text), "result" .= joinResultToken note
         , "winner" .= fmap sideToken note.jnWinner, "tieBreak" .= note.jnTieBreak ]
         -- a breached join carries the same blame the text prints (R-T3)
         <> case note.jnResult of

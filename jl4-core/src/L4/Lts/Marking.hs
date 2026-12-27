@@ -73,6 +73,7 @@ module L4.Lts.Marking
   , placementText
     -- * The pieces
   , LiveNorm (..)
+  , EndingRole (..)
   , Bearer (..)
   , Countdown (..)
   , Opens (..)
@@ -102,7 +103,8 @@ import Base.Text (textShow)
 import L4.Annotation (HasSrcRange (..))
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.DeonticStep
-import L4.EvaluateLazy.Machine (joinCheckpointName, pattern ValFulfilled)
+import L4.EvaluateLazy.Endings (endsPart, isAnyone, isCount, isLate, isNotice)
+import L4.EvaluateLazy.Machine (joinCheckpointName, keptFor, pattern ValFulfilled)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Print (LayoutPrinter, docText, prettyLayout, printActionPattern)
 import L4.Syntax
@@ -161,7 +163,18 @@ data LiveNorm = MkLiveNorm
   , lnLest   :: !(Maybe Text)
   , lnMember :: !(Maybe Family)
     -- ^ which @EVERY@ family this belongs to, when the context knows
+  , lnEnding :: !(Maybe EndingRole)
+    -- ^ what it is of a line that ends a part
+  , lnToLastDay :: !Bool
+    -- ^ it has no deadline, and is due on the last day that is counting
   }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass NFData
+
+-- | What an ending line of a contract holds against the events
+-- ("L4.EvaluateLazy.Endings"): acts that somebody may do, and a last day, which is
+-- nobody's to do.
+data EndingRole = EndsThePart | SetsTheLastDay | LastDayCounts | WithdrawsNotice
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 
@@ -349,6 +362,7 @@ contextOf steps = MkMarkingContext
       JoinFailed _    -> True
       JoinStalled     -> True
       Waiting         -> False
+      DroppedByEnd         -> False
       PartyMismatch   -> False
       ActionMismatch  -> False
       GuardFailed     -> False
@@ -374,32 +388,32 @@ contextOf steps = MkMarkingContext
 markingOf :: LayoutPrinter a => MarkingContext -> Value a -> [NormPlacement]
 markingOf ctx v0 = places <> joins
   where
-    (places, barriers) = go v0
+    (places, barriers) = go (const False) v0
 
     -- the placements, and the join sites of every barrier member seen
-    go :: LayoutPrinter a => Value a -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
-    go = \ case
+    go :: LayoutPrinter a => (Environment -> Bool) -> Value a -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
+    go due'on'last = \ case
       ValFulfilled -> ([], [])
       ValBreached r -> ([Violated (blameOf r)], [])
       ValObligation env party act opens due hence lest ->
-        let raw = MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}
+        let raw = MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest, roEnding = endingRole hence lest, roToLastDay = due'on'last env}
             live = renderLive ctx raw
             barrier
               | Just f <- live.lnMember, isBarrier f.faJoin = [(f.faJoinSite, live.lnMember)]
               | isCheckpoint hence                          = [(rangeOf act, Nothing)]
               | otherwise                                   = []
-        in ([InEffect live], barrier)
-      ValROp _ op l r -> operand op l <> operand op r
-      ValHeld answer _ -> go answer
-      ValGroup shown _ -> go shown
+        in if isLate hence then ([], []) else ([InEffect live], barrier)
+      ValROp env op l r -> operand (inPart env op r due'on'last) op l <> operand due'on'last op r
+      ValHeld answer _ -> go due'on'last answer
+      ValGroup shown _ -> go due'on'last shown
       ValQuantified _ deonton ->
         ([Created {crSite = rangeOf deonton, crSource = prettyLayout deonton}], [])
       _ -> ([], [])
 
-    operand :: LayoutPrinter a => RBinOp -> Either RExpr (Value a) -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
-    operand _ (Left rexpr) = ([Created {crSite = rangeOf rexpr, crSource = prettyLayout rexpr}], [])
-    operand ValROr (Right v) | ValBreached r <- shownValue v = ([Lapsed (blameOf r)], [])
-    operand _ (Right v) = go v
+    operand :: LayoutPrinter a => (Environment -> Bool) -> RBinOp -> Either RExpr (Value a) -> ([NormPlacement], [(Maybe SrcRange, Maybe Family)])
+    operand _ _ (Left rexpr) = ([Created {crSite = rangeOf rexpr, crSource = prettyLayout rexpr}], [])
+    operand _ ValROr (Right v) | ValBreached r <- shownValue v = ([Lapsed (blameOf r)], [])
+    operand due'on'last _ (Right v) = go due'on'last v
 
     -- one Awaiting per barrier, in first-seen order
     joins =
@@ -427,7 +441,7 @@ markingOf ctx v0 = places <> joins
 renderLive :: LayoutPrinter a => MarkingContext -> RawObligation a -> LiveNorm
 renderLive ctx raw = MkLiveNorm
   { lnSite   = rangeOf raw.roAction
-  , lnBearer = either (UnforcedParty . prettyLayout) (KnownParty . prettyLayout) raw.roParty
+  , lnBearer = if isAnyone raw.roParty then KnownParty "any party" else either (UnforcedParty . prettyLayout) (KnownParty . prettyLayout) raw.roParty
   , lnModal  = raw.roAction.modal
     -- the deontic call-site printer, not the generic 'Pattern' one: a
     -- pinned name prints bare unless the source wrote EXACTLY (#407 §6)
@@ -437,6 +451,8 @@ renderLive ctx raw = MkLiveNorm
   , lnHence  = prettyLayout raw.roHence
   , lnLest   = prettyLayout <$> raw.roLest
   , lnMember = Map.lookup (rangeOf raw.roAction) ctx.mcCasts
+  , lnEnding = raw.roEnding
+  , lnToLastDay = raw.roToLastDay && raw.roAction.modal `elem` [DMust, DDo] && either isNothing (const False) raw.roDue
   }
   where
     countdown = \ case
@@ -468,19 +484,47 @@ data RawObligation a = MkRawObligation
   , roDue    :: !(Either (Maybe (Deadline Resolved)) (Value a))
   , roHence  :: !RExpr
   , roLest   :: !(Maybe RExpr)
+  , roEnding :: !(Maybe EndingRole)
+  , roToLastDay :: !Bool
+    -- ^ it is in the part of an @EXPIRES@, and is not kept for a failure there
   }
+
+-- | What an obligation is of an ending line, read off what it leads to.
+endingRole :: RExpr -> Maybe RExpr -> Maybe EndingRole
+endingRole hence lest
+  | isCount lest                      = Just LastDayCounts
+  | isNotice hence                    = Just SetsTheLastDay
+  | isJust (endsPart hence)           = Just (if maybe False leadsToLate lest then WithdrawsNotice else EndsThePart)
+  | otherwise                         = Nothing
+  where
+    leadsToLate = \ case
+      Regulative _ d -> maybe False isLate d.hence
+      _              -> False
 
 -- | The obligations in force, in marking order.
 liveObligations :: Value a -> [RawObligation a]
-liveObligations = \ case
+liveObligations = liveIn (const False)
+
+-- | The obligations in force, given which of them a last day is the deadline of.
+liveIn :: (Environment -> Bool) -> Value a -> [RawObligation a]
+liveIn due'on'last = \ case
+  -- a withdrawal that is too late is waited for only to be noted
+  ValObligation _ _ _ _ _ hence _ | isLate hence -> []
   ValObligation env party act opens due hence lest ->
-    [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest}]
-  ValROp _ _ l r -> operand l <> operand r
-  ValHeld answer _ -> liveObligations answer
-  ValGroup shown _ -> liveObligations shown
+    [MkRawObligation {roEnv = env, roParty = party, roAction = act, roOpens = opens, roDue = due, roHence = hence, roLest = lest, roEnding = endingRole hence lest, roToLastDay = due'on'last env}]
+  ValROp env op l r -> operand (inPart env op r due'on'last) l <> operand due'on'last r
+  ValHeld answer _ -> liveIn due'on'last answer
+  ValGroup shown _ -> liveIn due'on'last shown
   _ -> []
   where
-    operand = either (const []) liveObligations
+    operand due = either (const []) (liveIn due)
+
+-- | In the part of an ending whose last day is counting, that day is the deadline of
+-- whatever has none, unless it is kept there for an earlier failure.
+inPart :: Environment -> RBinOp -> Either RExpr (Value a) -> (Environment -> Bool) -> Environment -> Bool
+inPart whole op closings outer env = outer env || (op == ValRUntil && counting && not (keptFor whole env))
+  where
+    counting = or [ True | Right v <- [closings], o <- liveIn (const False) v, Just LastDayCounts <- [o.roEnding] ]
 
 -- | The barrier checkpoint, as it stands in a member's @HENCE@ slot. The
 -- machine mints it as a fresh name under 'L4.Annotation.emptyAnno'

@@ -30,6 +30,7 @@ import qualified Data.List.NonEmpty as NE
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Instant (dayNumberFromDay, renderDatedInstant, serialFromUTCTime)
 import L4.Evaluate.Operators
+import L4.EvaluateLazy.Endings (EndingView (..), WithdrawalView (..), viewEndings)
 import L4.Names
 import L4.Desugar
 import Control.Category ((>>>))
@@ -1283,6 +1284,14 @@ instance LayoutPrinterWithName a => LayoutPrinter (Expr a) where
         <> map (\(MkGuardedExpr _ a b) -> "IF" <+> printWithLayout a <+> "THEN" <+> printWithLayout b) conds
         <> [ "OTHERWISE" <+> printWithLayout o ]
     Regulative _ d -> printWithLayout d
+    -- the lines that end the part stand over it, in one column, and the part is
+    -- further right. What follows the only line stands in line with it
+    -- on lines of their own whatever stands round it, and in line with the first
+    -- word: whose a HENCE is goes by its column
+    Ended _ ends part next -> align $ vcatHard $
+      map printWithLayout ends
+        <> [ indent 2 (printWithLayout part) ]
+        <> foldMap (\ e -> [ "HENCE" <+> align (parensIfNeeded e) ]) next
     -- One branch per line, aligned, and WITHOUT the comma separator.
     -- 'L4.Parser.consider' reads the branch list with `lsepBy`, i.e.
     -- `manyLines` over comma-separated groups: continuation lines must start at
@@ -1560,6 +1569,7 @@ openTailed = \ case
   MultiWayIf{}  -> True  -- open arm list
   IfThenElse{}  -> True  -- the ELSE branch keeps consuming
   Regulative{}  -> True  -- open WITHIN/HENCE/LEST clause list
+  Ended{}       -> True  -- a heading, its part and an open HENCE
   Record{}      -> True  -- open HENCE continuation
   ReadCell{}    -> True
   LetIn{}       -> True  -- the IN body keeps consuming
@@ -1748,6 +1758,7 @@ prettyResidualNF st = docText . styledNF
       ]
     Lazy.ValObligation _env p a o t f l | st.datedEdges ->
       prettyObligation ("PARTY" <+> printWithLayout p) a (datedWindow o t) noJoin (Just f) l
+    Lazy.ValROp _env ValRUntil l r -> printEnded styledValue (if st.datedEdges then datedWindow else residualWindow) dayOf l r
     Lazy.ValROp _env op l r ->
       printRJoin (either printWithLayout styledValue) op l r
     v -> printWithLayout v
@@ -1762,6 +1773,10 @@ prettyResidualNF st = docText . styledNF
     <> (case t of
        Right v | Just d <- datedEdge v -> [ "BEFORE" <+> d ]
        _ -> residualWindow noOpening t)
+  -- the last day of a running count: a date where the trace has dates
+  dayOf = \ case
+    Right v | st.datedEdges, Just d <- datedEdge v -> "ON" <+> d
+    t -> lastDayLeft t
   noClosing :: Either (Maybe (Deadline Resolved)) (Lazy.Value Lazy.NF)
   noClosing = Left Nothing
   noOpening :: Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value Lazy.NF))
@@ -1785,6 +1800,7 @@ printRBinOp :: RBinOp -> Doc ann
 printRBinOp = \ case
   ValROr  -> "ROR"
   ValRAnd -> "RAND"
+  ValRUntil -> "UNTIL"  -- printed as a heading: 'printEnded'
 
 -- | A residual of two parts, printed as its two parts with the connective
 -- between them. A part that is itself a residual of two parts is put in
@@ -1823,8 +1839,13 @@ printRJoin printPart op l r = hsep
  where
   part isRight p = case residualConnective p of
     Just inner | not (isRight && inner == op) -> surround (printPart p) "(" ")"
-    _ | not isRight, endsInClause p            -> surround (align (printPart p)) "(" ")"
+    _ | endsPart p || not isRight && endsInClause p -> surround (align (printPart p)) "(" ")"
       | otherwise                              -> printPart p
+  -- a line that ends a part ends only what is in its brackets
+  endsPart = \ case
+    Left Ended{}         -> True
+    Left (Regulative _ d) -> isJust d.until
+    _                    -> False
   -- an obligation, which ends in a clause that a connective after it would
   -- join, or an expression that has a tail of its own
   endsInClause = \ case
@@ -1841,6 +1862,89 @@ printRJoin printPart op l r = hsep
     Right (Lazy.ValROp _ o _ _) -> Just o
     _                           -> Nothing
 
+-- | A part of a contract that is running, under the lines that can end it, in the
+-- layout they are written in. A last day that is set prints as the time that is
+-- left, @EXPIRES AFTER 35@, as an obligation's @WITHIN@ does, and on a dated trace
+-- as its date. A notice that was given and one that can still come are two lines.
+printEnded
+  :: LayoutPrinter a
+  => (Lazy.Value a -> Doc ann)
+  -> (Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value a)) -> Either (Maybe (Deadline Resolved)) (Lazy.Value a) -> [Doc ann])
+  -> (Either (Maybe (Deadline Resolved)) (Lazy.Value a) -> Doc ann)
+  -> Either RExpr (Lazy.Value a)
+  -> Either RExpr (Lazy.Value a)
+  -> Doc ann
+printEnded _ _ _ (Left _) (Left whole) = printWithLayout whole
+printEnded styled window dayLeft part closings = align $ vcatHard $
+  headings
+    <> [ indent (if length headings > 1 then 4 else 2) (either printWithLayout styled part) ]
+    <> [ d | alone, e <- endings, d <- endingFollows e ]
+  where
+    endings = viewEndings closings
+    -- further right than what stands under an ending line
+    headings = concatMap (printEnding (not alone) styled window dayLeft) endings
+    -- what follows the only line stands in line with it
+    alone = length endings == 1
+
+-- | The lines that can end a part, each as text of its own.
+endingTexts :: LayoutPrinter a => Either RExpr (Lazy.Value a) -> [Text]
+endingTexts = map (docText . vsep . printEnding True printWithLayout residualWindow lastDayLeft) . viewEndings
+
+endingFollows :: EndingView a -> [Doc ann]
+endingFollows e = [ "HENCE" <+> align (parensIfNeeded f) | Just f <- [next], not (isFulfilled f) ]
+  where
+    next = case e of
+      AsWritten _            -> Nothing
+      WaitsForAct _ n        -> n
+      WaitsForNotice _ _ _ n -> n
+      Counts _ _ n           -> n
+    isFulfilled = \ case { App _ n [] -> prettyLayout n == "FULFILLED"; _ -> False }
+
+-- | One ending line, with what follows it if that is asked for.
+printEnding
+  :: LayoutPrinter a
+  => Bool
+  -> (Lazy.Value a -> Doc ann)
+  -> (Either (Maybe (Opening Resolved)) (Maybe (Lazy.Value a)) -> Either (Maybe (Deadline Resolved)) (Lazy.Value a) -> [Doc ann])
+  -> (Either (Maybe (Deadline Resolved)) (Lazy.Value a) -> Doc ann)
+  -> EndingView a
+  -> [Doc ann]
+printEnding withNext styled window dayLeft ending = heading <> (if withNext then indent 2 <$> endingFollows ending else [])
+  where
+    heading = case ending of
+      AsWritten e -> [printWithLayout e]
+      WaitsForAct v _ -> ["UNTIL" <+> act v]
+      WaitsForNotice v day back _ ->
+        ("EXPIRES" <+> written day) : indent 2 ("WHEN" <+> act v) : [ indent 2 ("UNLESS" <+> actOf d) | Just d <- [back] ]
+      Counts v back _ ->
+        ("EXPIRES" <+> (case v of { Lazy.ValObligation _ _ _ _ due _ _ -> dayLeft due; _ -> mempty })) : [ indent 2 ("UNLESS" <+> canStill w) | Just w <- [back] ]
+    canStill = \ case
+      CanWithdraw v   -> act v
+      NotStartedYet d -> actOf d
+    act = \ case
+      Lazy.ValObligation _ p a o t _ _ -> hsep (party p : "DOES" : what a <> window o t)
+      v -> styled v
+    actOf d = case d.subject of
+      Party _ p -> hsep (named (prettyLayout p) (printWithLayout p) : "DOES" : what d.action <> windowClauses d.opens d.due)
+      _         -> printWithLayout d
+    party = either (\ e -> named (prettyLayout e) (printWithLayout e)) (\ v -> named (prettyLayout v) (printWithLayout v))
+    named text doc
+      | text `elem` ["ANY PARTY", "`ANY PARTY`"] = "ANY PARTY"
+      | otherwise = "PARTY" <+> doc
+    what a = printActionPattern a.action : [ "PROVIDED" <+> parensIfNeeded g | Just g <- [a.provided] ]
+    written = \ case
+      MkDeadline _ _ (Just (AnchorAt _ day)) -> "ON" <+> parensIfNeeded day
+      MkDeadline _ len _                     -> "AFTER" <+> parensIfNeeded len
+      MkBefore _ day                         -> "ON" <+> parensIfNeeded day
+
+-- | The last day of a running count, as the time that is left.
+lastDayLeft :: LayoutPrinter v => Either (Maybe (Deadline Resolved)) v -> Doc ann
+lastDayLeft = \ case
+  Right n -> "AFTER" <+> parensIfNeeded n
+  Left (Just (MkDeadline _ _ (Just (AnchorAt _ day)))) -> "ON" <+> parensIfNeeded day
+  Left (Just (MkDeadline _ len _)) -> "AFTER" <+> parensIfNeeded len
+  Left _ -> mempty
+
 -- | @PARTY p MUST … WITHIN … ONCE ALL HAVE HENCE … LEST …@ — the source form
 -- of a deonton, shared by the 'Regulative' expression printer and by the
 -- run-time value of an armed-but-unrun @EVERY@ ('L4.Evaluate.ValueLazy.ValQuantified'),
@@ -1848,7 +1952,26 @@ printRJoin printPart op l r = hsep
 -- what the drafter wrote — this is the layout printer, not the exact printer,
 -- so @WHO elem t tenants@ comes back as @WHO (elem OF t, tenants)@.
 instance LayoutPrinterWithName n => LayoutPrinter (Deonton n) where
-  printWithLayout (MkDeonton _ s a o t j f l) = prettyObligation (printWithLayout s) a (windowClauses o t) j f l
+  printWithLayout (MkDeonton _ s a o t u j f l) = prettyObligation (printWithLayout s) a (windowClauses o t <> foldMap (\ x -> [printWithLayout x]) u) j f l
+
+-- | An ending line. What follows it is on the same line, so it is bracketed.
+instance LayoutPrinterWithName n => LayoutPrinter (Ending n) where
+  printWithLayout = \ case
+    EndsUpon _ acts next ->
+      hsep $ [ "UNTIL", hsep (punctuate " OR" (map printWithLayout acts)) ] <> hence next
+    EndsOnDay _ day notice back next ->
+      hsep $ [ "EXPIRES", case day of { OnDay _ e -> "ON" <+> parensIfNeeded e; AfterLength _ e -> "AFTER" <+> parensIfNeeded e } ]
+        <> foldMap (\ a -> [ "WHEN", printWithLayout a ]) notice
+        <> foldMap (\ a -> [ "UNLESS", printWithLayout a ]) back
+        <> hence next
+    where hence = foldMap (\ e -> [ "HENCE", parensIfNeeded e ])
+
+instance LayoutPrinterWithName n => LayoutPrinter (EndingAct n) where
+  printWithLayout (MkEndingAct _ who a o t) = hsep $
+    [ case who of { OneParty _ e -> "PARTY" <+> parensIfNeeded e; AnyParty _ -> "ANY PARTY" }
+    , "DOES", printActionPattern a.action ]
+      <> foldMap (\ g -> [ "PROVIDED", parensIfNeeded g ]) a.provided
+      <> windowClauses o t
 
 -- | @ONCE ALL HAVE [WITHIN d]@ (the barrier) / @UPON EACH [WITHIN d]@ (the
 -- fork). R-Q1 RULED 2026-09-07.
@@ -2288,6 +2411,7 @@ instance LayoutPrinter a => LayoutPrinter (Lazy.Value a) where
       -- A run-time obligation always binds one party (phase 1: an EVERY
       -- never reaches the machine), so there is no join line to print.
       prettyObligation ("PARTY" <+> printWithLayout p) a (residualWindow o t) noJoin (Just f) l
+    Lazy.ValROp _env ValRUntil l r -> printEnded printWithLayout residualWindow lastDayLeft l r
     Lazy.ValROp _env op l r ->
       printRJoin printWithLayout op l r
     Lazy.ValHeld answer _          -> printWithLayout answer
