@@ -274,8 +274,10 @@ data Access = MkAccess
   , acSettles :: !Bool
     -- ^ for a read of the norm log: whether the settle of an @ROR@ can change its answer. A norm on
     -- the side that lost is left out of @OUTSTANDING@, @EVER FAILED@, @UNCURED@ and @REPAIRED@ once
-    -- the settle has been shown (N18; #1450, remedy 4), so a read of one of those, made beside or
-    -- inside an @ROR@ that settles at the same event, would answer by the order the sides run in.
+    -- the settle has been shown (N18; #1450, remedy 4), so a read of one of those, made beside an
+    -- @ROR@ that settles at the same event, would answer by the order the sides run in. (A read inside
+    -- it is not compared: the fulfilment carries no effective instant, and a read does not see the
+    -- consequence of its own event, N19.)
     -- It is compared with the outcome of an @ROR@ fulfilled in step, and with no other. 'True'
     -- for every other access
   , acTie :: !Bool

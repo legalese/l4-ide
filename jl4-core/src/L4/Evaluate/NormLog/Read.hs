@@ -46,14 +46,15 @@
 --     alternative that could refuse, read an unknown input or hold a
 --     barrier) runs its left operand over the whole trace, so the log can
 --     hold a miss the contract never had, and a fulfilment cannot say whether
---     the miss came first (N18, not built). The miss may be a real one,
---     inside the alternative that won, and the reader cannot tell it from
---     the loser's: a read whose pattern matches it refuses from the instant
---     the norm is armed, and one whose pattern leaves it out answers. An
---     @ROR@ run in step (N17) drops a losing alternative with no fate when
---     another settles it; its norms have no fate, and a read that matches
---     them refuses in the same way until N18's settle record places them
---     (NormLogSpec, S1 and D2).
+--     the miss came first. The miss may be a real one, inside the alternative
+--     that won, and the reader cannot tell it from the loser's: a read whose
+--     pattern matches it refuses from the instant the norm is armed, and one
+--     whose pattern leaves it out answers. An @ROR@ run in step (N17) records
+--     the alternatives it dropped and the instant of the event that showed the
+--     settle (N18; 'Drop'), and its fulfilment carries that instant, so a miss on
+--     the side that won counts, a norm on the side that lost is left out of
+--     four words after the settle, and a lost side's miss asked by another word
+--     refuses ('LostSideMiss') (#1450).
 --
 -- A refusal is raised only for a norm that the rest of the pattern (modal,
 -- action constructor, how it was armed) matches, and naming a different
@@ -199,7 +200,7 @@ prettyRefusal = \case
       <> " has no instant, so a read at an instant cannot place it"
   CompoundNoInstant c ->
     "the compound at " <> siteText c
-      <> " was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet"
+      <> " was fulfilled, and either the fulfilment carries no time or the read cannot tell which alternative settled it, so a read at an instant cannot say whether it had decided yet"
   LostSideMiss r c ->
     "the norm at " <> siteText r <> " failed, or was violated, on a side of the choice at " <> siteText c
       <> " that lost, and this word does not leave such a norm out: the specification leaves a lost side's failures out of"
@@ -326,9 +327,6 @@ data Ctx = MkCtx
   , cxKids   :: !(Map NormRef [NormEntry])
     -- ^ every entry, by the norm whose @HENCE@ or @LEST@ armed it
   }
-
-mkCtx :: Rational -> [NormEntry] -> Ctx
-mkCtx = mkCtxWith []
 
 mkCtxWith :: [Drop] -> Rational -> [NormEntry] -> Ctx
 mkCtxWith drops d es = MkCtx
@@ -510,7 +508,8 @@ viewNorm ctx r = ownNorm ctx r >>= \case
         -- a miss under a compound that an ROR fulfilled: an ROR held off the
         -- in-step path runs its left operand over the whole trace, so the log
         -- can hold a miss the contract never had, and a fulfilment carries no
-        -- time to say whether this one came first (N18, not built)
+        -- time to say whether this one came first, unless the fulfilment carries
+        -- the instant of its settle ('settledByRor')
         when (negative e.neFate) (settledByRor ctx r armed)
         Right (stateOfFate e.neFate)
       Nothing -> do
@@ -609,11 +608,16 @@ data JoinStatus = Decided | NotYet | Unplaced !NormRef
 -- is not cured either. Reading the log is linear in its length for each
 -- call.
 isCured :: Rational -> [NormEntry] -> NormView -> Either Refusal Bool
-isCured d es v = case v.nvState of
+isCured = isCuredWith []
+
+-- | 'isCured' with the alternatives a settle dropped, so that the norms it reads inside an
+-- @ROR@ are told apart as 'answerReadWith' tells them apart at the top.
+isCuredWith :: [Drop] -> Rational -> [NormEntry] -> NormView -> Either Refusal Bool
+isCuredWith drops d es v = case v.nvState of
   Failed FailedToLest -> childrenFulfilled fullState performedBy (Set.singleton v.nvNorm) v.nvNorm
   _                   -> Right False
   where
-    ctx = mkCtx d es
+    ctx = mkCtxWith drops d es
     entriesOf r = fromMaybe [] (Map.lookup r ctx.cxNorms)
     kidsOf r = fromMaybe [] (Map.lookup r ctx.cxKids)
     who = instanceBearer (entriesOf v.nvNorm)
@@ -849,8 +853,8 @@ answerReadWith drops word d pat es = do
     ReadOutstanding -> Right (any (\ v -> v.nvState == Outstanding) vs)
     ReadPerformed   -> Right (any (\ v -> v.nvState == Performed) vs)
     ReadEverFailed  -> Right (any failed vs)
-    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCured d es v else Right False) vs
-    ReadRepaired    -> anyM (\ v -> if failed v then isCured d es v else Right False) vs
+    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCuredWith drops d es v else Right False) vs
+    ReadRepaired    -> anyM (\ v -> if failed v then isCuredWith drops d es v else Right False) vs
     ReadExercised   -> Right (any (\ v -> v.nvState == Exercised) vs)
     ReadLapsed      -> Right (any (\ v -> v.nvState == Lapsed) vs)
     ReadViolated    -> Right (any (\ v -> v.nvState == Violated) vs)

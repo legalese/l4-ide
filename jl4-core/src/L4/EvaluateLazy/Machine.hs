@@ -3731,7 +3731,7 @@ finishNormRead word d who modal con branch site = do
         h <- liftIO (readIORef l.dlHorizon)
         stamps <- liftIO (readIORef l.dlEventStamps)
         pure (maybe False (\ t -> maybe False ((> 1) . Set.size) (Map.lookup t stamps)) h)
-      -- a compound's outcome can change the answer of only three words, and only of a read that
+      -- a compound's outcome can change the answer of only three words (four, for the fulfilment of an ROR that settled a choice: 'settles'), and only of a read that
       -- matches a norm of the log: a read that matches none says "no" whatever any compound
       -- decided (#1450, remedy 1), so it is no read of a compound's outcome. What a sibling
       -- arms or fails is still checked, in the cell of the action the read names

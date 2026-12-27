@@ -5,3 +5,9 @@ executing contract `the lost side's miss, after the settle` at 0 with the follow
 executing contract `the winning side's miss` at 0 with the following events: party `Alice` did `a2` at 4 party `Obs` did `look1` at 5
 executing contract `performed on the lost side` at 0 with the following events: party `Bob` did `a1` at 1 party `Alice` did `a0` at 2 party `Obs` did `look1` at 3
 executing contract `violated on the lost side` at 0 with the following events: party `Bob` did `a1` at 1 party `Alice` did `a0` at 2 party `Obs` did `look1` at 3
+executing contract `a lapse shown at the read, choice first` at 0 with the following events: party `Obs` did `look1` at 4
+executing contract `a lapse shown at the read, read first` at 0 with the following events: party `Obs` did `look1` at 4
+executing contract `a lost side's miss, a lapse shown at the read, choice first` at 0 with the following events: party `Obs` did `look1` at 4
+executing contract `a lost side's miss, a lapse shown at the read, read first` at 0 with the following events: party `Obs` did `look1` at 4
+executing contract `an act at the read's instant, choice first` at 0 with the following events: party `Alice` did `a0` at 2 party `Obs` did `look1` at 2
+executing contract `an act at the read's instant, read first` at 0 with the following events: party `Alice` did `a0` at 2 party `Obs` did `look1` at 2
