@@ -1,9 +1,9 @@
+IMPORT prelude
+
 § `Mixfix Multiline Regression`
 
 -- A call of a mixfix rule can go on to later lines: right of where it
 -- starts, or, in brackets, in line with each other.
-
-IMPORT prelude
 
 GIVEN radius IS A NUMBER
 radius squared MEANS radius * radius

@@ -1,13 +1,14 @@
--- | Black-box tests of the deprecation warnings for @TYPICALLY@ and @WITHAL@
--- ('L4.TypeCheck.Types.DeprecatedTypically'): @l4 check@ gives one for each
--- clause, with the code, the words that say it is deprecated and the manual's
--- address; and @l4 batch@, which checks the author's source again with a
--- wrapper after it that declares the inputs' defaults with a @TYPICALLY@ of its
--- own, gives none of them in a row's @diagnostics@, neither when the row is
--- answered nor when the program fails to check.
--- The fixtures no longer write a @TYPICALLY@, so what is left here is that a program that does not check gives its own error under @l4 batch@.
--- The checks that need the clause (the warnings of @l4 check@, an answered row) went with the fixtures that wrote it. The same filter is tested
--- below the CLI, where it is made, in @jl4-lsp@'s @DiagnosticCodesSpec@.
+-- | Black-box tests of the errors that say @TYPICALLY@ and @WITHAL@ have been
+-- removed ('L4.TypeCheck.Types.TypicallyRemoved'): the author's file gives one
+-- for each clause under @l4 check@ (the fixtures of @jl4/examples/not-ok/tc@
+-- pin their words), and @l4 batch@, which checks the author's source again
+-- with a wrapper after it that declares the inputs' defaults with a
+-- @TYPICALLY@ of its own, gives none of them in a row's @diagnostics@, neither
+-- when the row is answered nor when the program fails to check.
+-- The fixtures here no longer write a @TYPICALLY@, so what is left is that a
+-- program that does not check gives its own error under @l4 batch@, and no
+-- text about a removed word. The same filter is tested below the CLI, where it
+-- is made, in @jl4-lsp@'s @DiagnosticCodesSpec@.
 module CliTest.DeprecatedTypically (spec, fixtures) where
 
 import qualified Data.Aeson as Aeson
@@ -29,15 +30,40 @@ clash, clashRows :: FilePath
 clash = dir </> "clash.l4"
 clashRows = dir </> "clash.json"
 
+removed, removedRows, removedUser, removedUserRows :: FilePath
+removed = dir </> "removed.l4"
+removedRows = dir </> "removed.json"
+removedUser = dir </> "removed-user.l4"
+removedUserRows = dir </> "removed-user.json"
+
 fixtures :: [FilePath]
-fixtures = [clash, clashRows]
+fixtures =
+  [ clash, clashRows, removed, removedRows, removedUser, removedUserRows
+  , dir </> "removed-lib.l4"
+  ]
 
 -- | The rows @l4 batch@ printed, one JSON object a line.
 rowsOf :: String -> [Value]
 rowsOf sout = [ v | l <- lines sout, Right v <- [Aeson.eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack l)))] ]
 
 spec :: FilePath -> Spec
-spec bin = describe "the TYPICALLY deprecation warning, in l4 check and in l4 batch" $ do
+spec bin = describe "TYPICALLY and WITHAL removed, in l4 batch" $ do
+
+  -- The wrapper that l4 batch writes after the author's file declares each
+  -- input's default with a TYPICALLY of its own, and the type-check rule drops
+  -- the errors about it for a program that carries a request. The author's own
+  -- file is checked with no request set, so it must still be refused.
+  it "l4 batch refuses a file that writes TYPICALLY, and does not answer the row at the default" $ do
+    Output code sout serr <- runL4 bin ["batch", removed, "--inputs", removedRows, "-e", "the rent is late"]
+    code `shouldBe` ExitFailure 1
+    (sout <> serr) `shouldSatisfy` ("TYPICALLY has been removed from L4" `isInfixOf`)
+    sout `shouldNotSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+
+  it "l4 batch refuses a file that imports a library that writes TYPICALLY" $ do
+    Output code sout serr <- runL4 bin ["batch", removedUser, "--inputs", removedUserRows, "-e", "scale it"]
+    code `shouldBe` ExitFailure 1
+    sout `shouldNotSatisfy` ("\"status\":\"success\"" `isInfixOf`)
+    (sout <> serr) `shouldSatisfy` (\ o -> "TYPICALLY has been removed from L4" `isInfixOf` o || "module-has-errors" `isInfixOf` o)
 
   it "l4 batch of a program that does not check gives its error and no deprecation warning" $ do
     Output code sout serr <- runL4 bin ["batch", clash, "--inputs", clashRows, "-e", "with grace"]

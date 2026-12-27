@@ -133,6 +133,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/rule-types-left-out`                 | A rule that says IS A TYPE leaves its GIVETH or an input's type out.                     |
 | `check/typically-on-computed-field`         | A TYPICALLY default on a computed field.                                                 |
 | `check/typically-on-type-variable`          | A TYPICALLY default on a type.                                                           |
+| `check/typically-removed`                   | An error: TYPICALLY was removed; write the usual value in the rule.                      |
 | `check/typically-requires-type`             | A TYPICALLY default on a name with no explicit type.                                     |
 | `check/typically-value-not-a-literal`       | A TYPICALLY default that is not a literal.                                               |
 | `check/untyped-rule-bound-to-type-variable` | A rule with types left out was fixed to a type that exists only inside another rule.     |
@@ -144,6 +145,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/ends-because-on-non-definition`      | `@ends-because` above something that is not a definition, such as an input.              |
 | `check/withal-fields-without-default`       | A record's WITHAL names fields that declare no TYPICALLY.                                |
 | `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
+| `check/withal-removed`                      | An error: WITHAL was removed; write out every field of the record.                       |
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
@@ -153,68 +155,70 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 
 Warnings, except `lint/redundant-lang-en`, which is a hint.
 
-| Code                                   | Source                                                                                       | Meaning                                                                                    |
-| -------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
-| `lint/ambiguous-nlg`                   | `parser`                                                                                     | Two `@nlg` in one language on one name.                                                    |
-| `lint/and-or-same-indentation`         | `linter`                                                                                     | AND and OR at one indentation.                                                             |
-| `lint/annotation-not-attached`         | `parser`                                                                                     | An `@nlg` attached to nothing.                                                             |
-| `lint/annotation-without-location`     | `parser`                                                                                     | An annotation with no source location: a bug.                                              |
-| `lint/arithmetic-layout-changed`       | `parser`                                                                                     | Arithmetic over several lines that its layout groups otherwise than on one line.           |
-| `lint/clause-arity-changed`            | `check`                                                                                      | A definition after clauses that is not another clause.                                     |
-| `lint/empty-nlg`                       | `parser`                                                                                     | An `@nlg` with no text.                                                                    |
-| `lint/ending-act-is-forbidden`         | The act that ends a part is one that a ban in the part forbids, and is then no breach.       |
-| `lint/ending-drops-a-duty`             | A duty that follows from somebody else's performance is dropped when the part it is in ends. |
-| `lint/ending-drops-an-instalment`      | A second step of a remedy is dropped when the part it is in ends.                            |
-| `lint/ending-drops-what-follows`       | What follows an ending is dropped when a part round it ends first.                           |
-| `lint/ending-names-no-act`             | An ending line has a new name where an act was probably meant, and any act matches it.       |
-| `lint/export-untyped-given`            | `export`                                                                                     | An `@export` with a GIVEN that has no written type.                                        |
-| `lint/lang-overridden`                 | `parser`                                                                                     | A `@lang` line that a later one overrides.                                                 |
-| `lint/lone-lang-tag`                   | `parser`                                                                                     | An `@nlg` tag that nothing else in the module backs.                                       |
-| `lint/misplaced-clause-annotation`     | `check`                                                                                      | An annotation above a later clause.                                                        |
-| `lint/non-exhaustive-clauses`          | `check`                                                                                      | A multi-clause definition does not cover all cases.                                        |
-| `lint/nlg-omits-no-input`              | `check`                                                                                      | A `%_name%` marker that names no input of the rule, so it prints as written.               |
-| `lint/non-exhaustive-match`            | `check`                                                                                      | A CONSIDER does not cover all cases.                                                       |
-| `lint/redundant-branch`                | `check`                                                                                      | A CONSIDER branch that is never reached.                                                   |
-| `lint/redundant-lang-en`               | `linter`                                                                                     | A `@lang en` line that can go.                                                             |
-| `lint/ref-after-code`                  | `parser`                                                                                     | A `@ref` after code on its line, with nothing following it.                                |
-| `lint/ref-not-attached`                | `parser`                                                                                     | A `@ref` with nothing after it to attach to.                                               |
-| `lint/spaced-nlg-slot`                 | `parser`                                                                                     | A `% name %` slot with spaces, which prints as plain text.                                 |
-| `lint/unreachable-clause`              | `check`                                                                                      | A clause that is never used.                                                               |
-| `lint/action-pattern-reference`        | `check`                                                                                      | A bare name in an action was read as a reference to what it names. Severity Information.   |
-| `lint/fractional-trace-stamp`          | `check`                                                                                      | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.       |
-| `lint/dated-time-of-the-action`        | `check`                                                                                      | THE TIME OF THE ACTION compared with a number below 365, on a dated trace.                 |
-| `lint/deprecated-assume`               | `check`                                                                                      | An ASSUME, which is deprecated.                                                            |
-| `lint/deprecated-exactly`              | `check`                                                                                      | An EXACTLY in an action, which is deprecated.                                              |
-| `lint/deprecated-typically`            | `check`                                                                                      | A TYPICALLY default, which is deprecated and is to be removed.                             |
-| `lint/deprecated-withal`               | `check`                                                                                      | A WITHAL, which is deprecated and is to be removed.                                        |
-| `lint/fixity-ignored-non-binary`       | `check`                                                                                      | A fixity annotation on a definition that is not a binary infix operator.                   |
-| `lint/fixity-not-attached`             | `parser`                                                                                     | A fixity annotation attached to nothing.                                                   |
-| `lint/lifecycle-noun-hides-name`       | `check`                                                                                      | THE JOIN, THE DEADLINE or THE ARMING, if the program defines a value so spelled.           |
-| `lint/now-in-provided`                 | `check`                                                                                      | NOW, TODAY or CURRENTTIME in a PROVIDED; THE TIME OF THE ACTION is the action's.           |
-| `lint/nonassertable-not-attached`      | `parser`                                                                                     | `@nonassertable` attached to nothing.                                                      |
-| `lint/nonassertable-same-line`         | `parser`                                                                                     | `@nonassertable` on the line of the definition it marks.                                   |
-| `lint/nonassertable-superseded`        | `parser`                                                                                     | A `@nonassertable` that a later one supersedes.                                            |
-| `lint/not-reach-changed`               | `parser`                                                                                     | A NOT whose connective on a deeper line is now outside it. One release only.               |
-| `lint/opened-field-shadows-definition` | `check`                                                                                      | An opened field won a read over a definition of the same name.                             |
-| `lint/percent-reach-changed`           | `check`                                                                                      | A % after a call's last input, which divided the whole call until now. One release only.   |
-| `lint/renamed-builtin`                 | `check`                                                                                      | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                         |
-| `lint/renamed-lifecycle-noun`          | `check`                                                                                      | THE INSTANT, now spelled THE TIME OF THE ACTION. Read for one more prerelease.             |
-| `lint/same-rule-on-both-sides`         | `check`                                                                                      | The same rule twice in one RAND chain, and it makes a record.                              |
-| `lint/sibling-ledger-read`             | `check`                                                                                      | An ROR run one side after the other can make a cell read depend on written order.          |
-| `lint/suspicious-binder-pattern`       | `check`                                                                                      | A CONSIDER branch binds a new name close to a value in scope. Severity Information.        |
-| `lint/suspicious-clause-pattern`       | `check`                                                                                      | A clause pattern is a new name close to a value of its input's type. Severity Information. |
-| `lint/time-on-an-ending-line`          | A time on an UNTIL line says when the act can be used, and not when the part ends.           |
-| `lint/ends-because-noted`              | `check`                                                                                      | What an `@ends-because` did, with its reason. Severity Information.                        |
-| `lint/ends-because-not-attached`       | `parser`                                                                                     | `@ends-because` attached to nothing.                                                       |
-| `lint/ends-because-off-cycle`          | `check`                                                                                      | An `@ends-because` above a rule L4 finds no way back to itself from.                       |
-| `lint/ends-because-same-line`          | `parser`                                                                                     | `@ends-because` on the line of the definition it marks.                                    |
-| `lint/ends-because-superseded`         | `parser`                                                                                     | An `@ends-because` that a later one supersedes.                                            |
-| `lint/exit-by-ror`                     | A contract that somebody can leave by an ROR forgets an earlier breach.                      |
-| `lint/not-shown-to-end`                | `check`                                                                                      | A rule whose HENCE or LEST leads back to it, not shown to come to an end.                  |
-| `lint/starts-again-with-no-time`       | `check`                                                                                      | A rule that starts itself again with no time passing.                                      |
-| `lint/starts-copies-at-once`           | `check`                                                                                      | A rule that starts two or more copies of itself at once.                                   |
-| `lint/starts-again-beside-open-sides`  | `check`                                                                                      | A rule that starts itself again inside a RAND or ROR, beside a side that records.          |
-| `lint/lest-without-deadline`           | `check`                                                                                      | A LEST on a MUST, DO or MAY with no deadline, which nothing can reach.                     |
+| Code                                   | Source   | Meaning                                                                                      |
+| -------------------------------------- | -------- | -------------------------------------------------------------------------------------------- |
+| `lint/ambiguous-nlg`                   | `parser` | Two `@nlg` in one language on one name.                                                      |
+| `lint/and-or-same-indentation`         | `linter` | AND and OR at one indentation.                                                               |
+| `lint/annotation-not-attached`         | `parser` | An `@nlg` attached to nothing.                                                               |
+| `lint/annotation-without-location`     | `parser` | An annotation with no source location: a bug.                                                |
+| `lint/arithmetic-layout-changed`       | `parser` | Arithmetic over several lines that its layout groups otherwise than on one line.             |
+| `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                       |
+| `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                      |
+| `lint/ending-act-is-forbidden`         | `check`  | The act that ends a part is one that a ban in the part forbids, and is then no breach.       |
+| `lint/ending-drops-a-duty`             | `check`  | A duty that follows from somebody else's performance is dropped when the part it is in ends. |
+| `lint/ending-drops-an-instalment`      | `check`  | A second step of a remedy is dropped when the part it is in ends.                            |
+| `lint/ending-drops-what-follows`       | `check`  | What follows an ending is dropped when a part round it ends first.                           |
+| `lint/ending-names-no-act`             | `check`  | An ending line has a new name where an act was probably meant, and any act matches it.       |
+| `lint/export-untyped-given`            | `export` | An `@export` with a GIVEN that has no written type.                                          |
+| `lint/lang-overridden`                 | `parser` | A `@lang` line that a later one overrides.                                                   |
+| `lint/lone-lang-tag`                   | `parser` | An `@nlg` tag that nothing else in the module backs.                                         |
+| `lint/misplaced-clause-annotation`     | `check`  | An annotation above a later clause.                                                          |
+| `lint/non-exhaustive-clauses`          | `check`  | A multi-clause definition does not cover all cases.                                          |
+| `lint/nlg-omits-no-input`              | `check`  | A `%_name%` marker that names no input of the rule, so it prints as written.                 |
+| `lint/non-exhaustive-match`            | `check`  | A CONSIDER does not cover all cases.                                                         |
+| `lint/redundant-branch`                | `check`  | A CONSIDER branch that is never reached.                                                     |
+| `lint/redundant-lang-en`               | `linter` | A `@lang en` line that can go.                                                               |
+| `lint/ref-after-code`                  | `parser` | A `@ref` after code on its line, with nothing following it.                                  |
+| `lint/ref-not-attached`                | `parser` | A `@ref` with nothing after it to attach to.                                                 |
+| `lint/spaced-nlg-slot`                 | `parser` | A `% name %` slot with spaces, which prints as plain text.                                   |
+| `lint/unreachable-clause`              | `check`  | A clause that is never used.                                                                 |
+| `lint/action-pattern-reference`        | `check`  | A bare name in an action was read as a reference to what it names. Severity Information.     |
+| `lint/fractional-trace-stamp`          | `check`  | A fractional `#TRACE` event stamp, which `l4 explore` ignores. Severity Information.         |
+| `lint/dated-time-of-the-action`        | `check`  | THE TIME OF THE ACTION compared with a number below 365, on a dated trace.                   |
+| `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                              |
+| `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                                |
+| `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                     |
+| `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                     |
+| `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE or THE ARMING, if the program defines a value so spelled.             |
+| `lint/now-in-provided`                 | `check`  | NOW, TODAY or CURRENTTIME in a PROVIDED; THE TIME OF THE ACTION is the action's.             |
+| `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                        |
+| `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                     |
+| `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                              |
+| `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.                 |
+| `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                               |
+| `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.     |
+| `lint/renamed-builtin`                 | `check`  | `IS INTEGER` or `WAIT UNTIL`, now spelled ISINTEGER and WAITUNTIL.                           |
+| `lint/renamed-lifecycle-noun`          | `check`  | THE INSTANT, now spelled THE TIME OF THE ACTION. Read for one more prerelease.               |
+| `lint/same-rule-on-both-sides`         | `check`  | The same rule twice in one RAND chain, and it makes a record.                                |
+| `lint/sibling-ledger-read`             | `check`  | An ROR run one side after the other can make a cell read depend on written order.            |
+| `lint/suspicious-binder-pattern`       | `check`  | A CONSIDER branch binds a new name close to a value in scope. Severity Information.          |
+| `lint/suspicious-clause-pattern`       | `check`  | A clause pattern is a new name close to a value of its input's type. Severity Information.   |
+| `lint/time-on-an-ending-line`          | `check`  | A time on an UNTIL line says when the act can be used, and not when the part ends.           |
+| `lint/ends-because-noted`              | `check`  | What an `@ends-because` did, with its reason. Severity Information.                          |
+| `lint/ends-because-not-attached`       | `parser` | `@ends-because` attached to nothing.                                                         |
+| `lint/ends-because-off-cycle`          | `check`  | An `@ends-because` above a rule L4 finds no way back to itself from.                         |
+| `lint/ends-because-same-line`          | `parser` | `@ends-because` on the line of the definition it marks.                                      |
+| `lint/ends-because-superseded`         | `parser` | An `@ends-because` that a later one supersedes.                                              |
+| `lint/exit-by-ror`                     | `check`  | A contract that somebody can leave by an ROR forgets an earlier breach.                      |
+| `lint/not-shown-to-end`                | `check`  | A rule whose HENCE or LEST leads back to it, not shown to come to an end.                    |
+| `lint/starts-again-with-no-time`       | `check`  | A rule that starts itself again with no time passing.                                        |
+| `lint/starts-copies-at-once`           | `check`  | A rule that starts two or more copies of itself at once.                                     |
+| `lint/starts-again-beside-open-sides`  | `check`  | A rule that starts itself again inside a RAND or ROR, beside a side that records.            |
+| `lint/lest-without-deadline`           | `check`  | A LEST on a MUST, DO or MAY with no deadline, which nothing can reach.                       |
+
+Retired: the warnings of TYPICALLY and WITHAL, whose codes were lint/deprecated-typically and lint/deprecated-withal, are gone, because both words were removed.
+Each use is now an error, `check/typically-removed` or `check/withal-removed`.
+A retired code is never reused for anything else, and it is written here without backticks because this list is checked against the source, which no longer holds it.
 
 - `lint/lest-without-deadline`: Scope ruled HOURGLASS, Meng 2026-11-25: MUST, DO and MAY with neither WITHIN nor BEFORE; not MUST NOT; not an EVERY with no join line.
 
@@ -259,6 +263,7 @@ Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which 
 | `import/module-not-found`     | No module has this name, spelled with these capitals.                                                                                          |
 | `import/self-import`          | A file imports itself.                                                                                                                         |
 | `import/self-dependency`      | Walking the files that depend on this one came back to it. A file that imports itself does that, and so does an `IMPORT` that finds no module. |
+| `import/under-heading`        | An `IMPORT` stands below a `§` heading, where it is not read; it must stand before the first heading.                                          |
 
 ## file/
 

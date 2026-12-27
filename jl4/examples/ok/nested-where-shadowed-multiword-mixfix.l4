@@ -1,6 +1,6 @@
-§ `Idiom: Shadowed multiword mixfix in nested WHERE`
-
 IMPORT prelude
+
+§ `Idiom: Shadowed multiword mixfix in nested WHERE`
 
 GIVEN amount IS A NUMBER, capA IS A NUMBER, capB IS A NUMBER
 GIVETH A NUMBER

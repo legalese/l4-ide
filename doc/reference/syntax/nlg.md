@@ -128,7 +128,7 @@ Each row is one rule of [`jl4/examples/ok/nlg-head-placement.l4`](../../../jl4/e
 | 15  | `DECIDE` name after `GIVETH`      | under the last `GIVEN` input, indented            | bare name           | input's gloss   | rule's body       |
 | 16  | `DECIDE` name, no `GIVETH`        | under the last `GIVEN` input, indented            | bare name           | input's gloss   | rule's body       |
 | 17  | `DECIDE` name, no `GIVETH`        | under the last `GIVEN` input, at `GIVEN`'s column | sentence            | sentence        | sentence          |
-| 18  | inputs with `TYPICALLY`           | under each `GIVEN` input, indented                | bare name           | inputs' glosses | rule's body       |
+| 18  | inputs with `TYPICALLY` (removed) | under each `GIVEN` input, indented                | bare name           | inputs' glosses | rule's body       |
 | 19  | section `GIVEN`, then a rule      | under the section's input, indented               | no positional call  | input's gloss   | gloss in the body |
 
 Row 13 heralds the rule twice, above the head and under its input, and the outer sentence wins; row 14 is an input gloss written in the `GIVEN`, which stays one.
@@ -296,50 +296,9 @@ The JSON form (`action`), Akoma Ntoso and `l4 nlg` read the same wording.
   That function also appears in the document as a rule of its own.
   A phrase of its own on the rule, and acts that take terms as arguments, are not built.
 
-## A value the checker supplied
+## A call inside a call is read flat
 
-A `WITH` call that names its inputs may leave out an input that has a [`TYPICALLY`](../types/TYPICALLY.md) default, and a construction may leave out a field that has one.
-The checker fills the value in, and the text says so after it, because someone reading the text never sees the source and would otherwise take the value for one that was stipulated.
-`#ASSERT (scaled WITH base IS 10) EQUALS 30` reads `` `scaled` where `base` is 10 and `rate` is 3 by default is equal to 30 ``, where `scaled WITH base IS 10, rate IS 3` reads the same without "by default".
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
-
-`l4 render` marks the value wherever it prints it.
-In a sentence it reads as above.
-A record construction prints as a list of fields, and there the words follow the value in parentheses:
-
-```text
-- coats — 2
-- colour — red (by default)
-```
-
-A table marks each cell on its own, because one column can hold a default in one row and a value you wrote in the next:
-
-```text
-| coats | colour           |
-|-------|------------------|
-| 1     | red (by default) |
-| 2     | blue             |
-```
-
-The mark follows a value the checker added at a call or a construction, and nowhere else.
-It does not follow a default taken at the root of a [section `GIVEN`](section-given.md): for a rule that reads a section's `surcharge`, whose default is 2, ``#ASSERT (`tax on` WITH amount IS 10) EQUALS 12`` reads `` `tax on` where `amount` is 10 is equal to 12 ``, with nothing about the 2, while ``(`tax on` WITH amount IS 10, surcharge IS 7)`` prints the 7.
-So a value with no mark was not added at this call; it may still have used a default.
-The defaults an answer used are listed under `presumed` by `l4 batch` and the decision service, which [the `TYPICALLY` page](../types/TYPICALLY.md#in-rendered-text-l4-nlg-and-l4-render) explains.
-The evaluation trace prints the value that was used (`scaled OF 3, 10`) and, below the step that read it, says it was a default ([the `TYPICALLY` page](../types/TYPICALLY.md#in-a-trace)).
-
-Under `--lang he`, `l4 nlg` prints `כברירת מחדל`, from a draft entry in the table of Hebrew phrases that no Hebrew-speaking lawyer has reviewed; `l4 render --lang he` prints "by default" and "(by default)" in English.
-
-**A call inside a call is read flat.**
 When an input of a call is itself a call, `l4 nlg` joins the inputs of the inner call and of the outer one with "and", and nothing marks where the inner ones end.
-In [withal-example.l4](../types/withal-example.l4), `days to deliver` takes a `paint` and has a `rush` input of its own that is usually `FALSE`.
-The call ``(`days to deliver` WITH paint IS Paint WITH coats IS 2, rush IS TRUE)`` reads:
-
-```text
-`days to deliver` where `paint` is `Paint` where `coats` is 2, `rush` is `TRUE` and `colour` is `Red` by default and `rush` is `FALSE` by default is equal to 3
-```
-
-`rush` appears twice, as `TRUE` and as `FALSE` by default.
-The first is the paint's own and the second is the rule's own input, and the sentence does not say which is which.
 When two calls that sit one inside the other have an input of the same name, read the source and not the sentence.
 
 ## Limits

@@ -1,0 +1,5 @@
+-- TYPICALLY has been removed. On a field of an enum alternative that carries
+-- data it is an error that says what to write instead (check/typically-removed).
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER TYPICALLY 1
+  deliver

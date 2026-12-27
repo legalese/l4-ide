@@ -1,6 +1,6 @@
-§ `Idiom: Nested WHERE shadows mixfix`
-
 IMPORT prelude
+
+§ `Idiom: Nested WHERE shadows mixfix`
 
 GIVEN grossIncome IS A NUMBER, deductions IS A NUMBER, exclusions IS A NUMBER
 GIVETH A NUMBER

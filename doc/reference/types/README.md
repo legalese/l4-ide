@@ -8,10 +8,10 @@ Types are usually inferred, but writing them in `GIVEN` and `GIVETH` makes rules
 
 - [DECLARE](DECLARE.md): records, enumerations, type synonyms, opaque types, parameterised types, `A`/`AN` and type expressions
 - [ASSUME (deprecated)](ASSUME.md): the older spelling of an input, an opaque type or a refusal, and what to write instead
-- [TYPICALLY](TYPICALLY.md): a default (a usual value) for a field or an input, and where it is taken (deprecated, to be removed)
-- [Defaults without `TYPICALLY`](defaults-without-typically.md): what to write instead of `TYPICALLY` and `WITHAL`, and what has no replacement yet
+- [TYPICALLY](TYPICALLY.md): removed; the error it draws and what to write instead
+- [Defaults without `TYPICALLY`](defaults-without-typically.md): what to write instead of `TYPICALLY` and `WITHAL`, both removed, and what has no replacement
 - [BUT WITH](record-update.md): a copy of a record with some fields changed
-- [WITHAL](WITHAL.md): a record built from the default (usual value) of every field (deprecated, to be removed)
+- [WITHAL](WITHAL.md): removed; the error it draws and what to write instead
 - [FOR ALL](for-all.md): type variables in the type of a function the section takes in
 - [Coercions](coercions.md): converting between types (`TOSTRING`, `TONUMBER`, `TODATE`, `AS STRING` and others)
 
@@ -41,7 +41,7 @@ These built-in types take another type as a parameter.
 | `EITHER a b` | `LEFT "error"` or `RIGHT 42`                                  | [either-example.l4](either-example.l4) |
 
 L4 has no null value inside a rule: a value that may be missing has a `MAYBE` type, and [CONSIDER](../control-flow/CONSIDER.md) handles both cases.
-A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [TYPICALLY](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service)).
+A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)).
 Functions on these types, and the `PAIR` and `Dictionary` types, are in the [prelude](../libraries/prelude.md).
 
 ## Events and regulative rules

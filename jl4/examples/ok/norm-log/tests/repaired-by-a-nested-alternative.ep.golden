@@ -1,0 +1,43 @@
+-- A failure whose reparation is an ROR, and whose first alternative is itself
+-- a compound (a RAND of two duties). Whether the failure is REPAIRED depends on
+-- which alternative settled the ROR, and when an alternative is a compound the
+-- record does not say, so the read refuses by name, in either trace below.
+-- It used to answer "no", quietly, when the RAND had breached before the other
+-- alternative was done (found in the review of legalese/l4-ide#893, 2026-12-27).
+-- The true answer in the first trace is "yes": the ROR was met by `fix`. Refusing
+-- is assumed, not ruled, until that is built.
+-- `plain` is the control: the same repair under an ROR of two plain duties is
+-- answered.
+DECLARE Party IS ONE OF Customer, Provider, Agent
+DECLARE Act IS ONE OF deliver, pay, ask, fix, wait
+
+GIVETH A DEONTIC Party Act
+`mended` MEANS
+  (PARTY Provider MUST deliver WITHIN 10
+     LEST (((PARTY Provider MUST pay WITHIN 2) RAND (PARTY Provider MUST wait WITHIN 40))
+           ROR PARTY Provider MUST fix WITHIN 30))
+  RAND (PARTY Agent MAY ask PROVIDED REPAIRED (PARTY Provider MUST deliver) WITHIN 90
+          LEST BREACH BY Agent)
+
+-- the RAND breaches at 12 (nobody pays), then `fix` is done at 15
+#TRACE `mended` AT 0 WITH
+  WAITUNTIL 14
+  PARTY Provider DOES fix AT 15
+  PARTY Agent DOES ask AT 16
+
+-- `fix` is done at 11, before the RAND is lost
+#TRACE `mended` AT 0 WITH
+  PARTY Provider DOES fix AT 11
+  PARTY Agent DOES ask AT 16
+
+GIVETH A DEONTIC Party Act
+`plain` MEANS
+  (PARTY Provider MUST deliver WITHIN 10
+     LEST ((PARTY Provider MUST pay WITHIN 2) ROR PARTY Provider MUST fix WITHIN 30))
+  RAND (PARTY Agent MAY ask PROVIDED REPAIRED (PARTY Provider MUST deliver) WITHIN 90
+          LEST BREACH BY Agent)
+
+#TRACE `plain` AT 0 WITH
+  WAITUNTIL 14
+  PARTY Provider DOES fix AT 15
+  PARTY Agent DOES ask AT 16

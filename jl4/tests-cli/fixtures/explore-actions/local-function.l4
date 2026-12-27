@@ -3,9 +3,10 @@
 -- `where named`). The what-if cannot supply a function, and the replay
 -- cannot resolve it, so the act is untried with the what-if's own reason;
 -- on unstable it was untried with "Internal error: f is not in scope.
--- Please report this as a bug." `plain` and `where plain` are the controls:
--- a local named as a value keeps "the action binds `n`, which the what-if
--- cannot choose".
+-- Please report this as a bug." `plain` and `where plain` are the controls: a
+-- name the rule was handed, or one it defines, is a value, not a function, so
+-- the act is read back and tried with it (legalese/l4-ide#1415; before it, it
+-- was untried with "the action binds `n`, which the what-if cannot choose").
 
 DECLARE Actor IS ONE OF Alice
 DECLARE Act IS ONE OF

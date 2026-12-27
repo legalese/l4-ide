@@ -178,7 +178,7 @@ Those inner parentheses are load-bearing — `%` is a **postfix operator**, so `
 `(JUST 8)%` and is rejected with "The input to '%' is expected to be of type NUMBER but is here
 of type MAYBE OF NUMBER".
 
-**Not** `TYPICALLY` for this job; it is deprecated, to be removed, and 7.4 says what to write for a usual value that the source does not state.
+**Not** `TYPICALLY` for this job; it has been removed, and 7.4 says what to write for a usual value that the source does not state.
 **Not**, either, a plain `BOOLEAN` "the parties agreed a rate" beside a separate `NUMBER` "the rate
 agreed": that admits the record where the boolean is `FALSE` and the number is 8%, and every reader
 has to remember which field governs.
@@ -204,9 +204,9 @@ It is the value the encoding uses when a case leaves a fact out, so that whoever
 Where the source does state the value ("at 5% per annum"), use [7.3](#e7-3): the source then names it, and a provision can cite it.
 
 `TYPICALLY` and `WITHAL` were the spellings for this.
-They are **deprecated, to be removed**: do not write them in a new file, and do not copy one from an old file.
-Existing files that use them keep working, with no date or release promised for the removal.
-The reference page [Defaults without `TYPICALLY`](../../../../doc/reference/types/defaults-without-typically.md) has each recipe on a file you can run, and says which uses have no replacement yet.
+They have been **removed**: each use is an error (`check/typically-removed`, `check/withal-removed`) that says what to write, and an old file that uses one must be changed, so do not copy one from it.
+An `l4` built before the removal still reads them.
+The reference page [Defaults without `TYPICALLY`](../../../../doc/reference/types/defaults-without-typically.md) has each recipe on a file you can run, and says which uses have no replacement.
 
 **It is doing** one of three jobs, and each has its own replacement.
 
@@ -286,7 +286,7 @@ On an `ASSUME` the clause was checked and recorded and no run ever took it, so w
 `l4 batch` lists, under `presumed`, a `MAYBE` input that a case left out and the answer read; the service does the same, as the reference page cited below describes.
 
 **Not** a way to give a client the usual value in the published schema, to take the question order of a wizard from a yes-or-no default, to let a `WITH` override a section `GIVEN`'s usual value, or to carry the default into an export: none of these has a replacement yet.
-If the brief needs one of them, ask the user before writing `TYPICALLY`: it still works today, but it is deprecated, and the encoding will have to change when it goes (decided by Claude 2026-12-26, pending Meng's review).
+If the brief needs one of them, tell the user that it cannot be written now, because `TYPICALLY` has been removed (decided by Claude 2026-12-27, pending Meng's review).
 An export that must carry the default is in that list: `l4 export openfisca` and `l4 export blawx` refused every `MAYBE` form tried (a helper rule, an inline `CONSIDER`, and `fromMaybe`), and `l4 export dmn`, `docassemble` and `catala` carry the fallback as an expression, not as a default.
 The reference page has the detail.
 

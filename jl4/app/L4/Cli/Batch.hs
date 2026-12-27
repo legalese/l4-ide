@@ -258,7 +258,7 @@ batchOptionsParser = BatchOptions
         <> metavar "MODE"
         <> value PresumeSoft
         <> showDefaultWith (const "soft")
-        <> help "soft (default): an input a row leaves out takes its TYPICALLY default, and a name that matches no input is warned of; hard: an input a row leaves out is missing, a name that matches no input is refused, and the row is an error naming each"
+        <> help "soft (default): a MAYBE input a row leaves out is NOTHING, and a name that matches no input is warned of; hard: an input a row leaves out is missing, a name that matches no input is refused, and the row is an error naming each"
         )
   <*> evalLimitsParser
 
@@ -308,7 +308,11 @@ batchCmd opts = do
   warnIgnoredAnnotations opts.batchFile
 
   -- Step 2: typecheck the source file, find the target @export function.
-  (initErrs, mTc) <- runOneshot evalConfig opts.batchFile \nfp -> do
+  -- The author's file is checked with no request set: the errors that say
+  -- TYPICALLY and WITHAL have been removed are dropped only for a program that
+  -- carries a request, which is the wrapper's text (LSP.L4.Rules, the
+  -- type-check rule), and the author's own file must report them.
+  (initErrs, mTc) <- runOneshot (evalConfig { requestRecord = Nothing }) opts.batchFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
     -- A file whose imports did not all check is refused as one that does not

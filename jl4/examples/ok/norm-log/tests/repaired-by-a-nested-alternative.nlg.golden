@@ -1,0 +1,3 @@
+executing contract `mended` at 0 with the following events: `WAITUNTIL` with 14 party `Provider` did `fix` at 15 party `Agent` did `ask` at 16
+executing contract `mended` at 0 with the following events: party `Provider` did `fix` at 11 party `Agent` did `ask` at 16
+executing contract `plain` at 0 with the following events: `WAITUNTIL` with 14 party `Provider` did `fix` at 15 party `Agent` did `ask` at 16

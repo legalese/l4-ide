@@ -1,6 +1,6 @@
-§ `Idiom: Local WHERE defines postfix`
-
 IMPORT prelude
+
+§ `Idiom: Local WHERE defines postfix`
 
 GIVEN radius IS A NUMBER
 GIVETH A NUMBER

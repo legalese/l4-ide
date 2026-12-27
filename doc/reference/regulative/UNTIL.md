@@ -81,6 +81,7 @@ On day 30 itself, or before it, nothing has failed yet, so the same act ends not
 
 - Give the duty a `LEST`, which says what is owed for the failure. Without one the failure is a breach, and ending the contract does not undo a breach.
 - `EVER FAILED` counts a failure that was made good later. `UNCURED` counts only one that was not.
+- `OUTSTANDING` says yes of a duty whose day has not come, also when something else in the contract is already breached. Asked in another place, the question is then [refused or answered no](norm-log-read.md). So with an inspection missed on day 20 and a delivery due on day 30, a customer who may terminate while the delivery is outstanding can do so on day 25, and what follows the ending starts.
 - The question is asked before the part has seen the act.
 - A contract that asks it has to be run in one go: a run that goes on from an earlier one stops at the question and says so.
 - It also stops, and says so, if an `ROR` in the part could read an input that nobody supplied.
@@ -100,6 +101,10 @@ When a part ends, what is still pending in it is sorted by one question: is it t
 | a duty that falls due on the very day of the act, and is not yet done | dropped            |
 
 An ending on a day is different in the last row: see [below](#ending-on-a-day).
+
+What a `LEST` asks can have an ending line of its own, as in "repair it, until the buyer calls it off".
+An act on such a line is the party who failed doing what was asked only if the line names that party, and what follows it is then dropped.
+`ANY PARTY` asks nobody, so what follows `UNTIL ANY PARTY DOES …` is kept, also when the party who failed acts.
 
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.

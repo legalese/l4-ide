@@ -191,6 +191,13 @@ postDeploymentHandler vis multipart = do
   -- An upload without an id was given a fresh UUID above, so it never matches
   -- here: it always compiles and takes a deployment slot (README, "Validation
   -- rules").
+  --
+  -- A deployment stored by an earlier build that holds an IMPORT below a §
+  -- heading is restored with that error let through ('DeploymentLoader'), and
+  -- its version is that of the stored sources, so the same bytes posted again
+  -- under its id are answered here too, as the deployment as it stands, and
+  -- are not compiled or refused. A PUT of them is compiled, and refused, as is
+  -- a POST of them under another id or with any change.
   case Map.lookup deployId registry of
     Just (DeploymentReady _ existingMeta)
       | existingMeta.metaVersion == version ->

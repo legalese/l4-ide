@@ -1,0 +1,10 @@
+executing contract `day one` at 0 with the following events: party `Alice` did `ask` at 0
+executing contract `day one, sides reversed` at 0 with the following events: party `Alice` did `ask` at 0
+executing contract `day one` at 0 with the following events: party `Alice` did `ask` at 1
+executing contract `day one, sides reversed` at 0 with the following events: party `Alice` did `ask` at 1
+executing contract `last day` at 0 with the following events: party `Alice` did `ask` at 10
+executing contract `last day, sides reversed` at 0 with the following events: party `Alice` did `ask` at 10
+executing contract `last day` at 0 with the following events: party `Alice` did `ask` at 10 `WAITUNTIL` with 12
+executing contract `last day, sides reversed` at 0 with the following events: party `Alice` did `ask` at 10 `WAITUNTIL` with 12
+executing contract `before the decision` at 0 with the following events: `WAITUNTIL` with 5 party `Obs` did `look` at 6
+executing contract `before the decision, sides reversed` at 0 with the following events: `WAITUNTIL` with 5 party `Obs` did `look` at 6

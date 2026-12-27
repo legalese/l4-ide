@@ -255,8 +255,21 @@ data Access = MkAccess
   , acSeen    :: !(Maybe Rational)
     -- ^ for an access to the norm log ('normLogKey'): the instant a read asks
     -- as at, or the instant from which an entry a write makes is in a read's
-    -- past; 'Nothing' for a ledger access, and for an entry with no instant,
-    -- which every read could see
+    -- past (the instant it was observed: the reader counts an entry from the
+    -- first event that showed it); 'Nothing' for a ledger access, and for an
+    -- entry with no instant, which every read could see
+  , acSensitive :: !Bool
+    -- ^ for a read of the norm log: whether a compound's outcome can change its
+    -- answer. Only the words about what is still outstanding and about repair
+    -- look at whether a compound had decided ('decidedWithout' and the cure of a
+    -- failure); the other six ask what a norm's own entry says, which a compound's
+    -- decision does not alter, so a compound's outcome written after such a read
+    -- is nothing the read could have missed. 'True' for every other access
+  , acTie :: !Bool
+    -- ^ for a read of the norm log: whether another event shares the stamp of the event the read
+    -- is made at. Such a read cannot tell a compound that the other event decided from one that its
+    -- own event decides, so a compound that took effect at that stamp is refused it by name
+    -- (legalese/l4-ide#1456). 'False' for every other access
   }
   deriving stock (Eq, Show)
 
@@ -558,7 +571,7 @@ checkRead key cell readAll hidden site inst st
     -- (ruled 2026-12-24). Where they part at an ROR the refusal stays, assumed
     -- and not ruled.
     partsAtRand s = maybe False ((== "RAND") . (.scOp)) (IntMap.lookup s st.ssScopes)
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing st.ssHosts Nothing
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing st.ssHosts Nothing True False
     changed
       | readAll = Nothing
       | otherwise = listToMaybe
@@ -672,7 +685,7 @@ registerChange why clock cells inst st
         verb = case why of
           Settled  -> "ROR"
           Returned -> "RECALL"
-        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing st1.ssHosts Nothing
+        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing st1.ssHosts Nothing True False
         madeBefore s r c = datedAfter c.acInstant r.acInstant
           || case (IntMap.lookup s r.acTaken, IntMap.lookup s c.acTaken) of
             (Just m, Just n) -> m < n && not (datedAfter r.acInstant c.acInstant)
@@ -748,7 +761,7 @@ checkWrite key cell verb serial value site inst st
         Nothing  -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
     cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts Nothing
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts Nothing True False
     missed = listToMaybe
       [ refusal inst st key cell PastMissed r w s
       | r0 <- reverse cl.clReads, Just (s, r, w) <- [apart st r0 theWrite]
@@ -778,8 +791,8 @@ normLogKey = OwnKey "\NULnorm log"
 -- when it is made but is by the instant it carries, is refused by name, and
 -- not answered from: N19's snapshot, which would answer it, is not built.
 -- The entries of the read's own chain are not a sibling's.
-checkNormRead :: Text -> Text -> Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormRead pat cell d site inst st
+checkNormRead :: Text -> Text -> Rational -> Bool -> Bool -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormRead pat cell d sensitive tie site inst st
   | not (inCompound st) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
@@ -789,7 +802,7 @@ checkNormRead pat cell d site inst st
     -- the writes that could decide the answer: those of this cell, and the
     -- outcomes of compounds, which are for no action ('joinCell')
     wild = normCell st joinCell
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site pat (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d)
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site pat (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d) sensitive tie
     conflict = listToMaybe
       [ normRefusal inst st cell s r w
       | w0 <- toList cl.clWrites <> toList wild.clWrites, Just (s, r, w) <- [apart st theRead w0]
@@ -816,29 +829,64 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- looked at until event 2), and a read forces it before it answers
 -- ('flushArmed'), so what a read sees does not depend on who writes it. It is
 -- recorded at the instant it holds from, and what is checked is a write at
--- that instant (review of 2026-12-26, F2). The second argument says that the entry is
--- the breach of a compound.
-checkNormWrite :: Bool -> Bool -> Text -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming breached cell seen site inst st
-  | not (inCompound st) = Right st
-  | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now = Right st
+-- that instant (review of 2026-12-26, F2). The same holds at the event's own
+-- instant for a norm that no other norm armed (@rootArming@): the contract's
+-- start armed it, not this event, and the read that needs it forces it before it
+-- answers, so on the first day of a contract two sides that each read a duty
+-- were refused for an entry that neither wrote (found in use, 2026-12-27). A norm
+-- that a @HENCE@ or @LEST@ armed at this event is a write of this event, and is
+-- checked as before.
+-- @breached@ says that the entry is the breach of a compound.
+checkNormWrite :: Bool -> Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming rootArming breached cell seen effective site inst st
+  | not (inCompound st) && cell /= joinCell = Right st
+  | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
       Nothing  -> Right (traceHere st) {ssCells = Map.insert (normLogKey, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
     cl = normCell st cell
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if cell == joinCell then "JOIN" else "FATE") (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen
-    -- a compound's outcome can be what any read in the compound depends on
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if cell == joinCell then "JOIN" else "FATE") (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen True False
+    -- a compound's outcome can be what a read in the compound depends on, if the read is of a word
+    -- that looks at whether a compound had decided ('acSensitive')
     readsToCheck
-      | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads ]
+      | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads, r0.acSensitive ]
       | otherwise        = [ (cell, r0) | r0 <- reverse cl.clReads ]
-    conflict = listToMaybe
+    conflict = listToMaybe (siblingConflicts <> insideConflicts)
+    siblingConflicts =
       [ normRefusal inst st c s r w
       | (c, r0) <- readsToCheck, Just (s, r, w) <- [apart st r0 theWrite]
       , Just d <- [r.acSeen], inPast d w, not (precedes s r w)
       -- what the part of an UNTIL does at an event comes after what its ending lines
       -- have asked there. An entry for an earlier instant would have been missed
-      , not (asksFirst st s r0 && (maybe True (>= d) w.acSeen || breachesPart s w)) ]
+      , not (asksFirst st s r0 && (maybe True (>= d) (effective <|> seen) || breachesPart s w)) ]
+    -- a read made inside the compound whose outcome this is, before the outcome
+    -- was written, as at an instant by which it had decided: the machine writes a
+    -- compound's outcome at the end of a round of its operands, so the read could
+    -- not see a decision that the specification counts from an earlier instant
+    -- (found by a second program written from the specification on fresh seeds,
+    -- 2026-12-27: a guard inside a RAND that a BREACH had decided at 0 answered
+    -- "outstanding" for a norm of that RAND)
+    insideConflicts
+      | cell /= joinCell = []
+      | otherwise =
+          [ normRefusalInside inst c r theWrite
+          | (c, r) <- readsToCheck, inside theWrite.acPath r.acPath
+          , Just d <- [r.acSeen], Just t <- [seen], Just eff <- [effective], Just ri <- [r.acInstant]
+          , t <= d, eff < ri || (eff == ri && r.acTie), not (breached && inEndingLine r) ]
+    -- Only a decision that took effect at an earlier instant than the read's own event counts: it
+    -- was made by a deadline that passed, which the event's settle step shows before any act is
+    -- matched (N20), and a read sees what the settle step decided, so it is refused if that is not
+    -- yet written; one that takes effect at the event itself is the consequence of the act the read
+    -- is part of, or of a sibling's at the same event, and a read does not see those (N19). A
+    -- fulfilled compound has no instant to compare.
+    -- the path of the read passes through the compound whose outcome is written: the write's
+    -- path, outside it, is the end of the read's (paths are innermost first)
+    inside w r = length w < length r && drop (length r - length w) r == w
+    -- the ending line of an UNTIL in the compound asks after the breach, and the machine writes
+    -- that the UNTIL breached, and what is round it, only when all is done. The compound has
+    -- breached whatever the line answers, as in 'breachesPart'
+    inEndingLine r = or [ asksFirst st s r | (s, _) <- take (length r.acPath - length theWrite.acPath) r.acPath ]
     -- An RAND says that it breached once its other side is done, which can be after an
     -- ending line has asked. The answer does not matter then: a breach goes up through
     -- every compound but an ROR, so the part had breached, and that stands
@@ -868,6 +916,22 @@ precedes s a b
 -- | Is an entry that a write made in a read's past, a read as at @d@?
 inPast :: Rational -> Access -> Bool
 inPast d w = maybe True (<= d) w.acSeen
+
+-- | The message of a read of the norm log made inside a compound whose own outcome,
+-- written after the read, could decide it.
+normRefusalInside :: (Rational -> Text) -> Text -> Access -> Access -> Text
+normRefusalInside inst cell r w = Text.unwords
+  [ "A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about,"
+  , "but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order,"
+  , "and evaluation stops here."
+  , "The read of the norms of `" <> r.acVerb <> "`" <> (if cell /= r.acVerb && cell /= joinCell then " (and what a failure of it armed, `" <> cell <> "`)" else "")
+      <> maybe "" (\ d -> " as at " <> inst d) r.acSeen <> siteOf r.acSite <> ","
+  , "was made before the compound's outcome" <> maybe "" (\ t -> ", which holds from " <> inst t <> ",") w.acSeen <> " was written."
+  , "L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built)."
+  , "Ask as at an instant before the compound decided, or move the read outside it."
+  ]
+  where
+    siteOf = maybe "" (\ rg -> " (line " <> Text.pack (show rg.start.line) <> ")")
 
 -- | The message of a read of the norm log that a sibling's entry could decide.
 -- The read's 'acVerb' is the action it names, and @cell@ is the one its answer

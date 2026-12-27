@@ -1,0 +1,55 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-at-a-breach-logged-early.l4:30:1-32:28:
+  a norm-log read (OUTSTANDING) cannot be answered: a breach that the norm at line 20, activation 1 armed is logged at 3, but the event that showed the miss it answers was at 8, and the compounds that breach decided are logged at 3 too, so a read as at an instant between them cannot be answered (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445)
+  
+  Norm log:
+    FATE armed DO a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed SHANT a3   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) DO a3   [bearer=Alice, effective=3, observed=8, activation=1]
+    FATE kept SHANT a3   [bearer=Bob, effective=3, observed=8, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=8, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Alice, effective=3, observed=8, activation=1]
+    FATE breached   [bearer=Alice, effective=3, observed=3, origin=LEST of activation 1 (line 20), activation=-]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, origin=LEST of activation 1 (line 20), activation=1]
+    FATE joined (OR, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+read-at-a-breach-logged-early.l4:34:1-36:28:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      DO a3
+    before their deadline, which was at
+      3
+    and at the same instant
+      (nobody named) AT 3
+    and the breach names, in order
+      Alice
+        who had to do obligatory action
+          DO a3
+        before their deadline, which was at
+          3
+      (nobody named) AT 3
+  Norm log:
+    FATE armed DO a3   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed SHANT a3   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) DO a3   [bearer=Alice, effective=3, observed=8, activation=1]
+    FATE kept SHANT a3   [bearer=Bob, effective=3, observed=8, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=8, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Alice, effective=3, observed=8, activation=1]
+    FATE breached   [bearer=Alice, effective=3, observed=3, origin=LEST of activation 1 (line 20), activation=-]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, origin=LEST of activation 1 (line 20), activation=1]
+    FATE joined (OR, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=9, observed=9, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=3, observed=3, activation=1]

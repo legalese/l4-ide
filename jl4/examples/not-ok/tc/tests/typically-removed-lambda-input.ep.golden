@@ -1,0 +1,5 @@
+-- TYPICALLY has been removed. On an input of a function written with
+-- GIVEN … YIELD it is an error that says what to write instead
+-- (check/typically-removed).
+GIVETH A FUNCTION FROM NUMBER TO NUMBER
+doubler MEANS GIVEN n IS A NUMBER TYPICALLY 2 YIELD n TIMES 2

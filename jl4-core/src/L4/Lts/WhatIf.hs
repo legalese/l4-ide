@@ -105,12 +105,15 @@ module L4.Lts.WhatIf
   , evalInModule
   , candidateParty
   , outcomeValue
+  , Operand (..)
+  , operandOf
   , RunRead (..)
   , ModuleReads (..)
   , moduleReads
   , moduleReadsAtDefaults
   , runReadRules
   , reachableRules
+  , subExprs
   , namesIn
     -- * The replay
   , whatIf
@@ -187,7 +190,7 @@ import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.Utils.Ratio (prettyRatio)
+import L4.Utils.Ratio (denominator, numerator, prettyRatio, writtenExactly)
 
 -- | Everything one replay needs.
 data Rig = MkRig
@@ -1139,6 +1142,9 @@ data Candidate = MkCandidate
   , cdBound        :: !(Maybe BoundAct)
     -- ^ when the action pattern binds: what the set is, and the witness the
     -- hypothetical carries. 'Nothing' for every other candidate.
+  , cdRefused      :: !(Maybe Text)
+    -- ^ why the act's value could not be worked out ('workedOperand'), in one
+    -- line: the act is refused with it, a bound one included, and is not replayed
   , cdStep         :: !(Maybe StepRef)
     -- ^ for an act, which obligation of the position it was built for, as the
     -- position's own steps name it ('stepRefs'). 'Nothing' for a tick, and for
@@ -1320,23 +1326,28 @@ candidatesWith closed rig tr pos = case pos.posResidual of
         (False, _)      -> candidateParty closed known pos.posReplayScope raw
         (True, Just of') -> candidateParty closed known pos.posReplayScope of'
         (True, Nothing) -> pure (Left "any party may do this, and the contract is waiting for no party to try it with")
-      shape <- patternExpr raw.roEnv raw.roAction.action
-      bound <- boundActOf rig tr raw.roEnv raw.roAction
+      let work = workedOperands closed known pos.posReplayScope rig.rigEntityInfo raw.roEnv
+      (shape, refused) <- patternExpr raw.roEnv raw.roAction.action >>= \ case
+        Left why -> pure (Left why, Nothing)
+        Right s  -> (\ (e, r) -> (Right (exactNumbers e), r)) <$> work s
+      bound <- boundActOf rig tr (fmap fst . work) raw.roEnv raw.roAction
       let hyp = do
             p <- party
             s <- shape
+            maybe (Right ()) Left refused
             filled <- case bound of
               Nothing -> Right s
               Just b  -> case b.baWitness of
                 Left why -> Left (noWitness b why)
                 Right vs -> Right (fillBinders vs s)
-            a <- closedAction known pos.posReplayScope raw.roEnv filled
+            a <- closedAction known pos.posReplayScope raw.roEnv (exactNumbers filled)
             pure Act {hyParty = p, hyAction = a, hyAt = pos.posClock}
       pure MkCandidate
         { cdKind = ActBy live
         , cdHypothetical = hyp
         , cdShape = either (const Nothing) Just shape
         , cdBound = bound
+        , cdRefused = refused
         , cdStep = ref
         , cdObligation = Just ix
         , cdTickOf = [] }
@@ -1351,12 +1362,13 @@ candidatesWith closed rig tr pos = case pos.posResidual of
               , cdHypothetical = Right (Tick (max pos.posClock (tickPast (Map.keys deadlines) d)))
               , cdShape = Nothing
               , cdBound = Nothing
+              , cdRefused = Nothing
               , cdStep = Nothing
               , cdObligation = Nothing
               , cdTickOf = reverse (map fst ixns) }
           | (d, ixns) <- Map.toList deadlines ]
         noTicks =
-          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdStep = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
+          [ MkCandidate {cdKind = NoTick live, cdHypothetical = Left why, cdShape = Nothing, cdBound = Nothing, cdRefused = Nothing, cdStep = Nothing, cdObligation = Nothing, cdTickOf = [ix]}
           | (ix, live, Left why) <- dues, isNothing live.lnEnding ]
     pure (acts <> ticks <> noTicks)
 
@@ -1710,6 +1722,9 @@ data Closed = MkClosed
   { clEval  :: Maybe (Expr Resolved -> IO (Either Text (Value NF)))
     -- ^ the evaluator's answer for a closed expression, or what stopped it;
     -- 'Nothing' to work nothing out ('literalOnly')
+  , clOperand :: Maybe (Expr Resolved -> IO Operand)
+    -- ^ the same for an operand of an act ('workedOperand'), which tells what
+    -- failed from what is only undecided; 'Nothing' to work nothing out
   , clReads :: ModuleReads
     -- ^ what in the module a run supplies: 'moduleReads'
   , clPlace :: Maybe (Expr Resolved -> IO (Maybe Rational))
@@ -1722,6 +1737,24 @@ data Closed = MkClosed
     -- is not held to that bound (legalese/l4-ide#1349)
   }
 
+-- | What an operand of an act came to when it was worked out in the module.
+data Operand
+  = Worked (Value NF)
+  | Failed Text
+    -- ^ it failed (an error of the evaluator, a refusal, a stop at a limit), in one line:
+    -- the act is refused with it, as the replay would be, once
+  | Open
+    -- ^ it is not known (an assumed term, an unknown): the replay is what says
+
+operandOf :: Maybe ReductionOutcome -> Operand
+operandOf = \ case
+  Just (Reduced (MkNF v))   -> Worked v
+  Just (ReducedErrored exc) -> Failed (onOneLine (prettyEvalException exc))
+  Just (ReducedRefused ref) -> Failed (onOneLine (prettyRefusal ref))
+  _                         -> Open
+  where
+    onOneLine = Text.unwords . concatMap Text.words
+
 -- | The reader for one rig, with no cache: one @#EVAL@ for each deadline
 -- read. It reads the rules of the rig's own module only; 'closedInWith'
 -- reads those of the modules it imports too.
@@ -1733,6 +1766,7 @@ closedIn = closedInWith []
 closedInWith :: [Module Resolved] -> Rig -> Closed
 closedInWith imported rig = MkClosed
   { clEval = Just (fmap outcomeValue . evalInModule rig)
+  , clOperand = Just (fmap operandOf . evalInModule rig)
   , clReads = moduleReadsAtDefaults rig.rigModule imported
   , clPlace = Just (placeOne rig)
   }
@@ -1743,7 +1777,7 @@ closedInWith imported rig = MkClosed
 -- due ticks and the service's @/position@ read with it (ruled by Meng
 -- 2026-11-29, card S4 of Explore Deadline Rulings; 'candidatesOf' says why).
 literalOnly :: Closed
-literalOnly = MkClosed {clEval = Nothing, clReads = noModuleReads, clPlace = Nothing}
+literalOnly = MkClosed {clEval = Nothing, clOperand = Nothing, clReads = noModuleReads, clPlace = Nothing}
 
 -- | What an expression reads that a run supplies, so that one @#EVAL@ of it
 -- in the module, outside any run, would not see it as the run does.
@@ -2727,15 +2761,15 @@ patternBinders = go BoundWholeAction
 -- | What the what-if knows about a binding action pattern: the set, and one
 -- act drawn from it to try. 'Nothing' when the pattern binds nothing, which
 -- is every other candidate.
-boundActOf :: Rig -> Trace -> Environment -> RAction Resolved -> IO (Maybe BoundAct)
-boundActOf rig tr env act = case patternBinders act.action of
+boundActOf :: Rig -> Trace -> (Expr Resolved -> IO (Expr Resolved)) -> Environment -> RAction Resolved -> IO (Maybe BoundAct)
+boundActOf rig tr work env act = case patternBinders act.action of
   [] -> pure Nothing
   bs -> do
     let types = binderTypes rig.rigEntityInfo act.action
     guardText <- for (guardOn (map (getUnique . snd) bs) act.provided) \ g ->
       prettyLayout <$> reifyExpr env g
     values <- for bs \ (scope, v) ->
-      fmap (v,) <$> witnessFor rig tr env act.provided (Map.lookup (getUnique v) types) scope v
+      fmap (v,) <$> witnessFor rig tr work env act.provided (Map.lookup (getUnique v) types) scope v
     pure $ Just MkBoundAct
       { baScope   = if any ((== BoundWholeAction) . fst) bs then BoundWholeAction else BoundArgument
       , baModal   = act.modal
@@ -2787,12 +2821,12 @@ fillBinders vs = Optics.transformOf (Optics.gplate @(Expr Resolved)) subst
 -- or, silently and therefore worse, as the contract's answer for a value
 -- the contract was never given. A value that does not fit falls to route 2
 -- rather than being shipped.
-witnessFor :: Rig -> Trace -> Environment -> Maybe (Expr Resolved) -> Maybe (Type' Resolved) -> BoundScope -> Resolved -> IO (Either Text (Expr Resolved))
-witnessFor rig tr env mprovided mty scope v = do
+witnessFor :: Rig -> Trace -> (Expr Resolved -> IO (Expr Resolved)) -> Environment -> Maybe (Expr Resolved) -> Maybe (Type' Resolved) -> BoundScope -> Resolved -> IO (Either Text (Expr Resolved))
+witnessFor rig tr work env mprovided mty scope v = do
   fromGuard <- case mprovided >>= guardOther (getUnique v) of
     Nothing -> pure Nothing
     Just e  -> do
-      e' <- reifyExpr env e
+      e' <- reifyExpr env e >>= work
       let usable = closedValue rig.rigEntityInfo e'
             && all (\ ty -> fitsType rig.rigEntityInfo ty e') mty
       pure (if usable then Just e' else Nothing)
@@ -3172,9 +3206,66 @@ reifyExpr env = Optics.transformMOf (Optics.gplate @(Expr Resolved)) \ case
 -- out in the run (a ledger it reads is the run's), and which is labelled by
 -- the call: an actor named for @--fair@ is matched on the head of that label.
 candidateParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
-candidateParty closed known scope raw = case raw.roParty of
+candidateParty closed known scope raw =
+  -- a number in the party is written as the act's are ('exactNumbers'), so that a printed path replays
+  fmap exactNumbers <$> readParty closed known scope raw
+
+readParty :: Closed -> ModuleReads -> Set Unique -> RawObligation NF -> IO (Either Text (Expr Resolved))
+readParty closed known scope raw = case raw.roParty of
   Right nf -> maybe (Left "the party was never forced and could not be read back") Right <$> reifyValue reifyNF nf
   Left e0 -> do
+    MkReadBack e stuckNames big didReplace <- readBackNames scope raw.roEnv e0
+    let givenReads = [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens known) e ]
+        ruleReads = [ (n, rr) | n <- namesIn e, Just rr <- [Map.lookup (getUnique n) known.mrPartyRules] ]
+    case () of
+      _ | big -> pure (Left "the party is handed a call too large to read back here, so the act cannot be tried here")
+        | (r : _) <- stuckNames ->
+            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal r) <> "`, "
+                        <> Map.findWithDefault "a name local to the rule" (getUnique r) known.mrLocals
+                        <> ", which the contract has not worked out yet, so the act cannot be tried here"))
+        | (rr : _) <- givenReads ->
+            pure (Left ("the party reads " <> runReadText True rr <> ", so it is worked out only in a run and the act cannot be tried here"))
+        | ((n, rr) : _) <- ruleReads ->
+            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal n) <> "`, which reads " <> runReadText False rr <> ", so it is worked out only in a run and the act cannot be tried here"))
+        | didReplace, Just ev <- closed.clEval, closedCall e -> do
+            -- the evaluator's own stop at a limit is not this act's: the replay will meet it again
+            -- and say so as an untried act, where the stop would end the exploration
+            worked <- handle (\ (LimitStopped _) -> pure Nothing) $ ev e >>= \ case
+              Right v -> reifyValue reifyNF v
+              Left _  -> pure Nothing
+            pure (Right (fromMaybe e worked))
+        | otherwise -> pure (Right e)
+  where
+    closedCall = closedCallIn known
+
+-- | Is this expression worked out the same outside a run as in one? Only where a
+-- run supplies nothing it reads: no ledger, no rule that reads one, no clock.
+closedCallIn :: ModuleReads -> Expr Resolved -> Bool
+closedCallIn known e =
+  null [ () | r <- namesIn e, Just _ <- [Map.lookup (getUnique r) known.mrRules] ]
+  && null (directReads (openGivens known) e)
+  && null [ () | Lifecycle {} <- subExprs e ]
+
+-- | What 'readBackNames' found.
+data ReadBack = MkReadBack
+  { rbExpr     :: Expr Resolved
+    -- ^ the expression, each name the residual holds replaced by what it was bound to
+  , rbStuck    :: [Resolved]
+    -- ^ the names left that the replay cannot find: a local with nothing to read
+    -- back, and a function the rule holds, applied; the last found first
+  , rbTooBig   :: Bool
+    -- ^ the read-back was stopped by its budget
+  , rbReplaced :: Bool
+    -- ^ a name was replaced by the expression it was bound to
+  }
+
+-- | An expression of an obligation, with the names local to the rule read back
+-- (legalese/l4-ide#1193): a name the residual forced is replaced by its value,
+-- and one it holds unforced by the expression it is bound to, read back in that
+-- binding's own environment, to a depth of 8 and to 1000 replacements in all.
+-- 'candidateParty' reads a party so, and 'workedOperands' an operand of an act.
+readBackNames :: Set Unique -> Environment -> Expr Resolved -> IO ReadBack
+readBackNames scope env0 e0 = do
     open <- newIORef []
     tooBig <- newIORef False
     budget <- newIORef (1000 :: Int)
@@ -3208,36 +3299,80 @@ candidateParty closed known scope raw = case raw.roParty of
                 | otherwise -> pure (Var a r)
           other -> pure other
         isLocal u = u.sort /= 'b' && not (Set.member u scope)
-    e <- go 8 raw.roEnv e0
-    stuckNames <- readIORef open
-    big <- readIORef tooBig
-    didReplace <- readIORef replaced
-    let givenReads = [ rr | rr@ReadsSectionGiven {} <- directReads (partyOpenGivens known) e ]
-        ruleReads = [ (n, rr) | n <- namesIn e, Just rr <- [Map.lookup (getUnique n) known.mrPartyRules] ]
-    case () of
-      _ | big -> pure (Left "the party is handed a call too large to read back here, so the act cannot be tried here")
-        | (r : _) <- stuckNames ->
-            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal r) <> "`, "
-                        <> Map.findWithDefault "a name local to the rule" (getUnique r) known.mrLocals
-                        <> ", which the contract has not worked out yet, so the act cannot be tried here"))
-        | (rr : _) <- givenReads ->
-            pure (Left ("the party reads " <> runReadText True rr <> ", so it is worked out only in a run and the act cannot be tried here"))
-        | ((n, rr) : _) <- ruleReads ->
-            pure (Left ("the party reads `" <> unqualifiedNameToText (getOriginal n) <> "`, which reads " <> runReadText False rr <> ", so it is worked out only in a run and the act cannot be tried here"))
-        | didReplace, Just ev <- closed.clEval, closedCall e -> do
-            -- the evaluator's own stop at a limit is not this act's: the replay will meet it again
-            -- and say so as an untried act, where the stop would end the exploration
-            worked <- handle (\ (LimitStopped _) -> pure Nothing) $ ev e >>= \ case
-              Right v -> reifyValue reifyNF v
-              Left _  -> pure Nothing
-            pure (Right (fromMaybe e worked))
-        | otherwise -> pure (Right e)
+    e <- go 8 env0 e0
+    MkReadBack e <$> readIORef open <*> readIORef tooBig <*> readIORef replaced
+
+-- | The operands of an act that name a local of the rule, worked out where the
+-- obligation holds them, so that @MUST pay price@, with @price@ an input the
+-- contract has not looked at, is the act @pay OF 1000@ and not one that
+-- "binds" a name (legalese/l4-ide#1415, which main's #1410 fixed by working the
+-- operand out in the obligation's own environment).
+--
+-- It reads the names back as a party's are ('readBackNames') and, where what is
+-- left is a closed call ('closedCallIn'), works it out ('clEval'), so the act is
+-- spelled by its value and not by the sum that came to it. A call that reads a
+-- ledger, a rule that reads one or the clock is left as the read-back wrote it,
+-- for the run to work out.
+--
+-- An operand that cannot be worked out comes back with the reason, and the act
+-- is refused with it at once (a value that divides by zero, a user error, an
+-- evaluation stopped at a limit) instead of being replayed to fail the same way
+-- at every instant tried. An operand that cannot be read back (a local with
+-- nothing to read, such as a date a first act forced) comes back as far as it
+-- was read, so that what 'closedAction' says is about the name that is the
+-- obstacle: a function the rule holds, applied to an input, is the function's
+-- doing and not the input's. The reader that works nothing out ('literalOnly')
+-- reads nothing, and 'closedAction' refuses every such operand in its own words.
+--
+-- A constructor's operands are worked out each on its own; a name that stands
+-- for the whole act (@MUST `the act`@) is worked out whole.
+workedOperands :: Closed -> ModuleReads -> Set Unique -> EntityInfo -> Environment -> Expr Resolved -> IO (Expr Resolved, Maybe Text)
+workedOperands closed known scope info env = go
   where
-    -- worked out only where a run supplies nothing it reads: no ledger, no rule that reads one, no clock
-    closedCall e =
-      null [ () | r <- namesIn e, Just _ <- [Map.lookup (getUnique r) known.mrRules] ]
-      && null (directReads (openGivens known) e)
-      && null [ () | Lifecycle {} <- subExprs e ]
+    go e = case e of
+      App a r es | isConstructor info r -> do
+        worked <- traverse go es
+        pure (App a r (map fst worked), listToMaybe (mapMaybe snd worked))
+      _ | null (openRefs scope env e) -> pure (e, Nothing)
+        | otherwise -> workedOperand closed known scope env e
+
+workedOperand :: Closed -> ModuleReads -> Set Unique -> Environment -> Expr Resolved -> IO (Expr Resolved, Maybe Text)
+workedOperand closed known scope env e0 = case closed.clOperand of
+  Nothing -> pure (e0, Nothing)
+  Just operand -> do
+    rb <- readBackNames scope env e0
+    let variables = Set.fromList [ getUnique r | Var _ r <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e0 ]
+        appliedHeads = [ r | r <- openRefs scope env e0, not (Set.member (getUnique r) variables) ]
+    case () of
+      _ | rb.rbTooBig -> pure (e0, Nothing)
+        -- as far as it was read, where every name that is left is the obligation's own, so
+        -- that 'closedAction' can say which; a name of another rule's environment is not
+        -- one it can see, and the replay would meet it
+        | not (null rb.rbStuck) ->
+            if all (\ r -> Map.member (getUnique r) env) rb.rbStuck
+              then pure (rb.rbExpr, Nothing)
+              -- as written, which names the input before the function that is applied to it, where
+              -- 'closedAction' would say that the act binds the input: a function the rule holds is
+              -- the obstacle, whatever the input was handed
+              else pure (e0, appliesLocal . getOriginal <$> listToMaybe appliedHeads)
+        | not rb.rbReplaced -> pure (e0, Nothing)
+        | not (closedCallIn known rb.rbExpr) -> pure (rb.rbExpr, Nothing)
+        | otherwise -> operand rb.rbExpr >>= \ case
+            Failed why -> pure (rb.rbExpr, Just ("the value of " <> prettyLayout e0 <> " could not be worked out; the evaluator says: " <> why))
+            Open -> pure (rb.rbExpr, Nothing)
+            Worked v -> do
+              worked <- reifyValue reifyNF v
+              pure (fromMaybe rb.rbExpr worked, Nothing)
+
+-- | A number with no terminating decimal written as the division it is, in an act
+-- that is listed: written as a number it would print through a 'Double' as another
+-- number, which the contract passes over, and the act named would not be the act
+-- tried. The replay works the division out to the same number.
+exactNumbers :: Expr Resolved -> Expr Resolved
+exactNumbers = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
+  Lit _ (NumericLit _ r) | not (writtenExactly r) ->
+    DividedBy emptyAnno (Lit emptyAnno (NumericLit emptyAnno (fromInteger (numerator r)))) (Lit emptyAnno (NumericLit emptyAnno (fromInteger (denominator r))))
+  e -> e
 
 -- | A forced reference, spelled as an expression; 'Nothing' if it is not
 -- forced, or not spellable.

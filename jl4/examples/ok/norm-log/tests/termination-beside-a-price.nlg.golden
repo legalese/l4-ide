@@ -1,0 +1,3 @@
+executing contract `supply` at 0 with the following events: party `Customer` did `terminate` at 40
+executing contract `supply` at 0 with the following events: party `Customer` did `pay` at 10 party `Customer` did `terminate` at 40
+executing contract `supply` at 0 with the following events: party `Customer` did `pay` at 10 party `Provider` did `deliver` at 20 party `Customer` did `terminate` at 40
