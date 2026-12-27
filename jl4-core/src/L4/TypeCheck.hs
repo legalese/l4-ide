@@ -13,6 +13,9 @@ module L4.TypeCheck
   , initialCheckEnv
   , isClausesBinding
   , isQuantifier
+  -- the @IMPORT@s below a @§@ heading, which the checker rejects and a service
+  -- that restores an older deployment logs; exported so that both use it
+  , importsUnderHeadings
   , prettyCheckError
   , prettyCheckErrorWithContext
   , qualifiedOwner
@@ -800,21 +803,39 @@ warnClauseArityChange (MkModule _ _ sec) = goSection sec
 -- section, is read, and is not touched. Decided by Claude 2026-12-26, pending
 -- Meng's review.
 rejectImportsUnderHeadings :: Module Name -> Check ()
-rejectImportsUnderHeadings (MkModule _ _ (MkSection _ _ _ _ decls)) =
-  for_ decls \ case
-    Section _ sub -> underHeading sub
-    _ -> pure ()
+rejectImportsUnderHeadings m =
+  for_ (importsUnderHeadings m) \ (modName, mimport) ->
+    addError (ImportUnderHeading modName mimport (firstHeadingRange m))
+
+-- | The @IMPORT@s that stand below a @§@ heading, at any depth, in the order
+-- they are written: each one's module name as it would be written (with
+-- backticks where it needs them) and the range of the @IMPORT@.
+--
+-- This is the one place that says which @IMPORT@s these are. The checker
+-- reports each of them ('rejectImportsUnderHeadings'), and a service that
+-- keeps a deployment stored before that error existed, and does not refuse
+-- it for these, uses it to log a warning for each, so the two cannot disagree.
+-- What counts is whether the layout puts the @IMPORT@ inside a section: one at
+-- the left margin after a section whose body is indented is at the top of the
+-- root section, and is not listed.
+importsUnderHeadings :: Module Name -> [(Text, Maybe SrcRange)]
+importsUnderHeadings (MkModule _ _ (MkSection _ _ _ _ decls)) =
+  concat [ underHeading sub | Section _ sub <- decls ]
   where
-    -- The first heading's range is only for the message: an error is reported
-    -- whether or not a heading has a range.
-    firstHeading = listToMaybe [ r | Section ann _ <- decls, Just r <- [rangeOf ann] ]
-    underHeading (MkSection _ _ _ _ under) =
-      for_ under \ case
-        Import _ (MkImport a n _) ->
-          -- the name as it would be written, with backticks where it needs them
-          addError (ImportUnderHeading (prettyLayout n) (rangeOf a) firstHeading)
-        Section _ sub -> underHeading sub
-        _ -> pure ()
+    underHeading (MkSection _ _ _ _ under) = concat
+      [ case d of
+          Import _ (MkImport a n _) -> [(prettyLayout n, rangeOf a)]
+          Section _ sub -> underHeading sub
+          _ -> []
+      | d <- under
+      ]
+
+-- | The range of the first @§@ heading of a module that has one, which is
+-- named in the error for an @IMPORT@ below it. The error is reported whether
+-- or not a heading has a range.
+firstHeadingRange :: Module Name -> Maybe SrcRange
+firstHeadingRange (MkModule _ _ (MkSection _ _ _ _ decls)) =
+  listToMaybe [ r | Section ann _ <- decls, Just r <- [rangeOf ann] ]
 
 -- | One 'RenamedBuiltin' warning for each place a renamed built-in is written
 -- with its old spelling (Note [Renamed built-ins] in

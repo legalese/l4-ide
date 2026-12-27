@@ -907,6 +907,14 @@ isTypicallyRemoval = \ case
   WithalRemoved {}    -> True
   _                   -> False
 
+-- | Whether an error is 'ImportUnderHeading'. A check run with
+-- 'L4.EvaluateLazy.allowImportsUnderHeadings' leaves these errors out of its
+-- result ('LSP.L4.Rules').
+isImportUnderHeading :: CheckError -> Bool
+isImportUnderHeading = \ case
+  ImportUnderHeading {} -> True
+  _                     -> False
+
 -- | Everything 'DeprecatedExactly' needs to phrase its advice.
 data DeprecatedExactlyInfo = MkDeprecatedExactlyInfo
   { range :: Maybe SrcRange

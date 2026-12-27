@@ -3,6 +3,8 @@
 -- Used by Application (eager/lazy startup) and DataPlane (compile-on-first-request).
 module DeploymentLoader (
   loadAndRegister,
+  warnImportsUnderHeadings,
+  importsUnderHeadingsIn,
   loadAllAndRegister,
   checkDeployments,
   triggerCompilationIfPending,
@@ -13,7 +15,7 @@ module DeploymentLoader (
 
 import qualified BundleStore
 import BundleStore (BundleStore)
-import Compiler (compileBundle)
+import Compiler (compileStoredBundle)
 import Logging (Logger, logInfo, logWarn, logError, logDebug)
 import Options (Options (..))
 import qualified Shared
@@ -22,16 +24,23 @@ import Types
 import Control.Concurrent (getNumCapabilities, newQSem, signalQSem, waitQSem)
 import Control.Concurrent.Async (async, mapConcurrently)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', readTVar, retry)
-import Control.Exception (ErrorCall (..), SomeAsyncException, SomeException, bracket_, catch, displayException, finally, fromException, throwIO, try)
+import Control.DeepSeq (force)
+import Data.IORef (newIORef, readIORef, writeIORef)
+import Control.Exception (ErrorCall (..), SomeAsyncException, SomeException, bracket_, catch, displayException, evaluate, finally, fromException, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Reader (asks, ask)
 import Data.Aeson (toJSON)
-import Control.Monad (void, when)
+import Control.Monad (forM_, void, when)
 import Data.Int (Int64)
 import Data.Maybe (fromMaybe)
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import qualified Data.Text as Text
+import L4.Parser (execProgramParser)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
+import L4.TypeCheck (importsUnderHeadings)
+import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
+import System.FilePath (takeExtension)
 import qualified Version
 import GHC.Conc (setAllocationCounter, enableAllocationLimit, disableAllocationLimit)
 import GHC.IO.Exception (AllocationLimitExceeded (..))
@@ -43,8 +52,10 @@ import System.Timeout (timeout)
 -- same @--compile-timeout@ and @--max-compile-memory-mb@. Nothing is kept of an
 -- earlier compile: a deployment is exactly what its sources compile to now, so
 -- one that no longer parses or type-checks is registered as failed, with the
--- errors a deploy of those sources would get. A @bundle.cbor@ that an older
--- build left beside the sources is not read, and not touched.
+-- errors a deploy of those sources would get. The one exception is an
+-- @IMPORT@ below a @§@ heading, which a new deploy is refused for and a restore
+-- lets through with a warning ('compileFromSource'). A @bundle.cbor@ that an
+-- older build left beside the sources is not read, and not touched.
 --
 -- A deployment that cannot be loaded does not stop the service. The compiler
 -- can raise an error instead of refusing a source (inputs whose names collide
@@ -142,6 +153,50 @@ loadAndRegisterThrowing logger options registry store deployId = do
         , ("error", toJSON err)
         ]
 
+-- | A WARN for each @IMPORT@ below a @§@ heading in the sources of a stored
+-- deployment (the deployment, the file, the line and the module's name).
+--
+-- Such an @IMPORT@ is not read, and a new deploy that holds one is refused
+-- (the checker's @import/under-heading@). A deployment stored before that
+-- error existed may hold one, and refusing it at the next restart would take
+-- away a deployment that was serving. So a restore compiles the stored sources
+-- as they are, with that one error left out ('Compiler.compileStoredBundle'),
+-- and says so here. The @IMPORT@ was never read, so the deployment answers as
+-- it did.
+warnImportsUnderHeadings :: Logger -> Text -> Map.Map FilePath Text -> IO ()
+warnImportsUnderHeadings logger deployId = logImportsUnderHeadings logger deployId . importsUnderHeadingsIn
+
+-- | The WARNs of 'warnImportsUnderHeadings', for a list already worked out.
+logImportsUnderHeadings :: Logger -> Text -> [(FilePath, Maybe Int, Text)] -> IO ()
+logImportsUnderHeadings logger deployId found =
+  forM_ found \ (path, line, name) ->
+    logWarn logger "Stored deployment has an IMPORT below a § heading, which is not read; a new deploy of it would be refused"
+      [ ("deploymentId", toJSON deployId)
+      , ("file", toJSON path)
+      , ("line", toJSON line)
+      , ("module", toJSON name)
+      ]
+
+-- | Each @IMPORT@ below a @§@ heading in the @.l4@ files of a bundle: the file,
+-- the line, and the module's name as it would be written, in the order of the
+-- files and then of the lines.
+--
+-- Which @IMPORT@s are named is what 'importsUnderHeadings' names, the function
+-- the checker's error is made from, so the two cannot disagree. A file that
+-- does not parse is passed over here, and the compile reports it. It parses
+-- only a file that has both a @§@ heading and an @IMPORT@ in it, since such an
+-- @IMPORT@ needs a heading above it (@§@ is the only way to write one).
+importsUnderHeadingsIn :: Map.Map FilePath Text -> [(FilePath, Maybe Int, Text)]
+importsUnderHeadingsIn sources =
+  [ (path, (\ r -> r.start.line) <$> mrange, name)
+  | (path, content) <- Map.toList sources
+  , takeExtension path == ".l4"
+  , "\167" `Text.isInfixOf` content
+  , "IMPORT" `Text.isInfixOf` content
+  , Right (m, _) <- [execProgramParser (normalizedFilePathToUri (toNormalizedFilePath ("./" <> path))) content]
+  , (name, mrange) <- importsUnderHeadings m
+  ]
+
 -- | Load every deployment of a store, as many at once as there are
 -- capabilities.
 --
@@ -179,22 +234,31 @@ failureMessage e = case fromException e of
 -- @metadata.json@ that does not decode, a compiler error) is failed with its
 -- message. Nothing is registered and nothing is written: not the backfilled
 -- version that a load persists, not the metadata cache. The store is only read.
-checkDeployments :: Logger -> Options -> BundleStore -> [Text] -> IO [(Text, Either Text Int)]
+--
+-- Each deployment comes with the @IMPORT@s below a @§@ heading that its sources
+-- hold ('importsUnderHeadingsIn'): a restart compiles it without the error
+-- that a new deploy of it would be refused for, so it is @ok@ either way, and
+-- the report says which @IMPORT@s a rollout lets through.
+checkDeployments :: Logger -> Options -> BundleStore -> [Text] -> IO [(Text, Either Text Int, [(FilePath, Maybe Int, Text)])]
 checkDeployments logger options store =
-  boundedByCapabilities (\deployId -> (,) deployId <$> checkDeployment logger options store deployId)
+  boundedByCapabilities (\deployId -> (\ (result, unders) -> (deployId, result, unders)) <$> checkDeployment logger options store deployId)
 
 -- | 'checkDeployments', for one.
-checkDeployment :: Logger -> Options -> BundleStore -> Text -> IO (Either Text Int)
+--
+-- The list is the one the compile logs, worked out inside its limits and
+-- before it ('compileFromSourceListing'), so it is given when the compile then
+-- fails, times out or raises an error, and is empty only when the limits cut
+-- off the listing itself, or the sources cannot be read.
+checkDeployment :: Logger -> Options -> BundleStore -> Text -> IO (Either Text Int, [(FilePath, Maybe Int, Text)])
 checkDeployment logger options store deployId = do
-  outcome <- try $ do
-    (sources, _storedMeta) <- BundleStore.loadBundle store deployId
-    result <- compileFromSource logger (options.compileTimeout * 1_000_000) options.maxCompileMemoryMb deployId sources
-    pure (Map.size . fst <$> result)
-  case outcome of
-    Right result -> pure result
+  loaded <- try (BundleStore.loadBundle store deployId)
+  case loaded of
     Left e
       | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
-      | otherwise -> pure (Left (failureMessage e))
+      | otherwise -> pure (Left (failureMessage e), [])
+    Right (sources, _storedMeta) -> do
+      (outcome, unders) <- compileFromSourceListing logger (options.compileTimeout * 1_000_000) options.maxCompileMemoryMb deployId sources
+      pure (either (Left . failureMessage) (fmap (Map.size . fst)) outcome, unders)
 
 -- | If the deployment is in Pending state, compile it synchronously.
 -- Atomically transitions Pending → Compiling, then blocks until compilation
@@ -311,6 +375,12 @@ withCompileMemoryLimit memLimitMb act =
   ) `finally` disableAllocationLimit
 
 -- | Compile from source with timeout and memory limit.
+--
+-- This is for stored sources, a restore or a check of the store: they are
+-- compiled as they are, letting an @IMPORT@ below a @§@ heading through with a
+-- warning for each ('warnImportsUnderHeadings',
+-- 'Compiler.compileStoredBundle'). The warnings are worked out inside the
+-- limits, since that parses each file that has an @IMPORT@.
 compileFromSource
   :: Logger
   -> Int  -- ^ timeout in microseconds
@@ -319,16 +389,44 @@ compileFromSource
   -> Map.Map FilePath Text
   -> IO (Either Text (Map.Map Text ValidatedFunction, DeploymentMetadata))
 compileFromSource logger timeoutMicros memLimitMb deployId sources = do
-  mResult <- timeout timeoutMicros (withCompileMemoryLimit memLimitMb (compileBundle logger deployId sources))
+  (outcome, _) <- compileFromSourceListing logger timeoutMicros memLimitMb deployId sources
+  either throwIO pure outcome
+
+-- | 'compileFromSource', also giving the @IMPORT@s below a @§@ heading that it
+-- logs. They are worked out first, inside the same limits, and kept aside, so
+-- they are known when the compile then fails, runs out of time or memory, or
+-- raises an error, which is handed back rather than thrown
+-- ('checkDeployment' reports it). An asynchronous exception is not the
+-- deployment's, and goes on.
+compileFromSourceListing
+  :: Logger
+  -> Int  -- ^ timeout in microseconds
+  -> Int  -- ^ memory limit in MB
+  -> Text
+  -> Map.Map FilePath Text
+  -> IO (Either SomeException (Either Text (Map.Map Text ValidatedFunction, DeploymentMetadata)), [(FilePath, Maybe Int, Text)])
+compileFromSourceListing logger timeoutMicros memLimitMb deployId sources = do
+  found <- newIORef []
+  let limited = withCompileMemoryLimit memLimitMb do
+        unders <- evaluate (force (importsUnderHeadingsIn sources))
+        writeIORef found unders
+        logImportsUnderHeadings logger deployId unders
+        compileStoredBundle logger deployId sources
+  outcome <- try $ timeout timeoutMicros limited
     `catch` \AllocationLimitExceeded -> do
       logError logger "Compilation exceeded memory limit"
         [ ("deploymentId", toJSON deployId)
         , ("maxCompileMemoryMb", toJSON memLimitMb)
         ]
       pure Nothing
-  case mResult of
-    Nothing -> do
+  unders <- readIORef found
+  result <- case outcome of
+    Left e
+      | Just (_ :: SomeAsyncException) <- fromException e -> throwIO e
+      | otherwise -> pure (Left e)
+    Right Nothing -> do
       logError logger "Compilation timed out or exceeded memory limit"
         [("deploymentId", toJSON deployId)]
-      pure $ Left "Compilation timed out or exceeded memory limit"
-    Just result -> pure result
+      pure (Right (Left "Compilation timed out or exceeded memory limit"))
+    Right (Just r) -> pure (Right r)
+  pure (result, unders)
