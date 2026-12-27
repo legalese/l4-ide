@@ -732,7 +732,7 @@ the ledger store's record of the alternatives a settle dropped carries the insta
 A miss on the side that won counts.
 The four words that count what was done (`PERFORMED`, `EXERCISED`, `LAPSED`, `KEPT`) still count a lost side's acts, as built and asked of Meng, and `VIOLATED`, or a read that matches a miss on a lost side, still refuses by name.
 An `ROR` that is not run in step records no settle and its fulfilment carries no instant, so a read of its norms refuses as before.
-A second program written from this specification, on 666,000 directives and a family of 1,020 contracts with endings, found no difference that the specification does not decide.
+A second program written from this specification (2026-12-27) found no unflagged difference between this build and the specification in 246,800 directives, 210,033 of them answered, in the round that tested this skip, and none in 40,800 directives of 1,020 contracts with an `UNTIL` on the build that has the skip and #1442; the differences it did flag are the open questions of this specification (the positive words counting a lost side, Q1).
 
 **N19 — ANSWERED 2026-10-26 (option B): within one event, a match does not see a sibling's writes.**
 Bench card N19 (https://claude.ai/artifact/VW7xe4F73mi5qLST8PB1CJ), marked accept, option B, at 2026-10-26 07:08:19Z; Meng's note: none.
