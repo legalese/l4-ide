@@ -86,6 +86,7 @@ import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Apart
 import L4.Prove.Lower
+import L4.Prove.Pin (olderZ3Line, pinnedZ3)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
 import L4.Syntax
@@ -1226,7 +1227,8 @@ oneLine = Text.unwords . Text.words
 -- before there was a second, and a line about the second only when an
 -- obligation reached it, so that a run the first solver answers throughout
 -- reads exactly as it did (decided by Claude 2026-11-25, pending Meng's
--- review).
+-- review). Last, once, a line where a claim stayed unknown because z3 ran
+-- out of time on it, and that z3 is older than the pinned one ('olderZ3Line').
 solverFooter :: [Row] -> Chain -> IO [Text]
 solverFooter rows chain = do
   let reached = length [ () | r <- rows, Just a <- [r.rowAsked], not (null a.askedNoAnswer) ]
@@ -1241,7 +1243,19 @@ solverFooter rows chain = do
             <> (if reached == 1 then "was" else "were") <> " not retried" ]
       Nothing -> []
     _ -> pure []
-  pure (("solver: " <> chain.chFirst.solverVersion) : secondLines)
+  -- the z3 of the chain, if one was started; only asked for where it was
+  z3 <- if not z3TimedOut then pure Nothing else do
+    other <- maybe (pure Nothing) (.scPeek) chain.chSecond
+    pure (find ((== "z3") . (.solverName)) (chain.chFirst : [ s | Just (Right s) <- [other] ]))
+  pure (("solver: " <> chain.chFirst.solverVersion) : secondLines
+        <> maybeToList (z3 >>= olderZ3Line pinnedZ3 . (.solverVersion)))
+ where
+  -- by the record of who gave no answer and why, as 'askPremises' reads it
+  z3TimedOut = or
+    [ True
+    | r <- rows, Unknown _ <- [r.rowResult], Just a <- [r.rowAsked]
+    , (name, why) <- a.askedNoAnswer, name == "z3", "timeout after " `Text.isPrefixOf` why
+    ]
 
 render :: FilePath -> [Row] -> Int -> [Text] -> [Text] -> Text
 render file rows refusedCount crossNames solverLines =

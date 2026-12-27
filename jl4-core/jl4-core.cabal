@@ -24,6 +24,9 @@ data-files: libraries/*.l4
 -- again and re-embed it (L4.API.EmbeddedLibraries.TH); a NEW library still
 -- needs its name added in L4.API.EmbeddedLibraries.
 extra-source-files: libraries/*.l4
+-- A link to ../etc/z3.pin, which L4.Prove.Pin reads: listed so that an edit to
+-- the pin builds that module again.
+extra-source-files: z3.pin
 
 flag safe-mode
   description: Disable FETCH/POST builtins (for WASM builds). When enabled, HTTP operations return errors.
@@ -223,6 +226,7 @@ library
     L4.Prove.Apart
     L4.Prove.Engine
     L4.Prove.Lower
+    L4.Prove.Pin
     L4.Prove.Restate
     L4.Prove.Sample
     L4.Prove.Smt
@@ -310,6 +314,7 @@ test-suite jl4-core-test
     EndsBecauseSpec
     CatalaLowerSpec
     ProveApartSpec
+    ProvePinSpec
     ProveRestateSpec
     ProveSampleSpec
     ProveSmtSpec

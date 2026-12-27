@@ -1,0 +1,8 @@
+-- Two true claims that only a solver can decide, for what `l4 prove` says of an
+-- old z3 that ran out of time: said once, though both time out.
+§ `An old z3`
+    GIVEN x IS A NUMBER
+
+#ASSERT x TIMES 2 EQUALS x PLUS x
+
+#ASSERT x PLUS 1 GREATER THAN x
