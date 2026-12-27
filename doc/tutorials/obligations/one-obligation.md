@@ -386,6 +386,7 @@ L4 makes this check wherever it can read from the text who the performer is: a n
 ## Next Steps
 
 - [What Follows](what-follows.md) — a receipt follows a payment, a late fee follows a missed one, a guarantor pays when the tenant does not: what to write after `HENCE` and `LEST`
+- [How a Contract Ends](how-a-contract-ends.md) — a last day, a month's notice, or a rent that did not come: how to end a lease that would go on for ever
 - [Several Parties](several-parties.md) — three flatmates and one rent
 - [The Regulative Layer, Whole](../../concepts/legal-modeling/regulative-layer-whole.md) — how the five separate ideas fit together, and which are still proposed
 - [Regulative Rules](../../concepts/legal-modeling/regulative-rules.md) — the reference-style account of everything on this page
