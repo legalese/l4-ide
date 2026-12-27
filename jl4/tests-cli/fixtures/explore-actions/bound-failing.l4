@@ -1,0 +1,23 @@
+-- legalese/l4-ide#1415: an act that binds a variable (`how`, tried for each Speed) and names an input that fails to work out is refused once, with the reason on one line,
+-- as one that binds nothing is: not replayed for each value at each instant, with a reason that runs over two lines.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Speed IS ONE OF early, late
+DECLARE Action IS ONE OF
+  settle HAS amount IS A NUMBER
+             speed IS A Speed
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+-- `how` is bound by the pattern: the act is tried for each Speed; `price` is an input
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`settlement` price MEANS
+  PARTY buyer
+  MUST settle price how
+  WITHIN 10
+
+#TRACE (`settlement` (1 DIVIDED BY 0)) AT 0 WITH
+#TRACE (`settlement` 50) AT 0 WITH

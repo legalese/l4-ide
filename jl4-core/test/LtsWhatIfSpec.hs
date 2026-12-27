@@ -50,7 +50,11 @@
 --  17. an act is held to the step of the obligation it was built for, which
 --      one rule used for two obligations writes at one place: the obligations
 --      of a place are paired with their own steps, and an act has the last
---      reason its own obligation gave, not the first of the place.
+--      reason its own obligation gave, not the first of the place;
+--  19. an act that names an input of the rule, or a name the rule defines, is
+--      read back and tried with its value where the reader works things out
+--      ('closedIn', @l4 lts@ and @l4 explore@), and keeps the refusal of
+--      10. where it works nothing out ('literalOnly').
 module LtsWhatIfSpec (spec) where
 
 import Data.Foldable (for_)
@@ -955,6 +959,45 @@ spec = describe "LTS-VISUALISER §2.4 / P2c: the enabled set by replay" $ do
     lit.esPosition.posClock `shouldBe` 0
     lit' <- enabledWith literalOnly (traces !! 1)
     lit'.esPosition.posClock `shouldBe` 1
+
+  describe "19. an act that names an input of the rule (legalese/l4-ide#1415)" $ do
+    -- the acts of a rule @r@ that takes @x@, handed @arg@: how each is written, and what came of it
+    let actsIn reader input body arg = do
+          mr <- rigOf $ Text.unlines $ prologue <>
+            [ "GIVEN x IS A " <> input
+            , "GIVETH DEONTIC Person Action"
+            , "r MEANS PARTY Alice MUST " <> body <> " WITHIN 30"
+            , ""
+            , "#TRACE (r " <> arg <> ") AT 0 WITH" ]
+          (rig, traces) <- maybe (fail "no rig") pure mr
+          tr <- maybe (fail "no trace") pure (listToMaybe traces)
+          es <- enabledSetWith (reader rig) rig tr >>= maybe (fail "the position did not evaluate") pure
+          pure [ (written o, said)
+               | o <- es.esOutcomes, ActBy _ <- [o.ocCandidate.cdKind], let Row _ said = row o ]
+        written o = case o.ocCandidate.cdHypothetical of
+          Right Act {hyAction = a} -> Right (prettyLayout a)
+          Right (Tick _)           -> Right "a tick"
+          Left why                 -> Left why
+    it "is tried with the input's value, before any event has been read" $
+      actsIn closedIn "NUMBER" "pay x" "1000" `shouldReturn` [(Right "pay OF 1000", Discharges)]
+    it "is tried with what a computation over the input comes to" $
+      actsIn closedIn "NUMBER" "pay (x PLUS 50)" "1000" `shouldReturn` [(Right "pay OF 1050", Discharges)]
+    it "is tried when the input is the whole act" $
+      actsIn closedIn "Action" "x" "(pay 7)" `shouldReturn` [(Right "pay OF 7", Discharges)]
+    it "takes the witness from a condition that reads the input" $
+      actsIn closedIn "NUMBER" "pay n PROVIDED n AT LEAST x" "1000" `shouldReturn` [(Right "pay OF 1000", Discharges)]
+    it "takes the witness from a condition that computes with the input" $
+      actsIn closedIn "NUMBER" "pay n PROVIDED n AT LEAST x DIVIDED BY 2" "1000" `shouldReturn` [(Right "pay OF 500", Discharges)]
+    it "is listed as the sum the input came to where the value would not print as the number it is" $ do
+      actsIn closedIn "NUMBER" "pay x" "(2 DIVIDED BY 7)" `shouldReturn` [(Right "pay OF (2 DIVIDED BY 7)", Discharges)]
+      actsIn closedIn "NUMBER" "pay x" "(0.1 PLUS 0.2)" `shouldReturn` [(Right "pay OF 0.3", Discharges)]
+    it "is refused, with the evaluator's reason on one line, when the input's value cannot be worked out" $
+      actsIn closedIn "NUMBER" "pay x" "(1 DIVIDED BY 0)" >>= \ case
+        [(Left why, Untriable)] -> why `shouldBe` "the value of x could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+        other -> expectationFailure ("expected one untried act, got " <> show other)
+    it "is not tried where the reader works nothing out: the refusal is the one it has always been" $
+      actsIn (const literalOnly) "NUMBER" "pay x" "1000"
+        `shouldReturn` [(Left "the action binds `x`, which the what-if cannot choose", Untriable)]
 
   describe "18. the order of a trace's events (legalese/l4-ide#1348)" $ do
     let withRig = do

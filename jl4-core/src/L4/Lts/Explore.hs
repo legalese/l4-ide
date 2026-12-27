@@ -1701,6 +1701,14 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
   Left Nothing -> pure (raw, Nothing)
   _ -> (raw,) . Just <$> deadlineOf ex.exClosed pos raw
 
+-- | What an expression is cached under: its text, the numbers it holds as they are
+-- (the text writes one with no terminating decimal through a 'Double', so two
+-- numbers can print alike), and the names it uses, by identity.
+type ExprKey = (Text, [Rational], [Unique])
+
+exprKey :: Expr Resolved -> ExprKey
+exprKey e = (prettyLayout e, [ r | Lit _ (NumericLit _ r) <- subExprs e ], map getUnique (namesIn e))
+
 -- | WhatIf's 'Closed' reader for one exploration: a deadline written as a name
 -- or an expression, and closed (@WITHIN `ten days`@, @WITHIN 5 PLUS 5@, an
 -- @OF@ anchor the residual has not forced), is worked out by one @#EVAL@ in
@@ -1714,11 +1722,22 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
 -- (@l4 lts@ lists the same stop as the reason, and exits 0). Any other
 -- failure (a division by zero) is the reason the deadline is not known, and
 -- the tick is listed as untried with it.
-exploreClosed :: Rig -> ReadSites -> IORef (Map (Text, [Unique]) (Either Text (Value NF))) -> IORef (Map (Text, [Unique]) (Maybe Rational)) -> Closed
-exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached, clReads = sites.rsReads, clPlace = Just placeCached}
+exploreClosed :: Rig -> ReadSites -> IORef (Map ExprKey (Either Text (Value NF))) -> IORef (Map ExprKey (Maybe Rational)) -> IORef (Map ExprKey Operand) -> Closed
+exploreClosed rig sites cache placed operands = (closedIn rig) {clEval = Just evalCached, clOperand = Just operandCached, clReads = sites.rsReads, clPlace = Just placeCached}
   where
+    -- an operand of an act that failed, a stop at a limit included, fails again from here, and
+    -- is not run again at each state
+    operandCached e = do
+      let key = exprKey e
+      known <- Map.lookup key <$> readIORef operands
+      case known of
+        Just v -> pure v
+        Nothing -> do
+          v <- operandOf <$> evalInModule rig e
+          modifyIORef' operands (Map.insert key v)
+          pure v
     evalCached e = do
-      let key = (prettyLayout e, map getUnique (namesIn e))
+      let key = exprKey e
       known <- Map.lookup key <$> readIORef cache
       case known of
         Just v -> pure v
@@ -1735,7 +1754,7 @@ exploreClosed rig sites cache placed = (closedIn rig) {clEval = Just evalCached,
     -- is replayed again for every event that is tried out of it, and the answer
     -- does not change
     placeCached at = do
-      let key = (prettyLayout at, map getUnique (namesIn at))
+      let key = exprKey at
       known <- Map.lookup key <$> readIORef placed
       case known of
         Just v -> pure v
@@ -2308,6 +2327,7 @@ newExplorerWith :: Map Text (Set Rational, Set Rational) -> ExploreOptions -> Re
 newExplorerWith hint opts sites rig0 start = do
   cache <- newIORef Map.empty
   placedTimes <- newIORef Map.empty
+  operandCache <- newIORef Map.empty
   records <- newIORef []
   held <- newIORef Map.empty
   late <- newIORef Map.empty
@@ -2321,7 +2341,7 @@ newExplorerWith hint opts sites rig0 start = do
     , exRig = rig
     , exStart = start
     , exActionType = contractActionType rig0.rigEntityInfo start.stContract
-    , exClosed = exploreClosed rig sites cache placedTimes
+    , exClosed = exploreClosed rig sites cache placedTimes operandCache
     , exHint = hint
     , exRecords = records
     , exHeld = held
@@ -3328,6 +3348,7 @@ actLabel party action = "PARTY " <> prettyLayout party <> " DOES " <> prettyLayo
 actsOf
   :: Explorer -> Position -> RawObligation NF -> Candidate
   -> IO (Either Text ([Expr Resolved], [(Text, Text, Bool, Maybe Text, Text)]))
+actsOf _ _ _ cand | Just why <- cand.cdRefused = pure (Left why)
 actsOf ex pos raw cand = case cand.cdBound of
   Nothing -> pure case cand.cdHypothetical of
     Right (Act _ a _) -> Right ([a], [])

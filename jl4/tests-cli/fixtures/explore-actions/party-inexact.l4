@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1415 (the recheck of the third commit): a number in the party that has no terminating decimal prints through a Double as another number,
+-- as a number in the act does, so the party is written as the division it is, and a path that is printed can be played.
+-- The first #TRACE is listed and explored; the second plays the path as the explorer prints it, and the contract is fulfilled.
+
+DECLARE Side IS ONE OF
+  buyer HAS share IS A NUMBER
+  seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN s IS A NUMBER
+GIVETH DEONTIC Side Action
+`deal` s MEANS
+  PARTY buyer s
+  MUST pay 5
+  WITHIN 10
+  HENCE
+    PARTY buyer s
+    MUST pay 6
+    WITHIN 10
+
+#TRACE (`deal` (1 DIVIDED BY 3)) AT 0 WITH
+#TRACE (`deal` (1 DIVIDED BY 3)) AT 0 WITH
+  PARTY buyer OF (1 DIVIDED BY 3) DOES pay OF 5 AT 0
+  PARTY buyer OF (1 DIVIDED BY 3) DOES pay OF 6 AT 0
