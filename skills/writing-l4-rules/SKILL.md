@@ -373,6 +373,16 @@ Three things about it are non-obvious enough that a general-purpose model gets t
 
 Do **not** write `EVERY Tenant t WHO elem t tenants`: that is the pre-2026-09-08 spelling of the roll, deprecated, and it still runs with no warning of any kind. `WHO elem t xs` becomes `IN xs`; `WHO elem t xs AND p` becomes `IN xs WHO p`.
 
+**What ends a contract is a line over it (target `unstable` only).**
+`UNTIL PARTY p DOES act`, `EXPIRES ON day` and `EXPIRES ON day WHEN PARTY p DOES notice day PROVIDED …` end everything indented under them.
+A `MAY terminate` ends nothing, and `… ROR (PARTY p MAY terminate)` releases what was owed for a failure too.
+What has to outlast the end (an earned price, confidentiality, a warranty) stands beside the ended part, joined with `RAND`.
+See [references/regulative.md](references/regulative.md#ending-a-contract-until-and-expires-target-unstable) and entry 5.17 of [references/source-patterns.md](references/source-patterns.md).
+
+**"Shall maintain", "shall keep" and "at all times" are not a `MUST` (target `unstable` only).**
+One act fulfils a `MUST`, so `MUST maintain insurance` answers `FULFILLED` after the first policy, whatever happens later.
+Use the `lasting` library; entry 5.18 has the shape, and says which such sentences are bans instead.
+
 Full treatment — `RAND`/`ROR` composition, `PROVIDED` guards, action-pattern reference and wildcard matching, `EVERY` and its join lines, recursive obligations, and `#TRACE` simulation — is in [references/regulative.md](references/regulative.md).
 
 ### 6. Validate with the `l4` CLI
