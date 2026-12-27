@@ -11,6 +11,7 @@ By the end of this module, you will be able to:
 - Create permissions with MAY
 - Create prohibitions with SHANT
 - Chain obligations with HENCE and LEST
+- End a contract with UNTIL and EXPIRES
 - Test regulative rules with #TRACE
 
 ---
@@ -219,6 +220,52 @@ GIVETH A DEONTIC `Contract Party` `Sale Action`
 ```
 
 The seller can choose either option. Only if both fail is the contract breached.
+
+---
+
+## Ending a Contract with UNTIL and EXPIRES
+
+A supply contract goes on, box after box, until somebody ends it.
+`UNTIL` ends what is written under it when somebody acts, and `EXPIRES ON` gives it a last day.
+With both lines, whichever comes first ends it:
+
+```l4
+DECLARE `Supply Action` IS ONE OF
+    `deliver a box`
+    `cancel the supply`
+
+GIVETH A DEONTIC `Contract Party` `Supply Action`
+`a box every month` MEANS
+    PARTY `the seller`
+    MUST `deliver a box`
+    WITHIN 30
+    HENCE `a box every month`
+    LEST BREACH BY `the seller` BECAUSE "no box was delivered"
+
+GIVETH A DEONTIC `Contract Party` `Supply Action`
+`the supply contract` MEANS
+    UNTIL PARTY `the buyer` DOES `cancel the supply`
+    EXPIRES ON 365
+        `a box every month`
+
+#TRACE `the supply contract` AT 0 WITH
+    PARTY `the seller` DOES `deliver a box` AT 25
+    PARTY `the buyer` DOES `cancel the supply` AT 40
+```
+
+The result is `FULFILLED`, with a note that the next box, due by day 55, ended unfinished.
+
+What somebody still owes because they failed is kept when a contract ends; the rest falls away.
+[How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md) goes on to notices, to ending a contract because the other side failed, and to what has to be written beside the contract because it outlasts it.
+
+---
+
+## Duties About How Things Stand
+
+"The tenant shall keep the flat insured" is not met by one act, so `MUST` does not say it: the first policy would fulfil it, and nobody would notice when that policy ran out.
+Nor is it a ban, because letting a policy run out is not something the tenant does.
+For these clauses there is a library, `lasting`: you say what each act does to the insurance, and from which day to which day it has to be in order.
+[Keeping Something So](../../tutorials/obligations/keeping-something-so.md) builds one step by step.
 
 ---
 
@@ -445,7 +492,7 @@ DECLARE `Lease Party` IS ONE OF
 
 DECLARE `Lease Action` IS ONE OF
     `pay the rent` HAS amount IS A NUMBER
-    `maintain the property`
+    `repair the property`
     `provide access`
     `terminate the lease`
 ```
@@ -594,6 +641,9 @@ GIVETH A DEONTIC `Lease Party` `Lease Action`
     PARTY `the tenant` DOES `smoke indoors` AT 10
 ```
 
+The prohibition has no `WITHIN`, so by itself it never ends, not even when the lease does.
+In a whole lease, write it under the lease's `UNTIL` or `EXPIRES` line, and it ends with the rest.
+
 </details>
 
 ---
@@ -611,6 +661,8 @@ GIVETH A DEONTIC `Lease Party` `Lease Action`
 | Condition            | `PROVIDED condition`                         |
 | Parallel obligations | `obligation1 RAND obligation2`               |
 | Alternative paths    | `obligation1 ROR obligation2`                |
+| Ending by an act     | `UNTIL PARTY actor DOES action`              |
+| Ending on a day      | `EXPIRES ON day`                             |
 | Simulate             | `#TRACE rule AT start time WITH events`      |
 | Event                | `PARTY actor DOES action AT time`            |
 

@@ -8,7 +8,7 @@ The course covers real regulatory schemes, patterns that cut across many rules (
 
 - [Module A1: Real regulatory schemes](module-a1-regulatory.md): the three-layer approach, definitions and cross-references, built on a charity regulation example.
 - [Module A2: Cross-cutting concerns](module-a2-cross-cutting.md): deadlines, notice and cure, appeals, escalation and grace periods.
-- [Module A3: Contracts in depth](module-a3-contracts.md): payment terms, recursive obligations and penalties, built on a promissory note.
+- [Module A3: Contracts in depth](module-a3-contracts.md): payment terms, recursive obligations and penalties, built on a promissory note; and how an agreement ends, and what outlasts it.
 - [Module A4: Production patterns](module-a4-production.md): structuring a real rulebase into files and sections, testing it, and getting it ready to deploy.
 
 ## Example code

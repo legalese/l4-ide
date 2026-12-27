@@ -59,7 +59,7 @@ Use backticks liberally, so your names read like natural language.
 
 ## Try It Yourself
 
-Write a rule that says "A solicitor must maintain client confidentiality."
+Write a rule that says "The solicitor must send the client a bill."
 
 Every obligation needs to know **who** can act and **what** they can do. Copy this scaffold for now—`DECLARE` is taught fully in Module 2, and `DEONTIC` (the type of obligations) in Module 6:
 
@@ -69,16 +69,38 @@ DECLARE Party IS ONE OF
     `the client`
 
 DECLARE Action IS ONE OF
-    `maintain client confidentiality`
+    `send the client a bill`
 
 GIVETH A DEONTIC Party Action
-`the confidentiality obligation` MEANS
+`the billing obligation` MEANS
     -- your PARTY ... MUST ... goes here
     PARTY `the solicitor`
-    MUST `maintain client confidentiality`
+    MUST `send the client a bill`
 ```
 
 Your job: read the scaffold and make sure the `PARTY ... MUST ...` part matches the rule in plain English. Then try changing the action name or adding a second action to the `Action` list.
+
+### Not every "must" is a `MUST`
+
+Here are three sentences from the same solicitor's terms of business.
+All three say "must", and only one of them is written with `MUST`:
+
+1. "The solicitor must send the client a bill."
+2. "The solicitor must keep what the client says confidential."
+3. "The solicitor must stay insured."
+
+For each, ask: **is there one act that settles it?**
+
+<details>
+<summary>Answer</summary>
+
+1. **Yes: sending the bill.** Once it is sent, nothing more is owed. That is `MUST`.
+2. **No. There is nothing to do, only something not to do: tell anybody.** Each disclosure is a wrong by itself. That is a ban, `SHANT`, which [Module 6](module-6-regulative.md) teaches: `` SHANT `disclose what the client says` ``.
+3. **No. It is about how things stand, day after day.** Taking out a policy does not settle it, because the policy runs out. [Keeping Something So](../../tutorials/obligations/keeping-something-so.md) shows how to write that.
+
+If you wrote the second or the third with `MUST`, L4 would be satisfied by a single act, and would answer `FULFILLED` whatever happened afterwards.
+
+</details>
 
 ---
 

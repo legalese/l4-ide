@@ -103,8 +103,10 @@ Larger contracts are built by putting rules inside rules.
 - **Fallbacks.** `LEST` can name another obligation instead of a breach: pay on time, or pay more within a further period. This is how reparation, penalties and grace periods are written. The contract walks down the fallbacks until something is fulfilled, or a step with no fallback is missed and breaches.
 - **Repeating duties.** A function can return the next period's obligation and call itself in `HENCE`, so instalments or periodic reports need no fixed-length list of steps.
 - **Parallel duties.** `RAND` runs two obligations side by side and needs both; `ROR` needs either.
+- **Endings.** An ending line, `UNTIL` or `EXPIRES`, stands over a part of a contract and ends it: when somebody acts, on a day, or on a day that a notice names. A repeating duty can also stop itself, by a condition in the rule, as instalments do when the debt is paid; an ending line stops it from outside. What was pending falls away, except what is there because somebody failed.
+- **Duties about a state.** "Shall maintain insurance" is met by no single act, and it can be broken with no act at all, when a policy runs out. The [`lasting`](../../reference/libraries/lasting.md) library follows the state from act to act and turns a failure into a breach, or into any duty you choose.
 
-[Deadlines and consequences](../../reference/regulative/consequences.md) gives the syntax and the exact rules for each.
+[Deadlines and consequences](../../reference/regulative/consequences.md) gives the syntax and the exact rules for the first four, and [UNTIL and EXPIRES](../../reference/regulative/UNTIL.md) for the endings.
 
 ---
 
@@ -149,6 +151,11 @@ Larger contracts are built by putting rules inside rules.
 
 If the events run out before the loop ends, the contract in progress is returned as a residual obligation.
 
+The picture is of one obligation at a time.
+An ending line watches the whole part under it, and each event is put to the ending line as well.
+When an act on an `UNTIL` line is accepted, or the last day is over, the part ends: what is there because somebody failed stays, the rest leaves the loop wherever it stands, and what follows the ending begins.
+A notice does less: it only sets the last day.
+
 ---
 
 ## Running a contract
@@ -170,7 +177,7 @@ To see every path a rule can take rather than one run of it, `l4 state-graph` dr
 
 ## Further reading
 
-- [One Obligation](../../tutorials/obligations/one-obligation.md), [What Follows](../../tutorials/obligations/what-follows.md), [Several Parties](../../tutorials/obligations/several-parties.md) and [What Is Coming](../../tutorials/obligations/what-is-coming.md): the tutorial series, one tenancy and one screen at a time.
+- [One Obligation](../../tutorials/obligations/one-obligation.md), [What Follows](../../tutorials/obligations/what-follows.md), [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md), [Keeping Something So](../../tutorials/obligations/keeping-something-so.md), [Several Parties](../../tutorials/obligations/several-parties.md) and [What Is Coming](../../tutorials/obligations/what-is-coming.md): the tutorial series, one tenancy and one screen at a time.
 - [The Regulative Layer, Whole](regulative-layer-whole.md): how the separate ideas fit together, and which are proposed rather than built.
 - [Module 6: Regulative rules](../../courses/foundation/module-6-regulative.md): writing and testing regulative rules step by step.
 - [Regulative rules](../../reference/regulative/README.md), [PARTY, MUST, MAY, SHANT](../../reference/regulative/PARTY.md) and [Deadlines and consequences](../../reference/regulative/consequences.md): the keyword reference.

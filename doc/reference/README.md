@@ -112,6 +112,7 @@ Libraries you load with [`IMPORT`](libraries/README.md#import), the prelude incl
 | Core                      | [prelude](libraries/prelude.md) (lists, MAYBE, EITHER, pairs), [sets](libraries/sets.md), [math](libraries/math.md)                                                     |
 | Dates and time            | [daydate](libraries/daydate.md), [time](libraries/time.md), [datetime](libraries/datetime.md), [timezone](libraries/timezone.md), [excel-date](libraries/excel-date.md) |
 | Money and finance         | [currency](libraries/currency.md), [holdings](libraries/holdings.md), [actus](libraries/actus.md)                                                                       |
+| Duties                    | [lasting](libraries/lasting.md) (a duty that something is so, such as staying insured)                                                                                  |
 | Legal entities and places | [legal-persons](libraries/legal-persons.md), [jurisdiction](libraries/jurisdiction.md)                                                                                  |
 | AI                        | [llm](libraries/llm.md)                                                                                                                                                 |
 | Open and closed worlds    | [negation-as-failure](libraries/negation-as-failure.md) (`MAYBE BOOLEAN` under an open- or closed-world default)                                                        |

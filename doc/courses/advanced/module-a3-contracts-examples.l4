@@ -339,7 +339,66 @@ GIVETH A DEONTIC `Service Party` `Milestone Action`
         LEST BREACH BY Provider BECAUSE "provider failed to complete milestone"
 
 --------------------------------------------------------------------------------
--- SECTION 9: Security Deposit (Exercise Solution)
+-- SECTION 9: Ending an agreement, and what outlasts it
+--------------------------------------------------------------------------------
+
+DECLARE `Support Action` IS ONE OF
+    `run the help desk for a month`
+    `pay the monthly fee`
+    `give notice` HAS `the last day` IS A NUMBER
+    `disclose client data`
+
+-- What ends: a month of service, and the next, and the next.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the monthly service` MEANS
+    PARTY Provider
+    MUST `run the help desk for a month`
+    WITHIN 30
+    HENCE `the monthly service`
+    LEST BREACH BY Provider BECAUSE "the help desk was not run"
+
+-- What outlasts it: the fee for a month that was worked.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the fee for each month worked` MEANS
+    PARTY Provider
+    MAY `run the help desk for a month`
+    WITHIN 30
+    HENCE (PARTY Client
+           MUST `pay the monthly fee`
+           WITHIN 14
+           LEST BREACH BY Client BECAUSE "the monthly fee was not paid")
+          RAND `the fee for each month worked`
+
+-- And this: the client's data stays secret, for two years from the start.
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the client's data stays secret` MEANS
+    PARTY Provider
+    SHANT `disclose client data`
+    WITHIN 730
+    LEST BREACH BY Provider BECAUSE "client data was disclosed"
+
+GIVETH A DEONTIC `Service Party` `Support Action`
+`the support agreement` MEANS
+    (EXPIRES ON end
+        WHEN PARTY Client DOES `give notice` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 30)
+     EXPIRES ON 365
+        `the monthly service`)
+    RAND `the fee for each month worked`
+    RAND `the client's data stays secret`
+
+-- Notice on day 40 for day 75. The last month was worked by day 74, so its fee
+-- is due by day 88, although the service has ended by then. It is not paid.
+#TRACE `the support agreement` AT 0 WITH
+    PARTY Provider DOES `run the help desk for a month` AT 28
+    PARTY Client   DOES `pay the monthly fee`           AT 35
+    PARTY Client   DOES `give notice` 75                AT 40
+    PARTY Provider DOES `run the help desk for a month` AT 55
+    PARTY Client   DOES `pay the monthly fee`           AT 60
+    PARTY Provider DOES `run the help desk for a month` AT 74
+    WAITUNTIL 90
+
+--------------------------------------------------------------------------------
+-- SECTION 10: Security Deposit (Exercise Solution)
 --------------------------------------------------------------------------------
 
 -- Exercise: at the end of the lease, the landlord must either refund the
@@ -375,7 +434,7 @@ GIVETH A DEONTIC `Tenancy Party` `Tenancy Action`
      LEST BREACH BY `the landlord` BECAUSE "failed to account for deductions")
 
 --------------------------------------------------------------------------------
--- SECTION 10: Test Traces
+-- SECTION 11: Test Traces
 --------------------------------------------------------------------------------
 
 -- Escrow: happy path
@@ -407,7 +466,7 @@ GIVETH A DEONTIC `Tenancy Party` `Tenancy Action`
     PARTY `the landlord` DOES `refund the balance` AT 20
 
 --------------------------------------------------------------------------------
--- SECTION 11: Evaluations
+-- SECTION 12: Evaluations
 --------------------------------------------------------------------------------
 
 -- Monthly payment for the example loan (expected: approximately 2256.45)

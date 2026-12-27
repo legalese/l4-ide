@@ -356,6 +356,12 @@ that rule since 2026-09-16 (before, the flow stopped at a dangling end, and the 
 
 If you have a `.bpmn` of a rule that hands over by name from before 2026-09-16, re-export it.
 
+## A contract that can be ended
+
+`l4 export bpmn` refuses a rule with [`UNTIL` or `EXPIRES`](../reference/regulative/UNTIL.md) in it: "has a part that UNTIL or EXPIRES can end, and this export cannot write that yet".
+It exits 1 and writes no file.
+The [state graph](../reference/regulative/STATE-GRAPH.md) does draw it.
+
 ## A terminating end beside concurrency has to be declared
 
 One kind of loss is checked mechanically rather than left to the report, because it is the kind a

@@ -47,6 +47,7 @@ The answer is a breach on 1 January 2028, the first day without cover.
 A new policy taken out on that day would still have been in time.
 
 **Example:** [lasting-example.l4](lasting-example.l4)
+**Tutorial:** [Keeping Something So](../../tutorials/obligations/keeping-something-so.md)
 
 A draft.
 That the library comes before a form of its own in the language was ruled by Meng on 26 December 2026, with the rules marked below; the names were chosen by Claude on 27 December 2026, pending Meng's review.
@@ -99,7 +100,8 @@ No act says that a policy has run out, so a rule that waited for one would never
   Each cure starts the time again, so works that stop and start every other day are never a failure under it.
   Time that is given on the last day but one runs on past the end.
 
-Two penalties that are open at the same time are both met by one payment, as any two duties in L4 are, unless the act says which one it is for.
+Two penalties that are open at the same time are both met by one payment, as any two duties in L4 are.
+The consequence cannot be told which failure it is for (legalese/l4-ide#1470), so a source that wants $500 for each failure is met only while the first is paid before the second falls due.
 
 ## To set up, and to keep
 
@@ -168,6 +170,8 @@ The words that ask [what became of a norm](../regulative/norm-log-read.md) canno
 - **The past.** It sees only what happens after it begins. If it begins on another day than the one in `watched from`, it refuses to answer and says why. A duty that begins later in a contract, in a `HENCE`, is watched from `THE JOIN`, and has to be told how things stood on that day.
 - **Several of a kind.** It knows one state. With two policies running, cancelling one of them is taken for the end of all cover: a breach, and wrongly.
 - **One state for two clauses.** Each clause follows its own copy.
+- **Cover that starts later than the act.** What an act puts in order is in order from the day of that act. A policy bought on 20 March that starts on 1 April has to be written into the trace on 1 April; written on 20 March, it hides a gap in between.
+- **A sum of many acts.** Your rule sees one act and not the ones before it, so "keep a balance of at least $1,000" cannot be worked out from payments. Let an act report the balance, and let the rule compare it.
 - **How long it lasted.** A fine for each day has to be worked out another way.
 - **Part of a day.** Cover is counted in whole days. On a trace with hours, a gap of less than a day at the end of cover is not seen.
 - `l4 explore` does not follow a contract with a lasting duty in it, and says so.
