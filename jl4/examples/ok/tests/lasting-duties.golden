@@ -135,21 +135,7 @@ lasting-duties.l4:195:1-200:16:
     BY Bank BECAUSE "capital below the minimum" AT 50
     BY Bank BECAUSE "capital below the minimum" AT 120
     BY Bank BECAUSE "Authority not notified" AT 120
-lasting-duties.l4:223:1-71:
-  `while the Part applies` can start itself again: `while the Part applies` and `while it does not` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
-  Its author says why it does, with the @ends-because above `while the Part applies`:
-  
-    each new start needs the Part to apply or to cease again
-  
-  So L4 does not warn about it. That reason is what a reader should check.
-lasting-duties.l4:238:1-45:
-  `no register` can start itself again: `no register` and `register kept` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
-  Its author says why it does, with the @ends-because above `no register`:
-  
-    each new start needs a new act
-  
-  So L4 does not warn about it. That reason is what a reader should check.
-lasting-duties.l4:261:1-263:15:
+lasting-duties.l4:259:1-261:15:
   DEONTIC BREACHED:
     BREACH
     BY Company
@@ -157,7 +143,7 @@ lasting-duties.l4:261:1-263:15:
     AT 70
   Official record:
     COMMIT `register` IS "none"   [source=COMMIT, at=2025-01-31T15:45:30Z]
-lasting-duties.l4:265:1-271:16:
+lasting-duties.l4:263:1-269:16:
   DEONTIC BREACHED:
     BREACH
     BY Company

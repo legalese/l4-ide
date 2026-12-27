@@ -169,7 +169,6 @@ GIVETH A DEONTIC Actor Action
         `if it is out of order`    IS `one failure ends the duty`
         `the consequence`          IS BREACH BY Alice BECAUSE "the flat was not insured"
 
-@ends-because each new rent waits for the last one to be paid
 GIVETH A DEONTIC Actor Action
 `the rent, again and again` MEANS
     PARTY  Alice

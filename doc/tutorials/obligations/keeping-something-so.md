@@ -362,10 +362,6 @@ Notes:
 
 Had she stayed and paid the rent on days 60 and 90, she would have been in breach on day 101, as in Step 4.
 
-In a file that has both a repeating rule, such as the rent, and a lasting duty, L4 warns that it could not check that the repeating rule ever stops starting itself.
-Here the warning is needless: each new rent waits for the last one to be paid.
-Say so on a line above the rule, and the warning goes away; the companion file has `@ends-because each new rent waits for the last one to be paid`.
-
 ---
 
 ## Which Kind of Clause Is It?

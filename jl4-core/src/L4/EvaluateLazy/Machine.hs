@@ -188,7 +188,7 @@ import qualified Data.Time.Format as TimeFormat
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
-import L4.Cycles (libraryFile)
+import L4.Cycles (isLastingLibrary)
 import L4.Annotation
 import qualified L4.Elaborate as Elaborate
 import L4.Evaluate.Ledger
@@ -4901,10 +4901,9 @@ doneBefore = "All that an UNTIL or EXPIRES could end was done before the ending 
 
 -- | Does what follows an ending stand in the library of lasting duties? An author who
 -- calls it wrote no @UNTIL@, so a note about that one would only puzzle (LASTING-DUTIES-SPEC).
--- The service names every module @project:/…@, and takes a library's name for the library.
 ofTheLibrary :: RExpr -> Bool
 ofTheLibrary e = case rangeOf e of
-  Just rng -> libraryFile rng.moduleUri == Just "lasting.l4" || (fromNormalizedUri rng.moduleUri).getUri == "project:/lasting.l4"
+  Just rng -> isLastingLibrary rng.moduleUri
   Nothing  -> False
 
 -- | A deadline that can lie before the duty that has it was entered: a date, or a time
