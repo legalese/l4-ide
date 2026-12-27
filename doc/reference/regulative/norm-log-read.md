@@ -122,6 +122,9 @@ Loud, each a named error and never a quiet "no":
 - A bearer the machine never had to look at (a norm still waiting, whose party nothing has evaluated yet), when the pattern names one: the read stops, saying so.
   `PARTY _` is never refused for this.
 - A norm whose deadline or alternative cannot be placed in time well enough to answer.
+- A miss, or a violated ban, on the side of an `ROR` that lost, asked about after the settle was shown by a word that does not leave a lost side out: `VIOLATED`, or a read that counts what a lost side did and matches such a miss.
+  The specification leaves a lost side's failures out of the words about failures, outstanding norms and cures (NORM-LOG-SPEC N18) and does not say what a violated ban on that side is.
+- A norm on a side that an `ROR` dropped when that `ROR` was not run in step (an alternative that could refuse, read an input nobody supplied or hold a barrier): its fulfilment carries no time, so a read that matches it is refused.
 - `REPAIRED` and `UNCURED` of a failure whose reparation is an `ROR` that was met, when one of its alternatives is itself a compound, such as a `RAND` of two duties: the record does not say which alternative settled the `ROR`, so the read refuses, whichever side was done, and at every instant after the failure (`jl4/examples/ok/norm-log/repaired-by-a-nested-alternative.l4`).
   Where the other alternative was done and the compound breached, the true answer is yes, and L4 refuses anyway: assumed, not ruled, and recorded as legalese/l4-ide#1443.
 - A read as at an instant between the group deadline of an `EVERY` barrier that was missed and the event that showed it was missed (`jl4/examples/ok/norm-log/read-at-a-barrier-deadline.l4`).
@@ -153,10 +156,10 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
   `pay _` asks about every payment, not about a payment of a given amount.
 - **A permission that merely lapsed is not a repair** (Meng, card CURED, condition 1, 2026-12-26): a failure whose reparation is a `MAY` that nobody took up is `UNCURED`, and `REPAIRED` is false.
 - **The acts done on the side of an `ROR` that lost still count** for `PERFORMED`, `EXERCISED`, `LAPSED` and `KEPT` (run on 2026-12-27).
-  `VIOLATED` is refused by name in the same place, because the `ROR`'s fulfilment carries no time.
+  `VIOLATED`, and a read that matches a miss on the lost side, is refused by name in the same place, whichever way the four are ruled.
   In `(PARTY Alice MUST a0 WITHIN 5 HENCE …) ROR (PARTY Bob MUST a2 WITHIN 5)`, with `a0` done at 1 and Bob's `a2` at 2, `PERFORMED (PARTY Alice MUST a0)` is true: the act was done, whatever became of the other alternative.
   NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these words, which did not exist.
-  Assumed, not ruled, and asked of Meng; the words about failure refuse where the answer would depend on the side that lost.
+  Assumed, not ruled, and asked of Meng; the four words about failures, outstanding norms and cures leave the lost side out (the next section).
 - **A member of an `EVERY` barrier that failed is `UNCURED`, even when the barrier's `LEST` was performed.**
   The `LEST` is armed by the barrier's join and not by the member, so the member has nothing armed after it.
   `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 2 ONCE ALL HAVE HENCE FULFILLED LEST (PARTY Bob MUST a2 WITHIN 5)`, with Bob doing `a1` at 1, Alice missing hers and Bob doing `a2` at 4: `UNCURED (PARTY _ MUST a1)` is true and `REPAIRED` is false (run 2026-12-27).
@@ -188,21 +191,29 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
 - **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
 
+### After a choice is settled
+
+When one side of an `ROR` settles it, the side that lost is gone for `OUTSTANDING`, `EVER FAILED`, `UNCURED` and `REPAIRED`, from the instant of the event that showed the settle (NORM-LOG-SPEC N18, ruled 2026-10-26): a duty of the lost side is not outstanding, and its failure is neither counted nor cured.
+A read made before that instant sees the lost side as it stood, and asking later what a reader saw at an earlier moment gives the answer it got: a miss that the lost side made before the settle counts for an `AS OF` before it.
+A miss on the side that won is a real miss and counts.
+`jl4/examples/ok/norm-log/read-after-a-choice-settled.l4` has each case.
+The four words about what was done count the lost side's acts, which is asked of Meng (above), and an `ROR` that was not run in step has no instant for its settle, so a read of its norms is refused (above).
+
 ### How often it refuses
 
 Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
-Of the reads it could answer, L4 answered 85% and refused 15%, and no answer it gave differed from the specification except in the open questions on this page.
-The mix is heavy in breaches, so 15% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
+Of the reads it could answer, L4 answered 91% and refused 9%, and no answer it gave differed from the specification except in the open questions on this page.
+The mix is heavy in breaches, so 9% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
 The refusals depend on what the contract had done at the read:
 
 | the contract at the read                                                            | refused |
 | ----------------------------------------------------------------------------------- | ------- |
 | no compound has decided                                                             | 0.2%    |
-| a `RAND` or `ROR` inside the contract has decided                                   | 25.2%   |
+| a `RAND` or `ROR` inside the contract has decided                                   | 6.9%    |
 | the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 18.4%   |
-| the contract itself has breached, and a part inside it has decided                  | 26.6%   |
+| the contract itself has breached, and a part inside it has decided                  | 24.4%   |
 
-By family, of all the reads it could answer: 8.8% were of a norm on the dropped side of a settled `ROR`, or of a pattern that matches both sides of one that one side settled; 4.7% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 1.2% were beside a `RAND` that had breached while a part was still open; 0.4% were beside a sibling's entry made at the same event; 0.3% were as at an instant in a barrier's window, or before a breach that was logged early (below).
+By family, of all the reads it could answer: 4.9% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 1.8% were refused because a fulfilment carries no instant (an `ROR` settled by a literal `FULFILLED` at arming, or by a lapse or a kept ban with no act, or not run in step); 1.3% were beside a `RAND` that had breached while a part was still open; 0.4% were misses on a side that lost, refused by name (above); 0.4% were beside a sibling's entry made at the same event; 0.3% were as at an instant in a barrier's window, or before a breach that was logged early (below).
 A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it, when it matches a norm of the log: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
 A read whose pattern matches no norm of the log (no norm of that action and modal for the party it names) says "no" whatever any compound decided, and is answered; it used to be refused beside a decided compound (legalese/l4-ide#1450).
 The other six words are not refused for that reason.
@@ -210,9 +221,9 @@ Nor is the ending line of an `UNTIL` after a breach: [it is answered](UNTIL.md#e
 The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
 The contract written as it usually is, a duty with its repair, a power to end whose guard reads the duty, and a price beside them under a `RAND` (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`), was measured on its own: 1,050 such contracts, 39,360 reads the program could answer, 10.5% of them refused and all the answered ones agreeing with the specification.
 None of the 15,914 reads made while the contract had not breached and nothing inside it had decided was refused, and 17.6% of the 23,446 made after the contract had breached or something inside it had decided were.
-Guards written inside the contract: 19.0% of the 2,600 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
-On the same seeds, before the change that answers a read that matches no norm, 20.0% of the reads and 24.8% of the guard runs were refused. These figures were measured before the refusal of a read at an event that shares its stamp with another (legalese/l4-ide#1456), which costs 0.05% of the reads answered on the standard mix. "Has breached" in the table is the program's "wrapper decided".
-Of what is left, the larger part is reads of the dropped side of a settled `ROR` (8.8% of the reads), which wait for NORM-LOG-SPEC N18's settle record, and the smaller (about 6%) is reads that depend on a compound that really had decided, which writing a compound's outcome at the event that decides it, instead of after, would answer. Giving the outcome a scope, so that it is compared only with the reads that depend on that compound, was built and measured, and answered 14 reads of 63,607 more (legalese/l4-ide#1450).
+Guards written inside the contract: 16.8% of the 2,600 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
+On the same seeds, before the change that answers a read that matches no norm, 20.0% of the reads and 24.8% of the guard runs were refused; with that change alone, 15.4% and 19.0%. These figures were measured before the refusal of a read at an event that shares its stamp with another (legalese/l4-ide#1456), which costs 0.05% of the reads answered on the standard mix. "Has breached" in the table is the program's "wrapper decided".
+What is left refuses mostly (about 6% of the reads) where a read depends on a compound that really had decided: writing a compound's outcome at the event that decides it, instead of after, would answer them, and giving the outcome a scope, so that it is compared only with the reads that depend on that compound, was built and measured and answered 14 reads of 63,607 more (legalese/l4-ide#1450).
 
 ## Beside a sibling
 
