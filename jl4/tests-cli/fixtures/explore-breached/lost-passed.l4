@@ -1,5 +1,5 @@
 -- legalese/l4-ide#1377: a rule that holds the BREACH, passed as a value to a rule that calls it on two sides: one site that runs twice
--- (6 of 120 histories differ from `l4 run`, exit 0). Named now (exit 2).
+-- (6 of 120 histories differed from `l4 run`). Two states now (177 in all).
 
 IMPORT prelude
 

@@ -2953,7 +2953,7 @@ spec = describe "l4 explore" do
     it "a party the machine had not forced is reported as written and not known; a key is elided, a name is known" do
       let key = MkNormKey
             { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
-            , nkModal = DMustNot, nkMember = Nothing, nkAction = Just "stay", nkOrigin = Nothing, nkActionHead = Nothing, nkEnclosing = [], nkResumes = Nothing, nkPower = False, nkAside = False }
+            , nkModal = DMustNot, nkMember = Nothing, nkAction = Just "stay", nkOrigin = Nothing, nkActionHead = Nothing, nkSides = [], nkEnclosing = [], nkResumes = Nothing, nkPower = False, nkAside = False }
       lapseOfKey 2 key
         `shouldBe` MkLapse {lpParty = Nothing, lpAsWritten = Just "the tenant", lpKnown = False, lpModal = DMustNot, lpAction = "stay", lpRank = 2}
       lapseOfKey 0 key {nkBearer = Just "Tenant OF &154@f.l4"}

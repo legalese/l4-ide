@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1377: a rule whose body is an ROR, used on both sides of another ROR, so the same source range of the
+-- inner operands occurs under two different outer sides. One act (`go`) reveals the failure on either carol side.
+-- The key holds the whole path of operands the obligation was armed inside, so the outer side is in it.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave
+DECLARE Step IS ONE OF stopA, stopB, go, quit
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY x PROVIDED x EQUALS a OR x EQUALS go WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`either of two` MEANS
+       (`may then breach` p a)
+  ROR  (PARTY dave MAY quit WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+
+GIVETH A DEONTIC Person Step
+`nested` MEANS
+       (`either of two` carol stopA)
+  ROR  (`either of two` carol stopB)

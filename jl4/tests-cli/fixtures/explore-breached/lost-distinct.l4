@@ -1,6 +1,7 @@
--- legalese/l4-ide#1377: the three BREACH sites of this contract must print differently (two
--- different constructors with one text, and a site with no BECAUSE), so the lines of the
--- failures of the lost sides tell the histories apart, and nothing is untried (exit 0).
+-- legalese/l4-ide#1377: the three BREACH sites of this contract print differently (two
+-- different constructors with one text, and a site with no BECAUSE), and nothing is untried
+-- (exit 0), as it was when a note named the sites that print alike. `other` holds two BREACH
+-- sites that print alike and `distinct` does not reach it.
 
 IMPORT prelude
 

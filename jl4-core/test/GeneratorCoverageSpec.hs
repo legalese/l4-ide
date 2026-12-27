@@ -2280,7 +2280,7 @@ checkGolden actual = do
 outcomeWitnesses :: [StepOutcome]
 outcomeWitnesses =
   [ Waiting, PartyMismatch, ActionMismatch, GuardFailed, EarlyAct 0, Matched DS.ToHence, Expired DS.ToHence 0
-  , Breached (DS.MkBreachSummary Nothing Nothing Nothing Nothing [] 0)
+  , Breached (DS.MkBreachSummary Nothing Nothing Nothing Nothing [] 0 Nothing)
   , Joined ValRAnd (DS.MkJoinNote DS.JoinPending Nothing Nothing [] Nothing Nothing Nothing False)
   , JoinReleased, JoinExpired DS.ToHence 0, JoinFailed DS.ToHence, JoinStalled, DS.DroppedByEnd ]
 

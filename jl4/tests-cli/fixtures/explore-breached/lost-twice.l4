@@ -1,8 +1,9 @@
 -- legalese/l4-ide#1377: one BREACH site reached from two sides. `may then breach` is called
 -- for carol's `go` and for her `halt`, so the lines of the failures read alike whichever
 -- side was lost, and a run lists them in the order of the sides where the graph printed
--- them in another order (6 of 120 histories), with exit 0. The contract reaches the site
--- by two ways, and the graph says so (exit 2).
+-- them in another order (6 of 120 histories). The key holds the obligation whose step
+-- reached the BREACH, with its place and the act that revealed it, so the two sides are
+-- two states (177 states in all, as for lost-alike-order.l4, which writes the sites out).
 
 -- one BREACH site, in a rule called from two sides: the order hazard of lost-alike-order.l4
 IMPORT prelude

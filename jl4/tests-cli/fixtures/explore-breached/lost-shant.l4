@@ -1,0 +1,28 @@
+-- legalese/l4-ide#1377: two prohibitions from one rule, so from one action site. A lost side that is
+-- a prohibition violated was keyed by where its action was written, with no file name and no
+-- way to tell the two uses apart, so two histories that lost different sides were one state, and
+-- the graph named the wrong act (8 of 120 histories differed from `l4 run`). The key holds the
+-- module, the obligation's place and the act that revealed the failure: 212
+-- states in all, as for the contract with the two prohibitions written out.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF go, stop, halt
+
+GIVEN a IS A Step
+GIVETH A DEONTIC Person Step
+`ban` MEANS PARTY carol SHANT a WITHIN 10
+
+GIVETH A DEONTIC Person Step
+`bans` MEANS
+       (`ban` go)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`ban` halt)
+  ROR  (PARTY gus MAY go WITHIN 10 HENCE BREACH BY gus)
+
+#TRACE `bans` AT 0 WITH
+  PARTY carol DOES go AT 0
+  PARTY dave DOES stop AT 1
+  PARTY carol DOES halt AT 1
+  PARTY gus DOES go AT 1

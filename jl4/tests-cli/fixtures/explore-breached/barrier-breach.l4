@@ -1,0 +1,25 @@
+-- legalese/l4-ide#1457, class 4: a BREACH declared by an `EVERY ... ONCE ALL HAVE` barrier has no side in the key.
+-- After `alice stopB` at 0, `alice stopA` at 1, `erin quit` at 1 `l4 run` names fay and then erin; after `alice stopA` at 0 and
+-- `alice stopB` at 1, erin and then fay; the key cannot tell them apart. The graph says so through the note on sites that
+-- print alike (exit 2); without it this contract is exit 0 and nothing untried.
+-- (Found by a reader of legalese/l4-ide#1452.)
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF alice, erin, fay
+DECLARE Step IS ONE OF stopA, stopB, go, quit
+
+GIVEN a IS A Step
+GIVETH A DEONTIC Person Step
+`all` MEANS
+  EVERY t IN (LIST alice)
+    MUST x PROVIDED x EQUALS a OR x EQUALS go
+    WITHIN 10
+    ONCE ALL HAVE
+    HENCE BREACH BY fay BECAUSE "x"
+
+GIVETH A DEONTIC Person Step
+`two` MEANS
+       (`all` stopA)
+  ROR  (PARTY erin MAY quit WITHIN 10 HENCE BREACH BY erin BECAUSE "y")
+  ROR  (`all` stopB)

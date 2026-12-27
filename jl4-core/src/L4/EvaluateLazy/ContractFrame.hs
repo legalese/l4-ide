@@ -819,6 +819,7 @@ data BreachByFrame = BreachByFrame
   , acc      :: [Reference]        -- ^ list elements collected so far, reversed
   , mReason  :: Maybe Reference    -- ^ the @BECAUSE@, allocated
   , clause   :: Text               -- ^ where the @BREACH@ was written, for the empty-list error
+  , site     :: Maybe SrcRange     -- ^ the same place, for the step log ('bsSite')
   }
   deriving stock Show
 

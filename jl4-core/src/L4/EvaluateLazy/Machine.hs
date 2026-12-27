@@ -2194,6 +2194,10 @@ armNormKey isPower isAside env party act = do
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
+  -- where the operands this norm is armed inside are written (only with the log on)
+  sides <- case mlog of
+    Just _  -> sidesNow
+    Nothing -> pure []
   -- a norm that goes on from one an earlier run left waiting means this run
   -- does not have the record of that run, whichever evaluation left it
   for_ mlog \ l -> when (Map.member lifecycleResumedUnique env && Map.notMember lifecycleKeptUnique env) $
@@ -2211,7 +2215,7 @@ armNormKey isPower isAside env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
+    , nkActionHead = actionHeadOf act.action, nkSides = sides, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -2286,6 +2290,16 @@ actionHeadOf = \ case
   PatApp _ n _ -> Just (nameToText (getOriginal n))
   _            -> Nothing
 
+-- | Where the operands the evaluation is inside are written, innermost first: for each
+-- compound on the operand path, the place of the operand on the side the path takes.
+-- Reads and writes nothing, and forces nothing.
+sidesNow :: Eval [Maybe SrcRange]
+sidesNow = do
+  st <- readEvalRef (.siblings)
+  pure [ if side == 0 then sc.scLeftAt else sc.scRightAt
+       | (scope, side) <- st.ssPath
+       , Just sc <- [IntMap.lookup scope st.ssScopes] ]
+
 -- | The compounds the evaluation is inside an operand of, innermost first,
 -- as the norm log names them (NORM-LOG-SPEC N13, P2): the sibling check's own
 -- scope path, whose head is the innermost scope, looked up in the writer's
@@ -2341,7 +2355,7 @@ armJoinKey kept env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkSides = [], nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -2376,6 +2390,7 @@ breachSummary reason = do
     , bsDeadline = deadline
     , bsFailures = failures
     , bsAnchor = anchorIndex blame
+    , bsSite = Nothing
     }
   where
     -- the anchor's key and, if the fields are forced too, the name the list
@@ -2408,14 +2423,16 @@ breachSummary reason = do
 -- | Construct a declared breach (@BREACH [BY …] [BECAUSE …]@) and log it
 -- (P2b): the log's 'Breached' step, with no norm — a terminal is not an
 -- obligation — and no clock, the expression arm having none in hand. The
--- blame is peeked, never forced.
-declareBreach :: ReasonForBreach Reference -> Machine Config
-declareBreach reason = do
+-- blame is peeked, never forced. The step says where the @BREACH@ was written
+-- ('bsSite'), so that two failures declared in two places are two failures to
+-- whoever reads the log, whatever they print (legalese/l4-ide#1377).
+declareBreach :: Maybe SrcRange -> ReasonForBreach Reference -> Machine Config
+declareBreach site reason = do
   whenDeonticLog \ l -> do
     summary <- breachSummary reason
     logStep l MkDeonticStep
       { dsOwn = True, dsClock = Nothing, dsEvent = Nothing, dsScrutiny = NoEvent, dsNorm = Nothing
-      , dsOutcome = Breached summary, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
+      , dsOutcome = Breached summary {bsSite = site}, dsJoin = Nothing, dsEffective = Nothing, dsObserved = Nothing }
   continueBackward (ValBreached reason)
 
 -- | A step with no event and no join progress, for the sites that have
@@ -4029,6 +4046,13 @@ restoreBehind n = do
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref \ st -> st {ssBehind = n})
 
+-- | Where an operand of a compound is written, for telling its side from another's
+-- ('nkSides'). Not for an operand that arrived as a value.
+operandAt :: MaybeEvaluated -> Maybe SrcRange
+operandAt = \ case
+  Left e -> rangeOf e
+  Right _ -> Nothing
+
 -- | How a message names one operand of a compound: the rule it names, the
 -- line it is written on, or, for an @EVERY@'s member, the member.
 operandLabel :: Text -> MaybeEvaluated -> Text
@@ -4098,7 +4122,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
       ((begun, scope), opened) = case known of
         Just (mark, s, _) -> reopenScope mark s clock outer
         Nothing ->
-          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
+          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) (operandAt rexpr1) (operandAt rexpr2) fork inStep) clock outer
           in ((s, s), st)
       env = Map.delete lifecycleKeptUnique (Map.delete lifecycleScopeUnique env0)
       -- one that an ending in this run has kept is the compound it was
@@ -6146,11 +6170,11 @@ forwardExpr env = \ case
       -- ('declareBreach'). No norm (a terminal is not an obligation), no
       -- clock (the expression arm has none in hand), and the blame is
       -- peeked, never forced.
-      Nothing -> declareBreach (ExplicitBreach (singleBlame (DeclaredBreach Nothing mReasonRef Nothing)))
+      Nothing -> declareBreach (rangeOf ann) (ExplicitBreach (singleBlame (DeclaredBreach Nothing mReasonRef Nothing)))
       Just p  -> do
         partyRef <- allocate_ p env
         pushFrame $ ContractFrame $ BreachBy BreachByFrame
-          { partyRef, acc = [], mReason = mReasonRef, clause = prettySrcRangeM (rangeOf ann) }
+          { partyRef, acc = [], mReason = mReasonRef, clause = prettySrcRangeM (rangeOf ann), site = rangeOf ann }
         continueRef partyRef
   -- REFUSE only ever reaches 'forwardExpr' when the machine actually REDUCES
   -- it, so a refusal inside an unforced thunk is never entered. That is what
@@ -7765,9 +7789,9 @@ backwardContractFrame val = \ case
         continueRef tl
       ValNil -> case reverse acc of
         []       -> userException (UserError (emptyBreachByRefusal clause))
-        (p : ps) -> declareBreach $ ExplicitBreach
+        (p : ps) -> declareBreach site $ ExplicitBreach
           Blame { before = [], anchor = declared p, after = map declared ps, alsoDecisive = [], provisional = False }
-      _ | null acc -> declareBreach (ExplicitBreach (singleBlame (declared partyRef)))
+      _ | null acc -> declareBreach site (ExplicitBreach (singleBlame (declared partyRef)))
         | otherwise -> internalException $ RuntimeTypeError $
             "expected a LIST of parties after BREACH BY but found: " <> prettyLayout val
     where

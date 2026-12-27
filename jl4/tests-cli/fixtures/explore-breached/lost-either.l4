@@ -1,0 +1,22 @@
+-- legalese/l4-ide#1377: one rule on the two sides of an ROR, and one act (`go`) that reveals the failure on either side.
+-- The failure that fell at the clock reads the same whichever side lost: the same BREACH site, the same party, the same
+-- obligation place, the same act. `l4 run` lists the failures in the order of the sides, so after `stopB` at 0 and `go` at 1
+-- it names carol, then dave, and after `stopA` at 0 and `go` at 1 dave, then carol; a key that did not hold which side
+-- lost made them one state, with nothing untried (exit 0), and #1407's note did not say so either, since this
+-- contract has no two sites that print alike. The key now holds where each operand of the ROR is written.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave
+DECLARE Step IS ONE OF stopA, stopB, go, quit
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`may then breach` MEANS PARTY p MAY x PROVIDED x EQUALS a OR x EQUALS go WITHIN 10 HENCE BREACH BY p BECAUSE "x"
+
+GIVETH A DEONTIC Person Step
+`either` MEANS
+       (`may then breach` carol stopA)
+  ROR  (PARTY dave MAY quit WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`may then breach` carol stopB)

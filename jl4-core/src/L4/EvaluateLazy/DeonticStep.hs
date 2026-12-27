@@ -235,6 +235,13 @@ data NormKey = MkNormKey
     -- without taking a head out of printed text. 'Nothing' for a join's own
     -- key and for an action pattern with no constructor (a variable, a
     -- literal)
+  , nkSides :: ![Maybe SrcRange]
+    -- ^ where the operand of each @ROR@\/@RAND@ this norm is armed inside is written, innermost first:
+    -- which side of the compound it is on, told by the source and not by the order, because a side
+    -- that is lost leaves the others at other indices. Two obligations of one rule called from the
+    -- two sides of an @ROR@ have one site, one bearer and, when one act can reveal either, one line;
+    -- this is what tells them apart (legalese/l4-ide#1377). Empty outside every compound, and always
+    -- empty unless a deontic log is on
   , nkEnclosing :: ![NormRef]
     -- ^ NORM-LOG-SPEC N13 (P2): the @AND@\/@OR@ applications whose operand
     -- this norm is armed inside, innermost first, so a read can tell that a
@@ -511,6 +518,13 @@ data BreachSummary = MkBreachSummary
   , bsDeadline  :: !(Maybe Rational) -- ^ the anchor's deadline missed; equal to 'bsStamp' for a violated prohibition
   , bsFailures  :: ![FailureSummary] -- ^ every failure the breach names, in operand \/ roll \/ list order
   , bsAnchor    :: !Int              -- ^ the anchor's index into 'bsFailures' (0-based)
+  , bsSite      :: !(Maybe SrcRange)
+    -- ^ where the @BREACH@ was written, when this summary is of the breach that
+    -- expression constructed (the 'Breached' step), with the module: a failure
+    -- is the same failure to the log only if it was declared in the same place.
+    -- 'Nothing' for the summary of a breach that came of a deadline, or of a
+    -- compound of breaches ('JoinBreached'), which name no one expression
+    -- (legalese/l4-ide#1377)
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

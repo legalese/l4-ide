@@ -1,0 +1,21 @@
+-- legalese/l4-ide#1377: one prohibition from one rule on the two sides of an ROR, and one act (`go`) that violates either.
+-- The failure that fell at the clock reads the same whichever side lost, and `l4 run` lists the failures in the order of
+-- the sides: after `stopB` at 0 and `go` at 1 it names carol, then dave, and after `stopA` at 0 and `go` at 1 dave, then
+-- carol. A key that did not hold which side lost made them one state, with nothing untried (exit 0), on `unstable` too
+-- (9 of 120 histories differed there). The key now holds where each operand of the ROR is written.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave
+DECLARE Step IS ONE OF stopA, stopB, go, quit
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`ban` MEANS PARTY p SHANT x PROVIDED x EQUALS a OR x EQUALS go WITHIN 10
+
+GIVETH A DEONTIC Person Step
+`either ban` MEANS
+       (`ban` carol stopA)
+  ROR  (PARTY dave MAY quit WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`ban` carol stopB)

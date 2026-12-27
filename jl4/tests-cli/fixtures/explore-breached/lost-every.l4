@@ -1,0 +1,40 @@
+-- legalese/l4-ide#1377: one BREACH site under EVERY ... UPON EACH runs once for each member, so the
+-- same site is declared once for alice's go and again for bob's: the log has a step for each. The
+-- graph is the same 82 states before and after (a member's step is in each line), and it pins that
+-- no note on sites that print alike is given. (The members' own duties are listed as unread, exit 2,
+-- as for any EVERY whose members the explorer cannot read back.)
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+    Tenant HAS name IS A STRING
+    Other  HAS name IS A STRING
+DECLARE Step IS ONE OF
+    go HAS who IS AN Actor
+    stop
+
+alice MEANS Tenant OF "Alice"
+bob   MEANS Tenant OF "Bob"
+erin  MEANS Other OF "Erin"
+fay   MEANS Other OF "Fay"
+tenants MEANS LIST alice, bob
+
+GIVETH A DEONTIC Actor Step
+`members` MEANS
+  EVERY Tenant t IN tenants
+    MAY go (EXACTLY t)
+    WITHIN 10
+    UPON EACH
+    HENCE BREACH BY fay BECAUSE "clause 3"
+
+GIVETH A DEONTIC Actor Step
+`two` MEANS
+       `members`
+  ROR  (PARTY erin MAY stop WITHIN 10 HENCE BREACH BY erin BECAUSE "clause 4")
+  ROR  (PARTY fay MAY stop WITHIN 10 HENCE BREACH BY fay)
+
+#TRACE `two` AT 0 WITH
+  PARTY alice DOES go alice AT 0
+  PARTY bob DOES go bob AT 1
+  PARTY erin DOES stop AT 1
+  PARTY fay DOES stop AT 1
