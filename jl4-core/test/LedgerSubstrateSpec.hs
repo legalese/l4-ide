@@ -165,7 +165,7 @@ spec = describe "M0 ledger substrate (event-sourced)" $ do
           settled = storeDrop (Just 2) [(1, 0)] again
           resettled = storeDrop (Just 5) [(1, 0)] settled {nextSerial = 12}
       fmap Map.toList (IntMap.lookup 7 again.reachedBy) `shouldBe` Just [([(1, 1)], 3)]
-      Map.toList resettled.dropped `shouldBe` [((1, 0), MkSettle {stPosition = 9, stStamp = Just 2})]
+      Map.toList resettled.dropped `shouldBe` [((1, 0), MkSettle {stPosition = 9, stStamp = Just 2, stSeen = Nothing})]
 
   -- NORM-LOG-SPEC N12, option D: a ledger read's cache entry is keyed on this
   -- number, so it must change whenever what a read can see changes

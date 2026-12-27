@@ -46,14 +46,15 @@
 --     alternative that could refuse, read an unknown input or hold a
 --     barrier) runs its left operand over the whole trace, so the log can
 --     hold a miss the contract never had, and a fulfilment cannot say whether
---     the miss came first (N18, not built). The miss may be a real one,
---     inside the alternative that won, and the reader cannot tell it from
---     the loser's: a read whose pattern matches it refuses from the instant
---     the norm is armed, and one whose pattern leaves it out answers. An
---     @ROR@ run in step (N17) drops a losing alternative with no fate when
---     another settles it; its norms have no fate, and a read that matches
---     them refuses in the same way until N18's settle record places them
---     (NormLogSpec, S1 and D2).
+--     the miss came first. The miss may be a real one, inside the alternative
+--     that won, and the reader cannot tell it from the loser's: a read whose
+--     pattern matches it refuses from the instant the norm is armed, and one
+--     whose pattern leaves it out answers. An @ROR@ run in step (N17) records
+--     the alternatives it dropped and the instant of the event that showed the
+--     settle (N18; 'Drop'), and its fulfilment carries that instant, so a miss on
+--     the side that won counts, a norm on the side that lost is left out of
+--     four words after the settle, and a lost side's miss asked by another word
+--     refuses ('LostSideMiss') (#1450).
 --
 -- A refusal is raised only for a norm that the rest of the pattern (modal,
 -- action constructor, how it was armed) matches, and naming a different
@@ -77,8 +78,11 @@ module L4.Evaluate.NormLog.Read
   , Refusal (..)
   , prettyRefusal
   , readNorms
+  , readNormsWith
+  , Drop (..)
   , readHorizon
   , answerRead
+  , answerReadWith
   , readPattern
   , isCured
   , readCells
@@ -162,6 +166,11 @@ data Refusal
   = BearerNotKnown !NormRef !NormBearer
   | NoInstant !NormRef !Fate
   | CompoundNoInstant !NormRef
+  | LostSideMiss !NormRef !NormRef
+    -- ^ a miss, or a violated ban, on the side of an @ROR@ that a settle dropped, asked about
+    -- after the settle by a word that does not leave such a norm out (@VIOLATED@, or a word that
+    -- counts what a lost side did): the norm, and the compound
+    -- (NORM-LOG-SPEC N18, asked of Meng)
   | BarrierMissNotPlaced !NormRef !Rational !Rational
     -- ^ asked as at an instant between the group deadline of an @EVERY@
     -- barrier (the join's effective instant) and the event that showed it was
@@ -191,7 +200,16 @@ prettyRefusal = \case
       <> " has no instant, so a read at an instant cannot place it"
   CompoundNoInstant c ->
     "the compound at " <> siteText c
-      <> " was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet"
+      <> " was fulfilled, and either the fulfilment carries no time or the read cannot tell which alternative settled it, so a read at an instant cannot say whether it had decided yet"
+  LostSideMiss r c ->
+    -- The text is for the person who wrote the contract: what happened, what L4 does not yet say, and
+    -- the way out (an @AS OF@ before the settle reads the lost side as it stood, and a narrower pattern
+    -- no longer matches the lost side's norm). The reason is N18 of NORM-LOG-SPEC, which leaves a lost
+    -- side's failures out of the words about failures, outstanding norms and cures and has not ruled
+    -- what a violated ban, or a word that counts what a lost side did, says about it.
+    "the norm at " <> siteText r <> " failed, or was violated, on a side of the choice at " <> siteText c
+      <> " that was dropped when the other side was fulfilled, and L4 does not yet say whether this word counts such a norm;"
+      <> " ask as at an instant before the choice was settled, or name the norm more narrowly"
   BarrierMissNotPlaced c eff obs ->
     "the group deadline of the barrier at " <> siteText c <> " passed at " <> ratText eff
       <> " and was shown by the event at " <> ratText obs
@@ -273,9 +291,34 @@ stateOfFate = \case
   FateDropped   -> Dropped
   _             -> Outstanding
 
+-- | An @ROR@ alternative that a settled choice dropped (NORM-LOG-SPEC N18): the compound's
+-- scope, the operand index of the alternative, and the instant of the event that showed the
+-- settle ('Nothing' where it is not known, and then the read refuses as it did before the
+-- record was read). The machine keeps them in the ledger store ('L4.Evaluate.Ledger.dropped');
+-- a norm instance whose operand path goes through one of them is on the side that lost
+-- (#1450, remedy 4).
+data Drop = MkDrop
+  { dpScope :: !Int
+  , dpSide  :: !Int
+  , dpSeen  :: !(Maybe Rational)
+  }
+  deriving stock (Eq, Show)
+
+-- | Does an operand path go through a dropped alternative that the instant has seen? A
+-- compound opened inside another has the higher scope number, so a path's numbers fall from
+-- the innermost out, and the walk stops at the alternative's own ('L4.Evaluate.Ledger.passesThrough').
+droppedBy :: Rational -> [Drop] -> [(Int, Int)] -> Bool
+droppedBy d drops path = any through drops
+  where
+    through dr = maybe False (<= d) dr.dpSeen && case dropWhile ((> dr.dpScope) . fst) path of
+      (sc, i) : _ -> sc == dr.dpScope && i == dr.dpSide
+      []          -> False
+
 -- | The log, indexed once for a read at one instant.
 data Ctx = MkCtx
   { cxAsOf   :: !Rational
+  , cxDrops  :: [Drop]
+    -- ^ the alternatives that settles dropped
   , cxNorms  :: !(Map NormRef [NormEntry])
     -- ^ every entry of each norm instance, in log order
   , cxOrder  :: [NormRef]
@@ -289,9 +332,10 @@ data Ctx = MkCtx
     -- ^ every entry, by the norm whose @HENCE@ or @LEST@ armed it
   }
 
-mkCtx :: Rational -> [NormEntry] -> Ctx
-mkCtx d es = MkCtx
+mkCtxWith :: [Drop] -> Rational -> [NormEntry] -> Ctx
+mkCtxWith drops d es = MkCtx
   { cxAsOf = d
+  , cxDrops = drops
   , cxNorms = Map.fromListWith (flip (<>)) [ (r, [e]) | e <- es, isNormFate e.neFate, Just r <- [e.neNorm] ]
   , cxOrder = nubOrd [ r | e <- es, isNormFate e.neFate, Just r <- [e.neNorm] ]
   , cxJoins = Map.fromList [ (c, e) | e <- es, isJoinOutcome e.neFate, Just c <- [e.neNorm] ]
@@ -309,15 +353,24 @@ instantOf r e = maybe (Left (NoInstant r e.neFate)) Right e.neObserved
 -- order. See the module header for what each state means and when a read
 -- refuses.
 readNorms :: Rational -> NormPattern -> [NormEntry] -> Either Refusal [NormView]
-readNorms d p es = case listToMaybe (catMaybes [barrierMissWindow d es, breachLoggedEarlyWindow d es]) of
+readNorms = readNormsWith False []
+
+-- | 'readNorms', with the alternatives that settles dropped, and whether a norm on a side
+-- that lost is left out of the answer. It is left out, for a read made after the settle, by
+-- the four words that N18 rules the skip for (outstanding, failures and cures); a read made
+-- before it sees the norm as it stood. The other words count it, as built.
+readNormsWith :: Bool -> [Drop] -> Rational -> NormPattern -> [NormEntry] -> Either Refusal [NormView]
+readNormsWith skipLosers drops d p es = case listToMaybe (catMaybes [barrierMissWindow d es, breachLoggedEarlyWindow d es]) of
   Just r  -> Left r
   Nothing -> catMaybes <$> traverse matching ctx.cxOrder
   where
-    ctx = mkCtx d es
+    ctx = mkCtxWith drops d es
     matching r = case Map.lookup r ctx.cxNorms of
       Just grp@(g : _) | shapeMatches p (armedOf g grp) -> do
         ok <- bearerMatches r grp p.npBearer
-        if ok then viewNorm ctx r else Right Nothing
+        if not ok then Right Nothing
+        else if skipLosers && loserAt ctx (armedOf g grp) then Right Nothing
+        else viewNorm ctx r
       _ -> Right Nothing
 
 -- | The first barrier whose group deadline had passed and whose miss was not
@@ -459,21 +512,36 @@ viewNorm ctx r = ownNorm ctx r >>= \case
         -- a miss under a compound that an ROR fulfilled: an ROR held off the
         -- in-step path runs its left operand over the whole trace, so the log
         -- can hold a miss the contract never had, and a fulfilment carries no
-        -- time to say whether this one came first (N18, not built)
-        when (negative e.neFate) (settledByRor ctx armed)
+        -- time to say whether this one came first, unless the fulfilment carries
+        -- the instant of its settle ('settledByRor')
+        when (negative e.neFate) (settledByRor ctx r armed)
         Right (stateOfFate e.neFate)
       Nothing -> do
         moot <- decidedWithout ctx armed
         pure (if moot then DecidedWithout else Outstanding)
     Right (Just MkNormView {nvNorm = r, nvArmed = armed, nvFate = seen, nvState = st})
 
+-- | Is this norm on a side that a settle dropped, as at the instant: its operand path goes
+-- through an alternative whose settle had been shown by then?
+loserAt :: Ctx -> NormEntry -> Bool
+loserAt ctx armed = droppedBy ctx.cxAsOf ctx.cxDrops armed.neOperand
+
 -- | Refuse when a compound this norm was armed inside was fulfilled by an
--- @ROR@: the norm's miss may have come after the choice was settled.
-settledByRor :: Ctx -> NormEntry -> Either Refusal ()
-settledByRor ctx armed =
-  case [ c | c <- armed.neEnclosing, Just j <- [Map.lookup c ctx.cxJoins], j.neFate == FateJoinedFulfilled JoinOr ] of
-    c : _ -> Left (CompoundNoInstant c)
-    []    -> Right ()
+-- @ROR@: the norm's miss may have come after the choice was settled. A fulfilment that
+-- carries the instant of the event that showed it (an @ROR@ run in step) places the settle:
+-- before it the miss stands, and after it a miss on the winning side still counts. Only a
+-- miss on a side that lost is refused, for a word that does not leave such a norm out
+-- (#1450, remedy 4).
+settledByRor :: Ctx -> NormRef -> NormEntry -> Either Refusal ()
+settledByRor ctx r armed = traverse_ check
+  [ (c, j) | c <- armed.neEnclosing, Just j <- [Map.lookup c ctx.cxJoins], j.neFate == FateJoinedFulfilled JoinOr ]
+  where
+    check (c, j) = case j.neObserved of
+      Nothing -> Left (CompoundNoInstant c)
+      Just t
+        | t > ctx.cxAsOf   -> Right ()
+        | loserAt ctx armed -> Left (LostSideMiss r c)
+        | otherwise        -> Right ()
 
 -- | N13's join condition: has a compound or barrier this norm was armed
 -- inside decided at or before the instant? A compound decided with a breach,
@@ -544,11 +612,16 @@ data JoinStatus = Decided | NotYet | Unplaced !NormRef
 -- is not cured either. Reading the log is linear in its length for each
 -- call.
 isCured :: Rational -> [NormEntry] -> NormView -> Either Refusal Bool
-isCured d es v = case v.nvState of
+isCured = isCuredWith []
+
+-- | 'isCured' with the alternatives a settle dropped, so that the norms it reads inside an
+-- @ROR@ are told apart as 'answerReadWith' tells them apart at the top.
+isCuredWith :: [Drop] -> Rational -> [NormEntry] -> NormView -> Either Refusal Bool
+isCuredWith drops d es v = case v.nvState of
   Failed FailedToLest -> childrenFulfilled fullState performedBy (Set.singleton v.nvNorm) v.nvNorm
   _                   -> Right False
   where
-    ctx = mkCtx d es
+    ctx = mkCtxWith drops d es
     entriesOf r = fromMaybe [] (Map.lookup r ctx.cxNorms)
     kidsOf r = fromMaybe [] (Map.lookup r ctx.cxKids)
     who = instanceBearer (entriesOf v.nvNorm)
@@ -772,20 +845,27 @@ readHorizon es = case mapMaybe (.neObserved) es of
 -- @SHANT@ are not failures (N13, N1). A refusal of 'readNorms' or 'isCured'
 -- is the answer's refusal: it never turns into @False@.
 answerRead :: ReadWord -> Rational -> NormPattern -> [NormEntry] -> Either Refusal Bool
-answerRead word d pat es = do
-  vs <- readNorms d pat es
+answerRead = answerReadWith []
+
+-- | 'answerRead', with the alternatives that settles dropped. For @OUTSTANDING@,
+-- @EVER FAILED@, @UNCURED@ and @REPAIRED@ a norm on a side that lost is not part of the answer
+-- after the settle (N18, ruled 2026-10-26); the other words are as built.
+answerReadWith :: [Drop] -> ReadWord -> Rational -> NormPattern -> [NormEntry] -> Either Refusal Bool
+answerReadWith drops word d pat es = do
+  vs <- readNormsWith skipsLosers drops d pat es
   case word of
     ReadOutstanding -> Right (any (\ v -> v.nvState == Outstanding) vs)
     ReadPerformed   -> Right (any (\ v -> v.nvState == Performed) vs)
     ReadEverFailed  -> Right (any failed vs)
-    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCured d es v else Right False) vs
-    ReadRepaired    -> anyM (\ v -> if failed v then isCured d es v else Right False) vs
+    ReadUncured     -> anyM (\ v -> if failed v then not <$> isCuredWith drops d es v else Right False) vs
+    ReadRepaired    -> anyM (\ v -> if failed v then isCuredWith drops d es v else Right False) vs
     ReadExercised   -> Right (any (\ v -> v.nvState == Exercised) vs)
     ReadLapsed      -> Right (any (\ v -> v.nvState == Lapsed) vs)
     ReadViolated    -> Right (any (\ v -> v.nvState == Violated) vs)
     ReadKept        -> Right (any (\ v -> v.nvState == Kept) vs)
   where
     failed v = case v.nvState of { Failed _ -> True; _ -> False }
+    skipsLosers = word `elem` [ReadOutstanding, ReadEverFailed, ReadUncured, ReadRepaired]
 
 -- | Short-circuiting over 'Either', so a refusal in a branch that another
 -- branch has already settled does not stop the read.

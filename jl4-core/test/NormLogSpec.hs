@@ -2323,8 +2323,6 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           readAt d es = [ (v.nvArmed.neActionHead, v.nvState) | v <- vs ]
             where vs = either (const []) id (readNorms d anyNorm es)
           readEither d es = fmap (map (\ v -> (v.nvArmed.neActionHead, v.nvState))) (readNorms d anyNorm es)
-          noInstant = \case { Left (CompoundNoInstant _) -> True; _ -> False }
-          noInstant' = \case { Left (CompoundNoInstant _) -> True; _ -> False :: Bool }
           -- is the failure of the first failed norm named so cured, as at d?
           curedAs d name es = case readNorms d anyNorm {npAction = Just name, npBranch = TopLevel} es of
             Left r -> Left r
@@ -2375,13 +2373,18 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
           -- step and drops Alice's alternative when Bob's settles it at 3, so
           -- the log no longer holds the failure at 5 the contract never had
           -- (before N17 the machine ran the left operand over the whole
-          -- trace); her norm has no fate, and a fulfilment no instant, so a
-          -- read still refuses until N18's settle record places it
+          -- trace); her norm has no fate. Restated for #1450 (remedy 4): the
+          -- fulfilment carries the instant of the event that showed the settle,
+          -- so a read places her norm: outstanding until the settle, decided
+          -- without after it (and a read that leaves a side that lost out, by
+          -- the settle record, does not see it at all: 'readNormsWith')
           [ e.neFate | e <- es, isJoinFate e.neFate ] `shouldBe` [FateJoinedFulfilled JoinOr]
           [ e.neFate | e <- es, e.neFate == FateFailed FailedToBreach ] `shouldBe` []
-          for_ [11, 30] \ d -> readEither d es `shouldSatisfy` noInstant
+          [ e.neObserved | e <- es, isJoinFate e.neFate ] `shouldBe` [Just 3]
+          readEither 2 es `shouldBe` Right [(Just "deliver", Outstanding), (Just "pay", Outstanding)]
+          for_ [11, 30] \ d -> readEither d es `shouldBe` Right [(Just "deliver", DecidedWithout), (Just "pay", Performed)]
 
-      it "D2: a real miss inside the alternative that settled an ROR makes a read that matches it refuse, which is the stated cost of N17 and N18 not being built" do
+      it "D2: a real miss inside the alternative that settled an ROR counts, and is placed by the settle's instant (restated for #1450, remedy 4)" do
         let w1 = src
               [ "c MEANS"
               , "  (PARTY Alice MUST deliver WITHIN 3 LEST PARTY Alice MUST pay 1 WITHIN 5)"
@@ -2394,18 +2397,24 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
         -- the left alternative failed, was repaired, and settled the ROR
         [ e.neFate | e <- es, isJoinFate e.neFate ] `shouldBe` [FateJoinedFulfilled JoinOr]
         [ e.neFate | e <- es, e.neFate == FateFailed FailedToLest ] `shouldSatisfy` (not . null)
-        -- every read that matches the miss refuses, from the instant it is armed
-        for_ [0, 3, 4, 30] \ d -> do
-          readEither d es `shouldSatisfy` noInstant
-          readNorms d anyNorm {npAction = Just "deliver"} es `shouldSatisfy` noInstant'
-          readNorms d anyNorm {npBranch = TopLevel} es `shouldSatisfy` noInstant'
+        -- the fulfilment carries the instant of the event that showed the settle, 4
+        [ e.neObserved | e <- es, isJoinFate e.neFate ] `shouldBe` [Just 4]
+        -- before the settle every norm stands as it stood; the miss, shown at 4, counts
+        -- from then, because it is on the side that won, and Bob's norm, on the side that
+        -- lost, is decided without
+        for_ [0, 3] \ d ->
+          readEither d es `shouldBe` Right [(Just "deliver", Outstanding), (Just "pay", Outstanding)]
+        for_ [4, 30] \ d -> do
+          readEither d es `shouldBe` Right [(Just "deliver", Failed FailedToLest), (Just "pay", DecidedWithout), (Just "pay", Performed)]
+          fmap (map (.nvState)) (readNorms d anyNorm {npAction = Just "deliver"} es) `shouldBe` Right [Failed FailedToLest]
+          fmap (map (.nvState)) (readNorms d anyNorm {npBranch = TopLevel} es) `shouldBe` Right [Failed FailedToLest, DecidedWithout]
         -- restated for N17 (S2 build PR 3a, 2026-12-15): Bob's alternative
         -- now runs in step and is dropped with no fate when Alice's settles
         -- the ROR, and a fulfilment carries no instant, so a read that
         -- matches his norm refuses too, where before N17 his alternative
         -- never ran and the read answered (the claim of the spec's N13 note);
         -- N18's settle record is what lets it answer again
-        readNorms 30 anyNorm {npAction = Just "pay"} es `shouldSatisfy` noInstant'
+        fmap (map (.nvState)) (readNorms 30 anyNorm {npAction = Just "pay"} es) `shouldBe` Right [DecidedWithout, Performed]
 
       it "S2: a failure cured through an ROR reparation is cured when the alternative that settled the choice was the failing party's" do
         let c1 = src

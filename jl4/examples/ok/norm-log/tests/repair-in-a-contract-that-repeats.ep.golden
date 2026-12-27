@@ -1,0 +1,72 @@
+-- A reparation whose HENCE is the same rule leads on to the next round, so a failure in a
+-- contract that repeats is never repaired as a whole: "cured by reparation" is read over the
+-- whole LEST continuation (NORM-LOG-SPEC N8, ruled 2026-09-28), and that continuation never
+-- reduces to FULFILLED. UNCURED therefore stays true after the late payment was made. To ask
+-- whether what the failure left owing is still open, ask OUTSTANDING under the LEST.
+-- Whether a repair should count once its own act is done is a question of meaning, not ruled.
+DECLARE Who IS ONE OF Alice, `Ms Ng`
+DECLARE Step IS ONE OF
+    rent
+    `rent and fee`
+    `end the lease`
+
+-- (a) the repair leads on to the next month
+GIVETH A DEONTIC Who Step
+rolling MEANS
+    PARTY Alice
+    MUST rent
+    WITHIN 30
+    HENCE rolling
+    LEST PARTY Alice
+         MUST `rent and fee`
+         WITHIN 14
+         HENCE rolling
+
+-- Alice misses the first rent and pays rent and fee at 35; at 50 the landlord ends the lease,
+-- which UNCURED lets through even though the late payment was made
+GIVETH A DEONTIC Who Step
+`ends if uncured` MEANS
+    UNTIL PARTY `Ms Ng` DOES `end the lease` PROVIDED UNCURED (PARTY Alice MUST rent)
+        rolling
+
+#TRACE `ends if uncured` AT 0 WITH
+    PARTY Alice DOES `rent and fee` AT 35
+    PARTY `Ms Ng` DOES `end the lease` AT 50
+
+-- the same lease asked for what the failure left owing: only while the late payment is open
+GIVETH A DEONTIC Who Step
+`ends only while the late payment is open` MEANS
+    UNTIL PARTY `Ms Ng` DOES `end the lease` PROVIDED OUTSTANDING (PARTY Alice MUST `rent and fee` UNDER LEST)
+        rolling
+
+#TRACE `ends only while the late payment is open` AT 0 WITH
+    PARTY Alice DOES `rent and fee` AT 35
+    PARTY `Ms Ng` DOES `end the lease` AT 50
+
+#TRACE `ends only while the late payment is open` AT 0 WITH
+    WAITUNTIL 31
+    PARTY `Ms Ng` DOES `end the lease` AT 40
+
+-- (b) the months run beside the repair, under the same LEST: that does not help. The months never
+-- reduce to FULFILLED, so the whole LEST continuation is still not fulfilled, UNCURED is still true,
+-- the lease ends at 50, and the next month's rent is now counted as owed for the failure, and kept
+-- when the lease ends (the note under the answer says so)
+GIVETH A DEONTIC Who Step
+beside MEANS
+    PARTY Alice
+    MUST rent
+    WITHIN 30
+    HENCE beside
+    LEST ((PARTY Alice
+           MUST `rent and fee`
+           WITHIN 14)
+          RAND beside)
+
+GIVETH A DEONTIC Who Step
+`ends if uncured, the months beside` MEANS
+    UNTIL PARTY `Ms Ng` DOES `end the lease` PROVIDED UNCURED (PARTY Alice MUST rent)
+        beside
+
+#TRACE `ends if uncured, the months beside` AT 0 WITH
+    PARTY Alice DOES `rent and fee` AT 35
+    PARTY `Ms Ng` DOES `end the lease` AT 50

@@ -1,0 +1,144 @@
+-- After an ROR is settled by one side, the side that lost is gone for four of the nine
+-- words, and a read made before the settle sees it as it stood (NORM-LOG-SPEC N18, ruled
+-- 2026-10-26; legalese/l4-ide#1450, remedy 4). The words that leave it out are OUTSTANDING,
+-- EVER FAILED, UNCURED and REPAIRED. The others count what the lost side did, as built.
+-- A read made after the settle used to be refused with "a fulfilment carries no time".
+DECLARE Person IS ONE OF Alice, Bob, Obs
+DECLARE Action IS ONE OF a0, a1, a2, look1
+
+GIVETH A DEONTIC Person Action
+choice MEANS
+  (PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 3)
+
+-- Alice acts at 1, which settles the choice; Bob's side is dropped. Asked at 2: Bob's duty is not outstanding.
+GIVETH A DEONTIC Person Action
+`not outstanding after the settle` MEANS
+  (choice) RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a1))
+
+#TRACE `not outstanding after the settle` AT 0 WITH
+  PARTY Alice DOES a0 AT 1
+  PARTY Obs DOES look1 AT 2
+
+-- asked before Alice acts, Bob's duty is outstanding: the read sees it as it stood
+GIVETH A DEONTIC Person Action
+`outstanding before the settle` MEANS
+  (choice) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY Bob MUST a1))
+
+#TRACE `outstanding before the settle` AT 0 WITH
+  PARTY Obs DOES look1 AT 1
+  PARTY Alice DOES a0 AT 2
+
+-- Bob's side failed at 3, while Alice's was still open (it stays visible until a side wins);
+-- Alice acts at 5 and settles the choice. Asked at 4 the miss counts; asked at 6 it does not.
+GIVETH A DEONTIC Person Action
+`the lost side's miss, before the settle` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3))
+  RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY Bob MUST a1))
+
+#TRACE `the lost side's miss, before the settle` AT 0 WITH
+  WAITUNTIL 4
+  PARTY Obs DOES look1 AT 4
+
+GIVETH A DEONTIC Person Action
+`the lost side's miss, after the settle` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3))
+  RAND (PARTY Obs MAY look1 PROVIDED NOT EVER FAILED (PARTY Bob MUST a1))
+
+#TRACE `the lost side's miss, after the settle` AT 0 WITH
+  WAITUNTIL 4
+  PARTY Alice DOES a0 AT 5
+  PARTY Obs DOES look1 AT 6
+
+-- a miss on the side that won is a real miss, and counts after the settle: Alice missed a0, and
+-- performed the reparation at 4, which settled the choice
+GIVETH A DEONTIC Person Action
+`the winning side's miss` MEANS
+  ((PARTY Alice MUST a0 WITHIN 3 LEST (PARTY Alice MUST a2 WITHIN 5))
+   ROR (PARTY Bob MUST a1 WITHIN 20))
+  RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY Alice MUST a0))
+
+#TRACE `the winning side's miss` AT 0 WITH
+  PARTY Alice DOES a2 AT 4
+  PARTY Obs DOES look1 AT 5
+
+-- a word that counts what a lost side did still does: PERFORMED is true of Bob's first duty, done
+-- at 1, before Alice's act at 2 settled the choice (the question put to Meng, card Q1)
+GIVETH A DEONTIC Person Action
+`performed on the lost side` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3 HENCE (PARTY Bob MUST a2 WITHIN 3)))
+  RAND (PARTY Obs MAY look1 PROVIDED PERFORMED (PARTY Bob MUST a1))
+
+#TRACE `performed on the lost side` AT 0 WITH
+  PARTY Bob DOES a1 AT 1
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 3
+
+-- a violated ban on the side that lost is not left out, and is not counted either: VIOLATED
+-- refuses by name, as it did (the question put to Meng, card Q1)
+GIVETH A DEONTIC Person Action
+`violated on the lost side` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob SHANT a1 WITHIN 10))
+  RAND (PARTY Obs MAY look1 PROVIDED VIOLATED (PARTY Bob SHANT a1))
+
+#TRACE `violated on the lost side` AT 0 WITH
+  PARTY Bob DOES a1 AT 1
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 3
+
+-- A read at the event that shows a settle, beside the choice, in both operand orders. The choice
+-- settles by Alice's permission lapsing at 3, which the event at 4 shows, and the read is at 4.
+-- The read does not see what its own event brings, but the lapse is an instant earlier, so the
+-- lost side is gone for it; both orders give the same answer (a read that came first used to be
+-- answered by the order the operands run in, which the check beside a sibling refuses).
+GIVETH A DEONTIC Person Action
+`a lapse shown at the read, choice first` MEANS
+  ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 10))
+  RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a1))
+
+GIVETH A DEONTIC Person Action
+`a lapse shown at the read, read first` MEANS
+  (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a1))
+  RAND ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 10))
+
+#TRACE `a lapse shown at the read, choice first` AT 0 WITH
+  PARTY Obs DOES look1 AT 4
+
+#TRACE `a lapse shown at the read, read first` AT 0 WITH
+  PARTY Obs DOES look1 AT 4
+
+-- the same for a miss that was before the lapse: Bob's duty failed at 2, Alice's permission lapsed at 3
+GIVETH A DEONTIC Person Action
+`a lost side's miss, a lapse shown at the read, choice first` MEANS
+  ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 2))
+  RAND (PARTY Obs MAY look1 PROVIDED NOT EVER FAILED (PARTY Bob MUST a1))
+
+GIVETH A DEONTIC Person Action
+`a lost side's miss, a lapse shown at the read, read first` MEANS
+  (PARTY Obs MAY look1 PROVIDED NOT EVER FAILED (PARTY Bob MUST a1))
+  RAND ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 2))
+
+#TRACE `a lost side's miss, a lapse shown at the read, choice first` AT 0 WITH
+  PARTY Obs DOES look1 AT 4
+
+#TRACE `a lost side's miss, a lapse shown at the read, read first` AT 0 WITH
+  PARTY Obs DOES look1 AT 4
+
+-- Alice acts at 2, the instant of the read: a read does not see what its own event brings (N19),
+-- so Bob's duty is still outstanding for it, whichever side of the choice runs first
+GIVETH A DEONTIC Person Action
+`an act at the read's instant, choice first` MEANS
+  ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 10))
+  RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY Bob MUST a1))
+
+GIVETH A DEONTIC Person Action
+`an act at the read's instant, read first` MEANS
+  (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY Bob MUST a1))
+  RAND ((PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 10))
+
+#TRACE `an act at the read's instant, choice first` AT 0 WITH
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 2
+
+#TRACE `an act at the read's instant, read first` AT 0 WITH
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 2
