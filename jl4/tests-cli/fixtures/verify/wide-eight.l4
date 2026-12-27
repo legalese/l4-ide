@@ -1,0 +1,21 @@
+-- An OR of eight two-condition ANDs, whose normal form is an AND of 256
+-- clauses: inside --max-nodes, and analysed. It took tens of seconds while
+-- the walk compiled a clause's whole context afresh at every node (#1432).
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 0` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)

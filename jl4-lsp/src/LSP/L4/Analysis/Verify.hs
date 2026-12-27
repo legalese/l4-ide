@@ -50,12 +50,12 @@
 -- @
 -- Decide -> LSP.L4.Viz.Ladder.doVisualize            -- ladder IR, AND\/OR normal form
 --        -> LSP.L4.Viz.QueryPlan.vizExprToBoolExpr   -- BoolExpr Int + labels + order
---        -> L4.Decision.BooleanDecisionQuery.compileDecisionQuery  -- the ROBDD
+--        -> L4.Decision.BooleanDecisionQuery.newSatSession         -- the ROBDD
 -- @
 --
 -- Satisfiability is then read off the compiled diagram: a reduced ordered BDD is
 -- the constant @0@ node if and only if the formula it encodes is unsatisfiable,
--- so @queryDecision@'s @determined@ field answers the question with no search.
+-- so 'BDQ.possible' answers the question with no search.
 -- That is the one thing a BDD gives away for free, and it is the whole engine
 -- here.
 module LSP.L4.Analysis.Verify
@@ -1208,30 +1208,65 @@ mapVars f = \case
 -- Analysis, per decision
 ----------------------------------------------------------------------------
 
--- | Is the formula satisfiable, given a context of things that must hold?
+-- | The walk's satisfiability checks, all over one diagram.
 --
--- Read straight off the ROBDD: the diagram reduces to the constant @0@ node
--- exactly when the formula has no satisfying assignment, and @queryDecision@'s
--- @determined@ field reports that node. Everything else the planner computes
--- (support, ranking, information gain) is lazy and is never forced here.
+-- What must hold where a node sits (its context) is carried down the walk
+-- already compiled ('BDQ.Held'), and a check conjoins the node with it. The
+-- normal form of a wide rule is an AND of hundreds of clauses, each checked
+-- against all the others: compiling a node with its whole context afresh at
+-- every node took tens of seconds on an OR of eight two-condition ANDs
+-- (#1432).
 --
--- @order@ must list every variable occurring in @ctx@ and @e@, or the compiler
--- errors; callers pass the decision's whole variable order.
--- | Is @e@, together with the context, satisfiable? Every call atom with a
--- meaning in @defs@ is replaced by that meaning first ('callMeanings'); the
--- meanings are fully unfolded already, so one pass suffices.
-satisfiable :: [Int] -> Map Int (BDQ.BoolExpr Int) -> [BDQ.BoolExpr Int] -> BDQ.BoolExpr Int -> Bool
-satisfiable order defs ctx e =
-  let expand = \case
-        BDQ.BVar v -> Map.findWithDefault (BDQ.BVar v) v defs
-        BDQ.BNot x -> BDQ.BNot (expand x)
-        BDQ.BAnd xs -> BDQ.BAnd (map expand xs)
-        BDQ.BOr xs -> BDQ.BOr (map expand xs)
-        BDQ.BImplies x y -> BDQ.BImplies (expand x) (expand y)
-        other -> other
-      compiled = BDQ.compileDecisionQuery order (expand (BDQ.BAnd (e : ctx)))
-      result = BDQ.queryDecision compiled mempty mempty
-   in result.determined /= Just False
+-- A formula is satisfiable exactly when its diagram is not the constant @0@
+-- ('BDQ.possible'). The session's variable order must list every variable a
+-- formula mentions, or the compiler errors; callers pass the decision's whole
+-- variable order.
+type Sat = State (BDQ.SatSession Int)
+
+-- | Compile a formula, with every call atom that has a meaning in @defs@
+-- replaced by that meaning first ('callMeanings'); the meanings are fully
+-- unfolded already, so one pass suffices.
+hold :: Map Int (BDQ.BoolExpr Int) -> BDQ.BoolExpr Int -> Sat BDQ.Held
+hold defs e = state (BDQ.holdIn (expand e))
+  where
+    expand = \case
+      BDQ.BVar v -> Map.findWithDefault (BDQ.BVar v) v defs
+      BDQ.BNot x -> BDQ.BNot (expand x)
+      BDQ.BAnd xs -> BDQ.BAnd (map expand xs)
+      BDQ.BOr xs -> BDQ.BOr (map expand xs)
+      BDQ.BImplies x y -> BDQ.BImplies (expand x) (expand y)
+      other -> other
+
+conjoin :: BDQ.Held -> BDQ.Held -> Sat BDQ.Held
+conjoin a b = state (BDQ.conjoinIn a b)
+
+-- | Can @e@ hold where the context does?
+satIn :: Map Int (BDQ.BoolExpr Int) -> BDQ.Held -> BDQ.BoolExpr Int -> Sat Bool
+satIn defs ctx e = BDQ.possible <$> (hold defs e >>= conjoin ctx)
+
+-- | The context conjoined with all of these but one, for each one in turn, and
+-- with all of them: from the conjunctions of what comes before each one and of
+-- what comes after it, so the number of conjunctions grows with their number
+-- and not with its square. Each conjunction can still walk the whole of the
+-- ones before it, so a flat AND of n conditions still takes about n² steps.
+allButEach :: BDQ.Held -> [BDQ.Held] -> Sat ([BDQ.Held], BDQ.Held)
+allButEach ctx hs = do
+  befores <- running ctx hs
+  afters <- running BDQ.heldTrue (reverse hs)
+  others <- zipWithM conjoin befores (drop 1 (reverse afters))
+  everyOne <- foldM conjoin ctx hs
+  pure (others, everyOne)
+  where
+    running acc = \case
+      [] -> pure [acc]
+      x : xs -> do
+        next <- conjoin acc x
+        (acc :) <$> running next xs
+
+-- | Are all of these true? Asked in order, and no further than the first that
+-- is not.
+allOf :: [Sat Bool] -> Sat Bool
+allOf = foldr (\check rest -> check >>= \ok -> if ok then rest else pure False) (pure True)
 
 varsOf :: BDQ.BoolExpr Int -> [Int]
 varsOf = \case
@@ -1271,7 +1306,7 @@ data Pass
 analyseBody
   :: Bool -> Map Int Text -> [Int] -> Map Int (BDQ.BoolExpr Int) -> Set Int -> BDQ.BoolExpr Int -> Maybe Written -> [Finding]
 analyseBody mayRefuse labels order defs listed body written
-  | not (sat [] body) =
+  | not (alone body) =
       [ Finding
           { findingKind = "unsat"
           , findingSite = "body"
@@ -1286,17 +1321,23 @@ analyseBody mayRefuse labels order defs listed body written
       topTautology
         <> map fst normal
         <> foldMap
-             (\w -> map fst (walk AsWritten (satisfiable (nubOrd (w.wOrder <> order)) defs) w.wLabels w.wStarts deadLimbs [] "body" w.wBody))
+             ( \w ->
+                 map fst $
+                   evalState
+                     (walk AsWritten w.wLabels w.wStarts deadLimbs [] BDQ.heldTrue "body" w.wBody)
+                     (BDQ.newSatSession (nubOrd (w.wOrder <> order)))
+             )
              written
   where
-    normal = walk Normalised sat labels Map.empty [] [] "body" body
+    normal = evalState (walk Normalised labels Map.empty [] [] BDQ.heldTrue "body" body) (BDQ.newSatSession order)
     -- The limbs the normal form reports as dead branches, with their sites,
     -- for the walk over the rule as written not to report the same condition
     -- again ('walk'). Both drawings' atoms are in one atom space, so a limb
     -- can be compared with a written condition; the written walk's order is
     -- widened by the analysis's to cover both.
     deadLimbs = [(f.findingSite, e) | (f, e) <- normal, f.findingKind == "dead-branch"]
-    sat = satisfiable order defs
+    -- Is the formula satisfiable on its own?
+    alone e = evalState (satIn defs BDQ.heldTrue e) (BDQ.newSatSession order)
     -- A finding that says a condition adds nothing says it of a rule that
     -- always answers: it reads the rule as if deleting the condition left what
     -- it answers as it was. A rule that may refuse can refuse for some inputs
@@ -1368,7 +1409,7 @@ analyseBody mayRefuse labels order defs listed body written
     topTautology
       | isSeam body = []
       | interesting body
-      , not (sat [] (BDQ.BNot body)) =
+      , not (alone (BDQ.BNot body)) =
           [ Finding
               { findingKind = "unreachable-outcome"
               , findingSite = "body"
@@ -1391,17 +1432,18 @@ analyseBody mayRefuse labels order defs listed body written
     -- form's own walk).
     walk
       :: Pass
-      -> ([BDQ.BoolExpr Int] -> BDQ.BoolExpr Int -> Bool)
       -> Map Int Text
       -> Map Text SrcPos
       -> [(Text, BDQ.BoolExpr Int)]
-      -> [BDQ.BoolExpr Int]
+      -> [Int]
+      -> BDQ.Held
       -> Text
       -> BDQ.BoolExpr Int
-      -> [(Finding, BDQ.BoolExpr Int)]
-    walk pass sat' labs starts dead = go []
+      -> Sat [(Finding, BDQ.BoolExpr Int)]
+    walk pass labs starts dead = go
       where
         normalised = pass == Normalised
+        sat' = satIn defs
         -- The sign is the finding's: False for one that says something can
         -- never hold, True for one that says something always holds
         -- ('readsThroughConstants').
@@ -1426,7 +1468,7 @@ analyseBody mayRefuse labels order defs listed body written
         -- also what kept the clauses the normal form manufactures out of the
         -- report: @x XOR y@ distributes into a conjunction containing
         -- @x OR NOT x@.
-        contingent e = sat' [] (BDQ.BNot e)
+        contingent e = sat' BDQ.heldTrue (BDQ.BNot e)
 
         -- Whether a site stands under an odd number of NOTs: its path is how it
         -- was reached, and @.not@ is the one step of it that negates. Under
@@ -1453,132 +1495,154 @@ analyseBody mayRefuse labels order defs listed body written
         -- An alternative the others cover is looked for under a NOT as
         -- anywhere (decided by Claude 2026-11-25, pending Meng's review).
         underOddNot site = odd (Text.count ".not" site)
-        reportedDead nv site ei =
-          any
-            ( \(ds, d) ->
-                seamPart ds == seamPart site
-                  && all (`elem` nv) (varsOf d)
-                  && not (sat' [d] ei)
-                  && not (sat' [BDQ.BNot d] (BDQ.BNot ei))
-            )
-            dead
+        reportedDead nv site ei = anyOf (map matches dead)
+          where
+            anyOf = foldr (\check rest -> check >>= \yes -> if yes then pure True else rest) (pure False)
+            matches (ds, d)
+              | seamPart ds == seamPart site, all (`elem` nv) (varsOf d) = do
+                  isD <- hold defs d
+                  notD <- hold defs (BDQ.BNot d)
+                  allOf [not <$> sat' isD ei, not <$> sat' notD (BDQ.BNot ei)]
+              | otherwise = pure False
         -- The steps of a site up to its first that is not a seam's.
         seamPart = takeWhile (`elem` ["body", "scope", "requirement"]) . Text.splitOn "."
 
         -- The first argument is the atoms of the NOT the subterm stands
         -- under, the nearest one; none outside every NOT.
-        go :: [Int] -> [BDQ.BoolExpr Int] -> Text -> BDQ.BoolExpr Int -> [(Finding, BDQ.BoolExpr Int)]
+        go :: [Int] -> BDQ.Held -> Text -> BDQ.BoolExpr Int -> Sat [(Finding, BDQ.BoolExpr Int)]
         go nv ctx site = \case
-          e@(BDQ.BAnd es)
-            | not (sat' ctx e) ->
+          e@(BDQ.BAnd es) -> do
+            holds <- sat' ctx e
+            if not holds
+              then
                 -- Stop here. Everything below an unsatisfiable conjunction is
                 -- vacuously dead, and saying so once per descendant is noise.
-                [ finding "unsat" False site e
-                    "these conditions cannot all hold at once in the context that reaches them — a double bind."
-                | normalised
-                ]
-            | otherwise ->
-                concat
-                  [ entailed <> go nv ctx' arm ei
-                  | (i, ei) <- zip [(0 :: Int) ..] es
-                  , let arm = site <> ".and[" <> Text.pack (show i) <> "]"
-                  , let ctx' = ctx <> [ej | (j, ej) <- zip [(0 :: Int) ..] es, j /= i]
-                  , let entailed =
-                          [ finding "vacuous-guard" True arm ei
-                              (answering "this condition is already entailed by the ones it is conjoined with, so it excludes nothing.")
-                          | not normalised
-                            -- Only a node drawn from source has a place in it.
-                            -- The ones without are a guarded chain's copies
-                            -- ('Written'): the negations of earlier guards that
-                            -- each row carries, which nobody wrote, and the
-                            -- guard itself. Mutually exclusive rows make those
-                            -- negations entailed by the row's own guard, in a
-                            -- rule with nothing redundant in it. Skipping every
-                            -- copy also skips a redundancy written inside a
-                            -- guard (decided by Claude 2026-11-25, pending
-                            -- Meng's review).
-                          , Map.member arm starts
-                          , not (underOddNot site && reportedDead nv site ei)
-                          , interesting ei
-                          , contingent ei
-                          , not (sat' ctx' (BDQ.BNot ei))
-                          ]
+                pure
+                  [ finding "unsat" False site e
+                      "these conditions cannot all hold at once in the context that reaches them — a double bind."
+                  | normalised
                   ]
-          BDQ.BOr es ->
-            concat
-              [ covered <>
-                if interesting ei && not (sat' ctx ei)
+              else do
+                (withSiblings, _) <- allButEach ctx =<< traverse (hold defs) es
+                concat <$> for (zip3 [(0 :: Int) ..] es withSiblings) \(i, ei, ctx') -> do
+                  let arm = site <> ".and[" <> Text.pack (show i) <> "]"
+                  entailed <-
+                    -- Only a node drawn from source has a place in it. The
+                    -- ones without are a guarded chain's copies ('Written'):
+                    -- the negations of earlier guards that each row carries,
+                    -- which nobody wrote, and the guard itself. Mutually
+                    -- exclusive rows make those negations entailed by the
+                    -- row's own guard, in a rule with nothing redundant in it.
+                    -- Skipping every copy also skips a redundancy written
+                    -- inside a guard (decided by Claude 2026-11-25, pending
+                    -- Meng's review).
+                    if not normalised && Map.member arm starts
+                      then
+                        allOf
+                          [ if underOddNot site then not <$> reportedDead nv site ei else pure True
+                          , pure (interesting ei)
+                          , contingent ei
+                          , not <$> sat' ctx' (BDQ.BNot ei)
+                          ]
+                      else pure False
+                  inner <- go nv ctx' arm ei
+                  pure $
+                    [ finding "vacuous-guard" True arm ei
+                        (answering "this condition is already entailed by the ones it is conjoined with, so it excludes nothing.")
+                    | entailed
+                    ]
+                      <> inner
+          BDQ.BOr es -> do
+            -- For the rule as written only: where each alternative is the only
+            -- one left to hold, and where none holds.
+            (onlyIts, noneHolds) <-
+              if normalised
+                then pure (map (const ctx) es, ctx)
+                else allButEach ctx =<< traverse (hold defs . BDQ.BNot) es
+            concat <$> for (zip3 [(0 :: Int) ..] es onlyIts) \(i, ei, onlyThis) -> do
+              let arm = site <> ".or[" <> Text.pack (show i) <> "]"
+              -- The dual of a redundant condition: an alternative every case of
+              -- which the others already let through, so the rule reads the
+              -- same with it deleted. It is reported as a vacuous guard, the
+              -- kind the normal form's clauses used to report it under, with a
+              -- message of its own (decided by Claude 2026-11-25, pending
+              -- Meng's review). A dead limb is covered vacuously, and is not
+              -- reported here: it is left to the other pass, whose dead branch
+              -- is a literal of the normal form's clauses. That pass reports
+              -- the limb only where a literal of it survives in a clause and is
+              -- dead there, so an alternative that can never hold, such as the
+              -- @a AND c AND (NOT a)@ of @b OR (a AND c AND (NOT a))@, goes
+              -- unreported. That is a limit, stated in the help and the doc
+              -- page, not a choice. Where the context already entails the whole
+              -- disjunction, every alternative is covered: that is the
+              -- condition the disjunction makes being redundant, or true on its
+              -- own, and is not said again here.
+              covered <-
+                if not normalised && Map.member arm starts
                   then
-                    [ finding "dead-branch" False arm ei
-                        (answering "this limb cannot hold in the context that reaches it; the rule reads identically with it deleted.")
-                    | normalised
-                    ]
-                  -- Into the alternative with the context of the OR, and
-                  -- not the negations of the alternatives beside it, so a
-                  -- condition that only they make redundant, such as the @a@
-                  -- of @(a AND b) OR ((NOT a) AND b)@, is not reported. That
-                  -- is a limit, stated in the help and the doc page, not a
-                  -- choice.
-                  else go nv ctx arm ei
-              | (i, ei) <- zip [(0 :: Int) ..] es
-              , let arm = site <> ".or[" <> Text.pack (show i) <> "]"
-              , let others = [ej | (j, ej) <- zip [(0 :: Int) ..] es, j /= i]
-                -- The dual of a redundant condition: an alternative every case
-                -- of which the others already let through, so the rule reads
-                -- the same with it deleted. It is reported as a vacuous guard,
-                -- the kind the normal form's clauses used to report it under,
-                -- with a message of its own (decided by Claude 2026-11-25,
-                -- pending Meng's review). A dead limb is covered vacuously, and
-                -- is not reported here: it is left to the other pass, whose
-                -- dead branch is a literal of the normal form's clauses. That
-                -- pass reports the limb only where a literal of it survives in
-                -- a clause and is dead there, so an alternative that can never
-                -- hold, such as the @a AND c AND (NOT a)@ of
-                -- @b OR (a AND c AND (NOT a))@, goes unreported. That is a
-                -- limit, stated in the help and the doc page, not a choice.
-                -- Where the context already entails the whole disjunction,
-                -- every alternative is covered: that is the condition the
-                -- disjunction makes being redundant, or true on its own, and
-                -- is not said again here.
-              , let covered =
-                      [ finding "vacuous-guard" False arm ei
-                          (answering "this alternative is already covered by the ones it is joined with, so it admits nothing new.")
-                      | not normalised
-                      , Map.member arm starts
-                      , interesting ei
-                      , not (null others)
+                    allOf
+                      [ pure (interesting ei && length es > 1)
                       , sat' ctx ei
-                      , sat' ctx (BDQ.BNot (BDQ.BOr es))
-                      , not (sat' (ctx <> [ei]) (BDQ.BNot (BDQ.BOr others)))
+                      , pure (BDQ.possible noneHolds)
+                      , not <$> sat' onlyThis ei
                       ]
-              ]
-          BDQ.BImplies scope req
-            | not (sat' ctx scope) ->
-                [ finding "vacuous-guard" False (site <> ".scope") scope
-                    (answering "the scope of this rule is unsatisfiable, so it reaches nobody and its requirement is never tested. Note the decision still evaluates TRUE — vacuously.")
-                | normalised
+                  else pure False
+              dead' <- if interesting ei then not <$> sat' ctx ei else pure False
+              inner <-
+                if dead'
+                  then
+                    pure
+                      [ finding "dead-branch" False arm ei
+                          (answering "this limb cannot hold in the context that reaches it; the rule reads identically with it deleted.")
+                      | normalised
+                      ]
+                  -- Into the alternative with the context of the OR, and not
+                  -- the negations of the alternatives beside it, so a condition
+                  -- that only they make redundant, such as the @a@ of
+                  -- @(a AND b) OR ((NOT a) AND b)@, is not reported. That is a
+                  -- limit, stated in the help and the doc page, not a choice.
+                  else go nv ctx arm ei
+              pure $
+                [ finding "vacuous-guard" False arm ei
+                    (answering "this alternative is already covered by the ones it is joined with, so it admits nothing new.")
+                | covered
                 ]
-            | otherwise ->
-                concat
-                  [ [ finding "unreachable-outcome" False site (BDQ.BAnd [scope, req])
-                        (answering "no case both falls within the scope and meets the requirement: whoever this rule reaches is necessarily in breach.")
-                    | normalised
-                    , interesting req
-                    , not (sat' (ctx <> [scope]) req)
-                    ]
+                  <> inner
+          BDQ.BImplies scope req -> do
+            reached <- sat' ctx scope
+            if not reached
+              then
+                pure
+                  [ finding "vacuous-guard" False (site <> ".scope") scope
+                      (answering "the scope of this rule is unsatisfiable, so it reaches nobody and its requirement is never tested. Note the decision still evaluates TRUE — vacuously.")
+                  | normalised
+                  ]
+              else do
+                inScope <- hold defs scope >>= conjoin ctx
+                inBreach <-
+                  if normalised && interesting req
+                    then not <$> sat' inScope req
+                    else pure False
+                addsNothing <-
+                  if normalised && interesting req
+                    then allOf [contingent req, not <$> sat' inScope (BDQ.BNot req)]
+                    else pure False
+                inside <- go nv ctx (site <> ".scope") scope
+                after <- go nv inScope (site <> ".requirement") req
+                pure $
+                  [ finding "unreachable-outcome" False site (BDQ.BAnd [scope, req])
+                      (answering "no case both falls within the scope and meets the requirement: whoever this rule reaches is necessarily in breach.")
+                  | inBreach
+                  ]
                     -- Built over the implication, which this finding says
                     -- always holds, so that a constant in the scope is read
                     -- the other way round, as there ('readsThroughConstants').
-                  , [ finding "unreachable-outcome" True site (BDQ.BImplies scope req)
-                        (answering "the scope already entails the requirement, so nothing within scope can breach it and the requirement adds nothing.")
-                    | normalised
-                    , interesting req
-                    , contingent req
-                    , not (sat' (ctx <> [scope]) (BDQ.BNot req))
-                    ]
-                  , go nv ctx (site <> ".scope") scope
-                  , go nv (ctx <> [scope]) (site <> ".requirement") req
-                  ]
+                    <> [ finding "unreachable-outcome" True site (BDQ.BImplies scope req)
+                           (answering "the scope already entails the requirement, so nothing within scope can breach it and the requirement adds nothing.")
+                       | addsNothing
+                       ]
+                    <> inside
+                    <> after
           -- Not descended into for the normal form's findings: under a negation
           -- the polarity flips, and "dead branch" would come to mean its own
           -- opposite. Reporting that under the same word would be worse than
@@ -1587,12 +1651,12 @@ analyseBody mayRefuse labels order defs listed body written
           -- the negation applies to unchanged, so it leaves the negation
           -- unchanged too (decided by Claude 2026-11-25, pending Meng's review).
           BDQ.BNot e
-            | normalised -> []
+            | normalised -> pure []
             | otherwise -> go (nubOrd (varsOf e)) ctx (site <> ".not") e
-          BDQ.BVar _ -> []
-          BDQ.BRefuse _ -> []
-          BDQ.BTrue -> []
-          BDQ.BFalse -> []
+          BDQ.BVar _ -> pure []
+          BDQ.BRefuse _ -> pure []
+          BDQ.BTrue -> pure []
+          BDQ.BFalse -> pure []
 
 
 ----------------------------------------------------------------------------
