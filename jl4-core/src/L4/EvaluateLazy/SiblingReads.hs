@@ -271,6 +271,15 @@ data Access = MkAccess
     -- failure); the other six ask what a norm's own entry says, which a compound's
     -- decision does not alter, so a compound's outcome written after such a read
     -- is nothing the read could have missed. 'True' for every other access
+  , acSettles :: !Bool
+    -- ^ for a read of the norm log: whether the settle of an @ROR@ can change its answer. A norm on
+    -- the side that lost is left out of @OUTSTANDING@, @EVER FAILED@, @UNCURED@ and @REPAIRED@ once
+    -- the settle has been shown (N18; #1450, remedy 4), so a read of one of those, made beside an
+    -- @ROR@ that settles at the same event, would answer by the order the sides run in. (A read inside
+    -- it is not compared: the fulfilment carries no effective instant, and a read does not see the
+    -- consequence of its own event, N19.)
+    -- It is compared with the outcome of an @ROR@ fulfilled in step, and with no other. 'True'
+    -- for every other access
   , acTie :: !Bool
     -- ^ for a read of the norm log: whether another event shares the stamp of the event the read
     -- is made at. Such a read cannot tell a compound that the other event decided from one that its
@@ -577,7 +586,7 @@ checkRead key cell readAll hidden site inst st
     -- (ruled 2026-12-24). Where they part at an ROR the refusal stays, assumed
     -- and not ruled.
     partsAtRand s = maybe False ((== "RAND") . (.scOp)) (IntMap.lookup s st.ssScopes)
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing st.ssHosts Nothing True False
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if readAll then "RECALL ALL" else "RECALL") (takenOn st.ssPath st) Nothing Nothing st.ssHosts Nothing True True False
     changed
       | readAll = Nothing
       | otherwise = listToMaybe
@@ -691,7 +700,7 @@ registerChange why clock cells inst st
         verb = case why of
           Settled  -> "ROR"
           Returned -> "RECALL"
-        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing st1.ssHosts Nothing True False
+        theChange = MkAccess (instantOf st1 clock) clock st1.ssPath Nothing verb (takenOn st1.ssPath st1) Nothing Nothing st1.ssHosts Nothing True True False
         madeBefore s r c = datedAfter c.acInstant r.acInstant
           || case (IntMap.lookup s r.acTaken, IntMap.lookup s c.acTaken) of
             (Just m, Just n) -> m < n && not (datedAfter r.acInstant c.acInstant)
@@ -767,7 +776,7 @@ checkWrite key cell verb serial value site inst st
         Nothing  -> Right (traceHere st) {ssCells = Map.insert (key, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
     cl = resolved st (Map.findWithDefault emptyLog (key, cell) st.ssCells)
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts Nothing True False
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site verb (takenOn st.ssPath st) value (Just serial) st.ssHosts Nothing True True False
     missed = listToMaybe
       [ refusal inst st key cell PastMissed r w s
       | r0 <- reverse cl.clReads, Just (s, r, w) <- [apart st r0 theWrite]
@@ -797,8 +806,8 @@ normLogKey = OwnKey "\NULnorm log"
 -- when it is made but is by the instant it carries, is refused by name, and
 -- not answered from: N19's snapshot, which would answer it, is not built.
 -- The entries of the read's own chain are not a sibling's.
-checkNormRead :: Text -> Text -> Rational -> Bool -> Bool -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormRead pat cell d sensitive tie site inst st
+checkNormRead :: Text -> Text -> Rational -> Bool -> Bool -> Bool -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormRead pat cell d sensitive settles tie site inst st
   | not (inCompound st) = Right st
   | otherwise = case conflict of
       Just msg -> Left msg
@@ -808,7 +817,7 @@ checkNormRead pat cell d sensitive tie site inst st
     -- the writes that could decide the answer: those of this cell, and the
     -- outcomes of compounds, which are for no action ('joinCell')
     wild = normCell st joinCell
-    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site pat (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d) sensitive tie
+    theRead = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site pat (takenOn st.ssPath st) Nothing Nothing st.ssHosts (Just d) sensitive settles tie
     conflict = listToMaybe
       [ normRefusal inst st cell s r w
       | w0 <- toList cl.clWrites <> toList wild.clWrites, Just (s, r, w) <- [apart st theRead w0]
@@ -842,9 +851,15 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- were refused for an entry that neither wrote (found in use, 2026-12-27). A norm
 -- that a @HENCE@ or @LEST@ armed at this event is a write of this event, and is
 -- checked as before.
--- @breached@ says that the entry is the breach of a compound.
-checkNormWrite :: Bool -> Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
-checkNormWrite isArming rootArming breached cell seen effective site inst st
+-- @breached@ says that the entry is the breach of a compound; @settleOr@, that it is the fulfilment of an
+-- @ROR@ run in step, which settled a choice and dropped a side.
+--
+-- No test reaches the @settleOr@ check: with it forced off (and with the read's @settles@ flag in
+-- 'L4.EvaluateLazy.Machine'), none of the norm-log examples and none of the core specs changes, and
+-- no case was found that needs it (#1450). It is kept as a guard, because it can only add a refusal.
+-- A case that makes it fire should become a fixture, and then this note goes.
+checkNormWrite :: Bool -> Bool -> Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
+checkNormWrite isArming rootArming breached settleOr cell seen effective site inst st
   | not (inCompound st) && cell /= joinCell = Right st
   | isArming, Just t <- seen, Just now <- instantOf st st.ssClock, t < now || (rootArming && t <= now) = Right st
   | otherwise = case conflict of
@@ -852,11 +867,11 @@ checkNormWrite isArming rootArming breached cell seen effective site inst st
       Nothing  -> Right (traceHere st) {ssCells = Map.insert (normLogKey, cell) cl {clWrites = cl.clWrites |> theWrite} st.ssCells}
   where
     cl = normCell st cell
-    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if cell == joinCell then "JOIN" else "FATE") (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen True False
+    theWrite = MkAccess (instantOf st st.ssClock) st.ssClock st.ssPath site (if cell == joinCell then "JOIN" else "FATE") (takenOn st.ssPath st) Nothing Nothing st.ssHosts seen True True False
     -- a compound's outcome can be what a read in the compound depends on, if the read is of a word
     -- that looks at whether a compound had decided ('acSensitive')
     readsToCheck
-      | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads, r0.acSensitive ]
+      | cell == joinCell = [ (c, r0) | ((k, c), cl') <- Map.toList st.ssCells, k == normLogKey, r0 <- reverse (resolved st cl').clReads, r0.acSensitive || (settleOr && r0.acSettles) ]
       | otherwise        = [ (cell, r0) | r0 <- reverse cl.clReads ]
     conflict = listToMaybe (siblingConflicts <> insideConflicts)
     siblingConflicts =

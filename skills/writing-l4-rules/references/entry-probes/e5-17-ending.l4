@@ -1,0 +1,74 @@
+-- Entry 5.17: a term, a power to end early, and what survives.
+-- The wording is invented; no real contract's text is reproduced.
+-- Run with `l4 run e5-17-ending.l4`. Read by `unstable` from 2026-12-27; `main` does not
+-- read UNTIL or EXPIRES. What each trace gives is said above it.
+
+DECLARE Role IS ONE OF Cleaner, Customer
+DECLARE Act IS ONE OF
+    `clean the offices`
+    `make good the missed clean`
+    `pay for a clean`
+    `give notice to end on` HAS `last day` IS A NUMBER
+    `end the agreement at once`
+    `disclose what was seen on the premises`
+
+GIVETH A DEONTIC Role Act
+`cl 2 -- a clean every week` MEANS
+    PARTY Cleaner
+    MUST `clean the offices`
+    WITHIN 7
+    HENCE `cl 2 -- a clean every week`
+    LEST PARTY Cleaner
+         MUST `make good the missed clean`
+         WITHIN 3
+         HENCE `cl 2 -- a clean every week`
+         LEST BREACH BY Cleaner BECAUSE "cl 2: a clean was missed and not made good"
+
+GIVETH A DEONTIC Role Act
+`cl 5 -- the price of each clean` MEANS
+    PARTY Cleaner
+    MAY `clean the offices`
+    WITHIN 20
+    HENCE (PARTY Customer
+           MUST `pay for a clean`
+           WITHIN 30
+           LEST BREACH BY Customer BECAUSE "cl 5: a clean was not paid for")
+          RAND `cl 5 -- the price of each clean`
+
+GIVETH A DEONTIC Role Act
+`cl 9 -- confidentiality` MEANS
+    PARTY Cleaner
+    SHANT `disclose what was seen on the premises`
+    WITHIN 1000
+    LEST BREACH BY Cleaner BECAUSE "cl 9: a confidence was broken"
+
+GIVETH A DEONTIC Role Act
+`the agreement` MEANS
+    (EXPIRES ON end
+        WHEN PARTY Customer DOES `give notice to end on` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 30)
+     UNTIL PARTY Customer DOES `end the agreement at once` PROVIDED OUTSTANDING (PARTY Cleaner MUST `make good the missed clean`)
+     EXPIRES ON 365
+        `cl 2 -- a clean every week`)
+    RAND `cl 5 -- the price of each clean`
+    RAND `cl 9 -- confidentiality`
+
+-- T1. Cleaned on day 6, no clean by day 13, ended at once on day 14. The make-good due by
+-- day 16 is kept, and the price of the first clean is still owed, due by day 36.
+#TRACE `the agreement` AT 0 WITH
+    PARTY Cleaner  DOES `clean the offices` AT 6
+    PARTY Customer DOES `end the agreement at once` AT 14
+
+-- T2. Ended "at once" on day 10, when nothing has been missed: it goes on.
+#TRACE `the agreement` AT 0 WITH
+    PARTY Cleaner  DOES `clean the offices` AT 6
+    PARTY Customer DOES `end the agreement at once` AT 10
+
+-- The shape this entry says not to write: the power as an alternative of an ROR.
+GIVETH A DEONTIC Role Act
+`the power as an alternative` MEANS
+    `cl 2 -- a clean every week`
+    ROR (PARTY Customer MAY `end the agreement at once`)
+
+-- T3. FULFILLED: the missed clean, which was owed by day 10, is released with the rest.
+#TRACE `the power as an alternative` AT 0 WITH
+    PARTY Customer DOES `end the agreement at once` AT 8

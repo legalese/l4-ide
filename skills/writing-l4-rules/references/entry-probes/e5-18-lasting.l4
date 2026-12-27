@@ -1,0 +1,67 @@
+IMPORT lasting
+
+-- Entry 5.18: "shall maintain", "shall keep", "at all times during the term".
+-- The wording is invented; no real contract's text is reproduced.
+-- Run with `l4 run e5-18-lasting.l4`. Read by `unstable` from 2026-12-27; `main` has neither
+-- UNTIL nor the library. What each trace gives is said above it.
+
+DECLARE Role IS ONE OF Cleaner, Customer, Insurer
+DECLARE Act IS ONE OF
+    `take out cover through` HAS `last day` IS A NUMBER
+    `cancel the cover`
+    `clean the offices`
+
+-- The shape this entry says not to write.
+GIVETH A DEONTIC Role Act
+`cl 7 as a single act` MEANS
+    PARTY Cleaner
+    MUST `take out cover through` `any day`
+    WITHIN 5
+    LEST BREACH BY Cleaner BECAUSE "cl 7: no cover"
+
+-- T1. FULFILLED, with 200 days uncovered.
+#TRACE `cl 7 as a single act` AT 0 WITH
+    PARTY Cleaner DOES `take out cover through` 100 AT 2
+    WAITUNTIL 300
+
+-- What each act does to the cover.
+GIVEN act IS AN Act
+GIVETH A `Change`
+`cl 7 -- what each act does to the cover` act MEANS
+    CONSIDER act
+    WHEN `take out cover through` day THEN `in order at least through` day
+    WHEN `cancel the cover`           THEN `out of order`
+    OTHERWISE `no change`
+
+GIVETH A DEONTIC Role Act
+`cl 7 -- the Cleaner shall maintain cover` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS Cleaner
+        `what each act changes`    IS `cl 7 -- what each act does to the cover`
+        `watched from`             IS 0
+        `at first it is`           IS `out of order`
+        `must be in order from`    IS 5
+        `must be in order through` IS `no end`
+        `if it is out of order`    IS `one failure ends the duty`
+        `the consequence`          IS BREACH BY Cleaner BECAUSE "cl 7: no cover"
+
+GIVETH A DEONTIC Role Act
+`cl 7, during the term` MEANS
+    EXPIRES ON 365
+        `cl 7 -- the Cleaner shall maintain cover`
+
+-- T2. BREACH at 101, the first day without cover.
+#TRACE `cl 7, during the term` AT 0 WITH
+    PARTY Cleaner DOES `take out cover through` 100 AT 2
+    WAITUNTIL 300
+
+-- T3. FULFILLED: renewed in time, and covered through the last day of the term.
+#TRACE `cl 7, during the term` AT 0 WITH
+    PARTY Cleaner DOES `take out cover through` 100 AT 2
+    PARTY Cleaner DOES `take out cover through` 365 AT 90
+    WAITUNTIL 400
+
+-- T4. BREACH at 50, by the Cleaner, although the Insurer acted.
+#TRACE `cl 7, during the term` AT 0 WITH
+    PARTY Cleaner DOES `take out cover through` 365 AT 2
+    PARTY Insurer DOES `cancel the cover` AT 50

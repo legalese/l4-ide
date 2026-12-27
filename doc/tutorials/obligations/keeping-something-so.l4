@@ -1,0 +1,238 @@
+IMPORT lasting
+
+-- Companion file for the tutorial "Keeping Something So".
+--
+-- The same tenancy as "One Obligation": Ms Ng lets a flat to Alice. Two of
+-- its clauses are not about doing something once, but about how things have
+-- to stand all through the lease:
+--
+--   Alice keeps the flat insured
+--   Ms Ng keeps the heating working, and has three days to repair it
+--
+-- Every example on the tutorial page also lives here, in the order the page
+-- presents them. Run it with:
+--     l4 run keeping-something-so.l4
+
+
+-- ====================================================================
+-- Who can act, and what can be done.
+-- ====================================================================
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`, `the insurer`
+
+DECLARE Action IS ONE OF
+    `Take out a policy`  HAS holder     IS AN Actor
+                             `last day` IS A NUMBER
+    `Cancel the policy`  HAS canceller  IS AN Actor
+    `Report a fault`     HAS reporter   IS AN Actor
+    `Repair the heating` HAS repairer   IS AN Actor
+    Pay                  HAS payer  IS AN Actor
+                             payee  IS AN Actor
+                             amount IS A NUMBER
+    `Hand back the keys` HAS tenant IS AN Actor
+
+
+-- ====================================================================
+-- Step 1. One act is not enough.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`take out a policy, once` MEANS
+    PARTY  Alice
+    MUST   (`Take out a policy` Alice `any day`)
+    WITHIN 7
+    LEST   BREACH BY Alice BECAUSE "the flat was not insured"
+
+-- A policy that runs through day 100, in a lease of a year.
+#TRACE `take out a policy, once` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    (WAITUNTIL 200)
+
+
+-- ====================================================================
+-- Step 2. What each act does.
+-- ====================================================================
+
+GIVEN act IS AN Action
+GIVETH A `Change`
+`what each act does to the cover` act MEANS
+    CONSIDER act
+    WHEN `Take out a policy` who day THEN `in order at least through` day
+    WHEN `Cancel the policy` who     THEN `out of order`
+    OTHERWISE `no change`
+
+
+-- ====================================================================
+-- Step 3. The duty.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`Alice keeps the flat insured` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS Alice
+        `what each act changes`    IS `what each act does to the cover`
+        `watched from`             IS 0
+        `at first it is`           IS `out of order`
+        `must be in order from`    IS 7
+        `must be in order through` IS 365
+        `if it is out of order`    IS `one failure ends the duty`
+        `the consequence`          IS BREACH BY Alice BECAUSE "the flat was not insured"
+
+
+-- ====================================================================
+-- Step 4. Play it forward.
+-- ====================================================================
+
+-- The policy runs out on day 100 and nobody says so.
+#TRACE `Alice keeps the flat insured` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    (WAITUNTIL 200)
+
+-- A second policy is taken out in time.
+#TRACE `Alice keeps the flat insured` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    PARTY Alice DOES `Take out a policy` Alice 365 AT 95
+    (WAITUNTIL 366)
+
+-- The insurer cancels the policy. Alice answers for it.
+#TRACE `Alice keeps the flat insured` AT 0 WITH
+    PARTY Alice         DOES `Take out a policy` Alice 365       AT 3
+    PARTY `the insurer` DOES `Cancel the policy` `the insurer`   AT 50
+
+-- Still running on day 50. `l4 lts` says it best.
+#TRACE `Alice keeps the flat insured` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    (WAITUNTIL 50)
+
+-- Nothing at all happens by day 7.
+#TRACE `Alice keeps the flat insured` AT 0 WITH
+    (WAITUNTIL 8)
+
+
+-- ====================================================================
+-- Step 5. Days to put it right.
+-- ====================================================================
+
+GIVEN act IS AN Action
+GIVETH A `Change`
+`what each act does to the heating` act MEANS
+    CONSIDER act
+    WHEN `Report a fault` who     THEN `out of order`
+    WHEN `Repair the heating` who THEN `in order until changed`
+    OTHERWISE `no change`
+
+GIVETH A DEONTIC Actor Action
+`Ms Ng keeps the heating working` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS `Ms Ng`
+        `what each act changes`    IS `what each act does to the heating`
+        `watched from`             IS 0
+        `at first it is`           IS `in order until changed`
+        `must be in order from`    IS 0
+        `must be in order through` IS 365
+        `if it is out of order`    IS `days to put it right` 3
+        `the consequence`          IS PARTY  `Ms Ng`
+                                      MUST   (Pay `Ms Ng` Alice 100)
+                                      WITHIN 14
+                                      LEST   BREACH BY `Ms Ng` BECAUSE "the heating was not repaired, and nothing was paid for it"
+
+-- A fault on day 40, repaired on day 42.
+#TRACE `Ms Ng keeps the heating working` AT 0 WITH
+    PARTY Alice   DOES `Report a fault` Alice       AT 40
+    PARTY `Ms Ng` DOES `Repair the heating` `Ms Ng` AT 42
+    (WAITUNTIL 366)
+
+-- A fault on day 40, and still no repair on day 44: $100 is owed.
+#TRACE `Ms Ng keeps the heating working` AT 0 WITH
+    PARTY Alice   DOES `Report a fault` Alice       AT 40
+    (WAITUNTIL 44)
+
+-- Neither a repair nor the money.
+#TRACE `Ms Ng keeps the heating working` AT 0 WITH
+    PARTY Alice   DOES `Report a fault` Alice       AT 40
+    (WAITUNTIL 60)
+
+
+-- ====================================================================
+-- Step 6. For as long as the lease lasts.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`Alice keeps the flat insured, with no last day` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS Alice
+        `what each act changes`    IS `what each act does to the cover`
+        `watched from`             IS 0
+        `at first it is`           IS `out of order`
+        `must be in order from`    IS 7
+        `must be in order through` IS `no end`
+        `if it is out of order`    IS `one failure ends the duty`
+        `the consequence`          IS BREACH BY Alice BECAUSE "the flat was not insured"
+
+GIVETH A DEONTIC Actor Action
+`the rent, again and again` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  `the rent, again and again`
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+GIVETH A DEONTIC Actor Action
+`the lease` MEANS
+    UNTIL PARTY Alice DOES `Hand back the keys` Alice
+        `the rent, again and again`
+        RAND `Alice keeps the flat insured, with no last day`
+
+-- Alice leaves on day 45. Her policy runs out on day 100, and nobody minds.
+#TRACE `the lease` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500        AT 30
+    PARTY Alice DOES `Hand back the keys` Alice    AT 45
+    (WAITUNTIL 200)
+
+-- She stays, and pays the rent, and the policy runs out on day 100.
+#TRACE `the lease` AT 0 WITH
+    PARTY Alice DOES `Take out a policy` Alice 100 AT 3
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500        AT 30
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500        AT 60
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500        AT 90
+    (WAITUNTIL 102)
+
+
+-- ====================================================================
+-- Now you try: the solution.
+-- ====================================================================
+
+DECLARE `Alarm act` IS ONE OF
+    `Report a dead alarm` HAS reporter IS AN Actor
+    `Change the battery`  HAS changer  IS AN Actor
+
+GIVEN act IS AN `Alarm act`
+GIVETH A `Change`
+`what each act does to the alarm` act MEANS
+    CONSIDER act
+    WHEN `Report a dead alarm` who THEN `out of order`
+    WHEN `Change the battery` who  THEN `in order until changed`
+
+GIVETH A DEONTIC Actor `Alarm act`
+`Alice keeps the smoke alarm working` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS Alice
+        `what each act changes`    IS `what each act does to the alarm`
+        `watched from`             IS 0
+        `at first it is`           IS `in order until changed`
+        `must be in order from`    IS 0
+        `must be in order through` IS 180
+        `if it is out of order`    IS `days to put it right` 2
+        `the consequence`          IS BREACH BY Alice BECAUSE "the smoke alarm did not work"
+
+-- Dead on day 20, and a new battery on day 22: in time.
+#TRACE `Alice keeps the smoke alarm working` AT 0 WITH
+    PARTY `Ms Ng` DOES `Report a dead alarm` `Ms Ng` AT 20
+    PARTY Alice   DOES `Change the battery` Alice    AT 22
+    (WAITUNTIL 181)
+
+-- Dead on day 20, and a new battery on day 23: too late.
+#TRACE `Alice keeps the smoke alarm working` AT 0 WITH
+    PARTY `Ms Ng` DOES `Report a dead alarm` `Ms Ng` AT 20
+    PARTY Alice   DOES `Change the battery` Alice    AT 23

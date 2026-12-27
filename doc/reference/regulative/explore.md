@@ -945,6 +945,8 @@ These are sorted by which signal carries them.
 
 ### Loud: the exit status is not 0, and the line says why
 
+- **A contract that can be ended (exit 1).** The explorer does not follow [`UNTIL` or `EXPIRES`](UNTIL.md) yet, nor a [lasting duty](../libraries/lasting.md), which is written with `UNTIL`.
+  It names the rule and says so, and still explores the other rules of the file.
 - **Refused (exit 2).** An act the rules leave open has a `NUMBER`, `STRING`, `LIST` or `MAYBE` in it.
   The coverage line has `REFUSED n` and the text before it names the variable, its type and the field.
   On the dinner fixture whose record of Bob's purchase carries its time: `` `act` of type Act, constructor `ledger records Bob's purchase` (its field `recorded at` is a NUMBER, and a NUMBER has no finite set of values) `` (`jl4/examples/explore/brief/refused-number.l4`, 3 states, 4 transitions, exit 2).

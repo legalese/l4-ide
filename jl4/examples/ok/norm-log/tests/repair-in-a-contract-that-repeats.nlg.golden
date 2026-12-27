@@ -1,0 +1,4 @@
+executing contract `ends if uncured` at 0 with the following events: party `Alice` did `rent and fee` at 35 party `Ms Ng` did `end the lease` at 50
+executing contract `ends only while the late payment is open` at 0 with the following events: party `Alice` did `rent and fee` at 35 party `Ms Ng` did `end the lease` at 50
+executing contract `ends only while the late payment is open` at 0 with the following events: `WAITUNTIL` with 31 party `Ms Ng` did `end the lease` at 40
+executing contract `ends if uncured, the months beside` at 0 with the following events: party `Alice` did `rent and fee` at 35 party `Ms Ng` did `end the lease` at 50

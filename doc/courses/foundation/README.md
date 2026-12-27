@@ -12,7 +12,7 @@ The course takes you from zero to modelling a small legal scheme. You will learn
 - [Module 3: Control flow](module-3-control-flow.md): `IF`, `BRANCH`, `CONSIDER`, boolean logic and lists.
 - [Module 4: Decision logic](module-4-decision-logic.md): constitutive rules with `DECIDE` and `MEANS`, signatures, `WHERE`, `MAYBE` and dates.
 - [Module 5: Functions](module-5-functions.md): calling functions, recursion, and higher-order functions such as `map` and `filter`.
-- [Module 6: Regulative rules](module-6-regulative.md): obligations, permissions and prohibitions, chained with `HENCE` and `LEST` and tested with `#TRACE`.
+- [Module 6: Regulative rules](module-6-regulative.md): obligations, permissions and prohibitions, chained with `HENCE` and `LEST`, ended with `UNTIL` and `EXPIRES`, and tested with `#TRACE`.
 - [Module 7: Putting it together](module-7-capstone.md): a complete model of a charity registration scheme.
 
 ## After this course

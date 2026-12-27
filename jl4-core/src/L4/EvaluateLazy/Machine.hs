@@ -188,7 +188,7 @@ import qualified Data.Time.Format as TimeFormat
 import Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import Data.Time.Format.ISO8601 (iso8601Show)
 import qualified Data.Time.Zones as TZ
-import L4.Cycles (libraryFile)
+import L4.Cycles (isLastingLibrary)
 import L4.Annotation
 import qualified L4.Elaborate as Elaborate
 import L4.Evaluate.Ledger
@@ -207,7 +207,8 @@ import L4.Evaluate.Ledger
   , storeTakeSerial
   , storeVersion
   , storeReach
-  , storeDrop
+  , storeDropSeen
+  , Settle (stSeen)
   , skippedAt
   , pathsOf
   , plainView
@@ -229,7 +230,7 @@ import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
 import L4.EvaluateLazy.Endings
 import L4.Evaluate.NormLog
-import L4.Evaluate.NormLog.Read (BearerPattern (..), answerRead, readPattern)
+import L4.Evaluate.NormLog.Read (BearerPattern (..), answerReadWith, readPattern)
 import qualified L4.Evaluate.NormLog.Read as NormRead
 import L4.EvaluateLazy.DeonticStep hiding (Branch)
 import L4.EvaluateLazy.Fates
@@ -1504,9 +1505,11 @@ tellFate e = do
   -- later event; a read at the deadline does not see it, and is not decided by it)
   let seen = e.neObserved
   case e.neActionHead of
-    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) False cell seen e.neEffective Nothing)
+    Just cell -> siblingCheck (checkNormWrite (e.neFate == FateArmed) (isNothing e.neOrigin) False False cell seen e.neEffective Nothing)
     Nothing | NormRead.isJoinOutcome e.neFate ->
-      siblingCheckWith True (checkNormWrite False False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) joinCell seen e.neEffective Nothing)
+      -- the fulfilment of an @ROR@ run in step settled a choice (it carries the instant of the
+      -- event that showed it) and dropped a side, which four words leave out from then on
+      siblingCheckWith True (checkNormWrite False False (case e.neFate of { FateJoinedBreached _ -> True; _ -> False }) (e.neFate == FateJoinedFulfilled JoinOr && isJust e.neObserved) joinCell seen e.neEffective Nothing)
     Nothing -> pure ()
   store <- asks (.envLedger)
   liftIO (modifyIORef' store (storeAppendNorm e))
@@ -3728,14 +3731,16 @@ finishNormRead word d who modal con branch site = do
         h <- liftIO (readIORef l.dlHorizon)
         stamps <- liftIO (readIORef l.dlEventStamps)
         pure (maybe False (\ t -> maybe False ((> 1) . Set.size) (Map.lookup t stamps)) h)
-      -- a compound's outcome can change the answer of only three words, and only of a read that
+      -- a compound's outcome can change the answer of only three words (four, for the fulfilment of an ROR that settled a choice: 'settles'), and only of a read that
       -- matches a norm of the log: a read that matches none says "no" whatever any compound
       -- decided (#1450, remedy 1), so it is no read of a compound's outcome. What a sibling
       -- arms or fails is still checked, in the cell of the action the read names
-      let sensitive = word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]
-                        && NormRead.patternCouldMatch pat entries
+      let couldMatch = NormRead.patternCouldMatch pat entries
+          sensitive = word `elem` [ReadOutstanding, ReadUncured, ReadRepaired] && couldMatch
+          -- no test reaches what 'settles' turns on (see 'checkNormWrite'); it is kept because it can only refuse
+          settles = word `elem` [ReadOutstanding, ReadEverFailed, ReadUncured, ReadRepaired] && couldMatch
       for_ (NormRead.readCells word pat entries) \ cell ->
-        siblingCheck (checkNormRead acts cell d sensitive tieStamp site)
+        siblingCheck (checkNormRead acts cell d sensitive settles tieStamp site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at
@@ -3745,7 +3750,8 @@ finishNormRead word d who modal con branch site = do
             ts -> Just (maximum ts)
       when (maybe True (d >) horizon) $ userException $ UserError $
         "a norm-log read (" <> readWordText word <> ") cannot be answered: " <> NormRead.prettyRefusal (NormRead.FutureInstant d horizon)
-      case answerRead word d pat entries of
+      let drops = [ NormRead.MkDrop sc i st.stSeen | ((sc, i), st) <- Map.toList store.dropped ]
+      case answerReadWith drops word d pat entries of
         Left r  -> userException (UserError ("a norm-log read (" <> readWordText word <> ") cannot be answered: " <> NormRead.prettyRefusal r))
         Right b -> continueBackward (ValBool b)
     _ -> userException (UserError ("a norm-log read (" <> readWordText word <> ") ran with the norm log switched off, so it would see no norms"))
@@ -4699,11 +4705,14 @@ lockstepSettle ls = case () of
         -- got to do is unknown
         let refused = [ i | (i, SlotRefused _) <- others ]
         for_ refused \ i -> for_ (take 1 (drop i ls.lsAlts)) (registerUnrunOf ls i True)
-        rorSettled ls (map fst others <> map fst ls.lsDropped)
+        seenAt <- rorSettled ls (map fst others <> map fst ls.lsDropped)
         -- with a refusal held at or before this event, which alternative would
         -- have settled the choice first is not known (card S1, condition (2)),
         -- so the join does not say which part decided
-        joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled noInstants
+        -- the fulfilment carries the instant of the event that showed the settle as its
+        -- observed instant ('stSeen'), where that is known, so that a read as at an instant
+        -- can say whether the choice had settled yet (#1450, remedy 4)
+        joinedStep ls.lsScope ls.lsEnv ls.lsOp JoinFulfilled (Nothing, seenAt)
           (if null refused then Just (case fulfilled of [0] -> LeftSide; [1] -> RightSide; _ -> BothSides) else Nothing) False
         continueBackward ValFulfilled
     -- a breached alternative, while another is still waiting, is dropped
@@ -4892,10 +4901,9 @@ doneBefore = "All that an UNTIL or EXPIRES could end was done before the ending 
 
 -- | Does what follows an ending stand in the library of lasting duties? An author who
 -- calls it wrote no @UNTIL@, so a note about that one would only puzzle (LASTING-DUTIES-SPEC).
--- The service names every module @project:/…@, and takes a library's name for the library.
 ofTheLibrary :: RExpr -> Bool
 ofTheLibrary e = case rangeOf e of
-  Just rng -> libraryFile rng.moduleUri == Just "lasting.l4" || (fromNormalizedUri rng.moduleUri).getUri == "project:/lasting.l4"
+  Just rng -> isLastingLibrary rng.moduleUri
   Nothing  -> False
 
 -- | A deadline that can lie before the duty that has it was entered: a date, or a time
@@ -5695,7 +5703,7 @@ waitsForEvent = \ case
 -- sibling-read check ('registerChange'): every cell with a write that a
 -- dropped alternative made or was served, so that the answer does not turn on
 -- which side reached a shared name first.
-rorSettled :: LockstepFrame -> [Int] -> Eval ()
+rorSettled :: LockstepFrame -> [Int] -> Eval (Maybe Rational)
 rorSettled ls alternatives = do
   (stamp, when') <- case (ls.lsTurn, ls.lsCell) of
     (Just (Lapse d), _) -> pure (Just d, At d)
@@ -5710,12 +5718,17 @@ rorSettled ls alternatives = do
         [ viewKey party path
         | (party, path, prov) <- storeEntries store
         , any (passesThrough pairs) (pathsOf store prov) ])
-  liftIO (writeIORef storeRef (storeDrop stamp pairs store))
+  -- the event that showed the settle: the act itself, or the event that passed the deadline
+  seen <- case ls.lsCell of
+    Just (Just e) -> peekStamp e
+    _             -> pure Nothing
+  liftIO (writeIORef storeRef (storeDropSeen stamp seen pairs store))
   -- outside every compound there is no sibling to tell, and the list of cells
   -- is not built ('storeDrop' makes its own pass over the ledger either way)
   st <- readEvalRef (.siblings)
   when (inCompound st && not (null touched)) $
     siblingCheck (registerChange Settled when' touched)
+  pure seen
 
 -- | A cell as the sibling-read check names it: the ledger it is in, a party's
 -- own or ('Nothing') the official record, and its name.

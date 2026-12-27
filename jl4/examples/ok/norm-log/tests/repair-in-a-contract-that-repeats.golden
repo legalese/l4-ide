@@ -1,0 +1,48 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+repair-in-a-contract-that-repeats.l4:32:1-34:45:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 50. Ended unfinished: PARTY Alice MUST rent, due by 65.
+  Norm log:
+    FATE armed MUST rent   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST rent   [bearer=Alice, effective=30, observed=35, activation=1]
+    FATE armed MUST `rent and fee`   [bearer=Alice, effective=30, observed=35, origin=LEST of activation 1 (line 17), activation=1]
+    FATE performed MUST `rent and fee`   [bearer=Alice, effective=35, observed=35, origin=LEST of activation 1 (line 17), activation=1]
+    FATE armed MUST rent   [bearer=Alice, effective=35, observed=35, origin=HENCE of activation 1 (line 21), activation=2]
+    FATE dropped MUST rent   [bearer=Alice, effective=50, observed=50, origin=HENCE of activation 1 (line 21), activation=2]
+repair-in-a-contract-that-repeats.l4:42:1-44:45:
+  UNTIL PARTY `Ms Ng` DOES `end the lease` PROVIDED (OUTSTANDING (PARTY Alice MUST `rent and fee` UNDER LEST))
+    PARTY Alice MUST rent WITHIN 15 HENCE rolling LEST (PARTY Alice MUST `rent and fee` WITHIN 14 HENCE rolling)
+  NOTE: the clock stands at 50
+  Norm log:
+    FATE armed MUST rent   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST rent   [bearer=Alice, effective=30, observed=35, activation=1]
+    FATE armed MUST `rent and fee`   [bearer=Alice, effective=30, observed=35, origin=LEST of activation 1 (line 17), activation=1]
+    FATE performed MUST `rent and fee`   [bearer=Alice, effective=35, observed=35, origin=LEST of activation 1 (line 17), activation=1]
+    FATE armed MUST rent   [bearer=Alice, effective=35, observed=35, origin=HENCE of activation 1 (line 21), activation=2]
+repair-in-a-contract-that-repeats.l4:46:1-48:45:
+  PARTY Alice MUST `rent and fee` WITHIN 4 HENCE rolling
+  NOTE: the clock stands at 40
+  NOTE: The part under UNTIL ended at 40. Kept, for an earlier failure: PARTY Alice MUST `rent and fee`, due by 44.
+  Norm log:
+    FATE armed MUST rent   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST rent   [bearer=Alice, effective=30, observed=31, activation=1]
+    FATE armed MUST `rent and fee`   [bearer=Alice, effective=30, observed=31, origin=LEST of activation 1 (line 17), activation=1]
+repair-in-a-contract-that-repeats.l4:60:10-63:23:
+  If this contract is ended (the ending on line 67), the round that this LEST leads back to can still be owed after the end, as if for the failure.
+  What follows from a failure is kept.
+  
+  Start the next round in the HENCE of the late performance, and not from the LEST.
+  
+  This LEST is in the rule `beside`, on line 60, and leads back to it.
+repair-in-a-contract-that-repeats.l4:70:1-72:45:
+  PARTY Alice MUST rent WITHIN 10 HENCE beside LEST ((PARTY Alice MUST `rent and fee` WITHIN 14) RAND beside)
+  NOTE: the clock stands at 50
+  NOTE: The part under UNTIL ended at 50. Kept, for an earlier failure: PARTY Alice MUST rent, due by 60.
+  Norm log:
+    FATE armed MUST rent   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST rent   [bearer=Alice, effective=30, observed=35, activation=1]
+    FATE armed MUST `rent and fee`   [bearer=Alice, effective=30, observed=35, origin=LEST of activation 1 (line 57), activation=1]
+    FATE armed MUST rent   [bearer=Alice, effective=30, observed=35, origin=LEST of activation 1 (line 57), activation=2]
+    FATE performed MUST `rent and fee`   [bearer=Alice, effective=35, observed=35, origin=LEST of activation 1 (line 57), activation=1]

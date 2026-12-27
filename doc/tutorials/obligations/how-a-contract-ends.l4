@@ -1,0 +1,248 @@
+-- Companion file for the tutorial "How a Contract Ends".
+--
+-- The same tenancy as "One Obligation": Ms Ng lets a flat to Alice. This
+-- file is about the end of it:
+--
+--   on a day that was agreed            (EXPIRES ON)
+--   when somebody acts                  (UNTIL)
+--   on a day that a notice names        (EXPIRES ON … WHEN)
+--
+-- and about what has to be written beside the lease because it outlasts it.
+-- Step 5 of the page, ending a lease because the other side has failed, is in
+-- how-a-contract-ends-for-cause.l4. Every other example on the tutorial page
+-- lives here, in the order the page presents them. Run it with:
+--     l4 run how-a-contract-ends.l4
+
+
+-- ====================================================================
+-- Who can act, and what can be done.
+-- ====================================================================
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`
+
+DECLARE Action IS ONE OF
+    Pay                  HAS payer  IS AN Actor
+                             payee  IS AN Actor
+                             amount IS A NUMBER
+    `Hand back the keys` HAS tenant IS AN Actor
+    `Give notice`        HAS giver      IS AN Actor
+                             `last day` IS A NUMBER
+    Receipt              HAS issuer IS AN Actor
+                             to     IS AN Actor
+                             amount IS A NUMBER
+
+
+-- ====================================================================
+-- Step 1. A lease that never ends.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`the rent, again and again` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  `the rent, again and again`
+    LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+-- Alice pays twice, moves out, and nothing says that the lease is over.
+#TRACE `the rent, again and again` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 30
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 60
+    PARTY Alice DOES `Hand back the keys` Alice AT 75
+    (WAITUNTIL 91)
+
+
+-- ====================================================================
+-- Step 2. A last day.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`a let of a hundred days` MEANS
+    EXPIRES ON 100
+        `the rent, again and again`
+    HENCE  PARTY  `Ms Ng`
+           MUST   (Pay `Ms Ng` Alice 500)
+           WITHIN 14
+           LEST   BREACH BY `Ms Ng` BECAUSE "the deposit was not returned"
+
+-- Three rents are paid, the hundredth day passes, and the deposit is due.
+#TRACE `a let of a hundred days` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 30
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 60
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 90
+    (WAITUNTIL 101)
+
+
+-- ====================================================================
+-- Step 3. Until somebody acts.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`a let until Alice leaves` MEANS
+    UNTIL PARTY Alice DOES `Hand back the keys` Alice
+        `the rent, again and again`
+    HENCE  PARTY  `Ms Ng`
+           MUST   (Pay `Ms Ng` Alice 500)
+           WITHIN 14
+           LEST   BREACH BY `Ms Ng` BECAUSE "the deposit was not returned"
+
+-- The events of Step 1, with the deposit returned.
+#TRACE `a let until Alice leaves` AT 0 WITH
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1500     AT 30
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1500     AT 60
+    PARTY Alice   DOES `Hand back the keys` Alice AT 75
+    PARTY `Ms Ng` DOES Pay `Ms Ng` Alice 500      AT 80
+    (WAITUNTIL 91)
+
+
+-- Whichever comes first: Alice leaves, or the hundredth day is over.
+GIVETH A DEONTIC Actor Action
+`a let of a hundred days, or until Alice leaves` MEANS
+    UNTIL PARTY Alice DOES `Hand back the keys` Alice
+    EXPIRES ON 100
+        `the rent, again and again`
+
+#TRACE `a let of a hundred days, or until Alice leaves` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 30
+    PARTY Alice DOES `Hand back the keys` Alice AT 45
+
+#TRACE `a let of a hundred days, or until Alice leaves` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 30
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 60
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 90
+    (WAITUNTIL 101)
+
+
+-- ====================================================================
+-- Step 4. A month's notice.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`a let with a month's notice` MEANS
+    EXPIRES ON day
+        WHEN PARTY Alice DOES `Give notice` Alice day PROVIDED day AT LEAST (THE TIME OF THE ACTION PLUS 30)
+        `the rent, again and again`
+    HENCE  PARTY  `Ms Ng`
+           MUST   (Pay `Ms Ng` Alice 500)
+           WITHIN 14
+           LEST   BREACH BY `Ms Ng` BECAUSE "the deposit was not returned"
+
+-- Notice on day 40 for day 75. The rent due by day 60 is still owed.
+#TRACE `a let with a month's notice` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 30
+    PARTY Alice DOES `Give notice` Alice 75 AT 40
+
+-- She pays it, and the lease ends on day 75.
+#TRACE `a let with a month's notice` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 30
+    PARTY Alice DOES `Give notice` Alice 75 AT 40
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 60
+    (WAITUNTIL 76)
+
+-- Notice on day 40 for day 50: ten days are not a month, and nothing ends.
+#TRACE `a let with a month's notice` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 30
+    PARTY Alice DOES `Give notice` Alice 50 AT 40
+    (WAITUNTIL 55)
+
+
+-- Notice for day 75, and a second one that tries to stay until day 120.
+-- The earlier day stands.
+#TRACE `a let with a month's notice` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500  AT 30
+    PARTY Alice DOES `Give notice` Alice 75  AT 40
+    PARTY Alice DOES `Give notice` Alice 120 AT 50
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500  AT 60
+    (WAITUNTIL 76)
+
+
+-- ====================================================================
+-- Step 6. What has to outlast the lease goes beside it.
+-- ====================================================================
+
+-- Not this. L4 warns about it: a receipt that is due can be lost.
+GIVETH A DEONTIC Actor Action
+`the last rent, and its receipt inside` MEANS
+    UNTIL PARTY Alice DOES `Hand back the keys` Alice
+        PARTY  Alice
+        MUST   (Pay Alice `Ms Ng` 1500)
+        WITHIN 30
+        HENCE  PARTY  `Ms Ng`
+               MUST   (Receipt `Ms Ng` Alice 1500)
+               WITHIN 5
+               LEST   BREACH BY `Ms Ng` BECAUSE "no receipt was issued"
+        LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+-- She pays on day 28 and leaves on day 29. The receipt is dropped.
+#TRACE `the last rent, and its receipt inside` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 28
+    PARTY Alice DOES `Hand back the keys` Alice AT 29
+
+-- But this: the clause about the receipt stands beside the part that ends.
+GIVETH A DEONTIC Actor Action
+`a receipt, if the rent is paid` MEANS
+    PARTY  Alice
+    MAY    (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  PARTY  `Ms Ng`
+           MUST   (Receipt `Ms Ng` Alice 1500)
+           WITHIN 5
+           LEST   BREACH BY `Ms Ng` BECAUSE "no receipt was issued"
+
+GIVETH A DEONTIC Actor Action
+`the last rent, and its receipt beside` MEANS
+    (UNTIL PARTY Alice DOES `Hand back the keys` Alice
+        PARTY  Alice
+        MUST   (Pay Alice `Ms Ng` 1500)
+        WITHIN 30
+        LEST   BREACH BY Alice BECAUSE "the rent was not paid")
+    RAND `a receipt, if the rent is paid`
+
+-- The same events, and the receipt is still owed.
+#TRACE `the last rent, and its receipt beside` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 28
+    PARTY Alice DOES `Hand back the keys` Alice AT 29
+
+-- It does not come, and Ms Ng is in breach on day 33.
+#TRACE `the last rent, and its receipt beside` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500    AT 28
+    PARTY Alice DOES `Hand back the keys` Alice AT 29
+    (WAITUNTIL 34)
+
+
+-- ====================================================================
+-- Now you try: the solution.
+-- ====================================================================
+
+DECLARE `Parking act` IS ONE OF
+    `Pay for the space`  HAS payer IS AN Actor, amount IS A NUMBER
+    `Sell the space`     HAS seller IS AN Actor
+
+GIVETH A DEONTIC Actor `Parking act`
+`the price of the space` MEANS
+    PARTY  Alice
+    MUST   (`Pay for the space` Alice 100)
+    WITHIN 30
+    HENCE  `the price of the space`
+    LEST   BREACH BY Alice BECAUSE "the space was not paid for"
+
+GIVETH A DEONTIC Actor `Parking act`
+`the parking space` MEANS
+    UNTIL PARTY `Ms Ng` DOES `Sell the space` `Ms Ng`
+    EXPIRES ON 180
+        `the price of the space`
+
+-- Sold on day 50.
+#TRACE `the parking space` AT 0 WITH
+    PARTY Alice   DOES `Pay for the space` Alice 100 AT 30
+    PARTY `Ms Ng` DOES `Sell the space` `Ms Ng`      AT 50
+
+-- Never sold, and paid for to the end.
+#TRACE `the parking space` AT 0 WITH
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 30
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 60
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 90
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 120
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 150
+    PARTY Alice DOES `Pay for the space` Alice 100 AT 180
+    (WAITUNTIL 181)

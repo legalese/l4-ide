@@ -10,12 +10,12 @@
 -- nothing to stop them.
 module CyclesSpec (spec) where
 
-import Data.Foldable (for_)
+import Data.Foldable (for_, toList)
 import Data.List (sort)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text
-import System.Directory (listDirectory)
+import System.Directory (doesFileExist, listDirectory)
 import System.Environment (lookupEnv)
 import System.FilePath (takeBaseName, takeDirectory, takeExtension, takeFileName, (</>))
 import Control.DeepSeq (NFData, force)
@@ -31,8 +31,9 @@ import L4.API.VirtualFS (TypeCheckWithDepsResult (..), VFS, checkWithImports, ch
 import L4.Cycles
 import L4.Cycles.Warning (CycleTrouble (..), CycleWarning (..), MarkNote (..), MarkOutcome (..))
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Syntax (DeonticModal (..), Module (..), Resolved)
+import L4.Syntax (DeonticModal (..), Module (..), Resolved, getUnique)
 import L4.TypeCheck (applyFinalSubstitution, prettyCheckError)
+import L4.TypeCheck.Environment (evalContractUnique)
 import L4.TypeCheck.Types (CheckError (..), CheckErrorWithContext (..), CheckWarning (..), EntityInfo, Severity (..), Substitution, severity)
 
 spec :: Spec
@@ -866,6 +867,64 @@ spec = describe "cycle report (#1075 layer 2)" do
     it "and the prelude's foldl, whose body walks the list in a WHERE" $
       classes (tree <> "GIVEN t IS A Tree GIVETH A NUMBER\nsize t MEANS foldl (GIVEN n, c YIELD n PLUS size c) 1 (t's kids)")
         `shouldReturn` ["function:proved-structural+fans"]
+
+  describe "a lasting duty beside a rule that starts itself again (legalese/l4-ide#1468)" do
+    let lastingDuty = Text.unlines
+          [ "IMPORT lasting"
+          , ""
+          , "DECLARE Actor IS ONE OF Alice, Bob"
+          , "DECLARE Act IS ONE OF"
+          , "    pay"
+          , "    spoil"
+          , ""
+          , "GIVETH A DEONTIC Actor Act"
+          , "rent MEANS"
+          , "    PARTY Alice"
+          , "    MUST pay"
+          , "    WITHIN 30"
+          , "    HENCE rent"
+          , "    LEST BREACH BY Alice"
+          , ""
+          , "GIVEN act IS AN Act"
+          , "GIVETH A `Change`"
+          , "f1 act MEANS"
+          , "    CONSIDER act"
+          , "    WHEN spoil THEN `out of order`"
+          , "    OTHERWISE `no change`"
+          , ""
+          , "GIVETH A DEONTIC Actor Act"
+          , "kept MEANS"
+          , "    `lasting duty` WITH"
+          , "        `liable, whoever acts`     IS Alice"
+          , "        `what each act changes`    IS f1"
+          , "        `watched from`             IS 0"
+          , "        `at first it is`           IS `in order until changed`"
+          , "        `must be in order from`    IS 0"
+          , "        `must be in order through` IS 180"
+          , "        `if it is out of order`    IS `one failure ends the duty`"
+          , "        `the consequence`          IS BREACH BY Alice"
+          ]
+
+    it "does not warn on the rule that starts itself again" $
+      notices lastingDuty `shouldReturn` []
+
+    it "still warns when the file has a function of its own that may run a contract" $
+      notices (lastingDuty <> Text.unlines
+        [ ""
+        , "GIVEN k IS A DEONTIC Actor Act"
+        , "GIVETH A DEONTIC Actor Act"
+        , "again k MEANS EVALTRACE k 0 (LIST (`WAIT UNTIL` 5))"
+        ])
+        `shouldReturn` [("could not check", "rent")]
+
+    it "no shipped library names EVALTRACE (L4.Cycles trusts lasting not to: Note [What makes a lap wait])" do
+      inPackage <- doesFileExist ("libraries" </> "prelude.l4")
+      files <- sort . filter ((== ".l4") . takeExtension) <$> listDirectory (if inPackage then "libraries" else "jl4-core" </> "libraries")
+      files `shouldContain` ["lasting.l4"]
+      sort (map (\ n -> Text.unpack n <> ".l4") (Map.keys embeddedLibraries)) `shouldBe` files
+      for_ (Map.toList embeddedLibraries) \ (name, source) -> do
+        (_, _, m) <- checkedAs name source
+        (name, any ((== evalContractUnique) . getUnique) (toList m)) `shouldBe` (name, False)
 
   describe "the library functions taken on trust (Note [Trusting a callee])" do
     it "are exactly the ones whose bodies earn every credit their types give" $

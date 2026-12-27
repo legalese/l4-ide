@@ -23,10 +23,12 @@ Step-by-step guides for getting a task done with L4: from installing it and writ
 
 ## Model obligations and time
 
-Who must do what, by when, and what follows: one tenancy, carried through four pages. Start from [Install L4 and write your first rule](getting-started/first-l4-file.md); [The Regulative Layer, Whole](../concepts/legal-modeling/regulative-layer-whole.md) shows how the pieces fit together.
+Who must do what, by when, and what follows: one tenancy, carried through six pages. Start from [Install L4 and write your first rule](getting-started/first-l4-file.md); [The Regulative Layer, Whole](../concepts/legal-modeling/regulative-layer-whole.md) shows how the pieces fit together.
 
 - [One Obligation](obligations/one-obligation.md): who, what, by when, then what: write one obligation, play it forward, and read the three things the screen can say.
 - [What Follows](obligations/what-follows.md): a receipt follows a payment, a late fee follows a missed one, a guarantor pays when the tenant does not: `HENCE`, `LEST`, and the two kinds of guarantee.
+- [How a Contract Ends](obligations/how-a-contract-ends.md): on its last day, when somebody acts, after a month's notice, or because the other side has failed: `UNTIL` and `EXPIRES`, and what is still owed afterwards.
+- [Keeping Something So](obligations/keeping-something-so.md): the tenant keeps the flat insured, and the landlord keeps the heating working: duties about how things stand, with the `lasting` library.
 - [Several Parties](obligations/several-parties.md): three flatmates and one rent: all of these, any of these, one pays and the other repays, and paying in instalments, with the two honest defects of the last.
 - [What Is Coming](obligations/what-is-coming.md): the pieces that are designed but not built: everyone-then-one-thing, each-with-its-own, and "enough of them".
 - [Multi-Temporal Rule Modeling](multi-temporal-modeling/multi-temporal-rule-modeling.md): system time, valid time and rule-effective time, the three axes L4 tracks, and how amendments and effective dates fall out of them.

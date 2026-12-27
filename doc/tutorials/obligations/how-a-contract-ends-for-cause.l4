@@ -1,0 +1,70 @@
+-- Companion file for Step 5 of the tutorial "How a Contract Ends": ending a
+-- lease because the other side has failed.
+--
+-- It is a file of its own because a file that asks what became of a duty
+-- also prints, under every answer, the list in which L4 looks it up. Run it
+-- with:
+--     l4 run how-a-contract-ends-for-cause.l4
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`
+
+DECLARE Action IS ONE OF
+    Pay             HAS payer    IS AN Actor
+                        payee    IS AN Actor
+                        amount   IS A NUMBER
+    `End the lease` HAS landlord IS AN Actor
+
+GIVETH A DEONTIC Actor Action
+`the rent, with a late fee` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    HENCE  `the rent, with a late fee`
+    LEST   PARTY  Alice
+           MUST   (Pay Alice `Ms Ng` 1550)
+           WITHIN 14
+           HENCE  `the rent, with a late fee`
+           LEST   BREACH BY Alice BECAUSE "the rent was not paid, even late"
+
+GIVETH A DEONTIC Actor Action
+`a let that late rent can end` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` `Ms Ng` PROVIDED EVER FAILED (PARTY Alice MUST Pay _ _ _)
+        `the rent, with a late fee`
+
+-- On day 20 nothing has failed yet, so Ms Ng's act ends nothing.
+#TRACE `a let that late rent can end` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 20
+
+-- The rent due by day 30 does not come. Ms Ng ends the lease on day 35.
+#TRACE `a let that late rent can end` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 35
+
+-- She pays the $1,550 on day 40. Nothing starts again: the lease is over.
+#TRACE `a let that late rent can end` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 35
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1550  AT 40
+
+-- Paid late first, on day 35, and ended on day 50. A failure that was made
+-- good is still a failure: EVER FAILED says yes.
+#TRACE `a let that late rent can end` AT 0 WITH
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1550  AT 35
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 50
+
+-- Day 30 is the last day for the rent, so on day 30 nothing is late.
+#TRACE `a let that late rent can end` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 30
+
+-- The same lease, which can be ended only while a late rent is still unpaid.
+GIVETH A DEONTIC Actor Action
+`a let that unpaid rent can end` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` `Ms Ng` PROVIDED OUTSTANDING (PARTY Alice MUST Pay _ _ _ UNDER LEST)
+        `the rent, with a late fee`
+
+-- Late, and not yet paid: it ends.
+#TRACE `a let that unpaid rent can end` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 35
+
+-- Late, but paid with the fee on day 35: on day 50 the act ends nothing.
+#TRACE `a let that unpaid rent can end` AT 0 WITH
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1550  AT 35
+    PARTY `Ms Ng` DOES `End the lease` `Ms Ng` AT 50
