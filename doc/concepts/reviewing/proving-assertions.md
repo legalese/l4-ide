@@ -99,6 +99,7 @@ Each `#ASSERT` gets one line.
   The other assertions in the file keep the verdicts they were given.
 
 The last lines say what was covered: how many assertions, how many the evaluator decided, and the count of each verdict (with how many of the proofs were vacuous, when any were) (an assertion that the evaluator did not decide is called an _obligation_ there, whether or not it could be sent to the solver: one that is out of fragment is counted as an unknown obligation); what was not attempted; and the version of each solver that was asked.
+Where a claim stayed `unknown` because z3 ran out of time on it, and that z3 is older than the version `l4` is tested with, one more line under these, once in the report, names both versions; `--json` output has no such line.
 
 ### Every answer is checked twice
 

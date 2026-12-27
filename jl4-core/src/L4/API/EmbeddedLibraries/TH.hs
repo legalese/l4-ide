@@ -9,12 +9,13 @@
 module L4.API.EmbeddedLibraries.TH
   ( embedLibraries
   , embedOneLibrary
+  , embedIfThere
   ) where
 
 import Control.Monad (filterM, unless)
 import Data.List (intercalate)
 import Language.Haskell.TH
-import Language.Haskell.TH.Syntax (addDependentFile)
+import Language.Haskell.TH.Syntax (addDependentFile, makeRelativeToProject)
 import System.Directory (doesFileExist)
 import System.FilePath ((</>), (<.>), takeBaseName)
 
@@ -68,3 +69,17 @@ embedOneLibrary libDir fileName = do
 
   -- Create the tuple expression: (name, contents)
   [| (name, contents) |]
+
+-- | A file's text, by its path from the package's folder, or 'Nothing' where
+-- the build has no such file. Returns an expression of type @Maybe String@.
+-- What is said of rebuilding in 'embedOneLibrary' holds here too.
+embedIfThere :: FilePath -> Q Exp
+embedIfThere relative = do
+  path <- makeRelativeToProject relative
+  there <- runIO (doesFileExist path)
+  if not there
+    then [| Nothing |]
+    else do
+      addDependentFile path
+      contents <- runIO $ readFile path
+      [| Just contents |]

@@ -27,8 +27,9 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.Char (isDigit)
-import Data.Foldable (toList)
-import Data.List (find, isInfixOf, isPrefixOf, isSuffixOf, sort)
+import Data.Foldable (fold, toList)
+import Data.IORef (newIORef, readIORef, writeIORef)
+import Data.List (find, intercalate, isInfixOf, isPrefixOf, isSuffixOf, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
@@ -44,6 +45,8 @@ import qualified System.Info as Info
 import System.IO.Temp (withSystemTempDirectory)
 import System.Process
 import Test.Hspec
+
+import L4.Prove.Pin (pinnedZ3)
 
 import CliTest.Common
 import CliTest.HangupHeard (withHangupHeard)
@@ -205,6 +208,9 @@ rebateBuggyFixture   = fixtureDir </> "prove" </> "rates-rebate-buggy.l4"
 rebateFixedFixture   = fixtureDir </> "prove" </> "rates-rebate-fixed.l4"
 rebateNoFloorFixture = fixtureDir </> "prove" </> "rates-rebate-no-floor.l4"
 
+z3OldFixture :: FilePath
+z3OldFixture = fixtureDir </> "prove" </> "z3-old.l4"
+
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
@@ -238,7 +244,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownspaced.l4"
            , fixtureDir </> "date-from-dmy-wrap.l4"
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
-           , rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture]
+           , rebateBuggyFixture, rebateFixedFixture, rebateNoFloorFixture, z3OldFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its verdict line, and the indented lines under it.
@@ -337,6 +343,7 @@ data StubReply
   | Refusing [String] StubReply -- ^ this reply, from a program that stops at each of these flags, saying that it does not know it
   | HandsTo FilePath -- ^ give the script to this solver, and print what it prints
   | Hangs            -- ^ never answer, so that the driver's --timeout fires
+  | Versioned String StubReply -- ^ this reply, from a program that answers @--version@ with this text
   | HangsWith Bool   -- ^ never answer, and leave the work to a program of its own; both their process ids are a line of @DIR/NAME.pids@. Do the two take no notice of a request to stop?
   | ByPosition [(String, StubReply)] StubReply
     -- ^ the reply paired with the first text the script contains, else the
@@ -389,6 +396,7 @@ writeStub dir path name reply = do
         SaysBoth out err code ->
           [cat <> " <<'L4_STUB_END'", out, "L4_STUB_END", cat <> " >&2 <<'L4_STUB_END'", err, "L4_STUB_END", "exit " <> show code]
         Refusing _ r -> replyLines r
+        Versioned _ r -> replyLines r
         HandsTo solver -> ["exec '" <> solver <> "' -in -T:20 < " <> record ".in"]
         Hangs -> ["exec " <> sleep <> " 60"]
         HangsWith stubborn -> [ "trap '' TERM HUP INT" | stubborn ] <>
@@ -398,11 +406,14 @@ writeStub dir path name reply = do
           ["case \"$script\" in"]
           <> concat [ ("  *'" <> pat <> "'*)") : replyLines r <> ["  ;;"] | (pat, r) <- cases ]
           <> ["  *)"] <> replyLines fallback <> ["  ;;", "esac"]
+      version = case reply of
+        Versioned said _ -> said
+        _ -> "stub-" <> name <> " version 0"
   writeFile path $ unlines $
     [ "#!/bin/sh"
     , "case \" $* \" in" ]
     <> [ "  *\" " <> flag <> " \"*) echo 'unknown flag " <> flag <> "' >&2; exit 2;;" | flag <- refused ] <>
-    [ "  *' --version '*) echo started >> " <> record ".version" <> "; echo 'stub-" <> name <> " version 0'; exit 0;;"
+    [ "  *' --version '*) echo started >> " <> record ".version" <> "; echo '" <> version <> "'; exit 0;;"
     , "esac"
     , "printf '%s\\n' \"$*\" > " <> record ".args"
     , "last=; for a in \"$@\"; do last=$a; done"
@@ -484,6 +495,46 @@ runL4InAMinute bin args = do
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 prove" $ do
+  -- An old z3 can run out of time on what a newer one proves at once
+  -- (rounding.l4: z3 4.8.12 gave no answer in 120 s where z3 4.16.0 proved it
+  -- in a tenth of a second), and the version printed at the foot
+  -- of the report does not say so.
+  describe "says once that an old z3 may be why claims timed out" do
+    let run version reply extra = do
+          result <- newIORef (ExitSuccess, "")
+          withStubSolvers [("z3", Versioned ("Z3 version " <> version <> " - 64 bit") reply)] \_ env -> do
+            Output code sout _ <- runL4WithEnv (Just env) bin (["prove", z3OldFixture, "--solver", "z3", "--timeout", "1"] <> extra)
+            writeIORef result (code, sout)
+          readIORef result
+        noted = filter ("may settle what this one ran out of time on" `isInfixOf`) . map (filter (/= '\r')) . lines
+        pinned = intercalate "." (map show (fold pinnedZ3))
+        -- a stub is a shell script, which 'withStubSolvers' skips on Windows
+        posix act = if Info.os == "mingw32" then pendingWith "the stub solvers are POSIX shell scripts" else act
+
+    it "after the solver line, once for two claims that time out" $ posix do
+      (code, sout) <- run "4.8.12" Hangs []
+      code `shouldBe` ExitFailure 3
+      length (filter ("timeout after 1s" `isInfixOf`) (lines sout)) `shouldBe` 2
+      noted sout `shouldBe` [ "z3 4.8.12 is older than " <> pinned <> ", the version l4 is tested with; a newer z3 may settle what this one ran out of time on" ]
+      dropWhile (not . ("solver: " `isPrefixOf`)) (map (filter (/= '\r')) (lines sout)) `shouldBe` ("solver: Z3 version 4.8.12 - 64 bit" : noted sout)
+
+    it "says nothing where no claim timed out" $ posix do
+      (code, sout) <- run "4.8.12" (Says "unknown" 0) []
+      code `shouldBe` ExitFailure 3
+      noted sout `shouldBe` []
+
+    it "says nothing of a z3 at or above the pinned version, or of a version it cannot read" $ posix do
+      forM_ [pinned, "999.0.0", "4.8.x"] \version -> do
+        (code, sout) <- run version Hangs []
+        code `shouldBe` ExitFailure 3
+        noted sout `shouldBe` []
+
+    it "leaves --json and the exit status as they are" $ posix do
+      old <- run "4.8.12" Hangs ["--json"]
+      new <- run pinned Hangs ["--json"]
+      fst old `shouldBe` ExitFailure 3
+      old `shouldBe` new
+
   it "refutes both polarities of the smallest undecidable assertion, with the witness the spec predicts (R-V3)" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", assumedFixture]
     code `shouldBe` ExitFailure 2
