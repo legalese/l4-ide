@@ -1,0 +1,6 @@
+-- TYPICALLY has been removed. On an input of a rule it is an error that says
+-- what to write instead (check/typically-removed). The clause is still read, so
+-- an old file gets this explanation and not a parse error.
+GIVEN age IS A NUMBER TYPICALLY 18
+GIVETH A BOOLEAN
+`is an adult` MEANS age >= 18

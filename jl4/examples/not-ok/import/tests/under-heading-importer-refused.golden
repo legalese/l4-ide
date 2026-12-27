@@ -1,0 +1,37 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: under-heading-faulty-lib from under-heading-importer-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/under-heading-faulty-lib.l4, under-heading-faulty-lib.l4, under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: project:/under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: under-heading-faulty-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/under-heading-faulty-lib.l4Info | [Import Resolution] Resolving import: under-heading-faulty-lib from under-heading-importer-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/under-heading-faulty-lib.l4, under-heading-faulty-lib.l4, under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: project:/under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: under-heading-faulty-lib.l4Debug | [Import Resolution] VFS MISS: under-heading-faulty-lib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/under-heading-faulty-lib.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: under-heading-faulty-lib.l4
+  Hidden: no
+  Range: 7:1-7:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: import/under-heading
+  Message:
+    An IMPORT must stand before the first § heading of the file, and this one, IMPORT `under-heading-helperlib`, stands below one, so it is not read.
+    The module `under-heading-helperlib` is not looked for, and none of its names come in.
+    Move this IMPORT (line 7) to above the first § heading, which is on line 5, or delete it if that module is already imported there.
+
+File: under-heading-faulty-lib.l4
+  Hidden: no
+  Range: 11:19-11:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      `twice of`
+
+    which I have inferred to be of type: 
+
+      FUNCTION FROM NUMBER TO NUMBER
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: under-heading-importer-refused.l4
+  Hidden: no
+  Range: 6:1-6:34
+  Source: import
+  Severity: DiagnosticSeverity_Error
+  Code: import/module-has-errors
+  Message:
+    The imported module under-heading-faulty-lib has errors (line 7: An IMPORT must stand before the first § heading of the file, and this one, IMPORT `under-heading-helperlib`, stands below one, so it is not read.)

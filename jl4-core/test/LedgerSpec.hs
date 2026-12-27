@@ -28,9 +28,13 @@ import Test.Hspec
 import Test.Hspec.QuickCheck (modifyMaxSuccess, prop)
 import Test.QuickCheck hiding (Result, replay)
 
+import Data.Either (isRight)
+import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.EvaluateLazy (resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
+import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Ledger.Append
+import L4.Ledger.Offer (offersFor)
 import L4.Ledger.Replay
 import L4.Ledger.Row
 import L4.Ledger.Store
@@ -48,6 +52,7 @@ spec = do
   strictSpec deps
   positionSpec deps
   timeSpec deps
+  underHeadingSpec deps
 
 ----------------------------------------------------------------------------
 -- Fixtures
@@ -58,6 +63,8 @@ data Deps = MkDeps
     -- ^ d3-atomic.l4, versioned on the dinner status record
   , reopen :: Deployment
     -- ^ d3-reopen.l4, the same
+  , properties :: Text.Text
+    -- ^ properties.l4, the module both import
   }
 
 -- | The fixtures, read from the tree. `cabal test` runs in the package
@@ -77,7 +84,7 @@ loadDeployments = do
         , deploymentImports = [("properties", props)]
         , versionedCells = ["dinner status record"]
         }
-  pure MkDeps {dinner = dep "d3-atomic" d3, reopen = dep "d3-reopen" re}
+  pure MkDeps {dinner = dep "d3-atomic" d3, reopen = dep "d3-reopen" re, properties = props}
   where
     findRoot d = do
       found <- doesFileExist (d </> "jl4/examples/explore/brief/d3-atomic.l4")
@@ -648,3 +655,61 @@ timeSpec deps = describe "ticks (WPO1)" do
       (App _ f [Lit _ (NumericLit _ x)], App _ g [Lit _ (NumericLit _ y)]) ->
         getUnique f == TypeCheck.waitUntilUnique && getUnique g == TypeCheck.waitUntilUnique && x == y
       _ -> False
+
+----------------------------------------------------------------------------
+-- An IMPORT below a § heading
+----------------------------------------------------------------------------
+
+-- | The source with a heading, and below it an IMPORT of a module that does
+-- not exist, put after its first lines (up to the first blank line): the rest
+-- of the file is below the heading.
+belowHeading :: Text.Text -> Text.Text -> Text.Text
+belowHeading heading src = case Text.breakOn "\n\n" src of
+  (top, rest) -> top <> "\n\n§ " <> heading <> "\n\nIMPORT `no such module`" <> rest
+
+-- | A deployment stored before @import/under-heading@ existed may hold an
+-- IMPORT below a heading, which was never read, and jl4-service lets it
+-- through at a restart. The ledger runs that deployment's source, and the
+-- source it recorded when an instance was made, and must not be stopped by
+-- the error a new check gives. Everything after the heading below is under it,
+-- the rule file's own rules included.
+underHeadingSpec :: Deps -> Spec
+underHeadingSpec deps = describe "a deployment whose source has an IMPORT below a § heading" do
+  let faulty = deps.dinner {deploymentSource = belowHeading "Dinner" deps.dinner.deploymentSource}
+      -- the module that the contract imports is the one with the fault
+      faultyImport = deps.dinner {deploymentImports = [("properties", belowHeading "Properties" deps.properties)]}
+      refusedBy d = case checkWithImports (vfsFromList d.deploymentImports) d.deploymentSource of
+        Right r -> (r.tcdSuccess, [ e | e <- r.tcdErrors, TypeCheck.isImportUnderHeading e.kind ])
+        Left _ -> (False, [])
+  it "is still refused by the check that the playground and l4 check use: that is not what the ledger changes" do
+    let (ok, errs) = refusedBy faulty
+    ok `shouldBe` False
+    length errs `shouldBe` 1
+
+  it "is offered its acts, the same as the deployment without the IMPORT" do
+    offersFor faulty `shouldSatisfy` isRight
+    offersFor faulty `shouldBe` offersFor deps.dinner
+
+  it "is offered its acts when the module it imports is the one with the IMPORT below a heading" do
+    -- the importing module is not told its import has an error: 'tcdSuccess'
+    -- reads the module's own errors alone
+    let (importOk, importErrs) = refusedBy deps.dinner {deploymentSource = belowHeading "Properties" deps.properties, deploymentImports = []}
+    (importOk, length importErrs) `shouldBe` (False, 1)
+    offersFor faultyImport `shouldSatisfy` isRight
+    offersFor faultyImport `shouldBe` offersFor deps.dinner
+
+  it "replays: an instance is created, takes acts, and reaches the same position, rows and verdicts as one of the deployment without it" do
+    let script =
+          [ (65100, proposal "u2" check)
+          , (65130, proposal "u3" buy)
+          , (65160, proposal "u4" bobBuys) ]
+        run dep = do
+          env <- newEnv
+          let inst = MkInstance dep "under-heading"
+          rs <- history env inst script
+          rows <- rowsOf env inst
+          pos <- positionNow env inst
+          pure (map (.wrote) rs, map (.commits) rs, map (.verdict) rows, pos.headSeq, pos.terminal)
+    plain <- run deps.dinner
+    run faulty `shouldReturn` plain
+    run faultyImport `shouldReturn` plain

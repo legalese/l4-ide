@@ -88,13 +88,11 @@ Review measured both on a running service on 2026-11-25: on a fresh instance `ne
 `l4 lts` of `unstable`, which reads deadlines as the position does (read from the code), shows the `HENCE` case too: Bob's ``WITHIN `ten days` `` is not known after the `pay` that arms it, and is due by 10001 after one more event (measured 2026-11-25).
 
 The second place is an act that reads a section's `GIVEN` (``PARTY Alice MUST pay `the price` ``).
-`l4 lts` and `l4 explore` try it at the `GIVEN`'s `TYPICALLY` default when no `WITH` in the file, or in any file it imports, names the `GIVEN`, which is what a run does.
-The position does not: it lists the act as not tried, a `WITH` supplying the `GIVEN` or not, because it holds open every read of a section `GIVEN` of the deployed file itself.
-That is a change to the position's answer in this change: on `unstable` the position tried such an act at its default, and listed it as `→ fulfilled`, or as "not the act awaited" where a `WITH` supplied the `GIVEN`.
+`l4 lts` and `l4 explore` list it as not tried when no `WITH` in the file, or in any file it imports, names the `GIVEN`, because nothing supplies it.
+The position does the same: it lists the act as not tried, a `WITH` supplying the `GIVEN` or not, because it holds open every read of a section `GIVEN` of the deployed file itself.
 Card S1 of Explore Deadline Rulings, condition 4, ruled by Meng 2026-11-29, left `/position` to hold it open; it is pinned by `jl4-core/test/LtsListSpec.hs`, cases 9 and 9b, and not measured on a running service.
-A section `GIVEN` of a file the deployed file imports is not among those it holds open: an act that reads one is tried at its default there, as it was on `unstable`.
+A section `GIVEN` of a file the deployed file imports is not among those it holds open.
 Where the imported file supplies that `GIVEN` with a `WITH` (the shape of `jl4/tests-cli/fixtures/explore-imported/section-supplied.l4`), the position's answer is silently wrong: see [Silent](#silent).
-`TYPICALLY` is deprecated, to be removed; see [Defaults without `TYPICALLY`](../types/defaults-without-typically.md).
 
 The tool `what-may-I-do-now` takes the `instance`, the `deployment` (left out on a deployment's own endpoint), and optionally a `party` and an `action` to try.
 Given an act, the answer's `ifProposedNow` carries the `commits` the act would make, with `applied` `false`.
@@ -353,7 +351,7 @@ The silent ones are the ones to build around.
   The reply says as much in `retry`, and a retry under the same key then reads the row back.
 - **A deadline that passes unnoticed.** No tick row is written until the next proposal, so an instance whose deadline has passed still shows its obligations at its head.
   The position's `deadlinePassed` is the sign, except for a deadline written as a name or as arithmetic before its obligation has seen an event: the position has no `nextDeadline` for it, so `deadlinePassed` does not reflect it: it stays `false` when it is the only deadline, however late it is (see [The routes](#the-routes)).
-- **An act on an imported section `GIVEN` that the imported file supplies.** The position tries the act at the `GIVEN`'s default and lists the act the contract awaits as "not the act awaited", with nothing under not tried and a `200`, where a run takes the supplied amount, and `l4 lts` and `l4 explore` list the act as not tried.
+- **An act on an imported section `GIVEN` that the imported file supplies.** The position tries the act and lists the act the contract awaits as "not the act awaited", with nothing under not tried and a `200`, where a run takes the supplied amount, and `l4 lts` and `l4 explore` list the act as not tried.
   The deployed file cannot supply an imported `GIVEN` itself (a `WITH` for it is refused with `check/not-a-function`), so only a `WITH` inside the imported file reaches it.
   Measured through the code the service calls (`jl4-core/test/LtsListSpec.hs`, case 9c), not on a running service; and the same on `unstable`.
 - **Due ticks survive a refusal.** The ledger appends the tick rows that are due before it looks at the act, so a proposal that is then `refused`, `conflict` or `unknown` can leave them behind, and the instance's head has moved.

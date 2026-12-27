@@ -8,10 +8,10 @@ Types are usually inferred, but writing them in `GIVEN` and `GIVETH` makes rules
 
 - [DECLARE](DECLARE.md): records, enumerations, type synonyms, opaque types, parameterised types, `A`/`AN` and type expressions
 - [ASSUME (deprecated)](ASSUME.md): the older spelling of an input, an opaque type or a refusal, and what to write instead
-- [TYPICALLY](TYPICALLY.md): a default (a usual value) for a field or an input, and where it is taken (deprecated, to be removed)
-- [Defaults without `TYPICALLY`](defaults-without-typically.md): what to write instead of `TYPICALLY` and `WITHAL`, and what has no replacement yet
+- [TYPICALLY](TYPICALLY.md): removed; the error it draws and what to write instead
+- [Defaults without `TYPICALLY`](defaults-without-typically.md): what to write instead of `TYPICALLY` and `WITHAL`, both removed, and what has no replacement
 - [BUT WITH](record-update.md): a copy of a record with some fields changed
-- [WITHAL](WITHAL.md): a record built from the default (usual value) of every field (deprecated, to be removed)
+- [WITHAL](WITHAL.md): removed; the error it draws and what to write instead
 - [FOR ALL](for-all.md): type variables in the type of a function the section takes in
 - [Coercions](coercions.md): converting between types (`TOSTRING`, `TONUMBER`, `TODATE`, `AS STRING` and others)
 
@@ -41,7 +41,7 @@ These built-in types take another type as a parameter.
 | `EITHER a b` | `LEFT "error"` or `RIGHT 42`                                  | [either-example.l4](either-example.l4) |
 
 L4 has no null value inside a rule: a value that may be missing has a `MAYBE` type, and [CONSIDER](../control-flow/CONSIDER.md) handles both cases.
-A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [TYPICALLY](TYPICALLY.md#at-the-boundary-l4-batch-and-the-decision-service)).
+A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)).
 Functions on these types, and the `PAIR` and `Dictionary` types, are in the [prelude](../libraries/prelude.md).
 
 ## Events and regulative rules
@@ -78,8 +78,13 @@ Example: [function-type-example.l4](function-type-example.l4).
 A function or a type can work for any type, with a type parameter (`GIVEN a IS A TYPE`; see [GIVEN and GIVETH](../functions/GIVEN.md#type-parameters)).
 Example: [polymorphic-example.l4](polymorphic-example.l4).
 
-When `GIVETH` or an input's type is left out, L4 infers it.
+A rule that works for any type must write all its types: its `GIVETH`, and the type of each input.
+L4 refuses it when one is left out, and says which.
+An ordinary rule, one with no type parameter, may leave `GIVETH` or an input's type out, and L4 infers it from the rule.
 Example: [type-inference-example.l4](type-inference-example.l4).
+Do not leave the types out of an ordinary rule that a rule working for any type calls with a value of its type parameter: that call fixes the ordinary rule's types to the type parameter, and L4 then refuses its use at any other type.
+Give such a rule a type parameter of its own and write all its types; a fixed type does not fit the call ([the error and its fix](../errors/README.md#a-rule-with-no-types-written-used-inside-one-that-works-for-any-type)).
+If it is meant for one type only, the call inside the rule that works for any type is the mistake.
 
 ## Comparison with other languages
 

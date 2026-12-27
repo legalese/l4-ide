@@ -1,0 +1,8 @@
+-- A rule that says IS A TYPE and leaves out its GIVETH and the types of two
+-- inputs is refused once, and the message lists each missing type (decided by
+-- Claude 2026-12-26, pending Meng's review).
+
+GIVEN a IS A TYPE
+      x
+      y
+`both are` x y MEANS x EQUALS y

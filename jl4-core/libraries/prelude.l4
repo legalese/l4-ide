@@ -842,6 +842,7 @@ singleToDict MEANS  Dictionary WITH contents IS LIST (PAIR OF k, v)
 GIVEN k IS A TYPE
       v IS A TYPE
       pair IS A PAIR OF k, v
+GIVETH A Dictionary k v
 @nlg a dictionary holding the entry %pair%
 pairToDict MEANS  Dictionary WITH contents IS LIST pair
 

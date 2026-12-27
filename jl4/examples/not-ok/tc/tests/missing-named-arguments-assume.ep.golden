@@ -1,0 +1,7 @@
+-- A call that names its inputs must name every one of them, also for a function
+-- that is only ASSUMEd and has no body: its inputs are the ones its head lists.
+GIVEN rate IS A NUMBER
+      base IS A NUMBER
+ASSUME `taxed` rate base IS A NUMBER
+
+#EVAL `taxed` WITH rate IS 1

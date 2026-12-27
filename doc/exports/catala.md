@@ -109,19 +109,8 @@ Catala module name rather than writing a file the toolchain would refuse.
 ## What it consumes
 
 The **constitutive subset** — the definitional layer of L4. `WHERE` bindings become `let … in`,
-`CONSIDER` over an enumeration becomes a `match`, `UNLESS` provisos become exception ladders, and
-`TYPICALLY` (deprecated, to be removed: see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md)) on a rule's own `GIVEN` or on a section `GIVEN` becomes a Catala `context` variable
-carrying an in-scope default: a Catala caller may leave the variable out and get the default, or
-supply it and override it. A `TYPICALLY` on an `ASSUME` the rule reads is only noted: the variable
-stays a plain `input`, which a Catala caller must supply, and the notes block at the top of the
-emitted module (printed on standard error too) says that the default was dropped. The export still
-succeeds, because Catala has no fidelity report and so no `--fail-on` setting that could stop on it.
-
-Two places have no Catala form: a `TYPICALLY` on a **record field**, and one on the field of a **sum
-type's constructor** (`Circle HAS radius IS A NUMBER TYPICALLY 1`). A Catala structure's fields have no
-defaults, and an enumeration case's `content` is a type and nothing more, so the field is emitted
-without one, a caller builds the structure or the case with everything in it, and the notes block says
-that the default was dropped.
+`CONSIDER` over an enumeration becomes a `match`, `UNLESS` provisos become exception ladders, and a `MAYBE NUMBER` input becomes an `optional of decimal` input.
+`TYPICALLY`, which gave a rule's input a default that the export carried as a Catala `context` variable, has been removed from L4; a usual value is written in the rule instead (see [Defaults without `TYPICALLY`](../reference/types/defaults-without-typically.md#what-has-no-replacement-yet)).
 
 A pleasant consequence of both backends taking the same subset: the OpenFisca examples compile to
 Catala **unchanged**. The same L4 file feeds both bridges with no edits.

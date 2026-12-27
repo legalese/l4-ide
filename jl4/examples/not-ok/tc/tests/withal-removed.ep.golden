@@ -1,0 +1,10 @@
+-- WITHAL has been removed. It is an error that says to write every field of the
+-- record out (check/withal-removed). The two fields below still carry a
+-- TYPICALLY each, so an old file like this one gets three errors: one for each
+-- field and one for the WITHAL that read them.
+DECLARE Paint HAS
+  coats IS A NUMBER TYPICALLY 2
+  rush IS A BOOLEAN TYPICALLY FALSE
+
+GIVETH A Paint
+`stock paint` MEANS Paint WITHAL

@@ -1,10 +1,10 @@
+IMPORT prelude
+
 § `Postfix Operators With Variables`
 
 -- Regression test for doc/issues/POSTFIX-WITH-VARIABLES-BUG.md.
 -- Ensures postfix mixfix operators (e.g., `squared`) work for bare variables
 -- in top-level declarations and within LET...IN blocks.
-
-IMPORT prelude
 
 GIVEN n IS A NUMBER
 n squared MEANS n * n

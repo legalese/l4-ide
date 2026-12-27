@@ -127,10 +127,13 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/read-refused`                        | A norm-log read with no instant, of wrong arity, or matching no norm.                    |
 | `check/regulative-actor-mismatch`           | A party performs an action that belongs to another actor.                                |
 | `check/restated-section-binder`             | A definition's GIVEN restates a name a section GIVEN binds.                              |
+| `check/rule-types-left-out`                 | A rule that says IS A TYPE leaves its GIVETH or an input's type out.                     |
 | `check/typically-on-computed-field`         | A TYPICALLY default on a computed field.                                                 |
 | `check/typically-on-type-variable`          | A TYPICALLY default on a type.                                                           |
+| `check/typically-removed`                   | An error: TYPICALLY was removed; write the usual value in the rule.                      |
 | `check/typically-requires-type`             | A TYPICALLY default on a name with no explicit type.                                     |
 | `check/typically-value-not-a-literal`       | A TYPICALLY default that is not a literal.                                               |
+| `check/untyped-rule-bound-to-type-variable` | A rule with types left out was fixed to a type that exists only inside another rule.     |
 | `check/unread-implicit-supply`              | A WITH names a section input the callee does not read.                                   |
 | `check/whose-not-a-field`                   | The first word of a WHOSE line is not a field of the cast.                               |
 | `check/whose-operand-not-bare`              | A WHOSE line does not begin with a bare word.                                            |
@@ -139,6 +142,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/ends-because-on-non-definition`      | `@ends-because` above something that is not a definition, such as an input.              |
 | `check/withal-fields-without-default`       | A record's WITHAL names fields that declare no TYPICALLY.                                |
 | `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
+| `check/withal-removed`                      | An error: WITHAL was removed; write out every field of the record.                       |
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
@@ -175,8 +179,6 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/dated-time-of-the-action`        | `check`  | THE TIME OF THE ACTION compared with a number below 365, on a dated trace.                 |
 | `lint/deprecated-assume`               | `check`  | An ASSUME, which is deprecated.                                                            |
 | `lint/deprecated-exactly`              | `check`  | An EXACTLY in an action, which is deprecated.                                              |
-| `lint/deprecated-typically`            | `check`  | A TYPICALLY default, which is deprecated and is to be removed.                             |
-| `lint/deprecated-withal`               | `check`  | A WITHAL, which is deprecated and is to be removed.                                        |
 | `lint/fixity-ignored-non-binary`       | `check`  | A fixity annotation on a definition that is not a binary infix operator.                   |
 | `lint/fixity-not-attached`             | `parser` | A fixity annotation attached to nothing.                                                   |
 | `lint/lifecycle-noun-hides-name`       | `check`  | THE JOIN, THE DEADLINE or THE ARMING, if the program defines a value so spelled.           |
@@ -203,6 +205,10 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/starts-copies-at-once`           | `check`  | A rule that starts two or more copies of itself at once.                                   |
 | `lint/starts-again-beside-open-sides`  | `check`  | A rule that starts itself again inside a RAND or ROR, beside a side that records.          |
 | `lint/lest-without-deadline`           | `check`  | A LEST on a MUST, DO or MAY with no deadline, which nothing can reach.                     |
+
+Retired: the warnings of TYPICALLY and WITHAL, whose codes were lint/deprecated-typically and lint/deprecated-withal, are gone, because both words were removed.
+Each use is now an error, `check/typically-removed` or `check/withal-removed`.
+A retired code is never reused for anything else, and it is written here without backticks because this list is checked against the source, which no longer holds it.
 
 - `lint/lest-without-deadline`: Scope ruled HOURGLASS, Meng 2026-11-25: MUST, DO and MAY with neither WITHIN nor BEFORE; not MUST NOT; not an EVERY with no join line.
 
@@ -247,6 +253,7 @@ Errors, except `import/case-variant-skipped` and `import/folder-ignored`, which 
 | `import/module-not-found`     | No module has this name, spelled with these capitals.                                                                                          |
 | `import/self-import`          | A file imports itself.                                                                                                                         |
 | `import/self-dependency`      | Walking the files that depend on this one came back to it. A file that imports itself does that, and so does an `IMPORT` that finds no module. |
+| `import/under-heading`        | An `IMPORT` stands below a `§` heading, where it is not read; it must stand before the first heading.                                          |
 
 ## file/
 

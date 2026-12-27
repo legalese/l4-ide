@@ -1,4 +1,4 @@
-module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact) where
+module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact, writtenExactly) where
 
 import Data.Ratio
 import Base
@@ -15,6 +15,16 @@ prettyRatio :: Rational -> Text
 prettyRatio r = case isInteger r of
   Nothing -> Text.pack $ Sci.formatScientific Sci.Fixed Nothing $ Sci.fromFloatDigits (fromRational @Double r)
   Just i -> Text.textShow i
+
+-- | Does 'prettyRatioExact' write this number as it is: an integer, or a
+-- decimal that terminates? A number with no terminating decimal is written
+-- through 'Double', so the text stands for another number.
+writtenExactly :: Rational -> Bool
+writtenExactly r = case isInteger r of
+  Just _  -> True
+  Nothing -> case Sci.fromRationalRepetend (Just 1000) r of
+    Right (_, Nothing) -> True
+    _                  -> False
 
 -- | A number as source text that reads back as the same number: the exact
 -- decimal when it terminates, as every literal written in a source file does.

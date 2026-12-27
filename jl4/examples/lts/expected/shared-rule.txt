@@ -148,7 +148,7 @@
     - nothing happens by 10 (the clock reaches 11) → 0.3333333333333333 is in breach: MUST pay 7 PROVIDED (least GREATER THAN 9) was due by 10; the clock reached 11 without it; the breach names, in order: 0.3333333333333333 (MUST pay 7 PROVIDED (least GREATER THAN 9), due by 10), 0.3333333333333333 (MUST pay 7 PROVIDED (least GREATER THAN 9), due by 10)
 
   What the contract would pass over (nothing changes):
-    - 0.3333333333333333 does pay OF 7 now (at 0) — its condition (PROVIDED) does not hold
+    - 1 DIVIDED BY 3 does pay OF 7 now (at 0) — its condition (PROVIDED) does not hold
     - 0.3333333333333333 does pay OF 7 now (at 0) — its condition (PROVIDED) does not hold
 
   Next deadline: 10 (share: pay OF 7; share: pay OF 7)

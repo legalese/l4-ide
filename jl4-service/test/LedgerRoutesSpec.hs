@@ -580,23 +580,19 @@ refusingGuardSpec = describe "an act whose guard reaches a REFUSE" do
 -- A party that reads a section GIVEN (legalese/l4-ide#1255)
 ----------------------------------------------------------------------------
 
--- | The position of an instance whose contract has a party that is a call on a
--- section @GIVEN@ with a default, written in place or through a rule, in a
--- file with no @WITH@ for it and in one that has one (legalese/l4-ide#1255).
--- After the first act, the awaited payment is the party's, and a run takes the
--- default for the @GIVEN@ where no @WITH@ names it.
+-- | The position of an instance whose contract has a party that is a call on a section @GIVEN@, written in place or through a rule, in a file with no @WITH@ for it and in one that has one (legalese/l4-ide#1255).
+-- After the first act, the awaited payment is the party's.
+-- The @GIVEN@ had a @TYPICALLY@ default, which is removed, so a run can no longer take a default for it where no @WITH@ names it.
 --
--- Measured 2026-12-23 on @unstable@ (before) and on the change (after), in
--- process, the position after the ask:
+-- Measured 2026-12-27 on the branch that removed @TYPICALLY@, in process, the position after the ask:
 --
--- * no @WITH@, in place: the payment is offered (under @discharging@), before
---   and after. Holding the module's @GIVEN@s open for a party as for an act
---   ('actionReads') took that answer away in a first version of the change.
--- * no @WITH@, through a rule: untried, with the evaluator's internal error as
---   the reason, before and after (a limit the explorer's documentation names).
--- * a @WITH@ in the file: before, the payment was /passed over/, "it is not this
---   party's to do", which a run contradicts; after, it is untried with the
---   reason that the party reads the @GIVEN@, which a @WITH@ can supply.
+-- * no @WITH@, in place or through a rule: the payment is not offered and not passed over; it is untried, and the reason is that the evaluator needed the value of the @GIVEN@, an assumed term.
+-- * a @WITH@ in the file: untried with the reason that the party reads the @GIVEN@, which a @WITH@ can supply.
+--
+-- Measured 2026-12-23 on @unstable@ with the default (before the removal), the first case was different.
+-- In place, the payment was offered (under @discharging@), a run having taken the default.
+-- Through a rule it was untried with the evaluator's internal error as the reason.
+-- Before that change, a @WITH@ in the file passed the payment over as "not this party's to do", which a run contradicts.
 partyGivenSpec :: Spec
 partyGivenSpec = describe "an instance whose party reads a section GIVEN (legalese/l4-ide#1255)" do
   let bundle extra = Map.fromList [("party.l4", Text.unlines (
@@ -607,7 +603,7 @@ partyGivenSpec = describe "an instance whose party reads a section GIVEN (legale
         , "GIVETH AN Actor"
         , "other p MEANS IF p EQUALS Alice THEN Bob ELSE Alice"
         , "§ `Terms`"
-        , "    GIVEN `the payer` IS AN Actor TYPICALLY Alice"
+        , "    GIVEN `the payer` IS AN Actor"
         , "GIVETH AN Actor"
         , "`the other payer` MEANS other `the payer`"
         , "GIVETH A DEONTIC Actor Act"
@@ -637,18 +633,19 @@ partyGivenSpec = describe "an instance whose party reads a section GIVEN (legale
         Just (Aeson.Array xs) -> toList xs
         _ -> []
       whys v = [ t | u <- listIn "untried" v, Just t <- [str "why" u] ]
-  it "offers the payment of a party that is a call on a GIVEN with a default and no WITH, as before" do
+      assumedPayer w = "needed to know the value of\n  `the payer`\nbut it is an assumed term." `Text.isInfixOf` w
+  it "does not offer the payment of a party that is a call on a GIVEN with no WITH, and does not pass it over: it is untried, with the GIVEN an assumed term" do
     (c, a, p, pos) <- afterAsk "in-place" [] "`in place`"
     (c, a, p) `shouldBe` (201, 200, 200)
-    length (listIn "discharging" pos) `shouldBe` 1
-    whys pos `shouldBe` []
+    listIn "discharging" pos `shouldBe` []
     listIn "passedOver" pos `shouldBe` []
+    whys pos `shouldSatisfy` (\ws -> not (null ws) && all assumedPayer ws)
   it "does not offer the payment of a party that names a rule that reads the GIVEN, and does not pass it over" do
     (c, a, p, pos) <- afterAsk "through-rule" [] "`through a rule`"
     (c, a, p) `shouldBe` (201, 200, 200)
     listIn "discharging" pos `shouldBe` []
-    length (whys pos) `shouldBe` 1
     listIn "passedOver" pos `shouldBe` []
+    whys pos `shouldSatisfy` (\ws -> not (null ws) && all assumedPayer ws)
   it "does not pass the payment over as not the party's to do where a WITH supplies the GIVEN: it is untried, with the reason" do
     (c, a, p, pos) <- afterAsk "supplied" supplied "`supplied`"
     (c, a, p) `shouldBe` (201, 200, 200)

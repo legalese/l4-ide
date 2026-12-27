@@ -35,6 +35,7 @@ module L4.Ledger.Replay
   , positionAt
   , liftEvents
   , traceModule
+  , blockingErrors
   , failureText
     -- * Reading a replay's ledgers
   , officialCount
@@ -295,10 +296,32 @@ typecheck :: Deployment -> [(RowEvent, Rational)] -> Either Failure TypeCheckWit
 typecheck dep evs = do
   src <- first Malformed (traceModule dep evs)
   r <- first (Malformed . Text.unlines) (checkWithImports (vfsFromList dep.deploymentImports) src)
-  if r.tcdSuccess
-    then Right r
-    else Left (Malformed (Text.unlines
-      [ l | e <- r.tcdErrors, TypeCheck.severity e == TypeCheck.SError, l <- TypeCheck.prettyCheckErrorWithContext e ]))
+  case blockingErrors r of
+    [] -> Right r
+    errs -> Left (Malformed (Text.unlines
+      [ l | e <- errs, l <- TypeCheck.prettyCheckErrorWithContext e ]))
+
+-- | The errors that stop a deployment's source from being run: the module's
+-- own errors, less an @IMPORT@ below a @§@ heading.
+--
+-- The ledger runs the sources it was given when a deployment was made and the
+-- ones it recorded when an instance was created, and a deployment stored by an
+-- earlier build may hold such an @IMPORT@: jl4-service lets it through when it
+-- restores it, since the @IMPORT@ was never read and the deployment answers as
+-- it did. A new check says @import/under-heading@ of it, and 'tcdSuccess'
+-- counts that, so the ledger asks for the errors itself and leaves that one
+-- out. 'checkWithImports' leaves an imported module's errors out of
+-- 'tcdErrors' and does not count them in 'tcdSuccess', so a file that imports
+-- one with such an @IMPORT@ was not stopped, and is not now. 'checkWithImports'
+-- itself is unchanged: the web playground, @l4 check@ and the what-if keep the
+-- error.
+blockingErrors :: TypeCheckWithDepsResult -> [TypeCheck.CheckErrorWithContext]
+blockingErrors r =
+  [ e
+  | e <- r.tcdErrors
+  , TypeCheck.severity e == TypeCheck.SError
+  , not (TypeCheck.isImportUnderHeading e.kind)
+  ]
 
 -- | The generated @#TRACE@: the module's last, holding exactly the number of
 -- events written. A line that smuggled a second event in would change the

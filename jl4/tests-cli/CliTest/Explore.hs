@@ -2125,8 +2125,6 @@ spec bin = describe "l4 explore" $ do
       [ ("applied", "PARTY Alice MUST pay (f OF 3)", "pay OF (f OF 3)", "the action applies `f`, a function local to the rule, which the what-if cannot supply")
       , ("where positional", "PARTY Alice MUST pay (twice OF 3)", "pay OF (twice OF 3)", "the action applies `twice`, a function local to the rule, which the what-if cannot supply")
       , ("where named", "PARTY Alice MUST pay (twice WITH y IS 3)", "pay OF (twice WITH y IS 3)", "the action applies `twice`, a function local to the rule, which the what-if cannot supply")
-      , ("plain", "PARTY Alice MUST pay n", "pay OF n", "the action binds `n`, which the what-if cannot choose")
-      , ("where plain", "PARTY Alice MUST pay six", "pay OF six", "the action binds `six`, which the what-if cannot choose")
       ] \ (contract, residual, act, why) ->
         it ("explore-actions/local-function.l4: " <> contract <> ", an act naming a local, is untried with the what-if's own reason") $ do
           Output code out _ <- runL4 bin ["explore", actions </> "local-function.l4", "--contract", contract]
@@ -2137,6 +2135,121 @@ spec bin = describe "l4 explore" $ do
           lcode `shouldBe` ExitSuccess
           lout `shouldSatisfy` (("Alice does " <> act <> " \8212 " <> why) `isInfixOf`)
           lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    -- legalese/l4-ide#1415: a name the rule was handed (`plain`) or defines (`where plain`) is read back,
+    -- so the act is tried with its value, as the party of an obligation is
+    forM_ ["plain", "where plain"] \ contract ->
+      it ("explore-actions/local-function.l4: " <> contract <> ", an act naming a value the rule was handed or defines, is read back and tried with the value") $ do
+        Output code out _ <- runL4 bin ["explore", actions </> "local-function.l4", "--contract", contract]
+        code `shouldBe` ExitSuccess
+        out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES pay OF 6" `isInfixOf`)
+        out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+        Output lcode lout _ <- runL4 bin ["lts", actions </> "local-function.l4", "--contract", contract]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldSatisfy` ("Alice does pay OF 6 now (at 0)" `isInfixOf`)
+        lout `shouldNotSatisfy` ("the what-if cannot choose" `isInfixOf`)
+
+    it "explore-actions/bound-input.l4: an act that binds one operand and names an input in another is tried for each member of the set, with the input's value" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "bound-input.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES buy OF big, 1000" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY Alice DOES buy OF small, 1000" `isInfixOf`)
+      out `shouldSatisfy` ("nothing untried" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "bound-input.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("Alice does buy OF kind, 1000, with any `kind` now (at 0)" `isInfixOf`)
+
+    -- the file of main's #1410, carried over: the list and the explorer read an act that names an input
+    -- of the rule alike, and leave the same acts untried (legalese/l4-ide#1415)
+    it "lts/act-input.l4: an act that names an input of the rule is tried with its value, by the explorer and by the list alike" $ do
+      let file = "examples" </> "lts" </> "act-input.l4"
+      Output code out _ <- runL4 bin ["explore", file]
+      code `shouldBe` ExitFailure 2
+      forM_
+        [ "sale OF 1000, explored from its outset at 0: 4 states, 6 transitions"
+        , "  s0 -> s1  PARTY buyer DOES pay OF 1000"
+        , "  s2 -> s1  PARTY buyer DOES pay OF 1050"
+        , "sale OF (10 TIMES 100), explored from its outset at 0: 4 states, 6 transitions"
+        , "`one act` OF (deliver OF \"one car\"), explored from its outset at 0: 3 states, 4 transitions"
+        , "  s0 -> s1  PARTY seller DOES deliver OF \"one car\""
+        , "`not below` OF 1000, explored from its outset at 0: 5 states, 8 transitions"
+        , "  s0 -> s1  PARTY seller DOES pay OF 1000"
+        ] \ l -> out `shouldSatisfy` (l `isInfixOf`)
+      -- what neither can try: a function the rule defines, an input the #TRACE leaves unknown
+      out `shouldSatisfy` ("UNTRIED 1: PARTY buyer MUST pay (`with the fee` OF price) (the action applies `with the fee`, a function local to the rule, which the what-if cannot supply)" `isInfixOf`)
+      out `shouldSatisfy` ("UNTRIED 2: PARTY buyer MUST pay (price TIMES (105 %)) (the action binds `price`, which the what-if cannot choose); PARTY buyer MUST pay price (the action binds `price`, which the what-if cannot choose)" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", file]
+      lcode `shouldBe` ExitSuccess
+      forM_
+        [ "buyer does pay OF 1000 now (at 0)"
+        , "buyer does pay OF 1050 now (at 31)"
+        , "seller does deliver OF \"one car\" now (at 0)"
+        , "    - buyer does pay OF (`with the fee` OF 1000) \8212 the action applies `with the fee`, a function local to the rule, which the what-if cannot supply"
+        , "    - buyer does pay OF price \8212 the action binds `price`, which the what-if cannot choose"
+        , "    - buyer does pay OF (1 DIVIDED BY 0) \8212 the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
+        ] \ l -> lout `shouldSatisfy` (l `isInfixOf`)
+
+    -- the explorer keeps what it worked out under the expression's text and the numbers in it
+    it "explore-actions/cached-values.l4: acts whose values print alike are not taken for one another (legalese/l4-ide#1415)" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "cached-values.l4", "--max-depth", "45"]
+      code `shouldBe` ExitFailure 3
+      out `shouldSatisfy` ("approach OF 0, explored from its outset at 0: 47 states, 91 transitions" `isInfixOf`)
+      out `shouldSatisfy` ("nothing untried; 0 acts passed over" `isInfixOf`)
+      -- the edges say which act was tried, and no number is written that prints as another
+      out `shouldSatisfy` ("PARTY buyer DOES pay OF (13 DIVIDED BY 27)" `isInfixOf`)
+      out `shouldNotSatisfy` ("0.4444" `isInfixOf`)
+
+    -- the review of legalese/l4-ide#1415: what is not known is not what failed, and a name of another rule's environment is not one the list can see
+    it "explore-actions/assumed-value.l4: a price that holds an assumed term is tried with its expression, and the contract fulfils it (not refused as a failure is)" $ do
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "assumed-value.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer does pay OF (`agreed price` PLUS 1) now (at 0) \8594 fulfilled" `isInfixOf`)
+      lout `shouldSatisfy` ("buyer does pay OF (`the fee for` OF 3) now (at 0) \8594 fulfilled" `isInfixOf`)
+      lout `shouldNotSatisfy` ("could not be worked out" `isInfixOf`)
+
+    forM_ ["nested-local.l4", "nested-date.l4"] \ file ->
+      it ("explore-actions/" <> file <> ": a name of another rule's environment keeps the sentence it had, and is never tried into an internal error") $ do
+        Output lcode lout _ <- runL4 bin ["lts", actions </> file]
+        lcode `shouldBe` ExitSuccess
+        lout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+        lout `shouldSatisfy` ("the action binds `" `isInfixOf`)
+        Output code sout _ <- runL4 bin ["explore", actions </> file]
+        code `shouldBe` ExitFailure 2
+        sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+    it "explore-actions/bound-failing.l4: an act that binds a variable and names an input that fails is refused once, on one line" $ do
+      Output code sout _ <- runL4 bin ["explore", actions </> "bound-failing.l4"]
+      code `shouldBe` ExitFailure 2
+      -- one line: the Coverage line of the first graph has it whole
+      [ l | l <- lines sout, "Coverage:" `isPrefixOf` l, "UNTRIED 1: PARTY buyer MUST settle price how (the value of price could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY)" `isInfixOf` l ] `shouldSatisfy` ((== 1) . length)
+
+    it "explore-actions/inexact-value.l4: a value with no terminating decimal is listed as the sum it came to, and one that terminates as the number" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "inexact-value.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer DOES pay OF (2 DIVIDED BY 7)" `isInfixOf`)
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer DOES pay OF 0.3" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "inexact-value.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer does pay OF (2 DIVIDED BY 7) now (at 0)" `isInfixOf`)
+      lout `shouldSatisfy` ("buyer does pay OF 0.3 now (at 0)" `isInfixOf`)
+
+    -- the recheck of the third commit: the party is written as the act is, and a printed path replays
+    it "explore-actions/party-inexact.l4: a party with a number that has no terminating decimal is written as the division, and the printed path is fulfilled" $ do
+      Output code out _ <- runL4 bin ["explore", actions </> "party-inexact.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("  s0 -> s1  PARTY buyer OF (1 DIVIDED BY 3) DOES pay OF 5" `isInfixOf`)
+      out `shouldNotSatisfy` ("PARTY buyer OF 0.3333333333333333 DOES" `isInfixOf`)
+      Output lcode lout _ <- runL4 bin ["lts", actions </> "party-inexact.l4"]
+      lcode `shouldBe` ExitSuccess
+      lout `shouldSatisfy` ("buyer OF (1 DIVIDED BY 3) does pay OF 5 now (at 0)" `isInfixOf`)
+      lout `shouldSatisfy` ("Standing: FULFILLED" `isInfixOf`)
+
+    it "explore-actions/own-function-foreign-input.l4: an act that applies the rule's own function to an input handed another rule's function is refused for the function, not the input" $ do
+      Output code out _ <- runL4 bin ["lts", actions </> "own-function-foreign-input.l4"]
+      code `shouldBe` ExitSuccess
+      out `shouldSatisfy` ("the action applies `plus tax`, a function local to the rule" `isInfixOf`)
+      out `shouldNotSatisfy` ("the action binds `price`" `isInfixOf`)
+      out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
 
     it "lts-same-norm/sized.l4: two obligations of one rule that differ in an amount are each listed with their own amount, as owed and as the next deadline (legalese/l4-ide#1166)" $ do
       Output code out _ <- runL4 bin ["lts", sameNorm </> "sized.l4"]

@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: under-heading-helperlib from under-heading-twolibs-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/under-heading-helperlib.l4, under-heading-helperlib.l4, under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: project:/under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: under-heading-helperlib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/under-heading-helperlib.l4Info | [Import Resolution] Resolving import: under-heading-helperlib from under-heading-twolibs-refused.l4Debug | [Import Resolution] Checking VFS URIs: project:/under-heading-helperlib.l4, under-heading-helperlib.l4, under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: project:/under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: under-heading-helperlib.l4Debug | [Import Resolution] VFS MISS: under-heading-helperlib.l4Info | [Import Resolution] Found on filesystem: $JL4_EXAMPLES/not-ok/import/under-heading-helperlib.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: under-heading-twolibs-refused.l4
+  Hidden: no
+  Range: 11:1-11:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: import/under-heading
+  Message:
+    An IMPORT must stand before the first § heading of the file, and this one, IMPORT `under-heading-otherlib`, stands below one, so it is not read.
+    The module `under-heading-otherlib` is not looked for, and none of its names come in.
+    Move this IMPORT (line 11) to above the first § heading, which is on line 9, or delete it if that module is already imported there.

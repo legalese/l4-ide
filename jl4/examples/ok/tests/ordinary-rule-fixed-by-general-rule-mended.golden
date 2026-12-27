@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ordinary-rule-fixed-by-general-rule-mended.l4:18:1-15:
+  3
+ordinary-rule-fixed-by-general-rule-mended.l4:19:1-21:
+  "three"
+ordinary-rule-fixed-by-general-rule-mended.l4:20:1-21:
+  3

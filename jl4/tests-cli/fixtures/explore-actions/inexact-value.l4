@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1415: an input that comes to a number with no terminating decimal
+-- (2/7) prints through a Double, so the value as the list would write it is another
+-- number, which the contract passes over. The act is listed as the sum the input
+-- came to, which is the act that is tried; a value that does terminate (0.3) is
+-- listed as the number.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`one` price MEANS PARTY buyer MUST pay price WITHIN 10
+
+#TRACE (`one` (2 DIVIDED BY 7)) AT 0 WITH
+#TRACE (`one` (0.1 PLUS 0.2)) AT 0 WITH

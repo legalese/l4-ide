@@ -1,0 +1,18 @@
+-- A rule that says IS A TYPE must write the type of each input (decided by
+-- Claude 2026-12-26, pending Meng's review).
+--
+-- Here `y` has no type. It was settled to `a` by the body, and the call below,
+-- `same 1 1`, which is right, stopped on "This is an error in this system and
+-- should be reported as a bug". With `y IS AN a` written, the same call
+-- answers TRUE.
+--
+-- Now the rule is refused where it is written. The type mismatch after it
+-- follows from the missing type, and goes once it is written.
+
+GIVEN a IS A TYPE
+      x IS AN a
+      y
+GIVETH A BOOLEAN
+same x y MEANS x EQUALS y
+
+#EVAL same 1 1

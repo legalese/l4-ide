@@ -1,0 +1,12 @@
+-- TYPICALLY has been removed. A caller that supplies the section input with WITH
+-- (`scaled WITH base IS 10, rate IS 2`) is where the default used to be
+-- overridden; the clause itself is on the heading, and that is where the error
+-- is (check/typically-removed). The call is not an error of its own.
+§ `Terms`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+
+GIVEN base IS A NUMBER
+GIVETH A NUMBER
+`scaled` MEANS rate TIMES base
+
+#EVAL `scaled` WITH base IS 10, rate IS 2

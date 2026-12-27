@@ -15,6 +15,11 @@
 -- metadata cache is saved. It starts no server. The logs go to stderr, so
 -- stdout holds the report alone.
 --
+-- A deployment that holds an @IMPORT@ below a @§@ heading compiles here, as it
+-- does at a restart, which lets it through; a new deploy of the same files is
+-- refused. The report names each such @IMPORT@ beside the deployment, so that
+-- an @ok@ is not read as saying that the files would be accepted again.
+--
 -- Exit status: 0 if every deployment compiles (including a store with none),
 -- 1 if any does not, 2 if the check could not be made (the directory is not
 -- there, or cannot be read) or the command line is wrong.
@@ -54,6 +59,13 @@ data Check = Check
   -- ^ Whether a @bundle.cbor@ lies beside its sources. An older build left one
   -- after every compile. This build does not read it, and the check does not
   -- touch it.
+  , checkUnderHeadings :: ![(FilePath, Maybe Int, Text)]
+  -- ^ Each @IMPORT@ below a @§@ heading in its sources: the file, the line and
+  -- the module's name ('DeploymentLoader.importsUnderHeadingsIn'). Such an
+  -- @IMPORT@ is not read, and a restart compiles the deployment without the
+  -- error a new deploy of it would be refused for. Whether the deployment
+  -- compiles does not depend on them, so they are listed for a failed
+  -- deployment too.
   }
   deriving stock (Eq, Show)
 
@@ -86,23 +98,33 @@ checkStoreReport logger options dir = do
           checks <- mapM (withBundleCbor dir) results
           pure (Right (CheckReport dir checks))
   where
-    withBundleCbor root (deployId, result) = do
+    withBundleCbor root (deployId, result, unders) = do
       present <- doesFileExist (root </> Text.unpack deployId </> "bundle.cbor")
-      pure (Check deployId result present)
+      pure (Check deployId result present unders)
 
 -- | The report, one line for each deployment and then a summary.
 --
 -- A line is its id, @ok@ or @failed@, and the number of functions or the error,
 -- separated by tabs. An error can span lines; it is joined onto one here, and
--- the JSON report keeps it as it is.
+-- the JSON report keeps it as it is. A deployment with an @IMPORT@ below a
+-- @§@ heading says so after its function count, naming each one by file, line
+-- and module.
 renderText :: CheckReport -> [Text]
 renderText report = map line report.reportChecks <> [summary]
   where
-    line c = Text.intercalate "\t" [c.checkId, status c, detail c <> cborNote c]
+    line c = Text.intercalate "\t" [c.checkId, status c, detail c <> undersNote c <> cborNote c]
     status c = either (const "failed") (const "ok") c.checkResult
     detail c = case c.checkResult of
       Right n -> Text.pack (show n) <> (if n == 1 then " function" else " functions")
       Left err -> Text.unwords (Text.words err)
+    undersNote c = case c.checkUnderHeadings of
+      [] -> ""
+      unders ->
+        "; " <> Text.pack (show (length unders)) <> (if length unders == 1 then " IMPORT" else " IMPORTs")
+          <> " below a § heading, not read, which a new deploy would refuse: "
+          <> Text.intercalate ", " (map where_ unders)
+    where_ (file, mline, modName) =
+      Text.pack file <> maybe "" (\ l -> " line " <> Text.pack (show l)) mline <> " (" <> modName <> ")"
     cborNote c
       | c.checkBundleCbor = " (bundle.cbor present, written by an unknown build)"
       | otherwise = ""
@@ -136,6 +158,10 @@ renderJson report = object
       , "status" .= (either (const "failed") (const "ok") c.checkResult :: Text)
       , "functions" .= either (const Nothing) Just c.checkResult
       , "error" .= either Just (const Nothing) c.checkResult
+      , "importsBelowHeading" .=
+          [ object ["file" .= file, "line" .= mline, "module" .= modName]
+          | (file, mline, modName) <- c.checkUnderHeadings
+          ]
       , "bundleCbor" .= object
           [ "present" .= c.checkBundleCbor
           , "writtenBy" .= (Nothing :: Maybe Text)

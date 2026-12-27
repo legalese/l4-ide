@@ -1,0 +1,9 @@
+-- A mixfix rule that says IS A TYPE must write the type of each input, and the
+-- refusal names the rule by its keyword, `is same as`, where it is written
+-- (decided by Claude 2026-12-26, pending Meng's review).
+
+GIVEN a IS A TYPE
+      x IS AN a
+      y
+GIVETH A BOOLEAN
+x `is same as` y MEANS x EQUALS y

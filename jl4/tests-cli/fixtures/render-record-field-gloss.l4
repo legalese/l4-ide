@@ -1,0 +1,14 @@
+-- The `@nlg` wording of a record's field, read where a rule's sentence reads the
+-- field (tests-cli: "l4 render, the @nlg wording of a record's fields"). `l4 render`
+-- names the field by its wording and not by its own name.
+DECLARE Applicant HAS
+  age IS A NUMBER
+    @nlg age in years
+  resident IS A BOOLEAN
+    @nlg the applicant lives here
+
+GIVEN applicant IS AN Applicant
+GIVETH A BOOLEAN
+`may apply` MEANS applicant's age >= 18 AND applicant's resident
+
+#EVAL `may apply` (Applicant 21 TRUE)

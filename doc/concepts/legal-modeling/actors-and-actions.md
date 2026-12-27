@@ -293,8 +293,7 @@ p2 MEANS PARTY Alice MUST prepositional WITHIN 10   -- ✓
 > action of an obligation. A rule called with named inputs, `` `copy by rule` WITH sender IS x, … ``,
 > is read through its body, so the performer is whichever input the rule puts in
 > its act's first actor field, whatever order the rule lists its inputs in and
-> the call writes them in; a default the call leaves to a `TYPICALLY` (deprecated, to be
-> removed) is that input's value. Positional `OF` is the canonical form and is always correct;
+> the call writes them in. Positional `OF` is the canonical form and is always correct;
 > keying the performer to a role name (e.g. always `from`) is a planned
 > refinement. See the theory note, §3.
 
@@ -441,7 +440,7 @@ Two different inputs of a rule may be equal when the rule runs, and an input may
 - A constant defined as a bare constructor, earlier in the same file than the obligation that names it: with `who MEANS Alice`, `who` is Alice.
 - A pinned action and a call to a rule: `eat MEANS Action OF Eater, "eat"` is performed by Eater.
   A call to a rule is read _through_ the rule's body: when the body is a constructor applied to the rule's inputs, the call's arguments are put in for the inputs, and the performer is the one the rule builds into its act.
-  So `send Alice Bob` is performed by Alice, `swap Alice Bob` with `swap a b MEANS Msg OF b, a, "hi"` by Bob, and a call that leaves an input to its `TYPICALLY` default is performed by that default.
+  So `send Alice Bob` is performed by Alice, and `swap Alice Bob` with `swap a b MEANS Msg OF b, a, "hi"` by Bob.
   The rule must be declared earlier in the same file, and its body must be one the check can read: a constructor applied to the rule's inputs, a call to another rule that is read the same way, a constant, a named construction, or a record update.
   A chain of constants, each defined as the one before, is followed for at most 256 links, and a chain of rules, each calling the one before, for at most 127 rules; a longer one is not followed and nothing is said of it.
   The limit is one count of 256 steps, where a rule called, a constant named and an argument passed back to its caller are one step each, so a chain mixing them is cut at another length.
