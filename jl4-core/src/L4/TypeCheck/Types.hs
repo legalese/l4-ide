@@ -1510,6 +1510,8 @@ checkWarningCode = \ case
     BanForbidsEnding {}  -> "lint/ending-act-is-forbidden"
     EndsAtAnything {}    -> "lint/ending-names-no-act"
     ExitByRor {}         -> "lint/exit-by-ror"
+    -- legalese/l4-ide#1469 (code decided by Claude 2026-12-27, pending Meng's review)
+    RoundKeptByLest {}   -> "lint/ending-keeps-the-next-round"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"

@@ -416,8 +416,11 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   ++
                   -- what an UNTIL or EXPIRES leaves behind (UNTIL-SPEC)
                   [ MkCheckErrorWithContext (CheckWarning (EndingRemark n)) None
-                  | n <- endingNotices MkRender {expr = prettyLayout, pat = docText . printActionPattern, fulfilled = fulfilRef} rprog
+                  | n <- endingNotices MkRender {expr = prettyLayout, pat = docText . printActionPattern, fulfilled = fulfilRef, constructor = isDeclared} rprog
                   ]
+                isDeclared r = case Map.lookup (getUnique r) env.entityInfo of
+                  Just (_, KnownTerm _ Constructor) -> True
+                  _ -> False
                 -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
                 -- or left as it was (its type is unsolved).
@@ -12327,6 +12330,14 @@ prettyCheckWarning = \ case
           [ "To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:", "" ]
             <> map ("  " <>) (Text.lines clause) <> minding n.mind
         Nothing -> [ "To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own that waits for the same ending and leads to this." ]
+    RoundKeptByLest {} ->
+      [ "If this contract is ended" <> upTo n.endedAt <> ", the round that this LEST leads back to can still be owed after the end, as if for the failure."
+      , "What follows from a failure is kept."
+      , ""
+      , "Start the next round in the HENCE of the late performance, and not from the LEST."
+      , ""
+      , "This LEST is in the rule " <> quotedText n.rule <> maybe "" (\ r -> ", on line " <> Text.pack (show r.start.line)) n.site <> ", and leads back to it."
+      ]
     WindowOnPower {} ->
       [ n.window <> " here says " <> (if n.opens then "from" else "until") <> " when this act can end the part. "
           <> (if n.opens then "The part does not end by itself then." else "The part does not end when that time is over.")

@@ -16,6 +16,10 @@
 --   stop.
 -- * 'FollowsDropped': what follows an ending goes the same way when a part round
 --   it is ended.
+-- * 'RoundKeptByLest': a @LEST@ that leads back to the rule it stands in, other
+--   than through the @HENCE@ of a duty of the party who failed. What a @LEST@
+--   led to is kept, so the round it leads back to can outlast the ending. Not
+--   said where the ending is inside that rule.
 -- * 'WindowOnPower': a time on an ending line limits when the act may be used, and
 --   is easy to read as the time when the part ends.
 -- * 'BanForbidsEnding': the act that ends the part is one that the part forbids,
@@ -78,6 +82,13 @@ data EndingNotice
     , endedAt :: Maybe SrcRange
       -- ^ the outer ending
     }
+  | RoundKeptByLest
+    { site    :: Maybe SrcRange
+      -- ^ what follows the @LEST@
+    , rule    :: Text
+      -- ^ the rule it stands in, and leads back to
+    , endedAt :: Maybe SrcRange
+    }
   | WindowOnPower
     { site    :: Maybe SrcRange
     , window  :: Text
@@ -123,7 +134,7 @@ data Mind
   deriving anyclass NFData
 
 -- | How this module's texts are printed: 'L4.Print' cannot be imported here.
-data Render = MkRender {expr :: Expr Resolved -> Text, pat :: Pattern Resolved -> Text, fulfilled :: Resolved}
+data Render = MkRender {expr :: Expr Resolved -> Text, pat :: Pattern Resolved -> Text, fulfilled :: Resolved, constructor :: Resolved -> Bool}
 
 -- | Every notice of a module, each once however many endings reach it.
 endingNotices :: Render -> Module Resolved -> [EndingNotice]
@@ -138,6 +149,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
       BanForbidsEnding {}  -> 3
       EndsAtAnything {}    -> 4
       ExitByRor {}         -> 5
+      RoundKeptByLest {}   -> 7
 
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
@@ -147,6 +159,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
         concatMap ofLine ends
           <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) x | let atTheStart = map rangeOf (standing part), x <- reached defs part ]
           <> instalments (rangeOf ann) part
+          <> restarts (rangeOf ann) part
       ROr {} -> exits (sidesOf e)
       _ -> []
 
@@ -250,6 +263,54 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
               , o.action.modal `elem` [DMust, DDo]
               , rangeOf owed `Set.notMember` ordinary ]
 
+    -- a LEST in the part that arms its own rule again. Not of a permission, whose
+    -- LEST is no failure, nor where the ending is inside the rule, so that each
+    -- round has its own
+    restarts endedAt part =
+      [ RoundKeptByLest {site = rangeOf l, rule = render.expr (App emptyAnno name []), endedAt}
+      | Regulative ann d <- reached defs part
+      , d.action.modal /= DMay
+      , Just l <- [d.lest]
+      , Just at <- [rangeOf ann]
+      , (name, body) : _ <- [ sortOn (Ord.Down . fmap (.start) . rangeOf . snd) [ r | r@(_, b) <- rules, maybe False (at `isIn`) (rangeOf b) ] ]
+      , not (or [ e `isIn` b | Just e <- [endedAt], Just b <- [rangeOf body] ])
+      , leadsBack (getUnique name) (whoOf d) l ]
+    rules = [ (n, body) | MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m ]
+
+    whoOf d = case d.subject of
+      Party _ p       -> render.expr p
+      Every _ _ v _ _ -> render.expr (App emptyAnno v [])
+
+    -- is this duty's HENCE a way out of the failure by this party? Parties are
+    -- compared as written, so a name that stands for one, as an input does, is
+    -- taken to be the party in breach: a miss rather than a false alarm
+    cures d p = whoOf d == p || case d.subject of
+      Party _ (App _ n []) -> not (render.constructor n)
+      _                    -> False
+
+    -- does what follows a failure by this party reach the rule, while it is
+    -- still kept? It is kept up to the HENCE of a duty of the party who failed,
+    -- and a later failure makes its party the one
+    leadsBack target who start = go Set.empty [(start, who)]
+      where
+        go _ [] = False
+        go seen ((e, p) : rest) = case e of
+          App _ f _ -> named f
+          AppNamed _ f _ _ -> named f
+          Regulative ann d ->
+            go seen ( [ (c, p) | c <- children (Regulative ann d {hence = Nothing, lest = Nothing}) ]
+                        <> [ (h, p) | Just h <- [d.hence], not (cures d p) ]
+                        <> [ (l, if d.action.modal == DMay then p else whoOf d) | Just l <- [d.lest] ]
+                        <> rest )
+          _ -> go seen (inner <> rest)
+          where
+            children = Optics.toListOf (Optics.gplate @(Expr Resolved))
+            inner = [ (c, p) | c <- children e ]
+            named f
+              | getUnique f == target = True
+              | Set.member (getUnique f, p) seen = go seen (inner <> rest)
+              | otherwise = go (Set.insert (getUnique f, p) seen) (inner <> [ (b, p) | Just b <- [Map.lookup (getUnique f) defs] ] <> rest)
+
     -- the inner ending once more, beside the outer part, with nothing of its own to
     -- end; and whether it then waits for an act without end. Not where it would take
     -- more than one clause, or a day that a notice names
@@ -336,13 +397,15 @@ dueOnALastDay m
     due = go Set.empty parts
     parts = [ part | Ended _ ends part _ <- everyExpr, or [ True | EndsOnDay {} <- ends ] ]
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
-    a `isIn` b = a.moduleUri == b.moduleUri && b.start <= a.start && a.end <= b.end
     defs = definitionsOf m
     go seen [] = seen
     go seen (e : rest) = go (Set.union seen (Set.fromList (map fst new))) (concatMap (back . snd) new <> rest)
       where
         new = [ (at, d) | Regulative ann d <- reached defs e, Just at <- [rangeOf ann], Set.notMember at seen ]
         back d = [ next | l <- toList d.lest, Regulative _ remedy <- reached defs l, next <- toList remedy.hence ]
+
+isIn :: SrcRange -> SrcRange -> Bool
+a `isIn` b = a.moduleUri == b.moduleUri && b.start <= a.start && a.end <= b.end
 
 -- | Is there a line that ends a part anywhere in this text?
 holdsEnding :: Expr Resolved -> Bool

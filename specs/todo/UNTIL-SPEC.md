@@ -182,6 +182,10 @@ Some consequences:
 
 CSL has no operator for this: its lease example writes the notice into each month's renewal.
 
+**Warned of** (decided by Claude 2026-12-27, pending Meng's review; legalese/l4-ide#1469): a `LEST` in a part that leads back to the rule it stands in, other than through the `HENCE` of a duty of the party who failed, starts a next round that rule 4 keeps (`lint/ending-keeps-the-next-round`).
+Nothing is said where the ending is inside that rule, so that each round has an ending of its own, or of a `MAY`, whose `LEST` is no failure.
+Which `HENCE` cures is read from how the parties are written, not from their values, and a party that is a name other than a constructor, such as a rule's input, is taken to be the one in breach.
+
 **Assumed, not ruled:**
 
 - What follows also runs when the part had been breached. Condition 2 of UNTIL makes no exception; the design it was drawn from did ("the verdict is that breach", and nothing follows).

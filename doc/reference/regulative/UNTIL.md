@@ -111,6 +111,7 @@ If somebody has a right to claim for the failure, what they claim is owed too, w
 
 The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
 A repair that is done after the end leads to nothing more, and a note names what would have come next.
+For the same reason, start the next round of a repeating contract in the `HENCE` of the late payment, not in the `LEST`: a next round that the `LEST` starts is kept too, and L4 [warns of it](../errors/README.md#lint-ending-keeps-the-next-round).
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
 A note says so.
