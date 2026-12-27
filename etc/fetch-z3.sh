@@ -26,8 +26,22 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 # fetch URL SHA FILE: download URL to FILE, and fail unless it has SHA-256 SHA.
+# A download is tried for about five minutes: the hosts (PyPI, GitHub) now and
+# then answer 503 for a minute, and three quick retries gave up after about
+# eight seconds. Where this curl has --retry-all-errors (7.71 and later), a
+# dropped connection is retried too; a connection that does not open in 30
+# seconds counts as failed. Where this curl has --no-progress-meter, its
+# "Will retry" warnings are kept in the log. If it still fails, the address
+# is named.
+retry=(--retry 8 --retry-max-time 300 --connect-timeout 30)
+quiet=(-s)
+curlhelp=$(curl --help all 2>/dev/null || true)
+case "$curlhelp" in *--retry-all-errors*) retry+=(--retry-all-errors) ;; esac
+case "$curlhelp" in *--no-progress-meter*) quiet=(--no-progress-meter) ;; esac
+
 fetch() {
-  curl -fsSL --retry 3 -o "$3" "$1"
+  curl -fSL "${quiet[@]}" "${retry[@]}" -o "$3" "$1" ||
+    { echo "fetch-z3: could not download $1 (curl exit $?), after retrying for about five minutes" >&2; exit 1; }
   local got
   if command -v sha256sum >/dev/null; then
     got=$(sha256sum "$3" | awk '{ print $1 }')
