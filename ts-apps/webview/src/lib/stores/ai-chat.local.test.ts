@@ -109,6 +109,59 @@ describe('a local conversation in the chat store', () => {
   })
 })
 
+describe('instructions staged with a draft', () => {
+  const instructions = { tag: 'brief', label: 'Brief', text: 'x' }
+  const freshStore = () => {
+    const messenger = {
+      sendNotification: () => {},
+      sendRequest: async () => ({ ok: true, items: [] }),
+    } as unknown as Messenger
+    const store = createAiChatStore(() => messenger)
+    store.onAuthStatus({ signedIn: true })
+    return store
+  }
+
+  test('go with the draft, and are gone once it is sent', async () => {
+    const store = freshStore()
+    store.seedDraft('Review this.', instructions)
+    expect(store.getDraft()).toBe('Review this.')
+    expect(store.stagedInstructions).toEqual(instructions)
+
+    await store.send('Review this.')
+
+    expect(store.stagedInstructions).toBeNull()
+  })
+
+  test('can be removed, and the draft stays', () => {
+    const store = freshStore()
+    store.seedDraft('Review this.', instructions)
+    store.removeInstructions()
+    expect(store.stagedInstructions).toBeNull()
+    expect(store.getDraft()).toBe('Review this.')
+  })
+
+  test('go when another draft takes the place of theirs', () => {
+    const store = freshStore()
+    store.seedDraft('Review this.', instructions)
+    store.seedDraft('What does this rule say?')
+    expect(store.stagedInstructions).toBeNull()
+  })
+
+  test('stay out of other conversations', async () => {
+    const store = await streamingTurn()
+    store.seedDraft('And clause 5?', instructions)
+    expect(store.stagedInstructions).toBeNull()
+
+    store.newConversation()
+    store.seedDraft('Review this.', instructions)
+    await store.loadConversation(CONV)
+    expect(store.stagedInstructions).toBeNull()
+
+    store.startDeploymentChat('dep', 'https://example.com')
+    expect(store.stagedInstructions).toBeNull()
+  })
+})
+
 describe('a saved conversation in the chat store', () => {
   test('offers a diff only for edits that still have one', async () => {
     const edit = (callId: string) => ({

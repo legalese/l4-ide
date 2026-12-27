@@ -1,6 +1,7 @@
 <script lang="ts">
   import { relativeTime, type HistoryEntry } from '$lib/stores/cloud-chat'
   import ConversationLead from './conversation-lead.svelte'
+  import { GET_STARTED, type GetStartedSeed } from './get-started'
 
   let {
     onSeed,
@@ -10,10 +11,11 @@
     waitingIds = [],
     onOpen,
   }: {
-    /** Invoked with the pre-filled text for the selected seed. The
-     * parent drops it into the textarea and triggers the file picker
-     * — every seed expects a source document. */
-    onSeed: (seed: { prompt: string }) => void
+    /** Invoked with the selected seed. The parent opens the file picker
+     * — every seed expects a source document — and drops the seed's
+     * prompt and instructions into the input, so the only thing left
+     * for the user to do is click ↑. */
+    onSeed: (seed: GetStartedSeed) => void
     /** Set when the chat is bound to a deployment ("Use in chat").
      *  In that mode we replace the generic "Get started" seeds with
      *  an info box describing what this deployment is for. */
@@ -41,30 +43,6 @@
       ? deployment.intendedUse.trim()
       : FALLBACK_INTENDED_USE
   )
-
-  // Each seed: (1) opens a file picker for the user's source document,
-  // (2) drops a pre-crafted prompt into the input so the only thing
-  // left for the user to do is click ↑.
-  const seeds: Array<{
-    label: string
-    prompt: string
-  }> = [
-    {
-      label:
-        'Auto-formalize my legal draft in L4 to find gaps and inconsistencies',
-      prompt:
-        'Auto-formalize the attached legal draft in L4 to find gaps and inconsistencies.',
-    },
-    {
-      label: 'Help me solve the attached rules to find a solution for:',
-      prompt: 'Help me solve the attached rules to find a solution for: ',
-    },
-    {
-      label: 'Create an MCP L4 compliance toolset for a policy or regulation',
-      prompt:
-        'Create an MCP L4 compliance toolset for the attached policy or regulation.',
-    },
-  ]
 </script>
 
 <div class="empty-state">
@@ -76,7 +54,7 @@
   {:else}
     <p class="empty-heading">Get started</p>
     <div class="seed-buttons">
-      {#each seeds as seed}
+      {#each GET_STARTED as seed (seed.label)}
         <button class="seed-button" type="button" onclick={() => onSeed(seed)}>
           <span class="seed-mark" aria-hidden="true">✦</span>
           <span class="seed-label">{seed.label}</span>

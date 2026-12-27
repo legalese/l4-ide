@@ -381,6 +381,27 @@ describe('ChatService with fake ports', () => {
     await turn
   })
 
+  test("names it from the user's words, not the instructions ahead of them", async () => {
+    const { release } = holdTurn(
+      async () => new Response('nope', { status: 503 })
+    )
+    const { service, interaction, store } = build({})
+
+    const turn = service.start({
+      ...firstTurn,
+      text: '<brief label="Brief">\nRead every clause.\n</brief>\n\nReview my lease.',
+    })
+    await until(hasTitle(interaction))
+
+    assert.deepEqual(
+      interaction.events.find((e) => e.kind === 'title'),
+      { kind: 'title', conversationId: 'conv1', title: 'Review my lease.' }
+    )
+    release()
+    await turn
+    assert.equal((await store.load('conv1'))?.title, 'Review my lease.')
+  })
+
   test('names it from the first message when the title request stalls', async () => {
     const { release } = holdTurn(
       (signal) =>
