@@ -7,7 +7,7 @@ This page writes each of those, and then asks what is still owed when it is over
 This page assumes you can read a `HENCE`, a `LEST` and the "still owed" line.
 
 **Complete examples:** [how-a-contract-ends.l4](how-a-contract-ends.l4), and [how-a-contract-ends-for-cause.l4](how-a-contract-ends-for-cause.l4) for Step 5.
-The words `UNTIL` and `EXPIRES` are new: an L4 from before 27 December 2026 stops at them with a syntax error.
+If L4 stops at `UNTIL` or `EXPIRES` with a syntax error, your version does not have them yet: they are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.
 
 ---
 

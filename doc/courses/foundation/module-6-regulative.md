@@ -227,7 +227,8 @@ The seller can choose either option. Only if both fail is the contract breached.
 
 A supply contract goes on, box after box, until somebody ends it.
 `UNTIL` ends what is written under it when somebody acts, and `EXPIRES ON` gives it a last day.
-With both lines, whichever comes first ends it:
+With both lines, whichever comes first ends it.
+(If L4 stops at them with a syntax error, your version does not have them yet: they are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.)
 
 ```l4
 DECLARE `Supply Action` IS ONE OF

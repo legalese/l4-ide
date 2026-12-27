@@ -423,7 +423,8 @@ GIVETH A DEONTIC Party Action
 ### The end of a contract
 
 `UNTIL` ends what is written under it when somebody acts, and `EXPIRES` ends it on a day.
-With both, whichever comes first:
+With both, whichever comes first.
+(They are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.)
 
 ```l4
 DECLARE Member IS ONE OF Alice, `the gym`

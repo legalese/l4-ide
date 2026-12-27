@@ -10,7 +10,7 @@ Step 6 also uses `UNTIL`, from [How a Contract Ends](how-a-contract-ends.md).
 
 **Complete example:** [keeping-something-so.l4](keeping-something-so.l4), which holds every example below, in the order the page presents them.
 It uses `lasting`, one of the files of ready-made rules that come with L4 and are called its _libraries_.
-The library was added on 27 December 2026, and an older L4 does not find it.
+If L4 says that it could not find a module named `lasting`, your version does not have it yet: it is in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.
 It is a draft, so the names in it may still change.
 
 ---
