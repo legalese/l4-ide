@@ -272,6 +272,35 @@ spec = describe "the analysis requests" do
       fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (3, Just requestCancelled)
       solverEnds server `shouldReturn` True
 
+  -- A rule that may refuse is marked in the report, and fails the run only where
+  -- the request asks it to, as the command does with --fail-on-may-refuse.
+  describe "l4/verify, for a rule that may refuse" do
+    let refusing = Text.unlines
+          [ "GIVEN y IS A BOOLEAN"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `eligible` y IF y"
+          , ""
+          , "GIVEN y IS A BOOLEAN"
+          , "GIVETH A BOOLEAN"
+          , "DECIDE `combo` y IF `eligible` y AND REFUSE \"minors are not modelled\""
+          ]
+        verifyRefusing extra = withClientUsing (const (pure ([], []))) (object []) \server -> do
+          open server "refusing" 1 refusing
+          requestOn server "refusing" 2 "l4/verify" extra
+          answerTo server 2
+        reportField name = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "report") >>= (.: name)) :: Value -> Maybe Value
+    it "marks it, and leaves the report as passing" do
+      answer <- verifyRefusing []
+      reportField "ok" answer `shouldBe` Just (Bool True)
+      reportField "failOnMayRefuse" answer `shouldBe` Just (Bool False)
+      (reportField "summary" answer >>= parseMaybe (Aeson.withObject "summary" (.: "mayRefuse"))) `shouldBe` Just (Number 1)
+      reportText answer `shouldSatisfy` maybe False ("MAY REFUSE; no findings where it answers" `Text.isInfixOf`)
+    it "fails it, with failOnMayRefuse" do
+      answer <- verifyRefusing ["failOnMayRefuse" .= True]
+      reportField "ok" answer `shouldBe` Just (Bool False)
+      reportField "failOnMayRefuse" answer `shouldBe` Just (Bool True)
+      reportText answer `shouldSatisfy` maybe False ("failOnMayRefuse: true is set, so the run fails." `Text.isInfixOf`)
+
   describe "l4/obligations" do
     let textOf server n file = do
           requestOn server file n "l4/obligations" []

@@ -1,0 +1,16 @@
+-- The imported half of verify-refuse-tbd.l4: three rules that reach the
+-- prelude's TBD or another refusal, from another file.
+
+IMPORT prelude
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the lib rule reads TBD` y IF y AND TBD
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+`the lib number reads TBD` y MEANS IF y THEN 1 ELSE TBD
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+`the lib number refuses` y MEANS IF y THEN 1 ELSE REFUSE "the lib number is not modelled"

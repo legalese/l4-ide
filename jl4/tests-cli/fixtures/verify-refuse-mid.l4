@@ -1,0 +1,13 @@
+-- The middle of the chain in verify-refuse-twohop.l4: it imports
+-- verify-refuse-lib.l4 and has no REFUSE of its own. A rule here may refuse
+-- only because the rule it calls, in the module it imports, does.
+
+IMPORT `verify-refuse-lib`
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the age limit, by way of the middle` y IF `the age limit is modelled` y
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `the plain rule, by way of the middle` y IF `the plain rule` y

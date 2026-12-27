@@ -644,6 +644,10 @@ export interface VerifyParams {
   maxNodes?: number
   /** `false` makes every occurrence of a condition its own atom. Default `true`. */
   coalesceAtoms?: boolean
+  /** `true` makes the report's `ok` false where a rule may refuse, as
+   *  `l4 verify --fail-on-may-refuse` exits 2. Default `false`: such a rule is
+   *  marked in the report and `ok` is as the findings leave it. */
+  failOnMayRefuse?: boolean
 }
 
 /** `l4/coverage`: every combination of the conditions each decision branches

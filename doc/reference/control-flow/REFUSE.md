@@ -177,6 +177,36 @@ A rule that may refuse has no query plan, whatever it answers and whatever input
 A rule may refuse when a `REFUSE` is written in it, or in a rule it uses, directly or through others, in its own file or in one it imports, whether or not the inputs given reach that `REFUSE`.
 The service answers such a rule with `400`, `"kind": "declined"`, the `rule`, its `reasons` and the sentence in the table above; [The decision graph and the query plan](../functions/DECIDE.md#the-decision-graph-and-the-query-plan) says what else a plan can be declined for.
 
+## `l4 verify`
+
+`l4 verify` reads the AND / OR / NOT shape of each yes-or-no rule, and has no place for a refusal in it.
+It reads a `REFUSE` as one more condition it knows nothing about.
+So a rule that can only refuse or be `FALSE`, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``, has no finding, and a report that said no more would list it as a rule with nothing wrong with it.
+
+So `l4 verify` analyses such a rule as it does any other, reports what it finds, and **marks** it.
+The rule's line says `MAY REFUSE` and lists each reason it may refuse with, and where the report would say "no findings" it says "no findings where it answers".
+A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is marked as well if it may refuse, and keeps the reason it was not analysed.
+In the JSON report, the entry of a marked rule has `"mayRefuse": true` and a `refusals` list, and `summary.mayRefuse` counts these rules.
+
+A rule may refuse by the same reading the query plan uses: a `REFUSE` is written in it, or in a rule it uses, in its own file or in any file it imports, directly or through another, whether or not any input reaches it.
+A rule that writes a date with `YMD` from the `daydate` library may refuse even when the date is valid, as `YMD 2026 5 1` is, because `YMD` refuses an out-of-range month or day and `l4 verify` reads what is written, not what the inputs are.
+Such a rule is analysed and marked like any other.
+
+By default a marked rule leaves the exit status alone, so read the marks as well as the exit status.
+`l4 verify --fail-on-may-refuse` makes a marked rule, analysed or not, fail the run with exit status `2`, as a finding does, and the JSON report's `ok` is then `false`.
+
+Removing a condition can change when a rule that may refuse refuses.
+So for such a rule, seven findings are worded "where the rule answers, …": that a condition excludes nothing, that an alternative admits nothing new, that a limb can be deleted, that a requirement adds nothing, that the rule is `TRUE` for every input, that a scope nobody is in leaves the rule `TRUE` only vacuously, and that everyone the rule reaches is in breach.
+
+The prelude's `TBD`, the placeholder for a rule not yet written, is named apart and does not mark a rule.
+A rule whose only refusal in reach is `TBD` is not marked.
+Every rule that reaches `TBD`, analysed or not, gets a warning that it reaches a placeholder which refuses with `TBD: this rule has not been written yet`, and a `placeholders` list in its JSON entry; `summary.placeholders` counts these rules.
+A rule with any other refusal in reach is marked, and the reasons listed for it do not include `TBD`'s.
+`TBD` is recognised by its name and by where it is defined, not by what it says, so a `TBD` of your own, or a `REFUSE` worded like the prelude's, is a refusal like any other.
+It is the prelude's only when `l4` reads the prelude built into it, or one in a directory named `jl4-core/libraries`, as in a checkout of the L4 source.
+A copy of the prelude that `l4` loads from another directory, such as one that `JL4_LIBRARY_PATH` names, is not recognised, so its `TBD` counts as an ordinary refusal and the rule that reaches it is marked.
+The editor looks for `prelude.l4` in the workspace folder before the copy built into it, so a copy kept there is not recognised either, and the editor can then mark a rule that `l4 verify`, run from the rule's own folder, does not.
+
 ## In a rendered document
 
 `l4 render` writes a `REFUSE` as "the model refuses to answer:" and the reason in quotes, wherever it sits.

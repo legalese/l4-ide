@@ -17,7 +17,7 @@ module Agreement.Analyses
 import Control.Monad (forM_)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.KeyMap as KeyMap
-import Data.List (isSuffixOf, sort)
+import Data.List (isPrefixOf, isSuffixOf, sort)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.Directory (doesDirectoryExist, listDirectory, makeAbsolute)
@@ -27,30 +27,38 @@ import Test.Hspec
 import Agreement.Lsp
 import Agreement.Process (runIn)
 
--- | The analyses, by command, by method and by where the command's fixtures
--- are, under @jl4@.
-analyses :: [(String, T.Text, FilePath)]
+-- | The analyses, by name, command, method, where the command's fixtures are,
+-- under @jl4@, and which of the files there are fixtures. @l4 verify@ has two
+-- places: its own folder, and the @verify-*.l4@ files that sit among the
+-- command-line fixtures (the rules that may refuse, and the files they import).
+--
+-- The last two fields are the command's own options and the request's own
+-- parameters, beside the file: the switch that fails a run on a rule that may
+-- refuse is compared too, on the files that have such rules.
+analyses :: [(String, String, T.Text, FilePath, FilePath -> Bool, [String], [(Aeson.Key, Aeson.Value)])]
 analyses =
-  [ ("verify", "l4/verify", "tests-cli" </> "fixtures" </> "verify")
-  , ("coverage", "l4/coverage", "tests-cli" </> "fixtures" </> "coverage")
-  , ("prove", "l4/prove", "tests-cli" </> "fixtures" </> "prove")
-  , ("lts", "l4/obligations", "examples" </> "lts")
+  [ ("verify", "verify", "l4/verify", "tests-cli" </> "fixtures" </> "verify", const True, [], [])
+  , ("verify, rules that may refuse", "verify", "l4/verify", "tests-cli" </> "fixtures", ("verify-" `isPrefixOf`), [], [])
+  , ("verify, rules that may refuse, with --fail-on-may-refuse", "verify", "l4/verify", "tests-cli" </> "fixtures", ("verify-" `isPrefixOf`), ["--fail-on-may-refuse"], [("failOnMayRefuse", Aeson.Bool True)])
+  , ("coverage", "coverage", "l4/coverage", "tests-cli" </> "fixtures" </> "coverage", const True, [], [])
+  , ("prove", "prove", "l4/prove", "tests-cli" </> "fixtures" </> "prove", const True, [], [])
+  , ("lts", "lts", "l4/obligations", "examples" </> "lts", const True, [], [])
   ]
 
 analysesSpec :: Maybe FilePath -> FilePath -> Spec
 analysesSpec ml4 root =
   describe "each analysis of jl4-lsp reports what its l4 command reports with --json" do
-    forM_ analyses \(cmd, method, dir) -> describe cmd do
-      files <- runIO (fixturesOf (root </> "jl4" </> dir))
+    forM_ analyses \(name, cmd, method, dir, wanted, cmdOpts, params) -> describe name do
+      files <- runIO (filter wanted <$> fixturesOf (root </> "jl4" </> dir))
       it "has fixtures to compare" do
         files `shouldNotBe` []
       forM_ files \f -> it f do
         case ml4 of
           Just l4 -> do
             file <- makeAbsolute (root </> "jl4" </> dir </> f)
-            (_, out, _) <- runIn (takeDirectory file) l4 [cmd, "--json", file] ""
+            (_, out, _) <- runIn (takeDirectory file) l4 ([cmd, "--json"] <> cmdOpts <> [file]) ""
             answer <- withLspSession l4 file \sess ->
-              sess.request method (Aeson.object ["textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]])
+              sess.request method (Aeson.object (("textDocument" Aeson..= Aeson.object ["uri" Aeson..= sess.uri]) : params))
             let fromCli = Aeson.decodeStrict (TE.encodeUtf8 out) :: Maybe Aeson.Value
                 fromLsp = answer >>= (`objField` "result") >>= (`objField` "report")
                 refused = (answer >>= (`objField` "error")) /= Nothing

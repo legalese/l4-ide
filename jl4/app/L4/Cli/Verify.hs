@@ -83,6 +83,51 @@ propositionalBound =
     , "                alternative the others already cover"
     , "  unreachable   an outcome no input can reach"
     , ""
+    , "A RULE THAT MAY REFUSE"
+    , ""
+    , "  A refusal is not a value this analysis models: a REFUSE is one more"
+    , "  opaque atom, so a rule that can only refuse or be FALSE has no finding,"
+    , "  and would pass for a rule with nothing wrong with it. So a rule that may"
+    , "  refuse is analysed as any other, its findings are reported, and it is"
+    , "  MARKED, and never reported clean: it is listed as MAY REFUSE with each"
+    , "  reason, and its silence reads \"no findings where it answers\". In the JSON"
+    , "  report its entry has mayRefuse and a refusals list, and summary.mayRefuse"
+    , "  counts these rules."
+    , ""
+    , "  A rule may refuse if a REFUSE is written in it, or in a rule it calls,"
+    , "  in this file or in any file it imports, directly or through another."
+    , "  That is read off what is written, so a REFUSE that no input reaches"
+    , "  still marks the rule. A rule that writes a date with YMD from the"
+    , "  daydate library may refuse, even where the date is valid, as"
+    , "  `YMD 2026 5 1' is, because YMD refuses an out-of-range month"
+    , "  or day and this reads what is written; it is analysed and marked like"
+    , "  any other. A rule that is not analysed and may refuse (it does not return"
+    , "  BOOLEAN, it is too large, or it is written as clauses the analysis cannot"
+    , "  break down) keeps the reason it was not analysed, and is marked too."
+    , ""
+    , "  Removing a condition can change when such a rule refuses, so a finding"
+    , "  that a condition adds nothing, admits nothing new, or can be deleted, or"
+    , "  that says what the rule evaluates to, holds \"where the rule answers\" and"
+    , "  nowhere else."
+    , ""
+    , "  By default a marked rule leaves the exit status alone, so read the marks"
+    , "  as well as the exit status. --fail-on-may-refuse makes a marked rule"
+    , "  fail the run with exit status 2, as a finding does."
+    , ""
+    , "  The prelude's TBD, a placeholder for a rule not yet written, is set"
+    , "  apart: a rule whose only refusal in reach is TBD is not marked, and is"
+    , "  analysed with TBD as one more opaque leaf. Every decision that reaches"
+    , "  TBD, analysed or not, gets a warning that names it, counted in"
+    , "  summary.placeholders. A rule with another refusal in reach is marked,"
+    , "  and its reasons do not list TBD. TBD is the prelude's only when the"
+    , "  prelude is the copy built into l4, or one in a directory named"
+    , "  jl4-core/libraries, as in a checkout of the L4 source. A copy of the"
+    , "  prelude that l4 loads from another directory, such as one"
+    , "  JL4_LIBRARY_PATH names, is not recognised: its TBD counts as an"
+    , "  ordinary refusal, and the rule that"
+    , "  reaches it is marked. A TBD of a file's own, or a REFUSE worded like the"
+    , "  prelude's, is a refusal like any other."
+    , ""
     , "WHAT A CLEAN RUN PROVES, AND WHAT IT DOES NOT"
     , ""
     , "  The check is PROPOSITIONAL. Each condition that is not AND, OR, NOT,"
@@ -113,7 +158,8 @@ propositionalBound =
     , ""
     , "  0  no findings"
     , "  1  the file or an option could not be used"
-    , "  2  at least one finding"
+    , "  2  at least one finding, or, with --fail-on-may-refuse, a rule that may"
+    , "     refuse"
     ]
 
 ----------------------------------------------------------------------------
@@ -126,6 +172,7 @@ data VerifyOptions = VerifyOptions
   , verifyDecisions :: [Text]
   , verifyCoalesce  :: Bool
   , verifyMaxNodes  :: Int
+  , verifyFailOnMayRefuse :: Bool
   , verifyColor     :: ColorMode
   }
 
@@ -150,6 +197,10 @@ verifyOptionsParser = VerifyOptions
        <> value 4096
        <> showDefault
        <> help "Skip a decision whose normal form has more than N nodes"
+        )
+  <*> switch
+        ( long "fail-on-may-refuse"
+       <> help "Exit 2 if any rule may refuse (a REFUSE is in reach of it), whether or not it was analysed, as for a finding. By default a rule that may refuse is marked in the report and leaves the exit status alone"
         )
   <*> colorOption
  where
@@ -176,6 +227,7 @@ verifyCmd opts = do
             { decisions = opts.verifyDecisions
             , coalesceAtoms = opts.verifyCoalesce
             , maxNodes = opts.verifyMaxNodes
+            , failOnMayRefuse = opts.verifyFailOnMayRefuse
             , surface = cliSurface
             }
           unknown = unknownDecisions cfg tc
@@ -188,7 +240,7 @@ verifyCmd opts = do
       if opts.verifyJson
         then BSL8.putStrLn (Aeson.encode (verifyJson file report))
         else Text.putStr (verifyText style file report)
-      exitWith (if findingCount report > 0 then ExitFailure 2 else ExitSuccess)
+      exitWith (if verifyFails report then ExitFailure 2 else ExitSuccess)
     _ -> do
       putDiagnostics errs
       Text.hPutStrLn stderr ("l4 verify: " <> Text.pack opts.verifyFile <> " could not be checked, so nothing was verified")

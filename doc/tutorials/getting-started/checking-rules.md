@@ -39,6 +39,15 @@ l4 verify  checking-rules-example.l4
 
 `l4 verify` reads only the AND / OR / NOT shape of a rule. It does not know that `age > 18` and `age < 16` cannot both hold, so no finding is not a proof.
 
+A rule that may refuse is checked like any other, and **marked**.
+If a `REFUSE` is written in a rule, or in a rule it calls, the rule can end in a refusal instead of an answer, and "no findings" would say nothing of that.
+So the rule's line says `MAY REFUSE`, lists each reason, and reads "no findings where it answers".
+A rule that `l4 verify` skips, such as one that does not return TRUE or FALSE, is marked too if it may refuse.
+A rule that writes a date with `YMD` may refuse too, because `YMD` refuses an out-of-range month or day.
+By default a marked rule does not change the exit status; `l4 verify --fail-on-may-refuse` makes it exit 2, as a finding does.
+The prelude's `TBD`, the placeholder for a rule not yet written, is warned of and does not mark the rule.
+[`REFUSE`](../../reference/control-flow/REFUSE.md#l4-verify) has the details.
+
 ## `l4 coverage`: every case, with an example
 
 ```
@@ -106,13 +115,13 @@ An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer. [
 
 All three take `--json` for a machine-readable report, and `--color always|never|auto`. Colour is on only in a terminal, and off when `NO_COLOR` is set.
 
-| Exit | `verify`                      | `coverage`                                 | `prove`                                     |
-| ---- | ----------------------------- | ------------------------------------------ | ------------------------------------------- |
-| 0    | no findings                   | every case decided                         | everything proved or holds                  |
-| 1    | the file could not be checked | the file could not be checked              | the file could not be checked, or no solver |
-| 2    | findings                      | a case undecided                           | a claim refuted or failing                  |
-| 3    |                               | a rule covered only roughly, or not at all | a claim unknown                             |
-| 4    |                               |                                            | a `DEFECT`                                  |
+| Exit | `verify`                                                                       | `coverage`                                 | `prove`                                     |
+| ---- | ------------------------------------------------------------------------------ | ------------------------------------------ | ------------------------------------------- |
+| 0    | no findings; a rule that may refuse is marked, and passes unless asked to fail | every case decided                         | everything proved or holds                  |
+| 1    | the file could not be checked                                                  | the file could not be checked              | the file could not be checked, or no solver |
+| 2    | findings, or a rule that may refuse with `--fail-on-may-refuse`                | a case undecided                           | a claim refuted or failing                  |
+| 3    |                                                                                | a rule covered only roughly, or not at all | a claim unknown                             |
+| 4    |                                                                                |                                            | a `DEFECT`                                  |
 
 `l4 COMMAND --help` says exactly what each check does and does not establish.
 

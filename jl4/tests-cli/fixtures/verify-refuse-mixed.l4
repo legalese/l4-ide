@@ -1,0 +1,18 @@
+-- A marked rule does not hide the findings of the rules beside it. `may
+-- refuse` is analysed and marked, `nobody can meet this` is analysed and
+-- reported, and the run exits 1 for that finding alone.
+-- `a number that may refuse` is marked too: it does not return a BOOLEAN, so
+-- it is not analysed, and keeps that reason; the mark is its own.
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `may refuse` y IF y AND REFUSE "this is not modelled"
+
+GIVEN y IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `nobody can meet this` y IF y AND NOT y
+
+GIVEN y IS A BOOLEAN
+GIVETH A NUMBER
+DECIDE `a number that may refuse` y IS
+  IF y THEN 1 ELSE REFUSE "there is no number then"

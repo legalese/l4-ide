@@ -23,6 +23,21 @@
 --
 -- [@unreachable-outcome@] One of a rule's two outcomes cannot be reached.
 --
+-- == A rule that may refuse
+--
+-- A refusal is not a value this analysis models: a @REFUSE@ is one more opaque
+-- atom. So a rule that can only refuse or be FALSE has no finding, and a report
+-- that said no more would list it as one with nothing wrong with it. A rule
+-- that may refuse ('L4.Refusal.refusalReasonsApart': a @REFUSE@ is written in
+-- it, in a local definition of it, or in a rule it calls, in this file or any
+-- file it imports) is therefore analysed exactly as any other, and
+-- /marked/: the report names each reason it may refuse with, and says its
+-- silence holds "where it answers". A rule that is not analysed and may
+-- refuse is marked as well, and keeps the reason it was not analysed. The
+-- prelude's @TBD@ is set apart: a rule whose only refusal in reach is @TBD@ is
+-- not marked, and every decision that reaches @TBD@ is warned of instead.
+-- 'failOnMayRefuse' makes a marked rule fail the run, as a finding does.
+--
 -- == How it reaches the ROBDD
 --
 -- @
@@ -49,6 +64,8 @@ module LSP.L4.Analysis.Verify
   , verifyModule
   , unknownDecisions
   , findingCount
+  , mayRefuseCount
+  , verifyFails
   , verifyJson
   , verifyText
   ) where
@@ -67,6 +84,7 @@ import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasonsApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
@@ -86,6 +104,9 @@ data VerifyConfig = VerifyConfig
     -- ^ whether two occurrences of one term are one atom
   , maxNodes      :: Int
     -- ^ a decision whose normal form has more nodes is skipped
+  , failOnMayRefuse :: Bool
+    -- ^ whether a rule that may refuse fails the run, as a finding does; by
+    -- default it does not
   , surface       :: Surface
   }
 
@@ -94,6 +115,7 @@ defaultVerifyConfig s = VerifyConfig
   { decisions = []
   , coalesceAtoms = True
   , maxNodes = 4096
+  , failOnMayRefuse = False
   , surface = s
   }
 
@@ -124,6 +146,22 @@ unknownDecisions cfg tc =
 
 findingCount :: VerifyReport -> Int
 findingCount vr = length (concatMap reportFindings vr.decisionReports)
+
+-- | How many decisions may refuse ('drMayRefuse'), whether or not they were
+-- analysed: the switch is about whether a rule may refuse, which is read off
+-- what is written, and not about whether this command could analyse it.
+mayRefuseCount :: VerifyReport -> Int
+mayRefuseCount vr = length [() | r <- vr.decisionReports, not (null r.drMayRefuse)]
+
+-- | How many decisions reach a placeholder ('drPlaceholders'), whatever became
+-- of them.
+placeholderCount :: [DecisionReport] -> Int
+placeholderCount reports = length [() | r <- reports, not (null r.drPlaceholders)]
+
+-- | Whether the run fails: a finding fails it, and so does a rule that may
+-- refuse where 'failOnMayRefuse' is set.
+verifyFails :: VerifyReport -> Bool
+verifyFails vr = findingCount vr > 0 || (vr.config.failOnMayRefuse && mayRefuseCount vr > 0)
 
 ----------------------------------------------------------------------------
 -- Result types
@@ -172,6 +210,20 @@ data DecisionReport = DecisionReport
   , drAt        :: Maybe SrcPos
   , drResult    :: Either Skip Analysis
   , drUnfolding :: Unfolding
+  , drMayRefuse :: [Text]
+    -- ^ The reasons the decision may refuse with, in alphabetical order: the
+    -- messages of the @REFUSE@s that evaluating it may reach
+    -- ('refusalReasonsApart'), the prelude's @TBD@ excluded. Non-empty marks
+    -- the decision as one that MAY REFUSE. An analysed one is analysed as any
+    -- other, and never reported clean. One that was not analysed keeps the
+    -- reason it was not, and carries the mark as well, so that the switch that
+    -- fails on a rule that may refuse is not turned off by the rule growing
+    -- past @--max-nodes@ or not returning a boolean.
+  , drPlaceholders :: [Text]
+    -- ^ The reasons of the placeholders the decision reaches, which are set
+    -- apart from its refusals: the prelude's @TBD@ ('placeholderDefinitions').
+    -- Whatever became of the decision, analysed or not, it carries the warning.
+    -- Empty for nearly every decision.
   }
 
 -- | Why a decision was not analysed. Never silently dropped: a decision this
@@ -197,11 +249,13 @@ noUnfolding = Unfolding 0 []
 instance Aeson.ToJSON DecisionReport where
   toJSON d = case d.drResult of
     Left why ->
-      Aeson.object
+      Aeson.object $
         [ "name" .= d.drName
         , "analysed" .= False
         , "reason" .= skipText why
         ]
+          <> mayRefuseFields
+          <> placeholdersField
     Right a ->
       Aeson.object $
         [ "name" .= d.drName
@@ -214,6 +268,16 @@ instance Aeson.ToJSON DecisionReport where
         , "findings" .= a.anFindings
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
+          <> mayRefuseFields
+          <> placeholdersField
+   where
+    -- Present only on a decision that may refuse, with the reasons it may
+    -- refuse with, so that a reader testing the field for truth is not told
+    -- that a decision that cannot refuse may.
+    mayRefuseFields = concat [["mayRefuse" .= True, "refusals" .= d.drMayRefuse] | not (null d.drMayRefuse)]
+    -- Present only on a decision that reaches a placeholder, and a list of its
+    -- reasons, as "refusals" is on one that may refuse.
+    placeholdersField = ["placeholders" .= d.drPlaceholders | not (null d.drPlaceholders)]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
@@ -224,12 +288,19 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 
 analyseModule :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> [DecisionReport]
 analyseModule cfg source tc =
-  [ analyseDecide cfg source tc callees decide
+  [ analyseDecide cfg source tc callees (refusalsOf decide) decide
   | decide <- topLevelDecides tc
   , wanted (decideName decide)
   ]
  where
   callees = unfoldableRules tc
+  -- Whether a decision may refuse is read off what is written in it and in
+  -- what it calls, in this file or any module it imports, directly or not
+  -- ('refusalReasonsApart' is given every module reached, as its Haddock asks).
+  -- The prelude's TBD is set apart. Applied once, it builds its map of the
+  -- definitions once for the whole file.
+  mods = tc.module' : map (.module') (Rules.transitiveDependencies tc)
+  refusalsOf = refusalReasonsApart (placeholderDefinitions libraryFile mods) mods
   wanted nm
     | null cfg.decisions = True
     | otherwise = any (\want -> want == nm || want == stripBackticks nm) cfg.decisions
@@ -274,7 +345,29 @@ returnType m e = case getAnno e of
 moduleUriOf :: Rules.TypeCheckResult -> NormalizedUri
 moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 
--- | Analyse one decision.
+-- | The library file a module is, where no other file can take its place: the
+-- copy compiled into the binary (@jl4-embedded:/prelude.l4@), or a file in a
+-- checkout's @jl4-core/libraries@ (where @JL4_LIBRARY_PATH@ points in CI). Not
+-- @project:/prelude.l4@: the editor resolves that name to the user's own file
+-- first. A copy of the libraries that @JL4_LIBRARY_PATH@ names elsewhere, or
+-- the data directory's, is none, so a @TBD@ in it is an ordinary refusal.
+libraryFile :: NormalizedUri -> Maybe Text
+libraryFile u =
+  Text.stripPrefix "jl4-embedded:/" t <|> case Text.breakOnEnd marker t of
+    (before, file) | not (Text.null before) -> Just file
+    _ -> Nothing
+ where
+  t = (fromNormalizedUri u).getUri
+  marker = "/jl4-core/libraries/"
+
+-- | Analyse one decision. 'Refusals' says what it may refuse with, and is read
+-- lazily. A decision that may refuse is analysed exactly as one that cannot,
+-- and its findings are reported; it is marked ('drMayRefuse'), because a
+-- refusal is not a value this analysis models, so that "no findings" of such a
+-- rule would read as a clean bill. A decision that is not analysed keeps the
+-- reason it was not, and is marked as well. What a decision reaches of the
+-- placeholders that are set apart is no refusal here: it goes on the report of
+-- every decision that reaches one ('drPlaceholders').
 --
 -- Most findings are read off the normal form, whose conditions need not
 -- exist in the source; a redundant condition is read off the rule as written
@@ -282,8 +375,8 @@ moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 -- rule is one atom, but not an opaque one: 'callMeanings' works out what it
 -- means, and every satisfiability check uses that meaning.
 analyseDecide
-  :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> DecisionReport
-analyseDecide cfg source tc callees decide@(MkDecide _ _ _ body0)
+  :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Refusals -> Decide Resolved -> DecisionReport
+analyseDecide cfg source tc callees refusals decide@(MkDecide _ _ _ body0)
   | not (returnsBoolean tc body0) = skipped (NotBoolean (returnType tc body0 == Just TC.contractUnique))
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
       Nothing ->
@@ -309,6 +402,8 @@ analyseDecide cfg source tc callees decide@(MkDecide _ _ _ body0)
                   , anConstant = constant
                   }
               , drUnfolding = Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque
+              , drMayRefuse = mayRefuse
+              , drPlaceholders = placeholders
               }
        where
         tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
@@ -330,13 +425,15 @@ analyseDecide cfg source tc callees decide@(MkDecide _ _ _ body0)
         labels = spaceLabels source space3
         positions = spacePositions space3
         findings =
-          analyseBody labels positions analysisOrder meanings.cmDefs meanings.cmListed
+          analyseBody (not (null mayRefuse)) labels positions analysisOrder meanings.cmDefs meanings.cmListed
             (decideAt decide) bodyExpr written
  where
   name = decideName decide
+  mayRefuse = Set.toList refusals.reasons
+  placeholders = Set.toList refusals.apart
   constant = GR.literalBool body0
   normal = skeletonOf (SkelOptions True (name <> "/normal"))
-  skipped why = DecisionReport name (decideAt decide) (Left why) noUnfolding
+  skipped why = DecisionReport name (decideAt decide) (Left why) noUnfolding mayRefuse placeholders
   notBrokenDown =
     "its clauses match a pattern other than an enum value or a literal (JUST x, a list, and the like), so the whole rule is one condition and there is nothing in it to check"
 
@@ -587,12 +684,32 @@ data Pass
     -- ^ a redundant condition or alternative, and only that
   deriving stock Eq
 
+-- | The findings of one rule. Whether it may refuse changes the wording of the
+-- seven findings that say something of what the rule answers ('answering'), and
+-- nothing else.
 analyseBody
-  :: Map Int Text -> Map Int SrcPos -> [Int] -> Map Int (Formula Int) -> Set Int
+  :: Bool -> Map Int Text -> Map Int SrcPos -> [Int] -> Map Int (Formula Int) -> Set Int
   -> Maybe SrcPos -> Formula Int -> Written -> [Finding]
-analyseBody labels positions order defs listed ruleAt body written =
+analyseBody mayRefuse labels positions order defs listed ruleAt body written =
   evalState analysis (BDQ.newSatSession order)
  where
+  -- A finding that says a condition adds nothing says it of a rule that always
+  -- answers: it reads the rule as if deleting the condition left what it
+  -- answers as it was. A rule that may refuse can refuse for some inputs and
+  -- answer for others, and deleting a condition can change which, so for such
+  -- a rule the finding holds where the rule answers. This covers "excludes
+  -- nothing", "admits nothing new", "reads the same without it", "adds
+  -- nothing" and "do not affect the answer", and two findings more that say
+  -- what the rule evaluates to and which a refusal makes false: a scope
+  -- nobody is in ("TRUE only vacuously") and a rule whose every case is in
+  -- breach. A finding that no input makes the rule TRUE, or that conditions
+  -- cannot all hold at once, holds of a rule that refuses as much as of one
+  -- that does not, and keeps its wording.
+  answering :: Text -> Text
+  answering msg
+    | mayRefuse = "where the rule answers, " <> msg
+    | otherwise = msg
+
   analysis = do
     whole <- sat [] body
     if not whole
@@ -665,7 +782,7 @@ analyseBody labels positions order defs listed ruleAt body written =
         holdsSomewhereFalse <- sat [] (FNot body)
         pure
           [ mkFinding "unreachable-outcome" True "body" body Nothing
-              "TRUE for every input: its conditions do not affect the answer"
+              (answering "TRUE for every input: its conditions do not affect the answer")
           | not holdsSomewhereFalse ]
 
   -- One walk over one drawing. Below an unsatisfiable conjunction, a dead limb
@@ -720,7 +837,7 @@ analyseBody labels positions order defs listed ruleAt body written =
             , unsat ctx' (FNot ei)
             ]
             [ finding "vacuous-guard" True arm ei
-                "already implied by the conditions beside it, so it excludes nothing" ]
+                (answering "already implied by the conditions beside it, so it excludes nothing") ]
           (entailed <>) <$> go nv ctx' arm ei
       FOr es -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
         let arm = site <> ".or[" <> tshow i <> "]"
@@ -735,19 +852,19 @@ analyseBody labels positions order defs listed ruleAt body written =
           , unsat (ctx <> [ei]) (FNot (FOr others))
           ]
           [ finding "vacuous-guard" False arm ei
-              "already covered by the alternatives beside it, so it admits nothing new" ]
+              (answering "already covered by the alternatives beside it, so it admits nothing new") ]
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
         (covered <>) <$>
           if isDead
             then pure
               [ finding "dead-branch" False arm ei
-                  "can never hold here; the rule reads the same without it"
+                  (answering "can never hold here; the rule reads the same without it")
               | normalised ]
             else go nv ctx arm ei
       FImplies scope req -> sat ctx scope >>= \case
         False -> pure
           [ finding "vacuous-guard" False (site <> ".scope") scope
-              "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)"
+              (answering "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)")
           | normalised ]
         True -> do
           breach <- when'
@@ -756,7 +873,7 @@ analyseBody labels positions order defs listed ruleAt body written =
             , unsat (ctx <> [scope]) req
             ]
             [ finding "unreachable-outcome" False site (FAnd [scope, req])
-                "nobody in scope can meet the requirement: everyone it reaches is in breach" ]
+                (answering "nobody in scope can meet the requirement: everyone it reaches is in breach") ]
           implied <- when'
             [ pure normalised
             , pure (interesting req)
@@ -764,7 +881,7 @@ analyseBody labels positions order defs listed ruleAt body written =
             , unsat (ctx <> [scope]) (FNot req)
             ]
             [ finding "unreachable-outcome" True site (FImplies scope req)
-                "the scope already implies the requirement, so the requirement adds nothing" ]
+                (answering "the scope already implies the requirement, so the requirement adds nothing") ]
           inScope <- go nv ctx (site <> ".scope") scope
           inRequirement <- go nv (ctx <> [scope]) (site <> ".requirement") req
           pure (concat [breach, implied, inScope, inRequirement])
@@ -812,8 +929,9 @@ verifyJson :: Text -> VerifyReport -> Aeson.Value
 verifyJson file vr =
   Aeson.object
     [ "file" .= file
-    , "ok" .= (total == 0)
+    , "ok" .= not (verifyFails vr)
     , "coalesceAtoms" .= vr.config.coalesceAtoms
+    , "failOnMayRefuse" .= vr.config.failOnMayRefuse
     , "decisions" .= reports
     , "summary"
         .= Aeson.object
@@ -821,6 +939,12 @@ verifyJson file vr =
           , "analysed" .= length analysed
           , "skipped" .= (length reports - length analysed)
           , "findings" .= total
+          , -- Decisions that may refuse, analysed or not: marked, with the
+            -- reasons they may refuse with, and never reported clean. Not a
+            -- finding, and so not counted in "findings".
+            "mayRefuse" .= mayRefuseCount vr
+          , -- Decisions that reach a placeholder: the prelude's TBD.
+            "placeholders" .= placeholderCount reports
           , "byKind" .= Map.fromListWith (+) [ (f.findingKind, 1 :: Int) | f <- concatMap reportFindings reports ]
           , "mergedAtomOccurrences" .= sum [ a.anAtoms - a.anAtomClasses | a <- analysed ]
           , "callsReadThrough" .= sum [ r.drUnfolding.readThrough | r <- reports ]
@@ -850,8 +974,8 @@ verifyText :: Style -> Text -> VerifyReport -> Text
 verifyText style file vr =
   Text.unlines $
     [ line | vr.config.surface.heading, line <- [ bold style "l4 verify" <> "  " <> file, "" ] ]
-      <> intercalate [""] (map decisionLines withFindings)
-      <> [ "" | not (null withFindings) ]
+      <> intercalate [""] (map decisionLines withBlock)
+      <> [ "" | not (null withBlock) ]
       <> [ "  " <> summary ]
       <> map (("  " <>) . dim style) notes
  where
@@ -859,14 +983,40 @@ verifyText style file vr =
   total = findingCount vr
   nested = vr.nestedNotVisited
   analysed = [ a | r <- reports, Right a <- [r.drResult] ]
+  -- the decisions that get a block of their own: one with a finding, one that
+  -- may refuse, one that reaches a placeholder
   withFindings = [ (r, fs) | r <- reports, let fs = reportFindings r, not (null fs) ]
-  kindWidth = maximum (0 : [ Text.length (kindWord f) | (_, fs) <- withFindings, f <- fs ])
-  locWidth = maximum (0 : [ Text.length (showPos f.findingAt) | (_, fs) <- withFindings, f <- fs ])
+  withBlock =
+    [ (r, fs)
+    | r <- reports
+    , let fs = reportFindings r
+    , not (null fs) || not (null r.drMayRefuse) || not (null r.drPlaceholders)
+    ]
+  mayRefuse = mayRefuseCount vr
+  placeholders = placeholderCount reports
+  kindWidth = maximum (0 : [ Text.length (kindWord f) | (_, fs) <- withBlock, f <- fs ])
+  locWidth = maximum (0 : [ Text.length (showPos f.findingAt) | (_, fs) <- withBlock, f <- fs ])
   indent = Text.replicate (4 + kindWidth + 2 + locWidth + 2) " "
 
+  -- A decision's block: its line, the reasons it may refuse with, its
+  -- findings, and a warning for each placeholder it reaches, whatever became of
+  -- it. A decision that may refuse is marked, and never listed as clean: its
+  -- silence is silence "where it answers".
   decisionLines (r, fs) =
-    ("  " <> bold style r.drName <> dim style ("  " <> countOf (length fs) "finding"))
-      : concatMap findingLines fs
+    ("  " <> bold style r.drName <> headLine r fs)
+      : [ "    may refuse with: " <> shownAsLiteral why | why <- r.drMayRefuse ]
+      <> concatMap findingLines fs
+      <> [ "    warning: reaches a placeholder (TBD), which refuses with " <> shownAsLiteral why
+         | why <- r.drPlaceholders ]
+  headLine r fs
+    | null r.drMayRefuse = dim style ("  " <> headline r fs)
+    | otherwise = "  " <> yellow style "MAY REFUSE" <> dim style ("; " <> headline r fs)
+  headline r fs = case r.drResult of
+    Left _ -> "not analysed"
+    Right _
+      | not (null fs) -> countOf (length fs) "finding"
+      | null r.drMayRefuse -> "no findings"
+      | otherwise -> "no findings where it answers"
   findingLines f =
     [ "    " <> padRight kindWidth (paintKind f (kindWord f))
         <> "  " <> dim style (padRight locWidth (showPos f.findingAt))
@@ -882,10 +1032,18 @@ verifyText style file vr =
   summary =
     bold style (countOf (length analysed) "decision" <> " checked") <> ": "
       <> ( if total == 0
-             then green style "no findings"
+             then
+               -- never "clean" while a rule that may refuse is in the report
+               if mayRefuse == 0 then green style "no findings" else yellow style "no findings where it answers"
              else red style (countOf total "finding") <> " in " <> countOf (length withFindings) "decision" )
   notes =
-    [ "skipped " <> countOf (length nonBoolean) "decision" <> " that do" <> (if length nonBoolean == 1 then "es" else "")
+    [ countOf mayRefuse "decision" <> " may refuse: "
+        <> (if mayRefuse == 1 then "it is marked above with its reasons, and is not reported as clean." else "each is marked above with its reasons, and none is reported as clean.")
+        <> (if vr.config.failOnMayRefuse then " " <> vr.config.surface.option "fail-on-may-refuse" <> " is set, so the run fails." else "")
+    | mayRefuse > 0 ]
+      <> [ "TBD, the placeholder for a rule not yet written, is reached by " <> countOf placeholders "decision"
+             <> " above; each is named there." | placeholders > 0 ]
+      <> [ "skipped " <> countOf (length nonBoolean) "decision" <> " that do" <> (if length nonBoolean == 1 then "es" else "")
         <> " not return BOOLEAN" | not (null nonBoolean) ]
       <> [ countOf contracts "contract" <> " among them: " <> vr.config.surface.contractsReader
              <> " lists what each #TRACE of a contract leaves owed" | contracts > 0 ]
@@ -901,6 +1059,19 @@ verifyText style file vr =
   nonBoolean = [ isContract | r <- reports, Left (NotBoolean isContract) <- [r.drResult] ]
   contracts = length (filter id nonBoolean)
   constants = [ (r, b) | r <- reports, Right a <- [r.drResult], Just b <- [a.anConstant] ]
+
+-- | A refusal message shown the way a string literal is written, so that a quote
+-- or a line break in it cannot run into the sentence round it.
+shownAsLiteral :: Text -> Text
+shownAsLiteral r = "\"" <> Text.concatMap escape r <> "\""
+ where
+  escape = \case
+    '"' -> "\\\""
+    '\\' -> "\\\\"
+    '\n' -> "\\n"
+    '\r' -> "\\r"
+    '\t' -> "\\t"
+    c -> Text.singleton c
 
 -- | Strip the backticks L4 uses to quote identifiers containing spaces.
 stripBackticks :: Text -> Text
