@@ -1,0 +1,21 @@
+-- legalese/l4-ide#1457, class 2: what still waits behind a breach is keyed as a flat list, without how the duties are joined.
+-- After `gus strict`, `carol a`, `dave r` at 0 `l4 run` names carol and dave; after `gus lenient` and the same two acts, carol only.
+-- The key cannot tell them apart, and both have `[still waiting on: dave MAY r WITHIN 10; erin MAY z WITHIN 10]`.
+-- The graph says so through the note on sites that print alike (exit 2); without it this contract is exit 0 and nothing untried.
+-- (Found by a reader of legalese/l4-ide#1452.)
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, erin, gus
+DECLARE Step IS ONE OF strict, lenient, a, r, z
+
+GIVETH A DEONTIC Person Step
+`dave's`  MEANS PARTY dave MAY r WITHIN 10 HENCE BREACH BY dave BECAUSE "r"
+GIVETH A DEONTIC Person Step
+`erin's`  MEANS PARTY erin MAY z WITHIN 10 HENCE BREACH BY erin BECAUSE "z"
+
+GIVETH A DEONTIC Person Step
+`pend` MEANS
+       PARTY gus MAY x PROVIDED x EQUALS strict OR x EQUALS lenient WITHIN 10 HENCE
+         ((PARTY carol MAY a WITHIN 10 HENCE BREACH BY carol BECAUSE "a")
+           RAND (IF x EQUALS strict THEN (`dave's` RAND `erin's`) ELSE (`dave's` ROR `erin's`)))
