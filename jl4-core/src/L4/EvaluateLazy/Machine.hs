@@ -3471,6 +3471,15 @@ noteHorizon = \ case
     liftIO (modifyIORef' l.dlHorizon (Just . maybe t (max t)))
   _ -> pure ()
 
+-- | Note that a guard is matched at an event of this stamp, by the address of the event stream at
+-- that event (its acts can be the same constant, its position cannot): two events at one stamp
+-- share it ('dlEventStamps'; legalese/l4-ide#1456).
+noteEventAt :: WHNF -> Reference -> Eval ()
+noteEventAt time stream = case time of
+  ValNumber t -> whenDeonticLog \ l -> when l.dlWriteFates $
+    liftIO (modifyIORef' l.dlEventStamps (Map.insertWith Set.union t (Set.singleton stream.address)))
+  _ -> pure ()
+
 -- | Review of P2b, B2 and S2: a contract value applied to its time and events
 -- while no run is on the stack starts a run. The run's reads see the norms
 -- the run writes from here on (not those of an earlier run in the same
@@ -3591,8 +3600,15 @@ finishNormRead word d who modal con branch site = do
         <> Text.pack (show (length before)) <> (if length before == 1 then " entry for `" else " entries for `") <> acts <> "` that the read matches, so what it says could turn on " <> (if length before == 1 then "it. " else "them. ")
         <> "Each run keeps its own record (NORM-LOG-SPEC N11): ask the whole trace in one run, or read where only this run's norms matter."
       -- filed under each action the answer depends on (review of 2026-12-26, F1)
+      -- a read at an event whose stamp another event shares cannot tell a decision of the
+      -- other from one of its own (legalese/l4-ide#1456): the check refuses where it could
+      -- matter, by name
+      tieStamp <- do
+        h <- liftIO (readIORef l.dlHorizon)
+        stamps <- liftIO (readIORef l.dlEventStamps)
+        pure (maybe False (\ t -> maybe False ((> 1) . Set.size) (Map.lookup t stamps)) h)
       for_ (NormRead.readCells word pat entries) \ cell ->
-        siblingCheck (checkNormRead acts cell d (word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]) site)
+        siblingCheck (checkNormRead acts cell d (word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]) tieStamp site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at
@@ -6727,6 +6743,7 @@ backwardContractFrame val = \ case
         -- event's stamp
         noteClockWHNF time
         noteHorizon time
+        noteEventAt time events
         pushCFrame $ Contract10 ScrutinizeActions {..}
         -- N4 (P2): THE TIME OF THE ACTION in the guard is the stamp of this event
         guardEnv <- case act.provided of

@@ -1,0 +1,8 @@
+executing contract `ban, then an act at the same stamp` at 0 with the following events: party `Alice` did `a3` at 3 party `Bob` did `a0` at 3 party `Obs` did `look1` at 3.5
+executing contract `ban asked as at 3, then an act at the same stamp` at 0 with the following events: party `Alice` did `a3` at 3 party `Bob` did `a0` at 3 party `Obs` did `look1` at 3.5
+executing contract `hence breach, then an act at the same stamp` at 0 with the following events: party `Alice` did `a0` at 1 party `Bob` did `a0` at 1 party `Obs` did `look1` at 1.5
+executing contract `ban with a look` at 0 with the following events: party `Alice` did `a3` at 3 party `Obs` did `look1` at 3 party `Bob` did `a0` at 3
+executing contract `a decision by the read's own act` at 0 with the following events: party `Bob` did `a0` at 3
+executing contract `a decision by the read's own act, with another event at the stamp` at 0 with the following events: party `Obs` did `look1` at 3 party `Bob` did `a0` at 3
+executing contract `a shared stamp and nothing decided` at 0 with the following events: party `Alice` did `a3` at 3 party `Bob` did `a0` at 3
+executing contract `ban, then an act at a later stamp` at 0 with the following events: party `Alice` did `a3` at 3 party `Bob` did `a0` at 4 party `Obs` did `look1` at 4.5
