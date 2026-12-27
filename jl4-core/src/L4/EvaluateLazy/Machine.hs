@@ -2143,6 +2143,10 @@ armNormKey env party act = do
   origin <- case mlog of
     Just l | l.dlWriteFates -> originFromEnv l env
     _                       -> pure Nothing
+  -- where the operands this norm is armed inside are written (only with the log on)
+  sides <- case mlog of
+    Just _  -> sidesNow
+    Nothing -> pure []
   -- the entry an earlier run left waiting and this one goes on with
   resumes <- maybe (pure Nothing) (\ l -> resumedFrom l env) mlog
   -- a norm that goes on from one an earlier run left waiting means this run
@@ -2162,7 +2166,7 @@ armNormKey env party act = do
     { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
-    , nkActionHead = actionHeadOf act.action, nkEnclosing = enclosing, nkResumes = resumes }
+    , nkActionHead = actionHeadOf act.action, nkSides = sides, nkEnclosing = enclosing, nkResumes = resumes }
 
 -- | The value of a party written as a constructor that takes nothing, when the
 -- environment already holds it evaluated. Peeked, never forced. A name that is
@@ -2237,6 +2241,16 @@ actionHeadOf = \ case
   PatApp _ n _ -> Just (nameToText (getOriginal n))
   _            -> Nothing
 
+-- | Where the operands the evaluation is inside are written, innermost first: for each
+-- compound on the operand path, the place of the operand on the side the path takes.
+-- Reads and writes nothing, and forces nothing.
+sidesNow :: Eval [Maybe SrcRange]
+sidesNow = do
+  st <- readEvalRef (.siblings)
+  pure [ if side == 0 then sc.scLeftAt else sc.scRightAt
+       | (scope, side) <- st.ssPath
+       , Just sc <- [IntMap.lookup scope st.ssScopes] ]
+
 -- | The compounds the evaluation is inside an operand of, innermost first,
 -- as the norm log names them (NORM-LOG-SPEC N13, P2): the sibling check's own
 -- scope path, whose head is the innermost scope, looked up in the writer's
@@ -2292,7 +2306,7 @@ armJoinKey env d = do
   pure MkNormKey
     { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
-    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkEnclosing = enclosing, nkResumes = Nothing }
+    , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkSides = [], nkEnclosing = enclosing, nkResumes = Nothing }
 
 -- | Register an @EVERY@'s cast, so each member's obligation can find its
 -- membership when it is armed ('armNormKey'). A barrier's arm count starts
@@ -3932,6 +3946,13 @@ restoreBehind n = do
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref \ st -> st {ssBehind = n})
 
+-- | Where an operand of a compound is written, for telling its side from another's
+-- ('nkSides'). Not for an operand that arrived as a value.
+operandAt :: MaybeEvaluated -> Maybe SrcRange
+operandAt = \ case
+  Left e -> rangeOf e
+  Right _ -> Nothing
+
 -- | How a message names one operand of a compound: the rule it names, the
 -- line it is written on, or, for an @EVERY@'s member, the member.
 operandLabel :: Text -> MaybeEvaluated -> Text
@@ -3999,7 +4020,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
       ((begun, scope), opened) = case known of
         Just (mark, s, _) -> reopenScope mark s clock outer
         Nothing ->
-          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) fork inStep) clock outer
+          let (s, st) = openScope (MkScope opText (operandLabel "left" rexpr1) (operandLabel "right" rexpr2) (operandAt rexpr1) (operandAt rexpr2) fork inStep) clock outer
           in ((s, s), st)
       env = Map.delete lifecycleScopeUnique env0
       outerPath = outer.ssPath

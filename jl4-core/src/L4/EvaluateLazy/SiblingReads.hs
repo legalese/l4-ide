@@ -191,6 +191,12 @@ data Scope = MkScope
   { scOp    :: !Text
   , scLeft  :: !Text
   , scRight :: !Text
+  , scLeftAt  :: !(Maybe SrcRange)
+    -- ^ where the left operand is written, when it is source: what tells one side from another
+    -- whatever has become of the others, as the label does not (a rule called from two sides is
+    -- named alike on both), and as the index of the operand does not (a side that is lost leaves
+    -- the others with a smaller index). 'Nothing' for an @EVERY@'s member, which is not source
+  , scRightAt :: !(Maybe SrcRange)
   , scFork  :: !Bool
     -- ^ the compound looks like the members of an @EVERY@, folded into a
     -- @RAND@ (its left operand is an obligation value, not source); it

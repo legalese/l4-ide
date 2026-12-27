@@ -2,7 +2,7 @@
 -- a prohibition violated was keyed by where its action was written, with no file name and no
 -- way to tell the two uses apart, so two histories that lost different sides were one state, and
 -- the graph named the wrong act (8 of 120 histories differed from `l4 run`). The key holds the
--- module, the obligation's n-th entry into its place, and the act that revealed the failure: 212
+-- module, the obligation's place and the act that revealed the failure: 212
 -- states in all, as for the contract with the two prohibitions written out.
 
 IMPORT prelude

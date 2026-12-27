@@ -111,7 +111,7 @@ fixtures :: [FilePath]
 fixtures =
   [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4", "lost-field-literal.l4", "lost-either.l4", "lost-either-ban.l4", "lost-nested.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
@@ -843,11 +843,23 @@ spec bin = describe "l4 explore" $ do
     let historiesOfFour =
           [ ["PARTY carol DOES go AT 0", "PARTY dave DOES stop AT 1", "PARTY carol DOES halt AT 1", "PARTY gus DOES go AT 1"]
           , ["PARTY carol DOES halt AT 0", "PARTY carol DOES go AT 1", "PARTY dave DOES stop AT 1", "PARTY gus DOES go AT 1"] ]
+    -- one act, `go`, reveals the failure on either side, so `stopA` then `go` and `stopB` then `go` end at
+    -- one state unless the key holds which side lost: these are the first paths of the two states that
+    -- `l4 run` tells apart (the second was reached by the first on `unstable`)
+    let historiesOfEither =
+          [ ["PARTY carol DOES stopA AT 0", "PARTY dave DOES quit AT 1", "PARTY carol DOES stopB AT 1"]
+          , ["PARTY carol DOES stopB AT 0", "PARTY carol DOES stopA AT 1", "PARTY dave DOES quit AT 1"] ]
+        historiesOfEitherBan =
+          [ ["PARTY carol DOES stopA AT 0", "PARTY dave DOES quit AT 1", "PARTY carol DOES go AT 1"]
+          , ["PARTY carol DOES stopB AT 0", "PARTY carol DOES go AT 1", "PARTY dave DOES quit AT 1"] ]
     forM_ [ ("lost-alike-order.l4", "four", "177 states, 689 transitions", historiesOfFour)
           , ("lost-twice.l4", "four", "177 states, 689 transitions", historiesOfFour)
           , ("lost-where.l4", "four", "177 states, 689 transitions", historiesOfFour)
           , ("lost-passed.l4", "four", "177 states, 689 transitions", historiesOfFour)
           , ("lost-fold.l4", "four", "177 states, 689 transitions", historiesOfFour)
+          , ("lost-either.l4", "either", "59 states, 232 transitions", historiesOfEither)
+          , ("lost-either-ban.l4", "either ban", "90 states, 289 transitions", historiesOfEitherBan)
+          , ("lost-nested.l4", "nested", "59 states, 232 transitions", historiesOfEither)
           , ("lost-shant.l4", "bans", "212 states, 758 transitions"
             , [ ["PARTY dave DOES stop AT 0", "PARTY carol DOES halt AT 0", "PARTY carol DOES go AT 1", "PARTY gus DOES go AT 1"]
               , ["PARTY carol DOES go AT 0", "PARTY dave DOES stop AT 1", "PARTY carol DOES halt AT 1", "PARTY gus DOES go AT 1"] ])
@@ -884,6 +896,17 @@ spec bin = describe "l4 explore" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "lost-every.l4", "--contract", "two"]
       sout `shouldSatisfy` ("two, explored from its outset at 0: 82 states, 271 transitions" `isInfixOf`)
       sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
+
+    it "lost-field-literal.l4: a failure of a lost side that an act with a field revealed is left out of the line, and the graph says so (exit 2)" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "lost-field-literal.l4", "--contract", "two sides"]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("two sides, explored from its outset at 0: 15 states, 33 transitions" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("UNTRIED 1: a failure of a lost side that an act with a field revealed (the state does not keep which act it was" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("(legalese/l4-ide#1436)" `isInfixOf`)
+      -- an act with no field is kept in the line, and says nothing
+      Output wcode wout _ <- runL4 bin ["explore", breached </> "lost-shant.l4", "--contract", "bans"]
+      wcode `shouldBe` ExitSuccess
+      lastLine wout `shouldSatisfy` ("nothing untried" `isInfixOf`)
 
     it "which-reason-party.l4: the note does not depend on the words in a party's name" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "which-reason-party.l4", "--contract", "which reason"]

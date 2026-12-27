@@ -774,7 +774,19 @@ verdictNotes v =
 -- A breached residual prints every failure it names, and a fulfilled one has
 -- nothing left to decide, so neither has any.
 lostFailures :: Position -> [Text]
-lostFailures = sort . map fst . lostFailureEntries
+lostFailures = sort . map (.lfLine) . lostFailureEntries
+
+-- | One failure of a lost side at the clock, as 'lostFailureEntries' reads it.
+data LostFailure = MkLostFailure
+  { lfLine :: !Text
+    -- ^ the line the state is keyed by
+  , lfUnread :: !Bool
+    -- ^ a declared breach whose @BECAUSE@ was given and not read by the log
+  , lfActLeftOut :: !Bool
+    -- ^ the act that violated a prohibition or an obligation, which the breach prints, has a
+    -- field and prints with a heap address, so the line does not say which act it was
+    -- (legalese/l4-ide#1436)
+  }
 
 -- | 'lostFailures' with the line unsorted, and whether the failure is a declared
 -- breach whose @BECAUSE@ was given and not read by the log: its reason is not in
@@ -788,11 +800,11 @@ lostFailures = sort . map fst . lostFailureEntries
 -- of a prohibition or an obligation says as well which act revealed it, which
 -- that breach prints: the same action written once and handed two acts is two
 -- failures too.
-lostFailureEntries :: Position -> [(Text, Bool)]
+lostFailureEntries :: Position -> [LostFailure]
 lostFailureEntries pos = case pos.posResidual of
   Just (ValBreached _) -> []
   Just ValFulfilled    -> []
-  _ -> [ (line, unread) | (line, unread, mInstant) <- go Nothing Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
+  _ -> [ MkLostFailure line unread leftOut | (line, unread, leftOut, mInstant) <- go Nothing Nothing pos.posSteps, maybe True (== pos.posClock) mInstant ]
   where
     -- the instant of a declared breach is the stamp of the event that reached
     -- it, which is the last step before it that has one. A declared breach is
@@ -809,9 +821,9 @@ lostFailureEntries pos = case pos.posResidual of
             (Breached _, _)       -> Nothing
             _ -> route
           here = case (st.dsOutcome, st.dsNorm) of
-            (Breached summary, _)        -> [ (summaryLine summary.bsSite f <> via route, unreadReason f, lastClock) | f <- summary.bsFailures ]
-            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> place k <> revealed st, False, st.dsClock) ]
-            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> place k <> revealed st, False, maybe (Just d) Just st.dsEffective) ]
+            (Breached summary, _)        -> [ (summaryLine summary.bsSite f <> viaText, unreadReason f, viaLeftOut, lastClock) | f <- summary.bsFailures, let (viaText, viaLeftOut) = via route ]
+            (Matched ToBreach, Just k)   -> [ ("missed by " <> bearer k <> place k <> said, False, leftOut, st.dsClock) | let (said, leftOut) = revealed st ]
+            (Expired ToBreach d, Just k) -> [ ("missed by " <> bearer k <> place k <> said, False, leftOut, maybe (Just d) Just st.dsEffective) | let (said, leftOut) = revealed st ]
             _ -> []
       in here <> go clock' route' rest
     summaryLine written = \ case
@@ -828,21 +840,29 @@ lostFailureEntries pos = case pos.posResidual of
     -- which obligation: its place, with the module. One rule used on two sides of an @ROR@ is
     -- told apart by the act that reached it, not by the count of entries into its place, which
     -- a recurring contract makes grow without end
-    place k = writtenAt k.nkSite
+    place k = writtenAt k.nkSite <> sides k
+    -- which side of each compound it was armed inside, by where that operand is written: two
+    -- calls of one rule on the two sides of an @ROR@ are one site and one bearer, and one act can
+    -- reveal the failure on either, so the line cannot tell them apart without it. By the source
+    -- and not the index, which a side that is lost changes for the others
+    sides k = mconcat [ " within the operand" <> writtenAt (Just r) | Just r <- k.nkSides ]
     ofBarrier k = maybe False (isBarrier . (.moJoin)) k.nkMember
-    via = maybe "" \ r -> case r.dsNorm of
-      Just k  -> " after " <> bearer k <> place k <> revealed r
-      Nothing -> ""
+    via = maybe ("", False) \ r -> case r.dsNorm of
+      -- the declared breach that follows prints a party and a reason and not the act that led to it,
+      -- so an act left out of this line cannot make the breach read wrong: it is not noted (the side
+      -- is in the line, by 'place')
+      Just k  -> (" after " <> bearer k <> place k <> fst (revealed r), False)
+      Nothing -> ("", False)
     -- the module as well as the line and column: one in another file is another place
     writtenAt = maybe "" (\ r -> " at " <> textShow r.moduleUri <> " " <> textShow r.start.line <> ":" <> textShow r.start.column)
     -- the act that showed the failure, as the breach prints it. An act with a field prints with
     -- a heap address, which is new in each replay and says nothing across two positions, so it is
     -- left out, and two failures that only that act tells apart are one line, as they were
     revealed st = case st.dsEvent of
-      Nothing -> ""
+      Nothing -> ("", False)
       Just e ->
         let said = " revealed by " <> fromMaybe "an unforced party" (maybe e.ekParty Just e.ekPartyName) <> " " <> fromMaybe "an unforced act" e.ekAction
-        in if holdsAddress said then "" else said
+        in if holdsAddress said then ("", True) else (said, False)
 
 -- | One cell of one ledger, as the state keeps it.
 data LedgerCell = MkLedgerCell
@@ -3108,7 +3128,15 @@ expand ex node = do
     reasonsNotKept =
       [ TriedUntried "the BECAUSE of a declared breach on a lost side"
           "it has to be worked out and was not read when the breach was logged, so the state does not keep it: two histories that differ only in it are one state, and a breach can show the other's BECAUSE, or name parties that a run does not (legalese/l4-ide#1377)"
-      | any snd (lostFailureEntries node.ndPos) ]
+      | any (.lfUnread) (lostFailureEntries node.ndPos) ]
+      <>
+      -- the act that revealed a failure of a lost side has a field and prints with a heap address,
+      -- so it is not in the line ('lostFailureEntries'): where one site is reached from two sides
+      -- and the acts differ only in the field, the two histories are one state. Said wherever it
+      -- is left out, whether or not a second side would have told it apart: the state cannot say
+      [ TriedUntried "a failure of a lost side that an act with a field revealed"
+          "the state does not keep which act it was, because an act with a field prints with a heap address that is new in each replay: two histories that lost different sides by two acts of one rule that differ only in the field are one state, and a breach can name the other's act, or list the failures in another order than a run does (legalese/l4-ide#1436)"
+      | any (.lfActLeftOut) (lostFailureEntries node.ndPos) ]
     -- a norm waiting behind a breach that no obligation held before it
     -- accounts for (usually one armed by the continuation of a sibling that was
     -- taken; an EVERY member whose obligation the parent did not hold is
