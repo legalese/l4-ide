@@ -48,6 +48,11 @@ l4 prove FILE.l4
 `l4 prove` looks for the solver in `Z3_EXE` if you set it, then for a `z3` in the folder that holds `l4` (following a link to `l4`, so the z3 the VS Code extension ships beside its `l4` is found), and otherwise for `z3` on your `PATH`; never in the current folder.
 If it finds none, it stops and says so (`l4 prove: no SMT solver found: set Z3_EXE or put z3 on PATH`), and exits 1: it never reports success without having asked.
 
+Use z3 4.15.4 or newer: that is the version CI runs `l4`'s tests against and the VS Code extension ships (`etc/z3.pin`), and 4.16.0 works too.
+An older z3 can run out of time on claims a current one settles at once, and `l4 prove` can then report them `unknown (timeout after 10s)`.
+Ubuntu 24.04's `apt install z3` gives z3 4.8.12: on one claim in `l4`'s own tests ([rounding.l4](../../../jl4/tests-cli/fixtures/prove/rounding.l4), line 40), it gave no answer in 120 seconds, where z3 4.16.0 proved it in a tenth of a second.
+A line near the end of `l4 prove`'s output names the z3 it used (`solver: Z3 version …`); [Dates](#dates) has more measurements of the two versions.
+
 cvc5 is optional.
 To use it, install it from [its releases page](https://github.com/cvc5/cvc5/releases), which publishes ready-built programs for Linux, macOS and Windows, and put it on your `PATH` or set `CVC5_EXE` to it.
 Without it, `l4 prove` works as it does with z3 alone; [Two solvers](#two-solvers) says what changes when it is there.
