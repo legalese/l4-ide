@@ -110,7 +110,8 @@ An act on such a line is the party who failed doing what was asked only if the l
 
 **Start the next round in the right place.**
 In a contract that repeats, write the next round in the `HENCE` of what the `LEST` asks: "pay late, with a fee, and then the next month".
-If the `LEST` itself starts the next round, as in `LEST (… RAND the same rule)` or `LEST the same rule`, everything from there on is there because of a failure, so later rounds are kept, and fall due after the contract has ended.
+If the `LEST` itself starts the next round, as in `LEST (… RAND the same rule)` or `LEST the same rule`, the next round is there because of a failure, so it is kept, and falls due after the contract has ended.
+Once it is met, no further round starts; if it is missed too, the one after it is kept in the same way.
 L4 does not warn of it (legalese/l4-ide#1469).
 
 **A breach ends the whole contract, a power to end it included.**

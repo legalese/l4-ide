@@ -527,7 +527,7 @@ GIVETH A DEONTIC `Service Party` `Support Action`
     RAND `the client's data stays secret`
 ```
 
-Two things in it are worth a second look.
+Four things in it are worth a second look.
 
 - **The fee is a clause of its own.** If it stood in the `HENCE` of the service, it would be under the ending line, and the last month's fee would be lost with the service. L4 warns of that when it checks the file. The clause says `MAY`, because the duty to run the help desk is already in the service; all it adds is that _if_ a month is worked, a fee is due.
 - **The clause starts itself again after its `HENCE`**, as the service does, so that a fee falls due after every month worked and not only after the first.
