@@ -94,7 +94,7 @@ GIVETH A DEONTIC Actor Action
 
 Both give `FULFILLED`. With no events at all, both give the rule still waiting, not `BREACH`: to let a deadline pass without anyone acting, add a `WAITUNTIL` event.
 
-`l4 state-graph` draws a rule's possible paths as a state diagram; see [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+`l4 state-graph` draws a rule's possible paths as a state diagram; see [l4 state-graph](../../tutorials/getting-started/l4-cli/state-graph.md).
 
 `l4 lts` reads each `#TRACE` in a file and lists, in plain words, where the contract stands after the events so far, what is owed now and by when, which act would discharge it and which would put someone in breach; see [Tracking regulative state](lts-list.md).
 

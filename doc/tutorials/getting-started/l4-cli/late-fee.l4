@@ -1,0 +1,18 @@
+-- late-fee.l4
+-- A late fee: 2% of the invoice up to 30 days overdue, 5% after that.
+
+§ `Late fees`
+
+@export Calculate the late fee for an overdue invoice
+GIVEN `invoice amount` IS A NUMBER @desc The amount on the invoice
+      `days overdue`   IS A NUMBER @desc How many days the payment is late
+GIVETH A NUMBER
+DECIDE `late fee` IS
+  BRANCH
+    IF `days overdue` AT MOST 0  THEN 0
+    IF `days overdue` AT MOST 30 THEN `invoice amount` TIMES 0.02
+    OTHERWISE                         `invoice amount` TIMES 0.05
+
+#EVAL `late fee` 1000 12
+#EVAL `late fee` 1000 45
+#ASSERT `late fee` 1000 0 EQUALS 0

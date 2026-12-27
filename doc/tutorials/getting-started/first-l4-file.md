@@ -26,7 +26,7 @@ To try L4 without installing anything, open the web editor at [play.legalese.com
 
 The editor keeps your program in the browser between visits and, once loaded, works offline. Chrome and Edge can install it as an app from the address bar.
 
-Developers can also build `l4` from source; see [Using the l4 CLI](l4-cli.md).
+To install only the `l4` command, or to build it from source, see [Using the l4 CLI](l4-cli/README.md#install).
 
 ---
 
@@ -111,4 +111,4 @@ DECLARE Person
 
 - [Foundation course](../../courses/foundation/README.md): learn the language step by step.
 - [Test your rules](testing-your-rules.md): check that rules give the answers you expect.
-- [Using the l4 CLI](l4-cli.md): check, run, batch-evaluate and deploy rules from the command line.
+- [Using the l4 CLI](l4-cli/README.md): check, run, batch-evaluate and deploy rules from the command line.
