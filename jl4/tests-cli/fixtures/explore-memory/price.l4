@@ -1,0 +1,17 @@
+-- legalese/l4-ide#1433: a price that never ends, handed to a rule as the thing to pay.
+-- The act is worked out before any event (legalese/l4-ide#1415), so a loop in it is run early.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` price MEANS
+  PARTY buyer MUST pay price WITHIN 10
+
+#TRACE (`sale` (`spin` 0)) AT 0 WITH

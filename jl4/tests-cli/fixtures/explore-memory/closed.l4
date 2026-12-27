@@ -1,0 +1,15 @@
+-- legalese/l4-ide#1433: a deadline that is closed and never ends, which the list and the explorer work out before any event.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+GIVETH DEONTIC Side Action
+`sale` MEANS
+  PARTY buyer MUST pay 5 WITHIN `spin` 0
+
+#TRACE `sale` AT 0 WITH
