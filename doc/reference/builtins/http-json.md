@@ -11,7 +11,7 @@ Built-in functions for calling web APIs and for turning L4 values into JSON and 
 ## When a request fails
 
 In `l4 run`, a request that fails, for example because the server can't be reached, hides the results of every directive in the file, not only that one.
-[Evaluate a file with `l4 run`](../../tutorials/getting-started/l4-cli.md#step-3-l4-run--evaluate-a-file) says what to do.
+[When there are no results](../../tutorials/getting-started/l4-cli/run.md#when-there-are-no-results) says what to do.
 
 ## FETCH
 

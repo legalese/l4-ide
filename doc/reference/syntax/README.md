@@ -279,7 +279,7 @@ Some lines are L4's own working, not yours:
 - `IF a THEN b ELSE FALSE` is how L4 works out an `AND`: `a` is the left side, `b` the right side, and if `a` is not true the answer is `FALSE`.
 
 `l4 run FILE` prints the trace of every `#EVALTRACE` in the file.
-`l4 trace FILE` draws the same traces as diagrams; see [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+`l4 trace FILE` draws the same traces as diagrams; see [l4 trace](../../tutorials/getting-started/l4-cli/trace.md).
 
 Good to know:
 

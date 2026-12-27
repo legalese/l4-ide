@@ -31,5 +31,5 @@ Step-by-step guides for getting a task done with L4: from installing it and writ
 
 ## Advanced
 
-- [Using the l4 CLI](getting-started/l4-cli.md): check, run, batch-evaluate, render and deploy rules from the command line.
+- [Using the l4 CLI](getting-started/l4-cli/README.md): install `l4`, and a page for each command: check, run, batch-evaluate, render, deploy and more.
 - [Manage rules in git and CI](getting-started/version-control-for-rules.md): commits, review, automatic checks and safe redeployment.
