@@ -6827,8 +6827,9 @@ backwardContractFrame val = \ case
         pushCFrame (Contract2 ScrutinizeEvent {events = es, seen = seen + 1, ..})
         continueRef e
       -- A duty that nobody can do, and whose day may be over already, needs no later event
-      -- to show that it failed: it is looked at once more, on the day where the clock stands
-      ValNil | nobodyCan act, Left (Just d) <- due, mayBeOver d -> do
+      -- to show that it failed: it is looked at once more, on the day where the clock stands.
+      -- One with no day is looked at too, so that it is shown with its party's name
+      ValNil | nobodyCan act, Left day <- due, maybe (either (const True) (const False) party) mayBeOver day -> do
         party' <- allocateValue ValNeverMatchesParty
         act' <- allocateValue ValNeverMatchesAct
         events <- allocateValue ValNil

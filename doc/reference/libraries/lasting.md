@@ -75,6 +75,7 @@ That the library comes before a form of its own in the language was ruled by Men
 | `the consequence`            | What follows a failure: a `BREACH`, or a duty such as a penalty.                                   |
 
 All the days are numbers, or all are dates.
+A number counts days, so a clock that counts hours or minutes is not for this library.
 Where some are dates and some are numbers, as in a policy through day `365` among dates, the rule refuses to answer.
 
 What an act can do to the state:

@@ -137,6 +137,9 @@ spec = do
       atStart <- evaluated [] (T.replace "`at first it is`           IS `out of order`" "`at first it is`           IS `in order at least through` 365" (insurance ["(WAITUNTIL (YMD 2028 1 5))"]))
       among <- refusal (T.replace "`at first it is`           IS `in order until changed`" "`at first it is`           IS `in order at least through` (YMD 2027 12 31)" quiet) ["(WAITUNTIL 4)"]
       [ "write them all in one of the two ways" `T.isInfixOf` t | t <- [T.unwords (map prettyEvalDirectiveResult atStart), among] ] `shouldBe` [True, True]
+    it "give no last day where the duty has none" $ do
+      results <- ran [] (T.replace "THEN `in order only through` day" "THEN `in order until changed`" (insurance [ "PARTY Employer DOES insure (YMD 2027 12 31) AT YMD 2027 1 20" ]))
+      [ T.isInfixOf "PARTY Employer MAY act PROVIDED FALSE HENCE FULFILLED" (T.unwords (T.words text)) | (text, _) <- results ] `shouldBe` [True]
     it "have no end where the duty has none" $ do
       results <- ran [] (insurance [ "PARTY Employer DOES insure `no end` AT YMD 2027 1 20", "(WAITUNTIL (YMD 2090 1 5))" ])
       [ T.isInfixOf "DEONTIC BREACHED" text | (text, _) <- results ] `shouldBe` [False]

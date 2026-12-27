@@ -103,7 +103,7 @@ GIVETH A DEONTIC p a
     `the same kind of day` day MEANS
       IF day AT LEAST `no end` OR (day LESS THAN `the year 1000`) EQUALS (`watched from` LESS THAN `the year 1000`)
       THEN day
-      ELSE REFUSE "some days of this lasting duty are dates and some are numbers: write them all in one of the two ways"
+      ELSE REFUSE "some days of this lasting duty are dates and some are numbers of days: write them all in one of the two ways"
 
     `the year 1000` MEANS DATE_SERIAL (YMD 1000 1 1)
 
@@ -182,7 +182,10 @@ GIVETH A DEONTIC p a
 
     -- a permission that nobody can use: it only watches, to the last day
     GIVETH A DEONTIC p a
-    `to the last day` MEANS PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`
+    `to the last day` MEANS
+      IF `must be in order through` AT LEAST `no end`
+      THEN PARTY `liable, whoever acts` MAY act PROVIDED FALSE
+      ELSE PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`
 
     GIVEN act IS AN a
           now IS A NUMBER
