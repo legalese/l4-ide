@@ -135,6 +135,8 @@ Loud, each a named error and never a quiet "no":
   The refusal is on the outermost compound's outcome too, so a contract that a `BREACH` has already decided refuses every read that follows in a guard.
 - A read as at an instant between a declared `BREACH`'s logged instant and the instant of the event that showed the miss that armed it (`jl4/examples/ok/norm-log/read-at-a-breach-logged-early.l4`).
   A `BREACH` that a `LEST` reaches through a compound is logged at the deadline, not at that event, and the compounds it decides with it, so such a read saw a compound decided that the specification counts from the event; found on fresh seeds by the second program, and refused by name (legalese/l4-ide#1445).
+- The two windows above (a barrier's group deadline, a declared `BREACH` logged early) refuse every word and every pattern, although only `OUTSTANDING`, `UNCURED` and `REPAIRED` were found answering wrongly in them: a read of `PERFORMED` as at an instant in the barrier's window is refused too (run, 2026-12-27).
+  An independent review of these checks the same day found no quiet wrong answer, and this the one wider refusal that a run confirmed; narrowing it is legalese/l4-ide#1450.
 - A read that runs with the record switched off, which can happen only for a read in an imported module (below).
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:

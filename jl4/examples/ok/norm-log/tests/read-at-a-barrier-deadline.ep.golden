@@ -5,10 +5,10 @@
 -- OUTSTANDING answered "no" where the specification counts the duties as still
 -- outstanding until the event that showed the miss. Found by a second program
 -- written from the specification (2026-12-27). Such a read is refused by name,
--- and a read as at any other instant is answered.
+-- and a read as at any other instant is answered, unless the inside-compound check refuses it.
 --
 -- `ev1` has its group deadline at 1; nobody does a1; the first event is at 2.
--- `asked at 1` is refused. `asked at 2` is answered: the miss has been shown.
+-- `asked at 1` is refused by the window; `asked at 2` is past it, and is refused by the inside-compound check.
 DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
 DECLARE Action IS ONE OF
   a0
