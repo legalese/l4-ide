@@ -106,6 +106,11 @@ spec = do
     let late provided = "  PARTY Contractor MUST pay " <> provided <> "WITHIN 0 OF (0 MINUS 1) LEST BREACH BY Contractor BECAUSE \"x\""
     it "fails at once if its day is over, with no note" $
       answer (late "PROVIDED FALSE ") [] >>= \ (text, notes) -> (failures text, notes) `shouldBe` ([0], [])
+    it "is shown as open until a later event, if its condition only works out to false" $ do
+      let words' = "PROVIDED (1 EQUALS 2) "
+      answer (late words') [] `shouldReturn` ("PARTY Contractor MUST pay PROVIDED (1 EQUALS 2) WITHIN 0 OF (0 MINUS 1) HENCE FULFILLED LEST (BREACH BY Contractor BECAUSE \"x\")", [])
+      (text, notes) <- answer (late words') ["(WAITUNTIL 1)"]
+      (failures text, map (T.isInfixOf "so it could never be met in time") notes) `shouldBe` ([0], [True])
     it "waits for its day if that is still to come" $
       fst <$> answer "  PARTY Contractor MUST pay PROVIDED FALSE WITHIN 3 LEST BREACH BY Contractor BECAUSE \"x\"" ["PARTY School DOES go AT 1"]
         `shouldReturn` "PARTY Contractor MUST pay PROVIDED FALSE WITHIN 2 HENCE FULFILLED LEST (BREACH BY Contractor BECAUSE \"x\")"

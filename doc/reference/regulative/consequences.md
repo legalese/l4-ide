@@ -203,7 +203,20 @@ A unit word is ordinary L4, not syntax: `WITHIN 5 days OF THE DEADLINE` checks o
 
 An anchored deadline may already be in the past when the obligation is entered — `WITHIN 5 OF closingDate` on a contract that begins after `closingDate + 5`. Such an obligation could never be met. It is not refused when the file is checked, because the deadline is a value the run works out; instead the run reports it in a note, under `Notes:`, naming the obligation, when it was entered and the deadline it already had. The obligation then fails at the instant it was entered, not before it existed, and its `LEST` counts from there: a `WITHIN 5 OF 0` entered at 20 with `LEST … WITHIN 10` fails at 20 and its reparation is due at 30. A `MAY` entered after its deadline lapses then, and a `SHANT` is kept then. The common way to write one by accident is `WITHIN d OF THE ARMING` inside a `HENCE` or `LEST`, where `THE ARMING` is when the obligation it continues was entered, not this one; the note says so when that is the cause.
 
-The failure is found, as always, when the next event comes. One spelling needs none: an obligation written `PROVIDED FALSE`, which nobody can meet, fails as soon as it is entered if its deadline is over by then, and with no note. The [`lasting`](../libraries/lasting.md) library is built on it. Another condition that is never true, such as `PROVIDED (1 EQUALS 2)`, gives the same answer one event later.
+The failure is found, as always, when the next event comes. One spelling needs none: an obligation written `PROVIDED FALSE`, which nobody can meet, fails as soon as it is entered if its deadline is over by then, and with no note. The [`lasting`](../libraries/lasting.md) library is built on it.
+
+```l4
+GIVETH A DEONTIC Person Act
+`nobody can` MEANS PARTY Seller MUST deliver PROVIDED FALSE WITHIN 0 OF 3 LEST BREACH BY Seller
+
+GIVETH A DEONTIC Person Act
+`works out to false` MEANS PARTY Seller MUST deliver PROVIDED (1 EQUALS 2) WITHIN 0 OF 3 LEST BREACH BY Seller
+
+#TRACE `nobody can` AT 5 WITH          -- a breach by the Seller at 5
+#TRACE `works out to false` AT 5 WITH  -- still open: PARTY Seller MUST deliver PROVIDED (1 EQUALS 2) …
+```
+
+Only the word `FALSE` is recognised. A condition that merely works out to false is looked at when somebody acts, so a trace that ends there still shows the duty as open. With a later event, such as `WAITUNTIL 6`, both are a breach at 5.
 
 ### Dates as anchors
 
