@@ -321,6 +321,12 @@ data EventKey = MkEventKey
     -- forced (the equality at @Contract7@ forces the event's party
     -- alongside the obligation's); 'Nothing' otherwise
   , ekAction    :: !(Maybe Text)   -- ^ the action value, pretty-printed
+  , ekActionNF  :: !(Maybe Text)
+    -- ^ the action, pretty-printed from its normal form, when every field of it had been
+    -- forced by the time of the step ('L4.EvaluateLazy.Machine.peekWholeNF'): 'ekAction' of an
+    -- action with a field prints a heap address for each field, which is new in each replay and
+    -- says nothing across two positions, and this has the values. 'Nothing' when a field was
+    -- still a thunk, which the log never forces (legalese/l4-ide#1436)
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

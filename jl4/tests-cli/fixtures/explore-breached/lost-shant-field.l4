@@ -1,0 +1,24 @@
+-- legalese/l4-ide#1436: acts that have a field (`pay five`, `pay seven`), one rule on the two sides of an ROR.
+-- An act with a field printed with a heap address in the key of the state and was left out of it; a failure that the
+-- breach prints (a violated prohibition) is keyed by the act's values now where the machine had forced them, and
+-- the sides are told apart by where each operand is written, so each history's state says what `l4 run` says.
+-- The same with a prohibition (SHANT), which a field act violates: the breach prints the act.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Step IS ONE OF
+  pay HAS amount IS A NUMBER
+  stop
+
+GIVEN p IS A Person
+      a IS A Step
+GIVETH A DEONTIC Person Step
+`reaches breach` MEANS PARTY p SHANT a WITHIN 10
+
+GIVETH A DEONTIC Person Step
+`four` MEANS
+       (`reaches breach` carol (pay 5))
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (`reaches breach` carol (pay 7))
+  ROR  (PARTY gus MAY stop WITHIN 10 HENCE BREACH BY gus)

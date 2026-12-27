@@ -1,8 +1,7 @@
--- legalese/l4-ide#1436: a failure of a lost side that an act with a field revealed. The prohibition is
--- violated by `pay 5`, which prints with a heap address, so the key of the state cannot hold the act
--- and leaves it out. Nothing here could be mixed up, and the graph says so all the same (UNTRIED, exit 2),
--- because it cannot know that: where one rule is reached from two sides and the acts differ only in
--- the field, two histories that lost different sides are one state.
+-- legalese/l4-ide#1436: a failure of a lost side that an act with a field revealed. The prohibition is violated
+-- by `pay 5`. The step log holds the act as it printed, with a heap address for the field, and now also from its
+-- normal form where the machine had forced every field (comparing the act with the pattern does), which has the values:
+-- the key line is written by them, and the graph has nothing untried.
 
 IMPORT prelude
 

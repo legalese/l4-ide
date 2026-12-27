@@ -2055,6 +2055,19 @@ noInstants = (Nothing, Nothing)
 peekAction :: Reference -> Eval (Maybe Text)
 peekAction rf = fmap prettyLayout <$> peekWHNF rf
 
+-- | The action of a forced action reference printed from its normal form, if every
+-- field of it has been forced too: what 'peekWholeNF' reads, without forcing anything.
+peekActionNF :: Reference -> Eval (Maybe Text)
+peekActionNF rf = peekWHNF rf >>= \ case
+  Nothing -> pure Nothing
+  Just w  -> fmap prettyLayout <$> peekWholeNFWithin actionPartsLimit w
+
+-- | How many parts of an action the log reads to write it by its values: some thousands,
+-- as a list of a few thousand numbers is read, and a value that shares itself is not
+-- walked to the end (legalese/l4-ide#1436).
+actionPartsLimit :: Int
+actionPartsLimit = 20_000
+
 -- | A forced value read through to normal form WITHOUT forcing anything:
 -- every reference under it is peeked, and the answer is 'Nothing' as soon
 -- as one is still a thunk. This is what lets the log carry a party in the
@@ -2075,6 +2088,25 @@ peekWholeNF = go maximumStackSize
       Nothing -> pure Nothing
       Just w  -> fmap MkNF <$> go (d - 1) w
 
+-- | 'peekWholeNF' that looks at no more than this many parts of the value and answers
+-- 'Nothing' past it, which is the safe answer (the caller then has the printed text with
+-- a heap address, and says so). A value that shares itself, a pair of two equal references
+-- nested 25 deep, is 25 parts in memory and 2^25 for a walk that keeps no memory of what it
+-- has seen, which is all this one is; an action can hold a list or a record, where a party
+-- is small (legalese/l4-ide#1436).
+peekWholeNFWithin :: Int -> WHNF -> Eval (Maybe (Value NF))
+peekWholeNFWithin budget w0 = do
+  left <- liftIO (newIORef budget)
+  let go d v
+        | d < 0     = pure Nothing
+        | otherwise = do
+            n <- liftIO (atomicModifyIORef' left \ k -> (k - 1, k))
+            if n <= 0 then pure Nothing else sequenceA <$> traverse (field d) v
+      field d rf = peekWHNF rf >>= \ case
+        Nothing -> pure Nothing
+        Just w  -> fmap MkNF <$> go (d - 1) w
+  go maximumStackSize w0
+
 -- | The party as "L4.Lts.Marking" renders a live norm's bearer: the
 -- 'prettyLayout' of its @Value NF@, so that a step's 'nkBearerName' and a
 -- 'LiveNorm''s @lnBearer@ compare by equality. 'Nothing' unless every
@@ -2090,9 +2122,10 @@ peekName v = fmap prettyLayout <$> peekWholeNF v
 eventKeyAt :: Rational -> Maybe WHNF -> Reference -> Eval EventKey
 eventKeyAt stamp mParty actRef = do
   action <- peekAction actRef
+  actionNF <- peekActionNF actRef
   name <- maybe (pure Nothing) peekName mParty
   pure MkEventKey
-    { ekStamp = stamp, ekParty = partyKeyWHNF <$> mParty, ekPartyName = name, ekAction = action }
+    { ekStamp = stamp, ekParty = partyKeyWHNF <$> mParty, ekPartyName = name, ekAction = action, ekActionNF = actionNF }
 
 -- | The scrutiny an event-bearing step reports (§4.4): a re-offered event's
 -- second look is always 'Reoffered'; otherwise the site says. The arguments
