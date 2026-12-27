@@ -149,6 +149,22 @@ Each row gives one of three words for what `main` does with the construct.
 - **degrades**: `main` accepts it and means something else, or something less. `l4 check` says nothing, and `check.sh` does not see it: it counts error diagnostics and assertion lines, and a `#TRACE` prints neither, so a different trace outcome moves no count.
 - **rejects**: `main` gives a parse or type error, and the main check goes red.
 
+## Since the census: endings and lasting duties
+
+Measured on 2026-12-27 with `1.7.119 (main, 48f25ea, 2026-12-20)` and a build of `unstable` at `56f4968018`.
+These rows are not in the counts above.
+
+| Spelling                                             | `unstable`                             | `main` build 119                                                        | On `main`, write instead                                                                                              |
+| ---------------------------------------------------- | -------------------------------------- | ----------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| `EXPIRES ON 365` over a rule                         | Accepted: the last day.                | **rejects**: `I could not find a definition for the identifier EXPIRES` | Nothing ends a running contract. Give each duty its own `WITHIN`, and say in `NOTES.md` that the term is not encoded. |
+| `EXPIRES ON end` with `WHEN PARTY p DOES …` under it | Accepted: a notice names the last day. | **rejects**: `unexpected WHEN`                                          | The same.                                                                                                             |
+| `UNTIL PARTY p DOES act` over a rule                 | Accepted: the act ends it.             | **rejects**: `unexpected PARTY`                                         | The same. Do not write `… ROR (PARTY p MAY terminate)`: it checks, and it releases what is owed for a failure too.    |
+| `PARTY q SHANT act UNTIL PARTY p DOES act`           | Accepted: the ban's own ending.        | **rejects**: `unexpected UNTIL`                                         | `SHANT` with a `WITHIN`, if the source gives a time.                                                                  |
+| `IMPORT lasting`                                     | In the binary.                         | **rejects**: `I could not find a module with this name: lasting`        | Nothing. State in `NOTES.md` that the duty to maintain is not encoded; do not write it as a `MUST`.                   |
+
+A prerelease from before `unstable-20261227-f8cd241` has none of these. That one has `UNTIL` and `EXPIRES` and not yet `lasting`, and `unstable-20261227-a1c6f5a` has all of them (by source: the commits that added them are in it).
+The stable VS Code extension is a `main` build, so it has none.
+
 ## Writing for `main` while running `unstable`
 
 1. Write and iterate with the `unstable` binary if you like.

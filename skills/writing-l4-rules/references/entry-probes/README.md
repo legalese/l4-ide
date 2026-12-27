@@ -25,5 +25,8 @@ The breach of a `SHANT` is worded differently on the two ("violated the prohibit
 `e5-16-route-data.l4` is read by both builds with the same results.
 `e5-16-route-explore.l4` uses `COMMIT`, which `main` 1.7.116 rejects with `parse/unexpected-IS`, and `l4 explore`, which `main` 1.7.116 does not have; the commands to run on it are in its header, with the exit status each gives.
 
+The `e5-17-…` and `e5-18-…` files belong to entries 5.17 and 5.18 and are read by `unstable` only, from 2026-12-27.
+On `main` 1.7.119 (run on 2026-12-27), `l4 check` stops at the first `WHEN` of `e5-17-ending.l4` with `parse/unexpected-WHEN`, and does not find the library that `e5-18-lasting.l4` imports.
+
 This folder is not the dialect census.
 [dialects.md](../dialects.md) describes `dialect-probes/`, which holds the files that census runs over both compilers; its counts do not include these.

@@ -274,7 +274,8 @@ sentinels for "the deadline expired and nothing matched"; read them as "nobody d
 **See** [drafting-patterns.md](../drafting-patterns.md), "Mandatory vs discretionary", whose Part I /
 Part II housing-possession pair is the same contrast in one statute; [regulative.md](../regulative.md)
 for the `HENCE`/`LEST` defaults that make a `MAY` benign; entry [5.1](#e5-1) for the passive "may",
-which is not this.
+which is not this; and entry [5.17](#e5-17) for "the tenant may terminate" where the lease itself is
+encoded: a `MAY terminate` there records a right and ends nothing.
 
 ---
 
@@ -557,7 +558,8 @@ rather than one ceiling.
 prescribes — constitutive, a predicate over what it said. And giving it **starts a clock**: the
 period runs from the notice, not from the start of the relationship. In a contract the same
 sentence usually does a third thing, conferring the power to give the notice at all ("either party
-may terminate by giving 14 days' written notice"), which is entry [5.4](#e5-4)'s `MAY`.
+may terminate by giving 14 days' written notice"), which is entry [5.4](#e5-4)'s `MAY`, or, where the
+contract that it ends is encoded too, the notice line of entry [5.17](#e5-17).
 
 **Write** the contents as a predicate, hang it on the notice act as a `PROVIDED` guard, and put the
 period **inside** the `HENCE`, where the clock re-anchors at the event:
@@ -752,6 +754,10 @@ but is here of type
 exit 1 (probe `d09b-breach-as-fact.l4`). Traces are exercised at the boundary and their results do
 not flow back into the rules; if a later rule needs to know that a party defaulted, the default has
 to be a fact the rules can see.
+
+**Where the obligation itself is encoded**, and the target is `unstable`, the default need not be a
+fact handed in: the ending line can ask what became of the duty, `PROVIDED EVER FAILED (…)`. Entry
+[5.17](#e5-17) has it.
 
 **Escalating remedies** — grace period, then penalty, then acceleration of the whole debt — are the
 `LEST` chain of entry [5.6](#e5-6), not three separate rules;
@@ -1469,3 +1475,119 @@ Meng raised this sentence shape on 2026-12-17: "The second part, "buyer must not
 The entry is decided by Claude 2026-12-17, pending Meng's review.
 
 **See** [STATE-GRAPH.md](../../../../doc/reference/regulative/STATE-GRAPH.md) ("Asking what has to happen: `--dominators`" and "What the answer does not know"); [explore.md](../../../../doc/reference/regulative/explore.md) ("Checking properties"); entries [5.3](#e5-3) (the prohibition), [5.5](#e5-5) ("is not required to", a duty that does not arise) and [5.15](#e5-15) (the offer).
+
+---
+
+<a id="e5-17"></a>
+
+## 5.17 "continues until", "may terminate", "survives termination" — the end of a contract, and what outlasts it
+
+**Target `unstable` only**, from 2026-12-27; [dialects.md](../dialects.md#since-the-census-endings-and-lasting-duties) says what `main` answers.
+
+**If the source says**
+
+> `"This Agreement continues for 365 days, unless the Customer ends it earlier by at least 30 days' notice. The Customer may end it at once while a missed clean has not been made good. Clauses 5 (Price) and 9 (Confidentiality) survive."`
+>
+> — invented for this entry, a cleaning contract: no real contract's wording is reproduced here
+
+**It is doing** three things to everything else in the contract: it sets a last day, it gives powers to end earlier, and it lists what those do not touch.
+None of the three is a duty of anybody.
+
+**Write** the endings as lines over the part that they end, and what survives beside it:
+
+```l4
+GIVETH A DEONTIC Role Act
+`the agreement` MEANS
+    (EXPIRES ON end
+        WHEN PARTY Customer DOES `give notice to end on` end PROVIDED end AT LEAST (THE TIME OF THE ACTION PLUS 30)
+     UNTIL PARTY Customer DOES `end the agreement at once` PROVIDED OUTSTANDING (PARTY Cleaner MUST `make good the missed clean`)
+     EXPIRES ON 365
+        `cl 2 -- a clean every week`)
+    RAND `cl 5 -- the price of each clean`
+    RAND `cl 9 -- confidentiality`
+```
+
+The first line that comes true ends `cl 2`, and nothing else.
+Ended at once on day 14, when the clean due by day 13 had been missed, the run says "Kept, for an earlier failure: PARTY Cleaner MUST `make good the missed clean`, due by 16", and the price of the first clean is still owed.
+The same act on day 10, with nothing missed, ends nothing.
+(Probe `entry-probes/e5-17-ending.l4`, a build of `unstable` at `56f4968018`, 2026-12-27.)
+
+**Read the survival clause against the rule, and not only for itself.**
+L4 keeps what is owed because somebody failed, and drops everything else that is under the line.
+So an earned price has to stand beside, whether or not the source says that it survives, and so has a ban that outlasts the term.
+A source that says that accrued payments do _not_ survive is the rare one, and for it the price goes under the line.
+
+**The price clause is a `MAY`.**
+`cl 5` says `PARTY Cleaner MAY clean the offices … HENCE` the Customer must pay, because the duty to clean is already in `cl 2`; one act counts on both sides of the `RAND`.
+Give it a `WITHIN` at least as long as the longest wait between two cleans, here 7 days and 3 to make good and 7 more, or it lapses while the contract runs and later cleans go unpaid with no warning.
+The clause does not end with the service, so a clean done after the last day, within that `WITHIN`, also earns a price; say so, or end the clause too if the source forbids it.
+And two prices open at the same time are both met by one payment: with weekly cleans and 30 days to pay, that is the usual case, so let the act say which clean it pays for, or keep a tally (entry [5.13](#e5-13)).
+
+**Not** the power as an alternative, `… ROR (PARTY Customer MAY end the agreement at once)`.
+Using the permission fulfils the whole `ROR`: a clean missed by day 7 and an ending on day 8 is `FULFILLED`, and the duty to make it good is gone.
+`l4 check` warns of it (`lint/exit-by-ror`).
+
+**Not** a bare `MAY terminate` among the other clauses.
+It is performed, and the other clauses go on.
+
+**See** `doc/reference/regulative/UNTIL.md`; [regulative.md](../regulative.md#ending-a-contract-until-and-expires-target-unstable); entry [5.10](#e5-10) for a default that is a fact given to the rules.
+
+---
+
+<a id="e5-18"></a>
+
+## 5.18 "shall maintain", "shall keep", "at all times" — a duty that something is so
+
+**Target `unstable` only**, from 2026-12-27, and an `l4` that has the `lasting` library.
+
+**If the source says**
+
+> `"The Cleaner shall maintain public liability cover throughout the term, from no later than the fifth day."`
+>
+> — invented for this entry, a cleaning contract: no real contract's wording is reproduced here
+
+**It is doing** something that no single act settles.
+The sentence is about how things stand on every day of the term, and it can be broken on a day when nobody does anything, because the cover ran out.
+
+**Ask of the sentence:** what act begins the state, and what act or day ends it?
+
+- Both have an answer (a policy is taken out and runs out; a register is set up and given up; works start and stop): it is this entry.
+- Neither has one ("keep the Customer's affairs confidential", "act honestly at all times"): each wrong is an act by itself, so it is a ban, entry [5.3](#e5-3), with an ending line for the term.
+- One act settles it after all ("keep a copy of this notice for the inspector's visit", met by showing it): a `MUST`, entry [5.2](#e5-2).
+
+**Write** what each act does to the state, and then the duty:
+
+```l4
+GIVEN act IS AN Act
+GIVETH A `Change`
+`cl 7 -- what each act does to the cover` act MEANS
+    CONSIDER act
+    WHEN `take out cover through` day THEN `in order at least through` day
+    WHEN `cancel the cover`           THEN `out of order`
+    OTHERWISE `no change`
+
+GIVETH A DEONTIC Role Act
+`cl 7 -- the Cleaner shall maintain cover` MEANS
+    `lasting duty` WITH
+        `liable, whoever acts`     IS Cleaner
+        `what each act changes`    IS `cl 7 -- what each act does to the cover`
+        `watched from`             IS 0
+        `at first it is`           IS `out of order`
+        `must be in order from`    IS 5
+        `must be in order through` IS `no end`
+        `if it is out of order`    IS `one failure ends the duty`
+        `the consequence`          IS BREACH BY Cleaner BECAUSE "cl 7: no cover"
+```
+
+Under `EXPIRES ON 365`, cover through day 100 that nobody renews is a breach at 101, the first day without it.
+Renewed on day 90 through day 365, it is `FULFILLED`.
+Cancelled by the Insurer on day 50, it is the Cleaner's breach at 50.
+(Probe `entry-probes/e5-18-lasting.l4`, same build.)
+
+**Questions the source seldom answers, for the fork register:** is the person excused when somebody else ended the state; does a lapse that is put right at once count; does one failure end the duty or does each one count; is a gap of a day a gap.
+The library answers the first "no", and takes your word for the others in `if it is out of order`.
+
+**Not** `PARTY Cleaner MUST take out cover through any day WITHIN 5`.
+It answers `FULFILLED` on day 2 and says nothing about the 200 days without cover that follow (probe, T1).
+
+**See** `doc/reference/libraries/lasting.md`, "What it does not do", before you rely on it for two policies or a running balance; [regulative.md](../regulative.md#a-duty-that-something-is-so-lasting-target-unstable).

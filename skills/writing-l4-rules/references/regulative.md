@@ -22,6 +22,8 @@ Deep dive on L4's regulative machinery: obligations, permissions, prohibitions, 
   - [`WHOSE`: the same, with the member filled in](#whose-the-same-with-the-member-filled-in)
   - [Do not write the deprecated `WHO elem` roll](#do-not-write-the-deprecated-who-elem-roll)
 - [Recursive obligations](#recursive-obligations)
+- [Ending a contract: UNTIL and EXPIRES (target `unstable`)](#ending-a-contract-until-and-expires-target-unstable)
+- [A duty that something is so: `lasting` (target `unstable`)](#a-duty-that-something-is-so-lasting-target-unstable)
 - [#TRACE — simulating contract execution](#trace--simulating-contract-execution)
   - [What may go in the `WITH` block](#what-may-go-in-the-with-block)
 - [Complete example](#complete-example)
@@ -485,6 +487,14 @@ GIVETH A DEONTIC Party Action
 
 The `HENCE` branch reduces the balance; the `LEST` branch increases it with a penalty and re-emits the obligation. The recursion base is `FULFILLED`. `` `monthly installment` `` names a constant, so the action refers to it ([Reference and wildcard names](#reference-and-wildcard-names)): a payment of 50 does not discharge a rung.
 
+**Two things this shape does that a source may not mean.**
+
+- **Each period is counted from the act.** `WITHIN 30` starts at the last payment, so paying early or late moves every later due day.
+  Where the source fixes the days ("on the first of each month", "every 30 days from the start"), number the periods and count each from the start: ``MUST `pay the fee` n WITHIN 0 OF (n TIMES 30)``.
+- **A `LEST` that starts the next round is wrong under an ending** (target `unstable`).
+  Everything a `LEST` led to is kept when an `UNTIL` or `EXPIRES` ends the part, so the next round falls due after the contract is over, and another after it if that one is missed too (legalese/l4-ide#1469).
+  In a contract that can end, let the `LEST` ask for the repair, and start the next round in the repair's `HENCE`.
+
 L4 checks every rule whose `HENCE` or `LEST` leads back to itself, and gives one of three warnings (`doc/reference/regulative/rules-that-start-themselves-again.md` quotes each):
 
 - **"I could not check that this comes to an end"** when it cannot see that each new copy waits, for an event or for a deadline written as a number above 0.
@@ -508,6 +518,73 @@ A file with an error gets none of these warnings or messages.
 
 When "could not check" is about a rule that uses itself directly, the warning names that rule, which need not be the one it is shown on.
 The doubt is then about that direct use, not about a `HENCE` or `LEST`, and the warning says so; a mark answers it as it answers any other "could not check".
+
+---
+
+## Ending a contract: UNTIL and EXPIRES (target `unstable`)
+
+`main` does not read these words ([dialects.md](dialects.md#since-the-census-endings-and-lasting-duties)); `unstable` does from 2026-12-27.
+Full reference: `doc/reference/regulative/UNTIL.md`.
+
+```l4
+GIVETH A DEONTIC Party Act
+`the agreement` MEANS
+  (UNTIL PARTY Customer DOES terminate
+   EXPIRES ON 365
+     `the services`)
+  RAND `pay for the work done`
+  RAND `confidentiality`
+```
+
+- An ending line stands **over** the part it ends, and the part is indented further than the line. Several lines, one under the other: whichever comes first.
+- A `HENCE` in the column of the ending line says what follows the ending. With several ending lines, write a `HENCE` on each; it counts from the act, or from the last day.
+- A ban that outlasts the term by a time counted from the end ("and for 100 days after it") is two rules: the ban in the part that ends, and the same ban `WITHIN 100` in the `HENCE` of each ending line.
+- `EXPIRES ON d WHEN PARTY p DOES notice d PROVIDED d AT LEAST (THE TIME OF THE ACTION PLUS 30)` is a notice that names the last day. Until then the part goes on. `UNLESS … WITHIN n` lets the notice be withdrawn. No notice can put the last day off.
+- The last day is in time. A duty due on or before it that is not done is a breach.
+- **Kept:** what a `LEST` led to, and a breach. **Dropped:** every other duty, ban and permission of the part, with a note for each duty.
+- **An earned price is dropped too**, because it follows a performance and not a failure. Write it beside: `PARTY Provider MAY work WITHIN n HENCE (PARTY Customer MUST pay …)`, and in a contract that repeats, `HENCE (… RAND the same clause)`. Two prices open at once are met by one payment unless the act names what it pays for. `l4 check` warns (`lint/ending-drops-a-duty`) where a duty of one party follows a `MUST` of the other; it does not warn after a `MAY`, of a ban, or of a party's duty after its own act.
+- **For cause:** `PROVIDED EVER FAILED (PARTY Provider MUST deliver)`, or `PROVIDED OUTSTANDING (PARTY Provider MUST deliver UNDER LEST)` for a failure still open. The duty asked about needs a `LEST`, since without one its failure is a breach, and a breach is not undone. One `_` for each field of the act: `MUST pay _ _`; a value there does not parse. In a contract that repeats, `UNCURED` stays true after the cure, because the cure leads on to the next round: ask `OUTSTANDING`.
+- **A breach ends everything, the power to end included.** "May terminate while a fee remains unpaid" needs the debt to stay open: let the last `LEST` lead to a duty with no `WITHIN`, and ask whether that is `OUTSTANDING`.
+- `l4 explore` refuses such a contract (exit 1), and so does `l4 export bpmn`. `l4 state-graph` draws it. `l4 lts` reads it, unless the file asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like).
+
+---
+
+## A duty that something is so: `lasting` (target `unstable`)
+
+A `MUST` is fulfilled by one act, and a `SHANT` forbids one.
+"Shall maintain insurance throughout the term" is neither: it can fail on a day when nobody acts, because a policy ran out.
+`IMPORT lasting` follows the state from act to act.
+Full reference: `doc/reference/libraries/lasting.md`. The names are a draft.
+
+```l4
+GIVEN act IS AN Act
+GIVETH A `Change`
+`what each act does to the cover` act MEANS
+  CONSIDER act
+  WHEN `take out cover through` day THEN `in order at least through` day
+  WHEN `cancel the cover`           THEN `out of order`
+  OTHERWISE `no change`
+
+GIVETH A DEONTIC Party Act
+`maintain cover` MEANS
+  `lasting duty` WITH
+    `liable, whoever acts`     IS Company
+    `what each act changes`    IS `what each act does to the cover`
+    `watched from`             IS 0
+    `at first it is`           IS `out of order`
+    `must be in order from`    IS 5
+    `must be in order through` IS `no end`
+    `if it is out of order`    IS `one failure ends the duty`
+    `the consequence`          IS BREACH BY Company BECAUSE "no cover"
+```
+
+- `watched from` is the day on which the duty begins to run: the start of the `#TRACE`, or `THE JOIN` under a `HENCE`. On any other day the rule refuses.
+- `no end` under an `UNTIL` or `EXPIRES` is "for the term of this agreement".
+- `if it is out of order`: `one failure ends the duty`, `each failure counts`, or `` `days to put it right` n ``.
+- An ending for cause asks about the duty in `the consequence`, never about the lasting duty itself, which `l4 check` refuses.
+- Two penalties open at the same time are met by one payment, and the consequence cannot say which failure it is for (legalese/l4-ide#1470). Record it in `NOTES.md` where the source charges for each failure.
+- It knows one state. Two policies with one cancelled is reported as a breach, wrongly and with no warning.
+- An ordinary rule that starts itself again draws `lint/not-shown-to-end` in a file that uses the library (legalese/l4-ide#1468): put `@ends-because <reason>` above that rule.
 
 ---
 
@@ -633,6 +710,7 @@ saleContract MEANS
 - <https://legalese.com/l4/reference/regulative/PARTY.md> — PARTY, MUST, MAY, SHANT
 - <https://legalese.com/l4/reference/regulative/consequences.md> — WITHIN, HENCE, LEST, RAND, ROR
 - <https://legalese.com/l4/reference/regulative/BECAUSE.md>
+- `doc/reference/regulative/UNTIL.md` and `doc/reference/libraries/lasting.md`, in the `unstable` tree
 - <https://legalese.com/l4/reference/regulative/DEONTIC.md>
 - <https://legalese.com/l4/concepts/legal-modeling/regulative-rules.md> — conceptual overview
 - <https://legalese.com/l4/courses/foundation/module-6-regulative.md> — foundation course module
