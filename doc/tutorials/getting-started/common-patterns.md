@@ -420,7 +420,49 @@ GIVETH A DEONTIC Party Action
         (PARTY Seller MUST `arrange pickup` WITHIN 7 HENCE FULFILLED LEST BREACH BY Seller)
 ```
 
-See [PARTY, MUST, MAY, SHANT](../../reference/regulative/PARTY.md) and [Deadlines and consequences](../../reference/regulative/consequences.md).
+### The end of a contract
+
+`UNTIL` ends what is written under it when somebody acts, and `EXPIRES` ends it on a day.
+With both, whichever comes first:
+
+```l4
+DECLARE Member IS ONE OF Alice, `the gym`
+
+DECLARE Move IS ONE OF
+    `pay the monthly fee`
+    `cancel the membership`
+
+GIVETH A DEONTIC Member Move
+`the monthly fee` MEANS
+    PARTY Alice
+    MUST `pay the monthly fee`
+    WITHIN 30
+    HENCE `the monthly fee`
+    LEST BREACH BY Alice BECAUSE "the fee was not paid"
+
+GIVETH A DEONTIC Member Move
+`the membership` MEANS
+    UNTIL PARTY Alice DOES `cancel the membership`
+    EXPIRES ON 365
+        `the monthly fee`
+
+#TRACE `the membership` AT 0 WITH
+    PARTY Alice DOES `pay the monthly fee` AT 30
+    PARTY Alice DOES `cancel the membership` AT 40
+```
+
+The answer is `FULFILLED`, with a note that names the fee that was still to come.
+What somebody owes because they failed is kept after the end; everything else that was pending falls away.
+[How a Contract Ends](../obligations/how-a-contract-ends.md) goes through notices, ending for cause, and what has to outlast the contract.
+
+### Something that has to stay so
+
+"Shall maintain insurance" and "shall keep a register" are not met by one act, so `MUST` is the wrong word for them: it is satisfied by the first policy, whatever happens later.
+The library `lasting` follows the state from act to act.
+You say what each act does to it, and from which day to which day it has to be in order.
+[Keeping Something So](../obligations/keeping-something-so.md) builds one step by step.
+
+See [PARTY, MUST, MAY, SHANT](../../reference/regulative/PARTY.md), [Deadlines and consequences](../../reference/regulative/consequences.md) and [UNTIL and EXPIRES](../../reference/regulative/UNTIL.md).
 
 ---
 

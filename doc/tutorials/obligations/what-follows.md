@@ -560,6 +560,8 @@ The three things the screen can say are the same as for one obligation, but they
 
 ## Next Steps
 
+- [How a Contract Ends](how-a-contract-ends.md) — a last day, a month's notice, or a rent that did not come, and what is still owed afterwards
+- [Keeping Something So](keeping-something-so.md) — the tenant keeps the flat insured: a duty that no single act fulfils
 - [Several Parties](several-parties.md) — three flatmates and one rent: all of these, any of these, one pays and the other repays, and paying in instalments
 - [The Regulative Layer, Whole](../../concepts/legal-modeling/regulative-layer-whole.md) — the five separate ideas and how they fit
 - [Regulative Rules](../../concepts/legal-modeling/regulative-rules.md) — reparation clauses, recursive obligations, and the rest of the reference-style account
