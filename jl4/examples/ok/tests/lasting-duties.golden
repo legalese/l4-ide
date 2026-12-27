@@ -82,7 +82,7 @@ lasting-duties.l4:107:1-112:15:
     BECAUSE "penalty unpaid"
     AT 20
 lasting-duties.l4:115:1-116:15:
-  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (THE TIME OF THE ACTION AT MOST last AND (`changes it` OF act))
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
                     PARTY Contractor MAY act PROVIDED FALSE WITHIN 8 HENCE FULFILLED
                   HENCE (`changed by` OF act, THE JOIN, last))
   NOTE: the clock stands at 12
@@ -94,57 +94,62 @@ lasting-duties.l4:142:1-144:17:
     BREACH
     BY Employer
     BECAUSE "not insured"
-    AT 365
+    AT 366
 lasting-duties.l4:145:1-148:17:
   DEONTIC BREACHED:
     BREACH
     BY Employer
     BECAUSE "not insured"
-    AT 730
-lasting-duties.l4:149:1-153:16:
+    AT 731
+lasting-duties.l4:149:1-152:16:
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 30 HENCE FULFILLED LEST (`failure on` OF (due OF (last PLUS 1)))
+                  HENCE (`changed by` OF act, THE JOIN, last))
+  NOTE: the clock stands at 700
+lasting-duties.l4:153:1-157:16:
   DEONTIC BREACHED:
     BREACH
     BY Employer
     BECAUSE "not insured"
     AT 100
-lasting-duties.l4:155:1-158:16:
-  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (THE TIME OF THE ACTION AT MOST last AND (`changes it` OF act))
-                    PARTY Employer MAY act PROVIDED FALSE WITHIN 65 HENCE FULFILLED LEST (`not in order` OF (due OF last))
+lasting-duties.l4:159:1-162:16:
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 65 HENCE FULFILLED LEST (`failure on` OF (due OF (last PLUS 1)))
                   HENCE (`changed by` OF act, THE JOIN, last))
   NOTE: the clock stands at 300
-lasting-duties.l4:159:1-162:16:
+lasting-duties.l4:163:1-166:16:
   DEONTIC BREACHED:
     BREACH
     BY Employer
     BECAUSE "not insured"
-    AT 200
-lasting-duties.l4:164:1-167:47:
+    AT 201
+lasting-duties.l4:168:1-171:47:
   DEONTIC BREACHED, PROVISIONALLY:
     BREACH
     BY Employer
     BECAUSE "not insured"
     AT 50
-lasting-duties.l4:191:1-196:16:
+lasting-duties.l4:195:1-200:16:
   DEONTIC BREACHED:
     BREACH
-    BY Bank BECAUSE "capital below the minimum" AT 50
     BY Bank BECAUSE "capital below the minimum" AT 120
     BY Bank BECAUSE "Authority not notified" AT 120
-lasting-duties.l4:219:1-71:
+    BY Bank BECAUSE "capital below the minimum" AT 50
+lasting-duties.l4:223:1-71:
   `while the Part applies` can start itself again: `while the Part applies` and `while it does not` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
   Its author says why it does, with the @ends-because above `while the Part applies`:
   
     each new start needs the Part to apply or to cease again
   
   So L4 does not warn about it. That reason is what a reader should check.
-lasting-duties.l4:234:1-45:
+lasting-duties.l4:238:1-45:
   `no register` can start itself again: `no register` and `register kept` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
   Its author says why it does, with the @ends-because above `no register`:
   
     each new start needs a new act
   
   So L4 does not warn about it. That reason is what a reader should check.
-lasting-duties.l4:257:1-259:15:
+lasting-duties.l4:261:1-263:15:
   DEONTIC BREACHED:
     BREACH
     BY Company
@@ -152,7 +157,7 @@ lasting-duties.l4:257:1-259:15:
     AT 70
   Official record:
     COMMIT `register` IS "none"   [source=COMMIT, at=2025-01-31T15:45:30Z]
-lasting-duties.l4:261:1-267:16:
+lasting-duties.l4:265:1-271:16:
   DEONTIC BREACHED:
     BREACH
     BY Company

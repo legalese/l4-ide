@@ -58,7 +58,9 @@ Written before opening the recommendation: _"Can we shoehorn these semantics int
 Rules 1, 4 and 7 carry Meng's second, fourth and third answers; the rest is assumed, not ruled.
 
 1. **What starts goes on.** A state holds from the act that starts it to the act that stops it. If nobody reports that the works stopped, they are still going on. (Ruled.)
-   An act can also put a state in order up to a day, as an insurance policy does. Then that day ends it, and nobody has to say so. The breach is dated on that day, the last on which it could have been renewed, as every missed deadline is in L4; time to put it right counts from there too.
+   An act can also put a state in order up to a day, as an insurance policy does. Then the day after is the first on which it is out of order, and nobody has to say so.
+   As on the first day of the duty (rule 3), it can be put right to the end of that day: cover through 31 December and new cover on 1 January leave no gap. If nothing new comes, the breach is dated on that day, and time to put it right counts from it too.
+   A calendar's days are meant: on a trace with hours, a gap of less than a day at the end of cover is not seen.
 2. **It is followed from the start of the contract**, so a clause that begins on day 10 knows that the works began on day 5.
 3. **What is wrong when the first day comes falls due that day**, like any deadline: it can be put right to the end of it.
 4. **From the first day on, the act that puts it out of order is the breach**, at once, as with any ban, also when it is mended the same day. (Ruled.) Cancelling later on the same day does not undo it either, and a penalty stays owed when the contract is ended.
@@ -208,14 +210,15 @@ A register that the Registrar finds missing is dated by the day it was found mis
 
 Work Injury Compensation Act 2019, s 24(1): an employer must "insure and maintain insurance" under "one or more" approved policies.
 
-| what happens                                           | answer                                                     |
-| ------------------------------------------------------ | ---------------------------------------------------------- |
-| a policy to day 365, never renewed, and nobody says so | breach, day 365, the last day on which it could be renewed |
-| renewed on 360 to day 730, never again                 | breach, day 730                                            |
-| cancelled on 100, a new one on 110                     | breach, day 100                                            |
-| two policies, to 365 and to 400; one cancelled on 50   | **breach, day 50, which is wrong**                         |
+| what happens                                           | answer                                       |
+| ------------------------------------------------------ | -------------------------------------------- |
+| a policy to day 365, never renewed, and nobody says so | breach, day 366, the first day without cover |
+| renewed on 360 to day 730, never again                 | breach, day 731                              |
+| renewed on 366 to day 730                              | none until 731                               |
+| cancelled on 100, a new one on 110                     | breach, day 100                              |
+| two policies, to 365 and to 400; one cancelled on 50   | **breach, day 50, which is wrong**           |
 
-- **A state that ends by itself** is the first two rows. No act says that a policy has run out, and a rule that waits for one is silent.
+- **A state that ends by itself** is the first three rows. No act says that a policy has run out, and a rule that waits for one is silent.
   So an act that puts a state in order has to say for how long: not at all, for good, or up to a day. An encoder cannot leave the question out.
 - **Several of a kind** is the last row. The rule knows one state, and "one or more" policies are a list. It errs towards a breach, but with no warning.
 - "In respect of every employee" was not tried.
@@ -278,23 +281,23 @@ What it has and L4 takes over: a state that holds at first, and events that a st
 The rule is `jl4-core/libraries/lasting.l4`.
 Every name in it is assumed, not ruled.
 A first set of names was shown to a reader who knew no L4, and the ones that reader could not tell apart or read two ways were changed; a second such reader then said rightly who is in breach, and for what, in eight stories.
-That reader put the date of a lapse on the day after the last good one, where L4 dates a missed deadline on its last day; the page says so in its first example.
+That reader dated a lapse on the day after the last good one, where the rule then said the last good day; the rule now says what the reader said.
 
 - **Its meaning is also written as a program** that knows nothing of the rule.
   It makes histories with two parties, unrelated acts, late starts, acts that break and mend at once, a breach or a penalty in one or two steps, and an ending of the whole contract, and says on which days the duty fails.
-  On 27 December 2026 the two agreed on 4,800 new ones, 2,000 of them in a contract with a last day; 1,600 had a breach.
-- **`jl4-core/test/golden/lasting-cases.l4`** keeps 225 histories, most of them in one call and in two.
-  Twelve copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
+  On 27 December 2026 the two agreed on 3,000 new ones, 1,500 of them in a contract with a last day; 917 had a breach.
+- **`jl4-core/test/golden/lasting-cases.l4`** keeps 234 histories, most of them in one call and in two.
+  Fourteen copies of the rule, each with one thing wrong, get some of these wrong, and `LastingSpec` checks that they do.
 - **An independent review** wrote a judge of its own from §2 and compared 4,686 histories, with dates, quarter days, and the rule in every place in a contract.
-  It found that cover through the last day of a contract was called a breach, and some smaller things; they are mended, each with a test.
+  It found that cover through the last day of a contract was called a breach, because a lapse was dated on the last day of cover; and some smaller things. They are mended, each with a test.
 
 What the rule asked of the evaluator:
 
 - **A duty that nobody can do** (`PROVIDED FALSE`) and whose day is over fails as soon as it is entered, with no later event needed, and without the note that it was entered too late.
   The rule uses such a duty so that the consequence follows at once and counts as the consequence of a failure (`UNTIL-SPEC.md` §1).
-- **A permission that nobody can use** (`MAY … PROVIDED FALSE`) only watches for the end of a day.
-  It runs out after everything else dated that day, the last day of the contract round it included, so what follows from its running out never starts if the contract ends that day.
+  So does a permission that nobody can use; the rule uses one to refuse at once when it begins on the wrong day.
+  Only the word `FALSE` is recognised. With another condition that is never true, such as `PROVIDED (1 EQUALS 2)`, the answer is the same, but it is given when the next event comes, as for any duty entered too late: 800 histories were run with the rule written so, and none differed.
 - **Neither is listed** when a contract ends as something left unfinished or kept.
-- **An `UNTIL` that stands in this library** prints no note when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
+- **An `UNTIL` that stands in this library** prints no note when it is ended, or when all under it was done before an act came. One that the author wrote still does, also inside the consequence.
 
 **Left for later:** the information-level message with the rule's `@ends-because` reason is shown to whoever imports the library, as the ruling on that mark asks of every use.

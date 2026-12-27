@@ -43,7 +43,8 @@ GIVETH A DEONTIC Person Step
 ```
 
 The policy runs out and nobody says so.
-The answer is a breach on 31 December 2027, the last day on which it could have been renewed: L4 dates a missed deadline on its last day.
+The answer is a breach on 1 January 2028, the first day without cover.
+A new policy taken out on that day would still have been in time.
 
 **Example:** [lasting-example.l4](lasting-example.l4)
 
@@ -57,6 +58,7 @@ That the library comes before a form of its own in the language was ruled by Men
 - **An act that nobody reported has not happened.** Works that started go on until somebody says that they stopped. (Ruled.)
 - **The person named is liable, whoever acts.** If the insurer cancels the policy, the employer is in breach. (Ruled.)
 - **The first day and the last day are both inside**, and so is the last day of cover.
+- **Cover through one day and new cover on the next** leave no gap. If nothing new comes by the end of that next day, that day is the failure.
 - **In a contract that [ends on a day](../regulative/UNTIL.md#ending-on-a-day)**, cover through that day is enough.
 
 ## The inputs
@@ -147,7 +149,7 @@ A failure is printed as the consequence you wrote.
 A duty that is not disturbed prints as the rule that watches it, and not as "insured":
 
 ```
-FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (THE TIME OF THE ACTION AT MOST last AND (`changes it` OF act))
+FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
                   PARTY Contractor MAY act PROVIDED FALSE WITHIN 8 HENCE FULFILLED
                 HENCE (`changed by` OF act, THE JOIN, last))
 NOTE: the clock stands at 12
@@ -166,7 +168,7 @@ The words that ask [what became of a norm](../regulative/norm-log-read.md) canno
 - **Several of a kind.** It knows one state. With two policies running, cancelling one of them is taken for the end of all cover: a breach, and wrongly.
 - **One state for two clauses.** Each clause follows its own copy.
 - **How long it lasted.** A fine for each day has to be worked out another way.
-- **Part of a day.** On a trace with hours, the last day of cover is the moment you gave, so a renewal later that day is late.
+- **Part of a day.** Cover is counted in whole days. On a trace with hours, a gap of less than a day at the end of cover is not seen.
 - `l4 explore` does not follow a contract with a lasting duty in it, and says so.
 
 "Act honestly at all times" is not a lasting duty.

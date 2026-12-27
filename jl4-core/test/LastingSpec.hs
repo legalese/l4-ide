@@ -28,7 +28,7 @@ spec = do
   describe "the days on which it fails" $ do
     it "are what a second program says, for the histories in golden/lasting-cases.l4, in one call and in two" $ do
       (prologue, cases) <- readCases
-      length cases `shouldSatisfy` (>= 220)
+      length cases `shouldSatisfy` (>= 230)
       results <- ran [] (T.intercalate "\n\n" (prologue : map snd cases))
       let wanted = [ (n, days) | (n, (days, block)) <- zip [1 :: Int ..] cases, l <- T.lines block, "#EVAL " `T.isPrefixOf` l ]
       length results `shouldBe` length wanted
@@ -59,6 +59,14 @@ spec = do
       notes `shouldBe` []
       length (T.lines text) `shouldBe` 3
       text `shouldSatisfy` ("PARTY Contractor MAY act PROVIDED FALSE WITHIN 8" `T.isInfixOf`)
+    it "prints no more after many renewals, each on the day after the cover ran out" $ do
+      results <- ran [] (insurance ("PARTY Employer DOES insure (YMD 2027 12 31) AT YMD 2027 1 20"
+        : [ "PARTY Employer DOES insure (YMD " <> T.show y <> " 12 31) AT YMD " <> T.show y <> " 1 1" | y <- [2028 .. 2040 :: Int] ]))
+      [ (length (T.lines text), notes) | (text, notes) <- results ] `shouldBe` [(3, [])]
+    it "has no note when it is put right with a penalty still to pay" $ do
+      (text, notes) <- answer (lasting "`each failure counts`" "PARTY Contractor MUST pay WITHIN 5 LEST BREACH BY Contractor BECAUSE \"x\"") ["PARTY Contractor DOES go AT 12", "PARTY Contractor DOES stop AT 13", "(WAITUNTIL 14)"]
+      notes `shouldBe` []
+      text `shouldSatisfy` ("MUST pay WITHIN 3" `T.isInfixOf`)
 
   describe "how it begins" $ do
     let begun how = lastingFrom "3" how "`one failure ends the duty`" "BREACH BY Contractor BECAUSE \"x\""
@@ -74,13 +82,20 @@ spec = do
     it "is refused when nobody says how things stood" $
       refusal (lastingFrom "0" "`no change`" "`one failure ends the duty`" "BREACH BY Contractor BECAUSE \"x\"") ["(WAITUNTIL 4)"] `shouldReturnContaining` "say how things stood on the day"
 
+  describe "cover that runs out" $ do
+    let renewed on = answer (T.replace "`at first it is`           IS `in order until changed`" "`at first it is`           IS `in order at least through` 14" quiet) ["PARTY Contractor DOES stop AT " <> on, "(WAITUNTIL 21)"]
+    it "can be followed by new cover on the next day" $
+      fst <$> renewed "15" `shouldReturn` "FULFILLED"
+    it "is a failure on the next day, if nothing came by the end of it" $
+      failures . fst <$> renewed "16" `shouldReturn` [15]
+
   describe "in a contract with a last day" $ do
     let through day body = "  EXPIRES ON " <> day <> "\n" <> T.unlines (map ("  " <>) (T.lines body))
         cover through' = T.replace "`at first it is`           IS `in order until changed`" ("`at first it is`           IS `in order at least through` " <> through') quiet
     it "has cover enough through that day" $
       fst <$> answer (through "15" (cover "15")) ["(WAITUNTIL 40)"] `shouldReturn` "FULFILLED"
-    it "fails if the cover ends a day before" $
-      failures . fst <$> answer (through "15" (cover "14")) ["(WAITUNTIL 40)"] `shouldReturn` [14]
+    it "fails on that day if the cover ends a day before" $
+      failures . fst <$> answer (through "15" (cover "14")) ["(WAITUNTIL 40)"] `shouldReturn` [15]
     it "fails if it is still out of order on that day, and had to be right by then" $
       failures . fst <$> answer (through "10" quiet) ["PARTY Contractor DOES go AT 5", "(WAITUNTIL 40)"] `shouldReturn` [10]
     it "is not listed among what was left unfinished" $ do
@@ -101,7 +116,7 @@ spec = do
   describe "dates" $ do
     it "are taken for every day, with the inputs named" $ do
       results <- ran [] (insurance [ "PARTY Employer DOES insure (YMD 2027 12 31) AT YMD 2027 1 20", "(WAITUNTIL (YMD 2028 1 5))" ])
-      map (failures . fst) results `shouldBe` [[740710]] -- 31 December 2027
+      map (failures . fst) results `shouldBe` [[740711]] -- 1 January 2028
     it "are asked for, if an act gives a number" $ do
       results <- evaluated [] (T.replace "day THEN `in order only through` day" "day THEN `in order only through` 365" (insurance [ "PARTY Employer DOES insure (YMD 2027 12 31) AT YMD 2027 1 20" ]))
       T.unwords (map prettyEvalDirectiveResult results) `shouldSatisfy` ("write that day as a date too" `T.isInfixOf`)
@@ -225,7 +240,7 @@ readCases = do
 -- | What is wrong, two of the cases that show it, and the change to the library.
 wrongCopies :: [(String, [Int], Text, Text)]
 wrongCopies =
-  [ ("a later day of cover replaces the earlier one", [41, 44]
+  [ ("a later day of cover replaces the earlier one", [36, 41]
     , "THEN `the later` before day"
     , "THEN day")
   , ("the days to put it right are counted from before the first day", [5, 15]
@@ -234,21 +249,30 @@ wrongCopies =
   , ("out of order before the first day is a failure at once", [11, 16]
     , "IF now LESS THAN `must be in order from` OR `there is time`"
     , "IF `there is time`")
-  , ("nothing is watched after a failure", [18, 41]
-    , "ELSE (`the failure` day) RAND `watching on`"
-    , "ELSE `the failure` day")
+  , ("nothing is watched after a failure", [226, 231]
+    , "LEST `the consequence`\n           RAND `to the last day`"
+    , "LEST `the consequence`")
+  , ("an act after its one failure starts it again", [227, 228]
+    , "            AND (now AT MOST day OR NOT `if it is out of order` EQUALS `one failure ends the duty`)\n"
+    , "")
   , ("cover that runs out has no days to put it right", [7, 19]
-    , "LEST `not in order` (`due` last)"
-    , "LEST `not in order` last")
-  , ("the consequence is dropped when the contract is ended", [52, 99]
-    , "MUST act PROVIDED FALSE WITHIN 0 OF day LEST `the consequence`"
-    , "MAY act PROVIDED FALSE WITHIN 0 OF day LEST `the consequence`")
-  , ("cover through a day does not cover that day", [12, 206]
+    , "LEST `failure on` (`due` (last PLUS 1))"
+    , "LEST `failure on` (last PLUS 1)")
+  , ("cover that runs out has to be followed by its own last day", [8, 10]
+    , "LEST `failure on` (`due` (last PLUS 1))"
+    , "LEST `failure on` (`due` last)")
+  , ("cover that runs out is no failure", [8, 10]
+    , "LEST `failure on` (`due` (last PLUS 1))"
+    , "LEST `to the last day`")
+  , ("the consequence is dropped when the contract is ended", [18, 52]
+    , "ELSE PARTY `liable, whoever acts` MUST act PROVIDED FALSE WITHIN 0 OF day"
+    , "ELSE PARTY `liable, whoever acts` MAY act PROVIDED FALSE WITHIN 0 OF day")
+  , ("cover through a day does not cover that day", [12, 102]
     , "IF (`last day` last (`what each act changes` act)) AT LEAST now"
     , "IF (`last day` last (`what each act changes` act)) GREATER THAN now")
   , ("the last day of the duty does not count", [201, 202]
-    , "WITHIN 0 OF `must be in order through`\n        ELSE"
-    , "WITHIN 0 OF (`must be in order through` MINUS 1)\n        ELSE")
+    , "MAY act PROVIDED FALSE WITHIN 0 OF `must be in order through`"
+    , "MAY act PROVIDED FALSE WITHIN 0 OF (`must be in order through` MINUS 1)")
   , ("what is wrong at the start is a failure at once", [1, 5]
     , "OTHERWISE `not in order` (`due` `watched from`)"
     , "OTHERWISE `not in order` `watched from`")
@@ -258,7 +282,4 @@ wrongCopies =
   , ("cover for a day that is over puts it right", [1, 18]
     , "OTHERWISE (`last day` (now MINUS 1) (`what each act changes` act)) AT LEAST now"
     , "OTHERWISE TRUE")
-  , ("cover that runs out is no failure", [8, 10]
-    , "LEST `not in order` (`due` last)"
-    , "LEST FULFILLED")
   ]

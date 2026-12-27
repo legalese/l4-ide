@@ -148,6 +148,10 @@ insured MEANS `lasting duty` Employer `for the cover` 0 `out of order` 0 `no end
   WAITUNTIL 1000
 #TRACE insured AT 0 WITH
   PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `take out a policy` 730 AT 366
+  WAITUNTIL 700
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
   PARTY Insurer DOES `cancel the policy` AT 100
   PARTY Employer DOES `take out a policy` 500 AT 110
   WAITUNTIL 400

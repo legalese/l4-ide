@@ -18,6 +18,7 @@ executing contract `quiet` at 0 with the following events: `WAITUNTIL` with 12
 executing contract `quiet` at 3 with the following events: `WAITUNTIL` with 12
 executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 `WAITUNTIL` with 1000
 executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 730 at 360 `WAITUNTIL` with 1000
+executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 730 at 366 `WAITUNTIL` with 700
 executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Insurer` did `cancel the policy` at 100 party `Employer` did `take out a policy` with 500 at 110 `WAITUNTIL` with 400
 executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `take out a policy` with 200 at 10 `WAITUNTIL` with 300
 executing contract `insured` at 0 with the following events: party `Employer` did `take out a policy` with 365 at 0 party `Employer` did `change the policy for` with 200 at 10 `WAITUNTIL` with 300

@@ -32,7 +32,7 @@ GIVETH A DEONTIC Person Step
     `if it is out of order`    IS `one failure ends the duty`
     `the consequence`          IS BREACH BY Employer BECAUSE "not insured"
 
--- a policy through 31 December, and nobody says that it was not renewed: a breach on that day
+-- a policy through 31 December, and nobody says that it was not renewed: a breach on 1 January
 #TRACE `stay insured` AT YMD 2027 1 1 WITH
   PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
   WAITUNTIL (YMD 2028 1 5)
@@ -41,6 +41,11 @@ GIVETH A DEONTIC Person Step
 #TRACE `stay insured` AT YMD 2027 1 1 WITH
   PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
   PARTY Employer DOES `take out a policy` (YMD 2028 12 31) AT YMD 2027 12 20
+
+-- a policy through 31 December and the next one from 1 January: no gap, and nothing is wrong
+#TRACE `stay insured` AT YMD 2027 1 1 WITH
+  PARTY Employer DOES `take out a policy` (YMD 2027 12 31) AT YMD 2027 1 20
+  PARTY Employer DOES `take out a policy` (YMD 2028 12 31) AT YMD 2028 1 1
 
 -- cancelled by the insurer: the employer is liable, on that day
 #TRACE `stay insured` AT YMD 2027 1 1 WITH

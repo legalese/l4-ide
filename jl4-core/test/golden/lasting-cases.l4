@@ -91,20 +91,20 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (ended (q 0 (`in order at least through` 4) (`days to put it right` 2) 4 1004)) 0 (LIST (EVENT Owner `break it` 5), (WAITUNTIL 6))
 
--- fails on 6
+-- fails on 7
 #EVAL EVALTRACE (g 0 (`in order at least through` 4) `one failure ends the duty` 0 10) 0 (LIST (WAITUNTIL 40))
 
 -- fails on 4
 #EVAL EVALTRACE (q 0 `out of order` `one failure ends the duty` 4 14) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Owner pay 2), (EVENT Contractor `break it` 7), (EVENT Contractor `break it` 10), (WAITUNTIL 11))
 #EVAL EVALTRACE (EVALTRACE (q 0 `out of order` `one failure ends the duty` 4 14) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Owner pay 2))) 2 (LIST (EVENT Contractor `break it` 7), (EVENT Contractor `break it` 10), (WAITUNTIL 11))
 
--- fails on 10
+-- fails on 11
 #EVAL EVALTRACE (q 6 (`in order at least through` 10) (`days to put it right` 0) 0 1000) 6 (LIST (WAITUNTIL 46))
 
 -- fails on 8
 #EVAL EVALTRACE (q 0 (`in order at least through` 4) `one failure ends the duty` 8 8) 0 (LIST (EVENT Owner `break it` 3), (WAITUNTIL 43))
 
--- fails on 18
+-- fails on 19
 #EVAL EVALTRACE (f 15 (`in order at least through` 19) `one failure ends the duty` 8 18) 15 (LIST (EVENT Contractor (`swap it for one up to` (16)) 16), (EVENT Owner pay 16), (WAITUNTIL 56))
 #EVAL EVALTRACE (EVALTRACE (f 15 (`in order at least through` 19) `one failure ends the duty` 8 18) 15 (LIST (EVENT Contractor (`swap it for one up to` (16)) 16))) 16 (LIST (EVENT Owner pay 16), (WAITUNTIL 56))
 
@@ -126,7 +126,7 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (ended (q 6 `in order until changed` `one failure ends the duty` 8 8)) 6 (LIST (EVENT Owner (`swap it for one up to` (9)) 9), (WAITUNTIL 10))
 
--- fails on 10, 23
+-- fails on 10, 24
 #EVAL EVALTRACE (g 6 `in order until changed` `each failure counts` 8 1008) 6 (LIST (EVENT Owner `mend it` 7), (EVENT Owner `break it` 7), (EVENT Owner `break it` 12), (EVENT Contractor `mend it` 15), (EVENT Contractor (`swap it for one up to` (21)) 20), (EVENT Owner pay 21), (EVENT Owner pay 21), (EVENT Contractor `mend it` 24), (EVENT Owner pay 26), (WAITUNTIL 27))
 #EVAL EVALTRACE (EVALTRACE (g 6 `in order until changed` `each failure counts` 8 1008) 6 (LIST (EVENT Owner `mend it` 7), (EVENT Owner `break it` 7), (EVENT Owner `break it` 12), (EVENT Contractor `mend it` 15))) 15 (LIST (EVENT Contractor (`swap it for one up to` (21)) 20), (EVENT Owner pay 21), (EVENT Owner pay 21), (EVENT Contractor `mend it` 24), (EVENT Owner pay 26), (WAITUNTIL 27))
 
@@ -160,7 +160,7 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (ended (q 15 (`in order at least through` 3) (`days to put it right` 5) 10 20)) 15 (LIST (EVENT Owner terminate 20), (WAITUNTIL 21))
 
--- fails on 4
+-- fails on 7
 #EVAL EVALTRACE (g 0 (`in order at least through` 0) (`days to put it right` 2) 0 10) 0 (LIST (EVENT Owner pay 5), (WAITUNTIL 8))
 
 -- does not fail
@@ -187,7 +187,7 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (ended (f 15 `out of order` `one failure ends the duty` 0 0)) 15 (LIST (EVENT Owner pay 20), (WAITUNTIL 21))
 
--- fails on 6
+-- fails on 10
 #EVAL EVALTRACE (f 0 (`in order at least through` 4) `one failure ends the duty` 0 1000) 0 (LIST (EVENT Owner (`mend it up to` (8)) 5), (EVENT Contractor (`mend it up to` (4)) 5), (EVENT Owner `break it` 8), (WAITUNTIL 11))
 #EVAL EVALTRACE (EVALTRACE (f 0 (`in order at least through` 4) `one failure ends the duty` 0 1000) 0 (LIST (EVENT Owner (`mend it up to` (8)) 5))) 5 (LIST (EVENT Contractor (`mend it up to` (4)) 5), (EVENT Owner `break it` 8), (WAITUNTIL 11))
 
@@ -205,7 +205,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (g 0 (`in order at least through` 9) `each failure counts` 0 4) 0 (LIST (EVENT Owner pay 5), (EVENT Owner (`mend it up to` (5)) 6), (WAITUNTIL 7))
 #EVAL EVALTRACE (EVALTRACE (g 0 (`in order at least through` 9) `each failure counts` 0 4) 0 (LIST (EVENT Owner pay 5))) 5 (LIST (EVENT Owner (`mend it up to` (5)) 6), (WAITUNTIL 7))
 
--- fails on 4, 12, 16
+-- fails on 4, 17
 #EVAL EVALTRACE (q 0 (`in order at least through` 9) (`days to put it right` 0) 4 1004) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Contractor `break it` 1), (EVENT Contractor (`mend it up to` (12)) 6), (EVENT Owner (`mend it up to` (9)) 8), (EVENT Owner pay 13), (EVENT Contractor (`mend it up to` (16)) 13), (EVENT Contractor `break it` 18), (WAITUNTIL 58))
 #EVAL EVALTRACE (EVALTRACE (q 0 (`in order at least through` 9) (`days to put it right` 0) 4 1004) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Contractor `break it` 1), (EVENT Contractor (`mend it up to` (12)) 6))) 6 (LIST (EVENT Owner (`mend it up to` (9)) 8), (EVENT Owner pay 13), (EVENT Contractor (`mend it up to` (16)) 13), (EVENT Contractor `break it` 18), (WAITUNTIL 58))
 
@@ -220,7 +220,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (f 0 (`in order at least through` 0) (`days to put it right` 2) 10 1010) 0 (LIST (EVENT Owner pay 2), (EVENT Owner pay 3), (EVENT Owner `mend it` 5), (EVENT Contractor (`mend it up to` (12)) 6), (EVENT Owner (`mend it up to` (9)) 9), (WAITUNTIL 49))
 #EVAL EVALTRACE (EVALTRACE (f 0 (`in order at least through` 0) (`days to put it right` 2) 10 1010) 0 (LIST (EVENT Owner pay 2), (EVENT Owner pay 3))) 3 (LIST (EVENT Owner `mend it` 5), (EVENT Contractor (`mend it up to` (12)) 6), (EVENT Owner (`mend it up to` (9)) 9), (WAITUNTIL 49))
 
--- fails on 9
+-- fails on 10
 #EVAL EVALTRACE (q 6 (`in order at least through` 0) (`days to put it right` 2) 4 14) 6 (LIST (EVENT Contractor (`mend it up to` (7)) 6), (WAITUNTIL 46))
 
 -- does not fail
@@ -246,7 +246,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 3) `each failure counts` 10 20)) 0 (LIST (EVENT Contractor `break it` 3), (EVENT Owner `mend it` 6), (EVENT Owner pay 6), (EVENT Owner (`mend it up to` (7)) 7), (WAITUNTIL 10))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 3) `each failure counts` 10 20)) 0 (LIST (EVENT Contractor `break it` 3), (EVENT Owner `mend it` 6))) 6 (LIST (EVENT Owner pay 6), (EVENT Owner (`mend it up to` (7)) 7), (WAITUNTIL 10))
 
--- fails on 13
+-- fails on 14
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 9) (`days to put it right` 0) 10 1010)) 0 (LIST (EVENT Owner (`mend it up to` (2)) 3), (EVENT Owner pay 8), (EVENT Owner (`mend it up to` (11)) 8), (EVENT Contractor terminate 13), (EVENT Contractor `break it` 16), (EVENT Owner `break it` 19), (EVENT Owner (`mend it up to` (24)) 21), (EVENT Contractor `mend it` 21), (WAITUNTIL 24))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 9) (`days to put it right` 0) 10 1010)) 0 (LIST (EVENT Owner (`mend it up to` (2)) 3), (EVENT Owner pay 8), (EVENT Owner (`mend it up to` (11)) 8), (EVENT Contractor terminate 13))) 13 (LIST (EVENT Contractor `break it` 16), (EVENT Owner `break it` 19), (EVENT Owner (`mend it up to` (24)) 21), (EVENT Contractor `mend it` 21), (WAITUNTIL 24))
 
@@ -303,7 +303,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (g 15 (`in order at least through` 3) (`days to put it right` 0) 8 18) 15 (LIST (EVENT Owner `break it` 15), (EVENT Contractor (`swap it for one up to` (19)) 16), (EVENT Owner pay 19), (WAITUNTIL 22))
 #EVAL EVALTRACE (EVALTRACE (g 15 (`in order at least through` 3) (`days to put it right` 0) 8 18) 15 (LIST (EVENT Owner `break it` 15))) 15 (LIST (EVENT Contractor (`swap it for one up to` (19)) 16), (EVENT Owner pay 19), (WAITUNTIL 22))
 
--- fails on 8, 14
+-- fails on 8, 15
 #EVAL EVALTRACE (ended (f 0 `out of order` (`days to put it right` 2) 4 1004)) 0 (LIST (EVENT Owner pay 5), (EVENT Contractor `break it` 8), (EVENT Owner (`swap it for one up to` (10)) 9), (EVENT Owner `break it` 12), (EVENT Contractor (`swap it for one up to` (16)) 15), (WAITUNTIL 18))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 `out of order` (`days to put it right` 2) 4 1004)) 0 (LIST (EVENT Owner pay 5), (EVENT Contractor `break it` 8))) 8 (LIST (EVENT Owner (`swap it for one up to` (10)) 9), (EVENT Owner `break it` 12), (EVENT Contractor (`swap it for one up to` (16)) 15), (WAITUNTIL 18))
 
@@ -353,7 +353,7 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (q 0 (`in order at least through` 4) (`days to put it right` 5) 10 1010) 0 (LIST (EVENT Owner (`mend it up to` (1)) 2), (WAITUNTIL 3))
 
--- fails on 6
+-- fails on 7
 #EVAL EVALTRACE (f 0 (`in order at least through` 3) (`days to put it right` 0) 0 1000) 0 (LIST (EVENT Contractor (`mend it up to` (4)) 3), (EVENT Contractor `break it` 8), (WAITUNTIL 48))
 #EVAL EVALTRACE (EVALTRACE (f 0 (`in order at least through` 3) (`days to put it right` 0) 0 1000) 0 (LIST (EVENT Contractor (`mend it up to` (4)) 3))) 3 (LIST (EVENT Contractor `break it` 8), (WAITUNTIL 48))
 
@@ -412,7 +412,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (q 0 `in order until changed` (`days to put it right` 0) 4 14) 0 (LIST (EVENT Owner `break it` 1), (EVENT Owner `break it` 1), (EVENT Contractor `break it` 1), (WAITUNTIL 4))
 #EVAL EVALTRACE (EVALTRACE (q 0 `in order until changed` (`days to put it right` 0) 4 14) 0 (LIST (EVENT Owner `break it` 1))) 1 (LIST (EVENT Owner `break it` 1), (EVENT Contractor `break it` 1), (WAITUNTIL 4))
 
--- fails on 5
+-- fails on 6
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 3) `one failure ends the duty` 0 4)) 0 (LIST (EVENT Contractor terminate 5), (EVENT Contractor `mend it` 6), (EVENT Owner (`swap it for one up to` (9)) 6), (EVENT Owner `break it` 11), (EVENT Owner pay 14), (WAITUNTIL 17))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 3) `one failure ends the duty` 0 4)) 0 (LIST (EVENT Contractor terminate 5), (EVENT Contractor `mend it` 6))) 6 (LIST (EVENT Owner (`swap it for one up to` (9)) 6), (EVENT Owner `break it` 11), (EVENT Owner pay 14), (WAITUNTIL 17))
 
@@ -423,7 +423,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (ended (q 15 (`in order at least through` 9) (`days to put it right` 0) 0 4)) 15 (LIST (EVENT Contractor (`swap it for one up to` (18)) 17), (EVENT Owner pay 20), (EVENT Contractor `break it` 20), (WAITUNTIL 60))
 #EVAL EVALTRACE (EVALTRACE (ended (q 15 (`in order at least through` 9) (`days to put it right` 0) 0 4)) 15 (LIST (EVENT Contractor (`swap it for one up to` (18)) 17))) 17 (LIST (EVENT Owner pay 20), (EVENT Contractor `break it` 20), (WAITUNTIL 60))
 
--- fails on 5
+-- fails on 6
 #EVAL EVALTRACE (q 0 (`in order at least through` 0) `one failure ends the duty` 0 1000) 0 (LIST (EVENT Owner (`swap it for one up to` (6)) 0), (EVENT Contractor (`swap it for one up to` (5)) 5), (WAITUNTIL 45))
 #EVAL EVALTRACE (EVALTRACE (q 0 (`in order at least through` 0) `one failure ends the duty` 0 1000) 0 (LIST (EVENT Owner (`swap it for one up to` (6)) 0))) 0 (LIST (EVENT Contractor (`swap it for one up to` (5)) 5), (WAITUNTIL 45))
 
@@ -437,18 +437,18 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (f 15 (`in order at least through` 19) (`days to put it right` 5) 4 8) 15 (LIST (EVENT Owner `break it` 20), (WAITUNTIL 21))
 
--- fails on 0
+-- fails on 1
 #EVAL EVALTRACE (q 0 (`in order at least through` 0) `each failure counts` 0 4) 0 (LIST (EVENT Owner `break it` 2), (EVENT Owner `break it` 4), (EVENT Owner pay 4), (EVENT Contractor `break it` 4), (WAITUNTIL 44))
 #EVAL EVALTRACE (EVALTRACE (q 0 (`in order at least through` 0) `each failure counts` 0 4) 0 (LIST (EVENT Owner `break it` 2), (EVENT Owner `break it` 4))) 4 (LIST (EVENT Owner pay 4), (EVENT Contractor `break it` 4), (WAITUNTIL 44))
 
--- fails on 13
+-- fails on 14
 #EVAL EVALTRACE (g 6 `in order until changed` (`days to put it right` 5) 0 1000) 6 (LIST (EVENT Contractor (`mend it up to` (5)) 6), (EVENT Owner `break it` 6), (EVENT Owner (`swap it for one up to` (6)) 6), (WAITUNTIL 46))
 #EVAL EVALTRACE (EVALTRACE (g 6 `in order until changed` (`days to put it right` 5) 0 1000) 6 (LIST (EVENT Contractor (`mend it up to` (5)) 6))) 6 (LIST (EVENT Owner `break it` 6), (EVENT Owner (`swap it for one up to` (6)) 6), (WAITUNTIL 46))
 
 -- does not fail
 #EVAL EVALTRACE (q 0 (`in order at least through` 9) (`days to put it right` 5) 10 1010) 0 (LIST (WAITUNTIL 1))
 
--- fails on 10
+-- fails on 11
 #EVAL EVALTRACE (g 6 `out of order` (`days to put it right` 0) 8 12) 6 (LIST (EVENT Owner pay 6), (EVENT Contractor (`swap it for one up to` (8)) 8), (EVENT Owner `break it` 9), (EVENT Owner pay 14), (WAITUNTIL 54))
 #EVAL EVALTRACE (EVALTRACE (g 6 `out of order` (`days to put it right` 0) 8 12) 6 (LIST (EVENT Owner pay 6), (EVENT Contractor (`swap it for one up to` (8)) 8))) 8 (LIST (EVENT Owner `break it` 9), (EVENT Owner pay 14), (WAITUNTIL 54))
 
@@ -547,7 +547,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (g 0 (`in order at least through` 9) (`days to put it right` 0) 4 1004) 0 (LIST (EVENT Contractor (`swap it for one up to` (3)) 3), (EVENT Owner `break it` 8), (EVENT Owner pay 8), (EVENT Owner (`swap it for one up to` (14)) 13), (EVENT Owner pay 13), (WAITUNTIL 16))
 #EVAL EVALTRACE (EVALTRACE (g 0 (`in order at least through` 9) (`days to put it right` 0) 4 1004) 0 (LIST (EVENT Contractor (`swap it for one up to` (3)) 3), (EVENT Owner `break it` 8))) 8 (LIST (EVENT Owner pay 8), (EVENT Owner (`swap it for one up to` (14)) 13), (EVENT Owner pay 13), (WAITUNTIL 16))
 
--- fails on 13
+-- fails on 14
 #EVAL EVALTRACE (q 0 (`in order at least through` 0) (`days to put it right` 5) 4 14) 0 (LIST (EVENT Owner (`mend it up to` (8)) 5), (WAITUNTIL 45))
 
 -- does not fail
@@ -567,7 +567,7 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (q 0 (`in order at least through` 3) (`days to put it right` 0) 4 14) 0 (LIST (WAITUNTIL 1))
 
--- fails on 7
+-- does not fail
 #EVAL EVALTRACE (q 0 `in order until changed` (`days to put it right` 5) 0 1000) 0 (LIST (EVENT Contractor (`swap it for one up to` (1)) 1), (EVENT Owner (`mend it up to` (2)) 2), (EVENT Owner `break it` 7), (EVENT Contractor `mend it` 8), (EVENT Contractor `break it` 10), (EVENT Owner pay 13), (EVENT Owner `break it` 13), (EVENT Owner `mend it` 13), (EVENT Contractor `mend it` 14), (WAITUNTIL 15))
 #EVAL EVALTRACE (EVALTRACE (q 0 `in order until changed` (`days to put it right` 5) 0 1000) 0 (LIST (EVENT Contractor (`swap it for one up to` (1)) 1), (EVENT Owner (`mend it up to` (2)) 2), (EVENT Owner `break it` 7), (EVENT Contractor `mend it` 8))) 8 (LIST (EVENT Contractor `break it` 10), (EVENT Owner pay 13), (EVENT Owner `break it` 13), (EVENT Owner `mend it` 13), (EVENT Contractor `mend it` 14), (WAITUNTIL 15))
 
@@ -603,10 +603,10 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 0) (`days to put it right` 0) 10 20)) 0 (LIST (EVENT Owner `mend it` 0), (WAITUNTIL 1))
 
--- fails on 13
+-- fails on 14
 #EVAL EVALTRACE (f 6 (`in order at least through` 9) (`days to put it right` 2) 0 10) 6 (LIST (WAITUNTIL 46))
 
--- fails on 12
+-- fails on 13
 #EVAL EVALTRACE (f 6 (`in order at least through` 3) `each failure counts` 8 1008) 6 (LIST (EVENT Owner (`mend it up to` (10)) 7), (WAITUNTIL 47))
 
 -- fails on 10
@@ -644,7 +644,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (g 6 `in order until changed` (`days to put it right` 5) 0 0) 6 (LIST (EVENT Owner pay 8), (EVENT Owner `break it` 8), (WAITUNTIL 11))
 #EVAL EVALTRACE (EVALTRACE (g 6 `in order until changed` (`days to put it right` 5) 0 0) 6 (LIST (EVENT Owner pay 8))) 8 (LIST (EVENT Owner `break it` 8), (WAITUNTIL 11))
 
--- fails on 13
+-- fails on 14
 #EVAL EVALTRACE (q 0 (`in order at least through` 9) (`days to put it right` 2) 4 14) 0 (LIST (EVENT Owner `break it` 3), (EVENT Owner pay 5), (EVENT Contractor (`swap it for one up to` (11)) 5), (WAITUNTIL 45))
 #EVAL EVALTRACE (EVALTRACE (q 0 (`in order at least through` 9) (`days to put it right` 2) 4 14) 0 (LIST (EVENT Owner `break it` 3))) 3 (LIST (EVENT Owner pay 5), (EVENT Contractor (`swap it for one up to` (11)) 5), (WAITUNTIL 45))
 
@@ -673,7 +673,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (g 0 (`in order at least through` 0) (`days to put it right` 0) 4 4) 0 (LIST (EVENT Owner (`swap it for one up to` (1)) 2), (EVENT Owner pay 4), (WAITUNTIL 44))
 #EVAL EVALTRACE (EVALTRACE (g 0 (`in order at least through` 0) (`days to put it right` 0) 4 4) 0 (LIST (EVENT Owner (`swap it for one up to` (1)) 2))) 2 (LIST (EVENT Owner pay 4), (WAITUNTIL 44))
 
--- fails on 10, 13, 20
+-- fails on 10, 14, 20
 #EVAL EVALTRACE (g 6 `out of order` (`days to put it right` 2) 4 1004) 6 (LIST (EVENT Contractor (`swap it for one up to` (9)) 9), (EVENT Contractor `break it` 10), (EVENT Contractor (`swap it for one up to` (16)) 13), (EVENT Contractor (`swap it for one up to` (15)) 16), (EVENT Contractor `break it` 16), (EVENT Owner pay 16), (WAITUNTIL 56))
 #EVAL EVALTRACE (EVALTRACE (g 6 `out of order` (`days to put it right` 2) 4 1004) 6 (LIST (EVENT Contractor (`swap it for one up to` (9)) 9), (EVENT Contractor `break it` 10), (EVENT Contractor (`swap it for one up to` (16)) 13))) 13 (LIST (EVENT Contractor (`swap it for one up to` (15)) 16), (EVENT Contractor `break it` 16), (EVENT Owner pay 16), (WAITUNTIL 56))
 
@@ -697,10 +697,10 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (f 0 (`in order at least through` 3) (`days to put it right` 0) 8 1008) 0 (LIST (EVENT Owner pay 3), (EVENT Owner pay 3), (EVENT Owner `break it` 3), (EVENT Owner pay 3), (WAITUNTIL 4))
 #EVAL EVALTRACE (EVALTRACE (f 0 (`in order at least through` 3) (`days to put it right` 0) 8 1008) 0 (LIST (EVENT Owner pay 3), (EVENT Owner pay 3))) 3 (LIST (EVENT Owner `break it` 3), (EVENT Owner pay 3), (WAITUNTIL 4))
 
--- fails on 10
+-- fails on 11
 #EVAL EVALTRACE (f 0 (`in order at least through` 3) (`days to put it right` 5) 0 1000) 0 (LIST (WAITUNTIL 40))
 
--- fails on 2
+-- fails on 3
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 0) (`days to put it right` 0) 0 10)) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Contractor terminate 2), (EVENT Contractor `break it` 4), (EVENT Contractor `break it` 6), (EVENT Owner (`swap it for one up to` (8)) 8), (EVENT Owner pay 11), (EVENT Owner (`mend it up to` (19)) 13), (WAITUNTIL 14))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 0) (`days to put it right` 0) 0 10)) 0 (LIST (EVENT Contractor `break it` 1), (EVENT Contractor terminate 2), (EVENT Contractor `break it` 4))) 4 (LIST (EVENT Contractor `break it` 6), (EVENT Owner (`swap it for one up to` (8)) 8), (EVENT Owner pay 11), (EVENT Owner (`mend it up to` (19)) 13), (WAITUNTIL 14))
 
@@ -733,7 +733,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (ended (f 0 (`in order at least through` 9) (`days to put it right` 5) 0 10)) 0 (LIST (EVENT Owner `break it` 3), (EVENT Owner (`swap it for one up to` (5)) 6), (EVENT Owner terminate 9), (EVENT Contractor `break it` 11), (WAITUNTIL 51))
 #EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 9) (`days to put it right` 5) 0 10)) 0 (LIST (EVENT Owner `break it` 3), (EVENT Owner (`swap it for one up to` (5)) 6))) 6 (LIST (EVENT Owner terminate 9), (EVENT Contractor `break it` 11), (WAITUNTIL 51))
 
--- fails on 11
+-- fails on 12
 #EVAL EVALTRACE (f 6 (`in order at least through` 9) `one failure ends the duty` 4 1004) 6 (LIST (WAITUNTIL 46))
 
 -- does not fail
@@ -749,11 +749,11 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (g 15 (`in order at least through` 0) (`days to put it right` 0) 10 10) 15 (LIST (EVENT Owner pay 16), (WAITUNTIL 56))
 
--- fails on 8, 10
+-- fails on 8, 11
 #EVAL EVALTRACE (q 6 `out of order` `each failure counts` 8 18) 6 (LIST (EVENT Contractor `break it` 6), (EVENT Owner `break it` 8), (EVENT Owner (`swap it for one up to` (10)) 9), (EVENT Contractor `break it` 12), (WAITUNTIL 13))
 #EVAL EVALTRACE (EVALTRACE (q 6 `out of order` `each failure counts` 8 18) 6 (LIST (EVENT Contractor `break it` 6), (EVENT Owner `break it` 8))) 8 (LIST (EVENT Owner (`swap it for one up to` (10)) 9), (EVENT Contractor `break it` 12), (WAITUNTIL 13))
 
--- fails on 21
+-- fails on 22
 #EVAL EVALTRACE (ended (f 15 (`in order at least through` 19) `each failure counts` 10 20)) 15 (LIST (EVENT Owner pay 16), (EVENT Contractor terminate 21), (EVENT Contractor (`swap it for one up to` (28)) 22), (EVENT Owner `break it` 27), (EVENT Owner `break it` 27), (EVENT Owner (`mend it up to` (27)) 27), (WAITUNTIL 30))
 #EVAL EVALTRACE (EVALTRACE (ended (f 15 (`in order at least through` 19) `each failure counts` 10 20)) 15 (LIST (EVENT Owner pay 16), (EVENT Contractor terminate 21), (EVENT Contractor (`swap it for one up to` (28)) 22))) 22 (LIST (EVENT Owner `break it` 27), (EVENT Owner `break it` 27), (EVENT Owner (`mend it up to` (27)) 27), (WAITUNTIL 30))
 
@@ -823,7 +823,7 @@ GIVETH A DEONTIC Party Act
 #EVAL EVALTRACE (`through` 24 (f 15 `out of order` (`days to put it right` 0) 8 18)) 15 (LIST (EVENT Contractor `break it` 18), (EVENT Contractor `break it` 18), (EVENT Owner `break it` 18), (EVENT Owner `break it` 18), (EVENT Owner `break it` 20), (EVENT Owner pay 21), (EVENT Contractor `break it` 24), (EVENT Owner pay 25), (EVENT Owner pay 27), (WAITUNTIL 28))
 #EVAL EVALTRACE (EVALTRACE (`through` 24 (f 15 `out of order` (`days to put it right` 0) 8 18)) 15 (LIST (EVENT Contractor `break it` 18), (EVENT Contractor `break it` 18), (EVENT Owner `break it` 18), (EVENT Owner `break it` 18))) 18 (LIST (EVENT Owner `break it` 20), (EVENT Owner pay 21), (EVENT Contractor `break it` 24), (EVENT Owner pay 25), (EVENT Owner pay 27), (WAITUNTIL 28))
 
--- fails on 11
+-- fails on 12
 #EVAL EVALTRACE (`through` 10 (f 0 (`in order at least through` 9) `each failure counts` 0 10)) 0 (LIST (EVENT Owner pay 2), (EVENT Owner pay 7), (WAITUNTIL 47))
 #EVAL EVALTRACE (EVALTRACE (`through` 10 (f 0 (`in order at least through` 9) `each failure counts` 0 10)) 0 (LIST (EVENT Owner pay 2))) 2 (LIST (EVENT Owner pay 7), (WAITUNTIL 47))
 
@@ -842,7 +842,7 @@ GIVETH A DEONTIC Party Act
 -- fails on 10
 #EVAL EVALTRACE (`through` 15 (g 6 (`in order at least through` 0) (`days to put it right` 0) 4 1004)) 6 (LIST (EVENT Owner pay 8), (WAITUNTIL 48))
 
--- fails on 5
+-- fails on 8
 #EVAL EVALTRACE (`through` 15 (g 0 (`in order at least through` 4) (`days to put it right` 2) 0 1000)) 0 (LIST (EVENT Contractor (`swap it for one up to` (1)) 1), (EVENT Owner pay 6), (EVENT Owner (`mend it up to` (7)) 6), (EVENT Owner `mend it` 7), (EVENT Owner `break it` 7), (EVENT Owner (`swap it for one up to` (9)) 9), (WAITUNTIL 10))
 #EVAL EVALTRACE (EVALTRACE (`through` 15 (g 0 (`in order at least through` 4) (`days to put it right` 2) 0 1000)) 0 (LIST (EVENT Contractor (`swap it for one up to` (1)) 1), (EVENT Owner pay 6), (EVENT Owner (`mend it up to` (7)) 6))) 6 (LIST (EVENT Owner `mend it` 7), (EVENT Owner `break it` 7), (EVENT Owner (`swap it for one up to` (9)) 9), (WAITUNTIL 10))
 
@@ -873,3 +873,39 @@ GIVETH A DEONTIC Party Act
 -- does not fail
 #EVAL EVALTRACE (`through` 12 (f 6 (`in order at least through` 0) `each failure counts` 8 8)) 6 (LIST (EVENT Contractor (`mend it up to` (9)) 8), (EVENT Owner pay 8), (EVENT Contractor `mend it` 11), (EVENT Contractor `break it` 16), (EVENT Contractor `mend it` 19), (EVENT Owner `break it` 22), (WAITUNTIL 23))
 #EVAL EVALTRACE (EVALTRACE (`through` 12 (f 6 (`in order at least through` 0) `each failure counts` 8 8)) 6 (LIST (EVENT Contractor (`mend it up to` (9)) 8), (EVENT Owner pay 8), (EVENT Contractor `mend it` 11))) 11 (LIST (EVENT Contractor `break it` 16), (EVENT Contractor `mend it` 19), (EVENT Owner `break it` 22), (WAITUNTIL 23))
+
+-- fails on 15
+#EVAL EVALTRACE (f 6 (`in order at least through` 10) `each failure counts` 8 1008) 6 (LIST (EVENT Owner pay 9), (EVENT Owner `break it` 9), (EVENT Owner pay 9), (EVENT Owner `break it` 10), (EVENT Owner pay 10), (EVENT Owner pay 10), (EVENT Owner (`mend it up to` (14)) 13), (EVENT Owner `break it` 13), (WAITUNTIL 16))
+#EVAL EVALTRACE (EVALTRACE (f 6 (`in order at least through` 10) `each failure counts` 8 1008) 6 (LIST (EVENT Owner pay 9), (EVENT Owner `break it` 9), (EVENT Owner pay 9), (EVENT Owner `break it` 10))) 10 (LIST (EVENT Owner pay 10), (EVENT Owner pay 10), (EVENT Owner (`mend it up to` (14)) 13), (EVENT Owner `break it` 13), (WAITUNTIL 16))
+
+-- does not fail
+#EVAL EVALTRACE (`through` 21 (f 15 `out of order` `one failure ends the duty` 10 20)) 15 (LIST (EVENT Contractor (`swap it for one up to` (17)) 16), (EVENT Owner pay 16), (WAITUNTIL 56))
+#EVAL EVALTRACE (EVALTRACE (`through` 21 (f 15 `out of order` `one failure ends the duty` 10 20)) 15 (LIST (EVENT Contractor (`swap it for one up to` (17)) 16))) 16 (LIST (EVENT Owner pay 16), (WAITUNTIL 56))
+
+-- fails on 2
+#EVAL EVALTRACE (`through` 15 (f 0 `out of order` `one failure ends the duty` 0 10)) 0 (LIST (EVENT Owner (`mend it up to` (8)) 2), (EVENT Owner pay 4), (EVENT Contractor `break it` 4), (WAITUNTIL 44))
+#EVAL EVALTRACE (EVALTRACE (`through` 15 (f 0 `out of order` `one failure ends the duty` 0 10)) 0 (LIST (EVENT Owner (`mend it up to` (8)) 2))) 2 (LIST (EVENT Owner pay 4), (EVENT Contractor `break it` 4), (WAITUNTIL 44))
+
+-- does not fail
+#EVAL EVALTRACE (g 0 `in order until changed` `one failure ends the duty` 0 10) 0 (LIST (EVENT Contractor (`swap it for one up to` (0)) 0), (EVENT Owner pay 2), (EVENT Owner (`mend it up to` (5)) 2), (EVENT Owner pay 4), (WAITUNTIL 44))
+#EVAL EVALTRACE (EVALTRACE (g 0 `in order until changed` `one failure ends the duty` 0 10) 0 (LIST (EVENT Contractor (`swap it for one up to` (0)) 0), (EVENT Owner pay 2))) 2 (LIST (EVENT Owner (`mend it up to` (5)) 2), (EVENT Owner pay 4), (WAITUNTIL 44))
+
+-- fails on 4
+#EVAL EVALTRACE (q 0 `out of order` `one failure ends the duty` 4 8) 0 (LIST (EVENT Contractor `break it` 5), (EVENT Contractor (`swap it for one up to` (6)) 5), (EVENT Contractor (`mend it up to` (13)) 10), (EVENT Owner pay 13), (WAITUNTIL 53))
+#EVAL EVALTRACE (EVALTRACE (q 0 `out of order` `one failure ends the duty` 4 8) 0 (LIST (EVENT Contractor `break it` 5), (EVENT Contractor (`swap it for one up to` (6)) 5))) 5 (LIST (EVENT Contractor (`mend it up to` (13)) 10), (EVENT Owner pay 13), (WAITUNTIL 53))
+
+-- fails on 22
+#EVAL EVALTRACE (`through` 100 (f 0 `in order until changed` `each failure counts` 10 1000)) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 13), (EVENT Contractor `mend it` 15), (EVENT Contractor `break it` 20), (WAITUNTIL 40))
+#EVAL EVALTRACE (EVALTRACE (`through` 100 (f 0 `in order until changed` `each failure counts` 10 1000)) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 13))) 13 (LIST (EVENT Contractor `mend it` 15), (EVENT Contractor `break it` 20), (WAITUNTIL 40))
+
+-- fails on 20
+#EVAL EVALTRACE (f 0 `in order until changed` `each failure counts` 10 1000) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 12), (EVENT Owner `mend it` 18), (EVENT Contractor `break it` 18), (WAITUNTIL 30))
+#EVAL EVALTRACE (EVALTRACE (f 0 `in order until changed` `each failure counts` 10 1000) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 12))) 12 (LIST (EVENT Owner `mend it` 18), (EVENT Contractor `break it` 18), (WAITUNTIL 30))
+
+-- fails on 15
+#EVAL EVALTRACE (ended (f 0 (`in order at least through` 9) `each failure counts` 4 1000)) 0 (LIST (EVENT Owner pay 11), (EVENT Contractor `mend it` 12), (EVENT Contractor `break it` 13), (WAITUNTIL 30))
+#EVAL EVALTRACE (EVALTRACE (ended (f 0 (`in order at least through` 9) `each failure counts` 4 1000)) 0 (LIST (EVENT Owner pay 11))) 11 (LIST (EVENT Contractor `mend it` 12), (EVENT Contractor `break it` 13), (WAITUNTIL 30))
+
+-- fails on 24
+#EVAL EVALTRACE (f 0 `in order until changed` (`days to put it right` 2) 10 1000) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 15), (EVENT Contractor `mend it` 16), (EVENT Contractor `break it` 20), (WAITUNTIL 40))
+#EVAL EVALTRACE (EVALTRACE (f 0 `in order until changed` (`days to put it right` 2) 10 1000) 0 (LIST (EVENT Contractor `break it` 12), (EVENT Owner pay 15))) 15 (LIST (EVENT Contractor `mend it` 16), (EVENT Contractor `break it` 20), (WAITUNTIL 40))
