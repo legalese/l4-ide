@@ -1,0 +1,86 @@
+-- After an ROR is settled by one side, the side that lost is gone for four of the nine
+-- words, and a read made before the settle sees it as it stood (NORM-LOG-SPEC N18, ruled
+-- 2026-10-26; legalese/l4-ide#1450, remedy 4). The words that leave it out are OUTSTANDING,
+-- EVER FAILED, UNCURED and REPAIRED. The others count what the lost side did, as built.
+-- A read made after the settle used to be refused with "a fulfilment carries no time".
+DECLARE Person IS ONE OF Alice, Bob, Obs
+DECLARE Action IS ONE OF a0, a1, a2, look1
+
+GIVETH A DEONTIC Person Action
+choice MEANS
+  (PARTY Alice MAY a0 WITHIN 3) ROR (PARTY Bob MUST a1 WITHIN 3)
+
+-- Alice acts at 1, which settles the choice; Bob's side is dropped. Asked at 2: Bob's duty is not outstanding.
+GIVETH A DEONTIC Person Action
+`not outstanding after the settle` MEANS
+  (choice) RAND (PARTY Obs MAY look1 PROVIDED NOT OUTSTANDING (PARTY Bob MUST a1))
+
+#TRACE `not outstanding after the settle` AT 0 WITH
+  PARTY Alice DOES a0 AT 1
+  PARTY Obs DOES look1 AT 2
+
+-- asked before Alice acts, Bob's duty is outstanding: the read sees it as it stood
+GIVETH A DEONTIC Person Action
+`outstanding before the settle` MEANS
+  (choice) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY Bob MUST a1))
+
+#TRACE `outstanding before the settle` AT 0 WITH
+  PARTY Obs DOES look1 AT 1
+  PARTY Alice DOES a0 AT 2
+
+-- Bob's side failed at 3, while Alice's was still open (it stays visible until a side wins);
+-- Alice acts at 5 and settles the choice. Asked at 4 the miss counts; asked at 6 it does not.
+GIVETH A DEONTIC Person Action
+`the lost side's miss, before the settle` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3))
+  RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY Bob MUST a1))
+
+#TRACE `the lost side's miss, before the settle` AT 0 WITH
+  WAITUNTIL 4
+  PARTY Obs DOES look1 AT 4
+
+GIVETH A DEONTIC Person Action
+`the lost side's miss, after the settle` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3))
+  RAND (PARTY Obs MAY look1 PROVIDED NOT EVER FAILED (PARTY Bob MUST a1))
+
+#TRACE `the lost side's miss, after the settle` AT 0 WITH
+  WAITUNTIL 4
+  PARTY Alice DOES a0 AT 5
+  PARTY Obs DOES look1 AT 6
+
+-- a miss on the side that won is a real miss, and counts after the settle: Alice missed a0, and
+-- performed the reparation at 4, which settled the choice
+GIVETH A DEONTIC Person Action
+`the winning side's miss` MEANS
+  ((PARTY Alice MUST a0 WITHIN 3 LEST (PARTY Alice MUST a2 WITHIN 5))
+   ROR (PARTY Bob MUST a1 WITHIN 20))
+  RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY Alice MUST a0))
+
+#TRACE `the winning side's miss` AT 0 WITH
+  PARTY Alice DOES a2 AT 4
+  PARTY Obs DOES look1 AT 5
+
+-- a word that counts what a lost side did still does: PERFORMED is true of Bob's first duty, done
+-- at 1, before Alice's act at 2 settled the choice (the question put to Meng, card Q1)
+GIVETH A DEONTIC Person Action
+`performed on the lost side` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob MUST a1 WITHIN 3 HENCE (PARTY Bob MUST a2 WITHIN 3)))
+  RAND (PARTY Obs MAY look1 PROVIDED PERFORMED (PARTY Bob MUST a1))
+
+#TRACE `performed on the lost side` AT 0 WITH
+  PARTY Bob DOES a1 AT 1
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 3
+
+-- a violated ban on the side that lost is not left out, and is not counted either: VIOLATED
+-- refuses by name, as it did (the question put to Meng, card Q1)
+GIVETH A DEONTIC Person Action
+`violated on the lost side` MEANS
+  ((PARTY Alice MAY a0 WITHIN 10) ROR (PARTY Bob SHANT a1 WITHIN 10))
+  RAND (PARTY Obs MAY look1 PROVIDED VIOLATED (PARTY Bob SHANT a1))
+
+#TRACE `violated on the lost side` AT 0 WITH
+  PARTY Bob DOES a1 AT 1
+  PARTY Alice DOES a0 AT 2
+  PARTY Obs DOES look1 AT 3

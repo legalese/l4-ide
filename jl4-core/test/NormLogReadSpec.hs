@@ -595,4 +595,49 @@ spec = describe "NormLogRead, the pure read of the norm log (NORM-LOG-SPEC P2)" 
       patternCouldMatch (pat AnyBearer) [ armedAt 50 1 ] `shouldBe` True
     it "one norm among several that could match is enough" do
       patternCouldMatch (pat (BearerIs "Bob")) [ armedAt 1 1, bearer "Bob" (armedAt 2 2) ] `shouldBe` True
-
+  -- #1450, remedy 4 (NORM-LOG-SPEC N18, ruled 2026-10-26): after a choice settles, a norm on
+  -- the side that lost is not outstanding, and its failure is neither counted nor cured; a
+  -- read made before the settle sees it as it stood. Four words skip it; the others count it
+  -- as built. The settle is the 'Drop', and its instant places it.
+  describe "N18: a norm on a side that a settle dropped (#1450, remedy 4)" do
+    -- an ROR (compound 9, scope 1): the left side is norm 1 (Alice), the right is norm 2 (Bob).
+    -- Alice's side settled it at 3, so Bob's side lost
+    let onSide i = \ e -> e {neOperand = [(1, i)]}
+        alice = within [9] . onSide 0
+        bob = within [9] . onSide 1 . bearer "Bob"
+        settledAt3 = (joinFulfilled 9) {neObserved = Just 3}
+        base = [ alice (armedAt 0 1), alice (fateAt FatePerformed 3 1), bob (armedAt 0 2), settledAt3 ]
+        pay = readPattern (BearerIs "Bob") DMust "pay" ReadAnyBranch
+        dropped = [MkDrop 1 1 (Just 3)]
+        ask w d es = answerReadWith dropped w d pay es
+    it "OUTSTANDING: the loser's norm is outstanding before the settle was shown and not after" do
+      ask ReadOutstanding 2 base `shouldBe` Right True
+      ask ReadOutstanding 3 base `shouldBe` Right False
+      ask ReadOutstanding 30 base `shouldBe` Right False
+    it "EVER FAILED: a miss the loser made before the settle counts for a read before it, and not after" do
+      let missed = base <> [ bob (fateAt (FateFailed FailedToBreach) 2 2) ]
+      ask ReadEverFailed 2 missed `shouldBe` Right True
+      ask ReadEverFailed 3 missed `shouldBe` Right False
+      ask ReadEverFailed 30 missed `shouldBe` Right False
+    it "UNCURED and REPAIRED: a failure on the side that lost is neither" do
+      let missed = base <> [ bob (fateAt (FateFailed FailedToBreach) 2 2) ]
+      ask ReadUncured 2 missed `shouldBe` Right True
+      ask ReadUncured 30 missed `shouldBe` Right False
+      ask ReadRepaired 30 missed `shouldBe` Right False
+    it "a miss on the side that won counts after the settle: the side's own entries are not a loser's" do
+      let alicePay = readPattern (BearerIs "Alice") DMust "pay" ReadAnyBranch
+          missed = [ alice (armedAt 0 1), alice (fateAt (FateFailed FailedToLest) 2 1)
+                   , alice (child ViaLest 1 (armedAt 2 3)), alice (child ViaLest 1 (fateAt FatePerformed 3 3)), settledAt3 ]
+      answerReadWith dropped ReadEverFailed 30 alicePay missed `shouldBe` Right True
+    it "the other words count the loser, as built: PERFORMED is true of a norm the loser performed before the settle" do
+      let done = base <> [ bob (fateAt FatePerformed 1 2) ]
+      answerReadWith dropped ReadPerformed 30 pay done `shouldBe` Right True
+    it "VIOLATED is not skipped: a violated ban on the side that lost still refuses, by name" do
+      let ban = readPattern (BearerIs "Bob") DMustNot "pay" ReadAnyBranch
+          violated = [ alice (armedAt 0 1), alice (fateAt FatePerformed 3 1), settledAt3
+                     , bob (modalled DMustNot (armedAt 0 2)), bob (modalled DMustNot (fateAt FateViolated 2 2)) ]
+      answerReadWith dropped ReadViolated 30 ban violated `shouldBe` Left (LostSideMiss (ref 2) (ref 9))
+      answerReadWith dropped ReadViolated 2 ban violated `shouldBe` Right True
+    it "a settle whose instant is not known, or a fulfilment with none, still refuses as before" do
+      let unplaced = [ alice (armedAt 0 1), alice (fateAt FatePerformed 3 1), bob (armedAt 0 2), joinFulfilled 9 ]
+      answerReadWith [MkDrop 1 1 Nothing] ReadOutstanding 30 pay unplaced `shouldBe` Left (CompoundNoInstant (ref 9))

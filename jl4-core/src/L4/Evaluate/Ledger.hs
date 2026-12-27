@@ -57,6 +57,7 @@ module L4.Evaluate.Ledger
   , storeVersion
   , storeReach
   , storeDrop
+  , storeDropSeen
   , skipped
   , skippedAt
   , pathsOf
@@ -344,6 +345,11 @@ data Settle = MkSettle
     -- ^ when it settled: the deadline that lapsed, if one settled it, or the
     -- stamp of the act, if that is a number already; 'Nothing' at the end of a
     -- stream, before the first event, and for an act on a dated trace
+  , stSeen     :: !(Maybe Rational)
+    -- ^ the instant of the event that showed the settle: the act's own stamp, or, where a
+    -- deadline that lapsed settled it, the stamp of the event that passed it. What a read of
+    -- the norm log as at an instant counts from (#1450, remedy 4); 'Nothing' where there was
+    -- no event to show it, or its stamp is not a number yet
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
@@ -378,10 +384,14 @@ storeReach path writes store =
 
 -- | Note the @ROR@ alternatives a settled choice dropped (N18), and when.
 storeDrop :: Maybe Rational -> [(Int, Int)] -> LedgerStore' v -> LedgerStore' v
-storeDrop stamp alternatives store =
+storeDrop stamp = storeDropSeen stamp Nothing
+
+-- | 'storeDrop', with the instant of the event that showed the settle ('stSeen').
+storeDropSeen :: Maybe Rational -> Maybe Rational -> [(Int, Int)] -> LedgerStore' v -> LedgerStore' v
+storeDropSeen stamp seen alternatives store =
   settled {hidden = IntMap.union settled.hidden newlyHidden}
   where
-    here = MkSettle {stPosition = store.nextSerial, stStamp = stamp}
+    here = MkSettle {stPosition = store.nextSerial, stStamp = stamp, stSeen = seen}
     settled = store {dropped = foldr (\ a -> Map.insertWith (\ _ kept -> kept) a here) store.dropped alternatives}
     -- only a write that goes through one of these alternatives can be skipped
     -- now and not before

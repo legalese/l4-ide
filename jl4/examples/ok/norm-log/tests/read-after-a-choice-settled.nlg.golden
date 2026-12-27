@@ -1,0 +1,7 @@
+executing contract `not outstanding after the settle` at 0 with the following events: party `Alice` did `a0` at 1 party `Obs` did `look1` at 2
+executing contract `outstanding before the settle` at 0 with the following events: party `Obs` did `look1` at 1 party `Alice` did `a0` at 2
+executing contract `the lost side's miss, before the settle` at 0 with the following events: `WAITUNTIL` with 4 party `Obs` did `look1` at 4
+executing contract `the lost side's miss, after the settle` at 0 with the following events: `WAITUNTIL` with 4 party `Alice` did `a0` at 5 party `Obs` did `look1` at 6
+executing contract `the winning side's miss` at 0 with the following events: party `Alice` did `a2` at 4 party `Obs` did `look1` at 5
+executing contract `performed on the lost side` at 0 with the following events: party `Bob` did `a1` at 1 party `Alice` did `a0` at 2 party `Obs` did `look1` at 3
+executing contract `violated on the lost side` at 0 with the following events: party `Bob` did `a1` at 1 party `Alice` did `a0` at 2 party `Obs` did `look1` at 3

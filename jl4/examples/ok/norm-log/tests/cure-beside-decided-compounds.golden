@@ -45,7 +45,7 @@ cure-beside-decided-compounds.l4:69:1-71:28:
     FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 63), activation=-]
     FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 63), activation=1]
     FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 63), activation=1]
-    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 63), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=3, origin=LEST of activation 1 (line 63), activation=1]
 cure-beside-decided-compounds.l4:77:1-79:28:
   a norm-log read (UNCURED) cannot be answered: the compound at line 63, activation 1 was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet
   
@@ -56,4 +56,4 @@ cure-beside-decided-compounds.l4:77:1-79:28:
     FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 63), activation=-]
     FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 63), activation=1]
     FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 63), activation=1]
-    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 63), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=3, origin=LEST of activation 1 (line 63), activation=1]
