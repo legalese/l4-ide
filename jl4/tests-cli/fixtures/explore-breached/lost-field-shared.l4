@@ -1,0 +1,37 @@
+-- legalese/l4-ide#1436: an act that the log does not read by its values. The prohibition is violated by `wrap (deep 16)`, a tree
+-- that shares itself: a pair of two equal references nested 16 deep is 16 parts in memory and 65,536 for a walk that keeps
+-- no memory of what it has seen (2^25 at 25 deep, which a walk without a limit does not finish). The walk that writes an act by
+-- its values looks at no more than twenty thousand parts and gives up, and the line is left without the act, as for an act
+-- whose fields were not forced, and the graph says so (UNTRIED, exit 2). `--from-trace` explores from the position that the
+-- #TRACE leaves, which holds the failure of the lost side.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave
+DECLARE Tree IS ONE OF
+  leaf
+  node HAS left IS A Tree
+           right IS A Tree
+DECLARE Act IS ONE OF
+  wrap HAS body IS A Tree
+  stop
+
+GIVEN n IS A NUMBER
+GIVETH A Tree
+`deep` n MEANS IF n EQUALS 0 THEN leaf ELSE node t t
+  WHERE t MEANS `deep` (n MINUS 1)
+
+GIVEN t IS A Tree
+GIVETH A NUMBER
+`depth` t MEANS
+  CONSIDER t
+  WHEN leaf THEN 0
+  WHEN node l r THEN 1 PLUS `depth` l
+
+GIVETH A DEONTIC Person Act
+`two sides` MEANS
+       (PARTY carol SHANT wrap b PROVIDED `depth` b EQUALS 16 WITHIN 10)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+
+#TRACE `two sides` AT 0 WITH
+  PARTY carol DOES wrap (`deep` 16) AT 1
