@@ -853,6 +853,11 @@ normCell st cell = resolved st (Map.findWithDefault emptyLog (normLogKey, cell) 
 -- checked as before.
 -- @breached@ says that the entry is the breach of a compound; @settleOr@, that it is the fulfilment of an
 -- @ROR@ run in step, which settled a choice and dropped a side.
+--
+-- No test reaches the @settleOr@ check: with it forced off (and with the read's @settles@ flag in
+-- 'L4.EvaluateLazy.Machine'), none of the norm-log examples and none of the core specs changes, and
+-- no case was found that needs it (#1450). It is kept as a guard, because it can only add a refusal.
+-- A case that makes it fire should become a fixture, and then this note goes.
 checkNormWrite :: Bool -> Bool -> Bool -> Bool -> Text -> Maybe Rational -> Maybe Rational -> Maybe SrcRange -> (Rational -> Text) -> SiblingState -> Either Text SiblingState
 checkNormWrite isArming rootArming breached settleOr cell seen effective site inst st
   | not (inCompound st) && cell /= joinCell = Right st

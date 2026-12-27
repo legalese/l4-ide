@@ -3737,6 +3737,7 @@ finishNormRead word d who modal con branch site = do
       -- arms or fails is still checked, in the cell of the action the read names
       let couldMatch = NormRead.patternCouldMatch pat entries
           sensitive = word `elem` [ReadOutstanding, ReadUncured, ReadRepaired] && couldMatch
+          -- no test reaches what 'settles' turns on (see 'checkNormWrite'); it is kept because it can only refuse
           settles = word `elem` [ReadOutstanding, ReadEverFailed, ReadUncured, ReadRepaired] && couldMatch
       for_ (NormRead.readCells word pat entries) \ cell ->
         siblingCheck (checkNormRead acts cell d sensitive settles tieStamp site)

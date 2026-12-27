@@ -66,7 +66,7 @@ read-after-a-choice-settled.l4:71:1-74:28:
     FATE exercised MAY look1   [bearer=Obs, effective=3, observed=3, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:83:1-86:28:
-  a norm-log read (VIOLATED) cannot be answered: the norm at line 80, activation 1 failed, or was violated, on a side of the choice at line 80, activation 1 that lost, and this word does not leave such a norm out: the specification leaves a lost side's failures out of the words about failures, outstanding norms and cures, and has not ruled what a violated ban or a word that counts what a lost side did says about it (NORM-LOG-SPEC N18)
+  a norm-log read (VIOLATED) cannot be answered: the norm at line 80, activation 1 failed, or was violated, on a side of the choice at line 80, activation 1 that was dropped when the other side was fulfilled, and L4 does not yet say whether this word counts such a norm; ask as at an instant before the choice was settled, or name the norm more narrowly
   
   Norm log:
     FATE armed MAY a0   [bearer=Alice, effective=0, observed=0, activation=1]

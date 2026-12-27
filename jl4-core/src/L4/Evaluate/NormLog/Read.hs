@@ -202,10 +202,14 @@ prettyRefusal = \case
     "the compound at " <> siteText c
       <> " was fulfilled, and either the fulfilment carries no time or the read cannot tell which alternative settled it, so a read at an instant cannot say whether it had decided yet"
   LostSideMiss r c ->
+    -- The text is for the person who wrote the contract: what happened, what L4 does not yet say, and
+    -- the way out (an @AS OF@ before the settle reads the lost side as it stood, and a narrower pattern
+    -- no longer matches the lost side's norm). The reason is N18 of NORM-LOG-SPEC, which leaves a lost
+    -- side's failures out of the words about failures, outstanding norms and cures and has not ruled
+    -- what a violated ban, or a word that counts what a lost side did, says about it.
     "the norm at " <> siteText r <> " failed, or was violated, on a side of the choice at " <> siteText c
-      <> " that lost, and this word does not leave such a norm out: the specification leaves a lost side's failures out of"
-      <> " the words about failures, outstanding norms and cures, and has not ruled what a violated ban or a word that counts"
-      <> " what a lost side did says about it (NORM-LOG-SPEC N18)"
+      <> " that was dropped when the other side was fulfilled, and L4 does not yet say whether this word counts such a norm;"
+      <> " ask as at an instant before the choice was settled, or name the norm more narrowly"
   BarrierMissNotPlaced c eff obs ->
     "the group deadline of the barrier at " <> siteText c <> " passed at " <> ratText eff
       <> " and was shown by the event at " <> ratText obs
