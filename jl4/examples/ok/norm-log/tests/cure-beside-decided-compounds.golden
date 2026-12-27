@@ -1,0 +1,59 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+cure-beside-decided-compounds.l4:38:1-41:29:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a1` as at 5 (line 36), was made before the compound's outcome, which holds from 0, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 32), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 32), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+cure-beside-decided-compounds.l4:47:1-50:29:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a1` as at 5 (line 45), was made before the compound's outcome, which holds from 0, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 32), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 32), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=10, observed=10, activation=1]
+cure-beside-decided-compounds.l4:56:1-59:29:
+  A read of the norm log was made inside a compound (an AND, an OR or an EVERY barrier) that had decided by the instant it asks about, but the machine writes a compound's outcome after its operands have run their event, so what the read saw depends on that order, and evaluation stops here. The read of the norms of `a1` as at 10 (line 54), was made before the compound's outcome, which holds from 0, was written. L4 does not answer a read from an outcome of its own compound written after it (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an instant before the compound decided, or move the read outside it.
+  
+  Norm log:
+    FATE breached   [bearer=nobody named, effective=0, observed=0, activation=-]
+    FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a1   [bearer=Bob, effective=3, observed=5, activation=1]
+    FATE armed MUST a2   [bearer=Bob, effective=3, observed=5, origin=LEST of activation 1 (line 32), activation=1]
+    FATE failed (to breach) MUST a2   [bearer=Bob, effective=7, observed=9, origin=LEST of activation 1 (line 32), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=0, observed=0, activation=1]
+cure-beside-decided-compounds.l4:69:1-71:28:
+  a norm-log read (REPAIRED) cannot be answered: the compound at line 63, activation 1 was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=1, observed=3, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 63), activation=-]
+    FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 63), activation=1]
+    FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 63), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 63), activation=1]
+cure-beside-decided-compounds.l4:77:1-79:28:
+  a norm-log read (UNCURED) cannot be answered: the compound at line 63, activation 1 was fulfilled, and a fulfilment carries no time, so a read at an instant cannot say whether it had decided yet
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=1, observed=3, activation=1]
+    FATE breached   [bearer=Bob, effective=1, observed=1, origin=LEST of activation 1 (line 63), activation=-]
+    FATE armed MAY a2   [bearer=Bob, effective=1, observed=3, origin=LEST of activation 1 (line 63), activation=1]
+    FATE exercised MAY a2   [bearer=Bob, effective=3, observed=3, origin=LEST of activation 1 (line 63), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=-, origin=LEST of activation 1 (line 63), activation=1]

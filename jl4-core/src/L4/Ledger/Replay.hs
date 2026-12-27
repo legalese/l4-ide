@@ -88,7 +88,8 @@ data Failure
   = Malformed !Text
     -- ^ the generated module did not parse or type-check: the event is not
     -- one the contract can be given (an act not of its action type, a party
-    -- it does not know) or cannot be spelled as a line at all. 'Refused'.
+    -- it does not know) or cannot be spelled as a line at all, or the
+    -- contract reads the norm log ('readsNormLogLedgerRefusal'). 'Refused'.
   | Undecided !Text
     -- ^ the evaluator ran and could not decide (a refusal, an error, an
     -- undetermined residual, the time bound). 'Unknown'.
@@ -297,7 +298,11 @@ typecheck dep evs = do
   src <- first Malformed (traceModule dep evs)
   r <- first (Malformed . Text.unlines) (checkWithImports (vfsFromList dep.deploymentImports) src)
   case blockingErrors r of
-    [] -> Right r
+    -- a module that reads the norm log has no instance: the replay behind the ledger cannot answer a
+    -- read (an @IMPORT@ below a @§@ heading, which restoring lets through, does not excuse the read)
+    [] | any moduleReadsNormLog (r.tcdModule : map (\ i -> i.riTypeChecked.program) r.tcdResolvedImports)
+         -> Left (Malformed readsNormLogLedgerRefusal)
+       | otherwise -> Right r
     errs -> Left (Malformed (Text.unlines
       [ l | e <- errs, l <- TypeCheck.prettyCheckErrorWithContext e ]))
 
@@ -321,6 +326,25 @@ blockingErrors r =
   | e <- r.tcdErrors
   , TypeCheck.severity e == TypeCheck.SError
   , not (TypeCheck.isImportUnderHeading e.kind)
+  ]
+
+-- | Why a contract that reads the norm log has no instance. The ledger decides
+-- each act, and whether a deadline has passed, by replaying the contract the way
+-- @l4 explore@ and @l4 lts@ do ('L4.Lts.WhatIf'), and that replay cannot answer a
+-- read of the norm log. Probed with an instance of a contract whose permission is
+-- guarded by @EVER FAILED (...)@ (2026-12-27): the act that the contract took was
+-- appended as @passed over@ ("no obligation in force took it"), the position listed
+-- it so, and the tick that should have expired the duty was not appended ("the
+-- deadline computed ... did not agree with the machine"), so the instance could not
+-- go past its first deadline. The same contract without the read advanced.
+readsNormLogLedgerRefusal :: Text
+readsNormLogLedgerRefusal = Text.unwords
+  [ "This contract reads the norm log (OUTSTANDING, PERFORMED, EVER FAILED, UNCURED, REPAIRED, EXERCISED, LAPSED, VIOLATED or KEPT),"
+  , "and the instance ledger does not support that yet:"
+  , "it decides each act, and whether a deadline has passed, by replaying the contract the way l4 explore does,"
+  , "and that replay cannot answer a read, so an act the contract took would be recorded as passed over"
+  , "and the instance could not go past a deadline."
+  , "Run the contract with l4 run and a #TRACE instead."
   ]
 
 -- | The generated @#TRACE@: the module's last, holding exactly the number of

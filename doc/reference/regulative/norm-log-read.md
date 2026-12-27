@@ -122,6 +122,25 @@ Loud, each a named error and never a quiet "no":
 - A bearer the machine never had to look at (a norm still waiting, whose party nothing has evaluated yet), when the pattern names one: the read stops, saying so.
   `PARTY _` is never refused for this.
 - A norm whose deadline or alternative cannot be placed in time well enough to answer.
+- `REPAIRED` and `UNCURED` of a failure whose reparation is an `ROR` that was met, when one of its alternatives is itself a compound, such as a `RAND` of two duties: the record does not say which alternative settled the `ROR`, so the read refuses, whichever side was done, and at every instant after the failure (`jl4/examples/ok/norm-log/repaired-by-a-nested-alternative.l4`).
+  Where the other alternative was done and the compound breached, the true answer is yes, and L4 refuses anyway: assumed, not ruled, and recorded as legalese/l4-ide#1443.
+- A read as at an instant between the group deadline of an `EVERY` barrier that was missed and the event that showed it was missed (`jl4/examples/ok/norm-log/read-at-a-barrier-deadline.l4`).
+  What the miss arms, a breach or a norm, is logged at the deadline and not at that event (NORM-LOG-SPEC N8, not built; legalese/l4-ide#1445), so such a read saw a compound decided, or a norm armed, that the specification counts from the event.
+  A second program written from the specification found 88 such reads in the 49,709 reads it made of contracts with a barrier, each answering `OUTSTANDING`, `UNCURED` or `REPAIRED` wrongly with no error; now each is refused by name.
+- A read of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound, by a guard at an event, when a compound had decided at an instant before that event (`jl4/examples/ok/norm-log/read-inside-a-decided-compound.l4`).
+  The machine writes a compound's outcome after its operands have run their event, so such a read found no decision in the log: it answered `OUTSTANDING` for a norm of a `RAND` that a `BREACH` had decided at the start, and let a guard through at an event whose settle step had passed a deadline and breached the `RAND`.
+  A second program written from the specification found both on fresh seeds.
+  The read is now refused by name, whether or not it depended on the decision, because the log cannot tell: a read at the event that decides the compound, as the consequence of the act that follows it, is answered.
+  The other six words are not refused here: they ask what a norm's own entry says, which a compound's decision does not change (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`: a power to terminate whose guard asks `EVER FAILED` of a duty, beside a price that the customer has missed, is answered).
+  The refusal is on the outermost compound's outcome too, so a contract that a `BREACH` has already decided refuses every read that follows in a guard.
+- A read as at an instant between a declared `BREACH`'s logged instant and the instant of the event that showed the miss that armed it (`jl4/examples/ok/norm-log/read-at-a-breach-logged-early.l4`).
+  A `BREACH` that a `LEST` reaches through a compound is logged at the deadline, not at that event, and the compounds it decides with it, so such a read saw a compound decided that the specification counts from the event; found on fresh seeds by the second program, and refused by name (legalese/l4-ide#1445).
+- A read of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound, at an event whose stamp another event shares, when the compound's decision took effect at that stamp (`jl4/examples/ok/norm-log/read-at-a-shared-stamp.l4`).
+  The second of two events at one stamp sees what the first decided (NORM-LOG-SPEC N13 and N20), but the machine writes a compound's outcome after its operands have run, so such a guard answered `OUTSTANDING` for a norm of a compound that the first event had breached, and the act it guards was matched on that (legalese/l4-ide#1456; found by a second program written from the specification, and also on #893).
+  The compound's outcome carries no event index, so a decision by the read's own act cannot always be told from an earlier event's, and such a read can be refused too, wider than it needs to be (a second program found none refused in 92 reads of its same-stamp family, and the fixture has one that is).
+  A read at an event that has its stamp to itself, and a shared stamp where nothing has decided, are answered.
+- The two windows above (a barrier's group deadline, a declared `BREACH` logged early) refuse every word and every pattern, although only `OUTSTANDING`, `UNCURED` and `REPAIRED` were found answering wrongly in them: a read of `PERFORMED` as at an instant in the barrier's window is refused too (run, 2026-12-27).
+  An independent review of these checks the same day found no quiet wrong answer, and this the one wider refusal that a run confirmed; narrowing it is legalese/l4-ide#1450.
 - A read that runs with the record switched off, which can happen only for a read in an imported module (below).
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:
@@ -133,9 +152,25 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **The arguments are not compared.**
   `pay _` asks about every payment, not about a payment of a given amount.
 - **A permission that merely lapsed is not a repair** (Meng, card CURED, condition 1, 2026-12-26): a failure whose reparation is a `MAY` that nobody took up is `UNCURED`, and `REPAIRED` is false.
+- **The acts done on the side of an `ROR` that lost still count** for `PERFORMED`, `EXERCISED`, `LAPSED` and `KEPT` (run on 2026-12-27).
+  `VIOLATED` is refused by name in the same place, because the `ROR`'s fulfilment carries no time.
+  In `(PARTY Alice MUST a0 WITHIN 5 HENCE …) ROR (PARTY Bob MUST a2 WITHIN 5)`, with `a0` done at 1 and Bob's `a2` at 2, `PERFORMED (PARTY Alice MUST a0)` is true: the act was done, whatever became of the other alternative.
+  NORM-LOG-SPEC N18 leaves the dropped alternative's entries out of the plain `RECALL`, the counts of failures and of outstanding norms, and cures; it does not name these words, which did not exist.
+  Assumed, not ruled, and asked of Meng; the words about failure refuse where the answer would depend on the side that lost.
+- **A member of an `EVERY` barrier that failed is `UNCURED`, even when the barrier's `LEST` was performed.**
+  The `LEST` is armed by the barrier's join and not by the member, so the member has nothing armed after it.
+  `EVERY p IN (LIST Bob, Alice) DO a1 WITHIN 2 ONCE ALL HAVE HENCE FULFILLED LEST (PARTY Bob MUST a2 WITHIN 5)`, with Bob doing `a1` at 1, Alice missing hers and Bob doing `a2` at 4: `UNCURED (PARTY _ MUST a1)` is true and `REPAIRED` is false (run 2026-12-27).
+  Assumed, not ruled.
+- **A reparation that is a `SHANT`, once it is broken with nothing armed after it, is `UNCURED`, whoever broke it, even when its own `LEST` is the literal `FULFILLED`.**
+  `PARTY Bob MUST a0 WITHIN 1 LEST FULFILLED` is `REPAIRED`, but `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Bob SHANT a1 LEST FULFILLED)` with Bob doing `a1` is not, and the same with Alice doing it.
+  A violated `SHANT` with nothing armed after it reads as a breach, and the log does not say whether that is because it had no `LEST` or because its `LEST` was `FULFILLED`.
+  Assumed, not ruled, and asked of Meng: the two should answer alike, and which way is open.
   Before 2026-12-26 a lapse counted as a cure, because a `MAY` that is not exercised is not a breach (decided by Claude 2026-11-24).
   A `SHANT` reparation that was kept still counts, which is assumed, not ruled.
-- **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (the reparation must be fulfilled by the party that failed), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
+  When the breach armed something and the party that failed performed it, the failure is `REPAIRED`, whoever broke the ban: `PARTY Bob MUST a0 WITHIN 1 LEST (PARTY Alice SHANT a1 LEST (PARTY Bob MUST a2 WITHIN 9))`, with Alice doing `a1` at 4 and Bob `a2` at 5, reads `REPAIRED` at 6 (run 2026-12-27).
+  The party that failed is checked only for an act: a duty performed or a permission exercised by someone else in the reparation leaves the failure `UNCURED`, and a failure or a kept ban by someone else does not (a skeptic's runs).
+  Assumed, not ruled, and asked of Meng.
+- **Not covered by the two words about a failure**: a waiver by the other party, a payment by a guarantor (an act by someone else in the reparation leaves the failure `UNCURED`, as the bullet above says; the other steps are not checked), and a failure that went straight to a breach, which has nothing to repair it with and so is `UNCURED`.
 - **`EVER FAILED` counts a failure that was later repaired**; ask `UNCURED` for the ones still standing.
 - **From inside a reparation's own continuation, a failure is not yet cured**, because the continuation is part of what has to be fulfilled.
   `REPAIRED` asked there is false, and `UNCURED` is true.
@@ -149,6 +184,29 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 - **Not askable, because the record does not keep it** (Meng, card STATES, condition 3, 2026-12-26): whether a violated prohibition was made good; whether a right was claimed without its conditions being met, which leaves no trace; which emergency or which right it was, because the arguments of an action are not compared (`pay _` asks about every `pay`).
 - **There is no order, no chain and no cause in a read yet**: "performed before the second payment", "the one that armed this" and "because of" are for the pattern language that the words will be rebuilt on (card STATES; not built).
 
+### How often it refuses
+
+Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
+Of the reads it could answer, L4 answered 79% and refused 21%, and no answer it gave differed from the specification except in the open questions on this page.
+The mix is heavy in breaches, so 21% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
+The refusals depend on what the contract had done at the read:
+
+| the contract at the read                                                            | refused |
+| ----------------------------------------------------------------------------------- | ------- |
+| no compound has decided                                                             | 0.2%    |
+| a `RAND` or `ROR` inside the contract has decided                                   | 27.2%   |
+| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 35.8%   |
+| the contract itself has breached, and a part inside it has decided                  | 40.5%   |
+
+The program also made 16,000 reads of contracts that are chains of norms with `HENCE` and `LEST` and no compound; 2.4% of those were refused.
+By family, of all the reads it could answer: 9.3% were of a norm on the dropped side of a settled `ROR`, or of a pattern that matches both sides of one that one side settled; 8.5% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 2.2% were beside a `RAND` that had breached while a part was still open.
+A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
+The other six words are not refused for that reason.
+The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
+The contract written as it usually is, a duty with its repair, a power to end whose guard reads the duty, and a price beside them under a `RAND` (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`), was measured on its own: 1,050 such contracts and 33,129 answered reads, all of which agree with the specification. None of the 15,914 reads made while the contract had not breached and nothing inside it had decided was refused, 3.6% of those made after something inside had decided were, and 37.0% of those made after the contract itself had breached (the price missed, or the duty failed with no repair): by then the whole contract is a decided `RAND`, and the guard reads `OUTSTANDING`, `UNCURED` or `REPAIRED` inside it.
+Guards written inside the contract: 23.0% of the 3,539 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
+Reducing these refusals without answering wrongly is legalese/l4-ide#1450.
+
 ## Beside a sibling
 
 A read may stand inside an operand of `RAND`, `ROR` or `EVERY`, and then it is answered from the record as the operands left it at earlier events, with the deadlines that the event shows have passed settled first, in the order they passed.
@@ -159,7 +217,8 @@ To avoid it, ask as at an earlier instant, read after the event, or put the read
 `jl4/examples/ok/norm-log/treaty-article-4.l4` is the case that asked for this: one State may suspend a right in an emergency, and another's right to object counts only once it did.
 `jl4/examples/ok/norm-log/read-beside-siblings.l4` is a table of reads beside writes, with the sides written both ways round: `OUTSTANDING` and `EVER FAILED`, against a permission that is exercised and a duty that lapses, under `RAND` and `ROR`; `read-beside-every.l4` does the same for the members of an `EVERY`.
 A read of `UNCURED` or `REPAIRED` is filed under the action it names and under every action a failure of it armed, because whether a failure is repaired is read from the fates of what its `LEST` armed; and a compound that decides at the event (an `AND`, an `OR`, an `EVERY` barrier) is a write that a read of any norm inside it can depend on, so it stops such a read in either order.
-`l4 explore` refuses a module that reads the record, and says so: a read is answered inside a run of the contract, which the explorer's replay does not start, so each move whose guard reads it would be dropped and the graph would look more complete than it is, and a state does not keep the record (checked 2026-12-26: the page's own `late fee` example explored to 2 states where the same file without the read has 4).
+Everything that replays a contract the way `l4 explore` does refuses a module that reads the record, and says so: a read is answered inside a run of the contract, which that replay does not start, so each move whose guard reads it would be dropped and the graph would look more complete than it is, and a state does not keep the record (checked 2026-12-26: the page's own `late fee` example explored to 2 states where the same file without the read has 4).
+Those are `l4 explore` in every mode, `l4 lts`, and the instance ledger of `jl4-service` (below).
 
 ## When the record is kept
 
@@ -176,7 +235,17 @@ Whether two uses inside one outer run do the same was not probed.
 ## Where the read has been run
 
 Through `l4 run` (`#EVAL` and `#TRACE`), by the tests and the example on this page.
-Not run with a read in it: `l4 lts --steps`, `jl4-service`, `l4 batch`, the REPL, and the WASM build; `l4 explore` was run with one and refuses (above).
+Each other place that runs a contract was probed with a module that reads, on 2026-12-27:
+
+- **`l4 explore`** (plain, `--from-trace`, `--by`, `--emit`) and **`l4 lts`** (the list, `--steps`, `--json`) refuse, by name.
+- **The instance ledger of `jl4-service`** refuses to create an instance of a contract that reads, by name, with a 422, so there is no instance to propose an act to or to ask the position of; the ledger's MCP tool calls the same replay and was not run.
+  Before that it took the instance and recorded an act the contract had taken as "passed over: no obligation in force took it", with a 200, and answered 503 once a deadline had passed, blaming the deadline's arithmetic: the replay behind it cannot answer a read.
+- **`l4 run`'s note on events passed over** (legalese/l4-ide#1232) uses the same replay, and had named every act of a history in which both were taken.
+  For a contract that reads it is not made, and the note says so under a `FULFILLED` trace that has an event: "Events passed over are not checked for a contract that reads the norm log".
+- **`l4 state-graph` and `l4 export bpmn`** extract the graph from the text and replay nothing: the guard is written out, as an edge label (`IF EVER FAILED (…)`) and as a BPMN condition.
+  The editor's state graph and the WASM API call the same extraction; they were not run in an editor or in a browser.
+
+Not run with a read in it: `l4 batch`, the REPL, the stateless evaluation routes of `jl4-service`, and the WASM build's evaluator.
 What each does with a read is not known yet, so do not rely on a read there until this page says it has been run.
 
 ## See also
