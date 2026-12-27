@@ -3728,8 +3728,14 @@ finishNormRead word d who modal con branch site = do
         h <- liftIO (readIORef l.dlHorizon)
         stamps <- liftIO (readIORef l.dlEventStamps)
         pure (maybe False (\ t -> maybe False ((> 1) . Set.size) (Map.lookup t stamps)) h)
+      -- a compound's outcome can change the answer of only three words, and only of a read that
+      -- matches a norm of the log: a read that matches none says "no" whatever any compound
+      -- decided (#1450, remedy 1), so it is no read of a compound's outcome. What a sibling
+      -- arms or fails is still checked, in the cell of the action the read names
+      let sensitive = word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]
+                        && NormRead.patternCouldMatch pat entries
       for_ (NormRead.readCells word pat entries) \ cell ->
-        siblingCheck (checkNormRead acts cell d (word `elem` [ReadOutstanding, ReadUncured, ReadRepaired]) tieStamp site)
+        siblingCheck (checkNormRead acts cell d sensitive tieStamp site)
       -- review of P2b, B1: an instant the run has not reached is not in the
       -- log yet. The latest instant the run has been at is the later of the
       -- entries' and the event a guard is being matched at

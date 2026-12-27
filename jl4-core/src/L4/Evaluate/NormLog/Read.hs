@@ -83,6 +83,7 @@ module L4.Evaluate.NormLog.Read
   , isCured
   , readCells
   , shapeMatches
+  , patternCouldMatch
   , isJoinOutcome
   ) where
 
@@ -368,6 +369,28 @@ shapeMatches p e =
          ArmedByHence -> ((.noBranch) <$> e.neOrigin) == Just ViaHence
          ArmedByLest  -> ((.noBranch) <$> e.neOrigin) == Just ViaLest
 
+-- | Whether some norm of the log could be what the pattern means: one of its entries has the
+-- shape the pattern asks for, and its party is the one the pattern names or is not yet
+-- known. A read for which none could be says "no" whatever any compound decided (#1450,
+-- remedy 1). It is still filed under the cell of the action it names, so an entry that a
+-- sibling writes for the same action at the same event, for any party, still stops it
+-- ('L4.EvaluateLazy.SiblingReads.checkNormWrite'), as the page says ("Beside a sibling").
+--
+-- The first alternative below is conservative: an entry with no norm of its own is a declared
+-- @BREACH@ today, which has no modal and cannot match, but a read must not be told "matches
+-- nothing" because of an entry kind that this function does not know.
+patternCouldMatch :: NormPattern -> [NormEntry] -> Bool
+patternCouldMatch pat es =
+  any (\ e -> isNothing e.neNorm && shapeMatches pat e) es
+    || any possible (Map.elems (Map.fromListWith (flip (<>)) [ (n, [e]) | e <- es, Just n <- [e.neNorm] ]))
+  where
+    possible grp = any (shapeMatches pat) grp && case pat.npBearer of
+      AnyBearer  -> True
+      BearerIs t -> case instanceBearer grp of
+        KnownBearer k -> k == t
+        NobodyBearer  -> False
+        _             -> True
+
 -- | A pattern's modal against an entry's. A @DO@ norm is an obligation like a
 -- @MUST@ one (it fails on the same terms, 'L4.EvaluateLazy.Fates'), and the
 -- checker already takes a @MUST@ pattern to match its site
@@ -560,7 +583,7 @@ isCured d es v = case v.nvState of
         []    -> Right ()
       -- The same for a breach among them: one that sits inside an @ROR@ that
       -- was fulfilled is the loser's, and counting it as reached answered "no"
-      -- to a repair the other alternative had made (found by the oracle,
+      -- to a repair the other alternative had made (found by a second program written from the specification,
       -- 2026-12-27: a declared BREACH as one alternative). A compound's breach
       -- says which compounds it sits in; a declared BREACH says only that it
       -- sits in some operand, so it is held to be under an @ROR@ this norm armed
@@ -580,7 +603,7 @@ isCured d es v = case v.nvState of
     -- A norm that the reparation armed is "decided without" only by a compound
     -- written inside the reparation: an alternative that lost, a compound that
     -- breached. A compound that the failed norm itself sits in having decided
-    -- leaves the reparation owed (found by the oracle, 2026-12-27: a failure
+    -- leaves the reparation owed (found by a second program written from the specification, 2026-12-27: a failure
     -- inside a RAND that had breached at 0 read as repaired as long as its
     -- reparation had no fate, and as not repaired once it had).
     stateWithin r stateOf k = stateOf k >>= \case

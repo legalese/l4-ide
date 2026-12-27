@@ -1,0 +1,56 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-of-a-norm-nothing-armed.l4:21:1-23:28:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST a0
+    before their deadline, which was at
+      2
+  Norm log:
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST a0   [bearer=Alice, effective=2, observed=5, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=6, observed=6, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+read-of-a-norm-nothing-armed.l4:30:1-32:28:
+  The sides of a RAND read each other's records, here the norm log, so what the read saw depends on which side L4 runs first, not on when the norm was decided, and evaluation stops here. the right side (line 28) read the norms of `a0` as at 6 (line 28), but `supply`, on the other side, decides a compound that the norms sit in (an AND, an OR or an EVERY barrier) at the same event, or after the read, so that the read could have seen it or not. L4 does not answer a read from a sibling's entry made at the same event (NORM-LOG-SPEC N19: the snapshot that would is not built). Ask as at an earlier instant, read it after the event, or move the read to the side that writes the norm.
+  
+  Norm log:
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST a0   [bearer=Alice, effective=2, observed=5, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=6, observed=6, activation=1]
+read-of-a-norm-nothing-armed.l4:41:1-43:28:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      5
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST a0
+    before their deadline, which was at
+      2
+  Norm log:
+    FATE armed MUST a0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a2   [bearer=Carol, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE failed (to breach) MUST a0   [bearer=Alice, effective=2, observed=5, activation=1]
+    FATE exercised MAY look1   [bearer=Obs, effective=6, observed=6, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=2, observed=5, activation=1]
