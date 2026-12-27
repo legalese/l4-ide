@@ -606,6 +606,29 @@ timeSpec deps = describe "ticks (WPO1)" do
       Right [_] -> pure ()
       other -> expectationFailure ("the same contract without a read is taken, got " <> either show (show . length) other)
 
+  -- an IMPORT below a § heading is let through when a deployment is restored, and a read must not
+  -- be let through with it: the ledger asks for the blocking errors itself, and the read is checked
+  -- after them (the merge of the two checks, 2026-12-27)
+  it "refuses a contract that reads the norm log for the read, even when its source also has an IMPORT below a § heading" do
+    let source guard = Text.unlines
+          [ "DECLARE Party IS ONE OF Customer, Provider"
+          , "DECLARE Act IS ONE OF deliver, terminate"
+          , "GIVETH A DEONTIC Party Act"
+          , "`no ending` MEANS"
+          , "  (PARTY Customer MAY terminate PROVIDED " <> guard <> " WITHIN 100) RAND (PARTY Provider MUST deliver WITHIN 3)"
+          ]
+        dep guard = deps.dinner {deploymentSource = belowHeading "Dinner" (source guard), deploymentImports = []}
+        events = [(OpeningEvent "`no ending`", 0), (ActEvent "Provider" "deliver", 1)]
+    case liftEvents (dep "EVER FAILED (PARTY Provider MUST deliver)") events of
+      Left (Malformed why) -> do
+        why `shouldSatisfy` Text.isInfixOf "reads the norm log"
+        why `shouldNotSatisfy` Text.isInfixOf "import/under-heading"
+      other -> expectationFailure ("a refusal for the read, got " <> either show (show . length) other)
+    -- without the read the same source is taken, as #1453 has it
+    case liftEvents (dep "TRUE") events of
+      Right [_] -> pure ()
+      other -> expectationFailure ("the same source without a read is taken, got " <> either show (show . length) other)
+
   it "a tick row lifts to the WAITUNTIL that the what-if builds for a tick (D-O3)" do
     eventLine TickEvent 75601 `shouldBe` Right "(WAITUNTIL 75601)"
     case liftEvents deps.dinner [(OpeningEvent "`the arrangement`", 64800), (ActEvent "World" check, 65100), (TickEvent, 75601)] of
