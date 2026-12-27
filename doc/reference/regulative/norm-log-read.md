@@ -179,6 +179,13 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
   `REPAIRED` asked there is false, and `UNCURED` is true.
   A permission that the reparation arms is inside that continuation, so a guard on it that asks whether the original failure is repaired can never let it be exercised: `REPAIRED` is false until the continuation is fulfilled, and a permission that merely lapses does not fulfil it.
   A library that arms `borrowing` after a late return and a fine writes ``PROVIDED NOT (EVER FAILED (PARTY Patron MUST `pay fine`))``, which asks whether the fine failed, not whether the lateness was cured.
+- **In a contract that repeats, a failure is never repaired as a whole.**
+  A reparation whose `HENCE` is the same rule leads on to the next round, so its continuation never reduces to `FULFILLED`, and `UNCURED` stays true (and `REPAIRED` false) after the late payment was made, as NORM-LOG-SPEC N8 reads "cured": the whole `LEST` continuation fulfilled.
+  A lease with rent within 30 days, `HENCE` the same rule, `LEST` rent and fee within 14, `HENCE` the same rule, and an ending line `UNTIL PARTY landlord DOES end PROVIDED UNCURED (PARTY Alice MUST rent)`, lets the landlord end it on day 50 after Alice paid rent and fee on day 35.
+  To ask whether what the failure left owing is still open, ask ``OUTSTANDING (PARTY Alice MUST `rent and fee` UNDER LEST)``, which is true only while the late payment itself is open.
+  Putting the months beside the repair, under the same `LEST` (`LEST ((rent and fee) RAND the rule)`), does not help: the months never reduce to `FULFILLED`, so the whole is still not fulfilled, `UNCURED` is still true, and the next month's rent is now counted as owed for the failure and kept when the lease ends.
+  `jl4/examples/ok/norm-log/repair-in-a-contract-that-repeats.l4` runs each.
+  Whether a repair should count once its own act is done, and not when all that follows it is done, is a question of meaning, not ruled.
 - **A failure, a lapse or a kept prohibition counts from the first event that observed it, not from its deadline** (NORM-LOG-SPEC N13, which compares an entry's observed instant with the instant asked).
   A `MUST` with a deadline of 5 and no event until 9 is still `OUTSTANDING` as of 8, and `EVER FAILED` only as of 9 (measured 2026-12-26: a guard `EVER FAILED (...) AS OF 8` stayed false at an event at 9, and `AS OF 9` held).
   So `AS OF` the instant after a deadline asks about the record as the machine had it, which is outstanding unless an event fell between.
