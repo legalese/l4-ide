@@ -94,6 +94,10 @@ propertyReaders = "tests-cli" </> "fixtures" </> "explore-property-readers"
 actions :: FilePath
 actions = "tests-cli" </> "fixtures" </> "explore-actions"
 
+-- | legalese/l4-ide#1433: an input that never ends, worked out before any event.
+memory :: FilePath
+memory = "tests-cli" </> "fixtures" </> "explore-memory"
+
 -- | What `l4 run` printed for each directive, in order: @FULFILLED@, @BREACHED@,
 -- @OPEN@ (an obligation still standing: a result that starts with a party), or
 -- @OTHER: ...@ for anything else, an evaluation error included, so that a
@@ -117,6 +121,7 @@ fixtures =
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
   <> [ partyTypes </> f | f <- ["two-string-duties.l4"] ]
   <> [ sameNorm </> "sized.l4" ]
+  <> [ memory </> f | f <- ["price.l4", "deadline.l4", "closed.l4", "after-another.l4"] ]
   <> [ deadlines </> f | f <- ["shapes.l4", "given.l4", "carried.l4", "armed.l4", "ledger.l4", "called.l4", "section-given.l4", "section-reader.l4", "clock.l4", "locals.l4", "slow.l4", "dated.l4", "section-default.l4"] ]
   <> [ recordParty </> f | f <- ["actor-line.l4", "actor-line-enum.l4", "unread.l4", "unread-enum.l4", "placeholder.l4", "computed.l4", "computed-literal.l4", "every.l4", "later-part.l4", "cached-field.l4", "cached-field-all.l4", "address.l4", "address-swapped.l4", "later-part-reader.l4", "later-part-term.l4", "later-part-party.l4"] ]
   <> [ keptAnswers </> f | f <- ["positional.l4", "named.l4", "genitive.l4", "wrapper.l4", "recording.l4", "bare.l4", "who-acted-last.l4", "not-asked.l4", "guard-records.l4"] ]
@@ -2263,6 +2268,73 @@ spec bin = describe "l4 explore" $ do
         out `shouldSatisfy` (("UNTRIED " <> untried <> ": pay (" <> why <> ")") `isInfixOf`)
         out `shouldNotSatisfy` ("nothing untried" `isInfixOf`)
         out `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+
+  -- legalese/l4-ide#1433: `l4 lts` and `l4 explore` work an input out before any event has made the contract look at it,
+  -- for an act that names it (legalese/l4-ide#1415) and for a deadline written as a name, and a loop in one held many
+  -- gigabytes under the step limit alone. Each runs under `--max-memory-mb 300` here, which takes under a second;
+  -- one test runs under the default, which takes a few seconds and about 2.3 GB.
+  describe "--max-memory-mb: an input that never ends, worked out before any event (#1433)" $ do
+    let stoppedAt mb = "I stopped evaluating: it used more than " <> mb <> " MB of memory."
+        howToRaise = "l4 prove, l4 lts and l4 explore take --max-memory-mb N to change the limit, and --max-memory-mb none to remove it."
+        oneLine = unwords . words
+    it "explore-memory/price.l4: an act whose price never ends is not tried, with the evaluator's reason and how to raise the limit; the list exits 0, the graph is drawn and the explorer exits 2" $ do
+      Output code out _ <- runL4 bin ["lts", memory </> "price.l4", "--max-memory-mb", "300"]
+      code `shouldBe` ExitSuccess
+      oneLine out `shouldSatisfy` (("buyer does pay OF (spin OF 0) \8212 the value of price could not be worked out; the evaluator says: " <> stoppedAt "300" <> " A function that calls itself with new inputs and never ends can do that. " <> howToRaise) `isInfixOf`)
+      out `shouldSatisfy` ("buyer MUST pay OF (spin OF 0) \8212 due by 10 (10 from now)" `isInfixOf`)
+      Output ecode eout _ <- runL4 bin ["explore", memory </> "price.l4", "--max-memory-mb", "300"]
+      ecode `shouldBe` ExitFailure 2
+      eout `shouldSatisfy` ("2 states, 2 transitions" `isInfixOf`)
+      oneLine eout `shouldSatisfy` (("PARTY buyer MUST pay price, in 1 state: the value of price could not be worked out; the evaluator says: " <> stoppedAt "300") `isInfixOf`)
+      oneLine eout `shouldSatisfy` (howToRaise `isInfixOf`)
+
+    it "explore-memory/deadline.l4: the act that makes the contract work a deadline out is not tried, as an act whose price never ends is" $ do
+      Output code out _ <- runL4 bin ["lts", memory </> "deadline.l4", "--max-memory-mb", "300"]
+      code `shouldBe` ExitSuccess
+      oneLine out `shouldSatisfy` (("buyer does pay OF 5 now (at 0) \8212 " <> stoppedAt "300") `isInfixOf`)
+      oneLine out `shouldSatisfy` (howToRaise `isInfixOf`)
+      Output ecode eout _ <- runL4 bin ["explore", memory </> "deadline.l4", "--max-memory-mb", "300"]
+      ecode `shouldBe` ExitFailure 2
+      oneLine eout `shouldSatisfy` (("PARTY buyer DOES pay OF 5, in 1 state: " <> stoppedAt "300") `isInfixOf`)
+
+    it "explore-memory/closed.l4: a closed deadline that never ends is listed as one that could not be worked out (exit 0), and the explorer refuses the contract (exit 1)" $ do
+      Output code out _ <- runL4 bin ["lts", memory </> "closed.l4", "--max-memory-mb", "300"]
+      code `shouldBe` ExitSuccess
+      oneLine out `shouldSatisfy` (("working out the WITHIN failed (" <> stoppedAt "300") `isInfixOf`)
+      out `shouldSatisfy` ("Next deadline: not known here" `isInfixOf`)
+      Output ecode eout eerr <- runL4 bin ["explore", memory </> "closed.l4", "--max-memory-mb", "300"]
+      ecode `shouldBe` ExitFailure 1
+      oneLine (eout <> eerr) `shouldSatisfy` (("the evaluator stopped at a limit working out a deadline: " <> stoppedAt "300") `isInfixOf`)
+
+    it "explore-memory/after-another.l4: the limit is for each evaluation: a price that is stopped alone is stopped after another that ended" $ do
+      Output code out _ <- runL4 bin ["lts", memory </> "after-another.l4", "--max-memory-mb", "400"]
+      code `shouldBe` ExitSuccess
+      oneLine out `shouldSatisfy` (("buyer does pay OF (build OF 300000, (LIST )) \8212 the value of price could not be worked out; the evaluator says: " <> stoppedAt "400") `isInfixOf`)
+      oneLine out `shouldNotSatisfy` ("build OF 200000, (LIST )) \8212 the value of price could not be worked out" `isInfixOf`)
+
+    it "explore-memory/price.l4: the limit is on without a flag, at 2048 MB" $ do
+      Output code out _ <- runL4 bin ["lts", memory </> "price.l4"]
+      code `shouldBe` ExitSuccess
+      oneLine out `shouldSatisfy` (("the evaluator says: " <> stoppedAt "2048") `isInfixOf`)
+
+    it "a limit that is no whole number above 0 or none is refused, and both commands say the default in --help" $ do
+      forM_ ["lts", "explore"] \ cmd -> do
+        Output code _ err <- runL4 bin [cmd, memory </> "price.l4", "--max-memory-mb", "0"]
+        code `shouldNotBe` ExitSuccess
+        err `shouldSatisfy` ("expected a whole number above 0, or none, got \"0\"" `isInfixOf`)
+        Output hcode help _ <- runL4 bin [cmd, "--help"]
+        hcode `shouldBe` ExitSuccess
+        oneLine help `shouldSatisfy` ("--max-memory-mb MB|none" `isInfixOf`)
+        oneLine help `shouldSatisfy` ("(default: 2048)" `isInfixOf`)
+
+    it "explore-actions/bound-input.l4: an ordinary run is not stopped by a limit of 100 MB, and `none` removes the limit" $ do
+      forM_ [["--max-memory-mb", "100"], ["--max-memory-mb", "none"]] \ flags -> do
+        Output code out _ <- runL4 bin (["lts", actions </> "bound-input.l4"] <> flags)
+        code `shouldBe` ExitSuccess
+        out `shouldNotSatisfy` ("I stopped evaluating" `isInfixOf`)
+        Output ecode eout _ <- runL4 bin (["explore", actions </> "bound-input.l4"] <> flags)
+        ecode `shouldBe` ExitSuccess
+        eout `shouldNotSatisfy` ("I stopped evaluating" `isInfixOf`)
   where
     liveness =
       [ "--eventually", "Alice has bought or stopped"

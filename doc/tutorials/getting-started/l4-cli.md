@@ -356,8 +356,10 @@ l4 run --max-steps 1000000 --max-open none myfile.l4
 - `--max-steps N` sets the number of steps, for a line that collects a trace too, and `--max-steps none` removes the limit.
 - `--max-open N` sets the number of obligations open at once, and of failures one join may gather, and `--max-open none` removes the limit.
 
-`l4 prove` has a limit on memory as well, 2048 MB for any one line: `--max-memory-mb N` changes it, and `--max-memory-mb none` removes it.
+`l4 prove`, `l4 lts` and `l4 explore` have a limit on memory as well, 2048 MB for any one line: `--max-memory-mb N` changes it, and `--max-memory-mb none` removes it.
 Like the counts, it stops only the line that went over.
+The last two work out some inputs of a contract before any event has made it look at them (a price handed to a rule as the thing to pay, a deadline written as a name), and an input that never ends would hold many gigabytes under the step count alone.
+What the limit stops there is listed as not tried by `l4 lts` and left untried by `l4 explore`, with the reason, and the message names the flag; a deadline that is closed, or a start, that never ends refuses the exploration, with the reason.
 
 Two more limits are off unless you ask for them:
 

@@ -366,26 +366,7 @@ proveOptionsParser = ProveOptions
         )
   <*> fixedNowParser
   <*> evalLimitsParser
-  <*> option (eitherReader readMemoryMB)
-        ( long "max-memory-mb"
-       <> metavar "MB|none"
-       <> value (Just evaluatorMemoryMB)
-       <> showDefaultWith (maybe "none" show)
-       <> help "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
-        )
-
--- | The memory one evaluation may use before @l4 prove@ stops it, in megabytes,
--- unless @--max-memory-mb@ says otherwise (legalese/l4-ide#1322): a rule that
--- calls itself for ever took 5 GB in 11 seconds, well before the limit on steps
--- stopped it. As much as a solver gets. The number is assumed, not ruled.
-evaluatorMemoryMB :: Int
-evaluatorMemoryMB = 2048
-
-readMemoryMB :: String -> Either String (Maybe Int)
-readMemoryMB s = case reads s of
-  _ | s == "none" -> Right Nothing
-  [(n, "")] | n > 0 -> Right (Just n)
-  _ -> Left ("expected a whole number above 0, or none, got " <> show s)
+  <*> memoryLimitParser "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
 
 ----------------------------------------------------------------------------
 -- What the commands that ask a solver share

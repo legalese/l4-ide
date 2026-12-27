@@ -1,0 +1,22 @@
+-- legalese/l4-ide#1433: the limit is for each evaluation, and an evaluation that has ended is not counted against the next.
+-- The first #TRACE hands the rule a price that builds a list of 200,000 numbers, which ends; the second a list of 300,000,
+-- which under `--max-memory-mb 400` is stopped when it is the only one in the file.
+-- When the start of an evaluation took what the last collection held, which counts the garbage of the evaluation before,
+-- the second was let through after the first.
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF
+  pay HAS amount IS A NUMBER
+
+GIVEN n IS A NUMBER
+      acc IS A LIST OF NUMBER
+GIVETH A NUMBER
+`build` n acc MEANS IF n EQUALS 0 THEN 5 ELSE `build` (n MINUS 1) (n FOLLOWED BY acc)
+
+GIVEN price IS A NUMBER
+GIVETH DEONTIC Side Action
+`sale` price MEANS
+  PARTY buyer MUST pay price WITHIN 10
+
+#TRACE (`sale` (`build` 200000 EMPTY)) AT 0 WITH
+#TRACE (`sale` (`build` 300000 EMPTY)) AT 0 WITH

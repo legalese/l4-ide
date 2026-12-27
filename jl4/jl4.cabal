@@ -115,8 +115,8 @@ executable l4
   -- What the language server (`l4 lsp`) needs, which these options were chosen
   -- for: threads, no collections while idle, and a larger nursery (it is per
   -- thread, and the server has one for every two cores). -T is for its heap
-  -- statistics, and for the memory limit of `l4 prove` (--max-memory-mb), which
-  -- a program without it does not keep. The other commands take one thread, so
+  -- statistics, and for the memory limit of `l4 prove`, `l4 lts` and `l4 explore`
+  -- (--max-memory-mb), which a program without it does not keep. The other commands take one thread, so
   -- for them it is one
   -- nursery of 32M.
   -- -rtsopts (smucclaw/l4-ide#1075) lets a user cap the heap (+RTS -M…) or read

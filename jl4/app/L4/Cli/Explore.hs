@@ -107,7 +107,7 @@ import L4.Lts.Explore
 import L4.Lts.Explore.By (ByGoal (..), ByResult (..), byGraph, byJson, byLines, byNamesNoAct, byUnsettled)
 import L4.Lts.Explore.Check
 import L4.Lts.Explore.Emit
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), skipLedgerDisplay)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), skipLedgerDisplay)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Lts.WhatIf (Rig (..))
 import L4.Syntax (Module, Resolved)
@@ -147,6 +147,8 @@ data ExploreCliOptions = ExploreCliOptions
     -- ^ @--goal@, with @--by@: @unblamed@, @fulfilled@, or a boolean decision of the module
   , exFixedNow  :: FixedNowOpt
   , exLimits    :: EvalLimits
+  , exMemory    :: Maybe Int
+    -- ^ @--max-memory-mb@: the most an evaluation may keep, 'Nothing' for no limit (legalese/l4-ide#1433)
   , exTargets   :: [Text.Text]
     -- ^ @--target@: the extension targets whose files @--emit@ writes; none
     -- named is all of them. Always empty without extension targets.
@@ -284,6 +286,7 @@ exploreOptionsParser targets = ExploreCliOptions
         ))
   <*> fixedNowParser
   <*> evalLimitsParser
+  <*> memoryLimitParser "Stop any one evaluation that keeps more than MB megabytes of memory, as one that works out an input that never ends does: an act it was working out is left untried, with the evaluator's reason, and a deadline that is closed, or a start, that never ends refuses the exploration with status 1; none removes the limit"
   -- the flags exist only where there is a target to choose, so that the
   -- community edition's help is the same as before they were added
   <*> (if null targets then pure [] else many (strOption
@@ -359,7 +362,9 @@ exploreCmd targets opts = do
       exitWith (ExitFailure 1)
     _ -> pure ()
   selected <- selectTargets targets opts
-  evalConfig <- withEvalLimits opts.exLimits =<< makeEvalConfig opts.exFixedNow
+  limited <- withEvalLimits opts.exLimits =<< makeEvalConfig opts.exFixedNow
+  warnWithoutMemoryStatistics "l4 explore" opts.exMemory
+  let evalConfig = limited {directiveMegabytesInUse = opts.exMemory}
   guardRunStop "l4 explore" evalConfig (exploreWith selected opts evalConfig)
 
 -- | 'exploreCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).
