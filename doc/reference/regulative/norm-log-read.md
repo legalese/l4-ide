@@ -191,26 +191,28 @@ Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 ### How often it refuses
 
 Measured on 2026-12-27 with a second program written from the specification, which made 80,000 reads of 2,000 random contracts (nested `RAND` and `ROR`, `LEST` under `LEST`, `EVERY`, rules used twice, many of them with a literal `BREACH`) and compared each with L4's.
-Of the reads it could answer, L4 answered 79% and refused 21%, and no answer it gave differed from the specification except in the open questions on this page.
-The mix is heavy in breaches, so 21% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
+Of the reads it could answer, L4 answered 85% and refused 15%, and no answer it gave differed from the specification except in the open questions on this page.
+The mix is heavy in breaches, so 15% is not a figure for ordinary contracts: most of the refusals are of contracts that had already breached or of a compound that was settled, as the table shows.
 The refusals depend on what the contract had done at the read:
 
 | the contract at the read                                                            | refused |
 | ----------------------------------------------------------------------------------- | ------- |
 | no compound has decided                                                             | 0.2%    |
-| a `RAND` or `ROR` inside the contract has decided                                   | 27.2%   |
-| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 35.8%   |
-| the contract itself has breached, and a part inside it has decided                  | 40.5%   |
+| a `RAND` or `ROR` inside the contract has decided                                   | 25.2%   |
+| the contract itself, a top `RAND` or `ROR`, has breached, and no part inside it has | 18.4%   |
+| the contract itself has breached, and a part inside it has decided                  | 26.6%   |
 
-The program also made 16,000 reads of contracts that are chains of norms with `HENCE` and `LEST` and no compound; 2.4% of those were refused.
-By family, of all the reads it could answer: 9.3% were of a norm on the dropped side of a settled `ROR`, or of a pattern that matches both sides of one that one side settled; 8.5% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 2.2% were beside a `RAND` that had breached while a part was still open.
-A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
+By family, of all the reads it could answer: 8.8% were of a norm on the dropped side of a settled `ROR`, or of a pattern that matches both sides of one that one side settled; 4.7% were reads of `OUTSTANDING`, `UNCURED` or `REPAIRED` made inside a compound that had decided earlier; 1.2% were beside a `RAND` that had breached while a part was still open; 0.4% were beside a sibling's entry made at the same event; 0.3% were at a barrier's group deadline.
+A read of one of those three words made after a compound has decided is refused by name, whether or not the decision bears on it, when it matches a norm of the log: the log cannot say which compound a read depends on, and the machine writes a compound's outcome after its operands have run.
+A read whose pattern matches no norm of the log (no norm of that action and modal for the party it names) says "no" whatever any compound decided, and is answered; it used to be refused beside a decided compound (legalese/l4-ide#1450).
 The other six words are not refused for that reason.
 Nor is the ending line of an `UNTIL` after a breach: [it is answered](UNTIL.md#ending-for-cause), because the breach stands whatever it says.
 The way out is to ask as at an instant before the decision, with `AS OF`, which is answered, or to ask before the compound decides.
-The contract written as it usually is, a duty with its repair, a power to end whose guard reads the duty, and a price beside them under a `RAND` (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`), was measured on its own: 1,050 such contracts and 33,129 answered reads, all of which agree with the specification. None of the 15,914 reads made while the contract had not breached and nothing inside it had decided was refused, 3.6% of those made after something inside had decided were, and 37.0% of those made after the contract itself had breached (the price missed, or the duty failed with no repair): by then the whole contract is a decided `RAND`, and the guard reads `OUTSTANDING`, `UNCURED` or `REPAIRED` inside it.
-Guards written inside the contract: 23.0% of the 3,539 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
-Reducing these refusals without answering wrongly is legalese/l4-ide#1450.
+The contract written as it usually is, a duty with its repair, a power to end whose guard reads the duty, and a price beside them under a `RAND` (`jl4/examples/ok/norm-log/termination-beside-a-price.l4`), was measured on its own: 1,050 such contracts, 39,360 reads the program could answer, 10.5% of them refused and all the answered ones agreeing with the specification.
+None of the 15,914 reads made while the contract had not breached and nothing inside it had decided was refused, and 17.6% of the 23,446 made after the contract had breached or something inside it had decided were.
+Guards written inside the contract: 19.0% of the 2,600 runs in which a guard was evaluated had a guard refused (a run counts if any of its guards was refused, so this is not comparable with the share of reads above).
+On the same seeds, before that change, 20.0% of the reads and 24.8% of the guard runs were refused; the refusal of a read at an event that shares its stamp with another, added the same day (legalese/l4-ide#1456), costs 0.05% of the reads answered.
+What is left refuses mostly where a read depends on a compound that really had decided: writing a compound's outcome at the event that decides it, instead of after, is the larger change that would answer them, and giving the outcome a scope was tried and gained nothing (legalese/l4-ide#1450).
 
 ## Beside a sibling
 
