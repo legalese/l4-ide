@@ -1,0 +1,271 @@
+IMPORT lasting
+
+-- The library of lasting duties at work: the table of specs/todo/LASTING-DUTIES-SPEC.md
+-- §2, in its order, and the three texts of §5. jl4-core/test/LastingSpec.hs holds the
+-- rule against 200 histories judged by a second program.
+
+§ `Works and exams`
+
+DECLARE Party IS ONE OF Contractor, Owner
+DECLARE Act IS ONE OF
+    `start works`
+    `stop works`
+    `send invoice`
+    `pay the penalty`
+    terminate
+
+GIVEN act IS AN Act
+GIVETH A `Change`
+`for the quiet` act MEANS
+  CONSIDER act
+  WHEN `start works` THEN `out of order`
+  WHEN `stop works`  THEN `in order until changed`
+  OTHERWISE `no change`
+
+GIVEN act IS AN Act
+GIVETH A `Change`
+`for the works` act MEANS
+  CONSIDER act
+  WHEN `start works` THEN `in order until changed`
+  WHEN `stop works`  THEN `out of order`
+  OTHERWISE `no change`
+
+GIVETH A DEONTIC Party Act
+quiet MEANS `lasting duty` Contractor `for the quiet` 0 `in order until changed` 10 20 `one failure ends the duty` (BREACH BY Contractor BECAUSE "works in the exams")
+
+GIVETH A DEONTIC Party Act
+`under way` MEANS `lasting duty` Contractor `for the works` 0 `out of order` 10 20 `one failure ends the duty` (BREACH BY Contractor BECAUSE "no works")
+
+GIVETH A DEONTIC Party Act
+`2 days` MEANS `lasting duty` Contractor `for the quiet` 0 `in order until changed` 10 20 (`days to put it right` 2) (BREACH BY Contractor BECAUSE "works in the exams")
+
+GIVETH A DEONTIC Party Act
+`or a penalty` MEANS
+  `lasting duty` Contractor `for the quiet` 0 `in order until changed` 10 20 `each failure counts`
+    (PARTY Contractor MUST `pay the penalty` WITHIN 5 LEST BREACH BY Contractor BECAUSE "penalty unpaid")
+
+GIVETH A DEONTIC Party Act
+`with an end` MEANS
+  UNTIL PARTY Owner DOES terminate
+    quiet
+
+#TRACE quiet AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  WAITUNTIL 15
+#TRACE quiet AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  PARTY Contractor DOES `stop works` AT 10
+  WAITUNTIL 21
+#TRACE quiet AT 0 WITH
+  PARTY Contractor DOES `start works` AT 10
+  PARTY Contractor DOES `stop works` AT 10
+#TRACE quiet AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Contractor DOES `stop works` AT 12
+  PARTY Contractor DOES `start works` AT 13
+  PARTY Contractor DOES `stop works` AT 13
+#TRACE quiet AT 0 WITH
+  PARTY Contractor DOES `start works` AT 5
+  PARTY Contractor DOES `send invoice` AT 7
+  WAITUNTIL 11
+#TRACE quiet AT 0 WITH
+  PARTY Owner DOES `start works` AT 14
+#TRACE `with an end` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Owner DOES terminate AT 12
+#TRACE `under way` AT 0 WITH
+  WAITUNTIL 11
+#TRACE `under way` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 4
+  PARTY Contractor DOES `stop works` AT 15
+#TRACE `under way` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 2
+  PARTY Contractor DOES `stop works` AT 5
+  PARTY Contractor DOES `start works` AT 9
+  WAITUNTIL 21
+#TRACE `2 days` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Contractor DOES `stop works` AT 14
+  PARTY Contractor DOES `start works` AT 16
+  PARTY Contractor DOES `stop works` AT 17
+  WAITUNTIL 21
+#TRACE `2 days` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Contractor DOES `stop works` AT 14
+  PARTY Contractor DOES `start works` AT 16
+  WAITUNTIL 19
+#TRACE `2 days` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 19
+  WAITUNTIL 22
+#TRACE `or a penalty` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Contractor DOES `pay the penalty` AT 12
+  WAITUNTIL 21
+#TRACE `or a penalty` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  WAITUNTIL 18
+#TRACE `or a penalty` AT 0 WITH
+  PARTY Contractor DOES `start works` AT 12
+  PARTY Contractor DOES `pay the penalty` AT 12
+  PARTY Contractor DOES `stop works` AT 13
+  PARTY Contractor DOES `start works` AT 15
+  WAITUNTIL 21
+
+-- undisturbed: this is what is printed of it
+#TRACE quiet AT 0 WITH
+  WAITUNTIL 12
+
+-- begun on another day than the one it is watched from: it refuses, and says why
+#TRACE quiet AT 3 WITH
+  WAITUNTIL 12
+
+§ `A policy of insurance`
+
+-- "insure and maintain insurance" (Work Injury Compensation Act 2019, Singapore, s 24(1))
+DECLARE Person IS ONE OF Employer, Insurer
+DECLARE Step IS ONE OF
+    `take out a policy`     HAS `last day of cover` IS A NUMBER
+    `change the policy for` HAS `new last day` IS A NUMBER
+    `cancel the policy`
+
+GIVEN step IS A Step
+GIVETH A `Change`
+`for the cover` step MEANS
+  CONSIDER step
+  WHEN `take out a policy` day     THEN `in order at least through` day
+  WHEN `change the policy for` day THEN `in order only through` day
+  WHEN `cancel the policy`         THEN `out of order`
+
+GIVETH A DEONTIC Person Step
+insured MEANS `lasting duty` Employer `for the cover` 0 `out of order` 0 `no end` `each failure counts` (BREACH BY Employer BECAUSE "not insured")
+
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  WAITUNTIL 1000
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `take out a policy` 730 AT 360
+  WAITUNTIL 1000
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `take out a policy` 730 AT 366
+  WAITUNTIL 700
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Insurer DOES `cancel the policy` AT 100
+  PARTY Employer DOES `take out a policy` 500 AT 110
+  WAITUNTIL 400
+-- a shorter one beside the first does not shorten it; one in its place does
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `take out a policy` 200 AT 10
+  WAITUNTIL 300
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `change the policy for` 200 AT 10
+  WAITUNTIL 300
+-- the rule knows one state and no list: one of two policies is cancelled, and it says that there is none
+#TRACE insured AT 0 WITH
+  PARTY Employer DOES `take out a policy` 365 AT 0
+  PARTY Employer DOES `take out a policy` 400 AT 10
+  PARTY Insurer DOES `cancel the policy` AT 50
+
+§ `A bank's capital`
+
+-- a bank "must at all times maintain" its capital, and must notify "immediately" when it
+-- fails (Banking Act 1970, Singapore, s 9(3A) and (4)); amounts in millions, the minimum is supposed
+DECLARE Player IS ONE OF Bank, Auditor
+DECLARE Event IS ONE OF
+    `report capital of` HAS amount IS A NUMBER
+    `notify the Authority`
+
+GIVEN event IS AN Event
+GIVETH A `Change`
+`for the capital` event MEANS
+  CONSIDER event
+  WHEN `report capital of` x THEN IF x AT LEAST 1500 THEN `in order until changed` ELSE `out of order`
+  OTHERWISE `no change`
+
+GIVETH A DEONTIC Player Event
+`capital kept up` MEANS
+  `lasting duty` Bank `for the capital` 0 `in order until changed` 0 `no end` `each failure counts`
+    ((BREACH BY Bank BECAUSE "capital below the minimum")
+     RAND PARTY Bank MUST `notify the Authority` WITHIN 0 LEST BREACH BY Bank BECAUSE "Authority not notified")
+
+#TRACE `capital kept up` AT 0 WITH
+  PARTY Bank DOES `report capital of` 1400 AT 50
+  PARTY Bank DOES `notify the Authority` AT 50
+  PARTY Bank DOES `report capital of` 1550 AT 80
+  PARTY Auditor DOES `report capital of` 1450 AT 120
+  WAITUNTIL 200
+
+§ `A register of controllers`
+
+-- to be kept "not later than 60 days after the date on which this Part applies or
+-- re-applies" (Companies Act 1967, Singapore, s 386AF(3)). When the Part applies again the
+-- rule begins afresh, and asks the record whether there is a register: a clause beside it
+-- writes that down
+DECLARE Side IS ONE OF Company, Registrar
+DECLARE Move IS ONE OF
+    `set up the register`
+    `give up the register`
+    `the Part applies`
+    `the Part ceases to apply`
+
+GIVEN move IS A Move
+GIVETH A `Change`
+`for the register` move MEANS
+  CONSIDER move
+  WHEN `set up the register`  THEN `in order until changed`
+  WHEN `give up the register` THEN `out of order`
+  OTHERWISE `no change`
+
+@ends-because each new start needs the Part to apply or to cease again
+GIVEN start IS A `Change`
+      day   IS A NUMBER
+GIVETH A DEONTIC Side Move
+`while the Part applies` start day MEANS
+  UNTIL ANY PARTY DOES `the Part ceases to apply`
+    `lasting duty` Company `for the register` day start (day PLUS 60) `no end` `each failure counts` (BREACH BY Company BECAUSE "no register of controllers")
+  HENCE `while it does not`
+
+GIVETH A DEONTIC Side Move
+`while it does not` MEANS
+  UNTIL ANY PARTY DOES `the Part applies`
+    PARTY Company MAY act PROVIDED FALSE
+  HENCE `while the Part applies` `as recorded` THE JOIN
+
+@ends-because each new start needs a new act
+GIVETH A DEONTIC Side Move
+`no register` MEANS
+  UNTIL ANY PARTY DOES `set up the register`
+    PARTY Company MAY act PROVIDED FALSE
+  HENCE COMMIT `register` IS "kept" HENCE `register kept`
+
+GIVETH A DEONTIC Side Move
+`register kept` MEANS
+  UNTIL ANY PARTY DOES `give up the register`
+    PARTY Company MAY act PROVIDED FALSE
+  HENCE COMMIT `register` IS "none" HENCE `no register`
+
+GIVETH A `Change`
+`as recorded` MEANS
+  CONSIDER RECALL OFFICIAL's `register`
+  WHEN NOTHING THEN `no change`
+  WHEN JUST s THEN IF s EQUALS "kept" THEN `in order until changed` ELSE `out of order`
+
+GIVETH A DEONTIC Side Move
+`section 386AF(3)` MEANS `while it does not` RAND (COMMIT `register` IS "none" HENCE `no register`)
+
+-- never set up: a breach on day 70, the last on which it could be
+#TRACE `section 386AF(3)` AT 0 WITH
+  PARTY Company DOES `the Part applies` AT 10
+  WAITUNTIL 71
+-- the Part ceases on 100 and applies again on 200, and the register was given up on 150: a breach on 260
+#TRACE `section 386AF(3)` AT 0 WITH
+  PARTY Company DOES `the Part applies` AT 10
+  PARTY Company DOES `set up the register` AT 40
+  PARTY Company DOES `the Part ceases to apply` AT 100
+  PARTY Company DOES `give up the register` AT 150
+  PARTY Company DOES `the Part applies` AT 200
+  WAITUNTIL 261

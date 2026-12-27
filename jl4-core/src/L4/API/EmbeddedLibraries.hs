@@ -65,7 +65,7 @@ embeddedLibraries = Map.fromList $ map (\(n, c) -> (Text.pack n, Text.pack c)) $
   let names =
         [ "actus", "actus-core", "actus-daycount", "actus-events", "actus-schedule"
         , "actus-state", "actus-terms", "calendar", "currency", "date-compat", "datetime"
-        , "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction"
+        , "daydate", "excel-date", "hierarchy", "holdings", "jurisdiction", "lasting"
         , "legal-persons", "llm", "math", "negation-as-failure", "periods"
         , "prelude", "stretches", "time", "timezone"
         ]

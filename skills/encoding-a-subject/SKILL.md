@@ -187,6 +187,16 @@ The rules that decide whether a reviewer can trust the result:
   Supplying an event must not make a stated duty conditional on it: where the source states the duty outright and uses the event only to time it, keep the duty outright (source-patterns entry 5.12, "The first sentence decides").
   A round trip shows what you supplied: the regenerated text has a sentence the source lacks, and that sentence is the inference made visible, not an error.
   Meng put the principle on 2026-12-12 (the encoding skill has to trust its own model as much as we trust models to read between the lines); the limit and the wording are decided by Claude 2026-12-12, pending Meng's review.
+- **What must be so is a lasting duty, not an act.**
+  "Shall maintain insurance", "must at all times keep a register" and "no works during the exams" are about what goes on between two acts, and a trace holds only the acts: a ban on starting works says `FULFILLED` for works that started before the ban and never stopped.
+  Write them with the library `lasting` (target `unstable`; [the page](https://legalese.com/l4/reference/libraries/lasting)): say in one small rule what each act does to the state, give the first and the last day, and name who is liable.
+  Where the text first asks for the thing to be brought about ("set up within 60 days and keep"), decide which it means and record the other reading as a fork: a duty to set it up with a lasting duty in its `HENCE`, watched from `THE JOIN`, so that it is kept from the day it exists; or one lasting duty that begins on day 60, which forgives a gap before that.
+  The time is an input if the text gives none.
+  Name the act as the lapse itself (`cancel the policy`), and never as a report that carries yes or no.
+  An undisturbed duty prints as the rule that watches it, `UNTIL ANY PARTY DOES act PROVIDED … HENCE …`, and not as "insured"; say in NOTES.md what that means, so that a reviewer does not take it for an error.
+  A trace records what happened, and not who proved it: that the works stopped is for whoever writes the trace, and not a finding of the encoding.
+  A number that is only tested when something is done, such as a ratio at the moment a dividend is paid, is an ordinary condition and not a lasting duty.
+  Meng ruled the library, the lapse as the act, and what this paragraph says of printing and of traces on 2026-12-26 (`specs/todo/LASTING-DUTIES-SPEC.md` §1); the wording is decided by Claude 2026-12-27, pending Meng's review.
 - **Where the text is silent, be silent.**
   Supplying what the text presupposes is not supplying what it leaves out.
   A situation the text does not address (a return date when no pickup is ever recorded) gets no default in the encoding, however ordinary the business practice: the duty stays untimed, or the answer is `NOTHING` or `REFUSE`.

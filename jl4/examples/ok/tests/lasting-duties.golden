@@ -1,0 +1,169 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+lasting-duties.l4:52:1-54:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 10
+lasting-duties.l4:55:1-58:15:
+  FULFILLED
+lasting-duties.l4:59:1-61:43:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 10
+lasting-duties.l4:62:1-66:43:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 12
+lasting-duties.l4:67:1-70:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 10
+lasting-duties.l4:71:1-72:39:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 14
+lasting-duties.l4:73:1-75:35:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 12
+lasting-duties.l4:76:1-77:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "no works"
+    AT 10
+lasting-duties.l4:78:1-80:43:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "no works"
+    AT 15
+lasting-duties.l4:81:1-85:15:
+  FULFILLED
+lasting-duties.l4:86:1-91:15:
+  FULFILLED
+lasting-duties.l4:92:1-96:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 18
+lasting-duties.l4:97:1-99:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "works in the exams"
+    AT 21
+lasting-duties.l4:100:1-103:15:
+  FULFILLED
+lasting-duties.l4:104:1-106:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "penalty unpaid"
+    AT 17
+lasting-duties.l4:107:1-112:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Contractor
+    BECAUSE "penalty unpaid"
+    AT 20
+lasting-duties.l4:115:1-116:15:
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
+                    PARTY Contractor MAY act PROVIDED FALSE WITHIN 8 HENCE FULFILLED
+                  HENCE (`changed by` OF act, THE JOIN, last))
+  NOTE: the clock stands at 12
+lasting-duties.l4:119:1-120:15:
+  The model refuses to answer:
+    a lasting duty began on another day than the one it is watched from: say how things stood on the day it began, or start it with the contract
+lasting-duties.l4:142:1-144:17:
+  DEONTIC BREACHED:
+    BREACH
+    BY Employer
+    BECAUSE "not insured"
+    AT 366
+lasting-duties.l4:145:1-148:17:
+  DEONTIC BREACHED:
+    BREACH
+    BY Employer
+    BECAUSE "not insured"
+    AT 731
+lasting-duties.l4:149:1-152:16:
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 30 HENCE FULFILLED LEST (`right by the end of` OF (due OF (last PLUS 1)))
+                  HENCE (`changed by` OF act, THE JOIN, last))
+  NOTE: the clock stands at 700
+lasting-duties.l4:153:1-157:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Employer
+    BECAUSE "not insured"
+    AT 100
+lasting-duties.l4:159:1-162:16:
+  FULFILLED RAND (UNTIL ANY PARTY DOES act PROVIDED (`changes it` OF act, THE TIME OF THE ACTION, last)
+                    PARTY Employer MAY act PROVIDED FALSE WITHIN 65 HENCE FULFILLED LEST (`right by the end of` OF (due OF (last PLUS 1)))
+                  HENCE (`changed by` OF act, THE JOIN, last))
+  NOTE: the clock stands at 300
+lasting-duties.l4:163:1-166:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Employer
+    BECAUSE "not insured"
+    AT 201
+lasting-duties.l4:168:1-171:47:
+  DEONTIC BREACHED, PROVISIONALLY:
+    BREACH
+    BY Employer
+    BECAUSE "not insured"
+    AT 50
+lasting-duties.l4:195:1-200:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Bank BECAUSE "capital below the minimum" AT 50
+    BY Bank BECAUSE "capital below the minimum" AT 120
+    BY Bank BECAUSE "Authority not notified" AT 120
+lasting-duties.l4:223:1-71:
+  `while the Part applies` can start itself again: `while the Part applies` and `while it does not` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
+  Its author says why it does, with the @ends-because above `while the Part applies`:
+  
+    each new start needs the Part to apply or to cease again
+  
+  So L4 does not warn about it. That reason is what a reader should check.
+lasting-duties.l4:238:1-45:
+  `no register` can start itself again: `no register` and `register kept` lead back to each other, and a HENCE or LEST in one of them starts one of them again, and I could not check that this comes to an end, because this file may run a contract on a trace of its own (EVALTRACE), and on a trace that starts again, no wait limits how many times it can start.
+  Its author says why it does, with the @ends-because above `no register`:
+  
+    each new start needs a new act
+  
+  So L4 does not warn about it. That reason is what a reader should check.
+lasting-duties.l4:261:1-263:15:
+  DEONTIC BREACHED:
+    BREACH
+    BY Company
+    BECAUSE "no register of controllers"
+    AT 70
+  Official record:
+    COMMIT `register` IS "none"   [source=COMMIT, at=2025-01-31T15:45:30Z]
+lasting-duties.l4:265:1-271:16:
+  DEONTIC BREACHED:
+    BREACH
+    BY Company
+    BECAUSE "no register of controllers"
+    AT 260
+  Official record:
+    COMMIT `register` IS "none"   [source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `register` IS "kept"   [party=Company, source=COMMIT, at=2025-01-31T15:45:30Z]
+    COMMIT `register` IS "none"   [party=Company, source=COMMIT, at=2025-01-31T15:45:30Z]

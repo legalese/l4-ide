@@ -157,8 +157,7 @@ The last trace in the example file starts the works on day 5 and reports no stop
 It answers `FULFILLED`: no stop was reported, so nothing in the contract breaks the promise, though the works may be running still, through the exams.
 The library cannot tell that an act is still going on, and neither can the rule, unless something reports its end.
 The fourth and fifth traces of the example file show what it can do when the end is reported.
-How a contract is to say that something goes on from one day to another is set out in `specs/todo/LASTING-DUTIES-SPEC.md`.
-Its status, on 26 December 2026, is that the way is ruled, the details are assumed, and nothing is built.
+A contract that has to say that something goes on from one day to another uses the library [lasting](lasting.md).
 
 ## What was assumed
 

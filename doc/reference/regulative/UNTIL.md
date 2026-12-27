@@ -230,6 +230,11 @@ GIVETH A DEONTIC Party Act
 
 Now the deposit is due by day 120 whether or not the larger agreement has ended.
 
+## A duty that something is so
+
+"The employer shall maintain insurance" is not ended by an act: it is broken by one, or by a day on which nothing was renewed.
+The library [lasting](../libraries/lasting.md) has a rule for it, written with `UNTIL ANY PARTY`.
+
 ## What this does not do yet
 
 - A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.

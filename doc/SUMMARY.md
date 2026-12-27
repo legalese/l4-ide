@@ -32,6 +32,7 @@
 - [Libraries](reference/libraries/README.md)
   - [calendar: business days](reference/libraries/calendar.md)
   - [stretches: stretches of time and how they relate](reference/libraries/stretches.md)
+  - [lasting: a duty that something is so](reference/libraries/lasting.md)
 - [Patterns](tutorials/getting-started/common-patterns.md)
 - [Errors and Troubleshooting](reference/errors/README.md)
 - [Proving an assertion: `l4 prove`](concepts/reviewing/proving-assertions.md)

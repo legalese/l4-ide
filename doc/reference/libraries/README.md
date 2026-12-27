@@ -23,6 +23,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 - [excel-date](excel-date.md): Excel date serials and `DATEDIF`, `DAYS360`, `YEARFRAC`, `EDATE`, `EOMONTH`, `WORKDAY` and `NETWORKDAYS`.
 - [calendar](calendar.md): business days, public-holiday lists, and the conventions that move a deadline off a weekend or holiday. A draft; the names were ruled on 24 October 2026.
 - [stretches](stretches.md): a stretch of days, counted with its last day, the thirteen ways two stretches can stand to each other (`runs straight into`, `overlaps the start of`), and everyday relations (`falls within`, `shares time with`). A draft.
+- [lasting](lasting.md): a duty that something is so from one day to another, such as staying insured or keeping a register. A draft.
 
 ### Money and finance
 
