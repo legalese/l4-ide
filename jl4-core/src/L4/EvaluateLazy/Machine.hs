@@ -863,7 +863,7 @@ data EvalState =
       -- will be when it does. 'False' everywhere else
     , directiveLimits :: !(Maybe DirectiveLimits)
       -- ^ the time and memory limits on each directive (@--eval-timeout@,
-      -- @--max-eval-memory-mb@, and @--max-memory-mb@ of @l4 prove@); 'Nothing'
+      -- @--max-eval-memory-mb@, and @--max-memory-mb@ of @l4 prove@, @l4 lts@ and @l4 explore@); 'Nothing'
       -- when none is set, and then 'tickLimits' costs one field read per step
     , limitClock :: !(IORef LimitClock)
       -- ^ where this directive's time and allocation started, and how many
@@ -3120,7 +3120,20 @@ resetBudget = do
     kept <- case limitInUse of
       Nothing -> pure (MkKept 0 maxBound)
       Just limit -> do
-        held <- memoryHeld
+        seems <- memoryHeld
+        exact <- readIORef lastExactHeld
+        -- what the last collection held counts the garbage of the evaluations before this one
+        -- among the older data, so an evaluation that starts from it may keep that much more than the
+        -- limit says. Where it is more than a quarter of the allowance above the last figure that
+        -- a major collection gave, find out what is held; below that the figure is near enough, and
+        -- a run of small evaluations pays no collection (legalese/l4-ide#1433)
+        held <- if seems > exact + halfOf limit `div` 4
+          then do
+            performMajorGC
+            now' <- memoryHeld
+            writeIORef lastExactHeld now'
+            pure now'
+          else pure seems
         pure (MkKept held (held + halfOf limit))
     writeIORef clockRef (MkLimitClock limitCheckInterval now allocation kept)
 
@@ -3142,6 +3155,12 @@ data LimitClock = MkLimitClock !Int !Double !Int64 !Kept
 -- | For 'InUse', in bytes: what the program held when the directive started, and
 -- how much it may seem to hold before it is worth finding out exactly.
 data Kept = MkKept { atStart :: !Word64, lookAt :: !Word64 }
+
+-- | What the last collection made on purpose found held, in bytes ('resetBudget',
+-- 'tickLimits'): the figure that a start is compared with, kept for the process.
+{-# NOINLINE lastExactHeld #-}
+lastExactHeld :: IORef Word64
+lastExactHeld = unsafePerformIO (newIORef 0)
 
 -- | What the program held at its last garbage collection, in bytes. After a minor
 -- one that includes garbage among the older data, which only a major one finds.
@@ -3195,6 +3214,7 @@ tickLimits = asks (.directiveLimits) >>= traverse_ \ lims -> do
         seems <- liftIO memoryHeld
         when (seems > kept.lookAt) do
           held <- liftIO (performMajorGC *> memoryHeld)
+          liftIO (writeIORef lastExactHeld held)
           if held > kept.atStart + halfOf limit
             then userException (OverBudget (MemoryLimit InUse limit))
             else resumeWith kept {lookAt = held + halfOf limit}

@@ -253,9 +253,9 @@ data MemoryMeasure
   | InUse
     -- ^ what is kept: how much more the program holds than when the
     -- directive started, and as much again for the copy that the garbage
-    -- collector makes of it. @--max-memory-mb@ of @l4 prove@, on by default
-    -- there, so it stops its own directive and not the run, as the counted
-    -- budgets do.
+    -- collector makes of it. @--max-memory-mb@ of @l4 prove@, @l4 lts@ and
+    -- @l4 explore@, on by default there, so it stops its own directive and not
+    -- the run, as the counted budgets do.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -451,7 +451,7 @@ prettyUserEvalException = \ case
   OverBudget (MemoryLimit InUse limit) ->
     [ "I stopped evaluating: it used more than " <> Text.textShow limit <> " MB of memory."
     , "A function that calls itself with new inputs and never ends can do that."
-    , "l4 prove takes --max-memory-mb N to change the limit, and --max-memory-mb none to remove it." ]
+    , "l4 prove, l4 lts and l4 explore take --max-memory-mb N to change the limit, and --max-memory-mb none to remove it." ]
   OverBudget b@(MemoryLimit Allocated _) ->
     [ "I stopped the run: this allocated more than " <> limitText b <> ", so nothing after it was evaluated."
     , "That counts every byte allocated while working it out, not only what is kept." ]

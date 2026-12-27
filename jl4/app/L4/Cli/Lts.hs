@@ -43,7 +43,7 @@ import L4.Syntax (Module, Resolved, moduleReadsNormLog)
 
 import L4.Cli.Common
 import L4.Cli.Explore (importedModules)
-import L4.EvaluateLazy (EvalConfig, skipLedgerDisplay)
+import L4.EvaluateLazy (EvalConfig (..), skipLedgerDisplay)
 
 ----------------------------------------------------------------------------
 -- Options
@@ -56,6 +56,8 @@ data LtsOptions = LtsOptions
   , ltsContracts :: [Text.Text]
   , ltsFixedNow  :: FixedNowOpt
   , ltsLimits    :: EvalLimits
+  , ltsMemory    :: Maybe Int
+    -- ^ @--max-memory-mb@: the most an evaluation may keep, 'Nothing' for no limit (legalese/l4-ide#1433)
   }
 
 ltsOptionsParser :: Parser LtsOptions
@@ -70,6 +72,7 @@ ltsOptionsParser = LtsOptions
         ))
   <*> fixedNowParser
   <*> evalLimitsParserNoting ". These steps are units of work, not the entries of the step log that --steps prints"
+  <*> memoryLimitParser "Stop any one evaluation that keeps more than MB megabytes of memory, as one that works out an input that never ends does: what it was working out is listed as not tried, with the evaluator's reason, and the rest is listed; none removes the limit"
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -77,7 +80,9 @@ ltsOptionsParser = LtsOptions
 
 ltsCmd :: LtsOptions -> IO ()
 ltsCmd opts = do
-  evalConfig <- withEvalLimits opts.ltsLimits =<< makeEvalConfig opts.ltsFixedNow
+  limited <- withEvalLimits opts.ltsLimits =<< makeEvalConfig opts.ltsFixedNow
+  warnWithoutMemoryStatistics "l4 lts" opts.ltsMemory
+  let evalConfig = limited {directiveMegabytesInUse = opts.ltsMemory}
   guardRunStop "l4 lts" evalConfig (ltsWith opts evalConfig)
 
 -- | 'ltsCmd' under the limits its flags set (ruled by Meng 2026-11-21, extending L2).

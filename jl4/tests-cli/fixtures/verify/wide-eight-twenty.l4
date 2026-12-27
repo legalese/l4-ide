@@ -1,0 +1,380 @@
+-- Twenty copies of the rule in wide-eight.l4 (#1432).
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 0` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 1` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 2` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 3` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 4` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 5` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 6` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 7` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 8` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 9` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 10` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 11` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 12` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 13` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 14` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 15` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 16` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 17` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 18` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)
+
+GIVEN a0 IS A BOOLEAN, b0 IS A BOOLEAN,
+      a1 IS A BOOLEAN, b1 IS A BOOLEAN,
+      a2 IS A BOOLEAN, b2 IS A BOOLEAN,
+      a3 IS A BOOLEAN, b3 IS A BOOLEAN,
+      a4 IS A BOOLEAN, b4 IS A BOOLEAN,
+      a5 IS A BOOLEAN, b5 IS A BOOLEAN,
+      a6 IS A BOOLEAN, b6 IS A BOOLEAN,
+      a7 IS A BOOLEAN, b7 IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `exemption 19` a0 b0 a1 b1 a2 b2 a3 b3 a4 b4 a5 b5 a6 b6 a7 b7 IF
+       (a0 AND b0)
+    OR (a1 AND b1)
+    OR (a2 AND b2)
+    OR (a3 AND b3)
+    OR (a4 AND b4)
+    OR (a5 AND b5)
+    OR (a6 AND b6)
+    OR (a7 AND b7)

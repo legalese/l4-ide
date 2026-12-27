@@ -303,6 +303,17 @@ State plainly, because a reader will find them anyway:
   An act the list could not build keeps the rule's wording, since there is no value to name.
   A party that a computation works out (`PARTY (IF … THEN alice ELSE bank)`, or a function applied to an input) is listed as the expression with its inputs filled in, since the list does not run it to the value it comes to.
 - **An act is written out only when the list can.** "Owed now" prints the act as it would be done (`payment OF 100`) when every part of it is fixed by the rule; an act that leaves something to the party keeps that part by its own name, with everything around it filled in (`Pay OF (Tenant OF "Alice"), theLandlord, amount` — the tenant is known, the sum is the tenant's to choose); an act the list could read only part of is printed as far as it got (a function the rule holds, applied to the value its input was read back as: `pay OF (`with the fee` OF 1000)`). The "then:" lines under "move things along" always print the pattern, so the same obligation can appear under two spellings in one listing.
+- **An input that never ends is stopped by a memory limit, 2048 MB by default, unless it outruns it.**
+  The list works some inputs out before any event has made the contract look at them: the price of an act (`MUST pay price`, with `price` handed `spin 0`, where `` `spin` n MEANS `spin` (n PLUS 1) ``), a deadline written as a name, and the party of an act.
+  The step limit does not stop such a loop in time: its default is 10,000,000 steps, and a loop that keeps what it passes along holds many gigabytes by then (legalese/l4-ide#1433).
+  `--max-memory-mb MB` stops any one evaluation that keeps more than MB megabytes of memory, and `--max-memory-mb none` removes the limit.
+  What was being worked out is listed under **What could not be tried**, with the evaluator's own message, which names the flag, with exit status 0.
+  For a price that never ends, the rest of the list is as it would be; a deadline or a party that never ends is met again by the replay of every act and of every tick, so those are listed as not tried too.
+  The limit counts what an evaluation keeps, as `l4 prove`'s `--max-memory-mb` does; the opt-in `--max-eval-memory-mb` counts every byte allocated, and stops the whole run.
+  Where it falls depends on the compiler and its garbage collector, as the time limit's depends on the machine, so a number of megabytes is not something to pin in a test of your own: use a limit well below what a file needs and a default well above.
+  The process can hold more than the limit before it is stopped: the memory is looked at every 4096 steps, and then again when it has grown by half of the limit, so a loop that grows in jumps (a text doubled at each call, a number multiplied by itself) can outrun it, and one loop that was stopped at the default had reached about 3.3 GB by then.
+  The limit is read from the collector's statistics, which a program started without `+RTS -T` does not keep; `l4` has it, and a program that extends `l4` has to ask for it in its own cabal file, and says on its error output when it has not.
+  On `jl4/tests-cli/fixtures/explore-memory/price.l4`, measured 2026-12-27, the list stopped after 2.4 s at a peak of 2.3 GB, where a watcher that stops a process at 2800 MB of memory had stopped the same file, without the limit, after 4 s.
 
 ## Related pages
 

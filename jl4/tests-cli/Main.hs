@@ -29,6 +29,7 @@ import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Key as Key
+import Data.Time.Clock (diffUTCTime, getCurrentTime)
 import System.Directory
   ( canonicalizePath
   , copyFile
@@ -866,6 +867,12 @@ verifyClauseTableLargeFixture = fixtureDir </> "verify-clause-table-large.l4"
 verifyWideAlternativesFixture :: FilePath
 verifyWideAlternativesFixture = fixtureDir </> "verify" </> "wide-alternatives.l4"
 
+-- An OR of eight two-condition ANDs, whose normal form is inside --max-nodes,
+-- and twenty of them in one file (#1432).
+verifyWideEightFixture, verifyWideEightTwentyFixture :: FilePath
+verifyWideEightFixture = fixtureDir </> "verify" </> "wide-eight.l4"
+verifyWideEightTwentyFixture = fixtureDir </> "verify" </> "wide-eight-twenty.l4"
+
 -- A redundant condition is looked for in the rule as written, not in the
 -- normal form, which manufactures clauses nobody wrote (smucclaw/l4-ide#1093).
 -- The first file is the positive control (nothing redundant, so nothing
@@ -1377,7 +1384,7 @@ coreFixtures =
   , shadowExtraEntry, shadowImporterEntry
   , verifyCleanFixture, verifyUnsatFixture, verifyDeadBranchFixture, verifyClauseGroupFixture
   , verifyClauseGroupCallFixture, verifyClauseGroupWhereFixture, verifyClauseTableFixture, verifyClauseGroupMaybeFixture
-  , verifyClauseTableLargeFixture, verifyWideAlternativesFixture
+  , verifyClauseTableLargeFixture, verifyWideAlternativesFixture, verifyWideEightFixture, verifyWideEightTwentyFixture
   , verifyManufacturedClausesFixture, verifyWrittenGuardsFixture
   , verifyCoveredAlternativesFixture, verifyDefinitionUsedTwiceFixture, verifyUnsatRequirementFixture
   , verifyDeadBranchElsewhereFixture
@@ -10512,6 +10519,52 @@ spec bin = do
                   objField summ "analysed" `shouldBe` Just (Number 0)
                   objField summ "skipped" `shouldBe` Just (Number 1)
                 Nothing -> expectationFailure "expected a summary"
+
+    -- The walk over the normal form compiles what must hold at a node once and
+    -- conjoins the node with it (#1432); compiling the whole context afresh at
+    -- every node took 38 s and more on a 10-core Mac. The limit is ten times
+    -- what a small file takes this machine now, and at least 10 s, where the
+    -- rule takes under a second.
+    let smallFileSeconds = do
+          let timedRun = do
+                started <- getCurrentTime
+                Output code _ _ <- runL4 bin ["verify", verifyCleanFixture, "--format", "json"]
+                finished <- getCurrentTime
+                code `shouldBe` ExitSuccess
+                pure (realToFrac (diffUTCTime finished started) :: Double)
+          _ <- timedRun
+          timedRun
+
+    it "analyses an OR of eight two-condition ANDs within ten seconds, or ten times a small file's time if that is longer" $ do
+      small <- smallFileSeconds
+      let limit = max 10 (ceiling (10 * small))
+      mOut <- runL4Within limit bin ["verify", verifyWideEightFixture, "--format", "json"]
+      case mOut of
+        Nothing -> expectationFailure ("l4 verify did not finish an OR of eight two-condition ANDs within " <> show limit <> " s")
+        Just (Output code sout _) -> do
+          code `shouldBe` ExitSuccess
+          case eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack sout))) of
+            Left err -> expectationFailure ("JSON parse failed: " ++ err)
+            Right env -> do
+              let decisions = [ d | Just (Array ds) <- [objField env "decisions"], d <- toList ds ]
+              map (`objField` "analysed") decisions `shouldBe` [Just (Bool True)]
+              map (`objField` "ladderNodes") decisions `shouldBe` [Just (Number 2305)]
+              (objField env "summary" >>= (`objField` "findings")) `shouldBe` Just (Number 0)
+
+    -- Twenty such rules in one file (#1432) took 875 s, and take about 5 s.
+    it "analyses twenty of them in one file within two minutes, or a hundred times a small file's time if that is longer" $ do
+      small <- smallFileSeconds
+      let limit = max 120 (ceiling (100 * small))
+      mOut <- runL4Within limit bin ["verify", verifyWideEightTwentyFixture, "--format", "json"]
+      case mOut of
+        Nothing -> expectationFailure ("l4 verify did not finish twenty ORs of eight two-condition ANDs within " <> show limit <> " s")
+        Just (Output code sout _) -> do
+          code `shouldBe` ExitSuccess
+          case eitherDecode (BSL8.fromStrict (TE.encodeUtf8 (T.pack sout))) of
+            Left err -> expectationFailure ("JSON parse failed: " ++ err)
+            Right env -> do
+              (objField env "summary" >>= (`objField` "analysed")) `shouldBe` Just (Number 20)
+              (objField env "summary" >>= (`objField` "findings")) `shouldBe` Just (Number 0)
 
     -- A bound below 1 would refuse every rule by its size before any other
     -- reason could be told, so it is refused, as the editor's request refuses it.

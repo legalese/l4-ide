@@ -19,6 +19,11 @@ module L4.Decision.BooleanDecisionQuery (
   SatSession,
   newSatSession,
   satisfiableIn,
+  Held,
+  heldTrue,
+  holdIn,
+  conjoinIn,
+  possible,
 ) where
 
 import Data.Aeson (FromJSON, ToJSON)
@@ -508,19 +513,48 @@ newSatSession order = SatSession (Map.fromList (zip order [0 ..])) emptyBdd Map.
 
 -- | Is the conjunction of these satisfiable?
 satisfiableIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Bool, SatSession v)
-satisfiableIn = go 1
+satisfiableIn = go heldTrue
  where
-  go acc [] s = (acc /= 0, s)
-  go 0 _ s = (False, s)
-  go acc (c : cs) s =
-    let (nid, s1) = compiledIn c s
-        (acc', bdd') = if acc == 1 then (nid, s1.ssBdd) else apply OpAnd acc nid s1.ssBdd
-     in go acc' cs s1 {ssBdd = bdd'}
-  compiledIn c s = case Map.lookup c s.ssCompiled of
-    Just nid -> (nid, s)
-    Nothing ->
-      let (nid, bdd') = compile s.ssVToIdx c s.ssBdd
-       in (nid, s {ssBdd = bdd', ssCompiled = Map.insert c nid s.ssCompiled})
+  go acc [] s = (possible acc, s)
+  go acc (c : cs) s
+    | not (possible acc) = (False, s)
+    | otherwise =
+        let (h, s1) = holdIn c s
+            (acc', s2) = conjoinIn acc h s1
+         in go acc' cs s2
+
+-- | A formula compiled into a session's diagram, for a caller that conjoins
+-- the same formulas many times over: it compiles each once, and each
+-- conjunction after that is one step over the two diagrams. It means nothing
+-- in any other session.
+newtype Held = Held NodeId
+
+-- | The formula that asks nothing.
+heldTrue :: Held
+heldTrue = Held 1
+
+-- | Is there an assignment under which it holds?
+possible :: Held -> Bool
+possible (Held nid) = nid /= 0
+
+-- | Compile a formula into the session, once for each distinct formula.
+holdIn :: (Ord v) => BoolExpr v -> SatSession v -> (Held, SatSession v)
+holdIn c s = case Map.lookup c s.ssCompiled of
+  Just nid -> (Held nid, s)
+  Nothing ->
+    let (nid, bdd') = compile s.ssVToIdx c s.ssBdd
+     in (Held nid, s {ssBdd = bdd', ssCompiled = Map.insert c nid s.ssCompiled})
+
+-- | The conjunction of two formulas the session holds.
+conjoinIn :: Held -> Held -> SatSession v -> (Held, SatSession v)
+conjoinIn (Held a) (Held b) s
+  -- 'apply' would walk the whole of the other side to find it unchanged.
+  | a == 1 = (Held b, s)
+  | b == 1 = (Held a, s)
+  | a == 0 || b == 0 = (Held 0, s)
+  | otherwise =
+      let (nid, bdd') = apply OpAnd a b s.ssBdd
+       in (Held nid, s {ssBdd = bdd'})
 
 -- | Make the leaves for these variables refusing leaves ('BRefuse').
 refusing :: (Ord v) => Set v -> BoolExpr v -> BoolExpr v

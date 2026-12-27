@@ -13,6 +13,8 @@ module L4.Cli.Common
   , evalLimitsParser
   , evalLimitsParserNoting
   , evalLimitsParserStepsDefault
+  , memoryLimitParser
+  , warnWithoutMemoryStatistics
   , withEvalLimits
   , guardRunStop
   , langTagReader
@@ -72,6 +74,7 @@ import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as TextEncoding
 import Data.Maybe (catMaybes, isNothing)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
+import GHC.Stats (getRTSStatsEnabled)
 import Data.Bifunctor (first)
 import Data.List.NonEmpty (NonEmpty)
 import qualified Data.List.NonEmpty as NonEmpty
@@ -195,6 +198,46 @@ evalLimitsParserNoting = evalLimitsParserWith Nothing
 -- The flag is read the same way, and @none@ still removes the limit.
 evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
 evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+
+-- | The memory one evaluation may use, in megabytes, unless @--max-memory-mb@
+-- says otherwise (legalese/l4-ide#1322: a rule that calls itself for ever took
+-- 5 GB in 11 seconds, well before the limit on steps stopped it; #1433 for the
+-- commands that work an input out before an event). As much as a solver gets.
+-- The number is assumed, not ruled.
+evaluatorMemoryMB :: Int
+evaluatorMemoryMB = 2048
+
+-- | @--max-memory-mb MB|none@, which is on by default, unlike the opt-in
+-- @--max-eval-memory-mb@: it counts what an evaluation keeps ('InUse'), not
+-- every byte it allocates, and an evaluation that goes over it is an error on
+-- that one alone, as one that goes over a count is, so the run goes on. The
+-- caller gives the help its command's own sentence about what the stop does.
+-- Set it in the configuration as 'L4.EvaluateLazy.directiveMegabytesInUse'.
+memoryLimitParser :: String -> Options.Parser (Maybe Int)
+memoryLimitParser what = option (eitherReader readMemoryMB)
+  ( long "max-memory-mb"
+  <> metavar "MB|none"
+  <> Options.value (Just evaluatorMemoryMB)
+  <> Options.showDefaultWith (maybe "none" show)
+  <> help what
+  )
+
+-- | Say so when @--max-memory-mb@ is asked for (it is, by default) in a program that was not
+-- started with @+RTS -T@: the memory in use is read from the collector's statistics, which such a
+-- program does not keep, and the limit is then not kept either. @executable l4@ has @-T@; an
+-- executable that extends it with its own cabal file has to ask for it (legalese/l4-ide#1433).
+warnWithoutMemoryStatistics :: String -> Maybe Int -> IO ()
+warnWithoutMemoryStatistics cmd = \ case
+  Nothing -> pure ()
+  Just _  -> do
+    on <- getRTSStatsEnabled
+    unless on $ hPutStrLn stderr (cmd <> ": the memory limit (--max-memory-mb) is not kept, because this program was not started with +RTS -T (\"-with-rtsopts=-T\" in its cabal file), which it needs to read the memory in use; --max-memory-mb none says that you know")
+
+readMemoryMB :: String -> Either String (Maybe Int)
+readMemoryMB s = case reads s of
+  _ | s == "none" -> Right Nothing
+  [(n, "")] | n > 0 -> Right (Just n)
+  _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
 evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
 evalLimitsParserWith stepsDefault stepsNote = EvalLimits
