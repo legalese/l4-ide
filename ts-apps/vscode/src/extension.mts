@@ -23,6 +23,7 @@ import {
 } from './install-cli.js'
 import {
   serverCommand,
+  serverNamed,
   serverOnPath,
   usersServerPath,
   type ServerCommand,
@@ -228,26 +229,28 @@ function docUriOfArgs(args: unknown[]): vscode.Uri | undefined {
 /**
  * How to start the language server: with the program `jl4.serverExecutablePath`
  * names in the user's own settings, else the `l4` this extension ships, else what
- * is on the PATH.
+ * is on the PATH. Undefined if there is none.
  */
 function findServer(
   context: ExtensionContext,
   outputChannel: vscode.OutputChannel
-): ServerCommand {
+): ServerCommand | undefined {
+  // The PATH is the user's own at run time, not an input of the build.
+  // eslint-disable-next-line turbo/no-undeclared-env-vars
+  const searchPath = process.env.PATH ?? ''
+
   const configuredPath = usersServerPath(workspace.getConfiguration('jl4'))
   if (configuredPath) {
     outputChannel.appendLine(
       `[client] Using configured server path: ${configuredPath}`
     )
-    return serverCommand(configuredPath)
+    return serverNamed(configuredPath, searchPath)
   }
 
   const bundled = findBundledCli(context.extensionPath, outputChannel)
   if (bundled) return serverCommand(bundled)
 
-  // The PATH is the user's own at run time, not an input of the build.
-  // eslint-disable-next-line turbo/no-undeclared-env-vars
-  return serverOnPath(process.env.PATH ?? '')
+  return serverOnPath(searchPath)
 }
 
 /***************************************
@@ -265,10 +268,9 @@ export async function activate(context: ExtensionContext) {
   const server = findServer(context, outputChannel)
   // If the extension is launched in debug mode then the debug server options are used
   // Otherwise the run options are used
-  const serverOptions: ServerOptions = {
-    run: server,
-    debug: server,
-  }
+  const serverOptions: ServerOptions = server
+    ? { run: server, debug: server }
+    : () => Promise.reject(new Error('no language server was found'))
 
   // Initialize panelManager and webviewMessenger (for ladder visualization)
   const panelManager = new PanelManager(PANEL_CONFIG)
@@ -456,7 +458,9 @@ export async function activate(context: ExtensionContext) {
   }
 
   outputChannel.appendLine(
-    `[client] Starting server from the client: ${[server.command, ...server.args].join(' ')}`
+    server
+      ? `[client] Starting server from the client: ${[server.command, ...server.args].join(' ')}`
+      : '[client] Found no language server to start'
   )
 
   // Create the language client and start the client.
