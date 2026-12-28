@@ -903,8 +903,9 @@ loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith Rules.passesCheck evalC
 -- file is read and checked once, and the evaluation is a rule of the same run
 -- that uses the check. A file with no directives gives an empty list.
 -- 'Nothing' means the file was not evaluated: it, or a module it imports, did
--- not type-check ('Rules.evaluable', the test @l4 explore@ refuses a module
--- by), or the evaluation produced nothing; the diagnostics say why. Before
+-- not type-check, or an import was not found ('Rules.passesCheck', the test
+-- @l4 explore@ and the other commands refuse a module by), or the evaluation
+-- produced nothing; the diagnostics say why. Before
 -- this was gated, a module whose import was broken gave an empty list, which
 -- an export could not tell from a file with no directives (decided by Claude
 -- 2026-12-02, pending Meng's review). What is in a result is in

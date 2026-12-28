@@ -66,7 +66,9 @@ main = do
     let nfp = toNormalizedFilePath options.file
         uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mtc <- Shake.use Rules.SuccessfulTypeCheck uri
+    -- A file whose imports were not all found, or do not all check, is refused as
+    -- `l4 check` refuses it (legalese/l4-ide#1485).
+    mtc <- Rules.useCheckedTypeCheck uri
     case mtc of
       Nothing -> pure Nothing
       Just tcRes

@@ -1485,8 +1485,11 @@ copyInWords modName = \ case
 -- one answered with an internal error that buried the error in the import
 -- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
 -- errors of its own is not: 'EvaluateLazy' has no result for it, and the
--- commands that evaluate on top of its imports' heaps refuse it
--- ('useEvaluableTypeCheck') as they refuse a module that does not typecheck.
+-- commands that evaluate on top of its imports' heaps (@prove@, @coverage@ and
+-- @list-exports@) refuse it ('useEvaluableTypeCheck') as they refuse a module
+-- that does not typecheck. The commands that only read what the module means
+-- ask for more, 'useCheckedTypeCheck': they refuse a module with an import that
+-- finds no module too.
 --
 -- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
 -- a module's heap without the import: jl4-service builds a deployed file's

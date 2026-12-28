@@ -13,12 +13,15 @@
 -- document beside the error and six having said nothing at all.
 --
 -- A command that is not in the table fails the example "has a row for every
--- command", so that the next command written is not forgotten.
+-- command", so that the next command written is not forgotten. A program that
+-- is not a subcommand of @l4@ is not in @l4 --help@, so the table cannot see
+-- it: @jl4-schema@ is the one such program that reads a file, and it has its
+-- own examples below.
 module CliTest.MissingImport (spec, fixtures) where
 
 import Control.Monad (forM_)
 import Data.List (isInfixOf, isPrefixOf, sort)
-import System.Directory (listDirectory, makeAbsolute)
+import System.Directory (findExecutable, listDirectory, makeAbsolute)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -106,6 +109,15 @@ listed heading helpText =
   | l <- takeWhile (not . null) (drop 1 (dropWhile (not . (heading `isPrefixOf`)) (map (filter (/= '\r')) (lines helpText))))
   , "  " `isPrefixOf` l, not ("   " `isPrefixOf` l) ]
 
+-- | The three files @l4 check@ refuses, with what each does and the module
+-- name the error must carry (the type error's has none to name).
+scenarios :: [(String, FilePath, Maybe String)]
+scenarios =
+  [ ("imports a module that does not exist", missingFixture, Just "nosuchmodule")
+  , ("imports a file that imports a module that does not exist", viaFixture, Just "nosuchmodule")
+  , ("imports a file that does not typecheck", viaTypeErrorFixture, Nothing)
+  ]
+
 spec :: FilePath -> Spec
 spec bin = describe "a file whose import cannot be used is refused by every command that reads it (legalese/l4-ide#1485)" $ do
   describe "the table" $ do
@@ -121,11 +133,19 @@ spec bin = describe "a file whose import cannot be used is refused by every comm
       formats `shouldSatisfy` (not . null)
       sort formats `shouldBe` sort exportFormats
 
-  forM_
-    [ ("imports a module that does not exist", missingFixture, Just "nosuchmodule")
-    , ("imports a file that imports a module that does not exist", viaFixture, Just "nosuchmodule")
-    , ("imports a file that does not typecheck", viaTypeErrorFixture, Nothing)
-    ] \ (what, fixture, names) ->
+  -- the same refusal, for a program `l4 --help` does not list
+  forM_ scenarios \ (what, fixture, names) ->
+    it ("jl4-schema refuses a file that " <> what <> ", and writes no schema") $
+      withSystemTempDirectory "l4-missing-import-schema" \ work -> do
+        schema <- findExecutable "jl4-schema" >>= maybe (fail "jl4-schema is not on the PATH: run this with cabal test") pure
+        file <- makeAbsolute fixture
+        Output code sout serr <- runL4In (Just work) Nothing schema [file]
+        code `shouldBe` ExitFailure 1
+        sout `shouldBe` ""
+        forM_ names \ name -> serr `shouldSatisfy` (name `isInfixOf`)
+        listDirectory work >>= (`shouldBe` [])
+
+  forM_ scenarios \ (what, fixture, names) ->
     describe ("a file that " <> what) $ do
       it "is refused by l4 check, which the other commands are held to" $ do
         Output code _ serr <- runL4 bin ["check", fixture]
@@ -145,6 +165,9 @@ spec bin = describe "a file whose import cannot be used is refused by every comm
             Output code sout serr <- runL4In (Just work) Nothing bin (form.formArgs file rows key)
             code `shouldBe` ExitFailure 1
             (serr <> sout) `shouldSatisfy` (not . null)
+            -- deploy and redeploy refuse before they try the server: a clean
+            -- file given the same flags fails at the connection instead
+            (serr <> sout) `shouldNotSatisfy` ("Could not reach" `isInfixOf`)
             -- named in the error output, or, for a form that says why on its
             -- standard output, in that
             forM_ names \ name -> (serr <> sout) `shouldSatisfy` (name `isInfixOf`)

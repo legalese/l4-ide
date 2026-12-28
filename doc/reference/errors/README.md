@@ -1087,7 +1087,7 @@ DECIDE `is ready` IS TRUE
 
 **Error:** `I could not find a module with this name: helpers`, then `Nothing it defines is in scope here; names you expected from it are reported as undefined.`, then `I have tried the following locations:` and the places that were tried, once each, in the order L4 looks. The standard library built into `l4` is listed at its own place, for example `the stdlib embedded in this binary (22 modules, not among them)`, or `the stdlib embedded in this binary (skipped: JL4_LIBRARY_PATH is set)` when that variable is set. On the command line, `l4` also prints `Warning | [Import Resolution] Module not found: helpers`.
 
-This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. Other commands, `l4 render`, `l4 nlg` and the transpilers among them, print the same error and still exit 0; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the measured list.
+This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. So does every other command that reads the file, `l4 render`, `l4 nlg` and the transpilers among them; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the list.
 
 An `IMPORT` names a module that is neither a standard library nor a file `helpers.l4` in your project's root folder or beside the importing file.
 This stops `l4 check`, `l4 run` and deploying, even if nothing from the module is used.
@@ -1290,7 +1290,6 @@ What this does not cover:
   Each prints the errors, writes nothing, and exits with status 1.
   `l4 verify`, `l4 prove`, `l4 coverage`, `l4 lint`, `l4 list-exports`, `l4 render`, `l4 deploy` and `l4 redeploy` also exit with status 1 on such a file, as they did before; `l4 render` still writes its document first.
   Only `l4 run`, the editor and the REPL go on evaluating the rest of the file; `l4 run` then exits with status 1.
-  The test that comes from each `#EVAL` or `#ASSERT` in the Catala output then has no expected value, and `l4 export catala` says that L4 produced no value for it.
 - A bundle sent as a zip of files straight to the `/deployments` endpoint of jl4-service is still evaluated in one case.
   This holds for a service you run yourself and for Legalese Cloud, which accepts such a zip from a signed-in caller and passes it to the service as it is.
   When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions.
