@@ -780,13 +780,15 @@ The command exits with status 0 when every case was `success` or `refused`, and 
 
 #### Checking cases without running them
 
-`--validate-only` checks each case against the facts the rules need, and runs nothing. Its lines have three keys, not five: `input`, `status` (`valid` or `invalid`) and `errors`, the list of problems, which is `[]` for a valid case. The problems are the ones a run reports under `diagnostics`, so `errors` is how a validation line says what `diagnostics` says in a run. A case that could not be read at all, such as a CSV line with the wrong number of cells, is `invalid` here and `error` in a run. The command exits with status 1 when any case is `invalid`, and `--continue-on-error` works as it does in a run.
+`--validate-only` checks each case against the facts the rules need, and does not evaluate the rules. Its lines have three keys, not five: `input`, `status` (`valid` or `invalid`) and `errors`, the list of problems, which is `[]` for a valid case. The problems are the ones a run reports under `diagnostics`, so `errors` is how a validation line says what `diagnostics` says in a run. A case that could not be read at all, such as a CSV line with the wrong number of cells, is `invalid` here and `error` in a run. The command exits with status 1 when any case is `invalid`, and `--continue-on-error` works as it does in a run.
 
-It checks that every fact the rules need is in the case (with `--presumption soft`, a `MAYBE` fact may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `valid` that a run refuses, and `invalid` that a run answers.
+It checks that every fact the rules need is in the case (with `--presumption soft`, a `MAYBE` fact may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `invalid` that a run answers.
+
+A case that passes those checks is then decoded as a run decodes it, by the same decoder, so it is `valid` only if a run would get past its facts. A field a record leaves out, and a value of the wrong type inside a record or a list, are `invalid`, and the error is the run's own sentence, for example `Missing required field 'plan.flag' in JSON object`. Because the decoder needs the file's types, the file is checked again for the cases: once for each 64 of them, and not once for each, and the rules are not evaluated. It evaluates none of the directives of the file or of what it imports (`#EVAL`, `#TRACE` and the rest), so a directive that fails or fetches over the network does not fail a case, though it fails a run. The checks before it keep their own sentences.
 
 **It judges those types, and the forms of a choice type.** A fact whose type is a choice (`DECLARE Party IS ONE OF Landlord, Tenant`) must be the name of one of its choices, written as text, or, for a choice that carries facts, an object with its name as the one key (`{"Circle": {"size": 3}}`). A name that is none, the bare name of a choice that carries facts, or a value in another form is `invalid` with the message a run gives: ``Expected a `Party` for field 'p' written as one of the strings "Landlord", "Tenant", the names of its constructors, but got: "Lodger"``. The same is checked for a choice in a record's field, in an element of a list and in a `MAYBE`, and the message names where it sits (`l.guests[1]`).
-The facts inside a choice that carries them are not judged, as a record's fields are not: `{"Circle": {}}` is `valid`, and the run refuses it for its missing `size`.
-For any other type, such as a `DATE` or a list of numbers, whatever is given is let through, and a bad value fails only when the case is run: an `EITHER` given in another form inside a record is `valid`. With this rule:
+The facts inside a choice that carries them, and a record's fields, are judged by the decoder that follows these checks: `{"Circle": {}}` is `invalid`, for its missing `size`, in the run's words.
+For any other type, such as a `DATE` or a list of numbers, these checks let whatever is given through, and the decoder judges it. With this rule:
 
 ```l4
 @export Echo a date
@@ -795,19 +797,19 @@ GIVETH A DATE
 `echo date` MEANS d
 ```
 
-and the cases `[{"d": "2024-01-15"}, {"d": "not a date"}]`, validation passes both, and a run refuses the second:
+and the cases `[{"d": "2024-01-15"}, {"d": "not a date"}]`, validation passes the first and refuses the second, with the sentence a run gives:
 
 ```
 $ l4 batch echo-date.l4 --inputs dates.json --validate-only
 {"errors":[],"input":{"d":"2024-01-15"},"status":"valid"}
-{"errors":[],"input":{"d":"not a date"},"status":"valid"}
+{"errors":["Could not parse date string 'not a date'. Expected format: YYYY-MM-DD"],"input":{"d":"not a date"},"status":"invalid"}
 
 $ l4 batch echo-date.l4 --inputs dates.json
 {"diagnostics":[],"input":{"d":"2024-01-15"},"output":[{"result":"2024-01-15","trace":null}],"presumed":[],"status":"success"}
 {"diagnostics":["Could not parse date string 'not a date'. Expected format: YYYY-MM-DD"],"input":{"d":"not a date"},"output":[{"result":{"error":"Could not parse date string 'not a date'. Expected format: YYYY-MM-DD\n"},"trace":null}],"presumed":[],"status":"error"}
 ```
 
-So `valid` means a case has the right shape, not that the rules will accept every value in it.
+So `valid` means that a run would get past the case's facts, not that the rules will accept every value in it.
 
 #### What the rules and the file have to be
 

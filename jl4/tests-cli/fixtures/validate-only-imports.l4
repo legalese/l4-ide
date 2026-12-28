@@ -1,0 +1,10 @@
+-- Imports a library whose own #EVAL fetches (validateonlylib.l4).
+-- `--validate-only` evaluates nothing of the file's own and none of the
+-- directives of its imports.
+IMPORT prelude
+IMPORT validateonlylib
+
+@export Id
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`g` a MEANS a PLUS `the library's number`

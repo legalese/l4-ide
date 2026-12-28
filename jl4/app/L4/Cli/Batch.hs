@@ -65,7 +65,7 @@ import qualified Data.Vector as Vector
 import qualified Data.Yaml as Yaml
 import Control.Exception (IOException, try)
 import Control.Monad (void, when)
-import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef)
+import Data.IORef (IORef, atomicModifyIORef', modifyIORef', newIORef, readIORef)
 import Data.Maybe (fromMaybe, isJust)
 import Data.Word (Word8)
 import Data.Char (isAlpha, isAlphaNum)
@@ -86,6 +86,7 @@ import System.IO
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
+import LSP.Core.Types.Location (normalizeFilePath)
 
 import L4.Export
   ( AssumeRewrite(..)
@@ -101,7 +102,7 @@ import L4.Export
   , rewriteModuleAssumes
   )
 import L4.Discharge (Binder (..), readSets, sectionBinders)
-import L4.DirectiveFilter (filterIdeDirectives)
+import L4.DirectiveFilter (filterEveryDirective, filterIdeDirectives)
 import L4.Parser.SrcSpan (prettySrcRangeM)
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.EvaluateLazy
@@ -251,7 +252,7 @@ batchOptionsParser = BatchOptions
         )
   <*> switch
         ( long "validate-only"
-        <> help "Validate each row against the @export parameter schema without evaluating"
+        <> help "Validate each row against the @export parameter schema and decode it as a real run would, without evaluating the rule"
         )
   <*> fixedNowParser
   <*> option presumptionReader
@@ -383,6 +384,11 @@ batchCmd opts = do
       -- correctness path and not a cosmetic one.
       filteredModule = rewriteModuleAssumes unbindRead (filterIdeDirectives (restoreMixfixPatterns tcRes.mixfixRegistry tcRes.module'))
       filteredSource = prettyLayout filteredModule
+      -- The source the decoding check of --validate-only evaluates: the same
+      -- file with no directive left in it, @#TRACE@ and @#CONTRACT@ included,
+      -- which the run keeps and evaluates once for each row. Validating a row
+      -- evaluates nothing of the file's own (it may fetch, post or fail).
+      decodeSource   = prettyLayout (rewriteModuleAssumes unbindRead (filterEveryDirective (restoreMixfixPatterns tcRes.mixfixRegistry tcRes.module')))
       schema         = exportFn.exportParams
       -- Every input the export reads is a field of the wrapper's InputArgs
       -- record, so a default the row may take is that field's TYPICALLY, and
@@ -408,7 +414,15 @@ batchCmd opts = do
   -- The names a row sent that match no input and that the run ignored, for
   -- the one warning each at the end of the run (legalese/l4-ide#1390).
   ignored <- newIORef Map.empty
-  let processed = processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared
+  decodeCache <- newIORef Map.empty
+  let decodeCheck = MkDecodeCheck { dcSource = decodeSource, dcCache = decodeCache }
+      -- --validate-only decodes the rows that pass the schema check a chunk at a
+      -- time, in one program for the chunk, so that the file is typechecked once
+      -- for many rows and not once for each
+      prefetch rows
+        | opts.batchValidateOnly = prefetchDecodes opts evalConfig decodeCheck exportFn.exportName givenParams reads' defaults schema shapes synonyms declared rows
+        | otherwise = pure ()
+      processed = processRow opts evalConfig filteredSource decodeCheck exportFn givenParams reads' defaults schema shapes synonyms declared
       process idx row = noteIgnoredNames ignored opts.batchPresumption schema declared idx row >> processed idx row
       report = reportIgnoredNames (rootNoun (formatSource fmt)) (map (.paramName) schema) ignored
   withOutputHandle opts.batchOutput \h ->
@@ -416,13 +430,13 @@ batchCmd opts = do
       -- NDJSON streams line-by-line so huge batches stay memory-flat: we emit
       -- each envelope, let it become garbage, and never build the row list.
       FmtNdjson -> do
-        outcome <- streamRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
+        outcome <- streamRows (stoppedAt evalConfig) opts.batchContinueOnErr prefetch inputs process
           (\env -> BSL8.hPutStrLn h (Aeson.encode env) >> hFlush h)
         finish h report outcome
       -- The buffered formats must see every row before they can render, so
       -- here (and only here) we retain the whole list of envelopes.
       _ -> do
-        (envs, outcome) <- bufferRows (stoppedAt evalConfig) opts.batchContinueOnErr inputs process
+        (envs, outcome) <- bufferRows (stoppedAt evalConfig) opts.batchContinueOnErr prefetch inputs process
         writeBuffered h opts.batchOutputFormat envs
         finish h report outcome
   where
@@ -464,14 +478,16 @@ withOutputHandle (Just path) act = withFile path WriteMode \h -> do
 streamRows
   :: (Int -> IO ())
   -> Bool
+  -> ([(Int, row)] -> IO ())                 -- ^ called with each chunk of rows before the first of it is processed
   -> [row]
   -> (Int -> row -> IO (Aeson.Value, RowOutcome))
   -> (Aeson.Value -> IO ())
   -> IO RowOutcome
-streamRows stoppedAfter continueOnErr inputs process emit = go (zip [1 :: Int ..] inputs) RowFine
+streamRows stoppedAfter continueOnErr prefetch inputs process emit = go (zip [1 :: Int ..] inputs) RowFine
   where
     go [] !worst = pure worst
     go ((idx, input) : rest) !worst = do
+      when ((idx - 1) `mod` chunkRows == 0) (prefetch (take chunkRows ((idx, input) : rest)))
       (env, outcome) <- process idx input
       emit env
       let !worst' = max worst outcome
@@ -480,6 +496,10 @@ streamRows stoppedAfter continueOnErr inputs process emit = go (zip [1 :: Int ..
       else if outcome == RowFailed && not continueOnErr
         then pure RowFailed              -- stop-on-error (the default)
         else go rest worst'
+
+-- | How many rows 'streamRows' and 'bufferRows' hand to their prefetch at once.
+chunkRows :: Int
+chunkRows = 64
 
 -- | What a row came to, for the batch's exit code, worst last. Only a failed
 -- row trips stop-on-error; an undetermined one does not (U7b). A row that
@@ -497,13 +517,15 @@ data RowOutcome = RowFine | RowUndetermined | RowFailed | RowStopped
 bufferRows
   :: (Int -> IO ())
   -> Bool
+  -> ([(Int, row)] -> IO ())                 -- ^ called with each chunk of rows before the first of it is processed
   -> [row]
   -> (Int -> row -> IO (Aeson.Value, RowOutcome))
   -> IO ([Aeson.Value], RowOutcome)
-bufferRows stoppedAfter continueOnErr inputs process = go (zip [1 :: Int ..] inputs) [] RowFine
+bufferRows stoppedAfter continueOnErr prefetch inputs process = go (zip [1 :: Int ..] inputs) [] RowFine
   where
     go [] acc worst = pure (reverse acc, worst)
     go ((idx, input) : rest) acc worst = do
+      when ((idx - 1) `mod` chunkRows == 0) (prefetch (take chunkRows ((idx, input) : rest)))
       (env, outcome) <- process idx input
       let acc'   = env : acc
           worst' = max worst outcome
@@ -533,6 +555,7 @@ processRow
   :: BatchOptions
   -> EvalConfig
   -> Text                                    -- ^ filtered source
+  -> DecodeCheck                             -- ^ what --validate-only decodes a row with
   -> ExportedFunction
   -> [(Text, Maybe (Type' Resolved))]        -- ^ GIVEN params (call arguments)
   -> ReadInputs                              -- ^ the ASSUMEs and section GIVENs the export reads
@@ -544,7 +567,7 @@ processRow
   -> Int
   -> BatchRow
   -> IO (Aeson.Value, RowOutcome)
-processRow opts _ _ _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
+processRow opts _ _ _ _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
   -- refused while reading the file: an error in either mode
   | opts.batchValidateOnly = pure
       ( Aeson.object
@@ -562,16 +585,31 @@ processRow opts _ _ _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
           , Key.fromString "diagnostics" Aeson..= [reason]
           ]
       , RowFailed )
-processRow opts evalConfig filteredSource exportFn givenParams reads' defaults schema shapes synonyms declared idx (BatchRow source cells)
-  | opts.batchValidateOnly =
-      let errs = validateRow (rootNoun source) opts.batchPresumption synonyms schema shapes input
-          ok   = null errs
-          env  = Aeson.object
+processRow opts evalConfig filteredSource decodeCheck exportFn givenParams reads' defaults schema shapes synonyms declared idx (BatchRow source cells)
+  | opts.batchValidateOnly = do
+      -- The schema check says what it can tell from the export's parameters and
+      -- is lenient on what it cannot judge (a record's fields, a choice type's
+      -- constructors, a list's cells). A row it passes is then decoded by the
+      -- decoder the real run uses, which is the only judge of those, so a row is
+      -- "valid" only when the real run would get past its inputs
+      -- (legalese/l4-ide#1485, old smucclaw/l4-ide#1009).
+      let schemaErrs = validateRow (rootNoun source) opts.batchPresumption synonyms schema shapes input
+      errs <- if null schemaErrs
+        then do
+          -- decoded ahead with the rest of its chunk ('prefetchDecodes'), or
+          -- on its own when it was not
+          ahead <- atomicModifyIORef' decodeCheck.dcCache (\m -> (Map.delete idx m, Map.lookup idx m))
+          case ahead of
+            Just refusals -> pure refusals
+            Nothing -> concat <$> decodeRefusals evalConfig decodeCheck.dcSource exportFn.exportName givenParams reads' defaults opts.batchFile idx [input]
+        else pure schemaErrs
+      let ok  = null errs
+          env = Aeson.object
             [ Key.fromString "input"  Aeson..= input
             , Key.fromString "status" Aeson..= (if ok then "valid" else "invalid" :: Text)
             , Key.fromString "errors" Aeson..= errs
             ]
-      in pure (env, if ok then RowFine else RowFailed)
+      pure (env, if ok then RowFine else RowFailed)
   -- With presumption hard, a name that matches no input refuses the case
   -- before it is evaluated. It says the name and then the inputs the case
   -- leaves out, so that a misspelt input is named with the input left out in
@@ -615,9 +653,7 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
           -- `l4 run` reads an #EVAL of the call.
           -- (The wrapper asks for JUST (f args) exactly when it has inputs,
           -- given or assumed: see 'generateBatchWrapper'.)
-          rowConfig
-            | null givenParams && null reads'.allReads = evalConfig
-            | otherwise   = evalConfig { answerInJust = True }
+          rowConfig = rowEvalConfig evalConfig givenParams reads'
       (evalErrs, mEval) <- runOneshot rowConfig virtualPath \nfp -> do
         let uri = normalizedFilePathToUri nfp
         _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) combinedProgram
@@ -768,6 +804,98 @@ resultRefusalMsgs (MkEvalDirectiveResult _ res _ _ _ _ _ _) = case res of
 ----------------------------------------------------------------------------
 -- Row validation (for --validate-only)
 ----------------------------------------------------------------------------
+
+-- | The configuration a row is evaluated under. A function with inputs is asked
+-- for as @JUST (f args)@, and that @JUST@ is the wrapper's, so the answer inside
+-- it is read as deep as @l4 run@ reads an @#EVAL@ of the call. (The wrapper asks
+-- for @JUST (f args)@ exactly when it has inputs, given or assumed: see
+-- 'generateBatchWrapper'.) The real run and the decoding check of
+-- @--validate-only@ ('decodeRefusals') both use it.
+rowEvalConfig :: EvalConfig -> [(Text, Maybe (Type' Resolved))] -> ReadInputs -> EvalConfig
+rowEvalConfig evalConfig givenParams reads'
+  | null givenParams && null reads'.allReads = evalConfig
+  | otherwise = evalConfig { answerInJust = True }
+
+-- | What --validate-only decodes a row with: the file with no directive left in
+-- it, and a cache of what chunks of rows have been decoded to ahead of their
+-- turn, by row number.
+data DecodeCheck = MkDecodeCheck
+  { dcSource :: Text
+  , dcCache  :: IORef (Map.Map Int [Text])
+  }
+
+-- | Decode a chunk of rows ahead of their turn: those the schema check passes
+-- are decoded together, in one program, and what each was refused with is put
+-- in the cache. The file is typechecked once for the chunk and not once for
+-- each row, as the run does; the decoder is the run's.
+prefetchDecodes
+  :: BatchOptions
+  -> EvalConfig
+  -> DecodeCheck
+  -> Text                                    -- ^ the export's name
+  -> [(Text, Maybe (Type' Resolved))]        -- ^ GIVEN params (call arguments)
+  -> ReadInputs                              -- ^ the ASSUMEs and section GIVENs the export reads
+  -> Map.Map Text (Expr Resolved)            -- ^ the defaults a row may take, by input
+  -> [ExportedParam]                         -- ^ full schema for validation
+  -> TypeShapes
+  -> Map.Map Unique (Type' Resolved)
+  -> DeclaredInputs
+  -> [(Int, BatchRow)]
+  -> IO ()
+prefetchDecodes opts evalConfig decodeCheck funName givenParams reads' defaults schema shapes synonyms declared rows =
+  case wanted of
+    [] -> pure ()
+    ((first, _) : _) -> do
+      refusals <- decodeRefusals evalConfig decodeCheck.dcSource funName givenParams reads' defaults opts.batchFile first (map snd wanted)
+      modifyIORef' decodeCheck.dcCache (Map.union (Map.fromList (zip (map fst wanted) refusals)))
+  where
+    wanted =
+      [ (idx, input)
+      | (idx, BatchRow source cells) <- rows
+      , let input = declareInputs declared source cells
+      , null (validateRow (rootNoun source) opts.batchPresumption synonyms schema shapes input) ]
+
+-- | What the real run's decoder refuses in each of these rows: the file with the
+-- same generated record, decoder and payload as the real run's wrapper
+-- ('decodingPreamble'), the real call as a definition that is checked and never
+-- evaluated, and a directive for each row that decodes it and does nothing
+-- else, evaluated under the same configuration. The rule is not evaluated, and
+-- the file's own directives were left out of the source. One list of refusals
+-- for each row, empty when it decodes, or when the export takes no inputs.
+--
+-- A wrapper that does not typecheck gives the checker's errors for each row, as
+-- the real run gives them for the row.
+decodeRefusals
+  :: EvalConfig
+  -> Text                                    -- ^ the source, with no directive in it
+  -> Text                                    -- ^ the export's name
+  -> [(Text, Maybe (Type' Resolved))]        -- ^ GIVEN params (call arguments)
+  -> ReadInputs                              -- ^ the ASSUMEs and section GIVENs the export reads
+  -> Map.Map Text (Expr Resolved)            -- ^ the defaults a row may take, by input
+  -> FilePath
+  -> Int                                     -- ^ the number of the first row
+  -> [Aeson.Value]
+  -> IO [[Text]]
+decodeRefusals _ _ _ _ _ _ _ _ [] = pure []
+decodeRefusals evalConfig source funName givenParams reads' defaults file idx inputs
+  | null givenParams && null reads'.allReads = pure (map (const []) inputs)
+  | otherwise = do
+      let program     = source <> generateDecodeCheck funName givenParams reads' defaults inputs
+          virtualPath = file ++ ".validate" ++ show idx ++ ".l4"
+          unchecked   = ["The row could not be checked: the file with its decoder did not typecheck"]
+      -- The file's imports are evaluated for their declarations alone: a
+      -- library's own directives, a @FETCH@ among them, are not run to
+      -- validate a row ('directivesOnlyIn').
+      let config = (rowEvalConfig evalConfig givenParams reads') { directivesOnlyIn = Just (normalizedFilePathToUri (normalizeFilePath virtualPath)) }
+      (evalErrs, mEval) <- runOneshot config virtualPath \nfp -> do
+        _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) program
+        Shake.use Rules.EvaluateLazy (normalizedFilePathToUri nfp)
+      pure case mEval of
+        Nothing -> map (const (if null evalErrs then unchecked else evalErrs)) inputs
+        -- the module's directives are the decoding ones, one for each row: the file's own were left out of its source, and an import's are not evaluated
+        Just results
+          | length results == length inputs -> map resultExceptionMsgs results
+          | otherwise -> map (const unchecked) inputs
 
 -- | Best-effort validation of one input row against the export schema.
 -- Checks that required params are present, that non-@MAYBE@ params are
@@ -1572,18 +1700,56 @@ generateBatchWrapper funName givenParams reads' defaults inputJson
         ]
   | otherwise =
       Text.unlines $
-        [ ""
-        , "-- ========== GENERATED WRAPPER =========="
-        , ""
-        , generateInputRecord defaults (givenParams <> reads'.allReads)
-        , ""
-        , generateDecoder
-        , ""
-        , generateJsonPayload inputJson
-        , ""
-        ]
-        ++ [ generateAssumeBinding a | a@(name, _) <- reads'.allReads, name `Set.member` reads'.writtenAssumes ]
+        decodingPreamble givenParams reads' defaults inputJson
         ++ [ generateEvalDirective funName givenParams reads'.suppliedBinders ]
+
+-- | The wrapper's first part: the record each row decodes into, the decoder,
+-- the row's payload, and the binding of each @ASSUME@ the export reads (the file
+-- does not check without them). The real run and the decoding check of
+-- @--validate-only@ ('generateDecodeCheck') are both written on it, so that the
+-- check is the real run's own decoder and not a second copy of it.
+decodingPreamble
+  :: [(Text, Maybe (Type' Resolved))]
+  -> ReadInputs
+  -> Map.Map Text (Expr Resolved)
+  -> Aeson.Value
+  -> [Text]
+decodingPreamble givenParams reads' defaults inputJson =
+  [ ""
+  , "-- ========== GENERATED WRAPPER =========="
+  , ""
+  , generateInputRecord defaults (givenParams <> reads'.allReads)
+  , ""
+  , generateDecoder
+  , ""
+  , generateJsonPayload inputJson
+  , ""
+  ]
+  ++ [ generateAssumeBinding a | a@(name, _) <- reads'.allReads, name `Set.member` reads'.writtenAssumes ]
+
+-- | The wrapper of the decoding check: the real run's preamble (on the first
+-- row's payload), the real run's call written as a definition that is checked
+-- and never evaluated ('rowCall'), and a directive for each row that decodes it
+-- and does not call the rule. The other rows' payloads are definitions of
+-- their own.
+generateDecodeCheck
+  :: Text
+  -> [(Text, Maybe (Type' Resolved))]
+  -> ReadInputs
+  -> Map.Map Text (Expr Resolved)
+  -> [Aeson.Value]
+  -> Text
+generateDecodeCheck _ _ _ _ [] = ""
+generateDecodeCheck funName givenParams reads' defaults (firstPayload : morePayloads) =
+  Text.unlines
+    ( decodingPreamble givenParams reads' defaults firstPayload
+      ++ [ "DECIDE `l4 batch --validate-only: the call a row makes` IS" ]
+      ++ rowCall funName givenParams reads'.suppliedBinders
+      ++ [ "", "#EVAL decodeArgs inputJson" ]
+      ++ concat
+           [ [ "", "DECIDE " <> name <> " IS " <> escapeAsL4String payload, "#EVAL decodeArgs " <> name ]
+           | (k, payload) <- zip [2 :: Int ..] morePayloads
+           , let name = "`l4 batch --validate-only: the payload of row " <> Text.pack (show k) <> " of the chunk`" ] )
 
 -- | Bind one read ASSUME to its field of the decoded row. Only the
 -- @RIGHT@ branch is needed: the @#EVAL@ directive decodes the row first
@@ -1657,9 +1823,16 @@ escapeAsL4String val =
   in showStringLit jsonText
 
 generateEvalDirective :: Text -> [(Text, Maybe (Type' Resolved))] -> [Text] -> Text
-generateEvalDirective funName params binders = Text.unlines
-  [ "#EVAL"
-  , "  CONSIDER decodeArgs inputJson"
+generateEvalDirective funName params binders = Text.unlines ("#EVAL" : rowCall funName params binders)
+
+-- | The expression the real run evaluates for a row: decode it, and call the
+-- export on what came out. The decoding check of @--validate-only@ writes it as
+-- a definition that nothing evaluates, so that the file with this call is
+-- checked as the real run checks it and a call that does not typecheck (an
+-- ambiguous mixfix name, say) refuses every row, as it does there.
+rowCall :: Text -> [(Text, Maybe (Type' Resolved))] -> [Text] -> [Text]
+rowCall funName params binders =
+  [ "  CONSIDER decodeArgs inputJson"
   , "    WHEN RIGHT args THEN JUST (" <> functionCall <> ")"
   , "    WHEN LEFT error THEN NOTHING"
   ]

@@ -1,0 +1,20 @@
+-- A file whose own #TRACE directive fetches over the network and then fails.
+-- `l4 batch --validate-only` checks a row's inputs and evaluates nothing of the
+-- file's own: it must neither make the request nor call the row invalid for it
+-- (legalese/l4-ide#1485, old smucclaw/l4-ide#1009). The request would fail
+-- at once, because its host does not resolve.
+IMPORT prelude
+
+DECLARE Party IS ONE OF Tenant
+DECLARE Act IS ONE OF pay
+
+GIVETH A DEONTIC Party Act
+c MEANS PARTY Tenant MUST pay PROVIDED (FETCH "https://127.0.0.1:1/x") EQUALS "a" WITHIN 5
+
+#TRACE c AT 0 WITH
+    PARTY Tenant DOES pay AT 1
+
+@export Id
+GIVEN a IS A NUMBER
+GIVETH A NUMBER
+`f` a MEANS a

@@ -89,6 +89,7 @@ import qualified CliTest.NumberTraceClock as NumberTraceClock
 import qualified CliTest.AnswerWhole as AnswerWhole
 import qualified CliTest.StampOrder as StampOrder
 import qualified CliTest.TraceOrder as TraceOrder
+import qualified CliTest.ValidateOnly as ValidateOnly
 import qualified CliTest.DmnBpmn as DmnBpmn
 import qualified CliTest.Ledger as Ledger
 import qualified CliTest.Lint as Lint
@@ -1323,6 +1324,7 @@ runSuite = do
          , AnswerWhole.fixtures
          , StampOrder.fixtures
          , TraceOrder.fixtures
+         , ValidateOnly.fixtures
          , WithOverride.fixtures
          , DeprecatedTypically.fixtures
          , Budgets.fixtures
@@ -11246,6 +11248,7 @@ spec bin = do
   NumberTraceClock.spec bin
   StampOrder.spec bin
   TraceOrder.spec bin
+  ValidateOnly.spec bin
   WithOverride.spec bin
   DeprecatedTypically.spec bin
   Deploy.spec bin

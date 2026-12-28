@@ -256,6 +256,7 @@ test-suite l4-cli-test
     CliTest.AnswerWhole
     CliTest.StampOrder
     CliTest.TraceOrder
+    CliTest.ValidateOnly
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove
