@@ -81,11 +81,13 @@ import L4.Cli.Prove (inSafeMode)
 import L4.Cli.Run (limitField)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy
-  ( EvalDirectiveResult (..)
+  ( EvalConfig (..)
+  , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
   , Refusal (..)
   , evalDirectiveResultToJsonWithFields
+  , failedIfCut
   , prettyEvalException
   , undeterminedJson
   )
@@ -125,7 +127,7 @@ listExportsCmd :: ListExportsOptions -> IO ()
 listExportsCmd opts = do
   -- Evaluated in safe mode, as @l4 prove@, @l4 verify@ and @l4 coverage@ do:
   -- no @FETCH@ or @POST@ request is made.
-  evalConfig <- withEvalLimits opts.leLimits . inSafeMode =<< makeEvalConfig opts.leFixedNow
+  evalConfig <- withEvalLimits opts.leLimits . inSafeMode . (\ c -> c { readWholeAnswer = True }) =<< makeEvalConfig opts.leFixedNow
   -- The paths of the files given, which no copy of a file may be named as
   -- ('copyPaths').
   let given = Set.fromList [ fromNormalizedFilePath (normalizeFilePath f) | f <- NonEmpty.toList opts.leFiles ]
@@ -315,7 +317,7 @@ notEvaluated = Answer "error" [("error", val ("the evaluation of the file gave n
 -- | The answer a @#EVAL@ gave, in the words of the statuses of @l4 batch@: its
 -- value is what @l4 batch@ prints under @"result"@ ('evalDirectiveResultToJsonWithFields').
 answerOf :: ConstructorFieldNames -> EvalDirectiveResult -> Answer
-answerOf fields r = case r.result of
+answerOf fields r0 = case r.result of
   Reduction (Reduced _) ->
     let written = case evalDirectiveResultToJsonWithFields fields r of
           Aeson.Object o -> o
@@ -337,6 +339,10 @@ answerOf fields r = case r.result of
       [ ("undetermined", val (fromMaybe Aeson.Null (undeterminedJson (Reduction o)))) ]
       True
   Assertion _ -> notEvaluated
+  where
+    -- an answer cut short at a limit is an error on that export, not a
+    -- value with a null where the rest of a list should be
+    r = failedIfCut r0
 
 ----------------------------------------------------------------------------
 -- The line of one file

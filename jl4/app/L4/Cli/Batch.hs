@@ -114,6 +114,7 @@ import L4.EvaluateLazy
   , AssertionOutcome(..)
   , ReductionOutcome(..)
   , evalDirectiveResultToJsonWithFields
+  , failedIfCut
   , prettyEvalException
   , prettyRefusal
   , prettyUndetermined
@@ -268,7 +269,7 @@ batchOptionsParser = BatchOptions
 
 batchCmd :: BatchOptions -> IO ()
 batchCmd opts = do
-  evalConfig0 <- withEvalLimits opts.batchLimits =<< makeEvalConfig opts.batchFixedNow
+  evalConfig0 <- withEvalLimits opts.batchLimits . (\ c -> c { readWholeAnswer = True }) =<< makeEvalConfig opts.batchFixedNow
   -- T4: one switch for the whole evaluation. The JSON decoder reads it for
   -- every input and record field it fills; discharge reads it for a section
   -- binder (which batch supplies through the decoder anyway, see below).
@@ -622,7 +623,9 @@ processRow opts evalConfig filteredSource exportFn givenParams reads' defaults s
         _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) combinedProgram
         results <- Shake.use Rules.EvaluateLazy uri
         tc <- Shake.use Rules.SuccessfulTypeCheck uri
-        pure ((,) <$> results <*> tc)
+        -- an answer cut short at a limit is a failed row, not a row with a
+        -- null where the rest of the list should be (smucclaw/l4-ide#1005)
+        pure ((,) <$> fmap (map failedIfCut) results <*> tc)
       let presumed = case mEval of
             Nothing               -> []
             Just (evalResults, _) -> rowPresumed schema evalResults

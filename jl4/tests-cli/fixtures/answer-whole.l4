@@ -1,0 +1,40 @@
+-- Typechecks cleanly. Each export answers a list of n numbers, bare, inside
+-- the rule's own JUST and inside a record, and one answers m lists of k numbers.
+-- A caller that hands the answer on (`l4 batch`, `l4 list-exports`, the service)
+-- reads each list cell by cell to the list length limit (100000 cells unless
+-- JL4_MAX_LIST_CELLS says otherwise), and a cell takes no level of the cells
+-- after it, so a list of 250 is answered whole, and so is a list of lists of
+-- which none is past the limit. Past the limit the answer is not given: the
+-- row fails with the limit's name. `l4 run` shows 200 elements of a list and ends
+-- it in "...".
+DECLARE Roll HAS
+  entries IS A LIST OF NUMBER
+  size    IS A NUMBER
+
+@export the numbers from n down to 1
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`count down` n MEANS
+  IF n EQUALS 0 THEN EMPTY ELSE n FOLLOWED BY `count down` (n MINUS 1)
+
+@export the same numbers in the rule's own JUST
+GIVEN n IS A NUMBER
+GIVETH A MAYBE (LIST OF NUMBER)
+`count down in a MAYBE` n MEANS JUST (`count down` n)
+
+@export the same numbers in a record
+GIVEN n IS A NUMBER
+GIVETH A Roll
+`count down in a record` n MEANS Roll WITH entries IS `count down` n, size IS n
+
+@export m lists of k numbers each
+GIVEN m IS A NUMBER, k IS A NUMBER
+GIVETH A LIST OF (LIST OF NUMBER)
+`lists of numbers` m k MEANS
+  IF m EQUALS 0 THEN EMPTY ELSE (`count down` k) FOLLOWED BY `lists of numbers` (m MINUS 1) k
+
+#EVAL `count down` 250
+
+@export the same numbers, for an export with no inputs
+GIVETH A LIST OF NUMBER
+`all of them` MEANS `count down` 250

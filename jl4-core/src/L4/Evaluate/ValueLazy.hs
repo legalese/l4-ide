@@ -581,6 +581,12 @@ data NullaryBuiltinFun
   | NullaryTimezone          -- ^ Returns document IANA timezone name from TemporalContext
   | NullaryCurrentTime       -- ^ Returns current local TIME (requires TIMEZONE IS)
   | NullaryRulesEffectiveDate -- ^ Returns tcRuleValidTime (rule-version axis); falls back to localized today
+  | NullaryFails !Text
+    -- ^ Fails with this message when it is read. Not a name in any program: the
+    -- deep pin of @EVAL AS OF@, @UNDER …@ and @VALUE AT@ puts it where a list
+    -- goes on past the limit it is read to, so that reading the start of the
+    -- list answers and reading past the limit fails and names it
+    -- ('L4.EvaluateLazy.Machine.snapshotVal').
   deriving stock (Show)
 
 data UnaryBuiltinFun
@@ -696,6 +702,7 @@ instance NFData NullaryBuiltinFun where
   rnf NullaryTimezone = ()
   rnf NullaryCurrentTime = ()
   rnf NullaryRulesEffectiveDate = ()
+  rnf (NullaryFails t) = rnf t
 
 instance NFData UnaryBuiltinFun where
   rnf :: UnaryBuiltinFun -> ()

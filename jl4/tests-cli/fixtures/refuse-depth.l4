@@ -1,8 +1,13 @@
 -- Typechecks cleanly. Each rule answers a list of n numbers whose end raises:
 -- a REFUSE or a division by zero, either as one more element or as the rest
--- of the list. A directive reads a list answer only so deep, so it reaches
--- that end for the smaller n below and not for the larger. `l4 run` and
--- `l4 batch` must reach it for the same n.
+-- of the list. A directive reads a list answer cell by cell and a cell takes
+-- no level of the cells after it, so it reaches that end for every n below,
+-- as it does for a list of any length up to the list length limit. (Before
+-- legalese/l4-ide#1485 each cell was a level, and it reached the end for the
+-- smaller n only.) `l4 batch` reaches it for every n; `l4 run` reads 201 cells
+-- of a list and shows 200, so it reaches the end of the list for n up to 200
+-- and a refusal as the rest of the list for n up to 201 (the tests beside this
+-- file give the verdicts).
 @export the numbers, then a refusal as one more element
 GIVEN n IS A NUMBER
 GIVETH A LIST OF NUMBER

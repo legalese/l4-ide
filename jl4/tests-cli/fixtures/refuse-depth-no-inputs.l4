@@ -1,8 +1,9 @@
 -- Typechecks cleanly. An export with no inputs answers a list inside its own
--- JUST, and the list ends in a refusal one level below the depth a directive
--- reads, because the rule's JUST takes a level. `l4 run` answers it, and
--- `l4 batch` must too: with no inputs it asks for the export bare, so there
--- is no JUST of its own to see through.
+-- JUST, and the list ends in a refusal. A list's length is no depth, so the
+-- directive reaches the refusal, and `l4 run` says so. `l4 batch` must too:
+-- with no inputs it asks for the export bare, so there is no JUST of its own
+-- to see through. (Before legalese/l4-ide#1485 the refusal lay one level
+-- below the depth read and both answered.)
 GIVEN n IS A NUMBER
 GIVETH A LIST OF NUMBER
 `refusal in the list` n MEANS

@@ -10,6 +10,7 @@ import qualified Data.Time.Format.ISO8601 as ISO8601
 import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
+import L4.Evaluate.ReadBudget (Cut (..), cutMessage, cutOf)
 import qualified L4.EvaluateLazy as Eval
 import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, jsonDateText, directDateText, directTimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
@@ -1231,6 +1232,9 @@ requestEvalConfig policy presumption viaWrapper = do
       -- deployment that a restore let through with one: see
       -- 'compiledEvalConfig'.
     , Eval.allowImportsUnderHeadings = True
+      -- The answer goes to a program: a list is read to the list length limit,
+      -- and one that goes past it is an error ('Eval.failedIfCut').
+    , Eval.readWholeAnswer = True
     }
 
 -- | A top-level @null@ is the same request on every surface: a key with no
@@ -1633,6 +1637,10 @@ handleEvalResultDirect undeclared ei result trace traceLevel includeGraphViz mMo
   Eval.Reduction (Eval.ReducedErrored evalExc) -> throwError $ InterpreterError $ evalExceptionText undeclared evalExc
   -- as the Stuck it used to be (UNKNOWN-EVALUATION-SPEC §4.7.4)
   Eval.Reduction o@(Eval.ReducedUndetermined _) -> throwError $ InterpreterError $ Eval.prettyReductionOutcome o
+  -- an answer that stops short of the value, at the depth or list limit, is
+  -- refused with the limit's name, not answered with a null in the place of
+  -- the rest (smucclaw/l4-ide#1005)
+  Eval.Reduction (Eval.Reduced val) | Just cut <- cutOf val -> throwError $ InterpreterError (cutMessage cut)
   Eval.Reduction (Eval.Reduced val) -> do
     r <- nfToFnLiteral ei val
     pure $ ResponseWithReason
@@ -1976,11 +1984,10 @@ fnLiteralToJson = \case
 -- path gives. "Could not compute" does not arrive as @null@ on either path:
 -- an evaluation that fails is 'Eval.ReducedErrored' and is refused. Nor can
 -- the top-level value be the evaluator's 'Eval.Omitted' truncation marker:
--- 'Eval.nf' starts at depth 'maximumStackSize' (200) and marks 'Eval.Omitted'
--- only below depth 0, so the direct path's answer is read at depth 200 and
--- this path's, one level inside the envelope, at 199. 'Eval.Omitted' appears
--- only nested, as the @null@s that end a list answer cut short at the README's
--- limit on list answers.
+-- 'Eval.nf' marks 'Eval.Omitted' only where a part of the value is past its
+-- budget ('L4.Evaluate.ReadBudget'), and the value as a whole never is.
+-- 'Eval.Omitted' appears only nested, and 'handleEvalResultDirect' refuses an
+-- answer that has one, naming the limit that stopped it (smucclaw/l4-ide#1005).
 handleEvalResult
   :: UndeclaredNames
   -> EntityInfo
@@ -2245,7 +2252,9 @@ buildImportEnvironment filepath source moduleContext _entityInfo = do
 
 nfToFnLiteral :: (Monad m) => EntityInfo -> Eval.NF -> ExceptT EvaluatorError m FnLiteral
 nfToFnLiteral ei (Eval.MkNF v) = valueToFnLiteral ei v
-nfToFnLiteral _  Eval.Omitted  = pure FnUnknown
+-- 'handleEvalResultDirect' refuses an answer with an 'Eval.Omitted' in it, so
+-- this is not reached from there; it is not a value to hand on either.
+nfToFnLiteral _  Eval.Omitted  = throwError $ InterpreterError (cutMessage CutDepth)
 
 valueToFnLiteral :: (Monad m) => EntityInfo -> Eval.Value Eval.NF -> ExceptT EvaluatorError m FnLiteral
 valueToFnLiteral ei = \case
@@ -2425,7 +2434,7 @@ extractFieldNamesFromType ty = case ty of
       nameToText . TypeCheck.getName <$> maybeName
 
 listToFnLiteral :: Monad m => EntityInfo -> DList FnLiteral -> Eval.NF -> ExceptT EvaluatorError m FnLiteral
-listToFnLiteral _  acc Eval.Omitted                     = pure (FnArray (toList (DList.snoc acc FnUnknown)))
+listToFnLiteral _  acc Eval.Omitted                      = throwError $ InterpreterError (cutMessage (CutList (length acc)))
 listToFnLiteral _  acc (Eval.MkNF Eval.ValNil)          = pure (FnArray (toList acc))
 listToFnLiteral ei acc (Eval.MkNF (Eval.ValCons v1 v2)) = do
   l1 <- nfToFnLiteral ei v1

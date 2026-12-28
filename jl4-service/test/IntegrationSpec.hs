@@ -1489,6 +1489,18 @@ spec = describe "integration" do
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool False)
 
   describe "answers on the direct and wrapper paths (smucclaw/l4-ide#1003)" do
+    -- The list length limit (100,000 cells; JL4_MAX_LIST_CELLS) is the
+    -- service's as well. The service's own memory limit would stop a list
+    -- this long first at its default, so these run with that limit lifted.
+    -- A list of exactly the limit is answered whole, and one cell more is
+    -- refused with the limit's name, on the direct path and on the wrapper's
+    -- (smucclaw/l4-ide#1005).
+    aroundAll (\k -> withServiceFromSourcesOpts (testOptions { maxEvalMemoryMb = 100_000, evalTimeout = 120 }) "wire-long" [("probe.l4", wireProbeJL4)] (curry k)) do
+      forM_ wireLongCases \(caseId, args, expected) ->
+        it (Text.unpack (caseId <> " long list " <> Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode args)))) \(baseUrl, mgr) -> do
+          resp <- evalFunction baseUrl mgr "wire-long" "long%20list" (Aeson.object ["arguments" Aeson..= args])
+          resp `shouldCarry` expected
+
     -- The wrapper answers JUST (f args). Its JUST used to be dissolved with
     -- every other JUST before anything looked at it, so a NOTHING answer came
     -- back as an error and a one-element list as its element.
@@ -7889,6 +7901,10 @@ data WireOutcome
     -- ^ 422, with an error message that contains this text
   | RefusedWith Text
     -- ^ 200, tagged Refused, with the refusal of this reason in place of an answer
+  | CountDownOf Int
+    -- ^ 200, with the whole list n, n - 1 .. 1 as the answer. Checked by its
+    -- length, its ends and its order, so that a failure shows the status and
+    -- the start of the body and not a diff of two lists of 100000.
 
 -- | How the service writes a refusal wherever it answers one: in the
 -- @contents@ of an evaluation tagged Refused and in an MCP tool result, with
@@ -7907,6 +7923,16 @@ shouldCarry resp = \case
   RefusedWith reason ->
     (statusCode' resp, wireAt resp ["tag"], wireAt resp ["contents"])
       `shouldBe` (200, Right (Aeson.String "Refused"), Right (refusalOf reason []))
+  CountDownOf k -> do
+    let body = LBS.take 300 (responseBody resp)
+        ok = case wireAt resp ["contents", "result", "value"] of
+          Right (Aeson.Array xs) ->
+            let ns = [ x | Aeson.Number x <- toList xs ]
+            in length ns == length xs && ns == map fromIntegral [k, k - 1 .. 1]
+          _ -> False
+    unless (statusCode' resp == 200 && ok) $
+      expectationFailure ("expected status 200 and the list " <> show k <> " down to 1; got status "
+        <> show (statusCode' resp) <> ", body begins " <> show body)
   Refuses t -> do
     statusCode' resp `shouldBe` 422
     wireAt resp ["contents", "contents"] `shouldSatisfy` \case
@@ -7927,8 +7953,24 @@ caseKeys resp keys = case wireAt resp ["cases"] of
   Right (Aeson.Array cs) -> Just [ [ Aeson.KeyMap.lookup k c | k <- keys ] | Aeson.Object c <- toList cs ]
   _ -> Nothing
 
+-- | The long-list cases that need the memory limit lifted (the comment at
+-- "answers on the direct and wrapper paths" says why): the case id, the
+-- arguments and the outcome.
+wireLongCases :: [(Text, Aeson.Value, WireOutcome)]
+wireLongCases =
+  [ ("F7", args [n 100000, direct], CountDownOf 100000)
+  , ("F8", args [n 100001, direct], Refuses "the list length limit")
+  , ("F9", args [n 100001, wrapper], Refuses "the list length limit")
+  ]
+ where
+  args = Aeson.object
+  n :: Int -> (Aeson.Key, Aeson.Value)
+  n v = "n" Aeson..= v
+  direct = "pad" Aeson..= (1 :: Int)
+  wrapper = "pad" Aeson..= Aeson.object []
+
 -- | Requests against 'wireProbeJL4': the 28 measured for smucclaw/l4-ide#1003,
--- then B7, B8, D3d and E1-E4. A pad of 1 keeps a request on the direct path
+-- then B7, B8, D3d, E1-E4 and F1-F9. A pad of 1 keeps a request on the direct path
 -- and a pad of {} sends it through the wrapper; on this endpoint a JSON null
 -- is a missing input, and stays direct. Every 200 answer on the wrapper path
 -- is the direct path's. Against main, A1-A7, B7, B8, C1 and C2 differ only by
@@ -7979,8 +8021,21 @@ wireCases =
   , ("E2", "penalty", args [n 5, wrapper], Answers (Aeson.String "Nothing"))
   , ("E3", "verdict", args [n 5, direct], Answers verdict)
   , ("E4", "verdict", args [n 5, wrapper], Answers verdict)
+    -- A list answer is given whole, however many elements it has up to the
+    -- list length limit, bare or inside another value, on both paths
+    -- (legalese/l4-ide#1485; before it, one of more than 200 elements came
+    -- back ending in two nulls, with status 200). Past the limit the call
+    -- fails with the limit's name.
+  , ("F1", "long list", args [n 250, direct], Answers (countDown 250))
+  , ("F2", "long list", args [n 250, wrapper], Answers (countDown 250))
+  , ("F3", "long maybe", args [n 250, direct], Answers (countDown 250))
+  , ("F4", "long maybe", args [n 250, wrapper], Answers (countDown 250))
+  , ("F5", "long record", args [n 250, direct], Answers (Aeson.object ["Roll" Aeson..= Aeson.object ["entries" Aeson..= countDown 250, "size" Aeson..= (250 :: Int)]]))
+  , ("F6", "long record", args [n 250, wrapper], Answers (Aeson.object ["Roll" Aeson..= Aeson.object ["entries" Aeson..= countDown 250, "size" Aeson..= (250 :: Int)]]))
   ]
  where
+  countDown :: Int -> Aeson.Value
+  countDown k = Aeson.toJSON [k, k - 1 .. 1]
   args = Aeson.object
   n :: Int -> (Aeson.Key, Aeson.Value)
   n v = "n" Aeson..= v

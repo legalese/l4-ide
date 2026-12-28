@@ -57,6 +57,7 @@ module L4.EvaluateLazy.Machine
 , getSafeMode
 , formatUTCTimeIso
 , getAnswerInJust
+, getReadBudget
 -- * The string parsers TODATE and TOTIME use, and the reader of a DATETIME from
 -- text that TODATETIME, JSONDECODE and DATETIME_FROM_TEXT use, for callers that
 -- must agree with them (jl4-service names the input one of them refused, and
@@ -217,6 +218,7 @@ import L4.Evaluate.Ledger
   , Path
   )
 import L4.Evaluate.Operators
+import L4.Evaluate.ReadBudget
 import L4.Evaluate.ValueLazy
 import L4.TemporalContext (CtxReads (..), EvalClause (..), LedgerNow (..), LedgerReadKey, ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
 import Control.Applicative ((<|>))
@@ -436,7 +438,7 @@ data Frame =
   | ValueAtFrame TemporalContext
   -- Deep pinning (smucclaw/l4-ide#934): see 'startDeepPin'
   | DeepPinRestore TemporalContext
-  | DeepPinStep !Int !(Set Address) [(Int, Reference)] WHNF
+  | DeepPinStep !ReadBudget !(Set Address) [(ReadBudget, Reference)] WHNF
   | UpdateThunk Reference !CtxReads !(Maybe (CtxReads, WHNF))
     -- ^ write-back frame for a thunk force; carries the ENCLOSING span's
     -- saved read accumulator, merged back in 'backward' (T6), plus the
@@ -957,6 +959,7 @@ data EvalState =
       -- they were forced: W8's \"took its default\" event. Per directive,
       -- like 'notes' (swapped fresh by 'L4.EvaluateLazy.withFreshLedger').
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
+    , readWholeAnswer :: !Bool     -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     }
@@ -3460,6 +3463,15 @@ getSafeMode = asks (.safeMode)
 
 getAnswerInJust :: Eval Bool
 getAnswerInJust = asks (.answerInJust)
+
+-- | The budget an answer is read with: the whole list length limit for a
+-- caller that hands the answer on, the shown one for every other
+-- ('L4.EvaluateLazy.EvalConfig.readWholeAnswer'). The deep pin does not use it:
+-- it reads to 'wholeReadBudget' ('pinKids').
+getReadBudget :: Eval ReadBudget
+getReadBudget = do
+  whole <- asks (.readWholeAnswer)
+  pure (if whole then wholeReadBudget else displayReadBudget)
 
 getEntityInfo :: Eval EntityInfo
 getEntityInfo = asks (.entityInfo)
@@ -6718,8 +6730,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
   Just (DeepPinRestore originalCtx) -> do
     putTemporalContext originalCtx
     continueBackward val
-  Just (DeepPinStep d seen pending result) ->
-    driveDeepPin (toList val) d seen pending result
+  Just (DeepPinStep d seen pending result) -> do
+    kids <- pinKids d val
+    driveDeepPin kids seen pending result
   Just (EverBetweenFrame originalCtx predicate endDay currentDay step) -> do
     putTemporalContext originalCtx
     case boolView val of
@@ -12517,8 +12530,12 @@ startValueAt dateVal attrVal = do
 -- So the pin runs in two passes, both while the pinned context is installed:
 --
 --   1. FORCE every reachable child ('driveDeepPin', an explicit worklist over
---      the frame stack, de-duplicated by 'Address'), to the same
---      'maximumStackSize' depth budget the printer uses.
+--      the frame stack, de-duplicated by 'Address'), to 'wholeReadBudget':
+--      200 levels of nesting, each list as far as its list length limit, a
+--      cell taking no level of the cells after it, and all the lists together
+--      as far as 'totalListCells' (legalese/l4-ide#1485). That is whatever
+--      asks, so that a pinned list that a rule computes with is pinned to the
+--      same cell for 'l4 run' as for 'l4 batch'.
 --   2. SNAPSHOT ('snapshotRef'): rebuild the result with every reachable
 --      reference replaced by a FRESH reference holding a plain 'WHNF' — a
 --      context-independent, final cache that nothing will ever re-derive. The
@@ -12540,8 +12557,11 @@ startValueAt dateVal attrVal = do
 --   * A BACK-EDGE into a force we are still inside ('blackholedHere') is
 --     skipped rather than forced, so a self-referential value whose recursion
 --     runs through the pin keeps printing instead of raising "Infinite loop".
---   * Beyond the depth budget the original reference is kept, exactly where
---     the printer would have printed @…@ anyway.
+--   * Beyond the depth budget the original reference is kept: what is read
+--     there is read under the ambient context, and nothing says so
+--     (legalese/l4-ide#1491 asks the pin to warn). A list past its limit, or
+--     past the total of cells, is pinned as far as that, and what lies past it
+--     fails, naming the limit, if something reads it ('pinKids').
 --
 -- The cost is strictness: a field the consumer never demands is now forced,
 -- so an error or a divergence hiding in an undemanded field of a pinned
@@ -12554,19 +12574,44 @@ startValueAt dateVal attrVal = do
 startDeepPin :: TemporalContext -> WHNF -> Machine Config
 startDeepPin originalCtx val = do
   pushFrame (DeepPinRestore originalCtx)
-  driveDeepPin (toList val) maximumStackSize Set.empty [] val
+  count <- liftIO (newIORef 0)
+  kids <- pinKids wholeReadBudget { tally = Just count } val
+  driveDeepPin kids Set.empty [] val
+
+-- | The children of a value that the pin has forced, with the budget each is
+-- read with ('readChildren'). A cell of a list is counted against the total of
+-- all the lists of the pinned value ('totalListCells'), as 'L4.EvaluateLazy.nf'
+-- counts the cells of an answer. A list that goes on past its limit, or past
+-- the total, cannot be pinned whole: pass 1 does not force the rest of it, and
+-- pass 2 ('snapshotVal', 'snapshotRef') puts a reference there that fails and
+-- names the limit when it is read, since the rest would otherwise be read under
+-- the ambient context and give a wrong answer with nothing to show it
+-- (legalese/l4-ide#1485). So a rule that reads only the start of a long list
+-- answers, and one that reads past the limit fails. The pin reads to
+-- 'wholeReadBudget' whoever asks: the value it pins is not the answer that is
+-- shown, and a rule may compute with all of it.
+pinKids :: ReadBudget -> WHNF -> Machine [(ReadBudget, Reference)]
+pinKids d val = case val of
+  ValCons {}
+    | not (consRead d) -> pure (readChildren d val)
+    | otherwise -> do
+        tooMany <- liftIO (countCell d)
+        pure (if tooMany then [] else readChildren d val)
+  _ -> pure (readChildren d val)
 
 -- | One step of pass 1. @kids@ are the children of the value just forced,
--- which sat at depth @d@; @seen@ are the addresses already scheduled;
+-- each with the budget it is read with ('readChildren', the one rule
+-- 'L4.EvaluateLazy.nf' reads by); @seen@ are the addresses already scheduled;
 -- @pending@ is the rest of the worklist; @result@ is the pinned value, handed
--- to pass 2 once the worklist drains.
-driveDeepPin :: [Reference] -> Int -> Set Address -> [(Int, Reference)] -> WHNF -> Machine Config
-driveDeepPin kids d seen pending result =
-  step seen ([ (d - 1, r) | d > 0, r <- kids ] <> pending)
+-- to pass 2 once the worklist drains. A child whose budget is spent is not
+-- forced: 'L4.EvaluateLazy.nf' does not read it either.
+driveDeepPin :: [(ReadBudget, Reference)] -> Set Address -> [(ReadBudget, Reference)] -> WHNF -> Machine Config
+driveDeepPin kids seen pending result =
+  step seen ([ kid | kid@(d, _) <- kids, not (exhausted d) ] <> pending)
   where
-    step :: Set Address -> [(Int, Reference)] -> Machine Config
+    step :: Set Address -> [(ReadBudget, Reference)] -> Machine Config
     step _seen [] = do
-      (_memo, snapshot) <- snapshotVal maximumStackSize Map.empty result
+      (_memo, snapshot) <- snapshotVal wholeReadBudget Map.empty result
       continueBackward snapshot
     step seen' ((d', r) : rest)
       | r.address `Set.member` seen' = step seen' rest
@@ -12581,11 +12626,20 @@ driveDeepPin kids d seen pending result =
 
 -- | Pass 2 on a value: replace each child reference by its snapshot,
 -- threading the memo left to right. Forces nothing.
-snapshotVal :: Int -> Map Address Reference -> WHNF -> Machine (Map Address Reference, WHNF)
-snapshotVal d memo0 val = do
-  (memo', rs) <- mapAccumLM (snapshotRef d) memo0 (toList val)
-  pure (memo', refill rs val)
+snapshotVal :: ReadBudget -> Map Address Reference -> WHNF -> Machine (Map Address Reference, WHNF)
+snapshotVal d memo0 val = case val of
+  -- the cell after the last one that may be read: the pin did not force its
+  -- element or its rest, and they are not left to be read under the ambient
+  -- context, but fail, naming the limit, if anything reads them
+  ValCons {} | not (consRead d) -> do
+    failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails (pinCutMessage d.limit)))
+    pure (memo0, ValCons failing failing)
+  _ -> snapshotKids
   where
+    snapshotKids = do
+      (memo', rs) <- mapAccumLM snapshotKid memo0 (readChildren d val)
+      pure (memo', refill rs val)
+    snapshotKid memo (d', r) = snapshotRef d' memo r
     -- 'Traversable' and 'Foldable' agree on order, so refilling in list order
     -- is the exact inverse of 'toList'.
     refill :: [Reference] -> WHNF -> WHNF
@@ -12609,19 +12663,28 @@ snapshotVal d memo0 val = do
 -- under a later context. The original reference is left untouched.
 --
 -- Three cases keep the original reference instead: the depth budget is spent;
--- the thunk is still 'Unevaluated' (pass 1 skipped it as a back-edge); or the
+-- the thunk is still 'Unevaluated' and is being forced (pass 1 skipped it as a
+-- back-edge; one that no thread entered, because the total of cells was
+-- spent, gets a reference that fails when it is read); or the
 -- address is already in the memo, in which case its snapshot is reused so
 -- sharing and cycles in the pinned value survive as sharing and cycles in the
 -- snapshot. The memo is seeded with a placeholder BEFORE recursing, which is
 -- what makes a cycle terminate.
-snapshotRef :: Int -> Map Address Reference -> Reference -> Machine (Map Address Reference, Reference)
+snapshotRef :: ReadBudget -> Map Address Reference -> Reference -> Machine (Map Address Reference, Reference)
 snapshotRef d memo r
   | Just r' <- Map.lookup r.address memo = pure (memo, r')
-  | d <= 0 = pure (memo, r)
+  | exhausted d = pure (memo, r)
   | otherwise = do
       thunk <- readThunk r
       case thunk of
-        Unevaluated {}   -> pure (memo, r)
+        -- never entered by a thread: pass 1 did not force it, because the lists
+        -- of the pinned value hold more cells together than the total allows
+        -- ('pinKids'); one that is being forced (a back-edge) keeps its reference
+        Unevaluated tids _ _
+          | Set.null tids -> do
+              failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails pinTallyMessage))
+              pure (memo, failing)
+          | otherwise -> pure (memo, r)
         WHNF v           -> freeze Nothing v
         WHNFWhen fp v _ _ -> freeze (Just fp.crLedgerReads) v
   where
@@ -12633,7 +12696,7 @@ snapshotRef d memo r
       -- (a pinned copy of a ledger read is still that read: legalese/l4-ide#1264)
       maybe (lookupRead r) (pure . Just) held >>= traverse_ (registerRead r')
       let memo' = Map.insert r.address r' memo
-      (memo'', v') <- snapshotVal (d - 1) memo' v
+      (memo'', v') <- snapshotVal d memo' v
       liftIO (writeIORef r'.pointer (WHNF v'))
       pure (memo'', r')
 
@@ -13850,6 +13913,7 @@ builtinBinOps =
 -- moot but harmless.
 evalNullaryBuiltin :: NullaryBuiltinFun -> Machine WHNF
 evalNullaryBuiltin = \case
+  NullaryFails message -> userException (UserError message)
   NullaryTodaySerial -> do
     sysTime <- readTcSystemTime
     mTzName <- readTcDocumentTimezone

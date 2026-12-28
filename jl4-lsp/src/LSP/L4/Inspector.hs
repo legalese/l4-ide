@@ -138,7 +138,7 @@ evalDirectiveToResult
   -> SrcRange
   -> EL.EvalDirectiveResult
   -> DirectiveResult
-evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) =
+evalDirectiveToResult fields dirType rng evalRes0 =
   DirectiveResult
     { directiveType = dirType
     , prettyText = EL.prettyEvalDirectiveResultWithFields fields evalRes
@@ -171,6 +171,12 @@ evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _rang
         EL.Reduction (EL.Reduced nf)       -> Just (nfToJson nf)
     , range = rng
     }
+  where
+    -- The editor shows what a list holds as far as a person reads it (200
+    -- elements) and says that it goes on: the text ends in `...`, and the
+    -- structured value has `{"$omitted": true}` where the rest of the list is,
+    -- not a null that reads as data (legalese/l4-ide#1485).
+    evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) = evalRes0
 
 ------------------------------------------------------
 -- Simple NF-to-JSON converter
@@ -178,7 +184,13 @@ evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _rang
 
 nfToJson :: Val.NF -> Aeson.Value
 nfToJson (Val.MkNF v) = valueToJson v
-nfToJson Val.Omitted   = Aeson.Null
+nfToJson Val.Omitted   = omittedJson
+
+-- | What stands for the part of an answer that was not read, where a list goes
+-- on past what the editor shows: an object, so that it cannot be taken for a
+-- value, as the string "…" can (legalese/l4-ide#1485).
+omittedJson :: Aeson.Value
+omittedJson = Aeson.object ["$omitted" .= True]
 
 valueToJson :: Val.Value Val.NF -> Aeson.Value
 valueToJson = \case
@@ -226,6 +238,9 @@ consToList :: Val.NF -> Val.NF -> [Aeson.Value]
 consToList hd tl = nfToJson hd : case tl of
   Val.MkNF Val.ValNil       -> []
   Val.MkNF (Val.ValCons h t) -> consToList h t
+  -- a cell that was worked out and not shown has nothing after it to show
+  -- either, and one mark says that the list goes on
+  Val.Omitted | Val.Omitted <- hd -> []
   other                      -> [nfToJson other]
 
 isInteger :: Rational -> Maybe Integer
@@ -296,7 +311,9 @@ evalDirectiveToUpdateItem
   -> (Int -> Int -> Text)   -- ^ slice raw source lines, inclusive 1-indexed [startLine, endLine]
   -> EL.EvalDirectiveResult
   -> Maybe DirectiveUpdateItem
-evalDirectiveToUpdateItem fields getLines evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) =
+evalDirectiveToUpdateItem fields getLines evalRes0
+  -- an answer cut short is shown as far as it is read and ends in `...` ('evalDirectiveToResult')
+  | evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) <- evalRes0 =
   Just DirectiveUpdateItem
     { directiveId = Text.pack (show startLine) <> ":" <> Text.pack (show colNo)
     , prettyText  = EL.prettyEvalDirectiveResultWithFields fields evalRes

@@ -64,7 +64,10 @@ evalAllConfigured policy adjust src = case frontEnd src of
     pure []
   Right r -> do
     cfg <- EL.resolveEvalConfigWithSafeMode Nothing policy True
-    (_, results) <- EL.execEvalModuleWithEnv (adjust cfg) r.tcdEntityInfo mempty r.tcdModule
+    -- These examples are about reaching a value's end, which a caller that
+    -- hands the answer on reads to (each list to the list length limit). What
+    -- @l4 run@ shows, 200 elements of a list, is the CLI tests' ('AnswerWhole').
+    (_, results) <- EL.execEvalModuleWithEnv (adjust cfg { EL.readWholeAnswer = True }) r.tcdEntityInfo mempty r.tcdModule
     pure (map EL.prettyEvalDirectiveResult results)
 
 -- | The last line of a directive's printed result: the root of its trace,
@@ -94,6 +97,15 @@ deepRefusals =
   , "GIVETH A LIST OF NUMBER"
   , "`refusal as the rest` n MEANS"
   , "  IF n EQUALS 0 THEN REFUSE \"deep\" ELSE n FOLLOWED BY `refusal as the rest` (n MINUS 1)"
+  , ""
+  , "DECLARE Tower IS ONE OF"
+  , "  base HAS inside IS A NUMBER"
+  , "  up HAS below IS A Tower"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A Tower"
+  , "tower n MEANS"
+  , "  IF n EQUALS 0 THEN base (REFUSE \"deep\") ELSE up (tower (n MINUS 1))"
   , ""
   ]
 
@@ -445,13 +457,13 @@ spec = describe "REFUSE" $ do
           out `shouldNotSatisfy` Text.isInfixOf verdict
 
     -- A directive reads its answer to a depth of 200 (the evaluator's
-    -- 'maximumStackSize'), each cell of a list one level below the one before
-    -- it. It evaluates the first 201 elements of a list answer, and whether the
-    -- list goes on after them, and prints the first 200. So a refusal far down
-    -- a list answer is not reached, exactly as a division by zero there is
-    -- not, and the printed answer ends in "...". A directive that demands the
-    -- whole list, here by totalling it, refuses.
-    it "is not reached past the depth to which a directive prints its answer, as a division by zero there is not" $ do
+    -- 'maximumStackSize'), each field of a constructor one level below the
+    -- constructor, and a list cell by cell to the list length limit (100000
+    -- cells), a cell taking no level of the cells after it
+    -- (legalese/l4-ide#1485; before, each cell was a level and a list of more
+    -- than 200 elements was cut). So a refusal at the end of a list answer is
+    -- reached however long the list is, as a division by zero there is.
+    it "is reached at the end of a list answer however long it is, as a division by zero there is" $ do
       outs <- evalAll $ Text.unlines
         [ "GIVEN n IS A NUMBER, final IS A NUMBER"
         , "GIVETH A LIST OF NUMBER"
@@ -467,49 +479,50 @@ spec = describe "REFUSE" $ do
         , ""
         , "#EVAL countdown OF 3, REFUSE \"the last entry\""
         , "#EVAL countdown OF 205, REFUSE \"the last entry\""
+        , "#EVAL countdown OF 5000, REFUSE \"the last entry\""
         , "#EVAL total (countdown OF 205, REFUSE \"the last entry\")"
         , "#EVAL countdown OF 205, 1 DIVIDED BY 0"
+        , "#EVAL countdown OF 5000, 1 DIVIDED BY 0"
         ]
       case outs of
-        [short, long, totalled, divided] -> do
-          refusesWith "the last entry" short
-          refusesWith "the last entry" totalled
-          long `shouldNotSatisfy` Text.isInfixOf "The model refuses to answer:"
-          Text.strip long `shouldSatisfy` Text.isSuffixOf ", ..."
-          long `shouldBe` divided
-        _ -> expectationFailure ("expected four directive results, got " <> show (length outs))
+        [short, long, longer, totalled, divided, dividedFar] -> do
+          for_ [short, long, longer, totalled] $ refusesWith "the last entry"
+          for_ [divided, dividedFar] $ \ out -> do
+            out `shouldSatisfy` Text.isInfixOf "Division by zero"
+            out `shouldNotSatisfy` refuses
+        _ -> expectationFailure ("expected six directive results, got " <> show (length outs))
 
-    -- The limit itself: a refusal that is the 201st element of a list answer
-    -- is reached and the 202nd is not, and a refusal that is the rest of the
-    -- list after 201 numbers is reached and after 202 it is not.
+    -- The limits themselves. A value nests to 200 levels, and the directive
+    -- evaluates the field below the last level it reads, so a refusal in the
+    -- field of a base 200 constructors down is reached and one 201 down is
+    -- not. A refusal as the 5000th element of a list, or as the rest of it
+    -- after 5000 numbers, is reached.
     it "is reached at the last depth a directive reads, and not one level below it" $ do
       outs <- evalAll $ Text.unlines $ deepRefusals <>
-        [ "#EVAL `refusal in the list` 200"
-        , "#EVAL `refusal in the list` 201"
-        , "#EVAL `refusal as the rest` 201"
-        , "#EVAL `refusal as the rest` 202"
+        [ "#EVAL tower 199"
+        , "#EVAL tower 200"
+        , "#EVAL tower 201"
+        , "#EVAL `refusal in the list` 5000"
+        , "#EVAL `refusal as the rest` 5000"
         ]
-      map refuses outs `shouldBe` [True, False, True, False]
+      map refuses outs `shouldBe` [True, True, False, True, True]
 
     -- `l4 batch` and the service's wrapper ask for an answer as
     -- `JUST (f args)`, and say so with 'EL.answerInJust'. That JUST is the
     -- caller's, not the rule's, so the answer inside it is read as deep as a
     -- bare answer is. A JUST inside the caller's is the rule's own and takes
-    -- a level, so the last two calls reach a refusal one element sooner.
+    -- a level, so the last two calls reach a refusal one level sooner.
     -- Without the setting the caller's JUST is part of the answer and takes a
     -- level too, which the second half pins. A traced call is read the same
     -- as an untraced one, so each call is asked both ways, and the verdict is
     -- read from the answer above the trace.
     it "is reached inside a caller's JUST at the depth a bare answer is, when the caller says the answer is wrapped" $ do
       let calls =
-            [ "JUST (`refusal in the list` 199)"
-            , "JUST (`refusal in the list` 200)"
-            , "JUST (`refusal in the list` 201)"
-            , "JUST (`refusal as the rest` 200)"
-            , "JUST (`refusal as the rest` 201)"
-            , "JUST (`refusal as the rest` 202)"
-            , "JUST (JUST (`refusal in the list` 199))"
-            , "JUST (JUST (`refusal in the list` 200))"
+            [ "JUST (tower 199)"
+            , "JUST (tower 200)"
+            , "JUST (tower 201)"
+            , "JUST (JUST (tower 199))"
+            , "JUST (JUST (tower 200))"
             ]
           src = Text.unlines $ deepRefusals
             <> map ("#EVAL " <>) calls
@@ -517,27 +530,27 @@ spec = describe "REFUSE" $ do
           answerRefuses = refuses . fst . Text.breakOn "─────"
       wrapped <- evalAllConfigured apiDefaultPolicy (\cfg -> cfg { EL.answerInJust = True }) src
       map (Text.isInfixOf "─────") wrapped `shouldBe` (map (const False) calls <> map (const True) calls)
-      map answerRefuses wrapped `shouldBe` concat (replicate 2 [True, True, False, True, True, False, True, False])
+      map answerRefuses wrapped `shouldBe` concat (replicate 2 [True, True, False, True, False])
       plain <- evalAll src
-      map answerRefuses plain `shouldBe` concat (replicate 2 [True, False, False, True, False, False, False, False])
+      map answerRefuses plain `shouldBe` concat (replicate 2 [True, False, False, False, False])
 
     -- The setting reads past a JUST and nothing else: an answer whose head is
     -- another constructor of one field is read as it is without the setting,
-    -- its constructor taking a level, and each constructor inside it takes
-    -- one more, so a list in a box in a crate is reached two elements sooner.
-    it "is reached one element sooner inside any other constructor, when the caller says the answer is wrapped" $ do
+    -- its constructor taking a level. A list is no depth, so a refusal at
+    -- the end of one is reached inside any constructor, with or without the
+    -- setting, and as far as 5000 elements.
+    it "is reached at the end of a list inside any constructor, with or without the setting" $ do
       let src = Text.unlines $ deepRefusals <>
             [ "DECLARE Box IS ONE OF box HAS contents IS A LIST OF NUMBER"
             , "DECLARE Crate IS ONE OF crate HAS held IS A Box"
-            , "#EVAL box (`refusal in the list` 199)"
-            , "#EVAL box (`refusal in the list` 200)"
-            , "#EVAL crate (box (`refusal in the list` 198))"
-            , "#EVAL crate (box (`refusal in the list` 199))"
+            , "#EVAL box (`refusal in the list` 5000)"
+            , "#EVAL crate (box (`refusal in the list` 5000))"
+            , "#EVAL JUST (crate (box (`refusal as the rest` 5000)))"
             ]
       wrapped <- evalAllConfigured apiDefaultPolicy (\cfg -> cfg { EL.answerInJust = True }) src
-      map refuses wrapped `shouldBe` [True, False, True, False]
+      map refuses wrapped `shouldBe` [True, True, True]
       plain <- evalAll src
-      map refuses plain `shouldBe` [True, False, True, False]
+      map refuses plain `shouldBe` [True, True, True]
 
     it "is named in an evaluation trace, with its reason" $ do
       out <- evalOne "#EVALTRACE 1 PLUS REFUSE \"traced\"\n"
@@ -667,37 +680,39 @@ spec = describe "REFUSE" $ do
         , "assertion failed: expected a refusal, but the expression produced a value"
         ]
 
-    -- A directive reads a value only so deep. An #ASSERT REFUSED of a value
-    -- that goes deeper cannot say whether it refuses, so it is undecided,
-    -- whatever lies past that depth: a refusal, a division by zero, or more
-    -- numbers. A refusal within the depth satisfies it, and a value that ends
-    -- within the depth fails it.
-    it "is undecided for a value that goes deeper than a directive reads, whatever lies past that depth" $ do
+    -- A directive reads a value only so deep, and a list only so long. An
+    -- #ASSERT REFUSED of a value that goes deeper, or of a list that goes on
+    -- past what is read, cannot say whether it refuses, so it is undecided,
+    -- whatever lies past that: a refusal, a division by zero, or more
+    -- numbers. A refusal within the limits satisfies it, a long list's
+    -- included (200 levels deep, but a list's length is no depth), and a value
+    -- that ends within them fails it.
+    it "is undecided for a value that goes deeper than a directive reads, or a list that goes on past it" $ do
       outs <- map Text.strip <$> evalAll (Text.unlines $ deepRefusals <>
         [ "GIVEN n IS A NUMBER"
-        , "GIVETH A LIST OF NUMBER"
-        , "`division in the list` n MEANS"
-        , "  IF n EQUALS 0 THEN LIST (1 DIVIDED BY 0) ELSE n FOLLOWED BY `division in the list` (n MINUS 1)"
-        , ""
-        , "GIVEN n IS A NUMBER"
         , "GIVETH A LIST OF NUMBER"
         , "`numbers` n MEANS"
         , "  IF n EQUALS 0 THEN EMPTY ELSE n FOLLOWED BY `numbers` (n MINUS 1)"
         , ""
-        , "#ASSERT REFUSED `refusal in the list` 200"
-        , "#ASSERT REFUSED `refusal as the rest` 201"
-        , "#ASSERT REFUSED `refusal in the list` 201"
-        , "#ASSERT REFUSED `refusal as the rest` 202"
-        , "#ASSERT REFUSED `division in the list` 201"
+        , "#ASSERT REFUSED tower 200"
+        , "#ASSERT REFUSED `refusal in the list` 300"
+        , "#ASSERT REFUSED `refusal as the rest` 300"
+        , "#ASSERT REFUSED tower 201"
+        , "#ASSERT REFUSED tower 1000"
+        , "#ASSERT REFUSED `numbers` 100001"
+        , "#ASSERT REFUSED `refusal in the list` 100001"
         , "#ASSERT REFUSED `numbers` 300"
         , "#ASSERT REFUSED `numbers` 150"
         ])
-      length outs `shouldBe` 7
-      take 2 outs `shouldBe` replicate 2 "assertion satisfied"
-      for_ (take 4 (drop 2 outs)) $ \out -> do
+      length outs `shouldBe` 9
+      take 3 outs `shouldBe` replicate 3 "assertion satisfied"
+      for_ (take 2 (drop 3 outs)) $ \out -> do
         notDecided out
         out `shouldSatisfy` Text.isInfixOf "The value goes deeper than a directive reads"
-      drop 6 outs `shouldBe` ["assertion failed: expected a refusal, but the expression produced a value"]
+      for_ (take 2 (drop 5 outs)) $ \out -> do
+        notDecided out
+        out `shouldSatisfy` Text.isInfixOf "The list goes on past the 100000 elements a directive reads"
+      drop 7 outs `shouldBe` replicate 2 "assertion failed: expected a refusal, but the expression produced a value"
 
     it "rejects a computed reason at the parser, at the reason, naming what it expects" $ do
       let directive = "#ASSERT REFUSED `not modelled` BECAUSE `the reason`"

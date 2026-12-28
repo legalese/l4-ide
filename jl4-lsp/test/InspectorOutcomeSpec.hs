@@ -18,6 +18,7 @@ import Language.LSP.Protocol.Types (Uri (..), toNormalizedUri)
 import qualified L4.EvaluateLazy as EL
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Evaluate.Ledger (emptyStore)
+import L4.Evaluate.ValueLazy (NF (..), Value (..))
 import LSP.L4.Inspector
   ( DirectiveResult (..)
   , DirectiveUpdateItem (..)
@@ -41,6 +42,18 @@ spec = describe "the Inspector on an #ASSERT" do
       successKey v = case Aeson.toJSON v of
         Aeson.Object o -> KeyMap.lookup "success" o
         _ -> Nothing
+
+  it "shows a list that goes on past what is read as its elements and one mark, not a null" do
+    let omittedMark = Aeson.object ["$omitted" Aeson..= True]
+        number = MkNF . ValNumber
+        cons x xs = MkNF (ValCons x xs)
+        cutList = cons (number 1) (cons (number 2) (cons Omitted Omitted))
+    (evalResultFor (EL.Reduced cutList)).structuredValue
+      `shouldBe` Just (Aeson.toJSON [Aeson.toJSON (1 :: Int), Aeson.toJSON (2 :: Int), omittedMark])
+    -- a list that is read to its end and an answer that is a bare cut part
+    (evalResultFor (EL.Reduced (cons (number 1) (MkNF ValNil)))).structuredValue
+      `shouldBe` Just (Aeson.toJSON [Aeson.toJSON (1 :: Int)])
+    (evalResultFor (EL.Reduced Omitted)).structuredValue `shouldBe` Just omittedMark
 
   it "gives a failed #ASSERT REFUSED a false verdict, as it gives a clean FALSE" do
     (resultFor failedRefused).success `shouldBe` Just False

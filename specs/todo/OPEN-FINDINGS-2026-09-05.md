@@ -584,6 +584,8 @@ machine-checkable. It would also catch OF-11's re-wording before it reached a pa
 
 **Severity: a silent wrong answer. Filed as smucclaw/l4-ide#1005; unowned.**
 
+**Status 2026-12-28: fixed by the change that closes legalese/l4-ide#1485.** A list is read cell by cell, each to a limit of its own (100,000 cells for a caller that hands the answer on, 201 for one that prints it), and no cell takes a level, and a caller that hands the answer on fails with the limit's name where it gave `null`. The text below is the finding as made on 2026-10-06.
+
 Found while fixing smucclaw/l4-ide#1003 (legalese/l4-ide#562), and measured 2026-10-06 on that branch, `eba40d689`.
 A list answer of more than 200 elements on the direct path, or more than 199 on the wrapper path, comes back cut short and ending in two `null`s, with status 200.
 `l4 run` cuts the same list in the same place but prints `...`.
