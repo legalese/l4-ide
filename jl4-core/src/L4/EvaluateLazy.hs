@@ -51,6 +51,8 @@ module L4.EvaluateLazy
 , prettyNotes
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
+, failedIfCut
+, failedIfCutShown
 , prettyAssertionOutcome
 , prettyReductionOutcome
 , prettyUndetermined
@@ -103,6 +105,7 @@ import L4.Evaluate.Ledger
   , skipped
   )
 import L4.Evaluate.NormLog (prettyNormEntry)
+import L4.Evaluate.ReadBudget
 import L4.Evaluate.ValueLazy
 import L4.Instant (TraceClock (..), dayNumberFromDay, renderInstant, serialToUTCTime)
 import L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) -- and the ToJSON instances for NF/Value/ReasonForBreach (batch --json)
@@ -274,6 +277,13 @@ data EvalConfig = EvalConfig
     -- build, which it logs a warning for instead, and when it evaluates a
     -- deployment it has compiled; a new deploy is checked without it, and is
     -- refused.
+  , readWholeAnswer :: !Bool
+    -- ^ 'False', the default: an answer is read as far as it is shown, a list
+    -- to 'displayListCells' elements. 'True' is for a caller that hands the
+    -- answer on to a program (@l4 batch@, @l4 list-exports@, jl4-service): a
+    -- list is read to 'maximumListCells' elements, and 'failedIfCut' makes an
+    -- answer that went past the limit an error that names it
+    -- (legalese/l4-ide#1485, smucclaw/l4-ide#1005).
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -313,7 +323,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False False)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -706,7 +716,9 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
           -- A value read only to the depth a directive reads may refuse
           -- below it, so it is no evidence that the expression does not
           -- refuse: the assertion is undecided (main, #762).
-          Right nfv | reachesOmitted nfv -> Errored (UserEvalException ValueTooDeep)
+          Right nfv | Just cut <- cutOf nfv -> Errored case cut of
+            CutDepth  -> UserEvalException ValueTooDeep
+            CutList n -> UserEvalException (UserError (listCutUndecided n))
           Right _  -> FailsBecause "expected a refusal, but the expression produced a value"
     quoted t = "\"" <> t <> "\""
   let
@@ -1674,7 +1686,7 @@ undeterminedJson = \ case
 -- @{"Injury": [3]}@. @l4 batch@ writes its results so (review of #779,
 -- 2026-11-20).
 evalDirectiveResultToJsonWithFields :: ConstructorFieldNames -> EvalDirectiveResult -> Aeson.Value
-evalDirectiveResultToJsonWithFields fields r@(MkEvalDirectiveResult _range res _trace _ledger ns _presumed _shown _dated) = case res of
+evalDirectiveResultToJsonWithFields fields r0 = case res of
   Reduction (Reduced val) -> Aeson.object $
     [ "result" Aeson..= nfToJsonWithFieldNames fields val
     , "trace"  Aeson..= Aeson.Null
@@ -1682,6 +1694,36 @@ evalDirectiveResultToJsonWithFields fields r@(MkEvalDirectiveResult _range res _
     -- the run's notes, as the 'Aeson.ToJSON' instance writes them
     <> [ "notes" Aeson..= ns | not (null ns) ]
   _ -> Aeson.toJSON r
+  where
+    r@(MkEvalDirectiveResult _range res _trace _ledger ns _presumed _shown _dated) = failedIfCut r0
+
+-- | A result whose answer stops short of the value ('cutOf': a list of more
+-- than the list length limit it was read to, or a value nested more than
+-- 'maximumStackSize' levels) as the error that names the limit.
+--
+-- It is for a caller that hands the answer on to a program: @l4 batch@,
+-- @l4 list-exports@, the decision service ('readWholeAnswer', which reads each
+-- list to 'maximumListCells') and the editor's inspector, which reads a list
+-- as far as it is shown ('displayListCells'). What lies past a limit is
+-- 'Omitted', and a JSON writer that met it wrote @null@, which a program reads
+-- as data, and the call succeeded (smucclaw/l4-ide#1005). @l4 run@ does not
+-- need it: it prints the cut answer for a person, who reads the @...@ at the
+-- end for what it is.
+failedIfCut :: EvalDirectiveResult -> EvalDirectiveResult
+failedIfCut = failedIfCutBy cutOf
+
+-- | The same for a result that was read to 'displayReadBudget', as the editor's
+-- inspector reads it: its 201st element is worked out and not shown
+-- ('cutOfShown').
+failedIfCutShown :: EvalDirectiveResult -> EvalDirectiveResult
+failedIfCutShown = failedIfCutBy cutOfShown
+
+failedIfCutBy :: (NF -> Maybe Cut) -> EvalDirectiveResult -> EvalDirectiveResult
+failedIfCutBy cut r = case r.result of
+  Reduction (Reduced val)
+    | Just c <- cut val ->
+        r { result = Reduction (ReducedErrored (UserEvalException (UserError (cutMessage c)))) }
+  _ -> r
 
 prettyEvalDirectiveValueWithFields :: ConstructorFieldNames -> EvalDirectiveValue -> Text
 prettyEvalDirectiveValueWithFields _fields (Assertion a)                    = prettyAssertionOutcome a
@@ -1981,15 +2023,16 @@ datedDisplayResidual = \ case
       | r == fromInteger (floor r) = ValDate (Time.utctDay (serialToUTCTime r))
       | otherwise                  = ValDateTime (serialToUTCTime r) "UTC"
 
--- | Evaluate WHNF to NF, with a cutoff (which possibly could be made configurable).
+-- | Evaluate WHNF to NF, to the limits of 'getReadBudget': 'maximumStackSize'
+-- levels of nesting, and as many cells of each list as the reading allows
+-- ('maximumListCells' for a caller that hands the answer on, and
+-- 'displayListCells' for one that shows it). What lies past either is
+-- 'Omitted'.
 nf :: WHNF -> Eval NF
-nf = nfAux maximumStackSize
-
--- | Whether a normal form stops anywhere at the depth a directive reads,
--- leaving a part of the value unread.
-reachesOmitted :: NF -> Bool
-reachesOmitted Omitted = True
-reachesOmitted (MkNF v) = any reachesOmitted v
+nf whnf = do
+  budget <- getReadBudget
+  count <- liftIO (newIORef 0)
+  nfAux budget { tally = Just count } whnf
 
 -- | The normal form of a directive's answer. Under 'answerInJust' a @JUST x@
 -- answer is the caller's envelope, so @x@ is read from the full depth, as a
@@ -2007,18 +2050,16 @@ nfAnswer whnf = do
           pure (MkNF (ValConstructor con [v]))
     _ -> nf whnf
 
-nfAux :: Int -> WHNF -> Eval NF
-nfAux  d _v | d < 0                  = pure Omitted
+nfAux :: ReadBudget -> WHNF -> Eval NF
+nfAux  d _v | exhausted d            = pure Omitted
+nfAux  d (ValCons _ _) | not (consRead d) = pure Omitted
 nfAux _d (ValNumber i)               = pure (MkNF (ValNumber i))
 nfAux _d (ValString s)               = pure (MkNF (ValString s))
 nfAux _d (ValDate day)               = pure (MkNF (ValDate day))
 nfAux _d (ValTime tod)               = pure (MkNF (ValTime tod))
 nfAux _d (ValDateTime utc tz)        = pure (MkNF (ValDateTime utc tz))
 nfAux _d ValNil                      = pure (MkNF ValNil)
-nfAux  d (ValCons r1 r2)             = do
-  v1 <- evalAndNF d r1
-  v2 <- evalAndNF d r2
-  pure (MkNF (ValCons v1 v2))
+nfAux  d (ValCons r1 r2)             = nfCells d r1 r2
 nfAux _d (ValClosure givens e env)   = pure (MkNF (ValClosure givens e env))
 nfAux _d (ValNullaryBuiltinFun b)    = pure (MkNF (ValNullaryBuiltinFun b))
 nfAux d (ValObligation env party act opens due followup lest) = do
@@ -2064,13 +2105,53 @@ nfAux d (ValROp env op l r) = do
 -- there is nothing under it to force to normal form.
 nfAux _ (ValQuantified env d) = pure (MkNF (ValQuantified env d))
 
-traverseAndNF :: Int -> Either a WHNF -> Eval (Either a (Value NF))
+traverseAndNF :: ReadBudget -> Either a WHNF -> Eval (Either a (Value NF))
 traverseAndNF d = traverse (traverse (evalAndNF d))
 
-evalAndNF :: Int -> Reference -> Eval NF
-evalAndNF d r = do
+-- | A part of a value, one level in.
+evalAndNF :: ReadBudget -> Reference -> Eval NF
+evalAndNF d = evalAndNFWith (belowLevel d)
+
+-- | A part of a value, read with the budget it has.
+evalAndNFWith :: ReadBudget -> Reference -> Eval NF
+evalAndNFWith d r = do
   w <- runConfig (EvalRefMachine r)
-  nfAux (d - 1) w
+  nfAux d w
+
+-- | A list, read cell by cell. Each element is one level in and has the whole
+-- list length limit for any list of its own; the rest of the list after a cell
+-- is not a level, it is the next cell ('nextCell'), so that a list is as long
+-- as its limit allows and no longer, whatever it holds.
+-- It is a loop and not a recursion, so a long list is no depth to the Haskell
+-- stack either. An element is worked out before the rest of the list is, as
+-- it was when each cell was a level, so that a refusal or an error in an
+-- element is found before one further on.
+--
+-- Where the cells run out, the rest of the list is 'Omitted' ('cutOf' reads
+-- that as the list limit and nothing else).
+nfCells :: ReadBudget -> Reference -> Reference -> Eval NF
+nfCells d0 h0 t0 = go d0 h0 t0 []
+  where
+    go d h t acc = do
+      spendCell d
+      x <- evalAndNFWith (cellElement d) h
+      w <- runConfig (EvalRefMachine t)
+      let d' = nextCell d
+      case w of
+        ValCons h' t' | consRead d' -> go d' h' t' (x : acc)
+        _ -> do
+          end <- nfAux d' w
+          pure (foldl' (\rest y -> MkNF (ValCons y rest)) end (x : acc))
+
+-- | A cell of a list is read: counted against all the lists of the answer
+-- ('totalListCells'). An answer with more than that many is not read at all,
+-- and the directive fails with the sentence that says so: one list of endless
+-- lists would otherwise be read to the limit for each of them.
+spendCell :: ReadBudget -> Eval ()
+spendCell d = do
+  tooMany <- liftIO (countCell d)
+  when tooMany $
+    raiseException (UserEvalException (UserError (tallyMessage d)))
 
 -- | Main entry point.
 --
@@ -2234,6 +2315,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
       -- filled by 'withDefaultsKnown' for a module run
     , presumableDefs = Map.empty, writtenThunks, readThunks, laterParts, recordedParts, moment, sidesClash, afresh, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
     , answerInJust = evalConfig.answerInJust, maxFrameDepth
+    , readWholeAnswer = evalConfig.readWholeAnswer
     , tracePostprocessor = evalConfig.tracePostprocessor
     }
 
@@ -2244,16 +2326,9 @@ readMaxFrameDepthEnv = do
   menv <- lookupEnv "JL4_MAX_FRAME_DEPTH"
   pure $ fromMaybe maximumFrameDepth (menv >>= parseMaxFrameDepth)
 
--- | Only ASCII decimal digits, with no leading zero, from 1 to the largest
--- 'Int'. 'readMaybe' alone reads Haskell syntax (@0x12C@, @(300)@, @ 300@),
--- and read as an 'Int', 2^64 + 1 wraps to 1, so the digits are checked first
--- and the number is read as an 'Integer'.
+-- | The digits of 'parseWholeNumber'.
 parseMaxFrameDepth :: String -> Maybe Int
-parseMaxFrameDepth s = case s of
-  c : _ | c /= '0', all (\d -> d >= '0' && d <= '9') s
-        , n <- read s :: Integer
-        , n <= toInteger (maxBound :: Int) -> Just (fromInteger n)
-  _ -> Nothing
+parseMaxFrameDepth = parseWholeNumber
 
 -- | Tell a run where defaults come from: the section binders of the evaluated
 -- module whose default discharge fills (when presumption is on), the caller's

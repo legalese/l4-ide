@@ -37,7 +37,7 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (NormalizedFilePath, NormalizedUri, normalizedFilePathToUri)
 
-import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson, withRunStop)
+import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), defaultNotes, failedIfCut, prettyAssertionOutcome, prettyEvalException, prettyReductionOutcome, undeterminedJson, withRunStop)
 import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), UserEvalException (..), stopsTheRun)
 import L4.Print (termNeedText)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange, prettySrcRangeM)
@@ -106,7 +106,11 @@ runOptionsOver files = RunOptions
 runEvalConfig :: RunOptions -> IO EvalConfig
 runEvalConfig opts = do
   cfg <- makeRunEvalConfig traceMode opts.runFixedNow
-  pure $ case opts.runFiles of
+  -- the machine form hands the answer on to a program, which reads a cut list
+  -- as the whole of it: it reads each list whole, and fails for a cut one
+  -- (smucclaw/l4-ide#1005, 'reportRun')
+  let handedOn c = c { readWholeAnswer = opts.runJsonOut }
+  pure $ handedOn $ case opts.runFiles of
     file :| [] -> traceOnlyFor file cfg
     _ -> cfg
  where
@@ -277,7 +281,7 @@ reportRun opts evalConfig file (errs, diags, (mTc, mEval)) = do
         Just tc | tc.success -> True
         _                    -> False
       evalResults = case mEval of
-        Just rs -> rs
+        Just rs -> if opts.runJsonOut then map failedIfCut rs else rs
         Nothing -> []
       -- A directive that CRASHED during evaluation — an eval exception, e.g. a
       -- CONSIDER reached with no branch matching the scrutinee — fails the run.

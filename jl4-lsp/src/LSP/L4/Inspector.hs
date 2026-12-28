@@ -138,7 +138,7 @@ evalDirectiveToResult
   -> SrcRange
   -> EL.EvalDirectiveResult
   -> DirectiveResult
-evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) =
+evalDirectiveToResult fields dirType rng evalRes0 =
   DirectiveResult
     { directiveType = dirType
     , prettyText = EL.prettyEvalDirectiveResultWithFields fields evalRes
@@ -171,6 +171,10 @@ evalDirectiveToResult fields dirType rng evalRes@(EL.MkEvalDirectiveResult _rang
         EL.Reduction (EL.Reduced nf)       -> Just (nfToJson nf)
     , range = rng
     }
+  where
+    -- an answer cut short at a limit is an error that names it, not a value
+    -- with a null where the rest of a list should be (smucclaw/l4-ide#1005)
+    evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) = EL.failedIfCutShown evalRes0
 
 ------------------------------------------------------
 -- Simple NF-to-JSON converter
@@ -296,7 +300,9 @@ evalDirectiveToUpdateItem
   -> (Int -> Int -> Text)   -- ^ slice raw source lines, inclusive 1-indexed [startLine, endLine]
   -> EL.EvalDirectiveResult
   -> Maybe DirectiveUpdateItem
-evalDirectiveToUpdateItem fields getLines evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) =
+evalDirectiveToUpdateItem fields getLines evalRes0
+  -- an answer cut short at a limit is an error that names it ('evalDirectiveToResult')
+  | evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) <- EL.failedIfCutShown evalRes0 =
   Just DirectiveUpdateItem
     { directiveId = Text.pack (show startLine) <> ":" <> Text.pack (show colNo)
     , prettyText  = EL.prettyEvalDirectiveResultWithFields fields evalRes

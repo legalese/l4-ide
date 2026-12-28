@@ -169,8 +169,10 @@ cache and re-forces under the ambient context. T6 is doing exactly its job.
 So the pin runs two passes, both under the pinned context:
 
 1. **Force** every reachable child — an explicit worklist over the frame
-   stack, de-duplicated by `Address`, to the same `maximumStackSize` (200)
-   depth budget the printer uses.
+   stack, de-duplicated by `Address`, to the whole-answer budget
+   (`L4.Evaluate.ReadBudget`: 200 levels, each list to its own limit of
+   100,000 cells, and all the lists together to a million; legalese/l4-ide#1485).
+   It fails, naming the limit, for a list longer than that.
 2. **Snapshot** — rebuild the result with every reachable reference replaced
    by a _fresh_ reference holding a plain `WHNF`: a context-independent,
    final cache that nothing will ever re-derive. Originals are never mutated,
@@ -366,7 +368,7 @@ the corrected form:
   snapshot **and** to report its own unfrozen arms.
 
 **Status: ruled 2026-09-05; NOT BUILT.** No warning arm exists in `snapshotRef` today, and the pin
-still borrows `maximumStackSize`. What would make this ruling true: four warning arms in
+borrows the budget of the answer (`L4.Evaluate.ReadBudget.wholeReadBudget`; legalese/l4-ide#1485), which is not a pin-specific constant. The pin fails for a list longer than its limit. What would make this ruling true: four warning arms in
 `snapshotRef`/`snapshotVal`, a pin-specific budget constant, three moved fixture goldens in
 `jl4/examples/ok/temporal-pin-deep.l4` (cases I, J, K), and **a fourth fixture the card's own
 analysis did not budget for** — a pinned structure past the budget, asserting the warning rather

@@ -1,0 +1,19 @@
+-- Typechecks cleanly. The export answers a value n constructors deep whose
+-- innermost field raises: a REFUSE. A directive reads a value to 200 levels
+-- and evaluates the field below the last of them, so the refusal is reached
+-- for the smaller n below and not for the larger. `l4 run` and `l4 batch`
+-- must reach it for the same n, and for the larger one `l4 batch` fails the
+-- row, naming the nesting limit, where it used to hand on a null.
+DECLARE Tower IS ONE OF
+  base HAS inside IS A NUMBER
+  up   HAS below  IS A Tower
+
+@export a tower of n constructors with a refusal in the innermost field
+GIVEN n IS A NUMBER
+GIVETH A Tower
+`tower` n MEANS
+  IF n EQUALS 0 THEN base (REFUSE "deep") ELSE up (`tower` (n MINUS 1))
+
+#EVAL `tower` 199
+#EVAL `tower` 200
+#EVAL `tower` 201

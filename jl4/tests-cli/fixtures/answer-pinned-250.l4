@@ -1,0 +1,67 @@
+-- Typechecks cleanly. Each directive pins a list of 250 elements to 1 June
+-- 2023, by one of the four forms that set a temporal axis: EVAL UNDER RULES
+-- EFFECTIVE AT, EVAL AS OF SYSTEM TIME, VALUE AT and, through the ledger, EVAL
+-- UNDER VALID TIME. Every element is a rule that gives 7 as the pin sets the
+-- axis and 9 as the harness clock (JL4_FIXED_NOW, 2025-01-31T15:45:30Z) leaves
+-- it. The pin forces the list as the evaluator reads it, so every element
+-- must come from the pinned date, whether the evaluator reads the whole list
+-- or stops: an element past where the pin stopped would be read under the
+-- ambient date, and be a 9. `l4 run` shows 200 elements of a list and stops there;
+-- the two exports at the end are read by `l4 batch` to JL4_MAX_LIST_CELLS.
+IMPORT prelude
+IMPORT daydate
+
+TIMEZONE IS "Etc/UTC"
+
+-- The rate changed on 2024-01-01.
+`GST rate` MEANS
+  IF (DATE_SERIAL `RULES EFFECTIVE DATE`) AT LEAST (DATE_SERIAL (Date 1 1 2024))
+  THEN 9
+  ELSE 7
+
+-- AS OF SYSTEM TIME sets the clock to midnight, UTC, on the date.
+`rate by the clock` MEANS
+  IF CURRENTTIME EQUALS (TIME_FROM_HMS 0 0 0) THEN 7 ELSE 9
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`rates by rule date` n MEANS
+  IF n EQUALS 0 THEN EMPTY
+  ELSE (`GST rate` PLUS 0 TIMES n) FOLLOWED BY `rates by rule date` (n MINUS 1)
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`rates by system time` n MEANS
+  IF n EQUALS 0 THEN EMPTY
+  ELSE (`rate by the clock` PLUS 0 TIMES n) FOLLOWED BY `rates by system time` (n MINUS 1)
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`rates by valid time` n MEANS
+  IF n EQUALS 0 THEN EMPTY
+  ELSE (fromMaybe 0 (RECALL `rate`)) FOLLOWED BY `rates by valid time` (n MINUS 1)
+
+-- 1. EVAL UNDER RULES EFFECTIVE AT
+#EVAL `EVAL UNDER RULES EFFECTIVE AT` (Date 1 6 2023) (`rates by rule date` 250)
+
+-- 2. EVAL AS OF SYSTEM TIME
+#EVAL `EVAL AS OF SYSTEM TIME` (Date 1 6 2023) (`rates by system time` 250)
+
+-- 3. VALUE AT
+#EVAL `VALUE AT` (Date 1 6 2023) (GIVEN d IS A DATE YIELD `rates by rule date` 250)
+
+-- 4. EVAL UNDER VALID TIME: two writes to the ledger, 7 for 2023 and 9 for
+-- 2024, and then 250 reads of it under 1 June 2023, which are all 7. A read
+-- under the harness clock would give the last write, 9.
+#EVAL (`EVAL UNDER VALID TIME` (Date 1 1 2023) (RECORD `rate` IS 7)) FOLLOWED BY ((`EVAL UNDER VALID TIME` (Date 1 1 2024) (RECORD `rate` IS 9)) FOLLOWED BY (`EVAL UNDER VALID TIME` (Date 1 6 2023) (`rates by valid time` 250)))
+
+-- The same pins, read by `l4 batch` to the list length limit.
+@export the rates pinned by the rules' effective date
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`pinned by rule date` n MEANS `EVAL UNDER RULES EFFECTIVE AT` (Date 1 6 2023) (`rates by rule date` n)
+
+@export the rates pinned by the system time
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`pinned by system time` n MEANS `EVAL AS OF SYSTEM TIME` (Date 1 6 2023) (`rates by system time` n)

@@ -252,6 +252,7 @@ test-suite l4-cli-test
     CliTest.Extensions
     CliTest.HangupHeard
     CliTest.NumberTraceClock
+    CliTest.AnswerWhole
     CliTest.StampOrder
     CliTest.TraceOrder
     CliTest.OpenFisca

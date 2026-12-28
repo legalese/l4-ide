@@ -86,6 +86,7 @@ import qualified CliTest.CoverageDayNumbers as CoverageDayNumbers
 import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.NumberTraceClock as NumberTraceClock
+import qualified CliTest.AnswerWhole as AnswerWhole
 import qualified CliTest.StampOrder as StampOrder
 import qualified CliTest.TraceOrder as TraceOrder
 import qualified CliTest.DmnBpmn as DmnBpmn
@@ -1319,6 +1320,7 @@ runSuite = do
          , BreachText.fixtures
          , DatedTrace.fixtures
          , NumberTraceClock.fixtures
+         , AnswerWhole.fixtures
          , StampOrder.fixtures
          , TraceOrder.fixtures
          , WithOverride.fixtures
@@ -3402,12 +3404,14 @@ spec bin = do
                 ["the helper is not modelled"]))
             other -> expectationFailure ("expected one node naming the helper that can be inlined, got " <> show other)
 
-  -- A directive reads a list answer only so deep, so a REFUSE or a division by
-  -- zero at the end of a long list stops it for a short list and not for a
-  -- longer one. `l4 batch` reads each row's answer to the same depth as `l4 run`
-  -- reads an #EVAL, so the two give the same verdict for every n, including the
-  -- n on each side of the depth limit.
-  describe "l4 run and l4 batch read a long list answer to the same depth" $ do
+  -- `l4 run` shows 200 elements of a list, works out the 201st and cuts the
+  -- rest, as it always has, so a REFUSE or a division by zero further along is
+  -- not reached. `l4 batch` hands the answer on, so it reads the whole list
+  -- (legalese/l4-ide#1485, old smucclaw/l4-ide#1005): the same rows give the
+  -- verdict of the end of the list for every n, including the n that lie on
+  -- each side of the 201 that `l4 run` reads. (The limits that remain, and
+  -- what a caller does with an answer they stop, are in "CliTest.AnswerWhole".)
+  describe "l4 run reads 201 elements of a long list answer and l4 batch reads all of it" $ do
     let depthFixture = fixtureDir </> "refuse-depth.l4"
         depthRows = fixtureDir </> "refuse-depth-rows.json"
         verdictOf :: T.Text -> String
@@ -3440,65 +3444,45 @@ spec bin = do
             | Just (String e) <- KeyMap.lookup (Key.fromString "error") o -> verdictOf e
           Just (Array _) | objField row "status" == Just (String "success") -> "answers"
           other -> "unexpected: " <> take 300 (show other)
-        -- each rule, with the verdicts `l4 run` gives for n = 200, 201, 202
-        expected :: [(String, [String])]
-        expected =
+        -- each rule, with the verdicts `l4 run` gives for n = 200, 201, 202:
+        -- what it reads of a list ends at the 201st element
+        shown :: [(String, [String])]
+        shown =
           [ ("refusal in the list",  ["refuses", "answers", "answers"])
           , ("refusal as the rest",  ["refuses", "refuses", "answers"])
           , ("division in the list", ["division by zero", "answers", "answers"])
           , ("division as the rest", ["division by zero", "division by zero", "answers"])
           ]
+        -- and what `l4 batch` gives: the end of the list, for every n
+        whole :: [(String, [String])]
+        whole =
+          [ ("refusal in the list",  replicate 3 "refuses")
+          , ("refusal as the rest",  replicate 3 "refuses")
+          , ("division in the list", replicate 3 "division by zero")
+          , ("division as the rest", replicate 3 "division by zero")
+          ]
 
     it "l4 run reaches the end of the list for the smaller n and answers for the larger" $ do
       verdicts <- runVerdicts
-      verdicts `shouldBe` concatMap snd expected
+      verdicts `shouldBe` concatMap snd shown
 
-    forM_ expected \(entry, verdicts) ->
-      it ("l4 batch gives the verdict l4 run gives for each n, for `" <> entry <> "`") $ do
+    forM_ whole \(entry, verdicts) ->
+      it ("l4 batch reaches the end of the list for every n, for `" <> entry <> "`") $ do
         rows <- batchRows entry
         map batchVerdict rows `shouldBe` verdicts
 
-    -- An answered row carries the list as deep as the service's direct path
-    -- does: the numbers, then a null for the element and one for the rest of
-    -- the list that the depth limit leaves unprinted.
-    it "l4 batch answers a row past the limit with the numbers the depth limit reaches, then a null for the element and one for the rest" $ do
-      rows <- batchRows "refusal in the list"
-      case drop 1 rows of
-        (row : _) -> case rowResult row of
-          Just (Array xs) -> do
-            let entries = toList xs
-            length entries `shouldBe` 202
-            take 200 entries `shouldBe` map (Number . fromInteger) [201, 200 .. 2]
-            drop 200 entries `shouldBe` [Null, Null]
-          other -> expectationFailure ("Expected a list answer, got " <> take 300 (show other))
-        [] -> expectationFailure "Expected three rows"
-
-    -- The rule's own JUST takes a level on both paths, so the refusal at the
-    -- end of the list is reached one element sooner than in a bare list. l4
-    -- batch reads a function's answer inside a JUST of its own, and only that
-    -- outer JUST takes no level.
-    it "l4 run and l4 batch reach a refusal one element sooner in a list inside the rule's own JUST" $ do
+    -- The rule's own JUST takes a level, and a list's length takes none, so
+    -- the refusal at the end of the list is reached on both paths for both n.
+    it "l4 run and l4 batch reach a refusal at the end of a list inside the rule's own JUST" $ do
       runV <- runVerdictsOf maybeFixture
       rows <- batchRowsOf maybeFixture maybeRows "refusal in a MAYBE list"
-      runV `shouldBe` ["refuses", "answers"]
-      map batchVerdict rows `shouldBe` ["refuses", "answers"]
-
-    it "l4 batch answers the row past that limit with the numbers one element sooner, then the two nulls" $ do
-      rows <- batchRowsOf maybeFixture maybeRows "refusal in a MAYBE list"
-      case drop 1 rows of
-        (row : _) -> case rowResult row of
-          Just (Array xs) -> do
-            let entries = toList xs
-            length entries `shouldBe` 201
-            take 199 entries `shouldBe` map (Number . fromInteger) [200, 199 .. 2]
-            drop 199 entries `shouldBe` [Null, Null]
-          other -> expectationFailure ("Expected a list answer, got " <> take 300 (show other))
-        [] -> expectationFailure "Expected two rows"
+      runV `shouldBe` ["refuses", "refuses"]
+      map batchVerdict rows `shouldBe` ["refuses", "refuses"]
 
     -- An export with no inputs is asked for bare, not inside a JUST, so a JUST
     -- in its answer is the rule's own and takes a level, as it does for an
-    -- #EVAL of the export. The fixture's list ends in a refusal one level below
-    -- the depth read, so both answer.
+    -- #EVAL of the export. The fixture's list ends in a refusal, which both
+    -- reach.
     it "l4 batch gives the verdict l4 run gives for an export with no inputs whose answer is in its own JUST" $ do
       let fixture = fixtureDir </> "refuse-depth-no-inputs.l4"
           rowsFile = fixtureDir </> "refuse-depth-no-inputs-rows.json"
@@ -3507,9 +3491,10 @@ spec bin = do
       let runResult = fst (T.breakOn "Trace:" (snd (T.breakOn "Result:" (T.pack (filter (/= '\r') rout)))))
           rows = [ row | l <- map (filter (/= '\r')) (lines bout)
                        , Right row <- [eitherDecode (BSL8.pack l)] ]
-      runResult `shouldSatisfy` T.isInfixOf "JUST OF (LIST 200, 199"
-      verdictOf runResult `shouldBe` "answers"
-      map batchVerdict rows `shouldBe` ["answers"]
+      verdictOf runResult `shouldBe` "refuses"
+      map batchVerdict rows `shouldBe` ["refuses"]
+
+  AnswerWhole.spec bin
 
   -- The warnings main added beside the redundant-`@lang en` hint (558e019a8,
   -- 7cafe2435, bb907feab); the hint's own cases are in "l4 check: a redundant
