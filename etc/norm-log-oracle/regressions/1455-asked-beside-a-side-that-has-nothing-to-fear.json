@@ -1,0 +1,125 @@
+{
+  "pull_request": 1455,
+  "about": "Reads refused as if a sibling's entry could change them, when none could. Fixed by pull request 1455 (its item 5): they are answered.",
+  "cases": [
+    {
+      "name": "as-of-an-instant-before-the-decision",
+      "about": "The RAND breached at the event at 5; asked as of 4, before it.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 2
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 100
+        }
+      },
+      "events": ["WAITUNTIL 5"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a0) AS OF 4",
+          "answer": false
+        },
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1) AS OF 4",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "on-the-first-day",
+      "about": "Two permissions on day 0 each read a duty that the contract's start armed.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Alice",
+          "act": "a2",
+          "guard": {
+            "read": "EVER FAILED (PARTY Bob MUST a0)"
+          },
+          "within": 20
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Alice",
+            "act": "a3",
+            "guard": {
+              "read": "OUTSTANDING (PARTY Bob MUST a0)"
+            },
+            "within": 20
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a0",
+            "within": 10
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 0", "PARTY Alice DOES a3 AT 0"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Alice MAY a2)",
+          "answer": false
+        },
+        {
+          "read": "EXERCISED (PARTY Alice MAY a3)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "on-the-dutys-last-day",
+      "about": "A guard asked on the duty's last day, and a later event that shows the duty was missed.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Alice",
+          "act": "a2",
+          "guard": {
+            "read": "EVER FAILED (PARTY Bob MUST a0)"
+          },
+          "within": 20
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "within": 10
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 10", "WAITUNTIL 12"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Alice MAY a2)",
+          "answer": false
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a0)",
+          "answer": true
+        }
+      ]
+    }
+  ]
+}

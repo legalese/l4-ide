@@ -1,0 +1,221 @@
+{
+  "issue": 1456,
+  "about": "A read at the second of two events at one instant did not see a compound that the first had decided, and answered as if it were still open. Fixed by pull request 1455: such a read is refused by name.",
+  "cases": [
+    {
+      "name": "a-ban-broken-at-the-instant",
+      "about": "Alice breaks the ban at 3, which breaches the RAND that holds Carol's duty; Bob's guard at 3 asks about that duty.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Alice",
+            "act": "a3",
+            "within": 3
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a2",
+            "within": 6
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY _ MUST a2)"
+          },
+          "within": 8
+        }
+      },
+      "events": ["PARTY Alice DOES a3 AT 3", "PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Bob MAY a0)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "asked-as-of-the-instant",
+      "about": "The same, the guard asking as of 3.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Alice",
+            "act": "a3",
+            "within": 3
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a2",
+            "within": 6
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY _ MUST a2) AS OF 3"
+          },
+          "within": 8
+        }
+      },
+      "events": ["PARTY Alice DOES a3 AT 3", "PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Bob MAY a0)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "a-duty-done-that-leads-to-a-breach",
+      "about": "The deciding step is a duty done whose HENCE is BREACH.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 3,
+          "hence": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a2",
+            "within": 6
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Bob",
+            "act": "a0",
+            "guard": {
+              "read": "OUTSTANDING (PARTY _ MUST a2)"
+            },
+            "within": 8
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 1", "PARTY Bob DOES a0 AT 1"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Bob MAY a0)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "control-a-later-event-decides",
+      "about": "Bob's guard comes first at 3 and the ban is broken after it: the guard is answered.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Alice",
+            "act": "a3",
+            "within": 3
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a2",
+            "within": 6
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY _ MUST a2)"
+          },
+          "within": 8
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 3", "PARTY Alice DOES a3 AT 3"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Bob MAY a0)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "control-the-reads-own-act-decides",
+      "about": "Bob's guarded act itself leads to the breach: the guard is answered.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY _ MUST a2)"
+          },
+          "within": 8,
+          "hence": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 6
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY Bob MAY a0)",
+          "answer": true
+        }
+      ]
+    }
+  ]
+}
