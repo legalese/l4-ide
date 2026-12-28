@@ -82,11 +82,19 @@ jobs:
               - 'cabal.project'
               - 'cabal.project.local'
               - 'jl4-core/libraries/**'
-              # The OpenFisca goldens, refusal fixtures and #ASSERT checks run
-              # in l4-cli-test, and these files are in no jl4-test glob, so an
-              # edit to an example, a golden or the round-trip script alone
-              # would otherwise reach no job and break the next PR instead.
-              - 'jl4/examples/openfisca/**'
+              # Nearly everything under jl4/examples is read by a test: jl4-test globs
+              # the fixtures and their goldens (jl4/tests/Main.hs, Hover.hs,
+              # SemanticTokens.hs), and the OpenFisca goldens, refusal fixtures
+              # and #ASSERT checks run in l4-cli-test. jl4-test fails for a
+              # corpus file with no golden, for a golden that no longer matches
+              # and for a stray .l4 in a tests/ directory (old
+              # smucclaw/l4-ide#941, #963). An edit to an example or a golden
+              # alone must run it, or the next PR breaks instead. Three places
+              # under it are read by no test that was found (advanced/,
+              # experiments/ and implicit-assume-test.*): a change there starts
+              # the jobs behind this filter (Haskell, WASM Build & Test and
+              # Catala validation) for nothing, a cost and not a gap.
+              - 'jl4/examples/**'
               - 'jl4/tests-cli/fixtures/**'
               # The test cases for the redeploy notice on a changed default
               # (U2 option B). jl4-service-test reads this file and the deploy
@@ -196,9 +204,11 @@ jobs:
             # "WHEN IT RUNS" above that job), so the list must cover every file
             # the job reads, and it also lists a few it does not (the emitter,
             # the corpus source, daydate.l4), which over-trigger on purpose:
-            # the goldens are .dmn/.json and the harnesses are Java and shell,
-            # none of which any other filter matches — and it is exactly a
-            # hand-edited golden that most needs an engine to look at it.
+            # the goldens are .dmn/.json and the harnesses are Java and shell.
+            # The goldens are also under jl4/examples/**, so the `haskell` filter
+            # starts jl4-test for them, which reads them as text and runs no
+            # engine, and no other filter matches the harnesses — and it is
+            # exactly a hand-edited golden that most needs an engine to look at it.
             dmn:
               - 'jl4-core/src/L4/Dmn/**'
               - 'jl4/examples/dmn/**'
@@ -251,9 +261,10 @@ jobs:
 
             # The Catala emitter, its corpus, and the R9 harness that runs the
             # real toolchain over the emitted goldens. As with DMN, a change to
-            # the emitter also shows up under 'haskell', but the goldens are
-            # .catala_en and the sources are .l4 — neither matches any other
-            # filter, so a hand-edited golden reaches no job at all without this.
+            # the emitter also shows up under 'haskell', and so do the goldens
+            # (.catala_en) and the sources (.l4), through jl4/examples/**, but
+            # that starts jl4-test and not the real toolchain: a hand-edited
+            # golden reaches the toolchain only through this filter.
             #
             # THIS FILTER, not 'haskell', decides whether the catala-validate
             # job installs the toolchain and requires it (see that job). That is
@@ -505,13 +516,6 @@ jobs:
   # (`jbpm.version`, and the dependency *plugin* too, so `dependency:*` cannot
   # resolve "whatever is newest today"). That pinning is what makes the cache
   # key stable.
-  #
-  # No `needs`, no `if`, no paths filter — deliberately. This check exists BECAUSE
-  # the filters cannot see the failure it catches: a `.l4` added under
-  # jl4/examples/ matches no filter, so the Haskell job does not run, so the PR
-  # that ships a corpus without its goldens is green and the golden suite goes red
-  # on somebody else's branch instead. That happened twice in one day (PR #202,
-  # the BNA; PR #212, the Jersey charities cleanroom). Node-only, ~1 s, no build.
   canon-mirror:
     name: Canon Mirror
     runs-on: ubuntu-latest
@@ -580,8 +584,11 @@ jobs:
             exit 1
           fi
 
+  # It once also checked that every corpus .l4 ships its goldens. jl4-test
+  # does that now for every change under jl4/examples (the `haskell` filter),
+  # and fails on more: a golden that no longer matches, a stray in tests/.
   corpus-goldens:
-    name: Corpus Goldens Present
+    name: Retired Terms and Canon Citations
     runs-on: ubuntu-latest
     timeout-minutes: 15 # longest successful run seen: 0.4 min
     steps:
@@ -589,8 +596,6 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24.x"
-      - name: Every corpus .l4 ships its four goldens
-        run: node etc/check-corpus-goldens.mjs
 
       # Same lane, node-only, no `paths:` filter: a word we coined and then retired can be put
       # back by a PR touching any page at all, so no `paths:` filter could be
@@ -696,9 +701,8 @@ jobs:
   # WASM, BPMN, DMN); only Nix actually ran. The filters therefore decide not
   # just what runs but what the ruleset is able to see.
   #
-  # So, in the words this file already uses for `corpus-goldens` above: "No
-  # filter, no build, no `needs`: it runs on every event precisely because the
-  # thing it checks is which events run what."
+  # So this job has no filter, no build and no `needs`: it runs on every
+  # event, because a job behind a filter could not catch what the filters miss.
   #
   # Cost: an `npm ci`, no turbo build. The install is not avoidable — prettier
   # resolves config per file, and `ts-apps/housing-wizard/package.json` names

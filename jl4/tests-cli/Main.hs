@@ -332,8 +332,7 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 -- @grep -rl digraph jl4\/examples --include=*.golden@ is empty — so a corpus
 -- file would pin the type checker on these rules and nothing about the
 -- drawing. @tests-cli\/fixtures@ is also in no goldened glob
--- (@jl4\/tests\/Main.hs@\'s list, kept in step by
--- @etc\/check-corpus-goldens.mjs@), so it ships no @tests\/@ directory.
+-- (@jl4\/tests\/Main.hs@\'s list), so it ships no @tests\/@ directory.
 captionFixture :: FilePath
 captionFixture = fixtureDir </> "state-graph-captions.l4"
 

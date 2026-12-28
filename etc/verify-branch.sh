@@ -19,7 +19,8 @@
 # USAGE
 #   etc/verify-branch.sh [--quick] [--serial] [--base <ref>] <absolute-worktree-path>
 #
-#     --quick        skip jl4-test (602 s on nye alone, as one process, 2026-12-02). Everything else still runs.
+#     --quick        skip jl4-test (602 s on nye alone, as one process, 2026-12-02), which is also what
+#                    checks that every corpus file has its goldens and that they match. Everything else still runs.
 #     --serial       run the test suites one after another. The default runs them at
 #                    the same time, after one serial build of all of them, because
 #                    two cabal processes that BUILD in one worktree corrupt each
@@ -293,8 +294,6 @@ build_suites() { # build_suites <cabal target>...
 # the gate section). One of them can reach cabal: with no copy of this worktree's own `l4` and none on
 # PATH, doc/test-docs.sh asks `cabal list-bin jl4:l4` itself (doc/test-docs.sh:361-365), beside the suites.
 static_checks() {
-  step "check-corpus-goldens" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs"
-
   # Citations INTO legalese/canon. Selftest first -- a checker's green means
   # nothing until something has shown it can go red. The sweep itself needs no
   # canon checkout for the file:line and assertion-count classes, which resolve
