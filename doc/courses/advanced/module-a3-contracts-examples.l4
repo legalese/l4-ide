@@ -67,7 +67,7 @@ DECLARE `Loan Terms`
     `the principal`              IS USD 25000
     `the annual interest rate`   IS 0.15             -- 15% annual interest
     `the number of installments` IS 12               -- 12 monthly installments
-    `the days until default`     IS 30               -- Default after 30 days late
+    `the days until default`     IS 30               -- In default, 30 days to pay everything
     `the penalty terms`          IS `Penalty Terms` WITH
                                       `the penalty rate` IS 0.05   -- 5% penalty
                                       `the grace period` IS 10
@@ -94,10 +94,11 @@ GIVETH A NUMBER
 
 -- Monthly payment using amortization formula
 -- PMT = P × (r(1+r)^n) / ((1+r)^n - 1)
+-- Rounded up to the cent, so that nothing is left over after the last payment
 GIVEN terms IS A `Loan Terms`
 GIVETH A Money
 `monthly payment amount` MEANS
-    Money WITH `the amount` IS payment, `the currency` IS terms's `the principal`'s `the currency`
+    Money WITH `the amount` IS CEILING (payment * 100) / 100, `the currency` IS terms's `the principal`'s `the currency`
     WHERE
         p MEANS terms's `the principal`'s `the amount`
         r MEANS `monthly rate` terms
@@ -105,16 +106,78 @@ GIVETH A Money
         `the compound factor` MEANS `power` (1 + r) n
         payment MEANS p * (r * `the compound factor`) / (`the compound factor` - 1)
 
--- Placeholder functions for payment scheduling
-GIVEN terms IS A `Loan Terms`
-      outstanding IS A Money
-GIVETH A Money
-`calculate next payment` MEANS `monthly payment amount` terms
-
+-- Payment scheduling
 GIVEN terms IS A `Loan Terms`
       outstanding IS A Money
 GIVETH A NUMBER
 `calculate due date` MEANS 30  -- Simplified: 30 days between payments
+
+-- The balance, with the interest it has earned in so many days
+-- (a month is 30 days here, and fractions of a cent are dropped)
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+      days IS A NUMBER
+GIVETH A Money
+`balance with interest` MEANS
+    Money WITH
+        `the amount`   IS outstanding's `the amount` + TRUNC interest 2
+        `the currency` IS outstanding's `the currency`
+    WHERE
+        interest MEANS outstanding's `the amount` * `monthly rate` terms * days / 30
+
+-- The balance, with this month's interest
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A Money
+`balance this month` MEANS `balance with interest` terms outstanding (`calculate due date` terms outstanding)
+
+-- The monthly payment; or, for the last payment, whatever is left
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A Money
+`calculate next payment` MEANS
+    IF `what is left`'s `the amount` < `a full payment`'s `the amount`
+    THEN `what is left`
+    ELSE `a full payment`
+    WHERE
+        `what is left` MEANS `balance this month` terms outstanding
+        `a full payment` MEANS `monthly payment amount` terms
+
+-- The penalty for paying late, on top of the payment
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A NUMBER
+`late penalty` MEANS
+    TRUNC (`the base payment`'s `the amount` * terms's `the penalty terms`'s `the penalty rate`) 2
+    WHERE
+        `the base payment` MEANS `calculate next payment` terms outstanding
+
+-- What a borrower in default owes: the balance, its interest so far, and the
+-- penalty. Two chances to pay have gone by, the due date and then the longer
+-- one with the grace period, and interest runs for all of those days.
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+GIVETH A Money
+`full balance due` MEANS
+    Money WITH
+        `the amount`   IS `the balance so far`'s `the amount` + `late penalty` terms outstanding
+        `the currency` IS `the balance so far`'s `the currency`
+    WHERE
+        `the next due date` MEANS `calculate due date` terms outstanding
+        `the days unpaid` MEANS `the next due date` + `the next due date` + terms's `the penalty terms`'s `the grace period`
+        `the balance so far` MEANS `balance with interest` terms outstanding `the days unpaid`
+
+-- The month's interest goes on the balance, and then the credit comes off it
+GIVEN terms IS A `Loan Terms`
+      outstanding IS A Money
+      credit IS A NUMBER
+GIVETH A Money
+`balance after crediting` MEANS
+    Money WITH
+        `the amount`   IS `what is left`'s `the amount` - credit
+        `the currency` IS `what is left`'s `the currency`
+    WHERE
+        `what is left` MEANS `balance this month` terms outstanding
 
 --------------------------------------------------------------------------------
 -- SECTION 4: Loan Contract Actions
@@ -125,13 +188,13 @@ DECLARE `Loan Action` IS ONE OF
     `pay installment` HAS `the recipient` IS A Lender
                           `the amount` IS A Money
 
--- Validate payment amount
+-- A payment counts if it is in the right currency and is at least the amount asked for
 GIVEN paid IS A Money
       expected IS A Money
 GIVETH A BOOLEAN
 `is valid payment` MEANS
     paid's `the currency` EQUALS expected's `the currency`
-    AND paid's `the amount` >= (expected's `the amount` - 0.05)  -- Allow small rounding
+    AND paid's `the amount` >= expected's `the amount`
 
 --------------------------------------------------------------------------------
 -- SECTION 5: Recursive Payment Obligations
@@ -152,11 +215,12 @@ GIVETH A DEONTIC Party `Loan Action`
     THEN
         PARTY `the borrower party` debtor
         MUST `pay installment` creditor
-                               `the amount paid` PROVIDED `the amount paid`'s `the amount` >= `the payment due`'s `the amount`
+                               `the amount paid` PROVIDED `is valid payment` `the amount paid` `the payment due`
         WITHIN `the next due date`
         HENCE
-            -- Recursive call with reduced balance
-            `payment obligation` terms debtor creditor `the new outstanding balance`
+            -- Recursive call: everything paid is credited, so paying more ends the loan sooner
+            `payment obligation` terms debtor creditor
+                (`balance after crediting` terms outstanding (`the amount paid`'s `the amount`))
         LEST
             -- Late: apply penalty
             `late payment handling` terms debtor creditor outstanding
@@ -165,10 +229,6 @@ GIVETH A DEONTIC Party `Loan Action`
         -- Calculate next payment
         `the payment due` MEANS `calculate next payment` terms outstanding
         `the next due date` MEANS `calculate due date` terms outstanding
-        -- After payment, reduce outstanding (simplified)
-        `the new outstanding balance` MEANS Money WITH
-            `the amount`   IS outstanding's `the amount` - `the payment due`'s `the amount`
-            `the currency` IS outstanding's `the currency`
 
 -- Late payment with penalty
 GIVEN terms IS A `Loan Terms`
@@ -177,27 +237,25 @@ GIVEN terms IS A `Loan Terms`
       outstanding IS A Money
 GIVETH A DEONTIC Party `Loan Action`
 `late payment handling` MEANS
-    -- Grace period with penalty interest
+    -- A second chance to pay, with a penalty on top
     PARTY `the borrower party` debtor
     MUST `pay installment` creditor
-                           `the amount paid` PROVIDED `the amount paid`'s `the amount` >= `the payment with penalty`'s `the amount`
+                           `the amount paid` PROVIDED `is valid payment` `the amount paid` `the payment with penalty`
     WITHIN (`the next due date` + terms's `the penalty terms`'s `the grace period`)
     HENCE
-        -- Continue with remaining payments
-        `payment obligation` terms debtor creditor `the new outstanding balance`
+        -- Continue with remaining payments: the penalty is the lender's, and is not credited
+        `payment obligation` terms debtor creditor
+            (`balance after crediting` terms outstanding (`the amount paid`'s `the amount` - `the penalty amount`))
     LEST
         -- Default: full balance due
         `default handling` terms debtor creditor outstanding
     WHERE
         `the base payment` MEANS `calculate next payment` terms outstanding
-        `the penalty amount` MEANS `the base payment`'s `the amount` * terms's `the penalty terms`'s `the penalty rate`
+        `the penalty amount` MEANS `late penalty` terms outstanding
         `the payment with penalty` MEANS Money WITH
             `the amount`   IS `the base payment`'s `the amount` + `the penalty amount`
             `the currency` IS `the base payment`'s `the currency`
         `the next due date` MEANS `calculate due date` terms outstanding
-        `the new outstanding balance` MEANS Money WITH
-            `the amount`   IS outstanding's `the amount` - `the payment with penalty`'s `the amount`
-            `the currency` IS outstanding's `the currency`
 
 -- Default: Full balance due
 GIVEN terms IS A `Loan Terms`
@@ -208,7 +266,7 @@ GIVETH A DEONTIC Party `Loan Action`
 `default handling` MEANS
     PARTY `the borrower party` debtor
     MUST `pay installment` creditor
-                           outstanding  -- Full balance required
+                           `the amount paid` PROVIDED `is valid payment` `the amount paid` (`full balance due` terms outstanding)
     WITHIN terms's `the days until default`
     HENCE FULFILLED
     LEST BREACH BY (`the borrower party` debtor) BECAUSE "loan default"
@@ -288,7 +346,7 @@ GIVETH A DEONTIC `Service Party` `Contract Action`
 -- SECTION 8: Practical Patterns
 --------------------------------------------------------------------------------
 
--- Credit card style: Pay minimum or full balance
+-- Credit card style: Pay the minimum, or more
 DECLARE `Card Party` IS ONE OF Cardholder, Bank
 
 DECLARE `Card Action` IS ONE OF
@@ -304,11 +362,11 @@ GIVETH A DEONTIC `Card Party` `Card Action`
     HENCE
         IF `the amount paid` >= balance's `the amount`
         THEN FULFILLED  -- Paid in full
-        ELSE `credit payment` `the new balance` `the minimum percentage`  -- Recurse with new balance
+        ELSE `credit payment` (Money WITH `the amount` IS balance's `the amount` - `the amount paid`, `the currency` IS balance's `the currency`)
+                              `the minimum percentage`  -- Recurse with what is left
     LEST BREACH BY Cardholder BECAUSE "missed credit card payment"
     WHERE
         `the minimum payment` MEANS balance's `the amount` * `the minimum percentage`
-        `the new balance` MEANS Money WITH `the amount` IS balance's `the amount` - `the minimum payment`, `the currency` IS balance's `the currency`
 
 -- Milestone-based payment pattern
 DECLARE Milestone IS ONE OF
@@ -437,6 +495,41 @@ GIVETH A DEONTIC `Tenancy Party` `Tenancy Action`
 -- SECTION 11: Test Traces
 --------------------------------------------------------------------------------
 
+-- All twelve payments on time. The last one is 9 cents smaller: it is what is left.
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 30
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 60
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 90
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 120
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 150
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 180
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 210
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 240
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 270
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 300
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 330
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.37) AT 360
+
+-- The second payment is late, and carries the penalty. Ten more are still to come.
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 30
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2369.28) AT 75
+
+-- One payment, and then nothing: loan default
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 30
+    WAITUNTIL 200
+
+-- One payment, then default, and then the full balance due is paid
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 2256.46) AT 30
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 23841.32) AT 110
+
+-- Card: 1,000 owed, paid in two halves. Each half is well over the 10% minimum.
+#TRACE `credit payment` (USD 1000) 0.1 AT 0 WITH
+    PARTY Cardholder DOES `pay` 500 AT 20
+    PARTY Cardholder DOES `pay` 500 AT 45
+
 -- Escrow: happy path
 #TRACE `escrow arrangement` (USD 5000) AT 0 WITH
     PARTY `the buyer` DOES `deposit funds` (USD 5000) AT 2
@@ -469,10 +562,10 @@ GIVETH A DEONTIC `Tenancy Party` `Tenancy Action`
 -- SECTION 12: Evaluations
 --------------------------------------------------------------------------------
 
--- Monthly payment for the example loan (expected: approximately 2256.45)
+-- Monthly payment for the example loan (expected: 2256.46)
 #EVAL `monthly payment amount` `the example loan`
 
 -- Payment validation
-#EVAL `is valid payment` (USD 2256.44) (USD 2256.45)   -- TRUE (within rounding)
-#EVAL `is valid payment` (USD 2200) (USD 2256.45)      -- FALSE (short)
-#EVAL `is valid payment` (SGD 2256.45) (USD 2256.45)   -- FALSE (wrong currency)
+#EVAL `is valid payment` (USD 2256.46) (USD 2256.46)   -- TRUE
+#EVAL `is valid payment` (USD 2256.45) (USD 2256.46)   -- FALSE (a cent short)
+#EVAL `is valid payment` (SGD 2256.46) (USD 2256.46)   -- FALSE (wrong currency)

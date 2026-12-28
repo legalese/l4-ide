@@ -1,0 +1,212 @@
+-- Module A3: Contracts in Depth - Tests
+-- What the loan and the card balance of module-a3-contracts-examples.l4 cost,
+-- run from the first payment to the last. Every #ASSERT here must hold.
+
+IMPORT prelude
+IMPORT `module-a3-contracts-examples`
+
+--------------------------------------------------------------------------------
+-- SECTION 1: Ways of Paying Back, as Lists
+--------------------------------------------------------------------------------
+
+DECLARE `Payment Made`
+    HAS `the dollars` IS A NUMBER
+        `the day`     IS A NUMBER
+
+-- So many equal payments, 30 days apart
+GIVEN count IS A NUMBER
+      dollars IS A NUMBER
+      day IS A NUMBER  -- the day of the first
+GIVETH A LIST OF `Payment Made`
+`equal payments` MEANS
+    IF count = 0
+    THEN EMPTY
+    ELSE (`Payment Made` OF dollars, day) FOLLOWED BY `equal payments` (count - 1) dollars (day + 30)
+
+GIVEN payments IS A LIST OF `Payment Made`
+GIVETH A NUMBER
+`total paid` MEANS
+    CONSIDER payments
+    WHEN EMPTY THEN 0
+    WHEN p FOLLOWED BY rest THEN p's `the dollars` + `total paid` rest
+
+GIVEN p IS A `Payment Made`
+GIVETH AN EVENT Party `Loan Action`
+`as an event` MEANS
+    EVENT (`the borrower party` `Alice the borrower`) (`pay installment` `Bob the lender` (USD (p's `the dollars`))) (p's `the day`)
+
+GIVEN terms IS A `Loan Terms`
+      payments IS A LIST OF `Payment Made`
+GIVETH A BOOLEAN
+`is paid off by` MEANS
+    CONSIDER EVALTRACE (`payment obligation` terms `Alice the borrower` `Bob the lender` (terms's `the principal`)) 0 (map `as an event` payments)
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE FALSE
+
+-- The same payments, with the last one a cent smaller
+GIVEN payments IS A LIST OF `Payment Made`
+GIVETH A LIST OF `Payment Made`
+`with the last a cent short` MEANS
+    CONSIDER payments
+    WHEN EMPTY THEN EMPTY
+    WHEN p FOLLOWED BY EMPTY THEN (`Payment Made` OF (p's `the dollars` - 0.01), p's `the day`) FOLLOWED BY EMPTY
+    WHEN p FOLLOWED BY rest THEN p FOLLOWED BY `with the last a cent short` rest
+
+-- The loan ends at the last payment, and would not have ended had it been a cent less
+GIVEN terms IS A `Loan Terms`
+      payments IS A LIST OF `Payment Made`
+GIVETH A BOOLEAN
+`is paid off exactly by` MEANS
+    `is paid off by` terms payments
+    AND NOT `is paid off by` terms (`with the last a cent short` payments)
+
+--------------------------------------------------------------------------------
+-- SECTION 2: What Each Way Costs in All
+--------------------------------------------------------------------------------
+
+#ASSERT (`monthly payment amount` `the example loan`)'s `the amount` EQUALS 2256.46
+
+`every payment on time` MEANS append (`equal payments` 11 2256.46 30) (`equal payments` 1 2256.37 360)
+#ASSERT `is paid off exactly by` `the example loan` `every payment on time`
+#ASSERT `total paid` `every payment on time` EQUALS 27077.43
+
+`the second payment late` MEANS
+    append (`equal payments` 1 2256.46 30)
+        (append (`equal payments` 1 2369.28 75)
+            (append (`equal payments` 9 2256.46 105) (`equal payments` 1 2256.37 375)))
+#ASSERT `is paid off exactly by` `the example loan` `the second payment late`
+#ASSERT `total paid` `the second payment late` EQUALS 27190.25
+
+`the first two payments late` MEANS
+    append (`equal payments` 1 2369.28 45)
+        (append (`equal payments` 1 2369.28 90)
+            (append (`equal payments` 9 2256.46 120) (`equal payments` 1 2256.37 390)))
+#ASSERT `is paid off exactly by` `the example loan` `the first two payments late`
+#ASSERT `total paid` `the first two payments late` EQUALS 27303.07
+
+`default at the start` MEANS `equal payments` 1 25841.98 100
+#ASSERT `is paid off exactly by` `the example loan` `default at the start`
+#ASSERT `total paid` `default at the start` EQUALS 25841.98
+
+`default after three payments` MEANS append (`equal payments` 3 2256.46 30) (`equal payments` 1 19764.66 190)
+#ASSERT `is paid off exactly by` `the example loan` `default after three payments`
+#ASSERT `total paid` `default after three payments` EQUALS 26534.04
+
+`10,000 in the first month` MEANS
+    append (`equal payments` 1 10000 30)
+        (append (`equal payments` 7 2256.46 60) (`equal payments` 1 307.37 270))
+#ASSERT `is paid off exactly by` `the example loan` `10,000 in the first month`
+#ASSERT `total paid` `10,000 in the first month` EQUALS 26102.59
+
+`everything in the first month` MEANS `equal payments` 1 25312.50 30
+#ASSERT `is paid off exactly by` `the example loan` `everything in the first month`
+#ASSERT `total paid` `everything in the first month` EQUALS 25312.50
+
+`the two-year loan` MEANS `the example loan` BUT WITH `the number of installments` IS 24
+`every payment on time, for two years` MEANS append (`equal payments` 23 1212.17 30) (`equal payments` 1 1211.94 720)
+#ASSERT `is paid off exactly by` `the two-year loan` `every payment on time, for two years`
+#ASSERT `total paid` `every payment on time, for two years` EQUALS 29091.85
+
+-- A day after the due date, the second chance or the time to pay in default,
+-- the amount that cleared the loan until then no longer does
+#ASSERT NOT `is paid off by` `the example loan` (`equal payments` 1 25312.50 31)
+#ASSERT NOT `is paid off by` `the example loan` (`equal payments` 1 25425.32 71)
+#ASSERT NOT `is paid off by` `the example loan` (`equal payments` 1 25841.98 101)
+
+-- A payment a cent short is ignored: the borrower is late, or in default, all the same
+#ASSERT `is paid off exactly by` `the example loan` (append (`equal payments` 1 2256.45 30) (`equal payments` 1 25425.32 60))
+#ASSERT `is paid off exactly by` `the example loan` (append (`equal payments` 1 2369.27 60) (`equal payments` 1 25841.98 90))
+
+-- The right number in the wrong currency does not pay the loan off:
+-- not on time, not late, and not in default
+GIVEN amount IS A Money
+      day IS A NUMBER
+GIVETH A BOOLEAN
+`one payment clears it` MEANS
+    CONSIDER EVALTRACE (`payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000)) 0
+                 (LIST (EVENT (`the borrower party` `Alice the borrower`) (`pay installment` `Bob the lender` amount) day))
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE FALSE
+
+#ASSERT `one payment clears it` (USD 25312.50) 30 AND NOT `one payment clears it` (SGD 25312.50) 30
+#ASSERT `one payment clears it` (USD 25425.32) 60 AND NOT `one payment clears it` (SGD 25425.32) 60
+#ASSERT `one payment clears it` (USD 25841.98) 90 AND NOT `one payment clears it` (SGD 25841.98) 90
+
+--------------------------------------------------------------------------------
+-- SECTION 3: Paying Late Costs More, and Default Costs More Still
+--------------------------------------------------------------------------------
+
+-- The balance of the example loan before a payment, when all those before it were on time
+GIVEN number IS A NUMBER
+GIVETH A Money
+`balance before payment` MEANS
+    IF number = 1
+    THEN `the example loan`'s `the principal`
+    ELSE `balance after crediting` `the example loan` (`balance before payment` (number - 1)) 2256.46
+
+-- What it costs to clear the whole loan at that payment
+GIVEN number IS A NUMBER
+GIVETH A NUMBER
+`cost of clearing it on time` MEANS (`balance this month` `the example loan` (`balance before payment` number))'s `the amount`
+
+GIVEN number IS A NUMBER
+GIVETH A NUMBER
+`cost of clearing it late` MEANS `cost of clearing it on time` number + `late penalty` `the example loan` (`balance before payment` number)
+
+GIVEN number IS A NUMBER
+GIVETH A NUMBER
+`cost of clearing it in default` MEANS (`full balance due` `the example loan` (`balance before payment` number))'s `the amount`
+
+-- The contract takes that much, so many days after the payment before, and not a cent less
+GIVEN number IS A NUMBER
+      cost IS A NUMBER
+      days IS A NUMBER
+GIVETH A BOOLEAN
+`the loan is cleared for` MEANS
+    `is paid off exactly by` `the example loan`
+        (append (`equal payments` (number - 1) 2256.46 30) (`equal payments` 1 cost ((number - 1) * 30 + days)))
+
+GIVEN number IS A NUMBER
+GIVETH A BOOLEAN
+`later costs more, from payment` MEANS
+    IF number > 12
+    THEN TRUE
+    ELSE `the loan is cleared for` number (`cost of clearing it on time` number) 30
+         AND `the loan is cleared for` number (`cost of clearing it late` number) 60
+         AND `the loan is cleared for` number (`cost of clearing it in default` number) 90
+         AND `cost of clearing it on time` number < `cost of clearing it late` number
+         AND `cost of clearing it late` number < `cost of clearing it in default` number
+         AND `later costs more, from payment` (number + 1)
+
+#ASSERT `later costs more, from payment` 1
+
+#ASSERT `cost of clearing it on time` 1 EQUALS 25312.50
+#ASSERT `cost of clearing it late` 1 EQUALS 25425.32
+#ASSERT `cost of clearing it in default` 1 EQUALS 25841.98
+
+#ASSERT `cost of clearing it on time` 12 EQUALS 2256.37
+#ASSERT `cost of clearing it late` 12 EQUALS 2369.18
+#ASSERT `cost of clearing it in default` 12 EQUALS 2406.32
+
+--------------------------------------------------------------------------------
+-- SECTION 4: The Card Balance
+--------------------------------------------------------------------------------
+
+-- 1,000 owed, with a 10% minimum. Whatever is paid above the minimum counts too.
+GIVEN payments IS A LIST OF `Payment Made`
+GIVETH A BOOLEAN
+`the card is paid off by` MEANS
+    CONSIDER EVALTRACE (`credit payment` (USD 1000) 0.1) 0 (map `as a card event` payments)
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE FALSE
+
+GIVEN p IS A `Payment Made`
+GIVETH AN EVENT `Card Party` `Card Action`
+`as a card event` MEANS EVENT Cardholder (`pay` (p's `the dollars`)) (p's `the day`)
+
+#ASSERT `the card is paid off by` (`equal payments` 2 500 20)
+#ASSERT NOT `the card is paid off by` (`with the last a cent short` (`equal payments` 2 500 20))
+
+-- Less than the minimum is ignored, and a payment after the 30 days is too late
+#ASSERT NOT `the card is paid off by` (append (`equal payments` 1 99.99 20) (`equal payments` 1 900.01 29))
+#ASSERT NOT `the card is paid off by` (`equal payments` 1 1000 31)

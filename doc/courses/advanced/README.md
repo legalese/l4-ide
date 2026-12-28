@@ -17,7 +17,7 @@ Modules A1 to A3 each come with a complete, validated example file:
 
 - [module-a1-regulatory-examples.l4](module-a1-regulatory-examples.l4): a charity registration scheme
 - [module-a2-cross-cutting-examples.l4](module-a2-cross-cutting-examples.l4): timing, notices, appeals and escalation
-- [module-a3-contracts-examples.l4](module-a3-contracts-examples.l4): a loan contract with recursive obligations
+- [module-a3-contracts-examples.l4](module-a3-contracts-examples.l4): a loan contract with recursive obligations, and [its tests](module-a3-contracts-tests.l4), which run the loan to its end
 
 More real-world encodings, including a complete promissory note, are in the [legal examples](https://github.com/legalese/l4-ide/tree/main/jl4/examples/legal) of the L4 repository.
 
