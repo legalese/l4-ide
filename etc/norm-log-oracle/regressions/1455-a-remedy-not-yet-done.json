@@ -1,0 +1,154 @@
+{
+  "pull_request": 1455,
+  "about": "A remedy with no outcome yet was read as done once a compound that the failed duty stands in had decided, so REPAIRED was true while the remedy was still owed. Fixed by pull request 1455 (its item 2a); a read inside a compound that has breached is now refused by name.",
+  "cases": [
+    {
+      "name": "breached-at-once",
+      "about": "Asked as of 5, when Bob's remedy a2 was neither done nor missed (it is missed at 7).",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "term",
+          "kind": "BREACH"
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3,
+          "lest": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a2",
+            "within": 4
+          }
+        }
+      },
+      "events": ["WAITUNTIL 5", "WAITUNTIL 9"],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY _ MUST a1) AS OF 5",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "UNCURED (PARTY _ MUST a1) AS OF 5",
+          "answer": true,
+          "l4": "refuses"
+        },
+        {
+          "read": "REPAIRED (PARTY _ MUST a1)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "breached-by-a-broken-ban",
+      "about": "The RAND is breached by Alice's act; Bob's remedy is done at 6.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Alice",
+          "act": "a0"
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3,
+          "lest": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a2",
+            "within": 4
+          }
+        }
+      },
+      "events": [
+        "PARTY Alice DOES a0 AT 1",
+        "WAITUNTIL 5",
+        "PARTY Bob DOES a2 AT 6"
+      ],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY _ MUST a1) AS OF 5",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "UNCURED (PARTY _ MUST a1) AS OF 5",
+          "answer": true,
+          "l4": "refuses"
+        },
+        {
+          "read": "REPAIRED (PARTY _ MUST a1) AS OF 6",
+          "answer": true,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "on-the-lost-side-of-a-choice",
+      "about": "No AS OF: the remedy, a permission with no date, is still open when its side is lost.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "DO",
+          "party": "Alice",
+          "act": "a1"
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Alice",
+            "act": "a1",
+            "within": 3,
+            "lest": {
+              "t": "term",
+              "kind": "BREACH"
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "DO",
+            "party": "Bob",
+            "act": "pay",
+            "arg": 7,
+            "within": 3,
+            "lest": {
+              "t": "norm",
+              "modal": "MAY",
+              "party": "Bob",
+              "act": "a0"
+            }
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a1 AT 6"],
+      "reads": [
+        {
+          "read": "UNCURED (PARTY _ MUST pay _)",
+          "answer": true
+        },
+        {
+          "read": "REPAIRED (PARTY _ MUST pay _)",
+          "answer": false
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "differences": [
+    {
+      "flag": "expires-ror-undated-with-later-side",
+      "issue": 1481,
+      "status": "pending",
+      "about": "A duty with no date in an ROR of which another side is still open after the last day: UNTIL-SPEC section 6.1 (last point) says that it is dropped, l4 logs it as failed. It is the log that differs: the result of the contract is the same. What l4 does with a remedy that is owed beside such a duty is the row for #1509. The change that mends #1481 retires this row.",
+      "file": "regressions/1481-an-undated-duty-beside-a-later-side.json",
+      "explained_by": "expires_ror_undated_breach"
+    },
+    {
+      "flag": "expires-let-go-in-a-lost-rand",
+      "issue": 1490,
+      "status": "pending",
+      "about": "A duty due on the last day itself, in a RAND beside a duty with no date, as a side of an ROR whose other side is due that day: UNTIL-SPEC section 6.1 (the table) says that it has failed, l4 leaves it armed. The issue is about a duty due after the last day; this is the same RAND with a duty due on it. The result is a breach either way.",
+      "file": "regressions/1490-a-duty-left-armed-in-a-lost-rand.json",
+      "explained_by": "lost_rand_lets_go_that_day"
+    },
+    {
+      "flag": "settled-after-the-ending",
+      "issue": 1508,
+      "status": "pending",
+      "about": "An ROR that is settled after its part has ended, by a remedy that was kept: NORM-LOG-SPEC N18 says that plain reads skip the side that lost, l4 still counts it where something follows the ending or that side had failed for good.",
+      "file": "regressions/1508-a-choice-settled-after-the-ending.json",
+      "explained_by": "ended_choice_hides_nothing"
+    },
+    {
+      "flag": "expires-remedy-in-a-lost-rand",
+      "issue": 1509,
+      "status": "pending",
+      "about": "A remedy that is still owed on the last day, in a RAND, as a side of an ROR with another side left, where another member of the RAND has no date or fails on that day: UNTIL-SPEC section 2, rule 4, keeps it, l4 loses it. The result can differ too: with the other member undated, l4 says FULFILLED where the remedy, not done, is a breach. Where the RAND was lost before the last day the reads agree, and carry an open flag.",
+      "file": "regressions/1509-a-remedy-lost-in-a-rand.json",
+      "explained_by": "lost_rand_loses_its_remedy"
+    },
+    {
+      "flag": "until-remedy-in-a-failed-choice",
+      "issue": 1515,
+      "status": "pending",
+      "about": "A remedy that is still owed when a breached part ends, in a RAND, as a side of an ROR whose sides failed at one instant: UNTIL-SPEC section 2, rules 2 and 4, keeps it, l4 drops it. The contract is breached either way.",
+      "file": "regressions/1515-a-remedy-in-a-failed-choice.json",
+      "explained_by": "failed_choice_loses_its_remedy"
+    }
+  ],
+  "mutants_not_caught": [
+    {
+      "mutant": "expires_ror_undated_breach",
+      "reason": "It is what l4 does today (issue 1481), and every read that it changes carries that row's flag. Once the row is retired it has to be caught."
+    },
+    {
+      "mutant": "lost_rand_lets_go_that_day",
+      "reason": "It is what l4 does today (issue 1490), and every read that it changes carries that row's flag. Once the row is retired it has to be caught."
+    },
+    {
+      "mutant": "ended_choice_hides_nothing",
+      "reason": "It is what l4 does today (issue 1508), and every read that it changes carries that row's flag. Once the row is retired it has to be caught."
+    },
+    {
+      "mutant": "lost_rand_loses_its_remedy",
+      "reason": "It is what l4 does today (issue 1509), and every read that it changes carries that row's flag. Once the row is retired it has to be caught."
+    },
+    {
+      "mutant": "failed_choice_loses_its_remedy",
+      "reason": "It is what l4 does today (issue 1515), and every read that it changes carries that row's flag. Once the row is retired it has to be caught."
+    },
+    {
+      "mutant": "notice_tie_last_given",
+      "reason": "Equivalent: two notices for one day on one line have the same last day and the same follow-up, so no read tells which of them counts."
+    },
+    {
+      "mutant": "notice_tie_by_time",
+      "reason": "It is the other reading of a point that the specification does not decide (sections 2.1 and 6.3 rule 5), and every read that it changes carries the flag for it, notice-tie-across-lines."
+    },
+    {
+      "mutant": "barrier_no_letgo",
+      "reason": "It changes only reads of the members that a failed group lets go, and those all carry the flag barrier-letgo."
+    }
+  ]
+}

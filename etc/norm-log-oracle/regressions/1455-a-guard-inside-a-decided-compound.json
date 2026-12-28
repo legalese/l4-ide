@@ -1,0 +1,230 @@
+{
+  "pull_request": 1455,
+  "about": "A guard inside a compound that had already decided read the log without that decision, and let the act through. Fixed by pull request 1455 (its item 6): such a read is refused by name.",
+  "cases": [
+    {
+      "name": "breached-from-the-start",
+      "about": "Carol's duty stands in a RAND that a literal BREACH decides at once, so it is not outstanding (N13) and Bob's guard fails.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a0",
+            "guard": {
+              "read": "OUTSTANDING (PARTY Carol MUST a1)"
+            },
+            "within": 3,
+            "hence": {
+              "t": "term",
+              "kind": "BREACH"
+            }
+          },
+          "r": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY _ MUST a0)",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a0)",
+          "answer": true,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "breached-at-an-earlier-event",
+      "about": "Alice's miss at 1, shown at 2, decides the RAND before Bob acts.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a0",
+            "guard": {
+              "read": "OUTSTANDING (PARTY Carol MUST a1)"
+            },
+            "within": 3,
+            "hence": {
+              "t": "term",
+              "kind": "BREACH"
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a2",
+            "within": 1
+          }
+        }
+      },
+      "events": ["WAITUNTIL 2", "PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY _ MUST a0)",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a0)",
+          "answer": true,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "breached-by-the-deadline-that-the-event-shows",
+      "about": "Bob's act at 2 first shows that Carol's day 1 has passed, which breaches the RAND; then his guard asks about his own permission.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a2",
+          "guard": {
+            "read": "OUTSTANDING (PARTY Bob MAY a2)"
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Carol",
+          "act": "a1",
+          "within": 1,
+          "lest": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a2 AT 2"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY _ MAY a2)",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "LAPSED (PARTY _ MAY a2)",
+          "answer": false,
+          "l4": "refuses"
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MAY a2)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "control-nothing-decided",
+      "about": "No compound has decided when Bob acts.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY Carol MUST a1)"
+          },
+          "within": 3,
+          "hence": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 3"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY _ MUST a0)",
+          "answer": true
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a0)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "control-a-later-deadline",
+      "about": "Carol's day has not passed.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Bob",
+          "act": "a2",
+          "guard": {
+            "read": "OUTSTANDING (PARTY Bob MAY a2)"
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Carol",
+          "act": "a1",
+          "within": 5,
+          "lest": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a2 AT 2"],
+      "reads": [
+        {
+          "read": "EXERCISED (PARTY _ MAY a2)",
+          "answer": true
+        }
+      ]
+    }
+  ]
+}

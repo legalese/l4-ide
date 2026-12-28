@@ -1,0 +1,395 @@
+{
+  "about": "Not past faults: cases written by hand for rules of the log that no family tests with an answered read (mutants.py lists the rules).",
+  "cases": [
+    {
+      "name": "do-is-read-as-must",
+      "about": "A read that says MUST finds a DO (NORM-LOG-SPEC N2, norm-log-read.md).",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "DO",
+          "party": "Bob",
+          "act": "a0",
+          "within": 3
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 9
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 2"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY _ MUST a0)",
+          "answer": true
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a0) AS OF 1",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "a-group-goes-on-from-its-last-act",
+      "about": "What follows ONCE ALL HAVE counts from the last member's act: due at 7, not at 4 (EVERY.md).",
+      "contract": {
+        "t": "every",
+        "kind": "barrier",
+        "modal": "MUST",
+        "act": "a1",
+        "within": 5,
+        "members": ["Bob", "Carol"],
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a2",
+          "within": 3
+        },
+        "lest": {
+          "t": "term",
+          "kind": "BREACH"
+        }
+      },
+      "events": ["PARTY Bob DOES a1 AT 1", "PARTY Carol DOES a1 AT 4"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a2)",
+          "answer": false
+        },
+        {
+          "read": "OUTSTANDING (PARTY Alice MUST a2)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "a-lost-side-is-let-go",
+      "about": "The left side is lost at 2 while the right side is open, so Bob's duty of day 6 is let go and never fails (NORM-LOG-SPEC N20).",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 6
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 30
+        }
+      },
+      "events": ["WAITUNTIL 3", "WAITUNTIL 8"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a1)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "the-earlier-alternative-settles-the-cure",
+      "about": "Bob's a2 at 4 fulfils both alternatives; the one whose own duty was met first, at 3, was met by Carol, so Bob's failure is not repaired (NORM-LOG-SPEC N8).",
+      "contract": {
+        "t": "norm",
+        "modal": "MUST",
+        "party": "Bob",
+        "act": "a0",
+        "within": 1,
+        "lest": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a2",
+            "within": 4
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a1",
+            "within": 4,
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a2",
+              "within": 4
+            }
+          }
+        }
+      },
+      "events": [
+        "WAITUNTIL 2",
+        "PARTY Carol DOES a1 AT 3",
+        "PARTY Bob DOES a2 AT 4"
+      ],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY Bob MUST a0)",
+          "answer": false
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a0)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "the-earlier-alternative-settles-the-cure-second",
+      "about": "The same rule with the answer the other way: the alternative whose own duty was met first is Bob's alone, so his failure is repaired.",
+      "contract": {
+        "t": "norm",
+        "modal": "MUST",
+        "party": "Bob",
+        "act": "a0",
+        "within": 1,
+        "lest": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a3",
+            "within": 5,
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a2",
+              "within": 4
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 4,
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a2",
+              "within": 4
+            }
+          }
+        }
+      },
+      "events": [
+        "WAITUNTIL 2",
+        "PARTY Bob DOES a1 AT 3",
+        "PARTY Carol DOES a3 AT 4",
+        "PARTY Bob DOES a2 AT 5"
+      ],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY Bob MUST a0)",
+          "answer": true
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a0)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-lost-side-arms-nothing-more",
+      "about": "The right side is lost at 2, so Bob's duty of day 6 is let go and its LEST never arms (NORM-LOG-SPEC N20).",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 30
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 6,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a3",
+              "within": 9
+            }
+          }
+        }
+      },
+      "events": ["WAITUNTIL 3", "WAITUNTIL 8"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a1)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-duty-in-a-breached-side",
+      "about": "Bob's own day has not come, but the RAND he stands in was breached at 2, so his duty is not outstanding (NORM-LOG-SPEC N13).",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 9
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 20
+        }
+      },
+      "events": ["WAITUNTIL 4"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": false
+        },
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1) AS OF 4",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-ban-in-a-breached-side",
+      "about": "The same with bans, the breach an act.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 20
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Bob",
+            "act": "a1",
+            "within": 9
+          },
+          "r": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Alice",
+            "act": "a0",
+            "within": 9
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 4"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob SHANT a1)",
+          "answer": false
+        },
+        {
+          "read": "OUTSTANDING (PARTY Alice SHANT a0)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-group-fails-before-the-act-that-shows-it",
+      "about": "The group's day 2 has passed when Bob acts at 3, so the group fails first and its LEST is offered his act (NORM-LOG-SPEC N20; consequences.md, When the next clock starts).",
+      "contract": {
+        "t": "every",
+        "kind": "barrier",
+        "modal": "MUST",
+        "act": "a1",
+        "within": 2,
+        "members": ["Bob", "Carol"],
+        "lest": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a2",
+          "within": 4
+        }
+      },
+      "events": ["PARTY Bob DOES a2 AT 3"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY Bob MUST a2)",
+          "answer": true
+        },
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a2)",
+          "answer": false
+        }
+      ]
+    }
+  ]
+}

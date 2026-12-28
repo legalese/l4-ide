@@ -1,0 +1,59 @@
+{
+  "pull_request": 1455,
+  "about": "A BREACH written as the LEST of a missed duty was logged at the deadline and not at the event that showed the miss, so a read as of an instant between them saw a choice as decided too early. Fixed by pull request 1455 (its item 6): that read is refused by name.",
+  "cases": [
+    {
+      "name": "read-between-the-deadline-and-the-event",
+      "about": "The deadlines are at 3 and the first event is at 8; as of 4 the ban is still in force.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "DO",
+            "party": "Alice",
+            "act": "a3",
+            "within": 3
+          },
+          "r": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Bob",
+            "act": "a3",
+            "within": 3
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 3,
+          "lest": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "term",
+              "kind": "BREACH"
+            },
+            "r": {
+              "t": "term",
+              "kind": "FULFILLED"
+            }
+          }
+        }
+      },
+      "events": ["WAITUNTIL 8"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ SHANT a3) AS OF 4",
+          "answer": true,
+          "l4": "refuses"
+        }
+      ]
+    }
+  ]
+}

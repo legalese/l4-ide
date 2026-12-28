@@ -1,0 +1,806 @@
+{
+  "issue": 1479,
+  "about": "What follows an ending on its last day was labelled as armed by a LEST, so UNDER HENCE and UNDER LEST answered the wrong way round, with no note. The label is the word the author wrote (norm-log-read.md, UNTIL.md). One case for each construct that showed it.",
+  "cases": [
+    {
+      "name": "on-a-day-over-a-ban",
+      "about": "EXPIRES ON a day.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 4", "WAITUNTIL 9"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "after-a-length-over-a-ban",
+      "about": "EXPIRES AFTER a length.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_after",
+            "n": 3
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 4", "WAITUNTIL 9"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "on-a-calendar-date",
+      "about": "The trace starts on a date.",
+      "dates": "2026-06-01",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 4", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "over-a-missed-duty",
+      "about": "The part was breached before its last day (nothing in a breached whole is outstanding, so only the failure is read).",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 5
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "within": 2
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "over-a-duty-done",
+      "about": "All in the part was done before its last day.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 5
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "within": 2
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Bob DOES a0 AT 1", "WAITUNTIL 6", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        }
+      ]
+    },
+    {
+      "name": "beside-a-kept-remedy",
+      "about": "The damages for a missed duty are armed by a LEST and stay so; what follows the last day is armed by a HENCE.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 5
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "within": 3,
+          "lest": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a2",
+            "within": 9
+          }
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a2 UNDER LEST)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a2 UNDER HENCE)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        }
+      ]
+    },
+    {
+      "name": "round-a-part-ended-first",
+      "about": "An UNTIL inside is ended by its act, and the outer last day still comes: both follow-ups are armed by a HENCE.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 8
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "until",
+            "lines": [
+              {
+                "kind": "act",
+                "party": "Carol",
+                "act": "a2",
+                "hence": {
+                  "t": "norm",
+                  "modal": "MUST",
+                  "party": "Carol",
+                  "act": "a3",
+                  "within": 3
+                }
+              }
+            ],
+            "part": {
+              "t": "norm",
+              "modal": "SHANT",
+              "party": "Bob",
+              "act": "a0"
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "SHANT",
+            "party": "Bob",
+            "act": "a2"
+          }
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": [
+        "PARTY Carol DOES a2 AT 2",
+        "PARTY Carol DOES a3 AT 4",
+        "WAITUNTIL 9",
+        "WAITUNTIL 13"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a3 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a3 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 4
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 4
+        }
+      ]
+    },
+    {
+      "name": "a-warning-starts-the-count",
+      "about": "EXPIRES AFTER 3 WHEN a warning is given.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "warn",
+            "expr": "after",
+            "n": 3
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Bob DOES warn AT 1", "WAITUNTIL 5", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        }
+      ]
+    },
+    {
+      "name": "a-notice-names-the-day",
+      "about": "EXPIRES ON the day that a notice names.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice",
+            "cond": {
+              "abs": 2
+            }
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Bob DOES notice 4 AT 1", "WAITUNTIL 5", "WAITUNTIL 10"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        }
+      ]
+    },
+    {
+      "name": "a-notice-withdrawn-and-a-second-one",
+      "about": "The first notice is withdrawn and the second ends the part.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice",
+            "cond": {
+              "abs": 2
+            },
+            "withdraw": {
+              "party": "Bob",
+              "act": "withdraw",
+              "within": 4
+            }
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 4 AT 1",
+        "PARTY Bob DOES withdraw 4 AT 2",
+        "PARTY Bob DOES notice 7 AT 3",
+        "WAITUNTIL 8",
+        "WAITUNTIL 13"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 4
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 4
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 5
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 5
+        }
+      ]
+    },
+    {
+      "name": "two-ending-lines-the-day-first",
+      "about": "A last day and an act, each with its own HENCE; the day comes first.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 6,
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a1",
+              "within": 3
+            }
+          },
+          {
+            "kind": "act",
+            "party": "Carol",
+            "act": "a2",
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a3",
+              "within": 3
+            }
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        }
+      },
+      "events": ["WAITUNTIL 7", "WAITUNTIL 12"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "inside-a-rule-that-repeats",
+      "about": "The first case inside a rule that starts itself again.",
+      "defs": {
+        "rolling": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a2",
+          "within": 50,
+          "hence": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "until",
+              "lines": [
+                {
+                  "kind": "exp_on",
+                  "on": 3
+                }
+              ],
+              "part": {
+                "t": "norm",
+                "modal": "SHANT",
+                "party": "Bob",
+                "act": "a0"
+              },
+              "hence": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Carol",
+                "act": "a1",
+                "within": 3
+              }
+            },
+            "r": {
+              "t": "ref",
+              "name": "rolling"
+            }
+          }
+        }
+      },
+      "contract": {
+        "t": "ref",
+        "name": "rolling"
+      },
+      "events": ["PARTY Alice DOES a2 AT 0", "WAITUNTIL 4", "WAITUNTIL 9"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        }
+      ]
+    },
+    {
+      "name": "control-ended-by-an-act",
+      "about": "The same part ended by an act: it was labelled right.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "act",
+            "party": "Alice",
+            "act": "a3"
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "SHANT",
+          "party": "Bob",
+          "act": "a0"
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Alice DOES a3 AT 3", "WAITUNTIL 4", "WAITUNTIL 9"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER HENCE)",
+          "answer": true,
+          "later": 1,
+          "after_event": 3
+        },
+        {
+          "read": "EVER FAILED (PARTY _ MUST a1 UNDER LEST)",
+          "answer": false,
+          "later": 1,
+          "after_event": 3
+        }
+      ]
+    }
+  ]
+}
