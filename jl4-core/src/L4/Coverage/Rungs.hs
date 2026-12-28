@@ -8,10 +8,15 @@
 -- it needs from around it: the local definitions it reads, and the pattern
 -- that binds a name it reads.
 --
+-- One in a local definition that has inputs, or in a function written out in
+-- place, is asked again for each value that is given, so an input of the
+-- decision need not make it TRUE or FALSE. It is told apart ('Apart').
+--
 -- "LSP.L4.Analysis.Coverage" counts them. Where there are too many it counts
 -- fewer: those outside the answers, or the conditions as written ('rungsOf').
 module L4.Coverage.Rungs
   ( Condition (..)
+  , Place (..)
   , conditionsOf
   , rungsOf
     -- * Outside the decision
@@ -43,9 +48,18 @@ data Condition = Condition
   , expr     :: Expr Resolved
   , matches  :: Maybe (Expr Resolved, Pattern Resolved)
     -- ^ for an arm of a CONSIDER, what is looked at and the arm's pattern
-  , inAnswer :: Bool
-    -- ^ it is in what some other condition leads to
+  , place    :: Place
   }
+
+-- | Where in the decision a condition is.
+data Place
+  = Ahead
+    -- ^ in no answer
+  | InAnswer
+    -- ^ in what some other condition leads to
+  | Apart
+    -- ^ in a part that is given inputs of its own
+  deriving stock (Eq, Ord)
 
 -- | What gives a meaning to a name a condition reads.
 data Around
@@ -53,8 +67,8 @@ data Around
   | Matching (Expr Resolved) (Pattern Resolved)
 
 -- | A condition, keeping only what it needs from around it.
-condition :: [Around] -> Bool -> Maybe (Expr Resolved, Pattern Resolved) -> Expr Resolved -> Condition
-condition sc inner m e = Condition { around = fst (needed sc e), expr = e, matches = m, inAnswer = inner }
+condition :: [Around] -> Place -> Maybe (Expr Resolved, Pattern Resolved) -> Expr Resolved -> Condition
+condition sc at m e = Condition { around = fst (needed sc e), expr = e, matches = m, place = at }
 
 -- | What an expression needs from around it, and every name it then reads.
 needed :: [Around] -> Expr Resolved -> ([Around], Set Unique)
@@ -120,65 +134,73 @@ meaningOf c = case c.expr of
   _ -> Nothing
 
 definitionIn :: [Around] -> Resolved -> Maybe (Expr Resolved)
-definitionIn sc r = listToMaybe
-  [ e | Locals ds <- sc, LocalDecide _ (MkDecide _ _ (MkAppForm _ r' [] _) e) <- ds, getUnique r' == getUnique r ]
+definitionIn sc r = case definitionOf sc r of
+  Just ([], e) -> Just e
+  _ -> Nothing
+
+-- | A local definition: its inputs, and what it is.
+definitionOf :: [Around] -> Resolved -> Maybe ([Resolved], Expr Resolved)
+definitionOf sc r = listToMaybe
+  [ (inputs, e) | Locals ds <- sc, LocalDecide _ (MkDecide _ _ (MkAppForm _ r' inputs _) e) <- ds, getUnique r' == getUnique r ]
 
 -- | Every condition of a decision's body, given whether it returns a BOOLEAN. A
 -- decision that branches on nothing has none.
 conditionsOf :: Bool -> Expr Resolved -> [Condition]
-conditionsOf boolean = (`evalState` Set.empty) . answer [] False boolean
+conditionsOf boolean = (`evalState` Set.empty) . answer [] Ahead boolean
  where
   -- a body or an answer: one that only names a local definition is that
-  -- definition, each looked into once
-  answer :: [Around] -> Bool -> Bool -> Expr Resolved -> State (Set Unique) [Condition]
-  answer sc inner isTest e0 = case e0 of
-    Where _ e ds -> answer (sc <> [Locals ds]) inner isTest e
-    LetIn _ ds e -> answer (sc <> [Locals ds]) inner isTest e
-    App _ r [] | isJust (definitionIn sc r) -> opened sc inner isTest r
-    e | isTest -> test sc inner e
-      | otherwise -> within sc inner e
+  -- definition, each looked into once, and once more where it is read apart
+  answer :: [Around] -> Place -> Bool -> Expr Resolved -> State (Set (Bool, Unique)) [Condition]
+  answer sc at isTest e0 = case e0 of
+    Where _ e ds -> answer (sc <> [Locals ds]) at isTest e
+    LetIn _ ds e -> answer (sc <> [Locals ds]) at isTest e
+    App _ r [] | isJust (definitionIn sc r) -> opened sc at isTest r
+    e | isTest -> test sc at e
+      | otherwise -> within sc at e
 
-  opened sc inner isTest r = do
-    seen <- get
-    case definitionIn sc r of
-      Just e | Set.notMember (getUnique r) seen -> put (Set.insert (getUnique r) seen) >> answer sc inner isTest e
-      _ -> pure []
+  opened sc at isTest r = case definitionOf sc r of
+    Just (inputs, e) -> do
+      let at' = if null inputs then at else Apart
+          this = (at' == Apart, getUnique r)
+      seen <- get
+      if Set.member this seen then pure [] else put (Set.insert this seen) >> answer sc at' isTest e
+    Nothing -> pure []
 
   -- what is TRUE or FALSE: what AND, OR, NOT and IMPLIES join, each by itself
-  test :: [Around] -> Bool -> Expr Resolved -> State (Set Unique) [Condition]
-  test sc inner e0 = case carameliseNode e0 of
-    Where _ e ds -> test (sc <> [Locals ds]) inner e
-    LetIn _ ds e -> test (sc <> [Locals ds]) inner e
+  test :: [Around] -> Place -> Expr Resolved -> State (Set (Bool, Unique)) [Condition]
+  test sc at e0 = case carameliseNode e0 of
+    Where _ e ds -> test (sc <> [Locals ds]) at e
+    LetIn _ ds e -> test (sc <> [Locals ds]) at e
     And _ a b -> both a b
     Or _ a b -> both a b
     Implies _ a b -> both a b
-    Not _ a -> test sc inner a
+    Not _ a -> test sc at a
     Inert {} -> pure []
     Refuse {} -> pure []
     App _ r [] | getUnique r `elem` [TC.trueUnique, TC.falseUnique] -> pure []
-    _ | Just choice <- choiceOf True e0 -> choosing sc inner True choice
-      | otherwise -> pure [condition sc inner Nothing e0]
-   where both a b = (<>) <$> test sc inner a <*> test sc inner b
+    _ | Just choice <- choiceOf True e0 -> choosing sc at True choice
+      | otherwise -> pure [condition sc at Nothing e0]
+   where both a b = (<>) <$> test sc at a <*> test sc at b
 
   -- what is neither: the choices in it
-  within :: [Around] -> Bool -> Expr Resolved -> State (Set Unique) [Condition]
-  within sc inner e = case e of
-    Where {} -> answer sc inner False e
-    LetIn {} -> answer sc inner False e
-    _ | Just choice <- choiceOf False e -> choosing sc inner False choice
-      | opaque e -> concat <$> traverse (opened sc inner False) (toList e)
-    App _ r _ -> (<>) <$> opened sc inner False r <*> parts
+  within :: [Around] -> Place -> Expr Resolved -> State (Set (Bool, Unique)) [Condition]
+  within sc at e = case e of
+    Where {} -> answer sc at False e
+    LetIn {} -> answer sc at False e
+    Lam _ _ body -> within sc Apart body
+    _ | Just choice <- choiceOf False e -> choosing sc at False choice
+      -- what is in it reads names that only it gives a meaning to
+      | contract e -> concat <$> traverse (opened sc at False) [ r | r <- toList e, isJust (definitionIn sc r) ]
+    App _ r _ -> (<>) <$> opened sc at False r <*> parts
     _ -> parts
-   where parts = concat <$> traverse (within sc inner) (toListOf (gplate @(Expr Resolved)) e)
+   where parts = concat <$> traverse (within sc at) (toListOf (gplate @(Expr Resolved)) e)
 
-  choosing sc inner isTest choice = (<>) <$> (concat <$> traverse arm choice.arms) <*> maybe (pure []) (answer sc True isTest) choice.rest
+  choosing sc at isTest choice = (<>) <$> (concat <$> traverse arm choice.arms) <*> maybe (pure []) (answer sc (max at InAnswer) isTest) choice.rest
    where
-    arm (Test c, e) = (<>) <$> test sc inner c <*> answer sc True isTest e
-    arm (Match scrut p, e) = (condition sc inner (Just (scrut, p)) (isMatch scrut p) :) <$> answer (sc <> [Matching scrut p]) True isTest e
+    arm (Test c, e) = (<>) <$> test sc at c <*> answer sc (max at InAnswer) isTest e
+    arm (Match scrut p, e) = (condition sc at (Just (scrut, p)) (isMatch scrut p) :) <$> answer (sc <> [Matching scrut p]) (max at InAnswer) isTest e
 
-  -- what is in it reads names that only it gives a meaning to
-  opaque = \case
-    Lam {} -> True
+  contract = \case
     Regulative {} -> True
     RAnd {} -> True
     ROr {} -> True
@@ -197,11 +219,11 @@ rungsOf boolean = go Set.empty []
     LetIn _ ds e -> go seen (sc <> [Locals ds]) e
     App _ r [] | Just e <- definition r -> go (Set.insert (getUnique r) seen) sc e
     e | boolean, (base, provisos@(_ : _)) <- peelProvisos e -> map (whole sc) (base : provisos)
-      | Just choice <- choiceOf False e -> [ case t of Test c -> whole sc c; Match s p -> condition sc False (Just (s, p)) (isMatch s p) | (t, _) <- choice.arms ]
+      | Just choice <- choiceOf False e -> [ case t of Test c -> whole sc c; Match s p -> condition sc Ahead (Just (s, p)) (isMatch s p) | (t, _) <- choice.arms ]
       | boolean -> [ whole sc e | isNothing (GR.literalBool e) ]
       | otherwise -> snd (foldl' next (seen, []) (toList e))
    where
-    whole around' = condition around' False Nothing
+    whole around' = condition around' Ahead Nothing
     next (seen', acc) r = case definition r of
       Just e | Set.notMember (getUnique r) seen' ->
         let seen'' = Set.insert (getUnique r) seen' in (seen'', acc <> go seen'' sc e)

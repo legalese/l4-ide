@@ -13,3 +13,16 @@ GIVETH A NUMBER
 #ASSERT `some age` GREATER THAN 65 IMPLIES `the fee at` `some age` EQUALS 5
 -- and this one calls none
 #ASSERT `some age` GREATER THAN 0 OR `some age` AT MOST 0
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may enter` age MEANS age AT LEAST 18
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`needs a guardian` age MEANS age LESS THAN 18
+
+-- it is the rules that let nobody do both, so this tests them
+#ASSERT (`may enter` `some age` AND `needs a guardian` `some age`) IMPLIES FALSE
+-- and here what comes after is not tested
+#ASSERT (`may enter` `some age` AND `needs a guardian` `some age`) IMPLIES `the fee at` `some age` EQUALS 999

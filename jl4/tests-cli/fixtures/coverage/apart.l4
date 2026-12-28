@@ -1,0 +1,27 @@
+-- Conditions in a part that has inputs of its own. They are asked for each value
+-- it is given, so they are named and not counted.
+IMPORT prelude
+
+GIVEN `the income` IS A NUMBER
+      `is a member` IS A BOOLEAN
+GIVETH A NUMBER
+`the charge` `the income` `is a member` MEANS
+  IF `is a member` THEN 0 ELSE `the band of` `the income`
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    `the band of` n MEANS IF n GREATER THAN 100 THEN 5 ELSE 10
+
+GIVEN `the prices` IS A LIST OF NUMBER
+      `is a member` IS A BOOLEAN
+GIVETH A NUMBER
+`the discount` `the prices` `is a member` MEANS
+  IF `is a member` THEN sum (map (GIVEN p YIELD IF p GREATER THAN 200 THEN 5 ELSE 1) `the prices`) ELSE 0
+
+GIVEN `the income` IS A NUMBER
+GIVETH A NUMBER
+`the band` `the income` MEANS `the band of` `the income`
+  WHERE
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    `the band of` n MEANS IF n GREATER THAN 300 THEN 5 ELSE 10

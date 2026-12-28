@@ -1,0 +1,7 @@
+-- A text that no rule writes is shown under a name that no rule writes either.
+ASSUME `the code` IS A STRING
+ASSUME `the other code` IS A STRING
+
+#ASSERT `the code` EQUALS "text 1" OR `the code` EQUALS "a"
+#ASSERT `the code` EQUALS "text 1" OR `the code` EQUALS "a" OR `the code` EQUALS "other text 1"
+#ASSERT `the code` EQUALS `the other code`

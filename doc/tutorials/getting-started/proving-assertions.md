@@ -94,6 +94,8 @@ A claim such as `age > 65 AND age < 18 IMPLIES …` is always true, because nobo
 L4 adds a note when a proof says nothing about your rules.
 Check that you wrote what you meant.
 
+If the note says that what comes after `IMPLIES` is not tested, your rules never let the condition be true.
+
 ### An assertion stays undecided
 
 Some things cannot be worked out for every value at once, such as the length of a text, a square root, today's date or a web request.

@@ -79,6 +79,7 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_, evaluate)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
+import Data.Functor ((<&>))
 import Data.Char (isAlphaNum, toUpper)
 import Data.Either (isRight)
 import qualified Data.IntSet as IntSet
@@ -402,7 +403,7 @@ proofNote asker cfg v masked =
   (lead, rest) = case v of
     Proved c ->
       ( "No value of what it reads makes it FALSE or makes it RAISE; " <> agreed c <> "."
-      , maybeToList c.hollow <> checkNotes c )
+      , maybeToList c.hollow <> maybeToList c.untested <> checkNotes c )
     Partial c limits beyond ->
       ( "It holds " <> Text.intercalate ", and " limits <> "; there, " <> agreed c <> "."
       , [ "not covered: " <> b | Just b <- [beyond] ] <> checkNotes c )
@@ -451,6 +452,8 @@ data ProofCheck = ProofCheck
     -- ^ how a proof that the depth does not limit was found
   , hollow :: Maybe Text
     -- ^ why the assertion says nothing about the rules, though it holds
+  , untested :: Maybe Text
+    -- ^ what in it is not tested, though it holds
   , refuses :: Maybe Text
     -- ^ where a rule ends in a REFUSE
   , tooLarge :: [Text]
@@ -595,8 +598,8 @@ newDesk cfg inp = Desk cfg inp <$> newMVar ()
 decide :: Desk -> Chain -> Question -> Obligation -> IO (Verdict, Asked)
 decide desk chain q ob = settled desk chain q ob >>= \case
   (Proved c, asked) | q.asks == AnAssert -> do
-    why <- hollowness desk chain q
-    pure (Proved c { hollow = why }, asked)
+    (why, left) <- hollowness desk chain q
+    pure (Proved c { hollow = why, untested = left }, asked)
   (Proved c, asked) | WhetherAnswers _ <- q.asks -> do
     at <- refusal desk chain q
     pure (Proved c { refuses = at }, asked)
@@ -623,27 +626,39 @@ refusal desk chain q = case lowerRefusal (programOf desk.inp.loaded.checked) des
   unsure = Just "it may REFUSE"
 
 -- | Why an assertion that holds says nothing about the rules: no value meets
--- its condition, or it holds whatever the rules answer.
-hollowness :: Desk -> Chain -> Question -> IO (Maybe Text)
-hollowness desk chain q = firstOf
-  [ (, "its condition is never TRUE, so it says nothing about the rules") <$> (eitherToMaybe . lowerObligation program desk.cfg.depth q.inputs IsTrue . Not emptyAnno =<< conditionOf q.expr)
-  , (, "it holds whatever the rules say, so it does not test them") <$> lowerWithoutRules program q.inputs q.expr
-  ]
+-- its condition, whatever they answer, or it holds whatever they answer. The
+-- other is what it leaves untested, where it is the rules that never let its
+-- condition be TRUE. One that ends in FALSE says just that.
+hollowness :: Desk -> Chain -> Question -> IO (Maybe Text, Maybe Text)
+hollowness desk chain q = case conditionOf q.expr of
+  Just (condition, end) -> neverTrue condition >>= \case
+    True | not (callsRules program condition) -> pure (nothing, Nothing)
+         | otherwise -> holdsWithoutRules (Not emptyAnno condition) <&> \case
+             True -> (nothing, Nothing)
+             False | isFalse end -> (Nothing, Nothing)
+                   | otherwise -> (Nothing, Just "the rules never make its condition TRUE, so what comes after IMPLIES is not tested")
+    False -> whatever
+  Nothing -> whatever
  where
   program = programOf desk.inp.loaded.checked
-  firstOf = \case
-    [] -> pure Nothing
-    Nothing : more -> firstOf more
-    Just (ob, why) : more -> isUnsat desk chain ob (neverHolds ob) >>= \case
-      True -> pure (Just why)
-      False -> firstOf more
-  eitherToMaybe = either (const Nothing) Just
+  nothing = Just "its condition is never TRUE, so it says nothing about the rules"
+  neverTrue condition = either (const (pure False)) (\ob -> isUnsat desk chain ob (neverHolds ob)) (lowerObligation program desk.cfg.depth q.inputs IsTrue (Not emptyAnno condition))
+  whatever
+    | callsRules program q.expr = holdsWithoutRules q.expr <&> \case
+        True -> (Just "it holds whatever the rules say, so it does not test them", Nothing)
+        False -> (Nothing, Nothing)
+    | otherwise = pure (Nothing, Nothing)
+  holdsWithoutRules = maybe (pure False) (uncurry (isUnsat desk chain)) . lowerWithoutRules program q.inputs
+  isFalse = \case
+    App _ r [] -> getUnique r == TC.falseUnique
+    _ -> False
 
 -- | What an assertion is about: all that has to hold before it claims
--- anything, for @a IMPLIES (b IMPLIES c)@ both @a@ and @b@.
-conditionOf :: Expr Resolved -> Maybe (Expr Resolved)
+-- anything, for @a IMPLIES (b IMPLIES c)@ both @a@ and @b@, and what it then
+-- claims.
+conditionOf :: Expr Resolved -> Maybe (Expr Resolved, Expr Resolved)
 conditionOf = \case
-  Implies _ a b -> Just (maybe a (And emptyAnno a) (conditionOf b))
+  Implies _ a b -> Just (maybe (a, b) (first (And emptyAnno a)) (conditionOf b))
   App _ r [a, b] | getUnique r == TC.impliesUnique -> conditionOf (Implies emptyAnno a b)
   _ -> Nothing
 
@@ -875,7 +890,7 @@ settled desk chain q ob = do
       Left bad -> bad
       -- a proof the evaluator could check at no point is not reported as one
       Right (0, why) -> Unknown "the solver proved it, but the evaluator could check the proof at no point" (nubOrdOn (.what) (sizes <> why)) 0
-      Right (n, _) -> verdict (ProofCheck n Nothing Nothing Nothing skipped (if stoppedEarly then Just unused else Nothing))
+      Right (n, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing skipped (if stoppedEarly then Just unused else Nothing))
    where
     check :: (Int, [Reason]) -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either Verdict (Int, [Reason])
     check (n, why) p =
@@ -934,6 +949,7 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
       -- has a value: one it could give none, or missed.
       Reduction (Reduced (MkNF (ValAssumed a))) -> EvOther (stuckOn a)
       Reduction (ReducedErrored (UserEvalException (Stuck a))) -> EvOther (stuckOn a)
+      Reduction (ReducedErrored (UserEvalException (RequestNotMade verb))) -> EvOther ("needs a request there (" <> verb <> "), and none is made")
       Reduction (Reduced nf) -> case (q.goal, nf) of
         (Answers, _) -> EvHolds
         (IsTrue, MkNF (ValBool True)) -> EvHolds
@@ -1210,7 +1226,7 @@ proveText style file r =
       ORefused -> cyan style
 
   details = \case
-    Proved c -> [ yellow style why | Just why <- [c.hollow, c.refuses] ] <> map (dim style) (checkNotes c)
+    Proved c -> [ yellow style why | Just why <- [c.hollow, c.untested, c.refuses] ] <> map (dim style) (checkNotes c)
     Partial c limits beyond ->
       [ "it holds " <> l | l <- limits ]
       <> [ dim style ("not covered: " <> clipText textWidth b) | Just b <- [beyond] ]
@@ -1299,7 +1315,7 @@ proveJson file r =
       checked c
         <> [ "saysNothing" Aeson..= why | Just why <- [c.hollow] ]
         <> [ "refuses" Aeson..= why | Just why <- [c.refuses] ]
-        <> [ "detail" Aeson..= Text.intercalate "; " ns | let ns = catMaybes [c.hollow, c.refuses] <> checkNotes c, not (null ns) ]
+        <> [ "detail" Aeson..= Text.intercalate "; " ns | let ns = catMaybes [c.hollow, c.untested, c.refuses] <> checkNotes c, not (null ns) ]
     Partial c limits beyond ->
       checked c <>
       [ "holds" Aeson..= limits

@@ -3800,7 +3800,7 @@ runPost :: WHNF -> WHNF -> WHNF -> Machine Config
 runPost urlVal headersVal bodyVal = do
   safe <- getSafeMode
   if safe
-    then internalException (RuntimeTypeError "POST is disabled in safe mode (no HTTP requests allowed)")
+    then userException (RequestNotMade "POST")
     else do
       url <- expectString urlVal
       headersStr <- expectString headersVal
@@ -4014,7 +4014,7 @@ runBuiltin es op mTy = do
     UnaryFetch -> do
       safe <- getSafeMode
       if safe
-        then internalException (RuntimeTypeError "FETCH is disabled in safe mode (no HTTP requests allowed)")
+        then userException (RequestNotMade "FETCH")
         else do
           url <- expectString es
           let (url', options) = Text.breakOn "?" url

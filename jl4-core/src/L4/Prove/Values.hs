@@ -92,15 +92,20 @@ dateValue n = App emptyAnno TC.dateFromDMYRef (map (numeral . fromInteger) [toIn
   (y, m, d) = Time.toGregorian (dayOfSerial n)
 
 -- | A string by its place among those the rules write: one of them, or
--- another, a different one for each place.
+-- another, a different one for each place and none that they write.
 textValue :: [Text] -> Rational -> Expr Resolved
 textValue written r
-  | denominator r /= 1 = text ("text " <> whole (numerator r) <> "/" <> whole (denominator r))
-  | r <= 0 = text ("text " <> whole (1 - numerator r))
-  | t : _ <- drop (floor r - 1) written = text t
-  | otherwise = text ("another text " <> whole (numerator r))
+  | denominator r == 1, r > 0, t : _ <- drop (floor r - 1) written = text t
+  | denominator r /= 1 = other (whole (numerator r) <> "/" <> whole (denominator r))
+  | r <= 0 = other (whole (1 - numerator r))
+  | otherwise = other ("no. " <> whole (numerator r))
  where
+  other n = text (inventedText written <> n)
   whole = Text.pack . show
+
+-- | How the strings begin that no rule writes: as none that they do.
+inventedText :: [Text] -> Text
+inventedText written = fromMaybe "" (find (\t -> not (any (t `Text.isPrefixOf`) written)) (iterate ("other " <>) "text "))
 
 -- | A string by its place among those the rules write, where they put strings
 -- in order: one that comes there among them, and before every one of a later
@@ -268,7 +273,7 @@ sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map s
 -- | The strings tried: one the rules do not write, then each they do, and
 -- where they put strings in order, one on either side of each.
 sampleTexts :: Obligation -> [Text]
-sampleTexts ob = nubOrd ("text 1" : ob.obTexts <> [ t | ob.obTextOrder, i <- [0 .. length ob.obTexts], Right t <- [textAt ob.obTexts (toRational i + 1 / 2)] ])
+sampleTexts ob = nubOrd ((inventedText ob.obTexts <> "1") : ob.obTexts <> [ t | ob.obTextOrder, i <- [0 .. length ob.obTexts], Right t <- [textAt ob.obTexts (toRational i + 1 / 2)] ])
 
 -- | The constructors a sort reaches that no sample value can use, because
 -- every value built with one has more than 'maxSampleNodes' parts. Only the

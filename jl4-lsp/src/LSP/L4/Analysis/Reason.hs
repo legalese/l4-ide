@@ -38,8 +38,12 @@ gapReasons surface asked ob = nubOrdOn (\r -> (r.what, r.at)) (map reason ob.obG
         { what = g.gapWhat <> " calls itself more than " <> Text.pack (show ob.obDepth) <> " times"
         , at = g.gapAt
         , advice = deeper surface asked ob }
+    | Text.null g.gapRule = Reason
+        { what = g.gapWhat <> " are too large to write out in full"
+        , at = Nothing
+        , advice = "ask about fewer of them at once: what a rule gives can be passed in as an input (a GIVEN or an ASSUME)" }
     | otherwise = Reason
-        { what = "no solver can work out " <> Text.dropWhileEnd (== ',') g.gapWhat <> " in `" <> g.gapRule <> "`"
+        { what = "no solver can work out " <> g.gapWhat <> " in `" <> g.gapRule <> "`"
         , at = g.gapAt
         , advice = "pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try" }
 

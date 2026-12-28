@@ -21,8 +21,8 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 
 coverageNames :: [String]
 coverageNames =
-  [ "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
-  , "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
+  [ "apart", "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
+  , "long-list", "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
   , "values", "varies" ]
 
 fixtures :: [FilePath]
@@ -218,9 +218,34 @@ spec bin = describe "l4 coverage" $ do
   it "names the inputs that no condition reads" $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "unread"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("not read by any condition, so tried at one value: income" `isInfixOf`)
+    sout `shouldSatisfy` ("not read by any condition below, so tried at one value: income" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "unread"]
     [ map stringValue (arrayAt "inputsNoConditionReads" d) | d <- decisionsIn env ] `shouldBe` [[Just "income"]]
+
+  -- A test in a part that has inputs of its own is asked for each value it is
+  -- given, so an input of the decision has no row for it.
+  it "names the conditions it does not count, in a local rule or a function written out in place, and exits 3" do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "apart"]
+    code `shouldBe` ExitFailure 3
+    forM_
+      [ "left out, in a local definition or function with inputs of its own: n GREATER THAN 100"
+      , "left out, in a local definition or function with inputs of its own: p GREATER THAN 200"
+      , "`the band`  21:1  every condition is in a local definition or function with inputs of its own"
+      , "2 with a condition left out; 1 decision not covered" ] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "apart"]
+    [ map stringValue (arrayAt "conditionsLeftOut" d) | d <- decisionsIn env ] `shouldBe` [[Just "n GREATER THAN 100"], [Just "p GREATER THAN 200"], []]
+
+  -- What a list rule gives is known for 20 items. Where a longer list may leave
+  -- a condition without a value, the row for that is not passed over in silence;
+  -- where no list can, nothing is said.
+  it "says that a combination may be missing where a longer list may have it" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "long-list"]
+    code `shouldBe` ExitFailure 2
+    forM_ ["a combination with – may be missing: ", "`go` calls itself more than 20 times", "1 with a combination that may be missing"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "long-list"]
+    [ stringAt "mayBeMissing" d /= Nothing | d <- decisionsIn env ] `shouldBe` [True, False]
+    (_, deep, _) <- l4 ["coverage", "--depth", "30", coverageFixture "long-list"]
+    any ((== ["–"]) . take 1 . words) (lines deep) `shouldBe` True
 
   it "covers conditions on dates, text, MAYBE and lists, under a WHERE and in a CONSIDER, and names a field it ignored" $ withZ3 $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "values"]

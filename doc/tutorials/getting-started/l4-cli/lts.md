@@ -48,7 +48,7 @@ l4 lts lts-list-example.l4
   l4 lts lts-list-example.l4 --contract 'sale contract'
   ```
 
-- **See every contract in the file at the start,** with no `#TRACE` needed. A contract that takes inputs is shown with sample values, and no web requests are made:
+- **See every contract in the file at the start,** with no `#TRACE` needed. A contract that takes inputs is shown with sample values. No web requests are made, and a contract that needs one says so:
 
   ```bash
   l4 lts lts-list-example.l4 --all

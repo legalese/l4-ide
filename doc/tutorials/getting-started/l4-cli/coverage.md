@@ -14,7 +14,8 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 - **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
 - **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
-- **Cover a rule with many conditions.** With more than 12, the report leaves some out and names them. Move a group of conditions to a rule of its own to cover them all.
+- **Cover the conditions that are `left out`.** The report names them. It leaves some out when a rule has more than 12, or when they are inside a local definition or function with inputs of its own. Move them to a rule of their own to cover them all.
+- **Look at longer lists.** When the report says that a combination may be missing, raise `--depth`.
 - **Cover a rule that is `not covered`.** The report says why, and what to change.
 
 ## Options
@@ -35,7 +36,7 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 | ------ | --------------------------------------------------------------- |
 | 0      | every case is decided                                           |
 | 1      | the file has an error, or a file or an option could not be used |
-| 2      | a case is `UNDECIDED`                                           |
+| 2      | a case is `UNDECIDED`, or one may be missing                    |
 | 3      | some conditions were left out, or a rule was not covered        |
 
 ## Related pages

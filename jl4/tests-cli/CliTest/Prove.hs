@@ -141,6 +141,10 @@ sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
 sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
 nestedConsiderFixture = fixtureDir </> "prove" </> "nested-consider.l4"
 doublingFixture = fixtureDir </> "prove" </> "doubling.l4"
+tooLargeListFixture, textNamesFixture, requestsFixture :: FilePath
+tooLargeListFixture = fixtureDir </> "prove" </> "too-large-for-every-length.l4"
+textNamesFixture = fixtureDir </> "prove" </> "text-names.l4"
+requestsFixture = fixtureDir </> "requests.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
@@ -162,7 +166,8 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture
-           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture]
+           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture
+           , tooLargeListFixture, textNamesFixture, requestsFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its row (verdict, line:column, the assertion), and the
@@ -1116,7 +1121,12 @@ spec bin = describe "l4 prove" $ do
       withStubSolvers [("z3", Says "unknown" 0)] \_ env -> do
         Output code sout _ <- inSeconds 60 (runL4WithEnv (Just env) bin ["prove", doublingFixture])
         code `shouldBe` ExitFailure 3
-        unwords (rowFor 78 sout) `shouldSatisfy` ("too large to write out in full for a solver" `isInfixOf`)
+        unwords (rowFor 78 sout) `shouldSatisfy` ("the rules it reads are too large to write out in full" `isInfixOf`)
+
+    it "does not prove for every length what a longer list makes FALSE" $ withZ3 $ do
+      Output code sout _ <- inSeconds 90 (runL4 bin ["prove", "--depth", "1", tooLargeListFixture])
+      code `shouldBe` ExitFailure 3
+      verdictOf 113 sout `shouldBe` "unknown"
 
   describe "rules that call themselves" $ do
     it "proves what ends by itself, proves the rest as far as the depth, and finds counterexamples" $ withZ3 $ do
@@ -1156,13 +1166,28 @@ spec bin = describe "l4 prove" $ do
   it "says of an assertion that holds whether it says anything about the rules" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", saysNothingFixture]
     code `shouldBe` ExitSuccess
-    map (`verdictOf` sout) [9, 11, 13, 15] `shouldBe` replicate 4 "proved"
+    map (`verdictOf` sout) [9, 11, 13, 15, 26, 28] `shouldBe` replicate 6 "proved"
     unwords (rowFor 9 sout) `shouldSatisfy` ("its condition is never TRUE, so it says nothing about the rules" `isInfixOf`)
     unwords (rowFor 11 sout) `shouldSatisfy` ("it holds whatever the rules say, so it does not test them" `isInfixOf`)
-    forM_ [13, 15] \row -> length (rowFor row sout) `shouldBe` 1
-    sout `shouldSatisfy` ("4 #ASSERTs: 4 proved, 2 of them say nothing about the rules\n" `isInfixOf`)
+    forM_ [13, 15, 26] \row -> length (rowFor row sout) `shouldBe` 1
+    unwords (rowFor 28 sout) `shouldSatisfy` ("the rules never make its condition TRUE, so what comes after IMPLIES is not tested" `isInfixOf`)
+    sout `shouldSatisfy` ("6 #ASSERTs: 6 proved, 2 of them say nothing about the rules\n" `isInfixOf`)
     (_, env) <- jsonRun (runner bin) ["prove", "--json", saysNothingFixture]
-    [ stringAt "saysNothing" a /= Nothing | a <- arrayAt "assertions" env ] `shouldBe` [True, True, False, False]
+    [ stringAt "saysNothing" a /= Nothing | a <- arrayAt "assertions" env ] `shouldBe` [True, True, False, False, False, False]
+
+  it "shows a text no rule writes under a name no rule writes" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", textNamesFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [5, 6, 7] `shouldBe` replicate 3 "refuted"
+    unwords (rowFor 5 sout) `shouldSatisfy` ("`the code` = \"other text 1\"" `isInfixOf`)
+
+  -- A request is never made, so what depends on its reply is not known, and is
+  -- not said to raise.
+  it "leaves open what depends on the reply to a request" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", requestsFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 26 sout `shouldBe` "unknown"
+    unwords (rowFor 26 sout) `shouldSatisfy` ("no solver can work out `FETCH` in `the reply`" `isInfixOf`)
 
   it "ignores a field nothing reads, whatever its type, and says so" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", unreadFieldFixture]
