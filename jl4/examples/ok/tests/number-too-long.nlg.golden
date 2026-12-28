@@ -1,0 +1,14 @@
+`is a number` with 1e1024
+`is a number` with 1e-1024
+not `is a number` with 1e1025
+not `is a number` with 1e-1025
+not `is a number` with 1e999999999
+not `is a number` with 1e-999999999
+not `is a number` with 5e18446744073709551617
+not `is a number` with 5E-18446744073709551617
+`TONUMBER` with 1.5e+0000000000002
+`TONUMBER` with 0e999999999
+`decode number` with 1.5e2
+`decode number` with 1e999999999
+`decode number` with -2.5e-999999999
+`decode list` with [1, 1e999999999]

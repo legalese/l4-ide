@@ -1,0 +1,38 @@
+-- A number is held written out in full, so one that a short text writes with a
+-- huge power of ten is not taken: TONUMBER gives NOTHING, and JSONDECODE says
+-- so. At most 1024 zeros or decimal places are.
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING NUMBER
+`decode number` s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+`decode list` s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH A BOOLEAN
+`is a number` s MEANS
+    CONSIDER TONUMBER s
+    WHEN JUST n THEN TRUE
+    WHEN NOTHING THEN FALSE
+
+#ASSERT `is a number` "1e1024"
+#ASSERT `is a number` "1e-1024"
+#ASSERT NOT `is a number` "1e1025"
+#ASSERT NOT `is a number` "1e-1025"
+#ASSERT NOT `is a number` "1e999999999"
+#ASSERT NOT `is a number` "1e-999999999"
+
+-- a power with more digits than a machine number holds is no other number
+#ASSERT NOT `is a number` "5e18446744073709551617"
+#ASSERT NOT `is a number` "5E-18446744073709551617"
+
+-- leading zeros and a plus do not count, and nought is nought
+#EVAL TONUMBER "1.5e+0000000000002"
+#EVAL TONUMBER "0e999999999"
+
+#EVAL `decode number` "1.5e2"
+#EVAL `decode number` "1e999999999"
+#EVAL `decode number` "-2.5e-999999999"
+#EVAL `decode list` "[1, 1e999999999]"

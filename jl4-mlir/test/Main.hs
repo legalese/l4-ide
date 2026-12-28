@@ -24,6 +24,7 @@ import L4.MLIR.Dialect.Arith
 import L4.MLIR.Dialect.SCF
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
 import L4.MLIR.Lower (lowerProgramWithInfo, lowerProgramWithDiagnostics)
+import L4.MLIR.Marshal (FnLiteral (..))
 import L4.MLIR.Pipeline (compileToMLIR)
 import L4.MLIR.Schema (DeonticExpr (..), bundleExports, applyDiagnostics, encodeBundle, patternToDeonticExpr)
 import L4.Syntax (Decide (..), Deonton (..), Expr (..), Module (..), RAction (..), Section (..), TopDecl (..))
@@ -64,6 +65,9 @@ main = do
     , test "schema picks up imported DECLAREs" testSchemaUsesImportedDeclares
     , test "an action that names an input maps as the name" testActionNamingAnInput
     , test "plain fn stays supported"          testPlainFunctionSupported
+    , test "a number too long to write out is refused" $ pure $
+        Aeson.decode "1e999999999" == (Nothing :: Maybe FnLiteral)
+          && Aeson.decode "15e2" == Just (FnLitInt 1500)
     , test "REFUSE marks the export unsupported" testRefuseUnsupported
     , test "jl4-mlir run declines an unsupported export" testRunDeclinesUnsupported
     , test "an EVENT input is left out of the schema" $

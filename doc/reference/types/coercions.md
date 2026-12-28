@@ -39,6 +39,7 @@ Parses a string to a number.
 - Supports decimal point
 - Supports scientific notation (e.g., `1.2E3`)
 - Returns `NOTHING` on parse failure
+- Returns `NOTHING` for a number that would have more than 1024 zeros or decimal places when written out in full
 
 **Accepted formats:**
 
@@ -46,6 +47,7 @@ Parses a string to a number.
 - `"-12.50"` → `JUST -12.5`
 - `"  3.14  "` → `JUST 3.14` (whitespace trimmed)
 - `"1.2E3"` → `JUST 1200`
+- `"1E5000"` → `NOTHING`
 - `"oops"` → `NOTHING`
 
 ---
