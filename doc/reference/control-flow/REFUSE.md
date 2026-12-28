@@ -278,8 +278,8 @@ us or from a wrong answer.
   `l4 verify --fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1, as a finding does.
   Removing a condition can change when a rule that may refuse refuses, so there the finding that a condition adds nothing holds "where the rule answers", and says so; so do the two findings that say what the rule evaluates to.
   **A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is.**
-  `YMD` refuses an out-of-range month or day, such as `YMD 2026 28 7`, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
-  The reason listed for it is then `YMD refused an out-of-range month or day`, beside a date that is plainly in range, and the rule is analysed all the same.
+  `YMD` refuses a month or a day that does not exist, such as `YMD 2026 28 7`, and a year that is not a whole number, and `l4 verify` reads what is written, not what the inputs are, so any rule that reaches `YMD` may refuse.
+  The reasons listed for it are then `YMD: that month has no such day in that year`, `YMD: the month is not a whole number from 1 to 12` and `YMD: the year is not a whole number`, beside a date that is plainly in range, and the rule is analysed all the same.
   **The prelude's `TBD` is the exception, by ruling R7**: `l4 verify` reports a rule's refusals per reason, with the prelude's `TBD` set apart and warned of separately, as the design asks of `Ref(f)`.
   A rule whose only refusal in reach is `TBD` is not marked, and is analysed with `TBD` as one more opaque leaf.
   Every decision that reaches `TBD`, whether it was analysed or not, gets a warning that it reaches a placeholder that refuses with `TBD: this rule has not been written yet`.
@@ -334,7 +334,7 @@ us or from a wrong answer.
   Warning separately on placeholders elsewhere needs `Ref(f)` first.
 - **Most curated refusals in the corpus are now a `REFUSE`** (2026-09-06): the encoding floor in
   `jl4/examples/canon/us/regcf/cleanroom/`, the DMN exhibits `jl4/examples/dmn/gst-rate.l4` and
-  `ymd-dates.l4`, and `jl4-core/libraries/daydate.l4`'s out-of-range `YMD`. That last one
+  `ymd-dates.l4`, and `jl4-core/libraries/daydate.l4`'s `YMD`. That last one
   deserves a note. An out-of-range `YMD 2026 28 7` is invalid _input_ rather than a case the law
   does not cover, and the principled fix would be a constructor that answers `EITHER` a reason
   or a date. That is a change to the library's interface, which every date in the corpus relies

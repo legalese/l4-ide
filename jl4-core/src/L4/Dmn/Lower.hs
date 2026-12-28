@@ -1072,7 +1072,7 @@ constantOf ctx = \case
 -- | The 'Day' a @Date d m y@ or @YMD y m d@ application denotes, when every
 -- component is an integer literal and the three name a real calendar day.
 --
--- __A refusal, not a repair.__ @Date@ is LENIENT: @daydate.l4@:52-56 computes
+-- __A refusal, not a repair.__ @Date@ is LENIENT: @daydate.l4@:71-80 computes
 -- @DATE_FROM_SERIAL (jan1serial + monthDays + day - 1)@, so @Date 32 1 2024@
 -- rolls forward to 2024-02-01. Replicating the roll would put a date into the
 -- artifact that the source does not obviously say, so an out-of-range component
@@ -1082,17 +1082,15 @@ constantOf ctx = \case
 -- this comment said @YMD@ was "deliberately NOT folded" because its body is an
 -- @IF ... THEN candidate ELSE \<ASSUME bottom\>@ and a structural match would
 -- silently drop the refusal arm. That reasoning does not survive reading the
--- library: @YMD@'s refusal arm (@daydate.l4@:79-118) fires exactly when the
--- component round-trip through the lenient @Date@ fails, i.e. exactly when
--- @(y, m, d)@ is not a real calendar day — which is exactly when
+-- library: for the integer literals this fold reads, @YMD@ (@daydate.l4@)
+-- refuses exactly when @(y, m, d)@ is not a real calendar day — which is exactly when
 -- 'fromGregorianValid' returns 'Nothing' and this fold already declines. The
 -- refusal and the fold have the SAME domain, so folding cannot drop it:
 -- @YMD 2023 2 29@ and @YMD 2026 28 7@ still fall through to the raw-L4 path,
 -- because there is no day for either to denote.
 --
--- Folding it is what the library asks for — @daydate.l4@:79-100 documents
--- @YMD@ as the recommended constructor for new code, on ISO-order grounds —
--- and refusing it meant that a module written the recommended way emitted raw
+-- Folding it matters because the @writing-l4-rules@ skill asks new code to write
+-- @YMD@, on ISO-order grounds, and refusing it meant that a module written the recommended way emitted raw
 -- L4 that no engine can parse where the same date spelled @Date d m y@ emitted
 -- @date("YYYY-MM-DD")@.
 --

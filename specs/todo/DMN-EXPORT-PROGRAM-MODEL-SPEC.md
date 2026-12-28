@@ -5488,7 +5488,7 @@ not conflated:
 - **in a table cell**, a nullary reference to a date constant _does_ fold to a `VDate` endpoint,
   because inlining is what an endpoint means.
 
-`Date` is **lenient** (`daydate.l4:52-56` rolls `Date 32 1 2024` forward to 2024-02-01), so the fold
+`Date` is **lenient** (`daydate.l4:71-80` rolls `Date 32 1 2024` forward to 2024-02-01), so the fold
 **refuses** an out-of-range component rather than replicating the roll: putting a date in the
 artifact that the source does not obviously say would be worse than falling through. `YMD` is not
 folded at all — its body is an `IF … THEN candidate ELSE <ASSUME bottom>`, so a structural match
@@ -5513,12 +5513,12 @@ check and the same `oracleType … == DmnDate` guard the `Date d m y` arm alread
 
 **Why the old refusal was wrong, and not merely conservative.** §15.4 refused `YMD` on the ground
 that its body is an `IF … THEN candidate ELSE <ASSUME bottom>` and a structural match "would
-silently drop the refusal arm". Reading `daydate.l4:79-118`: `YMD`'s refusal arm fires exactly when
+silently drop the refusal arm". Reading `daydate.l4:111-139`: `YMD`'s refusal arm fires exactly when
 the component round-trip through the lenient `Date` fails — i.e. exactly when `(y, m, d)` is not a
 real calendar day — which is exactly when `fromGregorianValid` returns `Nothing` and the fold
 already declines. **The refusal and the fold have the same domain**, so folding cannot drop it.
 
-**What it cost.** `daydate.l4:79-100` documents `YMD` as the recommended constructor for new code
+**What it cost.** The `writing-l4-rules` skill recommends `YMD` as the constructor for new code
 (ISO order makes a day/month transposition harder to write; it refuses out-of-range components where
 `Date` silently rolls them). So the exporter penalised precisely the modules that took that advice:
 the recommended spelling emitted raw L4 (`YMD OF 1983, 1, 1`), which is a **Blocking**

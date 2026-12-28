@@ -206,6 +206,14 @@ spec bin = do
       expectGolden bin ["export", "catala", "examples/catala/registry.l4"]
                        "examples/catala/expected/registry.catala_en"
 
+    -- The two YMD paths registry.l4 does not take: computed parts, which call
+    -- the emitted l4_ymd, and literal years a Catala date literal cannot hold
+    -- (10000 and -4), built with Date.of_year_month_day. Its test blocks hold
+    -- year -4 as Catala prints it, -004.
+    it "compiles a YMD of computed parts and of years outside four digits" $
+      expectGolden bin ["export", "catala", "examples/catala/ymd-parts.l4"]
+                       "examples/catala/expected/ymd-parts.catala_en"
+
     -- The @export-everything hatch, and the only file in this corpus carrying a
     -- module-level binder at all: before it, no golden exercised `collectAssumes`,
     -- `assumeClosure` or the `ssAssumes` threading, so the whole ASSUME path was

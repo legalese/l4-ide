@@ -414,7 +414,7 @@ const CARRIED_ANNOTATIONS = new Set(["desc", "nlg", "ref"]);
 // reason for staying is specific enough to be worth printing verbatim.
 // The corpus names a refusal for what is missing ("no GST rate exists before
 // commencement on 1994-04-01") or says outright that it refused
-// (`YMD refused an out-of-range month or day`). Those two shapes cover every
+// (`…refused…`). Those two shapes cover every
 // refusal-role site measured 2026-09-05; nothing else in the corpus is named
 // that way, so the test does not over-reach.
 //

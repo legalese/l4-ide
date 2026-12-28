@@ -1,0 +1,19 @@
+-- L4 reads these years; Python's datetime, which the interview computes dates
+-- with, holds only the years 1 to 9999, so the export refuses each literal.
+
+IMPORT daydate
+
+@export a year before year zero
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `before year zero` IF agreed AND DATE_DAY (YMD -4 2 29) EQUALS 29
+
+@export year zero, written day first
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `year zero` IF agreed AND DATE_DAY (Date 29 2 0) EQUALS 29
+
+@export a year of five digits
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `five digits` IF agreed AND DATE_DAY (YMD 10000 1 1) EQUALS 1

@@ -498,7 +498,7 @@ L4's NLG prints a calendar date only when the callee comes from `daydate.l4` or 
 The shim is also defined twice: inline in `sg-succession-domain.l4` and in `ymd-shim.l4`.
 
 **For Meng: `YMD` becoming `YearMonthDay` is a change of constructor, not only a rename.**
-Before commons `6f3153f94`, `sg/succession` used `daydate`'s `YMD`, the STRICT constructor, which refuses an out-of-range month or day (`jl4-core/libraries/daydate.l4:111-130`: `YMD 2026 28 7`, a transposition, and `YMD 2023 2 29` are refused).
+Before commons `6f3153f94`, `sg/succession` used `daydate`'s `YMD`, the STRICT constructor, which refuses an out-of-range month or day (`jl4-core/libraries/daydate.l4:111-139`: `YMD 2026 28 7`, a transposition, and `YMD 2023 2 29` are refused).
 The shim `YearMonthDay y m d MEANS Date d m y` is the LENIENT `Date d m y`, which rolls an out-of-range component forward, so a bad date literal in `sg/succession` would now be accepted silently.
 Lines naming `YMD` in the mirror's `.l4` files fell from 913 at `ae1996904` to 374 at this pin (`git grep -w -c YMD <rev> -- 'jl4/examples/canon/*.l4'`; `sg/succession` 518 to 7, the 7 being comment lines, and `sg/child-support`'s 28 left in #911), and 517 lines of `sg/succession` now name `YearMonthDay`.
 The satisfied-assertion counts are equal, so no literal in the corpus is known to be out of range today; what is gone is the check on the next one.

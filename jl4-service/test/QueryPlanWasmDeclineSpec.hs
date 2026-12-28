@@ -51,8 +51,9 @@ editorSource = Text.unlines
 
 -- | A rule that reaches @YMD@, from the @daydate@ library the editor's file
 -- imports, and the same rule with its date built by @Date@, which cannot
--- refuse. @YMD@ refuses an out-of-range month or day, even though this rule
--- calls it on a date that exists.
+-- refuse. @YMD@ refuses a year that is not a whole number, a month that is
+-- not a whole number from 1 to 12, and a day that the month does not have,
+-- even though this rule calls it on a date that exists.
 ymdSource :: Text
 ymdSource = Text.unlines
   [ "IMPORT daydate"
@@ -89,6 +90,24 @@ declined rule reason = Just $ Aeson.object
   , "reasons" Aeson..= [reason]
   ]
 
+-- | The decline for a rule with three reasons, which the sentence joins with
+-- a comma and an "or", as the REPL's does.
+declinedThrice :: Text -> (Text, Text, Text) -> Maybe Aeson.Value
+declinedThrice rule (r1, r2, r3) = Just $ Aeson.object
+  [ "error" Aeson..= ("No query plan for " <> rule <> ": it may refuse to answer, with the reason \"" <> r1 <> "\", \"" <> r2 <> "\" or \"" <> r3 <> "\".")
+  , "kind" Aeson..= ("declined" :: Text)
+  , "rule" Aeson..= rule
+  , "reasons" Aeson..= [r1, r2, r3]
+  ]
+
+-- | The three reasons of daydate's @YMD@, in the order the planner lists them.
+ymdReasons :: (Text, Text, Text)
+ymdReasons =
+  ( "YMD: that month has no such day in that year"
+  , "YMD: the month is not a whole number from 1 to 12"
+  , "YMD: the year is not a whole number"
+  )
+
 spec :: Spec
 spec = describe "the web editor's query planner, run natively" do
   it "declines a rule that may refuse through a definition it calls" do
@@ -102,12 +121,11 @@ spec = describe "the web editor's query planner, run natively" do
       Just (Aeson.Object o) -> KeyMap.lookup "determined" o `shouldBe` Just Aeson.Null
       other -> expectationFailure ("not a plan: " <> show other)
 
-  -- The refusal is in @daydate@, a library the file imports, not in the
+  -- The refusals are in @daydate@, a library the file imports, not in the
   -- file, and the date the rule gives YMD is one that exists.
   describe "a rule that calls YMD from the daydate library" do
-    it "declines it, with the reason YMD refuses with" do
-      planIn ymdSource "overdueY" `shouldBe`
-        declined "overdueY" "YMD refused an out-of-range month or day"
+    it "declines it, with every reason YMD can refuse with" do
+      planIn ymdSource "overdueY" `shouldBe` declinedThrice "overdueY" ymdReasons
     -- The control: the rule with its date built by Date is planned, so the
     -- decline above is YMD's and not the import's or the date's.
     it "plans the same rule written with Date" do
@@ -135,6 +153,5 @@ spec = describe "the web editor's query planner, run natively" do
       planFor "minor" `shouldBe` declined "minor" "minors are not modelled"
       drawn (drawIn editorSource "minor")
     it "draws the ladder of a rule that calls YMD from the daydate library" do
-      planIn ymdSource "overdueY" `shouldBe`
-        declined "overdueY" "YMD refused an out-of-range month or day"
+      planIn ymdSource "overdueY" `shouldBe` declinedThrice "overdueY" ymdReasons
       drawn (drawIn ymdSource "overdueY")

@@ -598,8 +598,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  Date (defined at daydate.l4:81:12-26) of type FUNCTION FROM DATETIME TO DATE
-  Date (defined at daydate.l4:70:12-26) of type FUNCTION FROM STRING TO MAYBE OF DATE
+  `Day & Date Definitions and Helpers`.`Date Constructors`.Date (defined at daydate.l4:109:12-26) of type FUNCTION FROM DATETIME TO DATE
+  `Day & Date Definitions and Helpers`.`Date Constructors`.Date (defined at daydate.l4:97:12-26) of type FUNCTION FROM STRING TO MAYBE OF DATE
   …
 ```
 

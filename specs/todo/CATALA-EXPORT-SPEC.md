@@ -465,10 +465,14 @@ future annotation, alongside any alignment with `jl4-core/libraries/currency.l4`
 L4 `DATE` ↔ Catala `date` cleanly. But month/year arithmetic diverges three ways and no global
 setting reconciles it (R3):
 
-- L4 `YMD` **refuses** an out-of-range date (`daydate.l4:104-117` **[E]**) — matches Catala's
-  default `AbortOnRound` (both fail; failure modes differ: refusal-value vs runtime `DateError`).
+- L4 `YMD` **refuses** a date that does not exist, with a reason that says whether the month, the
+  year or the day is wrong (`daydate.l4`). The exporter keeps those reasons: a `YMD` of literals is
+  a date literal (or, for a year outside 0000 to 9999, a standard-library call) or an `impossible`
+  carrying the reason, and any other `YMD` calls an emitted helper,
+  `l4_ymd`, that checks the same things in the same order. Catala's own `Date.of_year_month_day` is
+  not used for it, because `integer of` would round a fractional part into a different date.
 - L4's lenient `Date day month year` is serial arithmetic that **rolls overflow forward**
-  (`daydate.l4:49-56` **[E]**: Feb 31 → Mar 3) — this equals _neither_ Catala `date round down`
+  (`daydate.l4:71-80` **[E]**: Feb 31 → Mar 3) — this equals _neither_ Catala `date round down`
   (Feb 28) _nor_ `date round up` (Mar 1) **[E]** (`dates_calc.ml:145-158`). It is nonetheless
   _expressible_: day-granular arithmetic (`date + n day`) is never ambiguous, so the transpiler
   emits a `daydate`-equivalent helper computing month offsets in days, exactly as `daydate.l4`

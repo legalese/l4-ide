@@ -136,8 +136,9 @@ shouldContainAny what haystack needles =
 -- rather than corpus exhibits and so live beside the other @tests-cli@
 -- fixtures, not in @examples/docassemble/@.
 daGlossLossSource, daRuntimeCollisionSource :: FilePath
-daGlobalShadowSource, daGatheredMaybeSource :: FilePath
+daGlobalShadowSource, daGatheredMaybeSource, daYearMonthDaySource :: FilePath
 daGlossLossSource        = fixtureDir </> "docassemble-glossary-losses.l4"
+daYearMonthDaySource     = fixtureDir </> "docassemble-year-month-day.l4"
 daRuntimeCollisionSource = fixtureDir </> "docassemble-runtime-collision.l4"
 -- The other two thirds of the same namespace hazard (repair pass, 2026-08-17):
 -- Python's builtins and `docassemble.base.util`'s star-import.
@@ -259,6 +260,7 @@ shouldPrecede what haystack a b =
 fixtures :: [FilePath]
 fixtures =
   [ daCitationsSource
+  , daYearMonthDaySource
   ]
 
 spec :: FilePath -> Spec
@@ -293,6 +295,27 @@ spec bin = do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("if notice_rule_satisfied_scope:" `isInfixOf`)
       sout `shouldSatisfy` (not . ("not notice_rule_satisfied_scope or" `isInfixOf`))
+
+    it "refuses a literal YMD that names no date, with L4's reason" $ do
+      Output code _ serr <- runL4 bin ["export", "docassemble", "examples/docassemble/not-ok/ymd-refused.l4"]
+      code `shouldBe` ExitFailure 1
+      for_
+        [ "`YMD 2026.5 7.5 28` is refused by L4: YMD: the month is not a whole number from 1 to 12"
+        , "`YMD 2026.5 7 32` is refused by L4: YMD: the year is not a whole number"
+        , "`YMD 2026 7 28.5` is refused by L4: YMD: that month has no such day in that year"
+        ]
+        \reason -> serr `shouldSatisfy` (reason `isInfixOf`)
+
+    it "refuses a date literal in a year Python's datetime cannot hold" $ do
+      Output code _ serr <- runL4 bin ["export", "docassemble", "examples/docassemble/not-ok/date-year-unrepresentable.l4"]
+      code `shouldBe` ExitFailure 1
+      for_ ["-4", "0", "10000"] \year ->
+        serr `shouldSatisfy` (("the date literal in year " ++ year ++ " cannot be exported") `isInfixOf`)
+
+    it "reads `Year month day` as `YMD`" $ do
+      Output code sout _ <- runL4 bin ["export", "docassemble", daYearMonthDaySource]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("as_datetime('2026-07-28')" `isInfixOf`)
 
     it "refuses a deontic body by name (Regulative, Blocking)" $ do
       Output code _ serr <- runL4 bin ["export", "docassemble", "examples/docassemble/not-ok/deontic-body.l4"]

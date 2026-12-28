@@ -1,6 +1,6 @@
 -- The DATE-LITERAL exhibit for the DMN exporter (spec §15.4).
 --
--- `daydate.l4`:79-100 recommends `YMD y m d` over `Date d m y` for new code,
+-- The `writing-l4-rules` skill recommends `YMD y m d` over `Date d m y` for new code,
 -- on two grounds: ISO argument order makes a day/month transposition harder to
 -- WRITE, and `YMD` REFUSES an out-of-range component where `Date` silently
 -- rolls it. For a while the DMN exporter punished exactly that: a module

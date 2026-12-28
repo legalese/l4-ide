@@ -2653,10 +2653,12 @@ datesSpec bin = describe "dates" $ do
   -- TRUE nor FALSE, so not a counterexample (R-V4), and not a proof either
   it "reports a point at which `YMD` refuses as unknown, saying where, and never as refuted or proved" $ withZ3 $ do
     Output _ sout _ <- runL4 bin ["prove", "--solver", "z3", datesDayNumbersFixture]
-    forM_ [178, 181] \n -> do
+    forM_ [ (178, "YMD: that month has no such day in that year")
+          , (181, "YMD: the month is not a whole number from 1 to 12")
+          ] \(n, reason) -> do
       verdictOf n sout `shouldBe` "unknown"
       unwords (rowFor n sout) `shouldSatisfy` ("is refused, not decided, at" `isInfixOf`)
-      unwords (rowFor n sout) `shouldSatisfy` ("YMD refused an out-of-range month or day" `isInfixOf`)
+      unwords (rowFor n sout) `shouldSatisfy` (reason `isInfixOf`)
     Output code2 sout2 _ <- runL4 bin ["prove", "--solver", "z3", datesDayArithmeticFixture]
     code2 `shouldBe` ExitFailure 2
     verdictOf 119 sout2 `shouldBe` "unknown"

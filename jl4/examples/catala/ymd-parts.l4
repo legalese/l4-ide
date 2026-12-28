@@ -1,0 +1,32 @@
+-- The two paths of the YMD lowering that `registry.l4` does not take.
+--
+-- `registry.l4` builds its dates from YMDs of literals that fit a Catala date
+-- literal. This file pins the other two paths in `jl4-core/src/L4/Catala/Lower.hs`:
+-- a YMD whose parts are computed calls the emitted helper `l4_ymd`, which makes
+-- daydate's three checks (the month, then whether the year is whole, then the
+-- day) in the same order as `l4 run`; and a YMD of literals whose year lies
+-- outside 0000 to 9999 is built with `Date.of_year_month_day`, because a Catala
+-- date literal has four digits and no sign.
+
+IMPORT prelude
+IMPORT daydate
+
+@export The day a filing falls due, from the year, month and day it names.
+GIVEN year IS A NUMBER
+      month IS A NUMBER
+      day IS A NUMBER
+GIVETH A DATE
+`due date` year month day MEANS YMD year month day
+
+@export A date in year 10000 or in year -4, neither of which a date literal can hold.
+GIVEN far IS A BOOLEAN
+GIVETH A DATE
+`a date outside four digits` far MEANS
+    IF far
+    THEN YMD 10000 2 28
+    ELSE YMD (-4) 2 28
+
+#EVAL `due date` 2026 7 28
+#EVAL `due date` 2024 2 29
+#EVAL `a date outside four digits` TRUE
+#EVAL `a date outside four digits` FALSE
