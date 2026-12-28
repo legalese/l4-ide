@@ -57,9 +57,9 @@ dir = "tests-cli" </> "fixtures" </> "endings-by-place"
 -- | What the files must hold: update these when a cell is added or one is decided.
 expectedFiles, expectedJudged, expectedOpen, expectedPending, expectedUndecided :: Int
 expectedFiles = 79
-expectedJudged = 792
-expectedOpen = 262
-expectedPending = 255
+expectedJudged = 793
+expectedOpen = 263
+expectedPending = 254
 expectedUndecided = 56
 
 -- | What the source says about one @#TRACE@.
