@@ -5,6 +5,7 @@ module CliTest.Verify (spec, fixtures) where
 
 import Control.Monad (forM_, unless)
 import Data.Aeson (Value (..))
+import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, sort)
 import Data.Maybe (isJust)
 import System.Exit (ExitCode (..))
@@ -19,7 +20,7 @@ verifyFixture :: String -> FilePath
 verifyFixture n = fixtureDir </> "verify" </> (n <> ".l4")
 
 fixtures :: [FilePath]
-fixtures = map (verifyFixture . fst) verifyFindingsTable
+fixtures = map (verifyFixture . fst) (verifyFindingsTable <> comparedFindingsTable)
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 verify" $ do
@@ -33,14 +34,33 @@ spec bin = describe "l4 verify" $ do
     unless ("2 decisions checked: no findings" `isInfixOf` sout) $
       expectationFailure ("expected a summary with no findings\n" ++ sout ++ serr)
 
-  it "states its propositional bound in the report, not only in --help" $ do
+  it "states its bound in the report, not only in --help" $ withZ3 $ do
     (_, sout, _) <- l4 ["verify", verifyFixture "clean"]
-    sout `shouldSatisfy` ("a propositional check" `isInfixOf`)
-    sout `shouldSatisfy` ("silence is not a proof" `isInfixOf`)
+    sout `shouldSatisfy` ("conditions about the same input are compared two at a time" `isInfixOf`)
+    sout `shouldSatisfy` ("no findings is not a proof" `isInfixOf`)
+
+  -- What the AND / OR / NOT of a rule shows is found without a solver, and the
+  -- report says what is not.
+  it "without a solver, finds what needs none, and says what it did not look at" $
+    withSystemTempDirectory "l4-verify-no-solver" \dir -> do
+      env <- filter ((/= "Z3_EXE") . fst) <$> envWithPath dir
+      Output code sout _ <- runL4WithEnv (Just env) bin ["verify", verifyFixture "cases"]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("1 finding in 1 decision" `isInfixOf`)
+      sout `shouldSatisfy` ("each condition stands alone here" `isInfixOf`)
+      sout `shouldSatisfy` ("install z3, or set Z3_EXE" `isInfixOf`)
+      Output _ json _ <- runL4WithEnv (Just env) bin ["verify", "--json", verifyFixture "cases"]
+      field "conditionsCompared" <$> decodeOrFail json `shouldReturn` Just (Bool False)
+
+  it "skips a rule that is too large once its definitions are put in place, in moments, and says so" $
+    within 30 (run Nothing ["verify", verifyFixture "definitions-in-a-chain"]) \(code, sout, _) -> do
+      code `shouldBe` ExitSuccess
+      forM_ ["`the amount left`", "`has something left`"] \rule ->
+        sout `shouldSatisfy` (("skipped " ++ rule ++ ": with its definitions put in place it has more than") `isInfixOf`)
 
   it "states the same bound in --help, where a caller reads it first" $ do
     (_, sout, _) <- l4 ["verify", "--help"]
-    sout `shouldSatisfy` ("PROPOSITIONAL" `isInfixOf`)
+    sout `shouldSatisfy` ("two conditions about one input" `isInfixOf`)
     sout `shouldSatisfy` ("--no-coalesce-atoms" `isInfixOf`)
 
   it "renders that bound as paragraphs, not as one reflowed wall" $ do
@@ -349,7 +369,7 @@ spec bin = describe "l4 verify" $ do
       length (stats clauses) `shouldBe` 7
       lookup "analysed" (stats clauses) `shouldBe` Just (Bool True)
       lookup "callsReadThrough" (stats clauses) `shouldBe` Just (Number calls)
-      stats clauses `shouldBe` stats hand
+      map (fmap unplaced) (stats clauses) `shouldBe` map (fmap unplaced) (stats hand)
 
   -- Reading a table's clauses as their CONSIDER comes before putting any other
   -- binding in; in the other order the shared fall-through was walked once
@@ -402,7 +422,7 @@ spec bin = describe "l4 verify" $ do
       summaryInt "skipped" env `shouldBe` Just 1
       summaryInt "analysed" env `shouldBe` Just 0
       (_, text, _) <- l4 ["verify", file]
-      text `shouldSatisfy` ("skipped 1 decision that does not return BOOLEAN" `isInfixOf`)
+      text `shouldSatisfy` ("skipped 1 decision that does not return BOOLEAN and has no cases" `isInfixOf`)
 
   -- A contract is skipped with the rest, and it is also what `l4 lts` reads.
   it "counts the contracts among what it skipped, and says what lists them" $
@@ -423,7 +443,7 @@ spec bin = describe "l4 verify" $ do
         , "  WITHIN 7"
         ]
       (_, text, _) <- l4 ["verify", file]
-      text `shouldSatisfy` ("skipped 2 decisions that do not return BOOLEAN" `isInfixOf`)
+      text `shouldSatisfy` ("skipped 2 decisions that do not return BOOLEAN and have no cases" `isInfixOf`)
       text `shouldSatisfy` ("1 contract among them: l4 lts lists" `isInfixOf`)
 
   -- analysed + skipped does not total the file: a definition nested in a
@@ -540,13 +560,33 @@ spec bin = describe "l4 verify" $ do
   -- The findings of every fixture, as (decision, kind). A finding that
   -- appears, or goes, in any of them shows here first.
   describe "finds exactly the recorded findings" $
-    forM_ verifyFindingsTable \(name, expected) ->
-      it (name <> ".l4") $ do
+    forM_ (map (id,) verifyFindingsTable <> map (withZ3,) comparedFindingsTable) \(needs, (name, expected)) ->
+      it (name <> ".l4") $ needs $ do
         (code, env) <- verifyJson [verifyFixture name]
         sort (nub [ (nm, k) | (nm, kinds) <- findingKinds env, k <- kinds ]) `shouldBe` sort expected
         code `shouldBe` (if null expected then ExitSuccess else ExitFailure 2)
 
   reportSpec bin "verify" (verifyFixture "dead-branch") "l4 verify"
+
+-- | A finding without where it is, for two rules that say the same.
+unplaced :: Value -> Value
+unplaced = \case
+  Object o -> Object (KeyMap.filterWithKey (\k _ -> k `notElem` ["at", "writtenAt"]) (unplaced <$> o))
+  Array xs -> Array (unplaced <$> xs)
+  other -> other
+
+-- | Those that a solver has a part in, in the same form.
+comparedFindingsTable :: [(String, [(String, String)])]
+comparedFindingsTable =
+  [ ("cases",
+      [ ("`the desk for`", "never-reached"), ("`the discount`", "never-reached"), ("`the nested fee`", "never-reached") ])
+  , ("clause-table", [("`either rule by hand`", "dead-branch"), ("`either rule`", "dead-branch")])
+  , ("definitions-in-a-chain", [])
+  , ("numbers",
+      [ ("`is a senior member`", "vacuous-guard"), ("`is below, at or above nought`", "unreachable-outcome")
+      , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
+  , ("refuses", [("`may sign before a witness`", "unsat"), ("`may sign`", "unsat")])
+  ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs
 -- @l4 verify --json@ reports on it.
@@ -557,7 +597,6 @@ verifyFindingsTable =
   , ("clause-group-where", [])
   , ("clause-group", [])
   , ("clause-table-large", [])
-  , ("clause-table", [])
   , ("clean", [])
   , ("comment-in-string", [("`odd rule`", "unsat")])
   , ("constants-read-through",

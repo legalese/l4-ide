@@ -32,7 +32,7 @@ module L4.Analysis.Skeleton
     Node (..)
   , Skel (..)
   , Atom (..)
-  , AtomKey
+  , AtomKey (..)
   , SkelOptions (..)
   , skeletonOf
   , scopeAtoms

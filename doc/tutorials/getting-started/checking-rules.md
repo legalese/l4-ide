@@ -4,7 +4,7 @@
 
 | Command            | What it asks                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------- |
-| `l4 verify FILE`   | Does a yes-or-no rule hold a condition that can never matter, or a requirement nobody can meet? |
+| `l4 verify FILE`   | Does a rule hold a condition or a case that can never matter, or a requirement nobody can meet? |
 | `l4 coverage FILE` | Which combinations of a rule's conditions can happen, and what does the rule give in each?      |
 | `l4 prove FILE`    | Does an `#ASSERT` hold for **every** value of the `ASSUME`s it reads?                           |
 
@@ -24,20 +24,21 @@ l4 verify  checking-rules-example.l4
     redundant  17:27  `is a student` AND `is under 25`
                       already covered by the alternatives beside it, so it admits nothing new
 
-  1 decision checked: 1 finding in 1 decision
+  2 decisions checked: 1 finding in 1 decision
 ```
 
 `is a student OR (is a student AND is under 25)` is just `is a student`: the age test changes nothing. Perhaps the author meant something else.
 
-| Finding       | Meaning                                                  |
-| ------------- | -------------------------------------------------------- |
-| `unsat`       | the conditions can never all hold: nobody meets the rule |
-| `dead branch` | an alternative that can never hold where it stands       |
-| `vacuous`     | a scope nobody is in                                     |
-| `redundant`   | a condition the others already imply                     |
-| `unreachable` | an answer no input gives                                 |
+| Finding         | Meaning                                                                            |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `unsat`         | the conditions can never all hold: nobody meets the rule, or it can only `REFUSE`  |
+| `dead branch`   | an alternative that can never hold where it stands                                 |
+| `vacuous`       | a scope nobody is in                                                               |
+| `redundant`     | a condition the others already imply                                               |
+| `unreachable`   | an answer no input gives                                                           |
+| `never reached` | a case no input gets to, such as "65 or over" after a case for everyone 18 or over |
 
-`l4 verify` reads only the AND / OR / NOT shape of a rule. It does not know that `age > 18` and `age < 16` cannot both hold, so no finding is not a proof.
+`l4 verify` compares two conditions at a time, so it knows that `age > 18` and `age < 16` cannot both hold. It can miss a conflict that takes three, so no finding is not a proof.
 
 ## `l4 coverage`: every case, with an example
 
@@ -100,7 +101,7 @@ The second claim fails for a negative income: the rule gives 0, which is more th
 | `unknown` | out of reach, with every reason and what to change                                           |
 | `DEFECT`  | the solver and the evaluator disagree: a bug in `l4 prove`; please report it                 |
 
-No `#ASSERT` yet? `l4 prove FILE --all` asks of every rule whether it answers for every input, and whether a yes-or-no rule can be both.
+No `#ASSERT` yet? `l4 prove FILE --all` asks of every rule whether it answers for every input, whether it `REFUSE`s anywhere, and whether a yes-or-no rule can be both.
 
 An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer. [Prove an assertion for every input](proving-assertions.md) says more: how each answer is checked, the second solver, and the limits.
 

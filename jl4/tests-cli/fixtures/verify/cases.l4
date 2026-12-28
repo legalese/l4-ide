@@ -1,0 +1,38 @@
+-- Rules that choose between cases and return something other than BOOLEAN.
+DECLARE Colour IS ONE OF red, green, blue
+
+GIVEN age IS A NUMBER
+GIVETH A NUMBER
+`the discount` age MEANS
+  BRANCH
+    IF age AT LEAST 18 THEN 10
+    IF age AT LEAST 65 THEN 50
+    OTHERWISE 0
+
+-- the inner case and the last one are each left with nothing
+GIVEN n IS A NUMBER
+      m IS A NUMBER
+GIVETH A NUMBER
+`the nested fee` n m MEANS
+  IF n GREATER THAN 10
+  THEN 5 PLUS (IF n LESS THAN 3 THEN m ELSE 2)
+  ELSE IF n GREATER THAN 20 THEN 1 ELSE 0
+
+-- the same test twice is seen without a solver
+GIVEN `is a member` IS A BOOLEAN
+GIVETH A STRING
+`the desk for` `is a member` MEANS
+  BRANCH
+    IF `is a member` THEN "members"
+    IF `is a member` THEN "nobody comes here"
+    OTHERWISE "visitors"
+
+-- nothing to find: an OTHERWISE that is never needed is how a rule says so
+GIVEN colour IS A Colour
+GIVETH A STRING
+`the letter for` colour MEANS
+  CONSIDER colour
+  WHEN red THEN "r"
+  WHEN green THEN "g"
+  WHEN blue THEN "b"
+  OTHERWISE "?"

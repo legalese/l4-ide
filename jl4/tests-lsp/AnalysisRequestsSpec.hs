@@ -244,8 +244,8 @@ spec = describe "the analysis requests" do
       lookup 4 byId `shouldBe` Just Nothing
       solverEnds server `shouldReturn` True
 
-  -- l4/verify's report is pure: it must be worked out before the request
-  -- returns, not while the answer is sent, where it held up every message.
+  -- l4/verify's report must be worked out before the request returns, not
+  -- while the answer is sent, where it held up every message.
   it "works out a long l4/verify on the request's own thread: other requests are answered meanwhile, and a cancel stops it" do
     withStandInSolver [] \server -> do
       open server "slow" 1 slowRules

@@ -634,8 +634,8 @@ export const OntologyRequestType = makeL4RpcRequestType<
 // has it
 // ---------------------------------------------------------------------------
 
-/** `l4/verify`: contradictions, dead branches and redundant conditions in the
- *  AND/OR structure of each BOOLEAN decision. */
+/** `l4/verify`: conditions that can never matter, cases that are never reached,
+ *  and requirements nobody can meet. */
 export interface VerifyParams {
   textDocument: { uri: string }
   /** Only these decisions, with or without backticks. Default: all. */

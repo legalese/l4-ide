@@ -91,7 +91,7 @@ import qualified L4.Viz.GuardedRows as GR
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Reason
 import LSP.L4.Analysis.Report
-import LSP.L4.Analysis.Solver (Solver (..))
+import LSP.L4.Analysis.Solver (Solver (..), chunksOf)
 
 ----------------------------------------------------------------------------
 -- Configuration, inputs and a run
@@ -626,10 +626,6 @@ withAllocationLimit bytes act = do
   setAllocationCounter bytes
   enableAllocationLimit
   act `finally` disableAllocationLimit
-
-chunksOf :: Int -> [a] -> [[a]]
-chunksOf _ [] = []
-chunksOf k xs = let (a, b) = splitAt k xs in a : chunksOf k b
 
 -- | A condition in its author's words where the source can be read, as
 -- printed where not.

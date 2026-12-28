@@ -1191,14 +1191,16 @@ handlers evalConfig slots proofs recorder =
           let nuri = toNormalizedUri p.textDocument._uri
           (mTc, mToks) <- runAction "l4/verify" ide $
             (,) <$> use TypeCheck nuri <*> use GetLexTokens nuri
-          pure case mTc of
+          case mTc of
             Just tc -> case Verify.unknownDecisions cfg tc of
-              [] ->
-                let r = Verify.verifyModule cfg (snd <$> mToks) tc
-                    file = uriLabel nuri
-                 in Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r))
-              unknown -> Left (BadParams (noDecisionNamed unknown))
-            Nothing -> Left (NotRead "verified")
+              [] -> Solver.lookForZ3 >>= \case
+                Left why -> pure (Left (Failed why))
+                Right msolver -> do
+                  r <- Verify.verifyModule cfg msolver (snd <$> mToks) tc
+                  let file = uriLabel nuri
+                  pure (Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r)))
+              unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
+            Nothing -> pure (Left (NotRead "verified"))
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
         analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri

@@ -14,6 +14,7 @@ module LSP.L4.Analysis.Solver
   , readSolverKind
   , findZ3
   , lookForZ3
+  , chunksOf
   , Chain (..)
   , Second (..)
   , resolveChain
@@ -353,3 +354,8 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 
 tshow :: Show a => a -> Text
 tshow = Text.pack . show
+
+-- | So many at a time, for many short questions to be asked in one run.
+chunksOf :: Int -> [a] -> [[a]]
+chunksOf _ [] = []
+chunksOf k xs = let (a, b) = splitAt k xs in a : chunksOf k b

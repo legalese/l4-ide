@@ -59,6 +59,7 @@ import System.Exit (ExitCode (..), exitWith)
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 
+import LSP.L4.Analysis.Solver (lookForZ3)
 import LSP.L4.Analysis.Verify
 
 import L4.Cli.Common
@@ -81,16 +82,24 @@ propositionalBound =
     , "  redundant     a condition its neighbours already imply, or an"
     , "                alternative the others already cover"
     , "  unreachable   an outcome no input can reach"
+    , "  never reached a case of an IF, BRANCH or CONSIDER that no input gets to,"
+    , "                in a rule that returns something other than BOOLEAN"
     , ""
     , "WHAT A CLEAN RUN PROVES, AND WHAT IT DOES NOT"
     , ""
-    , "  The check is PROPOSITIONAL. Each condition that is not AND, OR, NOT,"
-    , "  IMPLIES or IF / BRANCH / CONSIDER over booleans is an opaque atom:"
-    , "  `amount > 5000' and `amount > 1000' are unrelated, so no numeric, date"
-    , "  or string contradiction is visible. Two atoms are one proposition only"
-    , "  when they are the same term (--no-coalesce-atoms makes every occurrence"
-    , "  its own, which can only hide findings). Findings are sound; silence is"
-    , "  not a proof of consistency."
+    , "  AND, OR, NOT, IMPLIES and IF / BRANCH / CONSIDER are read. Every other"
+    , "  condition is TRUE or FALSE and no more is known of it by itself. z3 says"
+    , "  what two conditions about one input have to do with each other: that"
+    , "  `amount > 5000' and `amount < 1000' are never both TRUE. What takes three"
+    , "  of them to see (a < b, b < c, c < a) is not found. Without z3 (Z3_EXE,"
+    , "  else the z3 beside l4, else z3 on PATH) no two are compared, and the"
+    , "  report says so. Two conditions are one only when they are the same term"
+    , "  (--no-coalesce-atoms makes every occurrence its own, and compares none,"
+    , "  which can only hide findings). Findings are sound; no findings is not a"
+    , "  proof of consistency."
+    , ""
+    , "  A REFUSE is no answer: a rule that is never TRUE except where it would"
+    , "  REFUSE is reported as one nobody can meet."
     , ""
     , "  Calls to other BOOLEAN rules, in this file or one it imports, are read"
     , "  through: the called rule's meaning is used, though findings are"
@@ -106,7 +115,9 @@ propositionalBound =
     , "  more than once can be reported because another use repeats it."
     , ""
     , "  A rule whose body is the literal TRUE or FALSE is a constant, and is not"
-    , "  checked. A rule that does not return BOOLEAN is skipped."
+    , "  checked. A rule that returns something else is checked for cases"
+    , "  no input gets to, and is skipped if it has none. An OTHERWISE no input"
+    , "  gets to is not reported."
     , ""
     , "EXIT STATUS"
     , ""
@@ -137,7 +148,7 @@ verifyOptionsParser = VerifyOptions
         ( fmap Text.pack $ strOption
             ( long "decision"
            <> metavar "NAME"
-           <> help "Check only this decision (repeatable; default: every BOOLEAN DECIDE)"
+           <> help "Check only this decision (repeatable; default: every one)"
             )
         )
   <*> flag True False
@@ -185,7 +196,8 @@ verifyCmd opts = do
         [] -> pure ()
         unknown -> stop ("no decision named " <> Text.intercalate ", " unknown <> " in " <> file)
       source <- readSource opts.verifyFile
-      let report = verifyModule cfg source tc
+      solver <- lookForZ3 >>= either stop pure
+      report <- verifyModule cfg solver source tc
       noteLeftOut "l4 verify" opts.verifyFile errs report.leftOut
       if opts.verifyJson
         then BSL8.putStrLn (Aeson.encode (verifyJson file report))
