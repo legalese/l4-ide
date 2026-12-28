@@ -154,6 +154,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , declareDeclarations = Map.empty
     , assumeDeclarations = Map.empty
     , mixfixRegistry = emptyMixfixRegistry
+    , sectionImports = Map.empty
     , computedFields = Map.empty
     , moduleUri
     , sectionStack = []
@@ -646,8 +647,25 @@ inferImport (MkImport ann n mr) = do
   rn <- ref n m
   pure (MkImport ann rn mr)
 
+-- | Checks a section with the names its own IMPORTs bring in ('sectionImports')
+-- in scope. They stay in scope for the sections under it, and go out of scope
+-- where the section ends. A module imported at the top of the file is in scope
+-- everywhere already, and is not in 'sectionImports'.
+withSectionImports :: Section n -> Check a -> Check a
+withSectionImports (MkSection _ _ _ decls) =
+  case [ u | Import _ (MkImport _ _ (Just u)) <- decls ] of
+    [] -> id
+    uris -> local \ env -> List.foldl' (bringIn env.sectionImports) env uris
+  where
+    bringIn :: Map NormalizedUri SectionImport -> CheckEnv -> NormalizedUri -> CheckEnv
+    bringIn scopes env u = case Map.lookup u scopes of
+      Nothing -> env
+      Just imported ->
+        over #environment (\ names -> Map.unionWith List.union names imported.importedEnvironment)
+          (over #mixfixRegistry (\ forms -> unionMixfixRegistry forms imported.importedMixfixRegistry) env)
+
 inferSection :: Section Name -> Check (Section Resolved, [CheckInfo])
-inferSection (MkSection ann mn maka topdecls) = do
+inferSection s@(MkSection ann mn maka topdecls) = withSectionImports s do
   -- NOTE: we currently treat section names as defining occurrences, but they play no further role
   rmn <- traverse def mn
   rmaka <-
@@ -5387,7 +5405,7 @@ inferTyDeclModule (MkModule _ _ sects) =
   inferTyDeclSection sects
 
 inferTyDeclSection :: Section Name -> Check [DeclChecked DeclareOrAssume]
-inferTyDeclSection (MkSection _ _ _ topDecls) =
+inferTyDeclSection s@(MkSection _ _ _ topDecls) = withSectionImports s $
   concat <$> traverse inferTyDeclTopLevel topDecls
 
 inferTyDeclLocalDecl :: LocalDecl Name -> Check (Maybe (DeclChecked DeclareOrAssume))
@@ -5445,7 +5463,7 @@ scanTyDeclModule (MkModule _ _ sects) =
   scanTyDeclSection sects
 
 scanTyDeclSection :: Section Name -> Check [DeclTypeSig]
-scanTyDeclSection (MkSection _ _ _ topDecls) =
+scanTyDeclSection s@(MkSection _ _ _ topDecls) = withSectionImports s $
   concat <$> traverse scanTyDeclTopLevel topDecls
 
 scanTyDeclTopLevel :: TopDecl Name -> Check [DeclTypeSig]
@@ -5674,7 +5692,7 @@ scanFunSigModule (MkModule _ _ sects) =
   scanFunSigSection sects
 
 scanFunSigSection :: Section Name -> Check [FunTypeSig]
-scanFunSigSection (MkSection _ name maka topDecls) =
+scanFunSigSection s@(MkSection _ name maka topDecls) = withSectionImports s $
   concat <$> traverse (extendSectionStack . scanFunSigTopLevel) topDecls
   where
     extendSectionStack = case name of

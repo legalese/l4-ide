@@ -729,6 +729,12 @@ data CheckEnv =
     , assumeDeclarations   :: !(Map SrcRange (DeclChecked (Assume Resolved)))
     , mixfixRegistry       :: !MixfixRegistry
     -- ^ Registry of mixfix functions indexed by their first keyword
+    , sectionImports       :: !(Map NormalizedUri SectionImport)
+    -- ^ The modules imported only under § headings, by file. Their names are
+    -- in scope in a section that imports them, and in the sections under it
+    -- ('L4.TypeCheck.withSectionImports'), not in the rest of the file. A
+    -- module imported at the top of the file is in 'environment' and
+    -- 'mixfixRegistry' from the start instead.
     , computedFields       :: !(Map RawName (Set RawName))
     -- ^ Map from record type RawName to set of computed field RawNames.
     -- Used to produce better error messages when a user tries to supply
@@ -791,6 +797,27 @@ data ActionPatternPos
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | What an IMPORT under a § heading brings into scope there: the names and
+-- the mixfix forms of the module it names ('sectionImports').
+data SectionImport =
+  MkSectionImport
+    { importedEnvironment    :: !Environment
+    , importedMixfixRegistry :: !MixfixRegistry
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | 'unionImportedCheckEnv' for a module imported only under § headings. Its
+-- entities are known in the whole file, because a rule of the section that
+-- imports it can be called from anywhere, but its names only where
+-- 'L4.TypeCheck.withSectionImports' brings them in.
+unionSectionImportCheckEnv :: NormalizedUri -> CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> CheckEnv
+unionSectionImportCheckEnv depUri accEnv depEnvironment depEntityInfo depMixfixRegistry =
+  accEnv
+    { entityInfo = Map.union accEnv.entityInfo depEntityInfo
+    , sectionImports = Map.insert depUri (MkSectionImport depEnvironment depMixfixRegistry) accEnv.sectionImports
+    }
+
 -- | Extend a module's accumulated 'CheckEnv' with the public surface of one
 -- imported (already type-checked) module. This is THE import-boundary merge:
 -- both the batch import resolution (@L4.Import.Resolution@) and the LSP
@@ -830,6 +857,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry =
     , declareDeclarations = Map.empty
     , assumeDeclarations = Map.empty
     , mixfixRegistry = unionMixfixRegistry accEnv.mixfixRegistry depMixfixRegistry
+    , sectionImports = accEnv.sectionImports
     , computedFields = Map.empty
     , errorContext = None
     , sectionStack = []
@@ -1855,6 +1883,7 @@ extendEnv cis env0 =
     , declareDeclarations = e.declareDeclarations
     , assumeDeclarations = e.assumeDeclarations
     , mixfixRegistry = e.mixfixRegistry
+    , sectionImports = e.sectionImports
     , computedFields = e.computedFields
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings

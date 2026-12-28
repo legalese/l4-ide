@@ -62,7 +62,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 
-import L4.Annotation (emptyAnno, rangeOf)
+import L4.Annotation (rangeOf)
 import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Lexer (PError(..))
@@ -249,8 +249,8 @@ resolveImports shared lookupModule inProgress resolved (modName : rest)
                 Left err -> pure $ Left err
                 Right transitiveResolved -> do
                       -- Type-check this module with its dependencies
-                      let (depState, depEnv) = combineResolvedImports uri transitiveResolved
-                          updatedParsed = updateModuleImports transitiveResolved parsed
+                      let updatedParsed = updateModuleImports transitiveResolved parsed
+                          (depState, depEnv) = combineResolvedImports uri updatedParsed transitiveResolved
                           tcResult = doCheckProgramWithDependencies depState depEnv updatedParsed
                   
                       andThen
@@ -418,8 +418,8 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
         
         Right resolvedImports -> do
               -- Combine environments from imports
-              let (initState, initEnv) = combineResolvedImports uri resolvedImports
-                  updatedParsed = updateModuleImports resolvedImports parsed
+              let updatedParsed = updateModuleImports resolvedImports parsed
+                  (initState, initEnv) = combineResolvedImports uri updatedParsed resolvedImports
                   result = doCheckProgramWithDependencies initState initEnv updatedParsed
           
               pure $ Right TypeCheckWithDepsResult
@@ -453,8 +453,13 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
 -- ----------------------------------------------------------------------------
 
 -- | Combine resolved imports into initial CheckState and CheckEnv.
-combineResolvedImports :: NormalizedUri -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
-combineResolvedImports uri imports =
+--
+-- A module the importer imports at the top of the file is in scope in all of
+-- it. Any other (one imported only under § headings, or reached only through
+-- another import, whose environment already holds its names) is kept by its
+-- file for 'TypeCheck.withSectionImports', and only its entities are merged.
+combineResolvedImports :: NormalizedUri -> Module Name -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
+combineResolvedImports uri importer imports =
   let
     baseState = initialCheckState
     baseEnv = initialCheckEnv uri
@@ -500,15 +505,29 @@ combineResolvedImports uri imports =
              , TypeCheck.bindLog = []
              , TypeCheck.bindLogLen = 0
              }
-         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry
+         , if ri.riUri `Set.member` topUris
+             then TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry
+             else TypeCheck.unionSectionImportCheckEnv ri.riUri accEnv r.environment resolvedEntityInfo r.mixfixRegistry
          )
 
+    topUris = Set.fromList (topImportUris importer)
+
 -- | Update a module's import declarations with resolved URIs.
+--
+-- An import is matched by its name as written ('riModuleName'), not by its
+-- 'Name': a parsed 'Name' carries its source range, so it never equals one
+-- made here, and no import would get its URI.
 updateModuleImports :: [ResolvedImport] -> Module Name -> Module Name
-updateModuleImports imports = overImports (updateImport importMapping)
+updateModuleImports imports = overImports resolveImport
   where
-    importMapping :: [(Name, NormalizedUri)]
+    resolveImport :: Import Name -> Import Name
+    resolveImport i@(MkImport ann n _) =
+      case lookup (rawNameToText (rawName n)) importMapping of
+        Just u -> MkImport ann n (Just u)
+        Nothing -> i
+
+    importMapping :: [(Text, NormalizedUri)]
     importMapping =
-      [ (MkName emptyAnno (NormalName ri.riModuleName), ri.riUri)
+      [ (ri.riModuleName, ri.riUri)
       | ri <- imports
       ]

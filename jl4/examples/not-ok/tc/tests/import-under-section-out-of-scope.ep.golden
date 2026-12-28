@@ -1,0 +1,14 @@
+-- What an IMPORT under a § heading brings in is not in scope above that
+-- heading, nor in a section beside it.
+
+#EVAL exp 0
+
+§ `Growth`
+
+IMPORT math
+
+#EVAL exp 0
+
+§ `Use`
+
+#EVAL exp 0

@@ -1590,11 +1590,18 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
         -- 'unionImportedCheckEnv' requires.
-        unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
+        -- A module imported at the top of the file is in scope in all of it;
+        -- one imported only under § headings, in those sections
+        -- ('TypeCheck.withSectionImports').
+        topUris = Set.fromList (topImportUris parsedAndAnnotated)
+        unionCheckEnv cEnv (imp, tcRes)
+          | imp.moduleUri `Set.member` topUris =
+              TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
+          | otherwise =
+              TypeCheck.unionSectionImportCheckEnv imp.moduleUri cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
-        initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
+        initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) (zip imported dependencies)
         result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.

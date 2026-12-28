@@ -11,7 +11,10 @@ import L4.API.CheckedSource (CheckedSource(check), checkedOnce, newLastChecked)
 import L4.API.VirtualFS
 import L4.Import.Resolution (typecheckWithDependencies)
 import L4.TypeCheck (prettyCheckErrorWithContext)
-import L4.TypeCheck.Types (CheckResult(errors, environment, program))
+import L4.TypeCheck.Types (CheckResult(errors, environment, program), CheckErrorWithContext(..), CheckError(OutOfScopeError))
+import L4.Annotation (HasSrcRange(rangeOf))
+import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
+import L4.Syntax (rawName, rawNameToText)
 import qualified Data.Map.Strict as Map
 import qualified Data.ByteString as BS
 import Data.Text.Encoding (decodeUtf8)
@@ -235,6 +238,60 @@ spec = describe "Import Resolution" $ do
       case checkWithImports vfs source of
         Left errs -> fail $ "Type check failed: " ++ show errs
         Right r -> r.tcdSuccess `shouldBe` True
+
+  -- An IMPORT under a § heading brings what it imports into that section and
+  -- the sections under it, not into the rest of the file, and not into the
+  -- files that import this one. A rule written in the section is used
+  -- anywhere, as any rule is.
+  describe "Imports under a § heading" $ do
+    let helper = vfsFromList
+          [ ("helper", "GIVEN n IS A NUMBER\nGIVETH A NUMBER\n`twice` n MEANS n TIMES 2\n") ]
+        unknownNames source = case checkWithImports helper source of
+          Left errs -> Left errs
+          Right r -> Right
+            [ (rawNameToText (rawName n), (\ range -> range.start.line) <$> rangeOf n)
+            | MkCheckErrorWithContext{kind = OutOfScopeError n _} <- r.tcdErrors
+            ]
+    it "are in scope in the section and the sections under it" $ do
+      let source = Text.unlines
+            [ "§ `Part A`"
+            , "IMPORT helper"
+            , "GIVEN n IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`four times` n MEANS `twice` (`twice` n)"
+            , "#EVAL `twice` 1"
+            , "§§ `Part A, more`"
+            , "#EVAL `twice` 2"
+            , "§ `Part B`"
+            , "#EVAL `four times` 3"
+            ]
+      unknownNames source `shouldBe` Right []
+
+    it "are not in scope above the heading or in a section beside it" $ do
+      let source = Text.unlines
+            [ "#EVAL `twice` 1"
+            , "§ `Part A`"
+            , "IMPORT helper"
+            , "#EVAL `twice` 2"
+            , "§ `Part B`"
+            , "#EVAL `twice` 3"
+            , "§§ `Part B, more`"
+            , "#EVAL `twice` 4"
+            ]
+      fmap (map fst) (unknownNames source) `shouldBe` Right ["twice", "twice", "twice"]
+      fmap (map snd) (unknownNames source) `shouldBe` Right [Just 1, Just 6, Just 8]
+
+    it "do not reach the files that import this one" $ do
+      let vfs = vfsFromList
+            [ ("helper", "GIVEN n IS A NUMBER\nGIVETH A NUMBER\n`twice` n MEANS n TIMES 2\n")
+            , ("parts", "§ `Part A`\nIMPORT helper\nGIVEN n IS A NUMBER\nGIVETH A NUMBER\n`four times` n MEANS `twice` (`twice` n)\n")
+            ]
+          source = "IMPORT parts\n#EVAL `four times` 1\n#EVAL `twice` 1\n"
+      case checkWithImports vfs source of
+        Left errs -> fail $ "Type check failed: " ++ show errs
+        Right r ->
+          [ rawNameToText (rawName n) | MkCheckErrorWithContext{kind = OutOfScopeError n _} <- r.tcdErrors ]
+            `shouldBe` ["twice"]
 
   describe "Error handling" $ do
     it "reports missing module errors" $ do

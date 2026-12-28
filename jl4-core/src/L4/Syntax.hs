@@ -482,6 +482,16 @@ foldImports
   :: forall n m. (Monoid m) => (Import n -> m) -> Module n -> m
 foldImports = _foldNodeType
 
+-- | The files named by the IMPORTs at the top of a module, before its first §
+-- heading, once 'updateImport' has resolved them. What they bring in is in
+-- scope in the whole file; what an IMPORT under a heading brings in, only in
+-- that section.
+topImportUris :: Module n -> [NormalizedUri]
+topImportUris = foldTopDecls topImport
+  where
+    topImport (Import _ (MkImport _ _ (Just u))) = [u]
+    topImport _ = []
+
 -- | Given a @'Decide' n@, runs a 'foldMap' over *all* 'Decide' nodes
 -- within it (including itself *and* nested ones, e.g. in 'Where' clauses).
 foldDecides
