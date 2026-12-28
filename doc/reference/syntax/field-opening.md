@@ -158,7 +158,8 @@ A `WHERE`, `LET`, lambda or pattern local is found first whatever its type, so a
 Give the two different names.
 Where two sections declare the same input, the collision error above already reports the read, and this error says nothing more.
 
-Four shapes that are correct are refused as well, because the check cannot tell them from a capture, and each takes one rename: a lambda whose input has the same name and type as a section input; a pattern variable that is bound to the input itself; `LET applicant BE applicant`; and a rule head that names the input as a parameter without a `GIVEN` for it.
+Three shapes that are correct are refused as well, because the check cannot tell them from a capture, and each takes one rename: a lambda whose input has the same name and type as a section input; a pattern variable that is bound to the input itself; and a rule head that names the input as a parameter without a `GIVEN` for it, where the answer is the argument's, as the author meant.
+(`LET applicant BE applicant` was never accepted: it is the ambiguity error `check/ambiguous-identifier`, and this error comes in addition.)
 The message says to give the two different names.
 
 Rung 6 is where the surprises live, and two of them are worth knowing.

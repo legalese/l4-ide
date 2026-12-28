@@ -19,7 +19,10 @@ GIVETH A BOOLEAN
 DECIDE `solvent by a synonym` IF NOT bankrupt
 
 -- A rule that names the input in its head and does not declare it: the head's
--- `applicant` is the nearer thing.
+-- `applicant` is the nearer thing. This is refused although the answer would be
+-- the argument's, which is what the author meant: the check cannot tell it from
+-- a capture, and the page on field opening lists it among the shapes it refuses
+-- by choice.
 § `Head only`
     GIVEN applicant IS A Person
 
@@ -55,11 +58,16 @@ DECIDE `solvent three levels` IF NOT bankrupt
 
 -- A clause of a rule with several clauses, whose variable has the input's
 -- name. The variable is the nearer thing, though it has no place of its own in
--- the source to be told by.
+-- the source to be told by. Its type is a synonym of the input's (`Guest` is a
+-- `Person`), so the read type-checks and used to answer from the argument
+-- alone, with no message.
+DECLARE Guest IS A Person
+DECLARE Colour IS ONE OF Red, Blue
+
 § `Several clauses`
     GIVEN applicant IS A Person
 
-GIVEN n IS A NUMBER
+GIVEN g IS A Guest, c IS A Colour
 GIVETH A BOOLEAN
-`solvent by clause` 0 MEANS NOT bankrupt
-`solvent by clause` applicant MEANS NOT bankrupt
+`solvent by clause` applicant Red MEANS NOT bankrupt
+`solvent by clause` g Blue MEANS TRUE

@@ -20,7 +20,7 @@ File: field-captured-more-shapes.l4
 
 File: field-captured-more-shapes.l4
   Hidden: no
-  Range: 27:41-27:49
+  Range: 30:41-30:49
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -29,15 +29,15 @@ File: field-captured-more-shapes.l4
 
       `bankrupt`
 
-    The input is declared at field-captured-more-shapes.l4:24:11-20 (applicant IS A Person).
+    The input is declared at field-captured-more-shapes.l4:27:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-more-shapes.l4:27:21-30 answers to it.
+    where the `applicant` declared at field-captured-more-shapes.l4:30:21-30 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
 
 File: field-captured-more-shapes.l4
   Hidden: no
-  Range: 41:34-41:42
+  Range: 44:34-44:42
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -46,15 +46,15 @@ File: field-captured-more-shapes.l4
 
       `bankrupt`
 
-    The input is declared at field-captured-more-shapes.l4:32:11-20 (applicant IS A Person).
+    The input is declared at field-captured-more-shapes.l4:35:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-more-shapes.l4:36:1-10 answers to it.
+    where the `applicant` declared at field-captured-more-shapes.l4:39:1-10 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
 
 File: field-captured-more-shapes.l4
   Hidden: no
-  Range: 54:38-54:46
+  Range: 57:38-57:46
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -63,15 +63,15 @@ File: field-captured-more-shapes.l4
 
       `bankrupt`
 
-    The input is declared at field-captured-more-shapes.l4:45:11-20 (applicant IS A Person).
+    The input is declared at field-captured-more-shapes.l4:48:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-more-shapes.l4:49:1-10 answers to it.
+    where the `applicant` declared at field-captured-more-shapes.l4:52:1-10 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
 
 File: field-captured-more-shapes.l4
   Hidden: no
-  Range: 65:41-65:49
+  Range: 72:45-72:53
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -80,27 +80,8 @@ File: field-captured-more-shapes.l4
 
       `bankrupt`
 
-    The input is declared at field-captured-more-shapes.l4:60:11-20 (applicant IS A Person).
+    The input is declared at field-captured-more-shapes.l4:68:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-more-shapes.l4:65:21-30 answers to it.
+    where the `applicant` declared at field-captured-more-shapes.l4:72:21-30 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
-
-File: field-captured-more-shapes.l4
-  Hidden: no
-  Range: 65:41-65:49
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/type-mismatch
-  Message:
-    The value that the field
-
-      bankrupt (defined at field-captured-more-shapes.l4:8:20-28)
-
-    is read from is expected to be of type
-
-      Person
-
-    but is here of type
-
-      NUMBER
