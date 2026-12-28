@@ -29,3 +29,17 @@ number-too-long.l4:37:1-40:
   Expected a number with at most 1024 zeros or decimal places when written out in full, but got: -2.5e-999999999
 number-too-long.l4:38:1-39:
   Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 1.0e999999999
+number-too-long.l4:39:1-47:
+  Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 5e18446744073709551617
+number-too-long.l4:40:1-53:
+  Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 2.5E-18446744073709551617
+number-too-long.l4:46:1-49:
+  RIGHT OF "5e18446744073709551617"
+number-too-long.l4:49:1-24:
+  12.987
+number-too-long.l4:50:1-27:
+  0
+number-too-long.l4:51:1-24:
+  TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for 1025
+number-too-long.l4:52:1-35:
+  TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for -999999999999

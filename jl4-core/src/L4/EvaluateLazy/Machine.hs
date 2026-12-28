@@ -10718,9 +10718,7 @@ escapeJson = Text.concatMap \case
 -- | Type-directed JSON decoding - uses type information to construct proper records
 decodeJsonToValueTyped :: Text -> Type' Resolved -> Machine WHNF
 decodeJsonToValueTyped jsonStr ty = do
-  let jsonBytes :: BS.ByteString
-      jsonBytes = TE.encodeUtf8 jsonStr
-  case Aeson.eitherDecodeStrict' jsonBytes of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -11311,7 +11309,7 @@ jsonListToWHNFTyped at = go (0 :: Int)
 
 decodeJsonToValue :: Text -> Machine WHNF
 decodeJsonToValue jsonStr = do
-  case Aeson.eitherDecodeStrict' (TE.encodeUtf8 jsonStr) of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -11338,6 +11336,27 @@ jsonValueToWHNF jsonValue = case jsonValue of
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | JSON as aeson reads it, unless a number in it has a power of ten too long
+-- for a machine integer, which aeson reads as another power
+-- ('powerOverflows').
+decodeJsonText :: Text -> Machine (Either String Aeson.Value)
+decodeJsonText json = case overflowing json of
+  Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+  Nothing -> pure (Aeson.eitherDecodeStrict' (TE.encodeUtf8 json))
+ where
+  overflowing t = case Text.uncons next of
+    Nothing -> Nothing
+    Just ('"', inside) -> overflowing (afterString inside)
+    _ | powerOverflows number -> Just number
+      | otherwise -> overflowing after
+   where
+    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
+  afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
+    Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
+    Just (_, after) -> after
+    Nothing -> ""
 
 -- | A JSON number, unless it is too long to write out ('fromScientific').
 jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
@@ -11946,7 +11965,12 @@ runBinOp BinOpTrunc (ValNumber value) (ValNumber digits) =
           else
             let factor = scale (abs digitsInt)
             in fromInteger (truncate (value / factor)) * factor
-  in continueBackward $ ValNumber truncated
+  -- as many digits are worked out in full
+  in if abs digitsInt > fromIntegral largestPower
+       then userException $ UserError $
+              "TRUNC keeps at most " <> Text.textShow largestPower <> " decimal places, or cuts as many digits before them, but was asked for "
+              <> prettyRatio digits
+       else continueBackward $ ValNumber truncated
 runBinOp BinOpEquals val1             val2                       = runBinOpEquals val1 val2
 runBinOp BinOpLeq    (ValNumber num1) (ValNumber num2)           = continueBackward $ ValBool (num1 <= num2)
 runBinOp BinOpLeq    (ValString str1) (ValString str2)           = continueBackward $ ValBool (str1 <= str2)
@@ -14376,14 +14400,17 @@ toDateFormats =
 
 parseNumberText :: Text -> Maybe Rational
 parseNumberText raw
-  | powerOverflows = Nothing
+  | powerOverflows trimmed = Nothing
   | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
  where
   trimmed = Text.strip raw
-  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
-  -- that holds comes out as another: @5e18446744073709551617@ was 50
-  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
-  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
+
+-- | Has a number's power of ten more digits than a machine integer holds?
+-- 'readMaybe' and aeson read the power into an 'Int', and such a one comes out
+-- as another: @5e18446744073709551617@ was 50.
+powerOverflows :: Text -> Bool
+powerOverflows number = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+ where power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) number)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =
