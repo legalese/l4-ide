@@ -55,6 +55,7 @@ module L4.Lts.List
   , reportFrom
     -- * A trace that is not in the file
   , freshTrace
+  , outsetOf
     -- * Rendering
   , renderReport
   , renderStep
@@ -199,24 +200,25 @@ standingOf res = case res.result of
 -- the module carries); it names the rule by its unique, so a rule under a
 -- heading resolves from there.
 freshTrace :: EntityInfo -> Module Resolved -> Text -> Either Text (Module Resolved, Trace)
-freshTrace info m@(MkModule a uri (MkSection sa sn saka decls)) wanted = do
-  contract <- ruleNamed info m wanted
-  let start     = Lit emptyAnno (NumericLit emptyAnno 0)
-      directive = Contract emptyAnno contract start []
-      m' = MkModule a uri (MkSection sa sn saka (decls <> [Directive emptyAnno directive]))
-  Right (m', MkTrace {trDirective = directive, trContract = contract, trStart = start, trEvents = []})
+freshTrace info m wanted = outsetOf m <$> ruleNamed info m wanted
+
+-- | The @#TRACE@ of a contract at its @AT 0@ with no events, and the module
+-- with it.
+outsetOf :: Module Resolved -> Expr Resolved -> (Module Resolved, Trace)
+outsetOf (MkModule a uri (MkSection sa sn saka decls)) contract =
+  (m', MkTrace {trDirective = directive, trContract = contract, trStart = start, trEvents = []})
+ where
+  start     = Lit emptyAnno (NumericLit emptyAnno 0)
+  directive = Contract emptyAnno contract start []
+  m' = MkModule a uri (MkSection sa sn saka (decls <> [Directive emptyAnno directive]))
 
 ----------------------------------------------------------------------------
 -- Text
 ----------------------------------------------------------------------------
 
--- | The lists of a file's traces, one after another. A file with no @#TRACE@
--- has nothing to list, and is told so: which traces a file holds is its
--- author's choice, so its rules are not listed in their place.
+-- | The lists of a file's traces, one after another.
 renderReports :: Bool -> [TraceReport] -> Text
-renderReports withSteps = \ case
-  [] -> "No #TRACE directives found in this file. Nothing to do."
-  rs -> Text.intercalate "\n" (map (renderReport withSteps) rs)
+renderReports withSteps = Text.intercalate "\n" . map (renderReport withSteps)
 
 -- | The list, as text. The step log is appended when asked for.
 renderReport :: Bool -> TraceReport -> Text

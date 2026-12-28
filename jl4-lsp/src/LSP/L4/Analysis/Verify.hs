@@ -73,6 +73,7 @@ import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 
+import LSP.L4.Analysis.Load (LeftOut, leftOutJson, leftOutLines, soundPart)
 import LSP.L4.Analysis.Report
 
 ----------------------------------------------------------------------------
@@ -103,17 +104,21 @@ data VerifyReport = VerifyReport
   { config           :: VerifyConfig
   , decisionReports  :: [DecisionReport]
   , nestedNotVisited :: Int
+  , leftOut          :: [LeftOut]
   }
 
--- | Check the module's decisions. The source is the text that was checked,
+-- | Check the module's decisions, those of them that check. The source is the text that was checked,
 -- for conditions to be quoted in their author's words.
 verifyModule :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> VerifyReport
-verifyModule cfg source tc =
+verifyModule cfg source whole =
   VerifyReport
     { config = cfg
     , decisionReports = analyseModule cfg source tc
     , nestedNotVisited = nestedNotVisited tc
+    , leftOut = out
     }
+ where
+  (tc, out) = soundPart whole
 
 -- | The names the configuration asks for that name no decision of the module.
 unknownDecisions :: VerifyConfig -> Rules.TypeCheckResult -> [Text]
@@ -812,7 +817,8 @@ verifyJson :: Text -> VerifyReport -> Aeson.Value
 verifyJson file vr =
   Aeson.object
     [ "file" .= file
-    , "ok" .= (total == 0)
+    , "ok" .= (total == 0 && null vr.leftOut)
+    , "leftOut" .= leftOutJson vr.leftOut
     , "coalesceAtoms" .= vr.config.coalesceAtoms
     , "decisions" .= reports
     , "summary"
@@ -850,6 +856,8 @@ verifyText :: Style -> Text -> VerifyReport -> Text
 verifyText style file vr =
   Text.unlines $
     [ line | vr.config.surface.heading, line <- [ bold style "l4 verify" <> "  " <> file, "" ] ]
+      <> map ("  " <>) (leftOutLines style vr.leftOut)
+      <> [ "" | not (null vr.leftOut) ]
       <> intercalate [""] (map decisionLines withFindings)
       <> [ "" | not (null withFindings) ]
       <> [ "  " <> summary ]

@@ -1,0 +1,12 @@
+-- A record with a field of a type no solver has values for. No rule reads it.
+DECLARE Applicant HAS
+    age IS A NUMBER
+    scoring IS A FUNCTION FROM NUMBER TO NUMBER
+
+ASSUME applicant IS AN Applicant
+
+GIVEN a IS AN Applicant
+GIVETH A BOOLEAN
+`is an adult` a MEANS a's age AT LEAST 18
+
+#ASSERT `is an adult` applicant OR applicant's age LESS THAN 18

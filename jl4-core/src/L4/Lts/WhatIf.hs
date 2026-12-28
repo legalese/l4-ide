@@ -66,6 +66,7 @@ module L4.Lts.WhatIf
   , tracesOf
   , decidesOf
   , ruleNamed
+  , isContractType
     -- * The position: the trace as written, replayed
   , Position (..)
   , position
@@ -270,6 +271,9 @@ kindOfType info t = case expandSynonyms info t of
     | Just (_, TypeCheck.KnownType {}) <- Map.lookup (getUnique r) info -> NotContract
   Fun {} -> NotContract
   _ -> Unclear
+
+isContractType :: EntityInfo -> Type' Resolved -> Bool
+isContractType info t = kindOfType info t == IsContract
 
 -- | The line a rule is defined on.
 lineOfRule :: NamedRule -> Text

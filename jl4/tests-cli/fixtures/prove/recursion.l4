@@ -1,0 +1,27 @@
+-- Rules that call themselves. What is known when the rule is called ends the
+-- calls by itself; what is not is written out as far as --depth.
+ASSUME amounts IS A LIST OF NUMBER
+ASSUME x IS A NUMBER
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A NUMBER
+`the total of` xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN 0
+    WHEN y FOLLOWED BY ys THEN y + `the total of` ys
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`none is negative` xs MEANS
+    CONSIDER xs
+    WHEN EMPTY THEN TRUE
+    WHEN y FOLLOWED BY ys THEN y AT LEAST 0 AND `none is negative` ys
+
+-- a list the file writes out, longer than the depth
+#ASSERT `the total of` (LIST 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, x) EQUALS 300 + x
+-- a list of at most three, so the calls end by themselves
+#ASSERT `none is negative` (LIST x, 2, 3) IMPLIES `the total of` (LIST x, 2, 3) AT LEAST 5
+-- true of every list, and proved up to twenty amounts
+#ASSERT `none is negative` amounts IMPLIES `the total of` amounts AT LEAST 0
+-- false, and a short list shows it
+#ASSERT `the total of` amounts AT LEAST 0

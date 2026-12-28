@@ -22,7 +22,7 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 coverageNames :: [String]
 coverageNames =
   [ "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "io", "lazy-field"
-  , "many-bands", "no-condition", "or-leaves", "refuses", "unread", "varies" ]
+  , "many-bands", "no-condition", "or-leaves", "parts", "refuses", "unread", "values", "varies" ]
 
 fixtures :: [FilePath]
 fixtures = map coverageFixture coverageNames
@@ -183,6 +183,30 @@ spec bin = describe "l4 coverage" $ do
     (_, env) <- coverageJson [coverageFixture "unread"]
     [ map stringValue (arrayAt "inputsNoConditionReads" d) | d <- decisionsIn env ] `shouldBe` [[Just "income"]]
 
+  it "covers conditions on dates, text, MAYBE and lists, under a WHERE and in a CONSIDER, and names a field it ignored" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "values"]
+    code `shouldBe` ExitSuccess
+    forM_
+      [ "c1  claim's `the day it was paid` IS NOTHING"
+      , "c2  claim's `the day it was paid` IS JUST day"
+      , "c1  `is old`"
+      , "c1  amounts IS EMPTY"
+      , "c1  `the total of` amounts GREATER THAN 1000"
+      , "4 decisions covered: 18 buckets, 14 witnessed, 4 impossible"
+      , "ignored, as no rule asked about reads it: `how it is scored`" ] \said ->
+        sout `shouldSatisfy` (said `isInfixOf`)
+
+  -- A file with an error is covered where it is sound, and says what is not.
+  it "leaves out what has an error and what reads it, names both, covers the rest, and exits 1" $ withZ3 $ do
+    (code, sout, serr) <- l4 ["coverage", coverageFixture "parts"]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("could not be checked in full" `isInfixOf`)
+    sout `shouldSatisfy` ("it reads `the wrong rule`, which is left out" `isInfixOf`)
+    sout `shouldSatisfy` ("1 decision covered: 2 buckets, 2 witnessed" `isInfixOf`)
+    (_, env) <- coverageJson ["--depth", "5", coverageFixture "parts"]
+    [ stringAt "name" l | l <- arrayAt "leftOut" env ] `shouldBe` map Just ["`the wrong rule`", "`reads the wrong rule`"]
+    intAt "depth" env `shouldBe` Just 5
+
   it "refuses a --decision that names nothing, exit 1" $ do
     (code, _, serr) <- l4 ["coverage", "--decision", "no such rule", coverageFixture "bands"]
     code `shouldBe` ExitFailure 1
@@ -211,7 +235,7 @@ spec bin = describe "l4 coverage" $ do
   it "does not cover a decision that reads an ASSUME, and says why" $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "assume"]
     code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("it reads an ASSUME, which a witness input cannot supply" `isInfixOf`)
+    sout `shouldSatisfy` ("it reads the ASSUME `the threshold`, which an input cannot supply: make it a GIVEN of the rule" `isInfixOf`)
     sout `shouldSatisfy` ("nothing covered; 1 decision not covered" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "assume"]
     [ field "covered" d | d <- decisionsIn env ] `shouldBe` [Just (Bool False)]

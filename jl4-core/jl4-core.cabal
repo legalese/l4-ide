@@ -157,9 +157,12 @@ library
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Print
+    L4.Prove.Fold
     L4.Prove.Lower
     L4.Prove.Sample
     L4.Prove.Smt
+    L4.Prove.Types
+    L4.Prove.Values
     L4.Refusal
     L4.Safety
     L4.Syntax

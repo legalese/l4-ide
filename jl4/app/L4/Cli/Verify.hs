@@ -58,7 +58,6 @@ import System.Exit (ExitCode (..), exitWith)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import LSP.L4.Analysis.Verify
 
@@ -112,7 +111,8 @@ propositionalBound =
     , "EXIT STATUS"
     , ""
     , "  0  no findings"
-    , "  1  the file or an option could not be used"
+    , "  1  the file or an option could not be used, or part of the file has an"
+    , "     error (the rest is still reported)"
     , "  2  at least one finding"
     ]
 
@@ -166,30 +166,31 @@ verifyCmd :: VerifyOptions -> IO ()
 verifyCmd opts = do
   evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
   style <- if opts.verifyJson then pure plainStyle else resolveStyle opts.verifyColor
-  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.verifyFile \nfp -> do
-    let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
-  case mTc of
-    Just tc | tc.success && not (hasBlockingError diags) -> do
-      let cfg = VerifyConfig
-            { decisions = opts.verifyDecisions
-            , coalesceAtoms = opts.verifyCoalesce
-            , maxNodes = opts.verifyMaxNodes
-            , surface = cliSurface
-            }
-          unknown = unknownDecisions cfg tc
-      unless (null unknown) $ do
-        Text.hPutStrLn stderr ("l4 verify: no decision named " <> Text.intercalate ", " unknown <> " in " <> Text.pack opts.verifyFile)
+  let stop why = do
+        Text.hPutStrLn stderr ("l4 verify: " <> why)
         exitWith (ExitFailure 1)
+      file = Text.pack opts.verifyFile
+      cfg = VerifyConfig
+        { decisions = opts.verifyDecisions
+        , coalesceAtoms = opts.verifyCoalesce
+        , maxNodes = opts.verifyMaxNodes
+        , surface = cliSurface
+        }
+  loadForAnalysis evalConfig opts.verifyFile (Shake.use Rules.TypeCheck) >>= \case
+    Left errs -> do
+      putDiagnostics errs
+      stop (file <> " could not be checked, as it cannot be read as L4, so nothing was verified")
+    Right (errs, tc) -> do
+      case unknownDecisions cfg tc of
+        [] -> pure ()
+        unknown -> stop ("no decision named " <> Text.intercalate ", " unknown <> " in " <> file)
       source <- readSource opts.verifyFile
       let report = verifyModule cfg source tc
-          file = Text.pack opts.verifyFile
+      noteLeftOut "l4 verify" opts.verifyFile errs report.leftOut
       if opts.verifyJson
         then BSL8.putStrLn (Aeson.encode (verifyJson file report))
         else Text.putStr (verifyText style file report)
-      exitWith (if findingCount report > 0 then ExitFailure 2 else ExitSuccess)
-    _ -> do
-      putDiagnostics errs
-      Text.hPutStrLn stderr ("l4 verify: " <> Text.pack opts.verifyFile <> " could not be checked, so nothing was verified")
-      exitWith (ExitFailure 1)
+      exitWith $ case (report.leftOut, findingCount report) of
+        (_ : _, _) -> ExitFailure 1
+        ([], 0) -> ExitSuccess
+        _ -> ExitFailure 2

@@ -7,7 +7,7 @@
 module CliTest.Lts (spec) where
 
 import Data.Aeson (Value (..))
-import Data.Foldable (toList)
+import Data.Foldable (forM_, toList)
 import Data.List (isInfixOf, isPrefixOf)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
@@ -17,7 +17,7 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
@@ -33,6 +33,8 @@ saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-exam
 -- a rule whose HENCE is a REFUSE the evaluator reaches
 refuseFixture = fixtureDir </> "lts-refuse.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
+-- two contracts and no #TRACE
+contractsFixture = fixtureDir </> "lts-contracts.l4"
 
 -- | The other worked examples on the reference page, in the page's own directory.
 pageExample :: String -> FilePath
@@ -218,13 +220,25 @@ spec bin = describe "l4 lts" do
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("--contract: no rule named `nothing` that takes no inputs" `isInfixOf`)
 
-  it "exits 1 for a file that does not type-check, and lists nothing" do
+  it "exits 1 for a file that does not type-check, naming what it left out" do
     (code, sout, serr) <- l4 ["lts", typeErrorFixture]
     code `shouldBe` ExitFailure 1
-    sout `shouldBe` ""
-    serr `shouldSatisfy` ("Type checking failed — nothing to list" `isInfixOf`)
+    sout `shouldSatisfy` ("left out: " `isInfixOf`)
+    serr `shouldSatisfy` ("could not be checked in full" `isInfixOf`)
 
   it "says there is nothing to do, and exits 0, for a file with no #TRACE" do
     (code, sout, _) <- l4 ["lts", noTraceFixture]
     code `shouldBe` ExitSuccess
-    lines sout `shouldBe` ["No #TRACE directives found in this file. Nothing to do."]
+    sout `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `isPrefixOf`)
+    sout `shouldSatisfy` ("give --all to list every contract as it stands before anything has happened" `isInfixOf`)
+
+  -- With --all, a contract needs no #TRACE: it is listed from its outset, and
+  -- one with inputs at values that are named.
+  it "--all lists every contract with no #TRACE in the file" do
+    (code, sout, _) <- l4 ["lts", "--all", contractsFixture]
+    code `shouldBe` ExitSuccess
+    forM_ ["`the sale`", "Seller MUST deliver", "`the loan` OF 0, Lender", "sample values"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, listed) <- jsonRun run ["lts", "--json", "--all", contractsFixture]
+    case listed of
+      Array reports -> map (stringAt "contract") (toList reports) `shouldBe` [Just "`the sale`", Just "`the loan` OF 0, Lender"]
+      other -> expectationFailure ("expected an array, got " <> show other)

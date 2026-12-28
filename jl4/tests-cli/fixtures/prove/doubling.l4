@@ -1,0 +1,78 @@
+-- Each rule calls the one before it twice, at two numbers no other call has, so
+-- seventeen of them come to 131,072 calls. That is too large to write out,
+-- and the assertion is unknown, "too large to write out in full".
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 0` n MEANS n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 1` n MEANS `rule 0` (n TIMES 2) + `rule 0` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 2` n MEANS `rule 1` (n TIMES 2) + `rule 1` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 3` n MEANS `rule 2` (n TIMES 2) + `rule 2` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 4` n MEANS `rule 3` (n TIMES 2) + `rule 3` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 5` n MEANS `rule 4` (n TIMES 2) + `rule 4` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 6` n MEANS `rule 5` (n TIMES 2) + `rule 5` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 7` n MEANS `rule 6` (n TIMES 2) + `rule 6` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 8` n MEANS `rule 7` (n TIMES 2) + `rule 7` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 9` n MEANS `rule 8` (n TIMES 2) + `rule 8` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 10` n MEANS `rule 9` (n TIMES 2) + `rule 9` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 11` n MEANS `rule 10` (n TIMES 2) + `rule 10` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 12` n MEANS `rule 11` (n TIMES 2) + `rule 11` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 13` n MEANS `rule 12` (n TIMES 2) + `rule 12` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 14` n MEANS `rule 13` (n TIMES 2) + `rule 13` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 15` n MEANS `rule 14` (n TIMES 2) + `rule 14` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 16` n MEANS `rule 15` (n TIMES 2) + `rule 15` (n TIMES 3 + 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`rule 17` n MEANS `rule 16` (n TIMES 2) + `rule 16` (n TIMES 3 + 1)
+
+ASSUME x IS A NUMBER
+
+#ASSERT x AT LEAST 0 IMPLIES `rule 17` x AT LEAST 0

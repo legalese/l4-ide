@@ -50,13 +50,10 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Options.Applicative hiding (style)
 import System.Exit (ExitCode (..), exitWith)
 
-import qualified LSP.Core.Shake as Shake
-import LSP.L4.Rules (TypeCheckResult (..))
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
-
 import L4.EvaluateLazy (EvalConfig (..))
 
 import LSP.L4.Analysis.Coverage
+import LSP.L4.Analysis.Load (Loaded (..), loadUnevaluated)
 import LSP.L4.Analysis.Solver (lookForZ3)
 
 import L4.Cli.Common
@@ -88,11 +85,15 @@ coverageBound =
     , ""
     , "  An input no condition reads is tried at one value only, so where the"
     , "  answer could vary with it the report names it. A call to another rule"
-    , "  is one cover point. A decision is listed as not covered, with the"
-    , "  reason, when it reads an ASSUME, performs I/O (FETCH, POST), branches"
-    , "  under a WHERE or LET (unless it returns BOOLEAN), reads what the"
-    , "  solver cannot model (STRING, DATE, LIST, MAYBE, ...), or has a"
-    , "  condition that raises at an input an earlier one decides (a guard)."
+    , "  is one cover point. Conditions under a WHERE or LET, and each WHEN of a"
+    , "  CONSIDER, count too. A rule that calls itself is written out --depth"
+    , "  times for the solver. A decision is listed as not covered, with every"
+    , "  reason, when it reads an ASSUME, performs I/O (FETCH, POST), has an"
+    , "  input with no type, or has a condition that raises at an input an"
+    , "  earlier one decides (a guard)."
+    , ""
+    , "  A part of the file with an error, and what reads it, is left out and"
+    , "  named; the rest is still covered."
     , ""
     , "  Every evaluation runs with FETCH and POST disabled, within --timeout"
     , "  seconds (as each solver call does) and 1 GiB of allocation. Where the"
@@ -102,8 +103,9 @@ coverageBound =
     , "EXIT STATUS"
     , ""
     , "  0  every decision covered at leaf level, every bucket decided"
-    , "  1  the file does not type-check, --decision names no decision,"
-    , "     Z3_EXE names no file, or Z3_MEMORY_MB is no number of MB"
+    , "  1  the file cannot be read, or part of it has an error (the rest is"
+    , "     still reported), --decision names no decision, Z3_EXE names no file,"
+    , "     or Z3_MEMORY_MB is no number of MB"
     , "  2  some bucket undecided"
     , "  3  none undecided, but some decision covered only by its conditions as"
     , "     written, or not at all, or nothing to cover"
@@ -119,6 +121,7 @@ data CoverageOptions = CoverageOptions
   , covAll       :: Bool
   , covJson      :: Bool
   , covTimeout   :: Int
+  , covDepth     :: Int
   , covColor     :: ColorMode
   , covFixedNow  :: FixedNowOpt
   }
@@ -143,6 +146,7 @@ coverageOptionsParser = CoverageOptions
        <> showDefault
        <> help "Give each solver call, and each evaluation, this many seconds (1 to 86400)"
         )
+  <*> depthOption
   <*> colorOption
   <*> fixedNowParser
  where
@@ -161,40 +165,31 @@ coverageCmd opts = do
   -- is not covered, but the file's own directives are evaluated too)
   evalConfig <- (\c -> c { safeMode = True }) <$> makeEvalConfig opts.covFixedNow
   style <- if opts.covJson then pure plainStyle else resolveStyle opts.covColor
-  (errs, diags, res) <- runOneshotWithDiagnostics evalConfig opts.covFile \nfp -> do
-    _ <- Shake.addVirtualFileFromFS nfp
-    loadCoverageInputs (normalizedFilePathToUri nfp)
-  case res of
-    (Just tc, importEnv) | tc.success && not (hasBlockingError diags) -> do
-      let cfg = CoverageConfig
-            { decisions = opts.covDecisions
-            , showAll = opts.covAll
-            , timeout = opts.covTimeout
-            , surface = cliSurface
-            }
-          unknown = unknownCoverDecisions cfg tc
-      unless (null unknown) $ do
-        Text.hPutStrLn stderr ("l4 coverage: no decision named " <> Text.intercalate ", " unknown <> " in " <> Text.pack opts.covFile)
+  let stop why = do
+        Text.hPutStrLn stderr ("l4 coverage: " <> why)
         exitWith (ExitFailure 1)
-      msolver <- lookForZ3 >>= \case
-        Left why -> do
-          Text.hPutStrLn stderr ("l4 coverage: " <> why)
-          exitWith (ExitFailure 1)
-        Right found -> pure found
-      source <- readSource opts.covFile
-      report <- coverModule cfg CoverageInputs
-        { evalConfig = evalConfig
-        , checked = tc
-        , importEnv = importEnv
-        , solver = msolver
-        , source = source
+      file = Text.pack opts.covFile
+      cfg = CoverageConfig
+        { decisions = opts.covDecisions
+        , showAll = opts.covAll
+        , timeout = opts.covTimeout
+        , depth = opts.covDepth
+        , surface = cliSurface
         }
-      let file = Text.pack opts.covFile
+  source <- readSource opts.covFile
+  loadForAnalysis evalConfig opts.covFile (loadUnevaluated evalConfig) >>= \case
+    Left errs -> do
+      putDiagnostics errs
+      stop (file <> " could not be checked, as it cannot be read as L4, so nothing was covered")
+    Right (errs, loaded) -> do
+      noteLeftOut "l4 coverage" opts.covFile errs loaded.leftOut
+      case unknownCoverDecisions cfg loaded of
+        [] -> pure ()
+        unknown -> stop ("no decision named " <> Text.intercalate ", " unknown <> " in " <> file)
+      msolver <- lookForZ3 >>= either stop pure
+      report <- coverModule cfg CoverageInputs
+        { evalConfig = evalConfig, loaded = loaded, solver = msolver, source = source }
       if opts.covJson
         then BSL8.putStrLn (Aeson.encode (coverageJson file report))
         else Text.putStr (coverageText style file report)
       exitWith (coverageStatus report)
-    _ -> do
-      putDiagnostics errs
-      Text.hPutStrLn stderr ("l4 coverage: " <> Text.pack opts.covFile <> " could not be checked, so nothing was covered")
-      exitWith (ExitFailure 1)
