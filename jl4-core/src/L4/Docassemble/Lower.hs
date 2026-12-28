@@ -2029,7 +2029,7 @@ dateCall u nm
   | u == dateYearUnique  = Just (attr1 "year")
   | u == dateMonthUnique = Just (attr1 "month")
   | u == dateDayUnique   = Just (attr1 "day")
-  | nm == "YMD"          = Just ymdCall
+  | nm `elem` ["YMD", "Year month day"] = Just ymdCall
   | nm == "Date" || nm == "Days to date" = Just dateCtor
   | nm `elem` refusedDateNames = Just \_ ->
       Left (LFFatal ("`" <> nm <> "` is outside the M4 date surface (spec R12), which is a date \
@@ -2062,7 +2062,7 @@ ymdCall = \case
         bad "YMD: the month is not a whole number from 1 to 12"
     | not (whole y) -> bad "YMD: the year is not a whole number"
     | whole d, Just iso <- isoDate (numerator y) (numerator m) (numerator d) ->
-        Right (DADateLit iso)
+        dateLit (numerator y) iso
     | otherwise -> bad "YMD: that month has no such day in that year"
    where
     whole r = denominator r == 1
@@ -2081,7 +2081,8 @@ ymdCall = \case
 dateCtor :: [DAExpr] -> Either LF DAExpr
 dateCtor = \case
   [DANum d, DANum m, DANum y] ->
-    Right (DADateLit (rolledDate (truncate y) (truncate m) (truncate d)))
+    let (year, iso) = rolledDate (truncate y) (truncate m) (truncate d)
+    in dateLit year iso
   -- "the same day-and-month, n years later": `Date (DATE_DAY e) (DATE_MONTH e)
   -- (DATE_YEAR e PLUS n)`.
   [DAAttr e1 "day", DAAttr e2 "month", DABin op (DAAttr e3 "year") (DANum n)]
@@ -2114,6 +2115,16 @@ shiftYears e dir n =
       shifted    = DAMethod monthStart dir [("years", DANum (fromIntegral n))]
   in DAMethod shifted "plus" [("days", offset)]
 
+-- | A date literal in the interview, where the interview can hold it: Python's
+-- @datetime@, which @as_datetime@ builds, has the years 1 to 9999 and no other.
+dateLit :: Integer -> Text -> Either LF DAExpr
+dateLit y iso
+  | y >= 1, y <= 9999 = Right (DADateLit iso)
+  | otherwise =
+      Left (LFFatal ("the date literal in year " <> tshow y <> " cannot be exported: \
+                     \Python's `datetime`, which the interview computes dates with, \
+                     \holds only the years 1 to 9999"))
+
 -- | ISO text for a strictly valid date; 'Nothing' when the components are out
 -- of range (which is what @YMD@ refuses).
 isoDate :: Integer -> Integer -> Integer -> Maybe Text
@@ -2121,9 +2132,9 @@ isoDate y m d
   | m >= 1, m <= 12, d >= 1, d <= daysInMonth y m = Just (isoText y m d)
   | otherwise = Nothing
 
--- | The rolling constructor's answer, in ISO text: the day may overflow its
+-- | The rolling constructor's answer, as its year and its ISO text: the day may overflow its
 -- month, exactly as @Date 29 2 2022@ rolls to 1 March 2022.
-rolledDate :: Integer -> Integer -> Integer -> Text
+rolledDate :: Integer -> Integer -> Integer -> (Integer, Text)
 rolledDate y0 m0 d0 =
   let (yA, mA) = normMonth y0 m0
       go y m d
@@ -2133,7 +2144,7 @@ rolledDate y0 m0 d0 =
         | d < 1 =
             let (y', m') = normMonth y (m - 1)
             in go y' m' (d + daysInMonth y' m')
-        | otherwise = isoText y m d
+        | otherwise = (y, isoText y m d)
   in go yA mA d0
  where
   normMonth y m =

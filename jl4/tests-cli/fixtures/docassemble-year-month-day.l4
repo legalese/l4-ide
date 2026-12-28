@@ -1,0 +1,8 @@
+-- `Year month day` is daydate's other name for YMD.
+
+IMPORT daydate
+
+@export a date written with the long name
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `long name` IF agreed AND DATE_DAY (`Year month day` 2026 7 28) EQUALS 28

@@ -1072,7 +1072,7 @@ constantOf ctx = \case
 -- | The 'Day' a @Date d m y@ or @YMD y m d@ application denotes, when every
 -- component is an integer literal and the three name a real calendar day.
 --
--- __A refusal, not a repair.__ @Date@ is LENIENT: @daydate.l4@:52-56 computes
+-- __A refusal, not a repair.__ @Date@ is LENIENT: @daydate.l4@:71-80 computes
 -- @DATE_FROM_SERIAL (jan1serial + monthDays + day - 1)@, so @Date 32 1 2024@
 -- rolls forward to 2024-02-01. Replicating the roll would put a date into the
 -- artifact that the source does not obviously say, so an out-of-range component
