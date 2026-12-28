@@ -52,13 +52,14 @@
 -- == Definedness
 --
 -- L4 raises where SMT-LIB is total (@x / 0@ is just some real to a solver), so
--- every term carries a second, Boolean term saying whether evaluating it
--- gives a value. @AND@, @OR@ and @IMPLIES@ short-circuit left to right, and
+-- every term carries what evaluating it comes to ('Ends'): whether it gives a
+-- value. @AND@, @OR@ and @IMPLIES@ short-circuit left to right, and
 -- the definedness of each follows that order. L4 is lazy, so what is passed to
 -- a rule matters only where the rule reads it. The goal is that the assertion
 -- is defined and holds, so a point at which it RAISES is a counterexample
 -- too. A @REFUSE@ gives no value either, but it is an answer the rules mean to
--- give, so it is told apart from a raise ('answersSymbol').
+-- give, so it is told apart from a raise ('answersSymbol'), and nothing that
+-- comes after it can raise.
 --
 -- A value built where it is read needs only the part that is read to be
 -- defined, as in L4. Once two values are joined into one the solver chooses
@@ -237,19 +238,60 @@ obligationScript search ob =
 
 -- | A lowered value.
 data Term
-  = Val !SExpr !SExpr !Sort
+  = Val !SExpr !Ends !Sort
     -- ^ a value the solver has to work out: what it is, and whether
     -- evaluating it, all the way down, gives one
-  | Con !Int !SExpr !Resolved ![Term]
+  | Con !Int !Ends !Resolved ![Term]
     -- ^ a value built by this constructor: which building of it (0 for one
     -- with no fields), whether evaluation gets as far as the constructor, and
     -- its fields
-  | Clo !SExpr !Closure
-  | Unk !Int !SExpr
+  | Clo !Ends !Closure
+  | Unk !Int !Ends
     -- ^ nothing is known of it, not even its sort: which unknown, and whether
     -- it gives a value
-  | Stop !SExpr
+  | Stop !Ends
     -- ^ evaluation ends here: a raise, or a REFUSE
+
+-- | What evaluating something comes to.
+data Ends = Ends
+  { gives  :: !SExpr
+    -- ^ whether it gives a value: 'answersSymbol' at a REFUSE, and
+    -- 'withinSymbol' past the depth
+  , goesOn :: !SExpr
+    -- ^ whether evaluation may go on after it: not where it is sure to have
+    -- come to a REFUSE
+  }
+  deriving stock (Eq, Ord)
+
+-- | One after the other: what comes after a REFUSE is never evaluated.
+instance Semigroup Ends where
+  a <> b = mconcat [a, b]
+
+instance Monoid Ends where
+  mempty = Ends tru tru
+  mconcat es = Ends (sAnd (zipWith sImplies reachedBy (map (.gives) es))) (sAnd (map (.goesOn) es))
+   where reachedBy = scanl (\on e -> sAnd [on, e.goesOn]) tru es
+
+-- | It gives a value where this holds, and raises elsewhere.
+raisesUnless :: SExpr -> Ends
+raisesUnless c = Ends c tru
+
+-- | It gives a value for sure, or raises for sure.
+always, never :: Ends
+always = mempty
+never = raisesUnless fls
+
+-- | Evaluation comes to a REFUSE.
+refuses :: Ends
+refuses = Ends (Atom answersSymbol) fls
+
+-- | What something comes to that is evaluated only where this holds.
+onlyIf :: SExpr -> Ends -> Ends
+onlyIf c e = Ends (sImplies c e.gives) (sImplies c e.goesOn)
+
+-- | What one of two comes to, by a condition.
+eitherEnd :: SExpr -> Ends -> Ends -> Ends
+eitherEnd c a b = Ends (sIte c a.gives b.gives) (sIte c a.goesOn b.goesOn)
 
 -- | A rule as a value: its text, and what the names in it stand for.
 data Closure = Closure
@@ -353,7 +395,7 @@ data Calls
   deriving stock (Eq)
 
 -- | A term as far as a call needs it to know that it had it before.
-data TermKey = KVal !SExpr !SExpr | KCon !Int !Unique !SExpr | KFun !(Int, Unique) | KUnk !Int !SExpr | KStop !SExpr
+data TermKey = KVal !SExpr !Ends | KCon !Int !Unique !Ends | KFun !(Int, Unique) | KUnk !Int !Ends | KStop !Ends
   deriving stock (Eq, Ord)
 
 termKey :: Term -> TermKey
@@ -427,14 +469,14 @@ settle env hint = \case
   Val v d s -> do
     ty <- sortText env s
     v' <- share hint ty v
-    d' <- bool' d
+    d' <- ends d
     pure (Val v' d' s)
-  Con i h c fs -> (\h' -> Con i h' c fs) <$> bool' h
-  Clo d c -> (`Clo` c) <$> bool' d
-  Unk i d -> Unk i <$> bool' d
-  Stop d -> Stop <$> bool' d
+  Con i h c fs -> (\h' -> Con i h' c fs) <$> ends h
+  Clo d c -> (`Clo` c) <$> ends d
+  Unk i d -> Unk i <$> ends d
+  Stop d -> Stop <$> ends d
  where
-  bool' = share (hint <> "?") "Bool"
+  ends (Ends d on) = Ends <$> share (hint <> "?") "Bool" d <*> share (hint <> " goes on?") "Bool" on
 
 ----------------------------------------------------------------------------
 -- Unknowns
@@ -455,14 +497,25 @@ newGap ts g = do
   pure i
  where
   readBy st = \case
-    Val v d t -> (symbolsIn v <> symbolsIn d, Set.fromList [ t | SData _ _ <- [t] ])
-    Con _ h _ fs -> (symbolsIn h, mempty) <> foldMap (readBy st) fs
-    Clo d _ -> (symbolsIn d, mempty)
-    Unk i d -> (symbolsIn d, mempty) <> IntMap.findWithDefault mempty i st.lsGiven
-    Stop d -> (symbolsIn d, mempty)
+    Val v d t -> (symbolsIn v, Set.fromList [ t | SData _ _ <- [t] ]) <> ends d
+    Con _ h _ fs -> ends h <> foldMap (readBy st) fs
+    Clo d _ -> ends d
+    Unk i d -> ends d <> IntMap.findWithDefault mempty i st.lsGiven
+    Stop d -> ends d
+  ends d = (symbolsIn d.gives <> symbolsIn d.goesOn, mempty)
 
 anything :: Int -> L Term
-anything i = Unk i <$> unknownConst i "Bool" "gives"
+anything i = Unk i <$> mayGive i
+
+-- | An unknown may give a value, or raise. What is worked out from a call past
+-- the depth is past it too, and is not said to raise.
+mayGive :: Int -> L Ends
+mayGive i = pastDepth i >>= \case
+  True -> pure (raisesUnless (Atom withinSymbol))
+  False -> raisesUnless <$> unknownConst i "Bool" "gives"
+
+pastDepth :: Int -> L Bool
+pastDepth i = gets (maybe False (.gapDeep) . IntMap.lookup i . (.lsGaps))
 
 -- | A constant that stands for the unknown.
 unknownConst :: Int -> Text -> Text -> L SExpr
@@ -481,11 +534,11 @@ unknownAt env i srt = do
 
 -- | Another unknown, for the same reason: a part of it, or what a rule makes
 -- of it.
-partOf :: Int -> SExpr -> L Term
+partOf :: Int -> Ends -> L Term
 partOf i d = (`Unk` d) <$> child i []
 
 child :: Int -> [Term] -> L Int
-child i ts = gets (IntMap.lookup i . (.lsGaps)) >>= maybe (pure i) (newGap (Unk i tru : ts))
+child i ts = gets (IntMap.lookup i . (.lsGaps)) >>= maybe (pure i) (newGap (Unk i always : ts))
 
 -- | What reading an unknown gives, together with these: anything, or nothing.
 fromUnknown :: Int -> [Term] -> L Term
@@ -493,9 +546,8 @@ fromUnknown i ts = child i ts >>= anything
 
 -- | A call past the depth.
 deeper :: Env -> Ctx -> Text -> Maybe SrcRange -> L Term
-deeper env cx name at = do
-  i <- newGap [] (Gap ("`" <> name <> "`") at cx.cxRule True)
-  if env.enCalls == StepByStep then anything i else pure (Unk i (Atom withinSymbol))
+deeper env cx name at =
+  newGap [] (Gap ("`" <> name <> "`") at cx.cxRule (env.enCalls /= StepByStep)) >>= anything
 
 ----------------------------------------------------------------------------
 -- Symbols and sorts
@@ -555,7 +607,9 @@ ctorsOf env srt = case srt of
         -- that come from two modules
         fsyms <- for (zip [1 :: Int ..] fs) \(i, (mf, _)) -> case mf of
           Just f -> symbolWith escapeName "#" ("l4F_" <> escapeName (sortName env.enProve srt) <> "#") (getUnique f, ss) (nameOf f)
-          Nothing -> pure ("|l4F_" <> escapeName (sortName env.enProve srt) <> "#" <> escapeName (nameOf c) <> "#" <> Text.pack (show i) <> "|")
+          -- a field with no name of its own, as an item of a list, is told
+          -- apart by the symbol of its type
+          Nothing -> pure ("|l4F_" <> Text.dropEnd 1 (Text.drop 5 ty) <> "#" <> escapeName (nameOf c) <> "#" <> Text.pack (show i) <> "|")
         pure (CtorDef c csym (map snd fs) fsyms (map fst fs))
       modify' \st -> st { lsTypes = Map.insert srt cds st.lsTypes, lsTypeOrder = (srt, ty) : st.lsTypeOrder }
       pure cds
@@ -566,16 +620,16 @@ ctorsOf env srt = case srt of
 ----------------------------------------------------------------------------
 
 -- | Whether evaluating a term, all the way down, gives a value.
-defined :: Term -> SExpr
+defined :: Term -> Ends
 defined = \case
   Val _ d _ -> d
-  Con _ h _ fs -> sAnd (h : map defined fs)
+  Con _ h _ fs -> mconcat (h : map defined fs)
   Clo d _ -> d
   Unk _ d -> d
   Stop d -> d
 
 -- | Change whether evaluation gets as far as the term's own constructor.
-reached :: (SExpr -> SExpr) -> Term -> Term
+reached :: (Ends -> Ends) -> Term -> Term
 reached f = \case
   Val v d s -> Val v (f d) s
   Con i h c fs -> Con i (f h) c fs
@@ -584,13 +638,13 @@ reached f = \case
   Stop d -> Stop (f d)
 
 -- | A term that is read only after this gave a value.
-after :: SExpr -> Term -> Term
-after g = reached (\d -> sAnd [g, d])
+after :: Ends -> Term -> Term
+after d = reached (d <>)
 
-number :: SExpr -> SExpr -> Term
+number :: SExpr -> Ends -> Term
 number v d = Val v d SReal
 
-truth :: SExpr -> SExpr -> Term
+truth :: SExpr -> Ends -> Term
 truth v d = Val v d SBool
 
 -- | What is known of a term's sort: a hole stands for what it holds no value
@@ -611,8 +665,10 @@ sortOfTerm env = \case
   Stop {} -> hole
 
 -- | A term as the solver holds it, at a sort: its value, and whether it has
--- one. A value built with a part that may raise is read as raising whole.
-asSort :: Env -> Ctx -> Sort -> Term -> L (SExpr, SExpr)
+-- one. A value built with a part that may raise is read as raising whole. It
+-- may be read without that part, so a REFUSE there does not end evaluation: what
+-- comes after the value may still raise.
+asSort :: Env -> Ctx -> Sort -> Term -> L (SExpr, Ends)
 asSort env cx want t = case t of
   Val v d s
     | s == want -> pure (v, d)
@@ -622,8 +678,8 @@ asSort env cx want t = case t of
     case [ cd | cd <- cds, getUnique cd.cdResolved == getUnique c, length cd.cdFields == length fs ] of
       cd : _ -> do
         parts <- zipWithM (asSort env cx) cd.cdFields fs
-        when (any ((/= tru) . snd) parts) $ modify' \st -> st { lsCautious = True }
-        pure (sApp cd.cdSymbol (map fst parts), sAnd (h : map snd parts))
+        when (any ((/= always) . snd) parts) $ modify' \st -> st { lsCautious = True }
+        pure (sApp cd.cdSymbol (map fst parts), h <> raisesUnless (sAnd (map ((.gives) . snd) parts)))
       [] -> mismatch
   Clo d _ -> do
     i <- newGap [t] (Gap "a rule held as a value" Nothing cx.cxRule False)
@@ -648,7 +704,7 @@ asSort env cx want t = case t of
  where
   mismatch = do
     i <- newGap [t] (Gap "a value whose type could not be worked out" Nothing cx.cxRule False)
-    (,) <$> unknownAt env i want <*> unknownConst i "Bool" "gives"
+    (,) <$> unknownAt env i want <*> mayGive i
 
 -- | One of two terms, by a condition the solver has to decide.
 merge :: Env -> Ctx -> SExpr -> Term -> Term -> L Term
@@ -657,22 +713,25 @@ merge env cx c a b
   | c == fls = pure b
   | termKey a == termKey b = pure a
   | otherwise = case (a, b) of
-      (Stop d, Stop e) -> pure (Stop (sIte c d e))
-      (Stop d, _) -> pure (reached (sIte c d) b)
-      (_, Stop e) -> pure (reached (\d -> sIte c d e) a)
+      (Stop d, Stop e) -> pure (Stop (eitherEnd c d e))
+      (Stop d, _) -> pure (reached (eitherEnd c d) b)
+      (_, Stop e) -> pure (reached (\d -> eitherEnd c d e) a)
       (Con _ h k fs, Con _ i l gs) | getUnique k == getUnique l, length fs == length gs -> do
         hs <- for (zip fs gs) \(x, y) -> merge env cx c x y >>= settle env (nameOf k)
         n <- fresh
-        pure (Con n (sIte c h i) k hs)
-      (Clo d f, Clo e g) | f.clId == g.clId -> pure (Clo (sIte c d e) f)
+        pure (Con n (eitherEnd c h i) k hs)
+      (Clo d f, Clo e g) | f.clId == g.clId -> pure (Clo (eitherEnd c d e) f)
       (Clo {}, _) -> chosenFunction
       (_, Clo {}) -> chosenFunction
-      (Unk i d, Unk _ e) -> partOf i (sIte c d e)
+      (Unk i d, Unk j e) -> do
+        -- of the two, one that may raise
+        past <- pastDepth i
+        partOf (if past then j else i) (eitherEnd c d e)
       _ -> do
         let srt = joinSort (sortOfTerm env a) (sortOfTerm env b)
         (v, d) <- asSort env cx srt a
         (w, e) <- asSort env cx srt b
-        pure (Val (sIte c v w) (sIte c d e) srt)
+        pure (Val (sIte c v w) (eitherEnd c d e) srt)
  where
   chosenFunction = gap cx Nothing "a choice between two rules held as values"
 
@@ -692,7 +751,7 @@ lowerExpr env cx e = do
       unless known $ do
         modify' \st -> st { lsGaps = IntMap.insert 0 (Gap "the rest of the rules it reads, too large to write out in full for a solver," Nothing cx.cxRule False) st.lsGaps }
         void (unknownConst 0 "Bool" "gives")
-      pure (Unk 0 (Atom name))
+      pure (Unk 0 (raisesUnless (Atom name)))
 
 -- | A term lowered where one condition more, or none, has been decided.
 under :: SExpr -> Ctx -> Ctx
@@ -706,19 +765,19 @@ lowerNode env cx expr = case expr of
     if va == fls then pure (truth fls da) else do
       (vb, db) <- bool (under va cx) b
       v <- twice db va
-      pure (truth (sAnd [v, vb]) (sAnd [da, sImplies v db]))
+      pure (truth (sAnd [v, vb]) (da <> onlyIf v db))
   Or _ a b -> do
     (va, da) <- bool cx a
     if va == tru then pure (truth tru da) else do
       (vb, db) <- bool (under va cx) b
       v <- twice db va
-      pure (truth (sOr [v, vb]) (sAnd [da, if db == tru then tru else sOr [v, db]]))
+      pure (truth (sOr [v, vb]) (da <> onlyIf (sNot v) db))
   Implies _ a b -> do
     (va, da) <- bool cx a
     if va == fls then pure (truth tru da) else do
       (vb, db) <- bool (under va cx) b
       v <- twice db va
-      pure (truth (sImplies v vb) (sAnd [da, sImplies v db]))
+      pure (truth (sImplies v vb) (da <> onlyIf v db))
   Not _ a -> do
     (v, d) <- bool cx a
     pure (truth (sNot v) d)
@@ -739,11 +798,11 @@ lowerNode env cx expr = case expr of
     pure (number (sDivide v (realLit 100)) d)
   Lit _ (NumericLit _ r) -> do
     modify' \st -> st { lsNumbers = Set.insert r st.lsNumbers }
-    pure (number (realLit r) tru)
+    pure (number (realLit r) always)
   Lit _ (StringLit _ t) -> textLiteral t
   -- statute text kept beside the logic: the identity of the connective it sits
   -- in, as the evaluator reads it
-  Inert _ _ ctx -> pure (truth (case ctx of InertCtxOr -> fls; _ -> tru) tru)
+  Inert _ _ ctx -> pure (truth (case ctx of InertCtxOr -> fls; _ -> tru) always)
   IfThenElse _ c t e -> choose c (\k -> lowerExpr env k t) (\k -> lowerExpr env k e)
   MultiWayIf _ guards dflt -> branches cx guards
    where
@@ -763,8 +822,8 @@ lowerNode env cx expr = case expr of
     n <- groupId env cx params [body]
     pure $ case params of
       -- a GIVEN with no names of its own is told apart by where it is entered
-      p : _ -> Clo tru (Closure (n, p) "a GIVEN … YIELD" cx.cxOwner params body cx.cxLocals)
-      [] -> Stop fls
+      p : _ -> Clo always (Closure (n, p) "a GIVEN … YIELD" cx.cxOwner params body cx.cxLocals)
+      [] -> Stop never
   App _ r args -> application r args
   AppNamed _ r nargs (Just order)
     | all (>= 0) order, sort order == [0 .. length nargs - 1] ->
@@ -772,11 +831,11 @@ lowerNode env cx expr = case expr of
   AppNamed _ r _ _ -> unknown ("`" <> nameOf r <> "` with named inputs in no known order")
   List _ es -> do
     ts <- traverse operand es
-    foldrM (\x xs -> built TC.consRef [x, xs]) (Con 0 tru TC.emptyRef []) ts
+    foldrM (\x xs -> built TC.consRef [x, xs]) (Con 0 always TC.emptyRef []) ts
   Cons _ x xs -> do
     t <- operand x; ts <- operand xs
     built TC.consRef [t, ts]
-  Refuse {} -> pure (Stop (Atom answersSymbol))
+  Refuse {} -> pure (Stop refuses)
   Concat _ es -> do
     ts <- traverse operand es
     -- no function has the unique of a type, so this one stands for joining
@@ -805,13 +864,13 @@ lowerNode env cx expr = case expr of
     ta <- lowerExpr env cx a; tb <- lowerExpr env cx b
     calculate env cx op ta tb
   -- a condition written into a value and again into whether there is one
-  twice d v = if d == tru then pure v else share "condition" "Bool" v
+  twice d v = if d == always then pure v else share "condition" "Bool" v
   choose = chooseIn cx
   chooseIn k c yes no = do
     (vc, dc) <- bool k c
     v <- share "condition" "Bool" vc
-    t <- if v == fls then pure (Stop fls) else yes (under v k)
-    e <- if v == tru then pure (Stop fls) else no (under v k)
+    t <- if v == fls then pure (Stop never) else yes (under v k)
+    e <- if v == tru then pure (Stop never) else no (under v k)
     after dc <$> merge env cx v t e
 
   -- A local is lowered where it is first read, once, and has a name from then
@@ -826,7 +885,7 @@ lowerNode env cx expr = case expr of
         decided =
           [ (u, case ps of
               [] -> Later (gid, u) cx.cxOwner (nameOf r) scope e
-              _ -> Now (Clo tru (Closure (gid, u) (nameOf r) cx.cxOwner (map getUnique ps) e scope)))
+              _ -> Now (Clo always (Closure (gid, u) (nameOf r) cx.cxOwner (map getUnique ps) e scope)))
           | LocalDecide _ (MkDecide _ _ (MkAppForm _ r ps _) e) <- locals, let u = getUnique r ]
     lowerExpr env cx { cxLocals = scope } body
 
@@ -834,8 +893,8 @@ lowerNode env cx expr = case expr of
     | Just b <- Map.lookup u cx.cxLocals = do
         t <- meaning env cx b
         if null args then pure t else traverse operand args >>= apply env cx (rangeOf expr) t
-    | u == TC.trueUnique, null args = pure (truth tru tru)
-    | u == TC.falseUnique, null args = pure (truth fls tru)
+    | u == TC.trueUnique, null args = pure (truth tru always)
+    | u == TC.falseUnique, null args = pure (truth fls always)
     | Just a <- Map.lookup u env.enProve.peAssumes = assumption a args
     | Just (_, c) <- Map.lookup u env.enProve.peCtors = constructor c args
     | Map.member u env.enProve.peSels, [e] <- args = do
@@ -844,7 +903,7 @@ lowerNode env cx expr = case expr of
     | Just d <- Map.lookup u env.enProve.peDecides = do
         let clo = topLevel d
         if null args && not (null clo.clParams)
-          then pure (Clo tru clo)
+          then pure (Clo always clo)
           else traverse operand args >>= call env cx (rangeOf expr) clo
     | Just op <- lookup u connectives, [a, b] <- args = lowerExpr env cx (op emptyAnno a b)
     | u == TC.notUnique, [a] <- args = lowerExpr env cx (Not emptyAnno a)
@@ -864,8 +923,8 @@ lowerNode env cx expr = case expr of
   -- building a value never raises; reading a field raises only if that
   -- field's own expression does
   built c ts
-    | null ts = pure (Con 0 tru c [])
-    | otherwise = fresh <&> \n -> Con n tru c ts
+    | null ts = pure (Con 0 always c [])
+    | otherwise = fresh <&> \n -> Con n always c ts
 
   assumption (MkAssume ann (MkTypeSig _ (MkGivenSig _ givens) mGiveth) (MkAppForm _ r ps _) mty) args
     | not (null ps && null args && null givens) = do
@@ -878,7 +937,7 @@ lowerNode env cx expr = case expr of
           sym <- symbolFor "l4_" (getUnique r, []) (nameOf r)
           known <- gets (any ((== getUnique r) . (.fvUnique)) . (.lsFree))
           unless known $ freeVar env (getUnique r) (nameOf r) srt sym
-          pure (Val (Atom sym) tru srt)
+          pure (Val (Atom sym) always srt)
   giveth (MkGivethSig _ ty) = ty
 
 -- | What tells the rules defined at one place of the text apart from the same
@@ -930,10 +989,10 @@ congruent _ u ts make = do
 -- any value of its sort, whenever its inputs have one.
 textFunction :: Env -> Ctx -> Maybe SrcRange -> Unique -> Text -> Sort -> [Term] -> L Term
 textFunction env cx at u what srt ts =
-  after (sAnd (map defined ts)) <$> congruent env u ts do
+  after (foldMap defined ts) <$> congruent env u ts do
     i <- newGap ts (Gap what at cx.cxRule False)
     v <- unknownAt env i srt
-    pure (Val v tru srt)
+    pure (Val v always srt)
 
 -- | A value as text. A record, a list or a choice has no text, and raises.
 asText :: Env -> Ctx -> Maybe SrcRange -> Term -> L Term
@@ -1000,7 +1059,7 @@ call env cx at clo args = do
               >>= settle env clo.clName
          remember key depth (pure t)
  where
-  zero = number (realLit 0) tru
+  zero = number (realLit 0) always
   remember key depth make = do
     t <- make
     modify' \st -> st { lsCalls = Map.insert key (depth, t) st.lsCalls }
@@ -1039,12 +1098,12 @@ project :: Env -> Ctx -> Maybe SrcRange -> Term -> Resolved -> L Term
 project env cx at t f = case Map.lookup u env.enProve.peSels of
   Just (tyU, ctorU, i) -> case t of
     Con _ h c fs | getUnique c == ctorU, x : _ <- drop i fs -> pure (after h x)
-                 | otherwise -> pure (Stop fls)
+                 | otherwise -> pure (Stop never)
     Val v _ (SData tyU' _) | tyU == tyU' -> do
       cds <- ctorsOf env (sortOfTerm env t)
       case [ cd | cd <- cds, getUnique cd.cdResolved == ctorU ] of
         -- a field read on the wrong constructor of a type with several raises
-        cd : _ -> pure (after (testerOf cds cd v) (fieldOf cd i t))
+        cd : _ -> pure (after (raisesUnless (testerOf cds cd v)) (fieldOf cd i t))
         [] -> unreadable
     Unk j d -> after d <$> fromUnknown j []
     Stop d -> pure (Stop d)
@@ -1069,7 +1128,7 @@ testerOf cds cd v = case cds of
 fieldOf :: CtorDef -> Int -> Term -> Term
 fieldOf cd i t = case (t, drop i (zip cd.cdSelectors cd.cdFields)) of
   (Val v d _, (sel, srt) : _) -> Val (SList [Atom sel, v]) d srt
-  _ -> Stop fls
+  _ -> Stop never
 
 ----------------------------------------------------------------------------
 -- CONSIDER
@@ -1082,15 +1141,15 @@ fieldOf cd i t = case (t, drop i (zip cd.cdSelectors cd.cdFields)) of
 -- evaluates it then. Where no arm matches, evaluation raises.
 considerArms :: Env -> Ctx -> Term -> [Branch Resolved] -> L Term
 considerArms env cx t = \case
-  [] -> pure (Stop fls)
+  [] -> pure (Stop never)
   MkBranch _ (Otherwise _) body : _ -> lowerExpr env cx body
   MkBranch _ (When _ pat) body : more -> do
     m <- matchPattern env cx t pat
     test <- share "matches" "Bool" m.pmTest
     let inArm = under test cx
-    yes <- if test == fls then pure (Stop fls) else
+    yes <- if test == fls then pure (Stop never) else
       lowerExpr env inArm { cxLocals = MapLazy.union (MapLazy.fromList [ (u, Now x) | (u, x) <- m.pmBinds ]) cx.cxLocals } body
-    no <- if test == tru then pure (Stop fls) else considerArms env inArm t more
+    no <- if test == tru then pure (Stop never) else considerArms env inArm t more
     after m.pmDef <$> merge env cx test yes no
 
 -- | What a pattern says about a subject: whether it matches, whether trying
@@ -1098,13 +1157,13 @@ considerArms env cx t = \case
 -- it binds.
 data PatternMatch = PatternMatch
   { pmTest  :: !SExpr
-  , pmDef   :: !SExpr
+  , pmDef   :: !Ends
   , pmBinds :: ![(Unique, Term)]
   }
 
 matchPattern :: Env -> Ctx -> Term -> Pattern Resolved -> L PatternMatch
 matchPattern env cx t = \case
-  PatVar _ r -> pure (PatternMatch tru tru [(getUnique r, t)])
+  PatVar _ r -> pure (PatternMatch tru always [(getUnique r, t)])
   PatApp a c []
     | getUnique c == TC.trueUnique -> asSort env cx SBool t <&> \(v, d) -> PatternMatch v d []
     | getUnique c == TC.falseUnique -> asSort env cx SBool t <&> \(v, d) -> PatternMatch (sNot v) d []
@@ -1141,14 +1200,14 @@ matchPattern env cx t = \case
   -- the first one that does not match ends the matching
   inTurn test d parts = do
     rest <- go parts
-    pure (PatternMatch (sAnd [test, rest.pmTest]) (sAnd [d, sImplies test rest.pmDef]) rest.pmBinds)
+    pure (PatternMatch (sAnd [test, rest.pmTest]) (d <> onlyIf test rest.pmDef) rest.pmBinds)
    where
-    go [] = pure (PatternMatch tru tru [])
+    go [] = pure (PatternMatch tru always [])
     go ((x, p) : more) = do
       m <- matchPattern env cx x p
       if m.pmTest == fls then pure (PatternMatch fls m.pmDef []) else do
         r <- go more
-        pure (PatternMatch (sAnd [m.pmTest, r.pmTest]) (sAnd [m.pmDef, sImplies m.pmTest r.pmDef]) (m.pmBinds <> r.pmBinds))
+        pure (PatternMatch (sAnd [m.pmTest, r.pmTest]) (m.pmDef <> onlyIf m.pmTest r.pmDef) (m.pmBinds <> r.pmBinds))
 
 ----------------------------------------------------------------------------
 -- Comparing
@@ -1159,32 +1218,33 @@ matchPattern env cx t = \case
 -- two are the same constructor compares the fields one pair at a time, left
 -- to right, stopping at the first pair that differs, so a field after that is
 -- never looked at.
-equals :: Env -> Ctx -> Maybe SrcRange -> Term -> Term -> L (SExpr, SExpr)
+equals :: Env -> Ctx -> Maybe SrcRange -> Term -> Term -> L (SExpr, Ends)
 equals env cx at = go
  where
   go a b = case (a, b) of
     (Stop d, _) -> pure (fls, d)
-    (_, Stop e) -> pure (fls, sAnd [headOf a, e])
+    (_, Stop e) -> pure (fls, headOf a <> e)
     (Con _ h c fs, Con _ i k gs)
       | getUnique c == getUnique k, length fs == length gs -> do
           (v, d) <- fields (zip fs gs)
-          pure (v, sAnd [h, i, d])
-      | otherwise -> pure (fls, sAnd [h, i])
+          pure (v, mconcat [h, i, d])
+      | otherwise -> pure (fls, h <> i)
     (Con _ h c fs, Val v d srt) -> do
       (same, ok) <- against srt v b c fs id
-      pure (same, sAnd [h, d, ok])
+      pure (same, mconcat [h, d, ok])
     (Val v d srt, Con _ h c fs) -> do
       (same, ok) <- against srt v a c fs (\(x, y) -> (y, x))
-      pure (same, sAnd [d, h, ok])
+      pure (same, mconcat [d, h, ok])
     (Val v d s, Val w e s')
       | s == s', comparable Set.empty s -> do
           modify' \st -> st { lsWhole = Set.insert s st.lsWhole }
-          pure (sEq v w, sAnd [d, e])
+          pure (sEq v w, d <> e)
       | otherwise -> gapOver [a, b] cx at "comparing two values of a type that has no equality, or none that is known here," >>= asSort env cx SBool
     (Clo {}, _) -> functions
     (_, Clo {}) -> functions
-    (Unk i _, _) -> fromUnknown i [b] >>= asSort env cx SBool
-    (_, Unk i _) -> fromUnknown i [a] >>= asSort env cx SBool
+    (Unk i _, _) -> unknown i a b
+    (_, Unk i _) -> unknown i a b
+  unknown i a b = after (headOf a <> headOf b) <$> fromUnknown i [a, b] >>= asSort env cx SBool
   functions = gap cx at "comparing two rules" >>= asSort env cx SBool
   headOf = \case
     Con _ h _ _ -> h
@@ -1197,16 +1257,16 @@ equals env cx at = go
       cd : _ -> do
         let test = testerOf cds cd v
         (same, ok) <- fields [ order (x, fieldOf cd i held) | (i, x) <- zip [0 ..] fs ]
-        pure (sAnd [test, same], sImplies test ok)
+        pure (sAnd [test, same], onlyIf test ok)
       [] -> gap cx at "comparing two values of different types" >>= asSort env cx SBool
 
-  fields [] = pure (tru, tru)
+  fields [] = pure (tru, always)
   fields ((x, y) : more) = do
     (v, d) <- go x y
     if v == fls then pure (fls, d) else do
       (vs, ds) <- fields more
-      w <- if ds == tru then pure v else share "same" "Bool" v
-      pure (sAnd [w, vs], sAnd [d, sImplies w ds])
+      w <- if ds == always then pure v else share "same" "Bool" v
+      pure (sAnd [w, vs], d <> onlyIf w ds)
 
   comparable seen = \case
     SOther t -> t `elem` ["", "TIME", "DATETIME"]
@@ -1217,7 +1277,7 @@ equals env cx at = go
 
 compareTerms :: Env -> Ctx -> Maybe SrcRange -> Text -> Term -> Term -> L Term
 compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfTerm env b)) of
-  (Unk i _, Unk _ _, _) -> fromUnknown i [b]
+  (Unk i d, Unk _ e, _) -> after (d <> e) <$> fromUnknown i [b]
   (_, _, srt)
     | srt == SBool -> do
         ((v, d), (w, e)) <- both srt
@@ -1225,13 +1285,13 @@ compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfT
           "<" -> sAnd [sNot v, w]
           "<=" -> sImplies v w
           ">" -> sAnd [v, sNot w]
-          _ -> sImplies w v) (sAnd [d, e]))
+          _ -> sImplies w v) (d <> e))
     | srt == SDate -> do
         ((v, d), (w, e)) <- both srt
-        pure (truth (sCompare op v w) (sAnd [d, e]))
+        pure (truth (sCompare op v w) (d <> e))
     | srt `elem` [SReal, SText, SOther "TIME", SOther "DATETIME", hole] -> do
         ((v, d), (w, e)) <- both srt
-        pure (truth (sCompare op v w) (sAnd [d, e]))
+        pure (truth (sCompare op v w) (d <> e))
     | otherwise -> gapOver [a, b] cx at "putting two values in order"
  where
   both srt = (,) <$> asSort env cx srt a <*> asSort env cx srt b
@@ -1245,7 +1305,7 @@ calculate :: Env -> Ctx -> Text -> Term -> Term -> L Term
 calculate env cx op a b = do
   (v, d) <- asSort env cx SReal a
   (w, e) <- asSort env cx SReal b
-  let both = sAnd [d, e]
+  let both = d <> e
       nonZero x = sNot (sEq x (realLit 0))
       nonLinear why = unless (isConstant w || op == "*" && isConstant v) $
         modify' \st -> st { lsNonLinear = Just (fromMaybe why st.lsNonLinear) }
@@ -1258,21 +1318,21 @@ calculate env cx op a b = do
     "/" -> do
       nonLinear "a division by a non-constant term"
       x <- share "divisor" "Real" w
-      pure (number (sDivide v x) (sAnd [both, nonZero x]))
+      pure (number (sDivide v x) (mconcat [d, e, raisesUnless (nonZero x)]))
     _ -> do
       nonLinear "a MODULO by a non-constant term"
       x <- share "dividend" "Real" v
       y <- share "divisor" "Real" w
-      pure (number (sModulo x y) (sAnd [both, sIsInt x, sIsInt y, nonZero y]))
+      pure (number (sModulo x y) (mconcat (d : e : map raisesUnless [sIsInt x, sIsInt y, nonZero y])))
 
 textLiteral :: Text -> L Term
 textLiteral t = gets (Map.lookup t . (.lsTexts)) >>= \case
-  Just v -> pure (Val v tru SText)
+  Just v -> pure (Val v always SText)
   Nothing -> do
     n <- fresh
     let v = Atom ("|l4.text." <> Text.pack (show n) <> "|")
     modify' \st -> st { lsTexts = Map.insert t v st.lsTexts }
-    pure (Val v tru SText)
+    pure (Val v always SText)
 
 builtin :: Env -> Ctx -> Maybe SrcRange -> Resolved -> [Term] -> L Term
 builtin env cx at r ts = case ts of
@@ -1280,19 +1340,19 @@ builtin env cx at r ts = case ts of
     | u == TC.equalsUnique -> uncurry truth <$> equals env cx at a b
     | Just op <- lookup u orders -> compareTerms env cx at op a b
     | Just op <- lookup u operators -> calculate env cx op a b
-    | u == TC.consUnique -> fresh <&> \n -> Con n tru TC.consRef [a, b]
+    | u == TC.consUnique -> fresh <&> \n -> Con n always TC.consRef [a, b]
     | u == TC.truncUnique -> do
         (v, d) <- real a; (k, e) <- real b
         case readRational k of
           Just digits | abs digits < 100 -> do
             let scale = realLit (10 ^^ (round digits :: Integer))
             x <- share "scaled" "Real" (sTimes v scale)
-            pure (number (sDivide (sTruncate x) scale) (sAnd [d, e]))
+            pure (number (sDivide (sTruncate x) scale) (d <> e))
           _ -> opaque
     | u == TC.exponentUnique -> do
         (v, d) <- real a; (k, e) <- real b
         case power <$> readRational v <*> readRational k of
-          Just (Just p) -> pure (number (realLit p) (sAnd [d, e]))
+          Just (Just p) -> pure (number (realLit p) (d <> e))
           _ -> opaque
   [x]
     | u == TC.floorUnique -> unary sFloor x
@@ -1314,7 +1374,7 @@ builtin env cx at r ts = case ts of
   [a, b, c]
     | u == TC.dateFromDMYUnique -> do
         (d, dd) <- real a; (m, dm) <- real b; (y, dy) <- real c
-        let whole = sAnd [dd, dm, dy, sIsInt d, sIsInt m, sIsInt y]
+        let whole = mconcat ([dd, dm, dy] <> map (raisesUnless . sIsInt) [d, m, y])
         dateOf (floorInt d) (floorInt m) (floorInt y) whole
   _ | Just srt <- lookup u textFunctions -> textFunction env cx at u (quoted r) srt ts
     | otherwise -> opaque
@@ -1386,14 +1446,14 @@ builtin env cx at r ts = case ts of
     | [Just d', Just m', Just y'] <- map (fmap numerator . readRational) [d, m, y] =
         case Time.fromGregorianValid y' (fromInteger m') (fromInteger d') of
           Just dt | m' > 0 && m' < 13 && d' > 0 && d' < 32 -> date (intLit (serialOfDay dt)) whole
-          _ -> pure (Stop (sAnd [whole, fls]))
+          _ -> pure (Stop (whole <> never))
     | otherwise = do
         d' <- share "date" "Int" d; m' <- share "date" "Int" m; y' <- share "date" "Int" y
         n <- share "day" "Int" (SList [Atom calendarDay, d', m', y'])
         -- where there is no such day the date is not defined, so these are its
         -- parts wherever they are read
         modify' \st -> st { lsParts = Map.insert n (d', m', y') st.lsParts }
-        pure (Val n (sAnd [whole, SList [Atom calendarValid, d', m', y']]) SDate)
+        pure (Val n (whole <> raisesUnless (SList [Atom calendarValid, d', m', y'])) SDate)
 
 ----------------------------------------------------------------------------
 -- The calendar
@@ -1488,8 +1548,8 @@ meets env goal locals e = do
   let cx = (startCtx "the assertion") { cxLocals = locals }
   t <- lowerExpr env cx e
   case goal of
-    IsTrue -> asSort env cx SBool t
-    Answers -> pure (tru, defined t)
+    IsTrue -> second (.gives) <$> asSort env cx SBool t
+    Answers -> pure (tru, (defined t).gives)
 
 goalIs :: SExpr -> SExpr -> [SExpr]
 goalIs v w =
@@ -1601,14 +1661,14 @@ lowerInductions penv inputs goal e ob =
         pure \x -> inner x >>= \y -> build env c (xs <> [y] <> ys)
       _ -> pure pure
 
-  build _ c ts | null ts = pure (Con 0 tru c [])
-               | otherwise = fresh <&> \n -> Con n tru c ts
+  build _ c ts | null ts = pure (Con 0 always c [])
+               | otherwise = fresh <&> \n -> Con n always c ts
 
   constant env srt = do
     n <- fresh
     ty <- sortText env srt
     v <- declare ("|l4.any." <> Text.pack (show n) <> "|") ty
-    pure (Val v tru srt)
+    pure (Val v always srt)
 
 -- | How many places of one input are tried.
 maxInductions :: Int
@@ -1633,7 +1693,7 @@ bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.in
     let srt = sortOf env.enProve Map.empty i.inType
     sym <- symbolFor "l4_" (getUnique r, []) (nameOf r)
     freeVar env (getUnique r) (nameOf r) srt sym
-    pure [ (getUnique r', Now (Val (Atom sym) tru srt)) | r' <- i.inNames ]
+    pure [ (getUnique r', Now (Val (Atom sym) always srt)) | r' <- i.inNames ]
 
 -- | The script's declarations: what the last commands read, directly or
 -- through another definition, and nothing else. A REFUSE counts as an answer,
@@ -1802,7 +1862,7 @@ lowerAtoms :: ProveEnv -> Int -> [Input] -> Text -> [Expr Resolved] -> Either Te
 lowerAtoms penv depth inputs rule atoms = do
   let (d, terms, st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        for atoms \a -> lowerExpr env (startCtx rule) { cxLocals = locals } a >>= asSort env (startCtx rule) SBool
+        for atoms \a -> lowerExpr env (startCtx rule) { cxLocals = locals } a >>= fmap (second (.gives)) . asSort env (startCtx rule) SBool
       name k i = "|l4." <> k <> "." <> Text.pack (show (i :: Int)) <> "|"
       goals = concat
         [ [ SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v]

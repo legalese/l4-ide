@@ -63,7 +63,7 @@ numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, unusedLocalsFixture, refuseExitFixture, localsTrickyFixture, raisingFieldFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
+  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   assumedRightFixture, refuseFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
@@ -76,6 +76,7 @@ recursionFixture     = fixtureDir </> "prove" </> "recursion.l4"
 everyLengthFixture   = fixtureDir </> "prove" </> "every-length.l4"
 saysNothingFixture   = fixtureDir </> "prove" </> "says-nothing.l4"
 refusesFixture       = fixtureDir </> "prove" </> "refuses.l4"
+firstStopFixture     = fixtureDir </> "prove" </> "first-stop.l4"
 valuesFixture        = fixtureDir </> "prove" </> "values.l4"
 partsFixture         = fixtureDir </> "prove" </> "parts.l4"
 everyRuleFixture     = fixtureDir </> "prove" </> "every-rule.l4"
@@ -154,7 +155,7 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
+           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture]
 
@@ -667,6 +668,7 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       verdictOf 10 sout `shouldBe` "refuted"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+      verdictOf 13 sout `shouldBe` "proved"
 
   -- Where the encoding is stricter than the evaluator, a counterexample the
   -- evaluator does not share is reported as a DEFECT, though nothing
@@ -1172,6 +1174,15 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 4 sout) `shouldSatisfy` ("it is never TRUE: FALSE is the only answer it gives" `isInfixOf`)
       length (rowFor 9 sout) `shouldBe` 1
       unwords (rowFor 13 sout) `shouldSatisfy` ("it REFUSEs at month = 0: YMD: the month is not a whole number from 1 to 12" `isInfixOf`)
+
+    it "goes by what ends a rule first, a REFUSE, a division by 0 or the last step it follows" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--all", firstStopFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [7, 13, 20, 28, 38] `shouldBe` ["proved", "refuted", "refuted", "proved", "proved"]
+      unwords (rowFor 7 sout) `shouldSatisfy` ("it REFUSEs at n = 0: nothing to share" `isInfixOf`)
+      unwords (rowFor 38 sout) `shouldSatisfy` ("for every length of `answers`" `isInfixOf`)
+      verdictOf 47 sout `shouldBe` "partial"
+      unwords (rowFor 47 sout) `shouldSatisfy` ("it holds wherever the rules answer rather than REFUSE" `isInfixOf`)
 
     it "is pointed to by a file with nothing to prove" $ do
       Output code sout _ <- runL4 bin ["prove", everyRuleFixture]
