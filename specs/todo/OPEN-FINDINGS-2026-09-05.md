@@ -665,6 +665,72 @@ For a group of clauses (#545 and `unstable`; `main` does not parse one) the note
 
 ---
 
+## OF-18 — the course's loan example never adds interest to the balance, so paying late, or defaulting, costs the borrower less than paying on time
+
+**Severity: a wrong answer in a shipped teaching example. No tool is at fault: the evaluator does what the L4 says. Not filed; unowned.**
+
+Found on 2026-12-29 while checking what `l4 explore` can see of a contract whose act carries a `NUMBER`.
+Measured with an `l4` built from `unstable` at `7564896ce`; line numbers are `unstable` at `d477316e9`, where all three copies are as they were.
+
+`` `payment obligation` `` starts `outstanding` at the principal, 25,000, and takes a whole instalment off it each time (`doc/courses/advanced/module-a3-contracts-examples.l4:170`).
+An instalment is part interest, and nothing adds interest to `outstanding`, so interest paid counts as principal repaid.
+The loan therefore ends when the instalments add up to the principal, not when there have been `` `the number of installments` `` of them.
+The example's own terms hide this: eleven instalments of 2,256.46 come to 24,821.06, just short of 25,000, so a twelfth falls due and the total looks right.
+
+What each course of events costs the borrower, on the example's terms (15% a year, 12 instalments), each run to `FULFILLED`:
+
+| what the borrower does                                     | payments | total paid |
+| ---------------------------------------------------------- | -------- | ---------- |
+| pays every instalment on time                              | 12       | 27,077.52  |
+| pays one instalment late, with the penalty                 | 12       | 27,190.35  |
+| pays two instalments late, with the penalty                | 11       | 25,046.72  |
+| pays nothing until in default, then the "full balance due" | 1        | 25,000.00  |
+
+Five things follow from it, or sit beside it:
+
+1. **Two late payments save 2,030.80.** The late branch takes the penalty off the balance as well (`:199`), so two penalties of 112.82 cover the 178.94 that the twelfth instalment was for.
+2. **Default is the cheapest course, and costs no interest at all.** `` `default handling` `` asks for `outstanding` (`:211`), which is the principal less what has been paid, so whoever defaults is asked for 25,000 in all, whenever it happens.
+   The module's summary calls this "Default acceleration".
+3. **A longer loan ends early even when every payment is on time.** With 24 instalments of 1,212.17, the contract is `FULFILLED` after 21, which is 3,636.51 short.
+   Worked out by the same arithmetic and not run: 36 instalments end after 29, and 60 after 43.
+4. **An overpayment is accepted and not credited.** The guard takes any amount `>=` the instalment, and the balance falls by the instalment and not by the amount paid.
+   A borrower who pays 25,000 on day 1 and then nothing is in `BREACH`.
+   This one is separate from the interest: the comment beside it says "simplified".
+5. **A default after the first instalment cannot be paid in dollars and cents.**
+   The default act must equal `outstanding` exactly, and an L4 number is not rounded: after one instalment that is 25,000 less an instalment of 2,256.4578…, so 22,743.54 and 22,743.55 are both turned down and the borrower is in `BREACH`.
+   The same amount written as the unrounded expression is taken, and gives `FULFILLED`.
+
+**Witness:** the default, appended to a copy of `module-a3-contracts-examples.l4`; `l4 run` answers `FULFILLED`.
+
+```l4
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    (WAITUNTIL 31)
+    (WAITUNTIL 72)
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 25000) AT 73
+```
+
+For two late payments, write `(WAITUNTIL 31)` and a payment of `USD 2369.29` `AT 32`, then `(WAITUNTIL 63)` and another `AT 64`, then nine of `USD 2256.46` a day apart: it is `FULFILLED` at the ninth, and not at the eighth.
+
+**Where it is:** three copies of the same rules, all with the subtraction at issue.
+
+- `doc/courses/advanced/module-a3-contracts-examples.l4:170`, `:199`, `:211`
+- `doc/courses/advanced/module-a3-contracts.md:180`, `:212`, `:227`
+- `jl4/examples/ontology/loan.l4:170`, `:199`, `:211`
+
+**Why nothing caught it.**
+The example's traces stop after a few payments, so none reaches the end of the loan.
+`l4 explore` does not help here: on a contract that calls `` `payment obligation` `` with the example's terms it stops at 1 state and 0 transitions, exit 2, because `` `the amount paid` `` holds a `NUMBER` (refused, REGULATIVE-LOWERING-SPEC R-L4) and because the `WITHIN` is a name a `WHERE` defines.
+
+**What a fix has to decide**, and is not decided here:
+
+- Interest: `outstanding` becomes `outstanding * (1 + monthly rate) - instalment`, which makes it a real principal balance.
+  Tried on a copy, together with the next line: the loan ends at the 12th payment and not the 11th, on time or with two late, and a loan of 24 instalments ends at the 24th and not the 23rd.
+- The penalty: taken off the balance no more, so the late branch credits `` `the base payment` ``.
+- Default: the amount needs rounding, or a guard, so that it can be paid; and whether the borrower owes the principal and the interest so far, or every instalment still to come. These are different contracts, and the module should say which it teaches.
+- Overpayment: credited, or refused by a guard with `EQUALS`.
+
+---
+
 ## Owed upstream
 
 Filed by whoever holds GitHub write authority. **Nothing here has been posted except the rows marked FILED.**
@@ -687,3 +753,4 @@ Filed by whoever holds GitHub write authority. **Nothing here has been posted ex
 | OF-15      | **FILED** 2026-10-06 as smucclaw/l4-ide#1007.                                                                                                                                                       |
 | OF-16      | **FILED** 2026-10-09 as smucclaw/l4-ide#1030. **FIXED** on `main` by legalese/l4-ide#545 (merged 2026-10-14, `c6532c1d7`); #1030 closed.                                                            |
 | OF-17      | **FILED** 2026-10-13 as smucclaw/l4-ide#1041. The `GIVETH` gap is live on `main` and `unstable`; the `WHERE` half on `main` only (#545 merged into `main` on 2026-10-14 with it).                   |
+| OF-18      | New issue, or straight to a PR on the three copies once the default is decided. Nothing is posted.                                                                                                  |
