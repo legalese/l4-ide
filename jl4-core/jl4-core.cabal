@@ -378,6 +378,8 @@ test-suite jl4-core-test
     BreachClocksSpec
     GeneratorCoverageSpec
     SmallScopeSpec
+    ExploreAgainstRunSpec
+    ExploreAgainstRunShapes
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
