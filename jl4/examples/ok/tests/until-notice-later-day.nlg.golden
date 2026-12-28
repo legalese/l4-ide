@@ -1,0 +1,6 @@
+executing contract `the contract` at 0 with the following events: party `Bob` did `notice` with 8 at 1 party `Alice` did `a0` at 2 party `Bob` did `notice` with 5 at 3 `WAITUNTIL` with 6
+executing contract `the contract` at 0 with the following events: party `Bob` did `notice` with 8 at 1 party `Bob` did `notice` with 12 at 3 `WAITUNTIL` with 9
+executing contract `the contract` at 0 with the following events: party `Bob` did `notice` with 8 at 1 party `Bob` did `notice` with 8 at 3 `WAITUNTIL` with 9
+executing contract `the contract` at 0 with the following events: party `Bob` did `notice` with 8 at 1 party `Bob` did `notice` with 5 at 2 party `Bob` did `notice` with 4 at 3 `WAITUNTIL` with 6
+executing contract `the contract` at 0 with the following events: party `Bob` did `notice` with 8 at 1 `WAITUNTIL` with 9
+executing contract `the contract` at 0 with the following events: party `Alice` did `a0` at 2 party `Bob` did `notice` with 5 at 3 `WAITUNTIL` with 6

@@ -1,0 +1,60 @@
+-- A notice given while an earlier notice still stands (legalese/l4-ide#1482;
+-- specs/todo/UNTIL-SPEC.md §6.3, rules 5 and 11; the page for authors is
+-- doc/reference/regulative/UNTIL.md).
+--
+-- Each good notice starts a count of its own, and the earliest last day counts, so a notice
+-- that comes while another stands counts even when all in the part has been done: the earlier
+-- notice's day keeps the part open when something follows it. No note says which last day stands.
+-- The comment above each trace says what it is to give.
+
+DECLARE Party IS ONE OF Alice, Bob, Carol
+DECLARE Act IS ONE OF
+    a0
+    a2
+    notice HAS `last day` IS A NUMBER
+
+GIVETH A DEONTIC Party Act
+`the contract` MEANS
+  EXPIRES ON end
+    WHEN PARTY Bob DOES notice end
+    HENCE (PARTY Carol MUST a2 WITHIN 2)
+      (PARTY Alice MUST a0 WITHIN 12)
+
+-- a0 is done at 2; the second notice, at 3, moves the last day from 8 to 5,
+-- and a2 is due by 7, two days after the last day
+#TRACE `the contract` AT 0 WITH
+  PARTY Bob DOES notice 8 AT 1
+  PARTY Alice DOES a0 AT 2
+  PARTY Bob DOES notice 5 AT 3
+  WAITUNTIL 6
+
+-- the second notice names a later day: the last day is still 8
+#TRACE `the contract` AT 0 WITH
+  PARTY Bob DOES notice 8 AT 1
+  PARTY Bob DOES notice 12 AT 3
+  WAITUNTIL 9
+
+-- the second notice names the same day
+#TRACE `the contract` AT 0 WITH
+  PARTY Bob DOES notice 8 AT 1
+  PARTY Bob DOES notice 8 AT 3
+  WAITUNTIL 9
+
+-- three notices: the last day is moved earlier twice
+#TRACE `the contract` AT 0 WITH
+  PARTY Bob DOES notice 8 AT 1
+  PARTY Bob DOES notice 5 AT 2
+  PARTY Bob DOES notice 4 AT 3
+  WAITUNTIL 6
+
+-- no notice stands when the first is given, so it moves nothing
+#TRACE `the contract` AT 0 WITH
+  PARTY Bob DOES notice 8 AT 1
+  WAITUNTIL 9
+
+-- control: all in the part is done, and no earlier notice stands, so the notice ends nothing
+-- and a note says so (§6.3, rule 11)
+#TRACE `the contract` AT 0 WITH
+  PARTY Alice DOES a0 AT 2
+  PARTY Bob DOES notice 5 AT 3
+  WAITUNTIL 6
