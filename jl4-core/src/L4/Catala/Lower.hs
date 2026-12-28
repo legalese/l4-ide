@@ -1885,8 +1885,9 @@ strictnessVeto body
     <> "source returns a value; the short-circuiting reference rendering is emitted instead."
 
 -- | Can evaluating this expression stop the run rather than produce a value?
--- Over the §6 fragment that is division, modulo, and @YMD@\/@Date@ construction
--- (which refuse out-of-range components).
+-- Over the §6 fragment that is division, modulo, and a @YMD@ that can refuse.
+-- daydate's @Date day month year@ is not one: it rolls an out-of-range day or
+-- month forward.
 mayRaiseL4 :: Expr Resolved -> Bool
 mayRaiseL4 e = any risky (toListOf (cosmosOf (gplate @(Expr Resolved))) e)
  where
@@ -1898,7 +1899,7 @@ mayRaiseL4 e = any risky (toListOf (cosmosOf (gplate @(Expr Resolved))) e)
       | isYMD r, [y, m, d] <- args ->
           maybe True (isLeft . \(yv, mv, dv) -> literalYMD yv mv dv)
             ((,,) <$> litNumber y <*> litNumber m <*> litNumber d)
-      | otherwise -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "Date"]
+      | otherwise -> plainName r `elem` ["__DIVIDE__", "__MODULO__"]
     _            -> False
 
 -- | R2's promised per-coercion note (§8.2). @CatExpr@ has no comment slot and
