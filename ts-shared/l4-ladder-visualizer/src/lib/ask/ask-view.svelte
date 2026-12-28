@@ -1,12 +1,15 @@
 <!--
   The Ask tab: the rule's inputs, one at a time, in the order that settles the rule soonest,
-  until it is decided. Each is asked by its type (`value-editor.svelte`). The answers so far
-  are listed, each with Change. A box is answered Yes or No (Y and N), and a CONSIDER no
-  input decides by its cases (1 to 9). An input that is a yes or no is answered the same way,
-  with Unsure (U) too for a MAYBE of one. A rule that works out a value, not yes or no, ends
+  until it is decided. Each is asked by its type (`value-editor.svelte`), as a form that
+  grows downwards: the answered questions stand above the one asked, each with Change, and
+  the result comes where the next question would have. A changed answer's question is asked
+  where that answer stood. A box is answered Yes or No (Y and N), and a CONSIDER no input
+  decides by its cases (1 to 9). An input that is a yes or no is answered the same way, with
+  Unsure (U) too for a MAYBE of one, and so is one that is a case (1 to 9), where a case with
+  fields opens them to be filled in first. A rule that works out a value, not yes or no, ends
   with the value; it has no decision graph to show the answers on. A question about an input
-  says what the input is, as its `@desc` does. While the next step is worked out, the card
-  shown stays, its form and buttons disabled, with a bar moving along its top edge.
+  says what the input is, as its `@desc` does. While the next step is worked out, what is
+  shown stays, its form and buttons disabled, with a bar moving along the card's top edge.
 -->
 <script lang="ts">
   import { tick } from 'svelte'
@@ -14,12 +17,15 @@
   import {
     AskModel,
     answerText,
+    caseOptions,
     choiceOptions,
     valueText,
     yesNoOptions,
     type AskAnswer,
     type AskQuestion,
     type AskState,
+    type AskStep,
+    type CaseOption,
   } from './ask-model.js'
   import { followAsk } from './follow.svelte.js'
   import ValueEditor from './value-editor.svelte'
@@ -48,21 +54,25 @@
   let card: HTMLElement | undefined = $state()
 
   const ask = followAsk(() => model)
-  const steps = $derived(ask.steps)
   /** Whether the next step is being worked out. */
   const busy = $derived(ask.state.kind === 'loading')
-  /** The last state worked out, of this model. */
-  let seen: { model: AskModel; state: AskState } | undefined
-  /** What the card shows: while the next step is worked out, the card it had before, so
-   *  that it stays, disabled; before anything is worked out, the loading state. */
-  const s = $derived.by(() => {
-    const live = ask.state
-    if (live.kind !== 'loading') {
-      seen = { model, state: live }
-      return live
-    }
-    return seen?.model === model ? seen.state : live
+  /** The last state worked out, of this model, with the answers it was worked out for. */
+  let seen:
+    | { model: AskModel; state: AskState; steps: readonly AskStep[] }
+    | undefined
+  /** What is shown: while the next step is worked out, what was there before, so that the
+   *  card stays, disabled, and its question moves up to the answers only when the next one
+   *  is there; before anything is worked out, the loading state. */
+  const view = $derived.by(() => {
+    const live = { model, state: ask.state, steps: ask.steps }
+    if (live.state.kind !== 'loading') return (seen = live)
+    return seen?.model === model ? seen : live
   })
+  const s = $derived(view.state)
+  const steps = $derived(view.steps)
+  /** How many answers stand above the card: all but those given after the answer whose
+   *  question is asked again. */
+  const above = $derived(s.kind === 'asking' ? s.number - 1 : steps.length)
 
   /** The first question has the focus once it is worked out, as each next one does. */
   let started = false
@@ -80,11 +90,57 @@
       card?.querySelector<HTMLElement>('[data-focus]') ??
       card?.querySelector<HTMLElement>('input, select, textarea, button')
     first?.focus({ preventScroll: true })
+    reveal()
+  }
+
+  let stage: HTMLElement | undefined = $state()
+
+  /** Bring the card into view in the Interview's own scrolling box. Not `scrollIntoView`,
+   *  which would move the page around it too. A card taller than the box shows its top. */
+  function reveal() {
+    if (!root || !stage) return
+    const box = root.getBoundingClientRect()
+    const at = stage.getBoundingClientRect()
+    const top = at.top - box.top - 12
+    const bottom = at.bottom - box.bottom + 16
+    const by = top < 0 ? top : Math.max(0, Math.min(top, bottom))
+    if (by === 0) return
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    root.scrollBy({ top: by, behavior: still ? 'auto' : 'smooth' })
   }
 
   async function give(a: AskAnswer) {
+    opened = undefined
     await model.answer(a)
     void focusCard()
+  }
+
+  function skip() {
+    opened = undefined
+    model.skip()
+    void focusCard()
+  }
+
+  /** The case picked whose fields are being filled in, of which question. */
+  let opened: { key: string; name: string } | undefined = $state.raw()
+
+  type Button = {
+    text: string
+    value: unknown
+    key?: string
+    opens?: CaseOption['opens']
+  }
+
+  /** Answer with a button's value, or open the fields of its case. */
+  async function press(q: AskQuestion, b: Button) {
+    if (!b.opens) return give(b.value)
+    if (opened?.key !== q.key || opened.name !== b.text) draft = undefined
+    opened = { key: q.key, name: b.text }
+    await tick()
+    card
+      ?.querySelector<HTMLElement>('form :is(input, select, textarea, button)')
+      ?.focus({ preventScroll: true })
+    reveal()
   }
 
   /** Start again, or try again: the focus goes on to the question that comes. */
@@ -98,11 +154,10 @@
   // extension ("could not be cloned")
   let draft: unknown = $state.raw(undefined)
 
-  /** The answers a box, a CONSIDER's cases or an input that is a yes or no are given with,
-   *  in order, with their keys. Any other input is answered in a form, by its type. */
-  function buttons(
-    q: AskQuestion
-  ): { text: string; value: unknown; key?: string }[] | undefined {
+  /** The answers a box, a CONSIDER's cases, or an input that is a yes or no or a case are
+   *  given with, in order, with their keys. Any other input is answered in a form, by its
+   *  type. */
+  function buttons(q: AskQuestion): Button[] | undefined {
     if (q.kind === 'box')
       return [
         { text: 'Yes', value: true, key: 'y' },
@@ -112,13 +167,17 @@
       return choiceOptions(q).map((text, i) => ({
         text,
         value: i,
-        key: i < 9 ? String(i + 1) : undefined,
+        key: digit(i),
       }))
+    const cases = caseOptions(q.type)
+    if (cases) return cases.map((c, i) => ({ ...c, key: digit(i) }))
     return yesNoOptions(q.type)?.map((o) => ({
       ...o,
       key: o.text[0].toLowerCase(),
     }))
   }
+
+  const digit = (i: number) => (i < 9 ? String(i + 1) : undefined)
 
   let root: HTMLElement | undefined = $state()
 
@@ -138,13 +197,19 @@
       }
       return
     }
-    if (target.closest('.answered, input, select, textarea, [contenteditable]'))
+    // a form holds fields, and buttons of theirs, as an opened case's does
+    if (
+      target.closest(
+        '.answered, form, input, select, textarea, [contenteditable]'
+      )
+    )
       return
+    const q = s.question
     const k = e.key.toLowerCase()
-    const hit = buttons(s.question)?.find((b) => b.key === k)
+    const hit = buttons(q)?.find((b) => b.key === k)
     if (hit) {
       e.preventDefault()
-      void give(hit.value)
+      void press(q, hit)
     }
   }
 
@@ -221,6 +286,35 @@
   {/if}
 {/snippet}
 
+<!-- The answered questions, quieter than the card -->
+{#snippet answers(list: readonly AskStep[], name: string)}
+  {#if list.length}
+    <ul class="answered" aria-label={name}>
+      {#each list as step (step.question.key)}
+        <li>
+          <span>{step.question.label} · <b>{answerText(step)}</b></span>
+          <button
+            type="button"
+            class="edit"
+            title="Change"
+            aria-label="Change {step.question.label}"
+            onclick={async () => {
+              opened = undefined
+              await model.change(step.question.key)
+              void focusCard()
+            }}
+          >
+            <!-- a pencil, drawn as the list's bin is (value-editor.svelte) -->
+            <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+              <path d="M10.5 2.5l3 3L6 13H3v-3zM9 4l3 3" />
+            </svg>
+          </button>
+        </li>
+      {/each}
+    </ul>
+  {/if}
+{/snippet}
+
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:window {onkeydown} />
 
@@ -249,10 +343,12 @@
       </span>
     </header>
 
+    {@render answers(steps.slice(0, above), 'Answered')}
+
     <!-- while the next step is worked out the card stays, its form and buttons disabled, and
          a bar moves along its top edge; both only once it takes a moment, so that a quick
          reply does not flash them -->
-    <div class="stage" class:busy aria-busy={busy}>
+    <div class="stage" class:busy aria-busy={busy} bind:this={stage}>
       {#if busy}<span class="bar" aria-hidden="true"></span>{/if}
       <fieldset disabled={busy}>
         {#if s.kind === 'loading'}
@@ -280,17 +376,50 @@
               {#if bs}
                 <div class="row">
                   {#each bs as b, i (i)}
-                    <button type="button" onclick={() => give(b.value)}
+                    <button
+                      type="button"
+                      aria-pressed={b.opens
+                        ? opened?.key === q.key && opened.name === b.text
+                        : undefined}
+                      onclick={() => press(q, b)}
                       >{b.text}{#if b.key}
                         <kbd>{b.key.toUpperCase()}</kbd>{/if}</button
                     >
                   {/each}
-                  <button
-                    type="button"
-                    class="link"
-                    onclick={() => model.skip()}>Skip for now</button
+                  <button type="button" class="link" onclick={skip}
+                    >Skip for now</button
                   >
                 </div>
+                {@const picked = bs.find(
+                  (b) => opened?.key === q.key && b.text === opened.name
+                )}
+                {#if picked?.opens}
+                  <!-- a case with fields: there is something to fill in before Answer -->
+                  <form
+                    class="row case"
+                    onsubmit={(e) => {
+                      e.preventDefault()
+                      if (draft !== undefined) void give(draft)
+                    }}
+                  >
+                    {#key picked.text}
+                      <ValueEditor
+                        type={picked.opens}
+                        label={picked.text}
+                        autofocus
+                        nested
+                        onvalue={(v) =>
+                          (draft =
+                            v === undefined ? undefined : { [picked.text]: v })}
+                      />
+                    {/key}
+                    <button
+                      type="submit"
+                      class="primary"
+                      disabled={draft === undefined}>Answer</button
+                    >
+                  </form>
+                {/if}
               {:else if q.kind === 'input'}
                 <!-- a MAYBE has a None button beside its value -->
                 {@const t = q.type}
@@ -318,10 +447,8 @@
                       >None</button
                     >
                   {/if}
-                  <button
-                    type="button"
-                    class="link"
-                    onclick={() => model.skip()}>Skip for now</button
+                  <button type="button" class="link" onclick={skip}
+                    >Skip for now</button
                   >
                 </form>
               {/if}
@@ -424,36 +551,7 @@
       </fieldset>
     </div>
 
-    {#if steps.length}
-      <h2>Answered · {steps.length}</h2>
-      <ul class="answered">
-        {#each steps as step (step.question.key)}
-          <li>
-            <span>{step.question.label} · <b>{answerText(step)}</b></span>
-            <button
-              type="button"
-              class="edit"
-              title="Change"
-              aria-label="Change {step.question.label}"
-              onclick={async () => {
-                await model.change(step.question.key)
-                void focusCard()
-              }}
-            >
-              <!-- a pencil, drawn as the list's bin is (value-editor.svelte) -->
-              <svg
-                viewBox="0 0 16 16"
-                width="16"
-                height="16"
-                aria-hidden="true"
-              >
-                <path d="M10.5 2.5l3 3L6 13H3v-3zM9 4l3 3" />
-              </svg>
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
+    {@render answers(steps.slice(above), 'Answered later')}
   </div>
 </div>
 
@@ -510,12 +608,6 @@
   }
   .desc {
     margin: -8px 0 12px !important;
-    color: var(--ask-muted);
-  }
-  h2 {
-    margin: 4px 0 0;
-    font-size: 13px;
-    font-weight: 600;
     color: var(--ask-muted);
   }
   .pill {
@@ -596,6 +688,9 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
+    .answered li {
+      animation: none !important;
+    }
     .bar::after {
       animation: none;
       left: 0;
@@ -724,13 +819,23 @@
     display: grid;
     gap: 6px;
   }
+  /* quieter than the card: a fainter border, the question muted. It comes in where the card
+     stood, so it fades in */
+  .answered li {
+    border: 1px solid color-mix(in srgb, var(--ask-ink) 10%, var(--ask-bg));
+    color: var(--ask-muted);
+    animation: appear 0.2s ease-out both;
+  }
+  .answered b {
+    color: var(--ask-ink);
+    font-weight: 600;
+  }
   /* the answer on the left, however long, and its edit button always in the top right */
   .answered li {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 10px;
     align-items: start;
-    border: 1px solid var(--ask-line);
     border-radius: 6px;
     padding: 4px 4px 4px 10px;
   }
@@ -739,6 +844,18 @@
     padding: 3px 0;
     line-height: 20px;
     overflow-wrap: anywhere;
+  }
+  /* the case whose fields are open below */
+  button[aria-pressed='true'] {
+    color: #ffffff;
+    background: var(--ask-primary);
+    border-color: transparent;
+  }
+  button[aria-pressed='true'] kbd {
+    color: inherit;
+  }
+  .row.case {
+    margin-top: 10px;
   }
   button:disabled {
     opacity: 0.5;
