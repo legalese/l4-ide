@@ -1,0 +1,68 @@
+-- Field opening, old smucclaw/l4-ide#982 (legalese/l4-ide#1484): a bare field
+-- name is read as `applicant's bankrupt`, and `applicant` there is found like
+-- any other name, by its spelling and by its type. It is an error when what is
+-- found is not the input (see not-ok/tc/field-captured-by-nearer-name.l4).
+-- Each rule here has a nearer thing with the input's spelling that does NOT
+-- take the read, and answers from the input, as it did before that check
+-- was made: the nearer thing is of another type, or it is a constructor,
+-- or the read is in the right-hand side of a local that restates the input.
+
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+DECLARE Firm HAS trading IS A BOOLEAN
+
+DECLARE Role IS ONE OF applicant, respondent
+
+§ `Checks`
+    GIVEN applicant IS A Person
+
+-- A nearer definition in a section, of another type.
+§§ `Inner`
+GIVETH A NUMBER
+applicant MEANS 3
+
+GIVETH A BOOLEAN
+DECIDE `other type nearer` IF NOT bankrupt
+
+#ASSERT `other type nearer` WITH applicant IS (Person WITH bankrupt IS FALSE)
+
+-- A rule's own input, and a WHERE local of another type: the read is the input's.
+§ `Own`
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `local of another type` applicant IF NOT bankrupt
+  WHERE applicant MEANS 3
+
+#ASSERT `local of another type` (Person WITH bankrupt IS FALSE)
+
+-- A helper rule that reuses the short name for another record.
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `helper of another type` applicant IF NOT bankrupt AND helper (Firm WITH trading IS TRUE)
+  WHERE
+    GIVEN applicant IS A Firm
+    GIVETH A BOOLEAN
+    helper applicant MEANS applicant's trading
+
+#ASSERT `helper of another type` (Person WITH bankrupt IS FALSE)
+
+-- A constructor of the same spelling in a pattern is not a pattern variable.
+GIVEN applicant IS A Person
+      role      IS A Role
+GIVETH A BOOLEAN
+DECIDE `constructor in a pattern` applicant role IS
+  CONSIDER role
+    WHEN applicant THEN NOT bankrupt
+    WHEN respondent THEN FALSE
+
+#ASSERT `constructor in a pattern` (Person WITH bankrupt IS FALSE) applicant
+
+-- The right-hand side of a local that restates the input reads the input.
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `restated input` applicant IS
+  LET applicant BE Person WITH bankrupt IS NOT bankrupt
+  IN applicant's bankrupt
+
+#ASSERT `restated input` (Person WITH bankrupt IS FALSE)

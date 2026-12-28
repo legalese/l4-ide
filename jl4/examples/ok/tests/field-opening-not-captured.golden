@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+field-opening-not-captured.l4:27:1-78:
+  assertion satisfied
+field-opening-not-captured.l4:37:1-64:
+  assertion satisfied
+field-opening-not-captured.l4:48:1-65:
+  assertion satisfied
+field-opening-not-captured.l4:59:1-77:
+  assertion satisfied
+field-opening-not-captured.l4:68:1-57:
+  assertion satisfied

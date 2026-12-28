@@ -1,0 +1,17 @@
+-- Field opening, old smucclaw/l4-ide#982 (legalese/l4-ide#1484). Two sections
+-- one inside the other declare the same input, `applicant`, and the rule reads
+-- the bare field `bankrupt`. The older collision errors already name the read
+-- and both inputs, and say to write `applicant's bankrupt` for the one meant;
+-- the check for a nearer same-named thing says nothing more there, so that two
+-- messages do not give opposite advice for one read.
+
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+§ `Outer`
+    GIVEN applicant IS A Person
+
+§§ `Inner`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+`solvent` MEANS NOT bankrupt
