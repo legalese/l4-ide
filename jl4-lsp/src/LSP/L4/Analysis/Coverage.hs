@@ -59,11 +59,14 @@ module LSP.L4.Analysis.Coverage
 
 import Base
 import Control.Applicative ((<|>))
+import Control.Concurrent.Async (mapConcurrently)
+import Control.Concurrent.MVar (MVar, newMVar, withMVar)
+import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
 import Data.Functor ((<&>))
 import qualified Base.Text as Text
 import Data.Bits (shiftR, xor)
 import Data.Word (Word64)
-import Control.Exception (AllocationLimitExceeded (..), Exception, evaluate, finally, throwIO, try)
+import Control.Exception (AllocationLimitExceeded (..), Exception, bracket_, evaluate, finally, throwIO, try)
 import Data.Int (Int64)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
@@ -73,7 +76,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import System.Exit (ExitCode (..))
-import System.Mem (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
+import System.Mem (disableAllocationLimit, enableAllocationLimit, getAllocationCounter, setAllocationCounter)
 import System.Timeout (timeout)
 
 import qualified LSP.L4.Rules as Rules
@@ -97,7 +100,7 @@ import qualified L4.Viz.GuardedRows as GR
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Reason
 import LSP.L4.Analysis.Report
-import LSP.L4.Analysis.Solver (Solver (..), chunksOf)
+import LSP.L4.Analysis.Solver (Solver (..), askingAtOnce, chunksOf)
 
 ----------------------------------------------------------------------------
 -- Configuration, inputs and a run
@@ -164,12 +167,17 @@ coverModule cfg inp = do
       wanted = cfg.decisions
       fields = extractConstructorFieldNames tc.entityInfo
       program = programOf tc
-      ce = CoverEnv
+  decisions <- newQSem =<< askingAtOnce
+  solvers <- newQSem =<< askingAtOnce
+  turn <- newMVar ()
+  let ce = CoverEnv
         { ceConfig = cfg
         , ceInputs = inp
         , ceProgram = program
-        , ceAnswer = \nf -> oneLine (Text.strip (prettyLayoutNF fields nf)) }
-  es <- for [ r | r <- rulesOf tc, null wanted || any (`isCalled` ruleName r) wanted ] \r -> do
+        , ceAnswer = \nf -> oneLine (Text.strip (prettyLayoutNF fields nf))
+        , ceSolvers = solvers
+        , ceTurn = turn }
+  es <- flip mapConcurrently [ r | r <- rulesOf tc, null wanted || any (`isCalled` ruleName r) wanted ] \r -> oneOf decisions do
     result <- case targetOf cfg program r of
       Left why -> pure (NotCovered why)
       Right t -> either NotCovered Covered <$> coverTarget ce t
@@ -182,6 +190,10 @@ coverModule cfg inp = do
     , entries = shown
     , leftOut = inp.loaded.leftOut
     }
+
+-- | As one of so many at once.
+oneOf :: QSem -> IO a -> IO a
+oneOf slots = bracket_ (waitQSem slots) (signalQSem slots)
 
 inputName :: Input -> Text
 inputName i = maybe "?" (nameToText . getOriginal) (listToMaybe i.inNames)
@@ -240,6 +252,16 @@ atomLimit = 12
 candidateLimit :: Int
 candidateLimit = 4096
 
+-- | So many of them are always tried, and show what an input costs: the others
+-- are tried as far as 'candidateAllocation' reaches.
+candidatesFirst :: Int
+candidatesFirst = 512
+
+-- | About what working out the conditions at the candidates may allocate. Not a
+-- time, so that the same inputs are tried on every machine.
+candidateAllocation :: Int64
+candidateAllocation = 4 * 1024 * 1024 * 1024
+
 -- | At most this many witnesses per bucket, in candidate order. More than one,
 -- because the candidates for a number include the literal a condition compares
 -- with as well as one either side of it, and only a witness AT the literal
@@ -271,6 +293,11 @@ data CoverEnv = CoverEnv
   , ceInputs  :: CoverageInputs
   , ceProgram :: ProveEnv
   , ceAnswer  :: NF -> Text
+  , ceSolvers :: QSem
+    -- ^ for the solvers that run at once
+  , ceTurn    :: MVar ()
+    -- ^ one evaluation at a time, since another's work would use up the time
+    -- it has
   }
 
 -- | One decision to cover, and what it branches on.
@@ -365,10 +392,12 @@ newtype ConditionsExhausted = ConditionsExhausted Text
   deriving stock (Show)
 instance Exception ConditionsExhausted
 
--- | The two give-up counters of one decision.
+-- | What one decision has cost so far.
 data Spent = Spent
   { solverTimeouts :: IORef Int
   , evalsExhausted :: IORef Int
+  , allocated      :: IORef Int64
+    -- ^ by its evaluations
   }
 
 -- | Cover one decision. 'Left' says why not even the rungs could be covered.
@@ -379,7 +408,7 @@ coverTarget ce t = try (coverTargetWith ce t) <&> \case
 
 coverTargetWith :: CoverEnv -> CoverTarget -> IO (Either [Reason] Cover)
 coverTargetWith ce t = do
-  spent <- Spent <$> newIORef 0 <*> newIORef 0
+  spent <- Spent <$> newIORef 0 <*> newIORef 0 <*> newIORef 0
   let tooMany = [ tshow (length ps) <> " separate conditions, past the limit of " <> tshow atomLimit | ps <- [points], length ps > atomLimit ]
       attempts lvs = case lvs of
         [] -> \why -> pure (Left [ Reason w Nothing "" | w <- take 1 why ])
@@ -422,9 +451,14 @@ coverTargetWith ce t = do
     lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) (map (inScope . (.cpCondition)) pts)
 
   search spent pts space loosely' = do
-    let vals = samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ]
+    let (few, others) = splitAt candidatesFirst (samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ])
         n = length pts
-    patterns <- patternsAt pts vals
+    before <- readIORef spent.allocated
+    patterns1 <- patternsAt spent pts few
+    cost <- subtract before <$> readIORef spent.allocated
+    let more' = take (fromIntegral ((candidateAllocation - cost) `div` max 1 (cost `div` max 1 (fromIntegral (length few))))) others
+        vals = few <> more'
+    patterns <- (patterns1 <>) <$> patternsAt spent pts more'
     let tried = Map.map (take perCombination . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
         combos = [ [ Just (odd (k `div` (2 ^ i))) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
     solved <- viaSolver spent pts space loosely' [ bs | bs <- combos, not (Map.member bs tried) ]
@@ -461,7 +495,7 @@ coverTargetWith ce t = do
     given <- readIORef spent.evalsExhausted
     if given >= givingUpAfter
       then pure NotEvaluated
-      else evalExpr (App emptyAnno t.ctRule.called args) >>= \case
+      else evalExpr spent (App emptyAnno t.ctRule.called args) >>= \case
         Right nf -> pure (Answer (ce.ceAnswer nf))
         Left (Raised why) -> pure (Raises why)
         Left (RefusedWith why) -> pure (Refuses why)
@@ -478,12 +512,12 @@ coverTargetWith ce t = do
   viaSolver spent pts space loosely' combos = case ce.ceInputs.solver of
     Nothing -> pure (Map.fromList [ (bs, Left (Undecided "no candidate realises it, and no SMT solver was found (install z3, or set Z3_EXE)")) | bs <- combos ])
     Just _ -> do
-      strict <- askAll spent space [ (bs, Exactly bs) | bs <- combos ]
+      strict <- askAll spent secs space [ (bs, Exactly bs) | bs <- combos ]
       loose <- case loosely' of
-        Right space' | space.asSpace.obCautious -> askAll spent space' [ (bs, Exactly bs) | (bs, NoInput) <- strict ]
+        Right space' | space.asSpace.obCautious -> askAll spent secs space' [ (bs, Exactly bs) | (bs, NoInput) <- strict ]
         _ -> pure []
       let models = [ (bs, args) | (bs, Input' args _) <- strict <> loose ]
-      confirmed <- patternsAt pts (map snd models)
+      confirmed <- patternsAt spent pts (map snd models)
       let reached = Map.fromList [ (bs, args) | ((bs, args), v) <- zip models confirmed, v == bs ]
           again = Map.fromList loose
       pure $ Map.fromList
@@ -506,9 +540,9 @@ coverTargetWith ce t = do
    where
     go n seen found unsure
       | n >= atMost = pure (found, unsure <|> Just ("there are more than " <> tshow atMost <> " ways in which a condition has no value"))
-      | otherwise = askAll spent space [((), NoneOf seen)] >>= \case
+      | otherwise = askAll spent briefly space [((), NoneOf seen)] >>= \case
           [(_, Input' args said)] -> do
-            actual <- concat <$> patternsAt pts [args]
+            actual <- concat <$> patternsAt spent pts [args]
             go (n + 1) (said : seen) (if actual `elem` known then found else Map.insertWith (\_ old -> old) actual args found)
               (unsure <|> if actual == said then Nothing else Just unread)
           [(_, NoInput)] -> pure (found, unsure)
@@ -520,33 +554,48 @@ coverTargetWith ce t = do
   -- far may agree with, at which a condition has no value: they are not to be
   -- read as impossible.
   hiding spent space why known combos = do
-    replies <- askAll spent space [ (bs, WhereGiven (catMaybes bs) known) | bs <- combos ]
+    replies <- askAll spent briefly space [ (bs, WhereGiven (catMaybes bs) known) | bs <- combos ]
     pure (Map.fromList [ (bs, "impossible where every condition has a value; one may have none here, and " <> why) | (bs, reply) <- replies, not (isNo reply) ])
    where isNo = \case NoInput -> True; _ -> False
 
+  -- the seconds for a question about conditions without a value: there can be
+  -- many, and what is not known of them leaves the rest of the report as it is
+  briefly = max 1 (secs `div` 3)
+
   -- All of them in a few scripts, since starting a solver takes longer than
-  -- most of these questions do; and one by one those it had no answer to.
-  askAll :: Spent -> AtomSpace -> [(k, Meeting)] -> IO [(k, Reply)]
-  askAll spent space questions = case ce.ceInputs.solver of
+  -- most of these questions do, each with a fortieth of the time, so that a
+  -- hard one does not keep the others from being asked; and one by one, with all
+  -- of the time, those it had no answer to: as many at once as may still run
+  -- out of time, which asks the same ones as waiting for each would.
+  askAll :: Spent -> Int -> AtomSpace -> [(k, Meeting)] -> IO [(k, Reply)]
+  askAll spent within space questions = case ce.ceInputs.solver of
     Nothing -> pure [ (k, Unsure "no SMT solver was found (install z3, or set Z3_EXE)") | (k, _) <- questions ]
     Just solver -> fmap concat $ for (chunksOf 64 questions) \chunk -> do
-      out <- if length chunk == 1 then pure (Left "") else solver.solverRun secs (script (map snd chunk))
-      let together = either (const []) repliesIn out
-      for (zip chunk (map Just together <> repeat Nothing)) \((k, q), reply) -> (k,) <$> case reply of
-        Just r | not (isUnsure r) -> pure r
-        _ -> askOne solver q
+      out <- if length chunk == 1 then pure (Left "") else
+        run solver (2 * secs) (script [SList [Atom "set-option", Atom ":timeout", Atom (tshow (within * 25))]] (map snd chunk))
+      let together = [ if isUnsure r then Nothing else Just r | r <- either (const []) repliesIn out ] <> repeat Nothing
+      alone <- askEach solver [ q | ((_, q), Nothing) <- zip chunk together ]
+      pure (zip (map fst chunk) (filledIn together alone))
    where
-    askOne solver q = do
+    askEach _ [] = pure []
+    askEach solver qs = do
       times <- readIORef spent.solverTimeouts
-      if times >= givingUpAfter
-        then pure (Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision"))
-        else solver.solverRun secs (script [q]) >>= \case
-          Left why -> do
-            when ("timeout" `Text.isPrefixOf` why) (modifyIORef' spent.solverTimeouts (+ 1))
-            pure (Unsure ("the solver gave no answer: " <> why))
-          Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn txt)))
+      let (now, later) = splitAt (givingUpAfter - times) qs
+      if null now
+        then pure [ Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision") | _ <- qs ]
+        else (<>) <$> mapConcurrently (askOne solver) now <*> askEach solver later
+    askOne solver q = run solver within (script [] [q]) >>= \case
+      Left why -> do
+        when ("timeout" `Text.isPrefixOf` why) (atomicModifyIORef' spent.solverTimeouts (\n -> (n + 1, ())))
+        pure (Unsure ("the solver gave no answer: " <> why))
+      Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn txt)))
+    -- the script is written before the solver's time starts
+    run solver limit text = evaluate text >>= oneOf ce.ceSolvers . solver.solverRun limit
+    filledIn (Just r : more) alone = r : filledIn more alone
+    filledIn (Nothing : more) (r : alone) = r : filledIn more alone
+    filledIn _ _ = []
     isUnsure = \case Unsure _ -> True; _ -> False
-    script qs = preamble <> renderScript (concat [ [SList [Atom "push", Atom "1"]] <> space.asScript q <> [SList [Atom "pop", Atom "1"]] | q <- qs ])
+    script options qs = preamble <> renderScript (options <> concat [ [SList [Atom "push", Atom "1"]] <> space.asScript q <> [SList [Atom "pop", Atom "1"]] | q <- qs ])
     preamble = renderScript space.asSpace.obPreamble
     -- each answer is followed by the values, or by the error of asking for
     -- them where there are none
@@ -579,8 +628,8 @@ coverTargetWith ce t = do
   -- module evaluation for each, and a batch in which one has no value by halves.
   -- An input at which one runs past its budget ends the decision's coverage
   -- ('ConditionsExhausted').
-  patternsAt :: [CoverPoint] -> [[Expr Resolved]] -> IO [Pattern']
-  patternsAt pts cands = fmap List.transpose . for pts $ \p -> do
+  patternsAt :: Spent -> [CoverPoint] -> [[Expr Resolved]] -> IO [Pattern']
+  patternsAt spent pts cands = fmap List.transpose . for pts $ \p -> do
     let itsPart c = [ x | x@(_, (i, _)) <- c, any (`Set.member` p.cpReads) (map getUnique i.inNames) ]
         parts = Map.fromList [ (map fst part, map snd part) | part <- map itsPart numbered ]
     values <- concat <$> for (chunksOf 128 (Map.elems parts)) (valuesOf (inJust p.cpCondition))
@@ -591,7 +640,7 @@ coverTargetWith ce t = do
     numbered = foldr (zipWith (:)) (map (const []) cands)
       [ [ (Map.findWithDefault 0 v numbers, (i, v)) | v <- vs ]
       | (i, vs) <- zip params (List.transpose cands), let numbers = Map.fromList (zip vs [1 :: Int ..]) ]
-    valuesOf e batch = evalExpr (List emptyAnno [ LetIn emptyAnno (concatMap (uncurry bind) c) e | c <- batch ]) >>= \case
+    valuesOf e batch = evalExpr spent (List emptyAnno [ LetIn emptyAnno (concatMap (uncurry bind) c) e | c <- batch ]) >>= \case
       Right nf | Just vs <- listOf nf, length vs == length batch -> pure (map boolOf vs)
       Left (Exhausted why) | [c] <- batch -> throwIO (ConditionsExhausted (why <> " at " <> Text.intercalate ", " [ inputName i <> " = " <> showValue v | (i, v) <- c ]))
                            | otherwise -> concat <$> for batch (valuesOf e . pure)
@@ -606,8 +655,8 @@ coverTargetWith ce t = do
 
   -- One evaluation, within its time and its allocation. The result is forced
   -- inside both, so no work escapes them.
-  evalExpr e = do
-    res <- try $ withAllocationLimit evalAllocationLimit $ timeout (secs * 1000000) $ crashSaid $
+  evalExpr spent e = do
+    res <- withMVar ce.ceTurn \_ -> try $ withAllocationLimit evalAllocationLimit (\used -> modifyIORef' spent.allocated (+ used)) $ timeout (secs * 1000000) $ crashSaid $
       execEvalExprInContextOfModule ce.ceInputs.evalConfig tc.entityInfo e (ce.ceInputs.loaded.importEnv, tc.module') >>= evaluate . force
     pure case res of
       Left AllocationLimitExceeded ->
@@ -642,12 +691,13 @@ data Reply
   | Unsure Text
 
 -- | Run with this thread's allocation limited to so many bytes; past it, the
--- thread gets 'AllocationLimitExceeded'.
-withAllocationLimit :: Int64 -> IO a -> IO a
-withAllocationLimit bytes act = do
+-- thread gets 'AllocationLimitExceeded'. The other argument is told how many
+-- it was.
+withAllocationLimit :: Int64 -> (Int64 -> IO ()) -> IO a -> IO a
+withAllocationLimit bytes say act = do
   setAllocationCounter bytes
   enableAllocationLimit
-  act `finally` disableAllocationLimit
+  act `finally` (disableAllocationLimit >> getAllocationCounter >>= say . (bytes -))
 
 -- | A condition in its author's words where the source can be read, as
 -- printed where not.

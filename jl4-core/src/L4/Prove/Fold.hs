@@ -183,11 +183,13 @@ sDivide a b = case (readRational a, readRational b) of
   (_, Just 1) -> a
   _ -> SList [Atom "/", a, b]
 -- | Floor-modulo of two whole numbers: the sign follows the divisor, as
--- Haskell's 'mod', and the evaluator's.
+-- Haskell's 'mod', and the evaluator's. By a positive whole constant it is the
+-- integers' own remainder, which the solver decides where it may not decide
+-- @to_int@; of what is not whole there is none, so that its floor stands in.
 sModulo a b = case (readRational a, readRational b) of
   (_, Just 0) -> realLit 0
   (Just x, Just y) | denominator x == 1, denominator y == 1 -> realLit (fromInteger (numerator x `mod` numerator y))
-  (_, Just y) | y > 0, Just i <- intView a, denominator y == 1 -> toReal (SList [Atom "mod", i, intLit (numerator y)])
+  (_, Just y) | y > 0, denominator y == 1 -> toReal (SList [Atom "mod", floorInt a, intLit (numerator y)])
   _ -> sMinus a (sTimes b (toReal (floorInt (sDivide a b))))
 
 -- | A term plus a constant, with the constants of @x + 1 + 1@ added up, so

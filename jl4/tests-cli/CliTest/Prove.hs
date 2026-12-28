@@ -825,12 +825,12 @@ spec bin = describe "l4 prove" $ do
       Output code sout _ <- runL4 bin ["prove", operatorsFixture]
       code `shouldBe` ExitFailure 2
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
-      map (`verdictOf` sout) [10, 14, 18, 19, 20, 21, 26, 27, 29, 31] `shouldBe` replicate 10 "proved"
-      map (`verdictOf` sout) [12, 16, 23, 24] `shouldBe` replicate 4 "refuted"
+      map (`verdictOf` sout) [10, 14, 18, 19, 20, 21, 26, 27, 29, 31, 33] `shouldBe` replicate 11 "proved"
+      map (`verdictOf` sout) [12, 16, 23, 24, 34] `shouldBe` replicate 5 "refuted"
       -- a MODULO of a number that is not whole, or by zero, raises; the others are FALSE
       forM_ [12, 16] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
-      forM_ [23, 24] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-      sout `shouldSatisfy` ("14 #ASSERTs: 10 proved, 4 refuted\n" `isInfixOf`)
+      forM_ [23, 24, 34] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldSatisfy` ("16 #ASSERTs: 11 proved, 5 refuted\n" `isInfixOf`)
 
   -- A local definition and the argument of a ROUND are each bound once in the
   -- solver's question, so a chain of them does not multiply it; a limit stays as
@@ -1505,7 +1505,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
-      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048 -T:15\n"
 
   -- Z3_MEMORY_MB sets another limit, for a machine with less memory to spare,
   -- and the row names the limit z3 was given.
@@ -1515,7 +1515,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 1024 MB)" `isInfixOf`)
-      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024\n"
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024 -T:15\n"
 
   -- A limit that was asked for is not guessed at: a value that is not a whole
   -- number of megabytes is refused, as a Z3_EXE that names nothing is.
