@@ -49,7 +49,6 @@ import qualified Data.List as List
 import Data.List.Split (chunksOf)
 import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
-import Data.Time (fromGregorianValid)
 import qualified Data.Set as Set
 import Optics (gplate, toListOf, (%), (^.))
 
@@ -61,6 +60,7 @@ import L4.Nlg (Linearize, daydateLiteral, mixfixTokens, markedLinearizer, markFr
 import qualified L4.Nlg as Nlg
 import L4.Syntax
 import L4.TypeCheck.Types (CheckInfo (..), FunTypeSig (..), MixfixRegistry (..))
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio (prettyRatio)
 
 -- ----------------------------------------------------------------------------
@@ -2208,7 +2208,7 @@ dateFromArgs [d, m, y]
   -- Only a day that exists. @Date@ rolls an out-of-range day forward, so printing
   -- 29 February 2025 for what is 1 March would state a date the rule does not.
   | Just di <- intLit d, Just mi <- intLit m, Just yi <- intLit y
-  , isJust (fromGregorianValid yi (fromInteger mi) (fromInteger di)) =
+  , isJust (calendarDay yi mi di) =
       Just (showInt di <> " " <> monthName mi <> " " <> showInt yi)
 dateFromArgs _ = Nothing
 

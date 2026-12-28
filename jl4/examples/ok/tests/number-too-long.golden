@@ -43,3 +43,13 @@ number-too-long.l4:51:1-24:
   TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for 1025
 number-too-long.l4:52:1-35:
   TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for -999999999999
+number-too-long.l4:55:1-48:
+  DATE_FROM_DMY produced an invalid date from day=1, month=18446744073709551617, year=2020
+number-too-long.l4:56:1-48:
+  ""
+number-too-long.l4:57:1-48:
+  "bcdef"
+number-too-long.l4:58:1-43:
+  ""
+number-too-long.l4:61:1-31:
+  DATE_FROM_DMY expects integer day, but got: 1.5

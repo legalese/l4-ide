@@ -158,7 +158,7 @@ IMPORT daydate
 
 § `A year that is not a whole number`
 
--- `Date` stops with an internal error on a year that is not a whole number,
+-- `Date` stops with an error on a year that is not a whole number,
 -- "DATE_FROM_DMY expects integer year". YMD refuses, and names the year.
 #EVAL YMD 2026.5 7 1
 #EVAL YMD -2026.5 7 1

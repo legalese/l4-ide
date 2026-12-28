@@ -109,6 +109,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
 import qualified Data.IntMap.Strict as IntMap
@@ -3159,10 +3160,15 @@ expectInteger op n = do
     Nothing -> userException (NotAnInteger op n)
     Just i -> pure i
 
+-- | A number as a place in a text. One too long for an Int is a place past
+-- every text, and not the one it comes to as an Int.
+placeInText :: Rational -> Int
+placeInText = fromInteger . max (toInteger (minBound :: Int)) . min (toInteger (maxBound :: Int)) . floor
+
 expectWhole :: Text -> Rational -> Machine Integer
 expectWhole label n =
   case isInteger n of
-    Nothing -> internalException $ RuntimeTypeError label
+    Nothing -> userException $ UserError $ label <> ", but got: " <> prettyRatio n
     Just i -> pure i
 
 -- | Extract field names from a constructor's function type
@@ -3825,18 +3831,10 @@ isDateConstructor con =
 
 runDateToString :: Rational -> Rational -> Rational -> Machine Config
 runDateToString dayNum monthNum yearNum = do
-  dayInt <- expectIntegerNamed "day" dayNum
-  monthInt <- expectIntegerNamed "month" monthNum
-  yearInt <- expectIntegerNamed "year" yearNum
+  dayInt <- expectWhole "Expected an integer day" dayNum
+  monthInt <- expectWhole "Expected an integer month" monthNum
+  yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-expectIntegerNamed :: Text -> Rational -> Machine Integer
-expectIntegerNamed label n =
-  case isInteger n of
-    Just i -> pure i
-    Nothing ->
-      internalException $ RuntimeTypeError $
-        "Expected an integer " <> label <> " but got: " <> prettyRatio n
 
 formatDateParts :: Integer -> Integer -> Integer -> Text
 formatDateParts year month day =
@@ -4168,8 +4166,8 @@ runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
   start <- expectNumber val2
   len <- expectNumber val3
-  let startInt = floor start :: Int
-      lenInt = floor len :: Int
+  let startInt = placeInText start
+      lenInt = placeInText len
   -- Use Text.take and Text.drop for substring
   continueBackward $ ValString (Text.take lenInt (Text.drop startInt str))
 runTernaryBuiltin TernaryReplace val1 val2 val3 = do
@@ -4188,7 +4186,7 @@ runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dInt <- expectWhole "DATE_FROM_DMY expects integer day" dNum
   mInt <- expectWhole "DATE_FROM_DMY expects integer month" mNum
   yInt <- expectWhole "DATE_FROM_DMY expects integer year" yNum
-  case Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) of
+  case calendarDay yInt mInt dInt of
     Just day -> continueBackward (ValDate day)
     Nothing ->
       userException $ UserError $
@@ -4321,7 +4319,7 @@ runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   continueBackward listVal
 -- CHARAT: STRING → NUMBER → STRING
 runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
-  let i = floor idx :: Int
+  let i = placeInText idx
   in if i < 0 || i >= Text.length text
      then continueBackward $ ValString ""  -- Out of bounds returns empty string
      else continueBackward $ ValString (Text.singleton (Text.index text i))
