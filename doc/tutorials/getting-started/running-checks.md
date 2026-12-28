@@ -16,6 +16,8 @@ You can run them three ways:
 | [The editor](#editor)             |          |            | one `#ASSERT` at a time |
 | [The command line](#command-line) | yes      | yes        | yes                     |
 
+For a contract, ask [what is owed](#what-a-contract-owes) instead.
+
 [Find gaps and contradictions](checking-rules.md) shows what each check reports and how to read it.
 
 ## Legalese AI
@@ -31,6 +33,15 @@ Legalese AI runs the check on the file as it is in your editor, unsaved changes 
 - **A finding is about your rules as written**, and often about the text they come from. Legalese AI points it out; it does not change a rule just to make the finding go away.
 - **It runs only when asked**, by you or by Legalese AI as part of a task. Nothing runs when you edit.
 - **A check that takes more than two minutes is stopped.** Ask for a smaller one, such as one rule, or less time for the solver.
+
+### What a contract owes
+
+Legalese AI can also list who owes what in a contract, by when, and what happens if they don't:
+
+- "What does the buyer owe in `sale.l4` once the goods are delivered?"
+- "What happens in `loan.l4` if a payment is missed?"
+
+It reads the `#TRACE`s in a file: each one is a contract and what has happened so far. To ask about a contract without changing its file, keep the `#TRACE`s in a file of their own that `IMPORT`s it. On the command line this is `l4 lts`: see [What is owed now](../../reference/regulative/lts-list.md).
 
 ## Editor
 

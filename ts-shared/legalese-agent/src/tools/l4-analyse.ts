@@ -9,7 +9,8 @@ import { FILE_LEVEL, formatChecked, l4FileState } from './lsp.js'
 
 /**
  * l4__analyse — run one of the language server's analyses (`l4/verify`,
- * `l4/coverage`, `l4/prove`) on a file and hand the model its text report.
+ * `l4/coverage`, `l4/prove`, `l4/obligations`) on a file and hand the model
+ * its text report.
  *
  * It runs only when the model calls it, never after an edit: what an
  * analysis finds is a question about the rules, and often about the text
@@ -31,6 +32,7 @@ export const ANALYSIS_KINDS: readonly L4AnalysisKind[] = [
   'verify',
   'coverage',
   'prove',
+  'obligations',
 ]
 
 /** The options each analysis reads; any other is left out of the request. */
@@ -39,6 +41,7 @@ const OPTIONS_OF: Record<L4AnalysisKind, readonly (keyof L4AnalysisOptions)[]> =
     verify: ['decisions', 'maxNodes'],
     coverage: ['decisions', 'all', 'timeout'],
     prove: ['timeout'],
+    obligations: ['steps'],
   }
 
 export interface L4AnalyseContext {
@@ -153,7 +156,13 @@ function optionsFor(args: L4AnalyseArgs): {
   const takes = OPTIONS_OF[args.analysis]
   const options: L4AnalysisOptions = {}
   const unused: string[] = []
-  for (const key of ['decisions', 'maxNodes', 'all', 'timeout'] as const) {
+  for (const key of [
+    'decisions',
+    'maxNodes',
+    'all',
+    'timeout',
+    'steps',
+  ] as const) {
     if (args[key] === undefined) continue
     if (takes.includes(key)) Object.assign(options, { [key]: args[key] })
     else unused.push(key)
@@ -167,6 +176,7 @@ const NARROWER: Record<L4AnalysisKind, string> = {
   coverage:
     'Run it on fewer decisions (`decisions`), or with a lower `timeout`.',
   prove: 'Run it with a lower `timeout`.',
+  obligations: 'Run it on a file with fewer `#TRACE`s.',
 }
 
 function clip(text: string, kind: L4AnalysisKind): string {

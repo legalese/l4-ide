@@ -1,7 +1,7 @@
--- | The parameters of @l4/verify@, @l4/coverage@ and @l4/prove@: what each
--- defaults to, and the values refused, with the reasons the @l4@ command gives
--- for its options. That the reports themselves agree with the commands' is
--- l4-agreement-test's.
+-- | The parameters of @l4/verify@, @l4/coverage@, @l4/prove@ and
+-- @l4/obligations@: what each defaults to, and the values refused, with the
+-- reasons the @l4@ command gives for its options. That the reports themselves
+-- agree with the commands' is l4-agreement-test's.
 module AnalysisProtocolSpec (spec) where
 
 import Data.Aeson (Value, object, (.=))
@@ -10,6 +10,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..))
+import LSP.L4.Analysis.Obligations (ObligationsConfig (..))
 import LSP.L4.Analysis.Protocol
 import LSP.L4.Analysis.Prove (ProveConfig (..), settingSolvers)
 import LSP.L4.Analysis.Solver (SolverKind (..))
@@ -38,6 +39,9 @@ proveWith = proveWithSetting "default"
 -- | The same, for a reader whose setting @jl4.prove.solver@ is this.
 proveWithSetting :: Text -> [(Aeson.Key, Value)] -> Either Text ProveConfig
 proveWithSetting setting fields = parsed (params fields) >>= proveConfigFrom (settingSolvers setting)
+
+obligationsWith :: [(Aeson.Key, Value)] -> Either Text ObligationsConfig
+obligationsWith fields = parsed (params fields) >>= obligationsConfigFrom
 
 refusal :: Either Text a -> Maybe Text
 refusal = either Just (const Nothing)
@@ -72,6 +76,11 @@ spec = describe "the analysis requests' parameters" do
         `shouldBe` Just "timeout must be a whole number of seconds between 1 and 86400, not 86401"
     it "refuses a timeout that is not whole" do
       refusal (coverageWith ["timeout" .= (1.5 :: Double)]) `shouldNotBe` Nothing
+
+  describe "l4/obligations" do
+    it "leaves the step log out unless it is asked for" do
+      fmap (.showSteps) (obligationsWith []) `shouldBe` Right False
+      fmap (.showSteps) (obligationsWith ["steps" .= True]) `shouldBe` Right True
 
   describe "l4/prove" do
     it "keeps the solvers in the order given" do

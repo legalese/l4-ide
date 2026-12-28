@@ -1,0 +1,25 @@
+# What the next merge of main owes
+
+Status (2026-12-29): owed to the next merge of main into unstable. Each row is main's work that this merge recorded as merged but did not take.
+
+This merge changes no answer of `prove`, `coverage`, `verify`, `lts` or `explore`.
+The next merge takes main's whole files for the rows below, except where a row says otherwise.
+
+## Step A1: main up to 2904830e59 (legalese/l4-ide#1413 and #1410)
+
+| File                                        | What main has that unstable did not take                                                             | What the next merge does                                                                                                                     |
+| ------------------------------------------- | ---------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `jl4-lsp/src/LSP/L4/Analysis/Verify.hs`     | `verify` counts the contracts among what it skipped and says what lists them.                        | Take main's whole file.                                                                                                                      |
+| `jl4-lsp/src/LSP/L4/Analysis/Report.hs`     | `Surface.contractsReader`, which only that note reads.                                               | Take main's whole file.                                                                                                                      |
+| `jl4/app/L4/Cli/Lts.hs`                     | `renderReports`, its message for a file with no `#TRACE`, and the platform's line ends on stdout.    | Take main's file, and keep what only unstable's has, such as the norm log refusal.                                                           |
+| `jl4-core/src/L4/Lts/WhatIf.hs`             | `valueIn` for an act's operand. Unstable's own (legalese/l4-ide#1415) keeps the ledger literal-only. | Do not replace the file whole. Card S4 of the Explore Deadline Rulings holds main's `valueIn` back (`lexipedia-superset/LTS-VISUALISER.md`). |
+| `jl4/examples/lts/act-input.l4`             | A header comment written for main's list.                                                            | Follows `WhatIf.hs`.                                                                                                                         |
+| `jl4/examples/lts/expected/act-input.json`  | The answers of main's `WhatIf.hs`.                                                                   | Follows `WhatIf.hs`.                                                                                                                         |
+| `jl4/examples/lts/expected/act-input.txt`   | The answers of main's `WhatIf.hs`.                                                                   | Follows `WhatIf.hs`.                                                                                                                         |
+| `jl4/tests/LtsList.hs`                      | Nothing but shorter comments and case definitions.                                                   | Keep unstable's cases.                                                                                                                       |
+| `jl4-core/test/LtsWhatIfSpec.hs`            | Cases numbered 16, which unstable has as its cases 19.                                               | Follows `WhatIf.hs`.                                                                                                                         |
+| `doc/reference/regulative/lts-list.md`      | Main's wording of how an act's inputs are worked out.                                                | Follows `WhatIf.hs`.                                                                                                                         |
+| `jl4/tests-cli/CliTest/Lts.hs`              | Not on unstable. A new case expects the message for a file with no `#TRACE`.                         | Take it with `Cli/Lts.hs`.                                                                                                                   |
+| `jl4/tests-cli/CliTest/Verify.hs`           | Not on unstable. A new case expects the note that counts contracts.                                  | Take it with `Verify.hs`.                                                                                                                    |
+| `jl4/tests-agreement/Agreement/Analyses.hs` | Not on unstable. Main adds `l4/obligations`.                                                         | Take it when the directory comes back.                                                                                                       |
+| `jl4/tests-agreement/Agreement/Registry.hs` | Not on unstable. Main adds `l4/obligations`.                                                         | Take it when the directory comes back.                                                                                                       |
