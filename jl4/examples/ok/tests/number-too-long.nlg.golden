@@ -12,3 +12,10 @@ not `is a number` with 5E-18446744073709551617
 `decode number` with 1e999999999
 `decode number` with -2.5e-999999999
 `decode list` with [1, 1e999999999]
+`decode number` with 5e18446744073709551617
+`decode list` with [1, 2.5E-18446744073709551617]
+`decode text` with "5e18446744073709551617"
+`TRUNC` with 12.987 and 1024
+`TRUNC` with 12.987 and -1024
+`TRUNC` with 12.987 and 1025
+`TRUNC` with 12.987 and -999999999999
