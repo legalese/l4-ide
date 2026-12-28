@@ -942,8 +942,12 @@ ymdBadDay   = "YMD: that month has no such day in that year"
 isComputedYMD :: Resolved -> [Expr Resolved] -> Bool
 isComputedYMD r args =
   length args == 3
-  && "YMD" `elem` [ plainName r, unqualifiedRawNameToText (rawName (getActual r)) ]
+  && any (`elem` ymdNames) [ plainName r, unqualifiedRawNameToText (rawName (getActual r)) ]
   && any (isNothing . litNumber) args
+
+-- | daydate declares @\`YMD\` AKA \`Year month day\`@: two names, one function.
+ymdNames :: [Text]
+ymdNames = ["YMD", "Year month day"]
 
 litNumber :: Expr Resolved -> Maybe Rational
 litNumber = \case
@@ -1885,7 +1889,7 @@ mayRaiseL4 e = any risky (toListOf (cosmosOf (gplate @(Expr Resolved))) e)
   risky = \case
     DividedBy {} -> True
     Modulo {}    -> True
-    App _ r _    -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "YMD", "Date"]
+    App _ r _    -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "Date"] <> ymdNames
     _            -> False
 
 -- | R2's promised per-coercion note (§8.2). @CatExpr@ has no comment slot and
@@ -2479,14 +2483,21 @@ fnRef1 ctx = \case
 -- are still rejected.
 dateBuiltin :: Ctx -> Expr Resolved -> Text -> [Expr Resolved] -> Maybe (V CatExpr)
 dateBuiltin ctx e nm args = case (nm, args) of
-  ("YMD", [y, m, d])
-    | Just (yv, mv, dv) <- (,,) <$> litNumber y <*> litNumber m <*> litNumber d ->
+  (_, [y, m, d])
+    | nm `elem` ymdNames
+    , Just (yv, mv, dv) <- (,,) <$> litNumber y <*> litNumber m <*> litNumber d ->
         Just . pure $ case literalYMD yv mv dv of
-          Right (yi, mi, di) -> ELit (LDate yi mi di)
+          Right (yi, mi, di)
+            -- Catala's date literal holds a four-digit year and no sign; any
+            -- other year is built by the standard library.
+            | yi >= 0, yi <= 9999 -> ELit (LDate yi mi di)
+            | otherwise ->
+                EStdCall "Date.of_year_month_day"
+                  (map (ELit . LInt) [yi, toInteger mi, toInteger di])
           Left reason ->
             EImpossible (Just (reason <> " (" <> showPart yv <> "-"
                                <> showPart mv <> "-" <> showPart dv <> ")"))
-    | otherwise -> Just
+    | nm `elem` ymdNames -> Just
         ( (\y' m' d' -> ECall strictDateName [y', m', d'])
           <$> lowerExpr ctx y <*> lowerExpr ctx m <*> lowerExpr ctx d )
   ("DATE_YEAR",  [d]) -> Just (getter "Date.get_year" d)

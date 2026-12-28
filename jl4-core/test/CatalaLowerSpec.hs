@@ -494,6 +494,46 @@ spec = do
         , "#[error.message = \"YMD: that month has no such day in that year\"] impossible"
         ]
 
+    it "reads `Year month day` as `YMD`" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`millennium` MEANS `Year month day` 2000 1 1"
+        , ""
+        , "@export"
+        , "GIVEN m IS A NUMBER"
+        , "GIVETH A DATE"
+        , "`computed month` MEANS `Year month day` 2026 m 1"
+        ]
+      map (.clConseq) (ruleOf "millennium" (scopeBody "Millennium" m)).rdModeA
+        `shouldBe` [ConsEquals (ELit (LDate 2000 1 1))]
+      renderModule m `shouldSatisfy` Text.isInfixOf "declaration l4_ymd content date"
+
+    it "writes a year a date literal cannot hold through the standard library" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`before year zero` MEANS YMD -4 2 29"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`five digits` MEANS YMD 10000 1 1"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`short year` MEANS YMD 4 2 29"
+        ]
+      let out = renderModule m
+      mapM_ (\needle -> out `shouldSatisfy` Text.isInfixOf needle)
+        [ "Date.of_year_month_day of -4, 2, 29"
+        , "Date.of_year_month_day of 10000, 1, 1"
+        , "|0004-02-29|"
+        ]
+
   describe "R11: uninspected strings are elided, inspected ones are errors" $ do
     it "drops a STRING field from the structure and says so" $ do
       m <- lowerOk $ Text.unlines

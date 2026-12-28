@@ -40,6 +40,7 @@ import Data.Char (isAlphaNum, isDigit, toLower)
 import Data.Either (partitionEithers)
 import qualified Data.Map.Strict as Map
 import Data.Monoid (Any (..))
+import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 
@@ -2050,17 +2051,27 @@ refusedDateNames =
   , "DATE_SERIAL", "DATE_FROM_SERIAL", "DATE_FROM_DMY", "DATEVALUE", "TODAY"
   ]
 
--- | @YMD year month day@ — the STRICT constructor, so out-of-range components
--- are refused here, as L4 refuses them (by a @REFUSE@ in @daydate.l4@), rather
--- than being silently rolled.
+-- | @YMD year month day@ — the STRICT constructor, so a literal that names no
+-- date is refused here with the reason @daydate.l4@'s @YMD@ gives, rather than
+-- being rolled or cut to a whole number. The parts are checked in @daydate@'s
+-- order: the month, then the year, then the day.
 ymdCall :: [DAExpr] -> Either LF DAExpr
 ymdCall = \case
   [DANum y, DANum m, DANum d]
-    | Just iso <- isoDate (truncate y) (truncate m) (truncate d) -> Right (DADateLit iso)
-    | otherwise -> Left (LFFatal ("`YMD " <> tshow (truncate y :: Integer) <> " "
-                                   <> tshow (truncate m :: Integer) <> " "
-                                   <> tshow (truncate d :: Integer)
-                                   <> "` is out of range; L4 refuses it"))
+    | not (whole m && m >= 1 && m <= 12) ->
+        bad "YMD: the month is not a whole number from 1 to 12"
+    | not (whole y) -> bad "YMD: the year is not a whole number"
+    | whole d, Just iso <- isoDate (numerator y) (numerator m) (numerator d) ->
+        Right (DADateLit iso)
+    | otherwise -> bad "YMD: that month has no such day in that year"
+   where
+    whole r = denominator r == 1
+    bad reason =
+      Left (LFFatal ("`YMD " <> part y <> " " <> part m <> " " <> part d
+                      <> "` is refused by L4: " <> reason))
+    part r
+      | whole r   = tshow (numerator r)
+      | otherwise = tshow (fromRational r :: Double)
   [_, _, _] -> Left (LFFatal "`YMD` is lowered as a date LITERAL, so its three components must be \
                              \literal numbers (spec R12)")
   xs -> Left (LFFatal ("`YMD` takes three components, got " <> tshow (length xs)))

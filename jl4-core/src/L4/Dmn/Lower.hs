@@ -1089,9 +1089,8 @@ constantOf ctx = \case
 -- @YMD 2023 2 29@ and @YMD 2026 28 7@ still fall through to the raw-L4 path,
 -- because there is no day for either to denote.
 --
--- Folding it is what the library asks for — the guidance is that new code write
--- @YMD@, on ISO-order grounds —
--- and refusing it meant that a module written the recommended way emitted raw
+-- Folding it matters because the @writing-l4-rules@ skill asks new code to write
+-- @YMD@, on ISO-order grounds, and refusing it meant that a module written the recommended way emitted raw
 -- L4 that no engine can parse where the same date spelled @Date d m y@ emitted
 -- @date("YYYY-MM-DD")@.
 --

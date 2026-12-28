@@ -328,7 +328,7 @@ The options are:
   `__LEQ__` (predefined) of type FUNCTION FROM STRING AND STRING TO BOOLEAN
   `__LEQ__` (predefined) of type FUNCTION FROM BOOLEAN AND BOOLEAN TO BOOLEAN
   `__LEQ__` (defined at prelude.l4:796:1-10) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO BOOLEAN
-  `__LEQ__` (defined at daydate.l4:704:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Native overloads`.`__LEQ__` (defined at daydate.l4:790:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
 ```
 
 _(Probe `q10b-date-number.l4`, exit 1.)_
@@ -994,8 +994,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `is weekday` (defined at daydate.l4:550:1-13) of type FUNCTION FROM DATE TO BOOLEAN
-  `is weekday` (defined at daydate.l4:545:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:615:1-13) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:609:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK` — it is a one-line way to answer

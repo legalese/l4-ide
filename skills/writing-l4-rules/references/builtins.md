@@ -269,8 +269,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `is leap year` (defined at daydate.l4:564:1-15) of type FUNCTION FROM DATE TO BOOLEAN
-  `is leap year` (defined at daydate.l4:555:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:631:1-15) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:621:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK`.

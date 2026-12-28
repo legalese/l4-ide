@@ -294,6 +294,16 @@ spec bin = do
       sout `shouldSatisfy` ("if notice_rule_satisfied_scope:" `isInfixOf`)
       sout `shouldSatisfy` (not . ("not notice_rule_satisfied_scope or" `isInfixOf`))
 
+    it "refuses a literal YMD that names no date, with L4's reason" $ do
+      Output code _ serr <- runL4 bin ["export", "docassemble", "examples/docassemble/not-ok/ymd-refused.l4"]
+      code `shouldBe` ExitFailure 1
+      for_
+        [ "`YMD 2026.5 7.5 28` is refused by L4: YMD: the month is not a whole number from 1 to 12"
+        , "`YMD 2026.5 7 32` is refused by L4: YMD: the year is not a whole number"
+        , "`YMD 2026 7 28.5` is refused by L4: YMD: that month has no such day in that year"
+        ]
+        \reason -> serr `shouldSatisfy` (reason `isInfixOf`)
+
     it "refuses a deontic body by name (Regulative, Blocking)" $ do
       Output code _ serr <- runL4 bin ["export", "docassemble", "examples/docassemble/not-ok/deontic-body.l4"]
       code `shouldBe` ExitFailure 1

@@ -189,7 +189,7 @@ L4 distinguishes between **type constructors** and **value constructors** (data 
 
 - `DATE` is now a **builtin type** (no longer a record)
 - Performance improvement: opaque value at runtime, no field access overhead
-- The empty `§§ 'Type'` section at `daydate.l4:42` is a vestige of the old definition
+- The empty `§§ 'Type'` section at `daydate.l4:65` is a vestige of the old definition
 
 **For Migration:**
 

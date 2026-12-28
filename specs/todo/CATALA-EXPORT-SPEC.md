@@ -467,7 +467,8 @@ setting reconciles it (R3):
 
 - L4 `YMD` **refuses** a date that does not exist, with a reason that says whether the month, the
   year or the day is wrong (`daydate.l4`). The exporter keeps those reasons: a `YMD` of literals is
-  a date literal or an `impossible` carrying the reason, and any other `YMD` calls an emitted helper,
+  a date literal (or, for a year outside 0000 to 9999, a standard-library call) or an `impossible`
+  carrying the reason, and any other `YMD` calls an emitted helper,
   `l4_ymd`, that checks the same things in the same order. Catala's own `Date.of_year_month_day` is
   not used for it, because `integer of` would round a fractional part into a different date.
 - L4's lenient `Date day month year` is serial arithmetic that **rolls overflow forward**
