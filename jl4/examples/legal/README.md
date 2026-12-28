@@ -1,8 +1,8 @@
 # `jl4/examples/legal/` — encodings of real law, used as a regression corpus
 
 Every `.l4` here is an encoding of an actual body of law, and every one of them is a **regression
-test**: `jl4/tests/Main.hs` globs `legal/**/*.l4` and holds four goldens per file
-(`tests/<stem>.{golden,ep.golden,nlg.golden,schema.golden}`). A compiler change that alters output
+test**: `jl4/tests/Main.hs` globs `legal/**/*.l4` and holds five goldens per file
+(`tests/<stem>.{golden,ep.golden,nlg.golden,schema.golden,render.golden}`). A compiler change that alters output
 turns this directory red, which is the point of it.
 
 ## The corpus spans two repositories
@@ -92,7 +92,7 @@ subjects: `anti-social.l4`, `british-citizen-act.l4`, `ceo-performance-award.l4`
 
 ## Adding a file here
 
-Four goldens ship in the same commit as the `.l4`, or the whole suite goes red for the next person
+Five goldens ship in the same commit as the `.l4` (the four every corpus file has, and `.render.golden`, the rendered document), or the whole suite goes red for the next person
 — `failFirstTime` is `True`, so a file with no `tests/` directory fails rather than quietly
 blessing itself. `etc/check-corpus-goldens.mjs` runs on every PR with no path filter and names
 what is missing. See `AGENTS.md` §3.1 for the rule; the incidents that produced it are in `git log -p -- CLAUDE.md`.

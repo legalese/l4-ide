@@ -293,6 +293,7 @@ build_suites() { # build_suites <cabal target>...
 # the gate section). One of them can reach cabal: with no copy of this worktree's own `l4` and none on
 # PATH, doc/test-docs.sh asks `cabal list-bin jl4:l4` itself (doc/test-docs.sh:361-365), beside the suites.
 static_checks() {
+  step "check-corpus-goldens selftest" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs --selftest"
   step "check-corpus-goldens" bash -c "cd '$WT' && node etc/check-corpus-goldens.mjs"
 
   # Citations INTO legalese/canon. Selftest first -- a checker's green means

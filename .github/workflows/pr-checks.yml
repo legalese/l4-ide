@@ -589,7 +589,9 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: "24.x"
-      - name: Every corpus .l4 ships its four goldens
+      - name: The corpus check goes red where it should
+        run: node etc/check-corpus-goldens.mjs --selftest
+      - name: Every corpus .l4 ships its goldens
         run: node etc/check-corpus-goldens.mjs
 
       # Same lane, node-only, no `paths:` filter: a word we coined and then retired can be put

@@ -51,7 +51,7 @@ because a hand-edit has been ruled out — so read the diff rather than the exit
 legitimate way to move a golden here is to re-bless it in canon and bump the pin.
 
 The regression itself still runs: `canon/**` is an ordinary golden glob in `jl4/tests/Main.hs`,
-with the same semantics as `legal/**` — four goldens per file, `failFirstTime`. If the suite goes
+with the same semantics as `legal/**` — four goldens per file (a legal file has a fifth, its rendered document), `failFirstTime`. If the suite goes
 red here, the compiler's output moved; re-bless **in canon** and bump the pin.
 
 Blessing anywhere else in this repository means deleting the stale `.golden` and running
