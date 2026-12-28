@@ -316,6 +316,21 @@ spec = describe "the analysis requests" do
         (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
         wasAsked server `shouldReturn` True
 
+    -- a text is only a place in an order to the solver, so its script is the
+    -- same for another text
+    it "asks again when only a text in the #ASSERT has changed" do
+      withAnsweringSolver \server -> do
+        let about state = "ASSUME `the state` IS A STRING\n\n#ASSERT (NOT `the state` EQUALS \"" <> state <> "\") OR `the state` EQUALS \"" <> state <> "\"\n"
+        open server "rules" 1 (about "Texas")
+        hover server 2 2 10
+        _ <- nextAnswer server 30
+        wasAsked server `shouldReturn` True
+        removeFile (server.root </> "z3.in")
+        change server "rules" 2 (about "Ohio")
+        hover server 3 2 10
+        _ <- nextAnswer server 30
+        wasAsked server `shouldReturn` True
+
     it "asks no solver about anything but such an #ASSERT, and adds nothing there" do
       withAnsweringSolver \server -> do
         open server "rules" 1 hoverRules

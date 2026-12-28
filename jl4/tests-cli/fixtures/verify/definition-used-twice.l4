@@ -2,11 +2,12 @@
 
 -- A local definition (WHERE or LET) used more than once. Read through, each
 -- use is a copy of the definition, and a condition inside it is judged beside
--- the other copies. The first decision shows what that costs: nothing in it is
--- redundant, yet `c` is reported once for each use, because the other use
--- repeats it. `l4 verify` cannot tell that finding from the true ones
--- below, and its help and the doc page say so. One way to fix it is for the
--- drawing to keep one node for each use, and report a repeat at the use.
+-- the other copies. It is reported once, and only if no use needs it. The first
+-- decision shows what is left: nothing in it is redundant, yet `c` is reported,
+-- because each use repeats it for the other. `l4 verify` cannot tell that
+-- finding from the true ones below, and its help says so. One way to fix it is
+-- for the drawing to keep one node for each use, and report a repeat at the
+-- use.
 
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -17,8 +18,7 @@ DECIDE `both qualify` a b c IF
     GIVETH A BOOLEAN
     `qualifies` x MEANS x AND c
 
--- The same, for an alternative: `c` is reported once for each use, though
--- the rule is `a OR b OR c` and nothing in it is redundant. This one is new
+-- The same, for an alternative: `c` is reported, though the rule is `a OR b OR c` and nothing in it is redundant. This one is new
 -- with the check for an alternative the others already cover.
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 GIVETH A BOOLEAN
@@ -77,10 +77,8 @@ DECIDE `a name twice in an OR` a m n IF
 
 -- A definition with no parameters, used twice. `p OR c` is redundant, since
 -- `p` is asked for beside it, and is reported where it is written. The
--- definition's `a` and `b` are reported too, in the copy of it that `p OR c`
--- holds, because the other use repeats them, although deleting either one
--- changes the rule: two false findings beside a true one, the same limit as
--- the first two decisions.
+-- definition's `a` and `b` add nothing in the copy of it that `p OR c` holds,
+-- but the other use needs them, so they are not reported.
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `a definition with no parameters twice` a b c IF

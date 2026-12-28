@@ -5,7 +5,7 @@
 -- The first condition guards the second, because dividing by zero instalments
 -- has no answer: `10 / instalments` raises when `instalments` is zero.
 -- That input is decided by the first condition alone, so it still has to be
--- tested, and a cover point for each condition would lose it.
+-- tested, with the second condition as one that has no value there.
 @export default Whether each instalment is large
 GIVEN instalments IS A NUMBER
 GIVETH A BOOLEAN

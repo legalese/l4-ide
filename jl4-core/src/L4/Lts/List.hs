@@ -55,6 +55,7 @@ module L4.Lts.List
   , reportFrom
     -- * A trace that is not in the file
   , freshTrace
+  , notTried
   , outsetOf
     -- * Rendering
   , renderReport
@@ -189,6 +190,13 @@ reportFrom tr es =
     hasDeadline n = case n.lnDue of
       NoDeadline -> False
       _          -> True
+
+-- | The report on a contract that could not be tried at its outset, and why.
+notTried :: Expr Resolved -> Text -> TraceReport
+notTried contract why = MkTraceReport
+  { rpContract = Text.unwords (Text.words (prettyLayout contract)), rpLine = Nothing, rpEvents = [], rpClock = Just 0
+  , rpStanding = NotEvaluated why, rpOwed = [], rpEnabled = [], rpNext = Nothing, rpUnknown = [], rpDeadlines = []
+  , rpActions = [], rpSteps = [], rpAhead = Nothing }
 
 standingOf :: EvalDirectiveResult -> Standing
 standingOf res = case res.result of

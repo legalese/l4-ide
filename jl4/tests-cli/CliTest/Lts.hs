@@ -17,7 +17,7 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture, aheadFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture, aheadFixture, notTriedFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
@@ -37,6 +37,8 @@ noTraceFixture = fixtureDir </> "assert-clean.l4"
 aheadFixture = fixtureDir </> "lts-ahead.l4"
 -- two contracts and no #TRACE
 contractsFixture = fixtureDir </> "lts-contracts.l4"
+-- a contract no sample value can be made for, and one that makes a request
+notTriedFixture = fixtureDir </> "lts-not-tried.l4"
 
 -- | The other worked examples on the reference page, in the page's own directory.
 pageExample :: String -> FilePath
@@ -266,3 +268,12 @@ spec bin = describe "l4 lts" do
     case listed of
       Array reports -> map (stringAt "contract") (toList reports) `shouldBe` [Just "`the sale`", Just "`the loan` OF 0, Lender"]
       other -> expectationFailure ("expected an array, got " <> show other)
+
+  -- Neither is passed over, and no request is made for a contract nobody
+  -- wrote a #TRACE of.
+  it "--all lists the contracts it cannot try, says why, and makes no request" do
+    (code, sout, _) <- l4 ["lts", "--all", notTriedFixture]
+    code `shouldBe` ExitSuccess
+    forM_ [ "`the yearly review` OF `the employee`", "there are no sample values for its inputs"
+          , "`the order by post` OF", "it depends on a request (FETCH or POST), and none is made here. A #TRACE of it makes the request." ] \said ->
+      sout `shouldSatisfy` (said `isInfixOf`)

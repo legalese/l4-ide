@@ -16,6 +16,7 @@
 module LSP.L4.Analysis.Together
   ( Reply (..)
   , askTogether
+  , neverAnswers
   ) where
 
 import Base
@@ -104,6 +105,29 @@ askTogether solver effort program rule inputs every = case together <|> together
   own = Set.fromList [ getUnique r | i <- inputs, r <- i.inNames ]
   tshow :: Show a => a -> Text
   tshow = Text.pack . show
+
+-- | Of these conditions, those that come to a REFUSE whatever the inputs are,
+-- such as one that reads a rule that is still TBD. They are neither TRUE nor
+-- FALSE, and nothing can be said of them together with others.
+neverAnswers :: Solver -> Int -> ProveEnv -> Text -> [Input] -> [(Int, Expr Resolved)] -> IO [Int]
+neverAnswers solver effort program rule inputs conditions = case lowerAtoms program depth inputs rule (map snd conditions) of
+  Right space | space.asSpace.obRefuses, not space.asSpace.obCautious ->
+    solver.solverRun (effort * seconds) (script space) <&> \case
+      Left _ -> []
+      Right out ->
+        [ n | ((n, _), (Just CsUnsat, Just CsSat)) <- zip conditions (pairs (map readCheckSat (either (const []) id (parseSExprs out)))) ]
+  _ -> pure []
+ where
+  -- it gives no value, and would if a REFUSE did
+  script space = renderScript $
+    [SList [Atom "set-option", Atom ":rlimit", Atom (Text.pack (show (effort * stepsEach)))]]
+      <> space.asSpace.obPreamble
+      <> concat
+        [ [SList [Atom "push", Atom "1"], SList [Atom "assert", refused], SList [Atom "assert", space.asGives i], SList [Atom "check-sat"], SList [Atom "pop", Atom "1"]]
+        | i <- [0 .. length conditions - 1], refused <- [SList [Atom "not", Atom answersSymbol], Atom answersSymbol] ]
+  pairs = \case
+    a : b : more -> (a, b) : pairs more
+    _ -> []
 
 -- | How far a recursion is followed.
 depth :: Int

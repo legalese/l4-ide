@@ -128,6 +128,5 @@ Whether they say what the law says is still for you to judge.
 
 ## Next steps
 
-- [Run the checks](running-checks.md): from Legalese AI, the editor or the command line.
 - [Find gaps and contradictions](checking-rules.md): the two other checks, which need no `#ASSERT`.
 - [l4 prove](l4-cli/prove.md): the options of the command, and its use in scripts.

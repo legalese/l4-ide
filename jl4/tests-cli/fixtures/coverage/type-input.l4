@@ -1,0 +1,4 @@
+-- A rule that takes a type is covered with its other inputs.
+GIVEN t IS A TYPE, item IS A t, spare IS A t, `is broken` IS A BOOLEAN
+GIVETH A t
+`the one to use` item spare `is broken` MEANS IF `is broken` THEN spare ELSE item

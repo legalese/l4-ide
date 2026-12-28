@@ -84,7 +84,7 @@ import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart)
 import LSP.L4.Analysis.Report
 import LSP.L4.Analysis.Solver (Solver)
-import LSP.L4.Analysis.Together (Reply (..), askTogether)
+import LSP.L4.Analysis.Together (Reply (..), askTogether, neverAnswers)
 
 ----------------------------------------------------------------------------
 -- Configuration
@@ -166,6 +166,8 @@ data Finding = Finding
     -- ^ where to look: 'findingWrittenAt', else where its first atom is
   , findingCondition :: Text
     -- ^ the condition, in the rule's own words
+  , findingPlace     :: Maybe Place
+    -- ^ where the part of the rule that it is about is written
   }
 
 instance Aeson.ToJSON Finding where
@@ -190,6 +192,8 @@ data Analysis = Analysis
   , anNodes       :: Int
   , anFindings    :: [Finding]
   , anConstant    :: Maybe Bool
+  , anSilent      :: Bool
+    -- ^ it comes to a REFUSE at every input
   }
 
 data DecisionReport = DecisionReport
@@ -247,6 +251,7 @@ instance Aeson.ToJSON DecisionReport where
         , "mayRefuse" .= d.drRefusals
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
+          <> ["neverAnswers" .= True | a.anSilent]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
@@ -258,18 +263,23 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 analyseModule :: VerifyConfig -> Maybe Solver -> Maybe Text -> Rules.TypeCheckResult -> IO [DecisionReport]
 analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
-    report <- analyseDecide (together decide) cfg source tc callees decide
-    pure report { drRefusals = Set.toList (refusals decide) }
+    let why = refusals decide
+    report <- analyseDecide (if null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (null why)) cfg source tc callees decide
+    pure report { drRefusals = Set.toList why }
  where
   refusals = refusalReasons (map (.module') (tc : Rules.transitiveDependencies tc))
+  together decide silent sp = case solver of
+    Just z3 | cfg.coalesceAtoms ->
+      askTogether z3 cfg.effort program (decideName decide) (inputsOf decide) [ c | c@(v, _) <- conditionsIn sp, v `Set.notMember` silent ]
+    _ -> \_ _ -> pure mempty
+  silentIn decide sp = case solver of
+    Just z3 | cfg.coalesceAtoms ->
+      Set.fromList <$> neverAnswers z3 cfg.effort program (decideName decide) (inputsOf decide) (conditionsIn sp)
+    _ -> pure Set.empty
   -- An atom that is told apart from another of the same term, by the
   -- definitions it reads or as I/O, is not one to a solver. A REFUSE is
   -- neither TRUE nor FALSE.
-  together decide sp = case solver of
-    Just z3 | cfg.coalesceAtoms ->
-      askTogether z3 cfg.effort program (decideName decide) (inputsOf decide)
-        [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a) ]
-    _ -> \_ _ -> pure mempty
+  conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a) ]
   program = programOf tc
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
   inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
@@ -323,8 +333,8 @@ returnType m e = case getAnno e of
 moduleUriOf :: Rules.TypeCheckResult -> NormalizedUri
 moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 
--- | Analyse one decision, given how to learn which of its atoms can hold
--- together.
+-- | Analyse one decision, given how to learn which of its atoms never answer,
+-- and which of the others can hold together, and whether it may REFUSE.
 --
 -- Most findings are read off the normal form, whose conditions need not
 -- exist in the source; a redundant condition is read off the rule as written
@@ -336,9 +346,9 @@ moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 -- cases are read ('casesOf').
 analyseDecide
   :: Monad m
-  => (Space -> Ask m)
+  => (Space -> m (Set Int)) -> (Set Int -> Space -> Ask m) -> Bool
   -> VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> m DecisionReport
-analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
+analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide _ _ _ body0)
   | returned == Just TC.contractUnique = skipped (NoConditions True)
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
       Nothing
@@ -376,13 +386,15 @@ analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
     | cfg.coalesceAtoms = callMeanings cfg callees name space
     | otherwise = noMeanings space
   -- a call is asked about as what it means
-  checking meanings space = settled (askAbout space { spOrder = filter (`Map.notMember` meanings.cmDefs) space.spOrder }) (spaceOrder space)
-  known meanings space = Known
+  asked meanings space = space { spOrder = filter (`Map.notMember` meanings.cmDefs) space.spOrder }
+  checking meanings space silent = settled (askAbout silent (asked meanings space)) (spaceOrder space)
+  known meanings space silent = Known
     { knLabels = spaceLabels source space
     , knPositions = spacePositions space
     , knDefs = meanings.cmDefs
     , knListed = meanings.cmListed
-    , knRefusals = Map.keysSet (Map.filter isRefusal space.spAtoms)
+    , knRefusals = silent <> Map.keysSet (Map.filter isRefusal space.spAtoms)
+    , knMayRefuse = mayRefuse
     , knRuleAt = decideAt decide
     }
   report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear []
@@ -393,29 +405,35 @@ analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
         meanings = meaningsIn space1
         writtenNode = asWritten body
         (writtenExpr, space) = toBool meanings.cmSpace writtenNode
-    (findings, unclear) <-
+    ((neverSaid, findings), unclear) <-
       if isJust constant
-        then pure ([], 0)
-        else checking meanings space (analyseBody (known meanings space) bodyExpr (Written writtenExpr (siteStarts writtenNode)))
+        then pure ((False, []), 0)
+        else do
+          silent <- silentIn (asked meanings space)
+          checking meanings space silent (analyseBody (known meanings space silent) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
     pure $ report meanings Analysis
       { anAtoms = length (atomsOf normalised)
       , anAtomClasses = length (spaceOrder space1)
       , anNodes = nodeCount cfg.maxNodes normalised
       , anFindings = findings
       , anConstant = constant
+      , anSilent = neverSaid
       } unclear
 
   choosing cases
       | null cases = skipped (NoConditions False)
       | sum (map (nodeCount cfg.maxNodes) tests) > cfg.maxNodes = tooBig
       | otherwise = do
-          (findings, unclear) <- checking meanings meanings.cmSpace (neverReached (known meanings meanings.cmSpace) read')
+          let space = meanings.cmSpace
+          silent <- silentIn (asked meanings space)
+          (findings, unclear) <- checking meanings space silent (neverReached (known meanings space silent) read')
           pure $ report meanings Analysis
             { anAtoms = length (concatMap atomsOf tests)
             , anAtomClasses = length (spaceOrder space1)
             , anNodes = sum (map (nodeCount cfg.maxNodes) tests)
             , anFindings = findings
             , anConstant = Nothing
+            , anSilent = False
             } unclear
      where
       drawn = map (fmap (\e -> (testStart e, asWritten e))) cases
@@ -464,7 +482,7 @@ varFor sp pos a
 
 -- | A skeleton as a formula over the space's variables, keeping its
 -- shape node for node, so that a site of the formula is the same site of the
--- skeleton ('siteStarts').
+-- skeleton ('siteMap').
 toBool :: Space -> Node -> (Formula Int, Space)
 toBool sp0 n0 = runState (go n0) sp0
  where
@@ -603,23 +621,39 @@ unfoldableRules tc0 =
 -- The rule as written
 ----------------------------------------------------------------------------
 
--- | The rule drawn without the normal form, in the analysis's space: its
--- conjunctions are the drafter's own. A guarded chain's rows still carry the
--- negations of the guards before them, which nobody wrote; those copies have
--- no start, so 'wStarts' has no entry for them, and the walk reports a
+-- | A drawing of the rule, and it as a formula in the analysis's space. In the
+-- one without the normal form the conjunctions are the drafter's own. A
+-- guarded chain's rows still carry the negations of the guards before them,
+-- which nobody wrote; those copies have no start, and the walk reports a
 -- redundant condition only where it has one.
-data Written = Written
-  { wBody   :: Formula Int
-  , wStarts :: Map Text SrcPos
+data Drawn = Drawn
+  { dBody :: Formula Int
+  , dNode :: Node
   }
 
--- | Where each site of a skeleton starts in the source, named as
--- 'analyseBody' names sites.
-siteStarts :: Node -> Map Text SrcPos
-siteStarts = go "body"
+-- | A part of the rule as written: where it starts, or where the first of its
+-- parts does, and how large it is, which tells it from its own first part. A
+-- local definition that is used twice is drawn twice, and its parts are at the
+-- same places both times. So are the copies of a guard, if they count.
+type Place = (SrcPos, Int)
+
+placeOf :: Bool -> Node -> Maybe Place
+placeOf copies n = (, nodeCount maxBound n) <$> startOf n
+ where
+  startOf m = m.start <|> (if copies then m.origin else Nothing) <|> listToMaybe (mapMaybe startOf (parts m.skel))
+  parts = \case
+    SAnd xs -> xs
+    SOr xs -> xs
+    SNot x -> [x]
+    SImplies a b -> [a, b]
+    _ -> []
+
+-- | Something of each site of a skeleton, named as 'analyseBody' names sites.
+siteMap :: (Node -> Maybe a) -> Node -> Map Text a
+siteMap ofNode = go "body"
  where
   go site n =
-    maybe Map.empty (Map.singleton site) n.start <> children site n.skel
+    maybe Map.empty (Map.singleton site) (ofNode n) <> children site n.skel
   children site = \case
     SAnd xs -> Map.unions [ go (site <> ".and[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
     SOr xs -> Map.unions [ go (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
@@ -671,6 +705,15 @@ data Pass
     -- ^ a redundant condition or alternative, and only that
   deriving stock Eq
 
+-- | What a walk says of a part of the rule.
+data Met
+  = Wrong (Finding, Formula Int)
+  | Needed (Maybe Place) (Checks Bool)
+    -- ^ it is needed where it stands, if the check holds
+  | CanHold (Maybe Place)
+    -- ^ its conditions can all hold there, so it is not "unsat", though it may
+    -- still add nothing
+
 -- | What is known of one decision's atoms.
 data Known = Known
   { knLabels    :: Map Int Text
@@ -680,7 +723,8 @@ data Known = Known
   , knListed    :: Set Int
     -- ^ 'cmListed'
   , knRefusals  :: Set Int
-    -- ^ the atoms that are a REFUSE
+    -- ^ the atoms that are a REFUSE, or always come to one
+  , knMayRefuse :: Bool
   , knRuleAt    :: Maybe SrcPos
   }
 
@@ -733,6 +777,7 @@ mkFinding kn kind sign site e writtenAt message =
     , findingWrittenAt = writtenAt
     , findingAt = writtenAt <|> listToMaybe (mapMaybe (`Map.lookup` kn.knPositions) (varsOf e)) <|> kn.knRuleAt
     , findingCondition = clipText 160 (renderCondition label e)
+    , findingPlace = Nothing
     }
  where
   label u = Map.findWithDefault (tshow u) u kn.knLabels
@@ -842,24 +887,41 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
     others <- if left then concat <$> traverse (go (site <> ".otherwise") (ctx <> failed)) (zip [0 ..] rest) else pure []
     pure (concat each <> others)
 
-analyseBody :: Known -> Formula Int -> Written -> Checks [Finding]
-analyseBody kn body written = do
+-- | What is wrong with a BOOLEAN rule, and whether it comes to a REFUSE at
+-- every input.
+--
+-- A finding on a part of a local definition that is used twice, or of a guard
+-- that what is left to the cases after it depends on too, counts only if the
+-- part is needed at none of those places, and is then reported once.
+analyseBody :: Known -> Drawn -> Drawn -> Checks (Bool, [Finding])
+analyseBody kn normal written = do
     whole <- sat [] body
     if not whole
-      then pure
+      then pure $ (False,)
         [ mkFinding kn "unsat" False "body" body Nothing
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
-        top <- (<>) <$> topTautology <*> onlyRefuses
-        normal <- walk Normalised Map.empty [] [] "body" body
+        (neverSaid, refusing) <- onlyRefuses
+        top <- topTautology
+        found <- counted =<< walk Normalised normal [] [] "body" body
         -- The limbs the normal form reports dead, for the walk over the rule
         -- as written not to report the same condition again.
-        let deadLimbs = [ (f.findingSite, e) | (f, e) <- normal, f.findingKind == "dead-branch" ]
-        asWritten <- walk AsWritten (wStartsOf written) deadLimbs [] "body" written.wBody
-        pure (top <> map fst normal <> map fst asWritten)
+        let deadLimbs = [ (f.findingSite, e) | (f, e) <- found, f.findingKind == "dead-branch" ]
+        asWritten <- counted =<< walk AsWritten written deadLimbs [] "body" written.dBody
+        pure (neverSaid, top <> refusing <> map fst found <> map fst asWritten)
  where
-  wStartsOf w = w.wStarts
+  body = normal.dBody
+
+  counted met = do
+    let found = nubOrdOn (\(f, _) -> (f.findingKind, maybe (Left f.findingSite) Right f.findingPlace)) [ fe | Wrong fe <- met ]
+        needed = Map.fromListWith (flip (<>)) [ (p, [check]) | Needed (Just p) check <- met ]
+        holding = Set.fromList [ p | CanHold (Just p) <- met ]
+    flip filterM found \(f, _) -> case f.findingPlace of
+      Just p | f.findingKind == "unsat" && Set.member p holding -> pure False
+             | Just checks <- Map.lookup p needed -> not <$> anyCheck checks
+      _ -> pure True
+
   sat ctx e = sat' kn (ctx <> [e])
 
   isSeam FImplies {} = True
@@ -871,33 +933,47 @@ analyseBody kn body written = do
         holdsSomewhereFalse <- sat [] (FNot body)
         pure
           [ mkFinding kn "unreachable-outcome" True "body" body Nothing
-              "TRUE for every input: its conditions do not affect the answer"
+              (if kn.knMayRefuse
+                then "never FALSE: where it answers, it is TRUE"
+                else "TRUE for every input: its conditions do not affect the answer")
           | not holdsSomewhereFalse ]
 
   -- A rule's TRUE is an answer only where it is TRUE whatever is put for the
   -- REFUSEs in it.
   onlyRefuses
-    | Set.null kn.knRefusals || body `elem` map FVar (toList kn.knRefusals) = pure []
+    | Set.null kn.knRefusals = pure (False, [])
     | otherwise = do
-        let answering b = lowerFormula (Map.map (given b) kn.knDefs) (given b body)
+        let answers e = satisfiable [ lowerFormula (Map.map (given b) kn.knDefs) (given b e) | b <- [True, False] ]
             given b = mapFormula \case
               FVar v | Set.member v kn.knRefusals -> if b then FTrue else FFalse
               x -> x
-        answersTrue <- satisfiable [answering True, answering False]
-        pure
+        answersTrue <- answers body
+        answersFalse <- if answersTrue then pure True else answers (FNot body)
+        pure (not answersFalse,
           [ mkFinding kn "unsat" False "body" body Nothing
               "no input makes this rule TRUE: where it is not FALSE, it REFUSEs"
-          | not answersTrue ]
+          | not answersTrue, answersFalse ])
 
   -- One walk over one drawing. Below an unsatisfiable conjunction, a dead limb
   -- or an unsatisfiable scope everything is entailed, so the walk stops there.
   walk
-    :: Pass -> Map Text SrcPos -> [(Text, Formula Int)] -> [Formula Int] -> Text
-    -> Formula Int -> Checks [(Finding, Formula Int)]
-  walk pass starts dead = go []
+    :: Pass -> Drawn -> [(Text, Formula Int)] -> [Formula Int] -> Text
+    -> Formula Int -> Checks [Met]
+  walk pass drawn dead = go []
    where
     normalised = pass == Normalised
-    finding kind sign site e message = (mkFinding kn kind sign site e (Map.lookup site starts) message, e)
+    starts = if normalised then Map.empty else siteMap (.start) drawn.dNode
+    places = siteMap (placeOf normalised) drawn.dNode
+    placeAt site = Map.lookup site places
+    finding kind sign site e message =
+      Wrong ((mkFinding kn kind sign site e (Map.lookup site starts) message) { findingPlace = placeAt site }, e)
+    met site fs = if null fs then [Needed (placeAt site) (pure True)] else fs
+    -- the parts of what is under a NOT, each needed if some input meets it
+    under ctx site e = Needed (placeAt site) (sat ctx e) : case e of
+      FNot x -> under ctx (site <> ".not") x
+      FAnd xs -> concat [ under ctx (site <> ".and[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
+      FOr xs -> concat [ under ctx (site <> ".or[" <> tshow i <> "]") x | (i, x) <- zip [0 :: Int ..] xs ]
+      _ -> []
     unsat ctx e = not <$> sat ctx e
     -- the findings, where every check holds; the checks are made in order, and
     -- only until one fails
@@ -923,13 +999,13 @@ analyseBody kn body written = do
         | (ds, d) <- dead ]
     seamPart = takeWhile (`elem` ["body", "scope", "requirement"]) . Text.splitOn "."
 
-    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> Checks [(Finding, Formula Int)]
+    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> Checks [Met]
     go nv ctx site = \case
       e@(FAnd es) -> sat ctx e >>= \case
         False -> pure
           [ finding "unsat" False site e "these can never all hold at once here: a double bind"
           | normalised ]
-        True -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
+        True -> fmap (CanHold (placeAt site) :) . fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
           let arm = site <> ".and[" <> tshow i <> "]"
               ctx' = ctx <> [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
           entailed <- when'
@@ -942,7 +1018,7 @@ analyseBody kn body written = do
             ]
             [ finding "vacuous-guard" True arm ei
                 "already implied by the conditions beside it, so it excludes nothing" ]
-          (entailed <>) <$> go nv ctx' arm ei
+          (met arm entailed <>) <$> go nv ctx' arm ei
       FOr es -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
         let arm = site <> ".or[" <> tshow i <> "]"
             others = [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
@@ -958,7 +1034,7 @@ analyseBody kn body written = do
           [ finding "vacuous-guard" False arm ei
               "already covered by the alternatives beside it, so it admits nothing new" ]
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
-        (covered <>) <$>
+        ((if isDead then covered else met arm covered) <>) <$>
           if isDead
             then pure
               [ finding "dead-branch" False arm ei
@@ -993,7 +1069,7 @@ analyseBody kn body written = do
       -- mean its own opposite, so the normal form's walk stops. A redundant
       -- condition is looked for under it, in the same context.
       FNot e
-        | normalised -> pure []
+        | normalised -> pure (under ctx (site <> ".not") e)
         | otherwise -> go (nubOrd (varsOf e)) ctx (site <> ".not") e
       FVar _ -> pure []
       FTrue -> pure []
@@ -1125,7 +1201,7 @@ verifyText style file vr =
              <> " not checked on " <> (if nested == 1 then "its" else "their") <> " own" | nested > 0 ]
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
-      <> [ r.drName <> " may REFUSE: " <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
+      <> [ r.drName <> (if either (const False) (.anSilent) r.drResult then " never answers, it always REFUSEs: " else " may REFUSE: ") <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
       <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
       <> [ (if vr.compared then "" else
               "each condition stands alone here, so that two about one number can exclude each other is not seen" <> (if vr.config.coalesceAtoms then " (install z3, or set Z3_EXE)" else "") <> "; ")

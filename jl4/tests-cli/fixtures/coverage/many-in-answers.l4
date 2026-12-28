@@ -1,0 +1,8 @@
+-- One condition on top and twelve in an answer: too many to combine.
+GIVEN n IS A NUMBER, `is listed` IS A BOOLEAN
+GIVETH A BOOLEAN
+`is allowed` n `is listed` MEANS
+  IF `is listed`
+  THEN n EQUALS 1 OR n EQUALS 2 OR n EQUALS 3 OR n EQUALS 4 OR n EQUALS 5 OR n EQUALS 6
+    OR n EQUALS 7 OR n EQUALS 8 OR n EQUALS 9 OR n EQUALS 10 OR n EQUALS 11 OR n EQUALS 12
+  ELSE FALSE

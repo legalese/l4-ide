@@ -73,7 +73,7 @@ spec = describe "L4.Prove.Smt" $ do
     let asking numbers = Obligation
           { obPreamble = [], obFree = [], obDatatypes = Map.empty, obUnread = Set.empty, obIgnored = [], obGaps = []
           , obDepth = 20, obDeep = False, obRefuses = False, obCautious = False, obNonLinear = Nothing
-          , obLiterals = numbers, obDates = [], obTexts = [], obReached = Set.empty }
+          , obLiterals = numbers, obDates = [], obTexts = [], obTextOrder = False, obReached = Set.empty }
         ob = asking [0, 10]
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)

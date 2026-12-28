@@ -6,38 +6,16 @@ Lists every case a rule can be in, with an example of each and the rule's answer
 l4 coverage FILE
 ```
 
+[Find gaps and contradictions](../checking-rules.md#l4-coverage-every-case-with-an-example) shows a report and how to read it.
+
 It needs the z3 solver, which comes with the VS Code extension and the install script. If you [built `l4` yourself](README.md#build-from-source), install z3 too.
 
-## Example
+## Common tasks
 
-[checking-rules-example.l4](../checking-rules-example.l4)
-
-```bash
-l4 coverage checking-rules-example.l4 --decision 'the tax on'
-```
-
-```
-l4 coverage  checking-rules-example.l4
-
-  `the tax on`  3:1  4 buckets: 3 witnessed, 1 impossible
-    c1  `the income` GREATER THAN 50000  7:8
-    c2  `the income` GREATER THAN 10000  8:8
-    c1 c2
-    T  T    witnessed   the income = 50001  gives 15000.3
-    T  F    impossible
-    F  T    witnessed   answers differ: 2000.2, 10000, 9999.8
-                        the income = 10001  gives 2000.2
-                        the income = 50000  gives 10000
-                        the income = 49999  gives 9999.8
-    F  F    witnessed   the income = 0  gives 0  (+2 more)
-
-  1 decision covered: 4 buckets, 3 witnessed, 1 impossible
-  solver: Z3 version 4.15.4
-```
-
-`c1` and `c2` are the rule's conditions, and each row is one combination of them: `T` for true, `F` for false. Read the answers and ask whether each is the one the law intends. Here, earning 1 more than 50,000 raises the tax from 10,000 to 15,000.30.
-
-[Find gaps and contradictions](../checking-rules.md#l4-coverage-every-case-with-an-example) explains `witnessed`, `impossible` and `UNDECIDED`.
+- **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
+- **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
+- **Cover a rule with many conditions.** With more than 12, the report leaves some out and names them. Move a group of conditions to a rule of its own to cover them all.
+- **Cover a rule that is `not covered`.** The report says why, and what to change.
 
 ## Options
 
@@ -53,16 +31,14 @@ l4 coverage  checking-rules-example.l4
 
 ## Exit status
 
-| Status | Meaning                                                                 |
-| ------ | ----------------------------------------------------------------------- |
-| 0      | every case is decided                                                   |
-| 1      | the file has an error, or a file or an option could not be used         |
-| 2      | a case is `UNDECIDED`                                                   |
-| 3      | a rule could be covered only roughly or not at all; the report says why |
-
-If a rule could not be covered, the report says why and what to change. The other rules are still covered.
+| Status | Meaning                                                         |
+| ------ | --------------------------------------------------------------- |
+| 0      | every case is decided                                           |
+| 1      | the file has an error, or a file or an option could not be used |
+| 2      | a case is `UNDECIDED`                                           |
+| 3      | some conditions were left out, or a rule was not covered        |
 
 ## Related pages
 
-- [Test your rules](../testing-your-rules.md): turn the cases that matter into `#ASSERT`s
-- [l4 verify](verify.md) and [l4 prove](prove.md): the other two checks
+- [l4 verify](verify.md): find conditions that can never matter
+- [l4 prove](prove.md): be sure of a claim
