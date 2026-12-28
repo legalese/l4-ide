@@ -145,6 +145,23 @@ eq(
   const r = ratFromDecimalString("1.50");
   ok("1.50 -> 3/2", r.num === 3n && r.den === 2n);
 }
+// A rational is held written out in full, so a huge power of ten is refused,
+// at the limit jl4-core has.
+for (const s of ["1e999999999", "1e-999999999", "1e1025", "1.5e-1024"]) {
+  ok(
+    s + " is too long to write out",
+    (() => {
+      try {
+        ratFromDecimalString(s);
+        return false;
+      } catch {
+        return true;
+      }
+    })(),
+  );
+}
+ok("1e1024 is taken", ratFromDecimalString("1e1024").num === 10n ** 1024n);
+ok("0e999999999 is 0", ratFromDecimalString("0e999999999").num === 0n);
 ok(
   "0.1+0.2 via decimal parse == 3/10 (not f64)",
   (() => {
