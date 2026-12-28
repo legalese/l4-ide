@@ -47,17 +47,30 @@ describe('l4__analyse', () => {
     ])
   })
 
-  test('returns the errors instead when the file does not check, and asks for nothing', async () => {
+  test('returns the errors instead when the file does not parse, and asks for nothing', async () => {
     const { l4, tools } = session()
     l4.analysis = async () => ({ text: 'report' })
     l4.diagnostics.set(uriOf('/ws/rules.l4'), [
-      { severity: 'error', line: 0, message: 'bad' },
+      { severity: 'error', line: 0, message: 'bad', source: 'parser' },
+    ])
+    const out = await tools.analyse({ path: 'rules.l4', analysis: 'prove' })
+    assert.match(
+      out,
+      /^\[rules\.l4 prove\] not run: the file does not parse, so fix that first\n--- L4 diagnostics: 1 issue \(1 error\) ---\n/
+    )
+    assert.deepEqual(l4.analysesAsked, [])
+  })
+
+  test('runs on a file with a type error, whose report names what it left out', async () => {
+    const { l4, tools } = session()
+    l4.analysis = async () => ({ text: 'left out: 1 part of the file' })
+    l4.diagnostics.set(uriOf('/ws/rules.l4'), [
+      { severity: 'error', line: 0, message: 'bad', source: 'check' },
     ])
     assert.equal(
       await tools.analyse({ path: 'rules.l4', analysis: 'prove' }),
-      '[rules.l4 prove] not run: the file has errors, so fix them first\n--- L4 diagnostics: 1 issue (1 error) ---\nerror 1 → bad'
+      '[rules.l4 prove]\nleft out: 1 part of the file'
     )
-    assert.deepEqual(l4.analysesAsked, [])
   })
 
   test('says it did not run while the file is still being checked', async () => {
@@ -98,10 +111,12 @@ describe('l4__analyse', () => {
       decisions: ['x'],
       all: true,
       timeout: 5,
+      depth: 30,
+      steps: true,
     })
     assert.equal(
       out,
-      '[rules.l4 prove]\n(prove does not take `decisions`, `all`; ignored)\nreport'
+      '[rules.l4 prove]\n(prove does not take `decisions`, `steps`; ignored)\nreport'
     )
     await tools.analyse({
       path: 'rules.l4',
@@ -112,18 +127,21 @@ describe('l4__analyse', () => {
     })
     assert.deepEqual(
       l4.analysesAsked.map((a) => a.options),
-      [{ timeout: 5 }, { decisions: ['x'], all: true }]
+      [
+        { all: true, timeout: 5, depth: 30 },
+        { decisions: ['x'], all: true },
+      ]
     )
   })
 
   test("asks for a file's obligations, with the step log when wanted", async () => {
     const { l4, tools } = session()
     l4.analysis = async () => ({
-      text: 'No #TRACE directives found in this file. Nothing to do.',
+      text: 'Nothing to list: the file has no #TRACE directive.',
     })
     assert.equal(
       await tools.analyse({ path: 'rules.l4', analysis: 'obligations' }),
-      '[rules.l4 obligations]\nNo #TRACE directives found in this file. Nothing to do.'
+      '[rules.l4 obligations]\nNothing to list: the file has no #TRACE directive.'
     )
     await tools.analyse({
       path: 'rules.l4',
@@ -173,7 +191,7 @@ describe('l4__analyse', () => {
     )
     assert.equal(
       out,
-      '[rules.l4 coverage]\nStopped after 0 s without a report. Run it on fewer decisions (`decisions`), or with a lower `timeout`.'
+      '[rules.l4 coverage]\nStopped after 0 s without a report. Run it on fewer decisions (`decisions`), or with a lower `timeout` or `depth`.'
     )
   })
 

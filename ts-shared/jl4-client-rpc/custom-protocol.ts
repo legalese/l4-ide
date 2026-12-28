@@ -655,11 +655,21 @@ export interface CoverageParams {
   all?: boolean
   /** Seconds for each solver call and each evaluation, 1 to 86400. Default 10. */
   timeout?: number
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
 }
 
 /** `l4/prove`: prove or refute each `#ASSERT` that reads an ASSUME. */
 export interface ProveParams {
   textDocument: { uri: string }
+  /** Ask about every rule with an input too, with or without an `#ASSERT`: does
+   *  it answer for every input, and can it be both TRUE and FALSE? Slower.
+   *  Default `false`. */
+  all?: boolean
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
   /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
   timeout?: number
   /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
@@ -673,11 +683,16 @@ export interface ObligationsParams {
   textDocument: { uri: string }
   /** Also list what the contract did with each event. Default `false`. */
   steps?: boolean
+  /** Also list every contract no `#TRACE` runs, as it stands before anything
+   *  has happened. Default `false`. */
+  all?: boolean
 }
 
 /** What every analysis answers. A parameter the matching `l4` command would
- *  refuse is refused with InvalidParams; a file with errors (or importing
- *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
+ *  refuse is refused with InvalidParams; a file that cannot be read as L4
+ *  with RequestFailed. Of a file with other errors, the report covers what does
+ *  not depend on them, and names what it left out. A cancelled request
+ *  answers RequestCancelled. */
 export interface AnalysisResult {
   /** The report, as the analysis's `l4` command prints it with `--json`. */
   report: unknown

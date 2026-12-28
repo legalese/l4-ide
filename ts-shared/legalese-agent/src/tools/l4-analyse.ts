@@ -16,10 +16,10 @@ import { FILE_LEVEL, formatChecked, l4FileState } from './lsp.js'
  * analysis finds is a question about the rules, and often about the text
  * they formalize, to weigh before anything is changed.
  *
- * The file must parse and type-check first; otherwise its errors are returned
- * instead. A failed or stuck `#ASSERT` doesn't stop it: an assertion about
- * every value of an ASSUME can't be evaluated, and is what `prove` is for. An analysis that runs past {@link ANALYSE_DEADLINE_MS} is
- * cancelled, as is one whose turn is stopped, and the server stops it.
+ * The file must parse first; otherwise its errors are returned instead. Any
+ * other error leaves out only what depends on it, and the report names that.
+ * An analysis that runs past {@link ANALYSE_DEADLINE_MS} is cancelled, as is
+ * one whose turn is stopped, and the server stops it.
  */
 
 /** Longest an analysis may run before this tool cancels it. */
@@ -39,9 +39,9 @@ export const ANALYSIS_KINDS: readonly L4AnalysisKind[] = [
 const OPTIONS_OF: Record<L4AnalysisKind, readonly (keyof L4AnalysisOptions)[]> =
   {
     verify: ['decisions', 'maxNodes'],
-    coverage: ['decisions', 'all', 'timeout'],
-    prove: ['timeout'],
-    obligations: ['steps'],
+    coverage: ['decisions', 'all', 'timeout', 'depth'],
+    prove: ['all', 'timeout', 'depth'],
+    obligations: ['all', 'steps'],
   }
 
 export interface L4AnalyseContext {
@@ -98,8 +98,8 @@ export async function l4Analyse(
   if (checked?.pending) {
     return `${header} not run: the file is still being checked, so call again\n${formatChecked(checked)}`
   }
-  if (checked && l4FileState(checked).level < FILE_LEVEL.failedChecks) {
-    return `${header} not run: the file has errors, so fix them first\n${formatChecked(checked)}`
+  if (checked && l4FileState(checked).level === FILE_LEVEL.parseFailure) {
+    return `${header} not run: the file does not parse, so fix that first\n${formatChecked(checked)}`
   }
 
   const { options, unused } = optionsFor(args)
@@ -161,6 +161,7 @@ function optionsFor(args: L4AnalyseArgs): {
     'maxNodes',
     'all',
     'timeout',
+    'depth',
     'steps',
   ] as const) {
     if (args[key] === undefined) continue
@@ -174,9 +175,9 @@ function optionsFor(args: L4AnalyseArgs): {
 const NARROWER: Record<L4AnalysisKind, string> = {
   verify: 'Run it on fewer decisions (`decisions`).',
   coverage:
-    'Run it on fewer decisions (`decisions`), or with a lower `timeout`.',
-  prove: 'Run it with a lower `timeout`.',
-  obligations: 'Run it on a file with fewer `#TRACE`s.',
+    'Run it on fewer decisions (`decisions`), or with a lower `timeout` or `depth`.',
+  prove: 'Run it without `all`, or with a lower `timeout` or `depth`.',
+  obligations: 'Run it without `all`, or on a file with fewer `#TRACE`s.',
 }
 
 function clip(text: string, kind: L4AnalysisKind): string {
