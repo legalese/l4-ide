@@ -65,3 +65,21 @@ GIVETH A LIST OF NUMBER
 GIVEN n IS A NUMBER
 GIVETH A LIST OF NUMBER
 `pinned by system time` n MEANS `EVAL AS OF SYSTEM TIME` (Date 1 6 2023) (`rates by system time` n)
+
+-- 5. EVAL UNDER RULES ENCODED AT sets the axis that records when the rules were
+-- encoded, and no rule can read that axis yet, so no element of a list pinned
+-- by it can come out as a 7 under the pin and a 9 under the harness clock.
+-- What the pin decides is how far a rule may read the list: the first n of a
+-- list of 250 sevens, read by `l4 batch` with JL4_MAX_LIST_CELLS at 120,
+-- answers for 120 and fails, naming the limit, for 121. Without the pin
+-- on this form both rows answer.
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`sevens` n MEANS
+  IF n EQUALS 0 THEN EMPTY
+  ELSE 7 FOLLOWED BY `sevens` (n MINUS 1)
+
+@export the sum of the first n of 250 sevens pinned by the rules' encoding date
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`sum pinned by encoding date` n MEANS sum (take n (`EVAL UNDER RULES ENCODED AT` (Date 1 6 2023) (`sevens` 250)))
