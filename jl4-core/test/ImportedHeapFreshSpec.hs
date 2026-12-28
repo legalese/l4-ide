@@ -60,6 +60,7 @@
 -- original holds.
 module ImportedHeapFreshSpec (spec) where
 
+import Control.Exception (evaluate)
 import Control.Monad (foldM, forM, forM_)
 import Data.IORef (readIORef)
 import Data.List (mapAccumL)
@@ -67,12 +68,14 @@ import qualified Data.Map.Strict as Map
 import Data.Maybe (catMaybes)
 import qualified Data.Text as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
+import System.Mem (getAllocationCounter)
 import Test.Hspec
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Evaluate.ValueLazy (Environment, Reference (..), Thunk (..), Value (..))
 import L4.EvaluateLazy
-  ( EvalConfig
+  ( AssertionOutcome (..)
+  , EvalConfig
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
@@ -214,6 +217,40 @@ evalExprOf n r = case [ e | MkModule _ _ (MkSection _ _ _ _ ds) <- [onlyDirectiv
   [e] -> pure e
   other -> fail ("directive " <> show n <> " was to be one #EVAL, and there are " <> show (length other))
 
+-- | A module of this many @#ASSERT@s, each of which reads one of 60 rules that
+-- it imports. The 60 are in this many files, each of which imports one more
+-- file: a type with 1,200 values, which are names that no evaluation overwrites,
+-- so that a copy of the imports' heap leaves them out, and a copy of what a file
+-- sees has to put them back.
+assertsOver :: Int -> Int -> IO TypeCheckWithDepsResult
+assertsOver files asserts = case checkWithImports (vfsFromList (kinds : map file [1 .. files])) importer of
+  Left errs -> fail ("typecheck failed: " <> show errs)
+  Right ok  -> pure ok
+  where
+    perFile = 60 `div` files
+    shown = Text.pack . show
+    rule k i = "`rule " <> shown (k :: Int) <> " " <> shown (i :: Int) <> "`"
+    kinds = ("kinds.l4", "DECLARE Kind IS ONE OF " <> Text.intercalate ", " [ "`kind " <> shown i <> "`" | i <- [1 .. 1200 :: Int] ] <> "\n")
+    file k = ("rules" <> shown k <> ".l4", Text.unlines $ "IMPORT kinds" : concat
+      [ ["", "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN", rule k i <> " n MEANS n GREATER THAN " <> shown i]
+      | i <- [1 .. perFile] ])
+    importer = Text.unlines $
+      [ "IMPORT rules" <> shown k | k <- [1 .. files] ] <>
+        [ "#ASSERT " <> rule (1 + i `mod` files) (1 + i `mod` perFile) <> " 5000" | i <- [1 .. asserts] ]
+
+-- | What the evaluation of a module allocates, in bytes. Its imports are
+-- evaluated beforehand, and each of its directives, this many, is to hold.
+allocatedBy :: EvalConfig -> Int -> Int -> IO Double
+allocatedBy cfg files asserts = do
+  r <- assertsOver files asserts
+  env <- evaluate =<< importsEnv cfg r.tcdResolvedImports
+  counter0 <- getAllocationCounter
+  (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo env r.tcdModule
+  let holding = length [ () | res <- results, Assertion Holds <- [res.result] ]
+  holding `shouldBe` asserts
+  counter1 <- getAllocationCounter
+  pure (fromIntegral (counter0 - counter1))
+
 spec :: Spec
 spec = describe "an imported rule that reads a ledger, evaluated again on the imports' one environment (#1116)" do
   forM_
@@ -261,3 +298,33 @@ spec = describe "an imported rule that reads a ledger, evaluated again on the im
     Map.size (Map.filter (== "forced, cached for a temporal context") kinds) `shouldSatisfy` (> 0)
     shared <- forM [1, 0] \ i -> (,) i <$> evaluateOn cfg r env i
     Map.fromList shared `shouldBe` Map.fromList alone
+
+  -- Each directive takes its own copy of the imports' rules. A copy that also
+  -- builds, for every imported file, the table of all the names that file sees
+  -- costs the files times the names: a test file that imports 273 files took
+  -- 50 to 100 ms for each @#ASSERT@. One more directive over the same rules in
+  -- 60 files is to cost about what it costs over them in one.
+  --
+  -- Counted in the bytes this thread allocates, which nothing else running
+  -- changes, and as a ratio, so that no machine's speed is in it. Measured on
+  -- the change that builds a file's table only when a rule of it is read:
+  -- 0.98 with it, 2.3 without it.
+  it "costs one more directive about the same whether the imported rules are in one file or in 60" do
+    cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+    let oneMore files = do
+          few  <- allocatedBy cfg files 100
+          many <- allocatedBy cfg files 300
+          pure ((many - few) / 200)
+    inOne  <- oneMore 1
+    inMany <- oneMore 60
+    inMany / inOne `shouldSatisfy` (< 1.5)
+
+  -- Each directive evaluates the file's own rules anew, and is to do nothing for
+  -- the other directives: a file of 8,000 @#ASSERT@s spent 20 s on that. Counted
+  -- as above. Ten times the directives are to cost about ten times as much:
+  -- 8.5 on the change that stopped it, 35 before it.
+  it "costs about ten times as much for ten times the directives" do
+    cfg <- resolveEvalConfig (Just fixedNow) apiDefaultPolicy
+    few  <- allocatedBy cfg 1 400
+    many <- allocatedBy cfg 1 4000
+    many / few `shouldSatisfy` (< 15)

@@ -82,6 +82,7 @@ import L4.Discharge (dischargeModuleWith, sectionBinders, Binder (..))
 import qualified Base.DList as DList
 import qualified Base.Map as Map
 import qualified Base.Set as Set
+import qualified Data.IntMap.Lazy as LazyIntMap
 import qualified Data.IntMap.Strict as IntMap
 import qualified Base.Text as Text
 import L4.EvaluateLazy.Machine
@@ -2434,8 +2435,8 @@ evalModuleAndDirectivesWith :: (EvalDirective -> Eval r) -> Environment -> Modul
 evalModuleAndDirectivesWith runDirective env m = do
   ienv <- initialEnvironment
   let baseEnv = env <> ienv
-  -- First pass: get env' (the module's exported bindings) and the directive
-  -- count/order for the return value.
+  -- First pass: get env' (the module's exported bindings) and the directives,
+  -- in order.
   (env', directives0) <- evalModule baseEnv m
   -- STATE-AS-LEDGER CAF ISOLATION: each directive gets its OWN heap, of the
   -- module's top-level definitions AND of the imports' ('forEachDirectiveFreshHeap'),
@@ -2447,7 +2448,7 @@ evalModuleAndDirectivesWith runDirective env m = do
   -- 'env' is only ever COPIED, never forced: it is kept by the host between
   -- evaluations (jl4-lsp's Shake cache), and an evaluation that forced it would
   -- leave its answers to the next one (smucclaw/l4-ide#1116).
-  results <- forEachDirectiveFreshHeap (\_ -> pure ()) runDirective env baseEnv m (length directives0)
+  results <- forEachDirectiveFreshHeap (\_ -> pure ()) runDirective env baseEnv m directives0
   -- NOTE: We are only returning the new definitions of this module, not any imports.
   -- Depending on future export semantics, this may have to change.
   pure (env', results)
@@ -2457,7 +2458,13 @@ evalModuleAndDirectivesWith runDirective env m = do
 -- We re-run 'evalModule' once per directive, over that directive's copy of the
 -- imports: each pass re-'preAllocate's a fresh set of top-level References (all
 -- 'Unevaluated') and re-writes the body thunks into them, then we normal-form
--- just the i-th directive from THAT pass.
+-- just that directive, over THAT pass's environment.
+--
+-- The pass is over the module's rules alone. A directive names no rule and
+-- allocates nothing, so what the first pass made of it differs from what a later
+-- one would only in its environment, which is replaced here. Walking all the
+-- directives again for each of them took 20 s of a file of 8,000 @#ASSERT@s
+-- (measured 2026-12-28).
 --
 -- Why this is correct and minimal:
 --   * Top-level definitions are stored as shared 'Reference' IORefs that the lazy
@@ -2490,18 +2497,19 @@ forEachDirectiveFreshHeap
   -> Environment                  -- ^ the imports' environment, allocated once and never forced here: each directive gets its own copy
   -> Environment                  -- ^ base env (imports <> initial environment), allocated once
   -> Module Resolved
-  -> Int                          -- ^ number of directives (from the first pass)
+  -> [EvalDirective]              -- ^ the module's directives, as the first pass made them
   -> Eval [r]
-forEachDirectiveFreshHeap prepare runDirective importsEnv baseEnv m n =
-  for [0 .. n - 1] $ \i -> do
+forEachDirectiveFreshHeap _ _ _ _ _ [] = pure []
+forEachDirectiveFreshHeap prepare runDirective importsEnv baseEnv m directives = do
+  original <- readImportsHeap importsEnv
+  let rules = filterDirectivesFromModule m
+  for directives \ (MkEvalDirective r traced assertKind expr _ clk) -> do
     -- this directive's copy of the imports' heap, over the rest of the base env
-    let copyOf imports = imports <> baseEnv
-    directiveBase <- copyOf <$> freshImportsHeap importsEnv
-    (moduleEnv, dirs) <- evalModule directiveBase m  -- fresh preAllocate => fresh IORefs => Unevaluated CAFs
-    prepare (moduleEnv <> directiveBase)
-    case drop i dirs of
-      (d : _) -> runDirective d
-      []      -> error "forEachDirectiveFreshHeap: directive index out of range (evalModule produced fewer directives than the first pass)"
+    directiveBase <- (<> baseEnv) <$> freshImportsHeap original
+    (moduleEnv, _) <- evalModule directiveBase rules  -- fresh preAllocate => fresh IORefs => Unevaluated CAFs
+    let env = moduleEnv <> directiveBase
+    prepare env
+    runDirective (MkEvalDirective r traced assertKind expr env clk)
 
 -- | A copy of the imports' heap for ONE directive: a new 'Reference', at the
 -- same 'Address' and over a new cell, for every one that evaluation can
@@ -2514,7 +2522,7 @@ forEachDirectiveFreshHeap prepare runDirective importsEnv baseEnv m n =
 -- every later evaluation of the file, was served that answer instead of reading
 -- its own ledger (smucclaw/l4-ide#1116).
 --
--- What is copied, from the cell's current thunk:
+-- What is copied, from the thunk the cell held when 'readImportsHeap' read it:
 --
 --   * 'Unevaluated': a new 'Unevaluated', its thread marks empty (the original
 --     may be under evaluation by another thread, the copy is not);
@@ -2539,10 +2547,20 @@ forEachDirectiveFreshHeap prepare runDirective importsEnv baseEnv m n =
 --
 -- Each copy closes over the copies, not over the originals: its environment is
 -- the copies laid over the one it had. All of one file's top-level thunks close
--- over the same environment value, so the rewritten environment is built ONCE
--- per distinct one (by 'StableName': a miss costs a second build, never a wrong
--- answer) rather than once per Reference, which would cost the heap's size for
--- every one of them, per directive.
+-- over the same environment value, so there is one such environment for each
+-- imported file, and each names everything that file can see. Building them all
+-- costs the number of files times the names each sees, so each is built only
+-- when a rule of its file is first read, once for the directive: the new cells
+-- hold their thunks unbuilt. Built for every directive up front, as they were at
+-- first, they made @l4 run@ take 50 to 100 ms for each @#ASSERT@ of a test file
+-- that imports 273 files (measured 2026-12-28). What every directive
+-- still pays for is one new cell for each imported name that evaluation can
+-- overwrite.
+--
+-- The tables that a directive builds are counted in its own allocation, as the
+-- rest of its work is ('resetBudget'). While they were built up front they were
+-- not, so a directive close to @--max-eval-memory-mb@ can stop where it did not
+-- before 2026-12-28.
 --
 -- The originals are only read here, so a host's environment stays as it was
 -- allocated. That holds for rules whose every free name is in the environment
@@ -2553,49 +2571,63 @@ forEachDirectiveFreshHeap prepare runDirective importsEnv baseEnv m n =
 -- Ruled by Meng 2026-11-26 (CLEANSLATE): every @#EVAL@, @#TRACE@ and
 -- jl4-service request reads an imported rule afresh, as it reads the file's
 -- own, with no opt-out for the service (smucclaw/l4-ide#1116).
-freshImportsHeap :: Environment -> Eval Environment
-freshImportsHeap imports
-  | Map.null imports = pure imports
-  | otherwise = liftIO do
-      -- first, the cells: nothing is written to an original, and every copy
-      -- exists before any of them is closed over the others
-      cells <- for (Map.toList imports) \ (u, rf) -> do
-        thunk <- readIORef rf.pointer
-        if copyable thunk
-          then do
-            cell <- newIORef thunk
-            pure (Just (u, MkReference rf.address cell))
-          else pure Nothing
-      let fresh = Map.fromList (catMaybes cells)
-      rewritten <- newIORef (IntMap.empty :: IntMap.IntMap [(StableName Environment, Environment)])
-      let closeOver env' = do
-            name <- makeStableName $! env'
-            let hash = hashStableName name
-            known <- IntMap.findWithDefault [] hash <$> readIORef rewritten
-            case lookup name known of
-              Just done -> pure done
-              Nothing -> do
-                let !done = fresh <> env'
-                modifyIORef' rewritten (IntMap.insertWith (<>) hash [(name, done)])
-                pure done
-      -- then each copy over the copies
-      for_ (Map.elems fresh) \ rf -> do
-        thunk' <- readIORef rf.pointer >>= \ case
-          Unevaluated _ e env' -> Unevaluated Set.empty e <$> closeOver env'
-          WHNFWhen _ _ e env'  -> Unevaluated Set.empty e <$> closeOver env'
-          WHNF (ValClosure g e env') -> do
-            !env'' <- closeOver env'
-            pure (WHNF (ValClosure g e env''))
-          other                -> pure other
-        writeIORef rf.pointer $! thunk'
-      pure fresh
-  where
-    copyable = \ case
-      Unevaluated{}              -> True
-      WHNFWhen{}                 -> True
-      WHNF (ValClosure _ _ env') -> not (Map.null env')
-      WHNF ValAssumed{}          -> True
-      WHNF _                     -> False
+freshImportsHeap :: ImportsHeap -> Eval Environment
+freshImportsHeap original
+  | Map.null original.cells = pure Map.empty
+  | otherwise = liftIO $ fixIO \ fresh -> do
+      -- lazy in the environments, and so is each cell in its thunk: 'fresh' is
+      -- not looked at before every copy exists
+      let environments = LazyIntMap.map (fresh <>) original.environments
+      for original.cells \ cell -> do
+        pointer <- newIORef (cell.thunk environments)
+        pure $! MkReference cell.address pointer
+
+-- | The imports' heap as 'freshImportsHeap' copies it, read from the originals
+-- once for all the directives of a module.
+data ImportsHeap = MkImportsHeap
+  { cells        :: !(Map Unique ImportsCell)
+    -- ^ the references that evaluation can overwrite
+  , environments :: !(IntMap.IntMap Environment)
+    -- ^ the distinct environments that they close over
+  }
+
+data ImportsCell = MkImportsCell
+  { address :: !Address
+  , thunk   :: IntMap.IntMap Environment -> Thunk
+    -- ^ what a copy holds, given a copy of each of the environments
+  }
+
+-- | Read the originals. Two environments are the same if they are the same heap
+-- object ('StableName'): a miss costs a second build, never a wrong answer.
+readImportsHeap :: Environment -> Eval ImportsHeap
+readImportsHeap imports = liftIO do
+  -- the environments met so far: by hash, and by the number given to each
+  known  <- newIORef (IntMap.empty :: IntMap.IntMap [(StableName Environment, Int)])
+  met    <- newIORef IntMap.empty
+  let numberOf env' = do
+        name <- makeStableName $! env'
+        let hash = hashStableName name
+        same <- IntMap.findWithDefault [] hash <$> readIORef known
+        case lookup name same of
+          Just k  -> pure k
+          Nothing -> do
+            k <- IntMap.size <$> readIORef met
+            modifyIORef' known (IntMap.insertWith (<>) hash [(name, k)])
+            modifyIORef' met (IntMap.insert k env')
+            pure k
+      closingOver env' build = do
+        k <- numberOf env'
+        pure (Just (\ copies -> build (copies IntMap.! k)))
+      copied = \ case
+        Unevaluated _ e env'  -> closingOver env' (Unevaluated Set.empty e)
+        WHNFWhen _ _ e env'   -> closingOver env' (Unevaluated Set.empty e)
+        WHNF (ValClosure g e env')
+          | not (Map.null env') -> closingOver env' (WHNF . ValClosure g e)
+        WHNF v@ValAssumed{}   -> pure (Just (const (WHNF v)))
+        WHNF _                -> pure Nothing
+  cells <- for imports \ rf ->
+    fmap (MkImportsCell rf.address) <$> (copied =<< readIORef rf.pointer)
+  MkImportsHeap (Map.mapMaybe id cells) <$> readIORef met
 
 -- | Evaluate module with JSON input bindings for batch processing.
 -- JSON keys are matched to ASSUME'd L4 variables by name.
@@ -2611,13 +2643,13 @@ evalModuleAndDirectivesWithJSON :: LedgerDisplay -> Aeson.Value -> Environment -
 evalModuleAndDirectivesWithJSON disp json env m = do
   ienv <- initialEnvironment
   let baseEnv = env <> ienv
-  -- First pass: get moduleEnv (exports) and the directive count for the return value.
+  -- First pass: get moduleEnv (exports) and the directives, in order.
   (moduleEnv, dirs0) <- evalModule baseEnv m
   -- Same CAF-isolation rebuild as 'evalModuleAndDirectivesWith', but the per-pass
   -- 'prepare' hook re-applies the JSON ASSUME bindings to EACH fresh heap's
   -- combined environment — otherwise the freshly re-thunked References would lack
   -- the JSON-provided values.
-  results <- forEachDirectiveFreshHeap (writeJSONToReferences json) (nfDirective disp) env baseEnv m (length dirs0)
+  results <- forEachDirectiveFreshHeap (writeJSONToReferences json) (nfDirective disp) env baseEnv m dirs0
   pure (moduleEnv, results)
 
 -- | No caller: see 'evalModuleAndDirectivesWithJSON'. It passes no imports.
