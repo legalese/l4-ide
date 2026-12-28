@@ -314,6 +314,10 @@ doCheckProgramWithDependencies checkState checkEnv program =
         -- ('checkOpenedRead').
         [ MkCheckErrorWithContext (OpenedFieldCaptured c) None
         | c <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) (reverse st.openedCaptures)
+        , -- a read that two inputs both open is already an error naming both
+          -- (above): its advice is the right one, and this one would
+          -- contradict it
+          rangeOf c.fieldRead `notElem` map (rangeOf . (.fieldRead)) collisions
         ]
         where
           readInPhrases =

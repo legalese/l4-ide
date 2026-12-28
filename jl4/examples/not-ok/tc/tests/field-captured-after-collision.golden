@@ -1,0 +1,39 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: field-captured-after-collision.l4
+  Hidden: no
+  Range: 14:11-14:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-collision-at-opening
+  Message:
+    This input has a field name that an earlier input of the section also has:
+
+      applicant IS A Person
+
+    has a field named `bankrupt`, and so does applicant (a Person, declared at field-captured-after-collision.l4:11:11-20).
+    Neither one can be read by its bare name in this section. Write
+
+      applicant's bankrupt
+      applicant's bankrupt
+
+    wherever the body means one of them. (The bare read is at field-captured-after-collision.l4:17:21-29.)
+
+File: field-captured-after-collision.l4
+  Hidden: no
+  Range: 17:21-17:29
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-collision-at-read
+  Message:
+    Two inputs of this section have a field named
+
+      `bankrupt`
+
+    so on its own the name could belong to either:
+
+      applicant's bankrupt     (applicant IS A Person, declared at field-captured-after-collision.l4:11:11-20)
+      applicant's bankrupt     (applicant IS A Person, declared at field-captured-after-collision.l4:14:11-20)
+
+    Write the one you mean with its input in front, as shown.

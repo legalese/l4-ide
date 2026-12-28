@@ -156,6 +156,10 @@ The other thing can be a `WHERE` or `LET` local, a lambda input or a pattern var
 A constructor does not take the read, and neither does a thing of another type that is nearer than a rule's own input, or a definition of another type in a nearer section.
 A `WHERE`, `LET`, lambda or pattern local is found first whatever its type, so against a section input a local of another type takes the read, and the type error that follows is reported as well.
 Give the two different names.
+Where two sections declare the same input, the collision error above already reports the read, and this error says nothing more.
+
+Four shapes that are correct are refused as well, because the check cannot tell them from a capture, and each takes one rename: a lambda whose input has the same name and type as a section input; a pattern variable that is bound to the input itself; `LET applicant BE applicant`; and a rule head that names the input as a parameter without a `GIVEN` for it.
+The message says to give the two different names.
 
 Rung 6 is where the surprises live, and two of them are worth knowing.
 
