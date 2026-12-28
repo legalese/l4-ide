@@ -1082,16 +1082,15 @@ constantOf ctx = \case
 -- this comment said @YMD@ was "deliberately NOT folded" because its body is an
 -- @IF ... THEN candidate ELSE \<ASSUME bottom\>@ and a structural match would
 -- silently drop the refusal arm. That reasoning does not survive reading the
--- library: @YMD@'s refusal arm (@daydate.l4@:79-118) fires exactly when the
--- component round-trip through the lenient @Date@ fails, i.e. exactly when
--- @(y, m, d)@ is not a real calendar day — which is exactly when
+-- library: for the integer literals this fold reads, @YMD@ (@daydate.l4@)
+-- refuses exactly when @(y, m, d)@ is not a real calendar day — which is exactly when
 -- 'fromGregorianValid' returns 'Nothing' and this fold already declines. The
 -- refusal and the fold have the SAME domain, so folding cannot drop it:
 -- @YMD 2023 2 29@ and @YMD 2026 28 7@ still fall through to the raw-L4 path,
 -- because there is no day for either to denote.
 --
--- Folding it is what the library asks for — @daydate.l4@:79-100 documents
--- @YMD@ as the recommended constructor for new code, on ISO-order grounds —
+-- Folding it is what the library asks for — the guidance is that new code write
+-- @YMD@, on ISO-order grounds —
 -- and refusing it meant that a module written the recommended way emitted raw
 -- L4 that no engine can parse where the same date spelled @Date d m y@ emitted
 -- @date("YYYY-MM-DD")@.

@@ -2051,8 +2051,8 @@ refusedDateNames =
   ]
 
 -- | @YMD year month day@ — the STRICT constructor, so out-of-range components
--- are refused here exactly as L4 refuses them (through @daydate.l4@'s ASSUME
--- bottom) rather than being silently rolled.
+-- are refused here, as L4 refuses them (by a @REFUSE@ in @daydate.l4@), rather
+-- than being silently rolled.
 ymdCall :: [DAExpr] -> Either LF DAExpr
 ymdCall = \case
   [DANum y, DANum m, DANum d]
@@ -2060,7 +2060,7 @@ ymdCall = \case
     | otherwise -> Left (LFFatal ("`YMD " <> tshow (truncate y :: Integer) <> " "
                                    <> tshow (truncate m :: Integer) <> " "
                                    <> tshow (truncate d :: Integer)
-                                   <> "` is out of range; L4 refuses it through an ASSUME bottom"))
+                                   <> "` is out of range; L4 refuses it"))
   [_, _, _] -> Left (LFFatal "`YMD` is lowered as a date LITERAL, so its three components must be \
                              \literal numbers (spec R12)")
   xs -> Left (LFFatal ("`YMD` takes three components, got " <> tshow (length xs)))

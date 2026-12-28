@@ -651,7 +651,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
      An alternative that was not taken, and would remove the recognition: write `` `Months since year start to days` `` in `daydate.l4` without the recursion.
      It changes every trace and export that evaluates `Date`, which a rule author would notice, so it is for a ruling.
 7. **A REFUSE of a `DATE`.**
-   `YMD` refuses a day, month and year that make no date (`YMD refused an out-of-range month or day`).
+   `YMD` refuses a day, month and year that make no date (for example `YMD: that month has no such day in that year`).
    A refusal is the rule's own answer, neither true nor false, and R-V4 keeps it its own outcome class, so it is a point where the question is not defined, which the lowering says as it says a division by zero (`defined` is false there), but the two are reported differently: a counterexample at a division by zero is `refuted`, with the evaluator agreeing that it raises, and one at a refusal is `unknown`, saying the values and the refusal, and is not reported as `refuted` there.
    If the solver says anything else about a point the evaluator refuses at, that is an `ENCODING DEFECT`, and so is a refusal at a point where a proof is spot-checked.
    Two of the four places this is checked have a test, with a stub solver that says what a defective encoding would (the replay of a counterexample, and the spot check of a proof at a sample point).

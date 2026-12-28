@@ -55,7 +55,7 @@ describe('noResultMessage', () => {
 
 describe('declinedMessage', () => {
   const sentence =
-    'No query plan for `can this company raise`: it may refuse to answer, with the reason "YMD refused an out-of-range month or day".'
+    'No query plan for `can this company raise`: it may refuse to answer, with the reason "YMD: that month has no such day in that year".'
 
   it('gives the service’s own sentence for a rule that may refuse, not a generic error', () => {
     expect(
@@ -63,7 +63,7 @@ describe('declinedMessage', () => {
         error: sentence,
         kind: 'declined',
         rule: '`can this company raise`',
-        reasons: ['YMD refused an out-of-range month or day'],
+        reasons: ['YMD: that month has no such day in that year'],
       })
     ).toBe(sentence)
   })

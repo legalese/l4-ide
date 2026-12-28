@@ -134,7 +134,7 @@ This would eliminate the ambiguity where `DATE` serves dual roles and `Date` dif
 
 #### What `YMD` did and did not change
 
-`YMD year month day` has since landed in `daydate.l4` as the **recommended constructor for new code**. It is **additive and non-breaking** — it renames nothing, and builds through `Date day month year` — but it is deliberately STRICTER: `YMD` bounds-checks its arguments by component round-trip and refuses out-of-range input (a loud `ASSUME` bottom), where `Date` rolls or clamps silently. Strict literals via `YMD`; lenient arithmetic via `Date`.
+`YMD year month day` has since landed in `daydate.l4` as the **recommended constructor for new code**. It is **additive and non-breaking** — it renames nothing, and builds through `Date day month year` — but it is deliberately STRICTER: `YMD` checks the month, the year and the day, and refuses with a reason that says which is wrong, where `Date` rolls or clamps silently. Strict literals via `YMD`; lenient arithmetic via `Date`.
 
 So `YMD` does **not** discharge the rename proposed above — it addresses a different problem (argument _order_, not constructor _naming_). The `makeDate`/`newDate` question is **still open**, and `Date` remains the little-endian constructor it always was. If you are writing new code, use `YMD`; be prepared to update `Date`/`DATE` call sites if the rename ever lands.
 
@@ -153,7 +153,8 @@ L4 distinguishes between **type constructors** and **value constructors** (data 
 - **`YMD` function** (in `daydate.l4`) - **Recommended** way to construct DATE values from components
 
   - `YMD 1990 3 15` - from year, month, day (ISO 8601 order)
-  - _Builds_ through `Date day month year`, but it does **not** behave identically: it round-trips the components back out of the candidate date and REFUSES anything that did not survive. Prefer it on two grounds — big-endian order is harder to transpose, and a transposition that happens anyway is caught. **Corrected 2026-08-02**: this line used to say `YMD` "does **not** validate: a transposed `YMD 1990 15 3` silently overflows month 15 into 1991-03-03". That is `Date`'s behaviour, not `YMD`'s, and it contradicted the two other paragraphs in this same file (above, and under _What `YMD` did and did not change_) that say `YMD` bounds-checks. Measured with the built `l4` binary: `#EVAL YMD 1990 15 3` refuses with the reason `YMD refused an out-of-range month or day` (since 2026-09-06 a `REFUSE`; before that an `ASSUME` bottom that displayed as its own name), while `#EVAL Date 3 15 1990` → `DATE OF 3, 3, 1991`.
+  - _Builds_ through `Date day month year`, but it does **not** behave identically: a year that is not a whole number, or a month or a day that does not exist, refuses, with a reason that says which part is wrong. Prefer it on two grounds — big-endian order is harder to transpose, and a transposition that happens anyway is caught. `#EVAL YMD 1990 15 3` refuses with `YMD: the month is not a whole number from 1 to 12`, while `#EVAL Date 3 15 1990` → `DATE OF 3, 3, 1991`.
+  - a rule that calls `YMD` has no query plan, even when the date exists; the same rule written with `Date` has one
 
 - **`Date` function** (in `daydate.l4`) - supported little-endian constructor, used throughout existing corpora
 

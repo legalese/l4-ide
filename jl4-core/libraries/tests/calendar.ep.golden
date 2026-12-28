@@ -107,9 +107,9 @@ IMPORT daydate
 
 §§ `Refusals`
 
--- Named refusals, on the daydate pattern (daydate.l4, `YMD refused an
--- out-of-range month or day`): evaluation that reaches one stops with its
--- reason, and nothing can turn it back into a day.
+-- Named refusals, as daydate.l4's `YMD` also refuses: evaluation that
+-- reaches one stops with its reason, and nothing can turn it back into
+-- a day.
 
 GIVETH A NUMBER
 @nlg a refusal, because a day number below 365 is a count of days and not a calendar date

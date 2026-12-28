@@ -21,8 +21,8 @@ Verified at `afcef88f` (`jl4-core/libraries/daydate.l4`):
 - Serial-day arithmetic (`DATE_SERIAL`/`DATE_FROM_SERIAL`) over proleptic Gregorian dates.
 - **`Date d m y` is the lenient, rolling constructor** — `Date 31 2 y` rolls forward (Feb 31 →
   Mar 3); date arithmetic idioms rely on this (`Date 1 (month PLUS 6) year`).
-- **`YMD y m d` refuses** out-of-range components via a deliberate `ASSUME` bottom
-  (`` `YMD refused an out-of-range month or day` ``).
+- **`YMD y m d` refuses** a month or a day that does not exist, and a year that is not a whole
+  number, via a deliberate `REFUSE` that names which part is wrong.
 - No first-class duration type: durations are `NUMBER`s of days.
 - The Excel compatibility layer (`excel-date.l4`, see `EXCEL-DATE-COMPAT-SPEC.md`) adds
   1900/1904 serials, `DATEDIF`, `YEARFRAC`, workday/holiday logic — on top of daydate, in L4.

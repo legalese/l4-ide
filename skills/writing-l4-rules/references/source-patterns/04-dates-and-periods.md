@@ -727,7 +727,7 @@ Rolling is right when you \_want_ rolling month arithmetic and wrong for an anni
 
 **Not** "N months before X" computed by subtracting from the month component. `Date` does not roll a
 month of zero or less back into the previous year — it clamps it to January of the **same** year —
-and `YMD`, the bounds-checked constructor, refuses it outright:
+and `YMD`, the constructor that checks the date, refuses it outright:
 
 ```l4
 #EVAL Date 1 (3 MINUS 6) 2025
@@ -737,12 +737,11 @@ and `YMD`, the bounds-checked constructor, refuses it outright:
 ```text
 DATE OF 1, 1, 2025
 The model refuses to answer:
-  YMD refused an out-of-range month or day
+  YMD: the month is not a whole number from 1 to 12
 ```
 
 _(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_
-The refusal text above is the `dev` build's, measured 2026-11-28.
-`main` builds 109 and 112 refuse too, with `YMD: the month is not a whole number from 1 to 12` for this case, and build 98 has no `YMD`.
+An older `dev` build refuses with `YMD refused an out-of-range month or day` instead, and `main` build 98 has no `YMD`.
 Go backwards by adding to
 the **earlier** date and comparing, or by decrementing the year, which can never produce a month of
 zero.
@@ -959,7 +958,7 @@ resolution rather than about dates.
 
 | name                                  | signature                       | note                                                         |
 | ------------------------------------- | ------------------------------- | ------------------------------------------------------------ |
-| `YMD year month day`                  | `NUMBER NUMBER NUMBER → DATE`   | big-endian and bounds-checked; the one to write literals in  |
+| `YMD year month day`                  | `NUMBER NUMBER NUMBER → DATE`   | big-endian and checked; the one to write literals in         |
 | `Date day month year`                 | `NUMBER NUMBER NUMBER → DATE`   | little-endian and **lenient** — it rolls, see [4.9](#e4-9)   |
 | `Date days`                           | `NUMBER → DATE`                 | a day count back to a date                                   |
 | `Day date`                            | `DATE → NUMBER`                 | a date to its day count                                      |
