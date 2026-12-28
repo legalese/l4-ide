@@ -113,6 +113,8 @@ jobs:
               - 'experiments/axeyum/driver/**'
               - 'experiments/axeyum/bin/*.mjs'
               - 'experiments/axeyum/web/l4.mjs'
+              # The norm-log oracle is compared with the `l4` this job builds.
+              - 'etc/norm-log-oracle/**'
             typescript:
               - '**/*.ts'
               - '**/*.tsx'
@@ -1105,6 +1107,7 @@ jobs:
       # which has what the script needs (Unicode property escapes, Array.from,
       # codePointAt). The test FAILS rather than skips when CI is set and node is
       # missing, so a node-less run cannot pass unnoticed.
+      # `python3` is for the norm-log oracle (the last step of this job).
       - name: Install deps
         env:
           PACKAGES: >
@@ -1124,6 +1127,7 @@ jobs:
             xz-utils
             unzip
             nodejs
+            python3
         run: |
           for attempt in 1 2; do
             timeout --signal=KILL 480 apt install -y $PACKAGES < /dev/null && exit 0
@@ -1539,6 +1543,21 @@ jobs:
           name: mq-warmup-haskell
           path: /tmp/mq-warmup/
           retention-days: 7
+
+      # A second program, written from the specification and the pages and never
+      # from the implementation, says what each read of the norm log answers on
+      # some 490 small contracts, most of them with an UNTIL, an EXPIRES or a
+      # notice, and this compares the `l4` built here with it. Fixed seeds, no
+      # network. It says per family how many reads were compared, and what fails
+      # it is listed at the top of etc/norm-log-oracle/ci.py. A specification
+      # change that moves an answer has to change the program too: README.md there.
+      # It is the last step of the job, so that a red result skips nothing after it:
+      # the packages, the cache and the warm-up artifact do not wait for it.
+      - name: Compare l4 with the norm-log oracle
+        timeout-minutes: 20
+        run: |
+          python3 etc/norm-log-oracle/ci.py --selftest
+          python3 etc/norm-log-oracle/ci.py --l4 "$(cabal list-bin exe:l4)" --timeout 60
 
   # ============================================
   # Axeyum: the experimental solver of `l4 prove`, beside z3

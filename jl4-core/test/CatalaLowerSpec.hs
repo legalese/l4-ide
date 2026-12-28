@@ -460,6 +460,101 @@ spec = do
       refusal "negative_wide_day" "NegativeWideDay" "2020-3--18446744073709551613"
       conseqs "real_date" "RealDate" `shouldBe` [ConsEquals (ELit (LDate 2020 3 1))]
 
+    it "gives a literal YMD the evaluator's reason, and calls a helper that keeps all three otherwise" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`half year` MEANS YMD 2026.5 7 1"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`month before day` MEANS YMD 2026 13 32"
+        , ""
+        , "@export"
+        , "GIVEN m IS A NUMBER"
+        , "GIVETH A DATE"
+        , "`computed month` MEANS YMD 2026 m 1"
+        ]
+      let refusal rule scope expected =
+            case map (.clConseq) (ruleOf rule (scopeBody scope m)).rdModeA of
+              [ConsEquals (EImpossible (Just msg))] -> msg `shouldSatisfy` Text.isInfixOf expected
+              other -> expectationFailure ("expected an `impossible` refusal, got " <> show other)
+      refusal "half_year" "HalfYear" "YMD: the year is not a whole number"
+      refusal "month_before_day" "MonthBeforeDay" "YMD: the month is not a whole number from 1 to 12"
+      case map (.clConseq) (ruleOf "computed_month" (scopeBody "ComputedMonth" m)).rdModeA of
+        [ConsEquals (ECall "l4_ymd" [_, _, _])] -> pure ()
+        other -> expectationFailure ("expected a call of l4_ymd, got " <> show other)
+      let out = renderModule m
+      mapM_ (\needle -> out `shouldSatisfy` Text.isInfixOf needle)
+        [ "declaration l4_ymd content date"
+        , "#[error.message = \"YMD: the month is not a whole number from 1 to 12\"] impossible"
+        , "#[error.message = \"YMD: the year is not a whole number\"] impossible"
+        , "#[error.message = \"YMD: that month has no such day in that year\"] impossible"
+        ]
+
+    it "reads `Year month day` as `YMD`" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`millennium` MEANS `Year month day` 2000 1 1"
+        , ""
+        , "@export"
+        , "GIVEN m IS A NUMBER"
+        , "GIVETH A DATE"
+        , "`computed month` MEANS `Year month day` 2026 m 1"
+        ]
+      map (.clConseq) (ruleOf "millennium" (scopeBody "Millennium" m)).rdModeA
+        `shouldBe` [ConsEquals (ELit (LDate 2000 1 1))]
+      renderModule m `shouldSatisfy` Text.isInfixOf "declaration l4_ymd content date"
+
+    it "writes a year a date literal cannot hold through the standard library" $ do
+      m <- lowerOk $ Text.unlines
+        [ "IMPORT daydate"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`before year zero` MEANS YMD -4 2 29"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`five digits` MEANS YMD 10000 1 1"
+        , ""
+        , "@export"
+        , "GIVETH A DATE"
+        , "`short year` MEANS YMD 4 2 29"
+        ]
+      let out = renderModule m
+      mapM_ (\needle -> out `shouldSatisfy` Text.isInfixOf needle)
+        [ "Date.of_year_month_day of -4, 2, 29"
+        , "Date.of_year_month_day of 10000, 1, 1"
+        , "|0004-02-29|"
+        ]
+
+    it "keeps a ladder over literal YMDs, and drops it for a later condition whose YMD can refuse" $ do
+      let ladder second = Text.unlines
+            [ "IMPORT daydate"
+            , ""
+            , "@export"
+            , "GIVEN d IS A DATE"
+            , "      y IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`rate` d y MEANS"
+            , "  BRANCH"
+            , "    IF d AT LEAST YMD 2021 1 1 THEN 4"
+            , "    IF d AT LEAST " <> second <> " THEN 2"
+            , "    OTHERWISE 1"
+            ]
+          fellBack second = do
+            m <- lowerOk (ladder second)
+            pure (Text.isInfixOf "Mode A fallback" (renderModule m))
+      fellBack "YMD 2001 1 1" `shouldReturn` False
+      fellBack "YMD y 1 1" `shouldReturn` True
+      fellBack "YMD 2001 2 29" `shouldReturn` True
+
   describe "R11: uninspected strings are elided, inspected ones are errors" $ do
     it "drops a STRING field from the structure and says so" $ do
       m <- lowerOk $ Text.unlines

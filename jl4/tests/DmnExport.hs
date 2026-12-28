@@ -2509,7 +2509,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
 
         LogicContext _ -> expectationFailure "unexpected boxed context"
 
-    -- The OTHER date constructor (§15.4). `daydate.l4`:79-100 documents
+    -- The OTHER date constructor (§15.4). The `writing-l4-rules` skill gives
     -- `YMD y m d` as the recommended spelling for new code -- ISO order, and it
     -- REFUSES an out-of-range component where `Date` silently rolls one -- and
     -- the exporter used to punish exactly that: the recommended spelling

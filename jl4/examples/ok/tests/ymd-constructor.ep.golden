@@ -1,8 +1,8 @@
--- YMD: the ISO 8601-ordered, BOUNDS-CHECKED date constructor.
+-- YMD: the ISO 8601-ordered, CHECKED date constructor.
 --
 -- `YMD y m d` is the recommended constructor for new code. On valid input it
--- agrees with `Date d m y` exactly (it builds through Date); on out-of-range
--- input it REFUSES, where Date silently rolls. The pair is deliberate:
+-- agrees with `Date d m y` exactly (it builds through Date); on a date that
+-- does not exist it REFUSES, where Date silently rolls. The pair is deliberate:
 -- strict literals via YMD, lenient arithmetic via Date.
 --
 -- Harness clock: JL4_FIXED_NOW = 2025-01-31T15:45:30Z.
@@ -56,15 +56,13 @@ TIMEZONE IS "Etc/UTC"
 -- expected: 740808 — 619 days adrift of the intended 740189
 #EVAL DATE_SERIAL (Date 7 28 2026)
 
--- YMD answers the same transposition by REFUSING: the component round-trip
--- sees month 28 roll and lands on the refusal binding. A bare refused YMD
--- DISPLAYS as that binding's name (lazy WHNF); any USE of it is loud — see
--- the forcing probe below.
--- expected: `YMD refused an out-of-range month or day`
+-- YMD answers the same transposition by REFUSING, and its reason says that
+-- the month is the part that is wrong.
+-- expected: the refusal, "YMD: the month is not a whole number from 1 to 12"
 #EVAL YMD 2026 28 7
 
 
-§ `Bounds: the boundary days are valid, the rolled ones refuse`
+§ `Bounds: the boundary days are valid, the days past them refuse`
 
 -- expected: DATE OF 31, 12, 2026 — upper boundary of the year
 #EVAL YMD 2026 12 31
@@ -72,7 +70,7 @@ TIMEZONE IS "Etc/UTC"
 -- expected: DATE OF 29, 2, 2024 — a real leap day
 #EVAL YMD 2024 2 29
 
--- expected: the refusal, by name — 2023 has no Feb 29
+-- expected: the refusal, no such day — 2023 has no Feb 29
 #EVAL YMD 2023 2 29
 
 -- expected: DATE OF 1, 3, 2023 — Date's lenient roll of the same input,
@@ -80,16 +78,15 @@ TIMEZONE IS "Etc/UTC"
 -- via Date
 #EVAL Date 29 2 2023
 
--- expected: the refusal, by name — month 0 clamps in Date; YMD refuses it
+-- expected: the refusal, the month's — month 0 clamps in Date; YMD refuses it
 #EVAL YMD 2026 0 15
 
--- expected: the refusal, by name — day 32 rolls in Date; YMD refuses it
+-- expected: the refusal, no such day — day 32 rolls in Date; YMD refuses it
 #EVAL YMD 2026 1 32
 
--- Forcing a refused date through arithmetic is LOUD: since 2026-09-06 the
--- refusal is a REFUSE, so the directive reports "The model refuses to answer:
--- YMD refused an out-of-range month or day" (before that, the ASSUME bottom
--- stopped evaluation with "... but it is an assumed term").  expected: that
+-- Forcing a refused date through arithmetic gives the same refusal: the
+-- directive reports "The model refuses to answer: YMD: that month has no such
+-- day in that year".  expected: that
 #EVAL DATE_SERIAL (YMD 2023 2 29)
 
 

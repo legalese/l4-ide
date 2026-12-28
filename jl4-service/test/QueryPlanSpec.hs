@@ -418,6 +418,14 @@ twinAtomIdOf atoms =
 -- Tests
 -- ----------------------------------------------------------------------------
 
+-- | The three reasons of daydate's @YMD@, in the order the planner lists them.
+ymdReasons :: [Text]
+ymdReasons =
+  [ "YMD: that month has no such day in that year"
+  , "YMD: the month is not a whole number from 1 to 12"
+  , "YMD: the year is not a whole number"
+  ]
+
 spec :: Spec
 spec = do
   describe "jl4-service query plan" serviceTests
@@ -783,14 +791,14 @@ serviceTests = do
       (name, src) <- regcf "the exemption is available"
       answer <- serviceDecline [] name src
       answer `declinedWith` declineBody "`the exemption is available`"
-        ["YMD refused an out-of-range month or day", "no encoding of Part 227 exists for rule dates before 2022-09-20"]
-        "No query plan for `the exemption is available`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\" or \"no encoding of Part 227 exists for rule dates before 2022-09-20\"."
+        (ymdReasons <> ["no encoding of Part 227 exists for rule dates before 2022-09-20"])
+        "No query plan for `the exemption is available`: it may refuse to answer, with the reason \"YMD: that month has no such day in that year\", \"YMD: the month is not a whole number from 1 to 12\", \"YMD: the year is not a whole number\" or \"no encoding of Part 227 exists for rule dates before 2022-09-20\"."
     it "the person is a disqualifying covered person is declined, through YMD" do
       (name, src) <- regcf "the person is a disqualifying covered person"
       answer <- serviceDecline [] name src
       answer `declinedWith` declineBody "`the person is a disqualifying covered person`"
-        ["YMD refused an out-of-range month or day"]
-        "No query plan for `the person is a disqualifying covered person`: it may refuse to answer, with the reason \"YMD refused an out-of-range month or day\"."
+        ymdReasons
+        "No query plan for `the person is a disqualifying covered person`: it may refuse to answer, with the reason \"YMD: that month has no such day in that year\", \"YMD: the month is not a whole number from 1 to 12\" or \"YMD: the year is not a whole number\"."
 
   -- The VERDICT, end to end from L4 source (DESIGN §25.7). `determined` is the
   -- function's truth value and stays correct throughout; what these pin is that it is

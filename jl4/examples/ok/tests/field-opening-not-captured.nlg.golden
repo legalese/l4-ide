@@ -1,0 +1,5 @@
+`other type nearer` where `applicant` is `Person` where `bankrupt` is `FALSE`
+`local of another type` with `Person` where `bankrupt` is `FALSE`
+`helper of another type` with `Person` where `bankrupt` is `FALSE`
+`constructor in a pattern` with `Person` where `bankrupt` is `FALSE` and `applicant`
+`restated input` with `Person` where `bankrupt` is `FALSE`

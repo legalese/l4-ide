@@ -22,29 +22,59 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 
 ## Building a date
 
-| Function                               | Gives      | What it does                                                                                          |
-| -------------------------------------- | ---------- | ----------------------------------------------------------------------------------------------------- |
-| `YMD` year month day                   | DATE       | The date from its parts in ISO 8601 order, bounds-checked; recommended for new code: `YMD 2024 12 25` |
-| `Date` day month year                  | DATE       | The date from its parts: `Date 25 12 2024`                                                            |
-| `Date` days                            | DATE       | The date with this day number                                                                         |
-| `Date` text                            | MAYBE DATE | Reads an ISO date such as `"2025-06-15"`; any time and time zone are ignored                          |
-| `Date` datetime                        | DATE       | The date part of a DATETIME, ignoring time and time zone                                              |
-| `Week` week year                       | DATE       | The Monday of that ISO week                                                                           |
-| `Month` month year                     | DATE       | The first day of that month                                                                           |
-| `Year` year                            | DATE       | 1 January of that year                                                                                |
-| `Month` date, `Week` date, `Year` date | DATE       | The first day of the month, ISO week or year that contains `date`                                     |
-| `January` day year, ...                | DATE       | The date in that month: `March 1 2025`                                                                |
+| Function                               | Gives      | What it does                                                                 |
+| -------------------------------------- | ---------- | ---------------------------------------------------------------------------- |
+| `Date` day month year                  | DATE       | The date from its parts: `Date 25 12 2024`                                   |
+| `YMD` year month day                   | DATE       | The date from its parts, year first: `YMD 2024 12 25`                        |
+| `Date` days                            | DATE       | The date with this day number                                                |
+| `Date` text                            | MAYBE DATE | Reads an ISO date such as `"2025-06-15"`; any time and time zone are ignored |
+| `Date` datetime                        | DATE       | The date part of a DATETIME, ignoring time and time zone                     |
+| `Week` week year                       | DATE       | The Monday of that ISO week                                                  |
+| `Month` month year                     | DATE       | The first day of that month                                                  |
+| `Year` year                            | DATE       | 1 January of that year                                                       |
+| `Month` date, `Week` date, `Year` date | DATE       | The first day of the month, ISO week or year that contains `date`            |
+| `January` day year, ...                | DATE       | The date in that month: `March 1 2025`                                       |
 
 When the day is past the end of the month, or the month is past 12, `Date day month year` rolls forward: `Date 29 2 2025` is 1 March 2025, and `Date 7 28 2026` is 7 April 2028.
 `Days to date` is another name for `Date`.
 
+`YMD year month day` takes the year first, the month second and the day third, as ISO 8601 writes a date.
+`YMD` gives the date when that day exists in that month and year: `YMD 2024 2 29` is 29 February 2024, the same date as `Date 29 2 2024`.
+A year that is a whole number is not otherwise checked: `YMD 0 1 1` is 1 January of year 0.
+When the month or the day does not exist, or the year is not a whole number, it refuses to answer, with a reason that says which part is wrong ([REFUSE](../control-flow/REFUSE.md)).
+`#EVAL YMD 2026 28 7`, where the day and the month have changed places, prints:
+
+```text
+The model refuses to answer:
+  YMD: the month is not a whole number from 1 to 12
+```
+
+and `#EVAL YMD 2023 2 29`, a day that 2023 does not have, prints:
+
+```text
+The model refuses to answer:
+  YMD: that month has no such day in that year
+```
+
+and `#EVAL YMD 2026.5 7 1`, a year that is not a whole number, prints:
+
+```text
+The model refuses to answer:
+  YMD: the year is not a whole number
+```
+
+(`Date 1 7 2026.5` stops with an internal error, "DATE_FROM_DMY expects integer year", where `YMD` refuses.)
+`YMD` checks the month first, then the year, then the day, and gives the reason of the first that is wrong.
+A wrong month gives the month's reason, even when the year or the day is wrong too, and a wrong year gives the year's reason, even when the day is wrong too.
 `Year month day` is another name for `YMD`.
 
-`YMD` is **recommended for new code**.
-It builds the candidate through `Date` and then requires its year, month and day to equal the arguments, so any rolled component, such as `YMD 2026 28 7` (a transposition), `YMD 2023 2 29` (no such leap day), month 0 or day 32, REFUSES: it stops with the reason `YMD refused an out-of-range month or day` instead of computing a wrong date.
-It is a [`REFUSE`](../control-flow/REFUSE.md): no rule can turn it back into a date.
-`Date d m y` remains the deliberately lenient, rolling constructor (month arithmetic relies on it) and stays supported for existing corpora.
-A transposed `Date 7 28 2026` is not rejected: month 28 silently overflows into 2028-04-07.
+What to know before using `YMD`:
+
+- A rule that calls `YMD` has no query plan, even when the date exists, as in `YMD 2026 7 28`.
+  So a questionnaire built on the rule cannot ask for only the inputs it still needs; the same rule written with `Date` has a query plan ([REFUSE: the query plan](../control-flow/REFUSE.md#the-query-plan-declines-a-rule-that-may-refuse)).
+- The WASM backend (`jl4-mlir`) does not evaluate an `@export` that calls `YMD`, with the reason "REFUSE is not supported by the WASM backend"; evaluate it with jl4-service ([REFUSE: limits](../control-flow/REFUSE.md#limits-as-they-stand-today)).
+- `YMD` and `Year month day` are names in every file that imports `daydate`, or a library that imports it, such as `datetime`.
+  A file that also defines its own `YMD` or `Year month day` that takes three numbers and gives a date fails to check at each place it uses that name, with "There are multiple definitions for the identifier".
 
 [`l4 prove`](../../concepts/reviewing/proving-assertions.md#dates) reads `Date day month year`, `YMD`, a date plus or minus some days and the days between two dates for every date.
 It reads `Date` for every month, which `l4 run` does not: `l4 run` evaluates `Date` by a rule that calls itself once for each month, and stops at a recursion depth of about a million (`Date 1 1000000 2020` gives `Stack overflow: Recursion depth of 1000000 exceeded`), which `l4 prove` does not count as a counterexample.

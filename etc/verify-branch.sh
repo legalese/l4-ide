@@ -338,6 +338,22 @@ static_checks() {
     note "no built l4 to copy, so no .l4 file under doc/ was type-checked"
   fi
 
+  # The norm-log oracle: a second program, written from the specification, says what the reads of the
+  # norm log answer on some 490 small contracts, and this compares the copy of this worktree's build
+  # with it, as CI's Haskell job does (pr-checks.yml, etc/norm-log-oracle/README.md). It runs beside the
+  # test suites, so it starts two l4 processes at once and not one for each core. The selftest needs no l4.
+  if ! command -v python3 >/dev/null 2>&1; then
+    note "norm-log oracle SKIPPED: no python3 on PATH; CI's Haskell job still runs it"
+  else
+    step "norm-log oracle --selftest" bash -c "cd '$WT' && python3 etc/norm-log-oracle/ci.py --selftest"
+    if [ "$HAVE_DOCS_L4" = 1 ]; then
+      step "norm-log oracle, the fast set (this worktree's l4)" \
+        bash -c "cd '$WT' && python3 etc/norm-log-oracle/ci.py --l4 '$DOCS_BIN/l4' --jobs 2 --timeout 60"
+    else
+      note "norm-log oracle SKIPPED: no built l4 to copy"
+    fi
+  fi
+
   # Prettier over the WHOLE repo trips on a missing workspace package in a fresh
   # worktree (`@repo/prettier-config` under ts-apps), which is an install gap and
   # not a formatting defect. Check the files this branch actually changed, and
@@ -359,7 +375,7 @@ if [ "$QUICK" = 1 ]; then
   note "jl4-test SKIPPED (--quick)"
 fi
 
-# The copy of this worktree's own `l4` for the doc check (see static_checks). It is made
+# The copy of this worktree's own `l4` for the doc check and the norm-log oracle (see static_checks). It is made
 # here, in the foreground and before anything runs beside the test suites: `cabal list-bin`
 # is a cabal invocation, and two of those in one worktree can corrupt each other (AGENTS.md §2.1).
 DOCS_BIN="$PROBEDIR/docs-bin"

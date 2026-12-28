@@ -1,0 +1,250 @@
+{
+  "about": "The families of contracts (gen.py). A contract is named family:seed; its shape is shapes[(seed - base) mod the number of shapes]. \"ci\" lists the seeds of the fast set, \"large\" the range of the large run. refused_when_measured is the percentage of the reads that l4 refused on the build of 28 December 2026, of the reads that the oracle can answer; refused_at_most, the bound, is that plus five percentage points, rounded up.",
+  "regressions": {
+    "about": "The hand-written cases of regressions/.",
+    "refused_when_measured": 13.8,
+    "refused_at_most": 19
+  },
+  "families": {
+    "last-day": {
+      "about": "EXPIRES ON and EXPIRES AFTER: a duty with each kind of remedy, several duties, a chain, an ROR, a part that begins late, a group, an act as a second ending, what stands beside",
+      "base": 14100000,
+      "shapes": ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9"],
+      "reads": 30,
+      "large": {
+        "first_seed": 14100000,
+        "contracts": 495,
+        "refused_when_measured": 7.9,
+        "refused_at_most": 13
+      },
+      "ci": {
+        "refused_when_measured": 7.1,
+        "refused_at_most": 13,
+        "seeds": [
+          14100000, 14100001, 14100002, 14100003, 14100004, 14100005, 14100006,
+          14100007, 14100008, 14100009, 14100010, 14100011, 14100012, 14100013,
+          14100014, 14100015, 14100016, 14100017, 14100018, 14100019, 14100020,
+          14100021, 14100022, 14100023, 14100024, 14100025, 14100026, 14100027,
+          14100028, 14100029, 14100030, 14100031, 14100032, 14100033, 14100034,
+          14100035, 14100036, 14100037, 14100038, 14100039, 14100040, 14100041,
+          14100042, 14100043, 14100044, 14100045, 14100046, 14100047, 14100048,
+          14100049, 14100050, 14100051, 14100052, 14100053, 14100095, 14100085,
+          14100175, 14115792, 14112327, 14111197, 14110861, 14100285, 14100114,
+          14100464, 14117097, 14115180, 14113942, 14100472, 14100427, 14100400,
+          14100311
+        ]
+      }
+    },
+    "notice": {
+      "about": "notices: one, several, withdrawn, with an act as a second ending, given when all is done, seen by the part, a warning that starts a count, an ending inside",
+      "base": 15100000,
+      "shapes": ["n1", "n2", "n3", "n4", "n5", "n6", "n7", "n8"],
+      "reads": 30,
+      "large": {
+        "first_seed": 15100000,
+        "contracts": 480,
+        "refused_when_measured": 8.7,
+        "refused_at_most": 14
+      },
+      "ci": {
+        "refused_when_measured": 8.3,
+        "refused_at_most": 14,
+        "seeds": [
+          15100000, 15100001, 15100002, 15100003, 15100004, 15100005, 15100006,
+          15100007, 15100008, 15100009, 15100010, 15100011, 15100012, 15100013,
+          15100014, 15100015, 15100016, 15100017, 15100018, 15100019, 15100020,
+          15100021, 15100022, 15100023, 15100024, 15100025, 15100026, 15100027,
+          15100028, 15100029, 15100030, 15100031, 15100032, 15100033, 15100034,
+          15100035, 15100036, 15100037, 15100038, 15100039, 15100040, 15100041,
+          15100042, 15100043, 15100044, 15100045, 15100046, 15100047, 15112210,
+          15111186, 15100249, 15100335, 15112506, 15112274, 15110458, 15100418,
+          15100410, 15100393, 15113338, 15100450, 15100344
+        ]
+      }
+    },
+    "breached-first": {
+      "about": "the part was breached before its ending came",
+      "base": 16100000,
+      "shapes": ["x1", "x2", "x3", "x4", "x5", "x6"],
+      "reads": 36,
+      "large": {
+        "first_seed": 16100000,
+        "contracts": 360,
+        "refused_when_measured": 10.3,
+        "refused_at_most": 16
+      },
+      "ci": {
+        "refused_when_measured": 10.8,
+        "refused_at_most": 16,
+        "seeds": [
+          16100000, 16100001, 16100002, 16100003, 16100004, 16100005, 16100006,
+          16100007, 16100008, 16100009, 16100010, 16100011, 16100012, 16100013,
+          16100014, 16100015, 16100016, 16100017, 16100018, 16100019, 16100020,
+          16100021, 16100022, 16100023, 16100024, 16100025, 16100026, 16100027,
+          16100028, 16100029, 16100030, 16100031, 16100032, 16100033, 16100034,
+          16100035
+        ]
+      }
+    },
+    "kinds": {
+      "about": "several ending lines, windows, an ending inside an ended part, a remedy with an ending of its own, the UNTIL shorthand on a ban",
+      "base": 17100000,
+      "shapes": ["s2", "win", "nest", "rem", "ban"],
+      "reads": 30,
+      "large": {
+        "first_seed": 17100000,
+        "contracts": 300,
+        "refused_when_measured": 5.7,
+        "refused_at_most": 11
+      },
+      "ci": {
+        "refused_when_measured": 4.7,
+        "refused_at_most": 10,
+        "seeds": [
+          17100000, 17100001, 17100002, 17100003, 17100004, 17100005, 17100006,
+          17100007, 17100008, 17100009, 17100010, 17100011, 17100012, 17100013,
+          17100014, 17100015, 17100016, 17100017, 17100018, 17100019, 17100020,
+          17100021, 17100022, 17100023, 17100024, 17100025, 17100026, 17100027,
+          17100028, 17100029, 17100030, 17100031, 17100032, 17100033, 17100034,
+          17100211, 17100295, 17110278, 17100110, 17100061
+        ]
+      }
+    },
+    "dated": {
+      "about": "six shapes of last-day on a trace that starts on a date",
+      "base": 18100000,
+      "shapes": ["e1", "e2", "e3", "e4", "e6", "e8"],
+      "reads": 30,
+      "large": {
+        "first_seed": 18100000,
+        "contracts": 300,
+        "refused_when_measured": 6.7,
+        "refused_at_most": 12
+      },
+      "ci": {
+        "refused_when_measured": 7.8,
+        "refused_at_most": 13,
+        "seeds": [
+          18100000, 18100001, 18100002, 18100003, 18100004, 18100005, 18100006,
+          18100007, 18100008, 18100009, 18100010, 18100011, 18100179, 18100191
+        ]
+      }
+    },
+    "corners": {
+      "about": "a duty armed only because the last day is over, ties, a notice for a day already past, a withdrawal the contract does not allow, more remedies with an ending and more endings inside endings",
+      "base": 20100000,
+      "shapes": ["late", "tie", "tie2", "past", "rem2", "nest2"],
+      "reads": 30,
+      "large": {
+        "first_seed": 20100000,
+        "contracts": 420,
+        "refused_when_measured": 5.0,
+        "refused_at_most": 10
+      },
+      "ci": {
+        "refused_when_measured": 3.0,
+        "refused_at_most": 8,
+        "seeds": [
+          20100000, 20100001, 20100002, 20100003, 20100004, 20100005, 20100006,
+          20100007, 20100008, 20100009, 20100010, 20100011, 20100012, 20100013,
+          20100014, 20100015, 20100016, 20100017, 20100018, 20100019, 20100020,
+          20100021, 20100022, 20100023, 20100024, 20100025, 20100026, 20100027,
+          20100028, 20100029, 20100030, 20100031, 20100032, 20100033, 20100034,
+          20100035, 20112093, 20111853, 20100134, 20111122, 20110940, 20100408,
+          20100400, 20100372, 20111241, 20100410, 20110826, 20100336
+        ]
+      }
+    },
+    "narrow": {
+      "about": "small contracts whose reads reach what follows: an inner last day, a notice when all is done, two notice lines for one day, a second notice when all is done",
+      "base": 21100000,
+      "shapes": ["nest3", "done", "tie3", "done2"],
+      "reads": 40,
+      "large": {
+        "first_seed": 21100000,
+        "contracts": 320,
+        "refused_when_measured": 1.7,
+        "refused_at_most": 7
+      },
+      "ci": {
+        "refused_when_measured": 1.4,
+        "refused_at_most": 7,
+        "seeds": [
+          21100000, 21100001, 21100002, 21100003, 21100004, 21100005, 21100006,
+          21100007, 21100008, 21100009, 21100010, 21100011, 21100012, 21100013,
+          21100014, 21100015, 21100016, 21100017, 21100018, 21100019, 21100020,
+          21100021, 21100022, 21100023, 21100024, 21100025, 21100026, 21100027,
+          21100040, 21100257, 21100245, 21100097, 21100268, 21100081
+        ]
+      }
+    },
+    "until": {
+      "about": "one UNTIL line on a part: remedies, a RAND, an ROR, a group, a chain, claims and repairs, a ban, events at one instant, a read in the ending line",
+      "base": 9500000,
+      "shapes": ["u1", "u2", "u3", "u4", "u5", "u6", "u7", "u8", "u9", "u10"],
+      "reads": 40,
+      "large": {
+        "first_seed": 9500000,
+        "contracts": 600,
+        "refused_when_measured": 9.0,
+        "refused_at_most": 14
+      },
+      "ci": {
+        "refused_when_measured": 5.8,
+        "refused_at_most": 11,
+        "seeds": [
+          9500000, 9500001, 9500002, 9500003, 9500004, 9500005, 9500006,
+          9500007, 9500008, 9500009, 9500010, 9500011, 9500012, 9500013,
+          9500014, 9500015, 9500016, 9500017, 9500018, 9500019, 9500020,
+          9500021, 9500022, 9500023, 9500024, 9500025, 9500026, 9500027,
+          9500028, 9500029, 9500030, 9500031, 9500032, 9500033, 9500034,
+          9500035, 9500036, 9500037, 9500038, 9500039, 9512152, 9512862, 9500545
+        ]
+      }
+    },
+    "until-remedy": {
+      "about": "one UNTIL line round a remedy: the ending act named in the remedy, repairs and claims before and after the ending, a duty due on that day, a kept ban",
+      "base": 9600000,
+      "shapes": ["v1", "v2", "v3", "v4", "v5", "v6"],
+      "reads": 40,
+      "large": {
+        "first_seed": 9600000,
+        "contracts": 300,
+        "refused_when_measured": 6.9,
+        "refused_at_most": 12
+      },
+      "ci": {
+        "refused_when_measured": 5.9,
+        "refused_at_most": 11,
+        "seeds": [
+          9600000, 9600001, 9600002, 9600003, 9600004, 9600005, 9600006,
+          9600007, 9600008, 9600009, 9600010, 9600011, 9600012, 9600013,
+          9600014, 9600015, 9600016, 9600017, 9600018, 9600019, 9600020,
+          9600021, 9600022, 9600023, 9600024, 9600025, 9600026, 9600027,
+          9600028, 9600029, 9611978, 9600236, 9600072, 9600270, 9611870,
+          9611258, 9600240, 9600241
+        ]
+      }
+    },
+    "until-choice": {
+      "about": "an ROR inside the part that settles before the ending",
+      "base": 9700000,
+      "shapes": ["w1", "w2"],
+      "reads": 40,
+      "large": {
+        "first_seed": 9700000,
+        "contracts": 120,
+        "refused_when_measured": 4.2,
+        "refused_at_most": 10
+      },
+      "ci": {
+        "refused_when_measured": 1.1,
+        "refused_at_most": 7,
+        "seeds": [
+          9700000, 9700001, 9700002, 9700003, 9700004, 9700005, 9700006,
+          9700007, 9700008, 9700009, 9700010, 9700011
+        ]
+      }
+    }
+  }
+}

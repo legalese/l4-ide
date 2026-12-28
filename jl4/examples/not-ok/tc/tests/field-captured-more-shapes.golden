@@ -1,0 +1,87 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: field-captured-more-shapes.l4
+  Hidden: no
+  Range: 19:38-19:46
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-captured
+  Message:
+    This name is a field of the input `applicant`, but here `applicant` is not that input:
+
+      `bankrupt`
+
+    The input is declared at field-captured-more-shapes.l4:12:11-20 (applicant IS A Person).
+    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
+    where the `applicant` declared at field-captured-more-shapes.l4:16:15-24 answers to it.
+    So the field of that one would be read, and the input's would not.
+    Give the two different names.
+
+File: field-captured-more-shapes.l4
+  Hidden: no
+  Range: 30:41-30:49
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-captured
+  Message:
+    This name is a field of the input `applicant`, but here `applicant` is not that input:
+
+      `bankrupt`
+
+    The input is declared at field-captured-more-shapes.l4:27:11-20 (applicant IS A Person).
+    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
+    where the `applicant` declared at field-captured-more-shapes.l4:30:21-30 answers to it.
+    So the field of that one would be read, and the input's would not.
+    Give the two different names.
+
+File: field-captured-more-shapes.l4
+  Hidden: no
+  Range: 44:34-44:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-captured
+  Message:
+    This name is a field of the input `applicant`, but here `applicant` is not that input:
+
+      `bankrupt`
+
+    The input is declared at field-captured-more-shapes.l4:35:11-20 (applicant IS A Person).
+    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
+    where the `applicant` declared at field-captured-more-shapes.l4:39:1-10 answers to it.
+    So the field of that one would be read, and the input's would not.
+    Give the two different names.
+
+File: field-captured-more-shapes.l4
+  Hidden: no
+  Range: 57:38-57:46
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-captured
+  Message:
+    This name is a field of the input `applicant`, but here `applicant` is not that input:
+
+      `bankrupt`
+
+    The input is declared at field-captured-more-shapes.l4:48:11-20 (applicant IS A Person).
+    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
+    where the `applicant` declared at field-captured-more-shapes.l4:52:1-10 answers to it.
+    So the field of that one would be read, and the input's would not.
+    Give the two different names.
+
+File: field-captured-more-shapes.l4
+  Hidden: no
+  Range: 72:45-72:53
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/opened-field-captured
+  Message:
+    This name is a field of the input `applicant`, but here `applicant` is not that input:
+
+      `bankrupt`
+
+    The input is declared at field-captured-more-shapes.l4:68:11-20 (applicant IS A Person).
+    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
+    where the `applicant` declared at field-captured-more-shapes.l4:72:21-30 answers to it.
+    So the field of that one would be read, and the input's would not.
+    Give the two different names.

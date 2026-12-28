@@ -1,0 +1,20 @@
+-- A YMD of literals that names no date is refused by the export, with the
+-- reason L4 itself gives. The parts are checked in the order the month, the
+-- year, the day, so each rule below names the first part that is wrong.
+
+IMPORT daydate
+
+@export a month that is not whole, in a year that is not whole
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `wrong month` IF agreed AND DATE_DAY (YMD 2026.5 7.5 28) EQUALS 28
+
+@export a year that is not whole, on a day July does not have
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `wrong year` IF agreed AND DATE_DAY (YMD 2026.5 7 32) EQUALS 28
+
+@export a day that is not whole
+GIVEN agreed IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `wrong day` IF agreed AND DATE_DAY (YMD 2026 7 28.5) EQUALS 28

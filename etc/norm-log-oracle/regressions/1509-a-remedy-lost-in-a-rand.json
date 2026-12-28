@@ -1,0 +1,546 @@
+{
+  "issue": 1509,
+  "about": "A known difference (known.json). Alice's a0 failed on 2, so Bob owes a1 until 11. It stands in a RAND beside Carol's a2, as a side of an ROR whose other side is due on 8, and the last day is 4. UNTIL-SPEC section 2, rule 4, keeps a remedy that is still owed when the part ends; l4 loses it, and nothing is owed after the ending.",
+  "cases": [
+    {
+      "name": "the-other-member-has-no-date",
+      "about": "a2 is dropped on the last day (section 6.1, last point), so the RAND is not lost, and a1 is kept.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2"
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1,
+          "l4": "differs"
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 2,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "the-remedy-is-done-after-the-last-day",
+      "about": "The same, and Bob does a1 on 6.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2"
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a1 AT 6"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "the-other-member-fails-on-the-last-day",
+      "about": "a2 is due on 4. The RAND is lost on 4, and a side that is lost is let go only at the first instant after that, so a1 is still owed when the part ends.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2",
+              "within": 4
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 2,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "the-other-member-fails-on-the-last-day-and-the-remedy-is-done",
+      "about": "The same, and Bob does a1 on 6.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2",
+              "within": 4
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a1 AT 6"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "control-the-other-member-is-due-later",
+      "about": "a2 is due on 8.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2",
+              "within": 8
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "control-no-other-member",
+      "about": "The remedy is a side of the ROR by itself.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a1",
+              "within": 9
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "control-an-act-ends-the-part-on-that-day",
+      "about": "An act ends the part on 4, so a2, due on 4, has not failed, and a1 is kept.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "act",
+            "party": "Bob",
+            "act": "warn"
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2",
+              "within": 4
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES warn AT 4", "WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 1,
+          "after_event": 2
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 3
+        }
+      ]
+    },
+    {
+      "name": "the-rand-was-lost-before-the-last-day",
+      "about": "a2 was due on 3. consequences.md (RAND and ROR) says that such a RAND is dropped, with its open part, once an event later than its failure has passed, so a1 is not owed on 4. The issue counts this contract with the others, so the reads carry an open flag.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a0",
+              "within": 2,
+              "lest": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 9
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a2",
+              "within": 3
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 8
+          }
+        }
+      },
+      "events": ["WAITUNTIL 6", "WAITUNTIL 20"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false,
+          "later": 0.5,
+          "after_event": 2
+        }
+      ]
+    },
+    {
+      "name": "the-rand-was-lost-and-the-contract-has-no-ending",
+      "about": "The same with no ending: a1 is not owed after 3 either.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a1",
+              "within": 9
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a2",
+            "within": 3
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a3",
+          "within": 8
+        }
+      },
+      "events": ["WAITUNTIL 6"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false,
+          "later": 1,
+          "after_event": 1
+        }
+      ]
+    }
+  ]
+}

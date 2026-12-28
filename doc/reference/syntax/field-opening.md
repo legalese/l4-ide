@@ -149,6 +149,19 @@ Money` reads `amount` as the input, and `amount's amount` as its field;
 6. everything else — top-level definitions, constructors, and the record
    selectors themselves.
 
+A bare field name is the read of a field of an input, so it is `applicant's bankrupt` underneath, and the `applicant` in it is found like any other name: by its spelling and its type, nearest first.
+If what is found is not the input, the read takes the field of that other thing, and the input's is not read.
+That is an error, `check/opened-field-captured`, which says where the thing it found is declared.
+The other thing can be a `WHERE` or `LET` local, a lambda input or a pattern variable of that name, an input of that name on a rule written inside this one, a definition of that name in a section nearer than the one that declares the input, or a thing that answers to the name as an alias.
+A constructor does not take the read, and neither does a thing of another type that is nearer than a rule's own input, or a definition of another type in a nearer section.
+A `WHERE`, `LET`, lambda or pattern local is found first whatever its type, so against a section input a local of another type takes the read, and the type error that follows is reported as well.
+Give the two different names.
+Where two sections declare the same input, the collision error above already reports the read, and this error says nothing more.
+
+Three shapes that are correct are refused as well, because the check cannot tell them from a capture, and each takes one rename: a lambda whose input has the same name and type as a section input; a pattern variable that is bound to the input itself; and a rule head that names the input as a parameter without a `GIVEN` for it, where the answer is the argument's, as the author meant.
+(`LET applicant BE applicant` was never accepted: it is the ambiguity error `check/ambiguous-identifier`, and this error comes in addition.)
+The message says to give the two different names.
+
 Rung 6 is where the surprises live, and two of them are worth knowing.
 
 A field opened from a rule's own input **silently** beats a same-named section

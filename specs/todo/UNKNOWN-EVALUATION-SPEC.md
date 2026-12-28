@@ -1393,7 +1393,7 @@ Its evidence, each item re-read on `6ed297629` when this was recorded:
 - Beside the invariant, the docstring of `unwindFrame` that it says a second `try` "would also have to reckon with" (`:849`): its `RestoreCurrentParty` clause calls the unwind's restoring of the acting party "defense in depth" today, which "becomes load-bearing the moment anything catches an 'EvalException' and resumes evaluation mid-directive" (`:720-728`).
 - R7 (`specs/todo/PROPS-REDTEAM-2026-09-03.md:492-502`) specifies a refusal as "a throw at force, never a value", and records that "Refusal is order-dependent under lazy `AND`/`OR`" and "well-defined only if the verifier models left-to-right demand".
 - `TBD MEANS REFUSE "TBD: this rule has not been written yet"` (`jl4-core/libraries/prelude.l4:776`).
-- `YMD` (`jl4-core/libraries/daydate.l4:135-142`) refuses in its else arm (`:140`), which a join evaluates whenever the year is unknown.
+- `YMD` (`jl4-core/libraries/daydate.l4:126-139`) refuses in its else arms (`:135-137`), which a join evaluates whenever the year is unknown.
   The corpus calls it with a function's own input, `y` at `jl4/examples/ok/closing-the-loop/feiertage.l4:133`, whose `GIVEN` is at `:130`, so the year is whatever that function's caller supplies, and an unknown one reaches the refusing arm of a shipped library.
 - Today both cases are `Stuck` on the guard: `x AND TBD` and `IF x THEN TBD ELSE FALSE` name `x`, while `TBD AND x` refuses and `FALSE AND TBD` is `FALSE` (rows 73 to 76, probes `t07` to `t10`).
 

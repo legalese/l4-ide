@@ -1,0 +1,32 @@
+-- Field opening, old smucclaw/l4-ide#982 (legalese/l4-ide#1484), the other
+-- shape: a rule's own input and a nearer thing share a name, under a heading.
+-- The bare field name is the input's field, and the nearer thing took the read.
+-- Without the heading the same program is an ambiguity; with it, it used to
+-- answer from the wrong record in silence.
+
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+§ `Checks`
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `where local` applicant IF NOT bankrupt
+  WHERE applicant MEANS Person WITH bankrupt IS TRUE
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `let local` applicant IS
+  LET applicant BE Person WITH bankrupt IS TRUE
+  IN NOT bankrupt
+
+-- A different name for the local: no error.
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `other name` applicant IF NOT bankrupt
+  WHERE other MEANS Person WITH bankrupt IS TRUE
+
+-- Said out loud: no error.
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `says whose field` applicant IF NOT applicant's bankrupt
+  WHERE applicant MEANS Person WITH bankrupt IS TRUE

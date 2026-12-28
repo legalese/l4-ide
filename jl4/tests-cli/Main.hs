@@ -8575,8 +8575,8 @@ spec bin = do
         [ "1 March 2020"
         , "the date 1/18446744073709551619/2020"
         , "the date 18446744073709551619/3/2020"
-        , "the date 2020-18446744073709551619-1"
-        , "the date 2020-3-18446744073709551619"
+        , "the date 2020-18446744073709551619-1, if there is one"
+        , "the date 2020-3-18446744073709551619, if there is one"
         , "`DATE_FROM_DMY` with 1, 18446744073709551619 and 2020"
         ]
 
@@ -11150,14 +11150,19 @@ spec bin = do
       objField env "ok" `shouldBe` Just (Bool False)
 
     -- A rule that writes a date with YMD may refuse, even where the date is
-    -- valid, because daydate's YMD refuses an out-of-range month or day and this
+    -- valid, because daydate's YMD refuses a date that does not exist and this
     -- reads what is written. It is still analysed (the contradiction in the
     -- second rule is found) and marked; a rule with no date is not.
     it "analyses and marks a rule that writes a date with YMD, valid or not" $ do
       env <- jsonEnvelope bin ["verify", verifyRefuseYmdFixture, "--format", "json"]
+      let ymdReasons =
+            [ "YMD: that month has no such day in that year"
+            , "YMD: the month is not a whole number from 1 to 12"
+            , "YMD: the year is not a whole number"
+            ]
       mayRefuseByDecision env `shouldBe`
-        [ ("dated", ["YMD refused an out-of-range month or day"])
-        , ("`dated and contradictory`", ["YMD refused an out-of-range month or day"])
+        [ ("dated", ymdReasons)
+        , ("`dated and contradictory`", ymdReasons)
         ]
       lookup "dated" (findingsByDecision env) `shouldBe` Just []
       lookup "`dated and contradictory`" (findingsByDecision env) `shouldBe` Just ["unsat"]

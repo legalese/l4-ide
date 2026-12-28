@@ -1,5 +1,5 @@
 -- A rule that writes a date with YMD may refuse, even where the date is valid,
--- as YMD 2026 5 1 is: daydate's YMD refuses an out-of-range month or day, and
+-- as YMD 2026 5 1 is: daydate's YMD refuses a date that does not exist, and
 -- `l4 verify` reads what is written, not what the inputs are. The rule is still
 -- analysed (its contradiction is reported), and it is marked. `without a date`
 -- is the control: it writes no date, and is not marked.

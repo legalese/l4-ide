@@ -32,7 +32,8 @@ import Data.Char (isAlpha, isAlphaNum, isAscii, toUpper)
 import qualified Base.Text as Text
 import Data.Ratio (denominator, numerator)
 import qualified Data.Map.Strict as Map
-import Data.Time.Format.ISO8601 (iso8601Show)
+import Data.Time.Calendar (Day, toGregorian)
+import Text.Printf (printf)
 import Options.Applicative
 import System.Exit (exitFailure, exitSuccess)
 import System.FilePath (takeBaseName)
@@ -263,6 +264,15 @@ fillTests fields oracle m =
   -- expect, which is the self-comparison R7 exists to avoid.
   humanBlock v = SegProse [ "L4 computes that as: `" <> Text.strip v <> "`." ]
 
+-- | A date as @catala interpret -F json@ prints it: the year as C's @%04d@
+-- writes it, then the month and the day. For the years 0000 to 9999 that is
+-- ISO 8601; for year -4 Catala prints @-004@ where ISO 8601 writes @-0004@,
+-- and the test block must hold what Catala prints.
+catalaDate :: Day -> Text
+catalaDate d = Text.pack (printf "%04d-%02d-%02d" y m dd)
+ where
+  (y, m, dd) = toGregorian d
+
 -- | Render an L4 normal form the way @catala interpret -F json@ prints the
 -- corresponding Catala value.
 --
@@ -270,7 +280,7 @@ fillTests fields oracle m =
 -- fdf4ccd5 (it reports 1.2.1, but it is not the 1.2.1 release, which prints
 -- numbers as decimals and fails these tests; see the Catala page under doc):
 -- numbers are exact rationals rendered as strings (@\"1000\"@, @\"5/2\"@,
--- @\"1/3\"@), booleans are JSON booleans, dates are @\"YYYY-MM-DD\"@, a
+-- @\"1/3\"@), booleans are JSON booleans, dates are @\"YYYY-MM-DD\"@ (see 'catalaDate'), a
 -- payload-free constructor is its own name, a constructor with a payload is a
 -- one-key object, a record is an object keyed by its (mangled) field names, and
 -- a list is an array. Using JSON rather than the human renderer is R7's
@@ -285,7 +295,7 @@ catalaJson fields = goNF
   goVal = \case
     ValBool b     -> Just (if b then "true" else "false")
     ValNumber r   -> Just (quoted (rational r))
-    ValDate d     -> Just (quoted (Text.pack (iso8601Show d)))
+    ValDate d     -> Just (quoted (catalaDate d))
     ValNil        -> Just "[]"
     v@(ValCons _ _) -> listJson v
     ValConstructor r vs

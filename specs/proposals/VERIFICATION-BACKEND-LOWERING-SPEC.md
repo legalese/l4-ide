@@ -472,8 +472,8 @@ solver coverage is bounded.
 **Amendment 2026-12-17 to "Dates" above (decided by Claude 2026-12-16, pending Meng's review; built on the branch `feat/prove-dates`, dated 2026-12-17).**
 The paragraphs above are kept as they were written.
 This supersedes their first two paragraphs, as far as set out here, and corrects two statements in them.
-The claim that calendar arithmetic is "recursive, non-linear" and out of reach was half stale on 2026-12-16: `` `add months` `` (`jl4-core/libraries/daydate.l4:497`) is not recursive.
-It uses `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`, `DATE_FROM_DMY`, `FLOOR`, `MODULO`, the two-argument `` `Days in month` `` (`daydate.l4:405`) and `` `is leap year` `` (`daydate.l4:654`), all of which are in the fragment.
+The claim that calendar arithmetic is "recursive, non-linear" and out of reach was half stale on 2026-12-16: `` `add months` `` (`jl4-core/libraries/daydate.l4:464`) is not recursive.
+It uses `DATE_DAY`, `DATE_MONTH`, `DATE_YEAR`, `DATE_FROM_DMY`, `FLOOR`, `MODULO`, the two-argument `` `Days in month` `` (`daydate.l4:372`) and `` `is leap year` `` (`daydate.l4:621`), all of which are in the fragment.
 What stays out is `Date` and `YMD`, which go through a day number.
 
 What is in the fragment now:
@@ -489,12 +489,12 @@ What is in the fragment now:
    `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR` are the field reads.
    The evaluator stops on a fraction as a type error, not a user error, which the replay counts as raising.
 5. **The order of dates is the order by year, month and day**, which is the evaluator's chronological order.
-   The comparison of two dates is not a built-in: `__LEQ__` and the other three have overloads at `NUMBER`, `STRING` and `BOOLEAN` only (`TypeCheck/Environment.hs`, `variants`), and the DATE overloads are `daydate.l4:812-838`, each `Day a AT MOST Day b` with `Day` the day number.
+   The comparison of two dates is not a built-in: `__LEQ__` and the other three have overloads at `NUMBER`, `STRING` and `BOOLEAN` only (`TypeCheck/Environment.hs`, `variants`), and the DATE overloads are `daydate.l4:783-805`, each `Day a AT MOST Day b` with `Day` the day number.
    Where both operands of a comparison or an `EQUALS` are exactly the day number of a date (`DATE_SERIAL x`, or a call of a rule whose body is exactly `DATE_SERIAL` of its one parameter), the comparison is lowered as the comparison of the dates.
    The soundness rests on `DATE_SERIAL` being strictly increasing in (year, month, day) order on valid dates, as the number of days since a fixed date is (`dayNumberFromDay`, `L4.Instant`): one day later is one more, so the order of day numbers is the order of the dates, and equal day numbers mean equal triples.
    Only the comparisons `<`, `<=`, `>`, `>=` and `EQUALS` (with `NOT` for "is not", since L4 has no operator for it) are recognised, and only where both operands are the day number of a date; a rule that has the shape of a comparison with another operator in it (a `PLUS` of a day number, a `MINUS` of two) is refused by name.
    This is decided by Claude 2026-12-17, pending Meng's review; the brief took the comparison to be a built-in.
-6. **Refused by name**, each with its own reason: a day number read any other way (`DATE_SERIAL`, so also a difference of two dates or a date some days after another, which `daydate.l4:853-893` gives with `PLUS` and `MINUS` once it is imported), `DATE_FROM_SERIAL`, `DATEVALUE`, `TODAY`, `RULES EFFECTIVE DATE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, the four `EVAL ... AT` forms and `PERIOD_COUNTED_BY`; and the sorts `TIME` and `DATETIME`.
+6. **Refused by name**, each with its own reason: a day number read any other way (`DATE_SERIAL`, so also a difference of two dates or a date some days after another, which `daydate.l4:823-859` gives with `PLUS` and `MINUS` once it is imported), `DATE_FROM_SERIAL`, `DATEVALUE`, `TODAY`, `RULES EFFECTIVE DATE`, `DATETIME_DATE`, `DATETIME_FROM_DTZ`, `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, the four `EVAL ... AT` forms and `PERIOD_COUNTED_BY`; and the sorts `TIME` and `DATETIME`.
    `Date` and `YMD` stay refused, and are refused at `DATE_FROM_SERIAL`, the head of `Date`, before the recursion guard is reached (measured 2026-12-17), so the reason a run prints names that, not the recursion.
 7. **`l4 coverage` and the Catala witness gate still refuse `DATE`**, so what they report does not move; only `l4 prove` lowers it.
    Superseded for `l4 coverage` by the amendment of 2026-12-19 (`l4 coverage` reads dates), below; the Catala witness gate still refuses `DATE`.
@@ -651,7 +651,7 @@ What stays refused by name is the clock, `TODAY`, `RULES EFFECTIVE DATE`, `DATEV
      An alternative that was not taken, and would remove the recognition: write `` `Months since year start to days` `` in `daydate.l4` without the recursion.
      It changes every trace and export that evaluates `Date`, which a rule author would notice, so it is for a ruling.
 7. **A REFUSE of a `DATE`.**
-   `YMD` refuses a day, month and year that make no date (`YMD refused an out-of-range month or day`).
+   `YMD` refuses a day, month and year that make no date (for example `YMD: that month has no such day in that year`).
    A refusal is the rule's own answer, neither true nor false, and R-V4 keeps it its own outcome class, so it is a point where the question is not defined, which the lowering says as it says a division by zero (`defined` is false there), but the two are reported differently: a counterexample at a division by zero is `refuted`, with the evaluator agreeing that it raises, and one at a refusal is `unknown`, saying the values and the refusal, and is not reported as `refuted` there.
    If the solver says anything else about a point the evaluator refuses at, that is an `ENCODING DEFECT`, and so is a refusal at a point where a proof is spot-checked.
    Two of the four places this is checked have a test, with a stub solver that says what a defective encoding would (the replay of a counterexample, and the spot check of a proof at a sample point).

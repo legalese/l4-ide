@@ -1,0 +1,301 @@
+{
+  "issue": 1450,
+  "about": "Reads that l4 refused although the specification gives the answer. The first five cases are the shapes that the issue lists; they are answered since pull requests 1455, 1467 and 1471. A read that l4 still refuses is marked \"refuses\"; the issue is open for it.",
+  "cases": [
+    {
+      "name": "a-norm-that-was-never-armed",
+      "about": "Nothing in the log can match the read, so the answer is no whatever a compound decided.",
+      "contract": {
+        "t": "norm",
+        "modal": "MUST",
+        "party": "Alice",
+        "act": "a0",
+        "within": 2,
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 5"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-compound-that-breached",
+      "about": "A failure read after the RAND that holds it has breached.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 2
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["WAITUNTIL 5"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a0)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "the-dropped-side-of-a-choice",
+      "about": "Alice's act settles the ROR, so Bob's duty is not outstanding (N18).",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Alice",
+          "act": "a0",
+          "within": 3
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 1"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "a-pattern-that-matches-both-sides",
+      "about": "The read names neither side of a settled ROR.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a1",
+          "within": 3
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 3
+        }
+      },
+      "events": ["PARTY Alice DOES a1 AT 1"],
+      "reads": [
+        {
+          "read": "PERFORMED (PARTY _ MUST a1)",
+          "answer": true
+        }
+      ]
+    },
+    {
+      "name": "a-duty-never-armed-beside-an-open-part",
+      "about": "The RAND breached at 2 with Carol's duty still open.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 2,
+          "hence": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a2",
+            "within": 3
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 100
+        }
+      },
+      "events": ["WAITUNTIL 5"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a2)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "the-choice-written-first",
+      "about": "Alice's act settles the ROR and runs the guard beside it, which names a duty that nobody has. With the ROR written first the read is refused, with the guard first it is answered.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 6
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Alice",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY Alice MUST a1)"
+          },
+          "within": 7
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 2"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "the-guard-written-first",
+      "about": "The same contract with every pair of sides the other way round.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MAY",
+          "party": "Alice",
+          "act": "a0",
+          "guard": {
+            "read": "OUTSTANDING (PARTY Alice MUST a1)"
+          },
+          "within": 7
+        },
+        "r": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 6
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 2"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a1)",
+          "answer": false
+        }
+      ]
+    },
+    {
+      "name": "another-choice-decided-by-the-same-act",
+      "about": "The ROR that Alice's act fulfils does not hold Bob's duty, which her guard asks about.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3",
+            "within": 5
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Alice",
+            "act": "a0",
+            "within": 3
+          }
+        },
+        "r": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 5
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Alice",
+            "act": "a0",
+            "guard": {
+              "read": "OUTSTANDING (PARTY _ MUST a1)"
+            },
+            "within": 7
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a0 AT 1"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Bob MUST a1)",
+          "answer": true,
+          "l4": "refuses"
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a1)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    }
+  ]
+}

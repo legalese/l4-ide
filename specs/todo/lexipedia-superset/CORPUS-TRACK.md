@@ -460,7 +460,7 @@ Constants keep their names; only the bodies change. Note that a fully dated cons
 **three** arms, not two, and a floor arm — see §2.4.3:
 
 ```l4
-IMPORT daydate                     -- `Date d m y` is daydate.l4:48-56, not a builtin
+IMPORT daydate                     -- `Date d m y` is daydate.l4:71-80, not a builtin
 TIMEZONE IS "America/New_York"     -- REQUIRED; see trap 1 below
 
 -- Rule 100(a)(1). $1,000,000 as adopted; $1,070,000 from 2017-04-12

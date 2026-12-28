@@ -2833,8 +2833,8 @@ Nothing these five rulings ask to be built is built in this repository on the da
   - 8. The skill’s holiday advice (`04-dates-and-periods.md:744`, `builtins.md:214`) is updated to say where tables live and how to copy one.
 - **U5, marked accept, option A.** Its record, the accepted recommendation word for word with Meng's note verbatim, is the line under R-D3 of `DATE-LIBRARY-SPEC.md`, with a pointer under R-D7 (legalese/l4-ide#919).
   That record discharges the first sentence of U5's condition 5, and #919 also added condition 6's sentence to `doc/reference/regulative/consequences.md`.
-  Condition 1's first sentence holds (`add months` and `add years`, `jl4-core/libraries/daydate.l4:497` and `:513`, unchanged); its second, that the month and year period words call them, holds with U1's period words (#946): `months` and `years` in `jl4-core/libraries/periods.l4` are `add months` and `add years`, and their singulars are aliases of them.
-  The named alternatives (2) and the whole-number refusal (4) are not built (`add months` floors a fractional count, `daydate.l4:500`).
+  Condition 1's first sentence holds (`add months` and `add years`, `jl4-core/libraries/daydate.l4:464` and `:480`, unchanged); its second, that the month and year period words call them, holds with U1's period words (#946): `months` and `years` in `jl4-core/libraries/periods.l4` are `add months` and `add years`, and their singulars are aliases of them.
+  The named alternatives (2) and the whole-number refusal (4) are not built (`add months` floors a fractional count, `daydate.l4:467`).
 
 ##### 5.1.2.2 `AFTER d1 WITHIN d2` re-anchors — RULED 2026-09-16 (Meng; R-X5 amended)
 

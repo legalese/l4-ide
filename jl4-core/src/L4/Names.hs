@@ -5,6 +5,7 @@ import Data.List.NonEmpty (NonEmpty)
 import Data.Text (Text)
 import GHC.Generics (Generic)
 import L4.Annotation (Anno_ (..), AnnoElement_ (..))
+import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax
 import L4.TypeCheck.Environment.TH (builtinUri)
 
@@ -98,6 +99,12 @@ data OpenedBinderDecl =
   MkOpenedBinderDecl
     { binderName   :: !Name
     , declaredType :: !(Type' Name)
+    , alsoDeclaredAt :: ![SrcRange]
+      -- ^ The other places that declare the same input: where the rule's head
+      -- names it (@DECIDE f x IF ...@ under @GIVEN x IS A T@). The checker
+      -- resolves a read of the input to the head's occurrence, so that is the
+      -- same input as the one the @GIVEN@ line declares
+      -- ('L4.TypeCheck.checkOpenedRead').
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -138,6 +145,21 @@ data OpenedFieldShadow =
     { fieldRead :: !Name
     , binder    :: !OpenedBinderDecl
     , shadowed  :: !ShadowedByOpening
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | A bare read of a field that an input opens, where the name that the
+-- checker found for the input is something else. The read is @r's f@ and the
+-- checker looks @r@ up by name and by type, so a nearer @r@ of the same type
+-- is read in the input's place, and its field with it
+-- ('L4.TypeCheck.checkOpenedRead').
+data OpenedFieldCapture =
+  MkOpenedFieldCapture
+    { fieldRead :: !Name
+    , binder    :: !OpenedBinderDecl
+    , nearer    :: !(Maybe SrcRange)
+      -- ^ Where the thing the checker read instead is declared, if it says.
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
