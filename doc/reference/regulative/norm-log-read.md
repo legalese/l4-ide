@@ -62,6 +62,7 @@ EVER FAILED (PARTY _ MUST pay _ UNDER LEST)
   `pay _` matches every `pay` whatever the amount.
 - `UNDER LEST` or `UNDER HENCE` at the end narrows the pattern to norms that a `LEST` (or a `HENCE`) armed.
   A pattern with neither matches the norm wherever it was armed.
+  What follows an `UNTIL` or `EXPIRES` line is armed by a `HENCE`, whether the part ended by an act, on its last day or by a notice, so `UNDER HENCE` finds it and `UNDER LEST` does not (decided by Claude 2026-12-28, pending Meng's review).
 - `AS OF <instant>` after the closing bracket asks as at that instant, in the past or now.
   An instant after the contract's clock is refused (below; decided by Claude 2026-11-26, pending Meng's review).
 - `MUST` also matches a norm written with `DO`, which fails on the same terms.
