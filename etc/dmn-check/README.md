@@ -32,7 +32,7 @@ etc/dmn-check/selftest.sh                       # does the harness still do what
 
 `--corpus` exports every `.l4` file under the roots with `l4 export dmn`, except any below a directory named `not-ok` (negative fixtures, written to be refused) and any `*.evaldiff.l4` (scratch files, AGENTS.md section 3.2.1).
 It keeps the files for which that exits 0 and writes a non-empty file containing `<definitions`, and checks those.
-A `tests` directory is swept: `jl4/examples/legal/tests/imaginary-alcohol-act.l4` is a corpus file that exports, and an earlier version of the sweep skipped it.
+A `tests` directory is swept: an earlier version of the sweep skipped it, and with it a corpus file that exports (`legal/tests/imaginary-alcohol-act.l4`, since removed as a copy of `legal/imaginary-alcohol-act.l4`).
 With no root, the root is `jl4/examples` of the checkout `run.sh` lives in.
 Put your own build's `l4` first on `PATH` or set `DMN_CHECK_L4`: an `l4` older than the corpus misreads newer syntax (AGENTS.md section 3.1).
 The banner names the JDK that ran.
@@ -171,7 +171,7 @@ Check: 488 read, 0 unreadable, 0 validator crashes.
 106 files have no finding and 382 have at least one: 3868 errors and 1809 warnings, 5677 findings in all.
 
 The first version of this census counted 572 files, 487 exports and 5675 findings.
-It skipped every `tests` directory, and `jl4/examples/legal/tests/imaginary-alcohol-act.l4` is a corpus file that exports.
+It skipped every `tests` directory, and `jl4/examples/legal/tests/imaginary-alcohol-act.l4` (since removed as a copy of `legal/imaginary-alcohol-act.l4`) was a corpus file that exports.
 Adding it adds two findings (a `Found unconnected requirement graphs` and a `may only contain one leaf node`, both below) and changes no other.
 
 The table groups findings by validator, message and element type (`summarise.sh`).

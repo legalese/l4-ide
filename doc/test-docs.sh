@@ -383,8 +383,7 @@ fi
 # failure mode this suite cannot afford: the summary below still printed
 # "L4 files: 0 valid, 0 errors" and the script still exited 0, so a run that
 # checked nothing was indistinguishable from a run that checked everything —
-# which is exactly the failure the unfiltered corpus-goldens job in
-# pr-checks.yml exists to prevent, reproduced inside the doc suite.
+# a gate that is green because it checked nothing, inside the doc suite.
 #
 # So the choice is now explicit and one of two: pass --no-l4 and be told loudly
 # that PART 2 did not run, or have the binary. There is no third state.

@@ -8,9 +8,11 @@
 # Considers every *.l4 under each root, except:
 #   * anything below a `not-ok` directory: negative fixtures, written to be refused;
 #   * *.evaldiff.l4 (CLAUDE.md section 3.2.1: scratch files the round-trip leaves).
-# `tests` directories are NOT skipped. They hold the goldens, but jl4/examples/legal/tests
-# also holds a real corpus file, imaginary-alcohol-act.l4, which exports; an earlier
-# version of this script skipped every `tests` directory and lost it.
+# `tests` directories are NOT skipped. They hold the goldens, and a corpus file put there
+# is picked up (jl4-test fails a stray .l4 in a `tests` directory, so none is expected).
+# An earlier version of this script skipped every `tests` directory and lost
+# jl4/examples/legal/tests/imaginary-alcohol-act.l4, which was a copy of
+# jl4/examples/legal/imaginary-alcohol-act.l4 and has been removed.
 # The jl4-core/libraries preludes and doc/ examples are not under jl4/examples and
 # are not swept unless a root names them.
 #
