@@ -21,7 +21,7 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 
 coverageNames :: [String]
 coverageNames =
-  [ "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field"
+  [ "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
   , "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
   , "values", "varies" ]
 
@@ -131,6 +131,12 @@ spec bin = describe "l4 coverage" $ do
       , (["F", "–"], "witnessed year = 0 gives a refusal: no fee is known before 2000 (+1 more)") ]
     sout `shouldNotSatisfy` ("c1  REFUSE" `isInfixOf`)
     sout `shouldNotSatisfy` ("c2  REFUSE" `isInfixOf`)
+
+  it "knows which remainders of one number go together" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "leap-year"]
+    code `shouldBe` ExitSuccess
+    [ cells | (cells, said) <- tableOf (lines sout), said == "impossible" ] `shouldBe`
+      map (map pure) ["TFT", "FTT", "FTF", "FFT"]
 
   -- What an answer branches on is a condition of the decision too.
   it "covers the conditions in answers, in ELSE IFs, in sums and in the definitions an answer reads" $ withZ3 $ do

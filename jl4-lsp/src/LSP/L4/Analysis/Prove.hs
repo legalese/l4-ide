@@ -84,7 +84,6 @@ import Data.Either (isRight)
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
 import GHC.Clock (getMonotonicTime)
-import GHC.Conc (getNumProcessors)
 import System.Exit (ExitCode (..))
 import System.Timeout (timeout)
 
@@ -267,11 +266,6 @@ proveModule cfg inp = do
         })
  where
   for' = flip mapConcurrently
-
--- | How many solvers run at once, as each may take a core and the memory its
--- limit allows: half the cores, and four at most.
-askingAtOnce :: IO Int
-askingAtOnce = (\cores -> max 1 (min 4 (cores `div` 2))) <$> getNumProcessors
 
 -- | One row for each @#ASSERT@ and each rule. What a rule can answer is said in
 -- its row.

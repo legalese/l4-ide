@@ -29,3 +29,6 @@ ASSUME x IS A NUMBER
 #ASSERT x% TIMES 100 EQUALS x
 -- ROUND is within a half of the number
 #ASSERT ROUND x MINUS x AT MOST 0.5 AND x MINUS ROUND x AT MOST 0.5
+-- one remainder says something about another, as in the rule for leap years
+#ASSERT ISINTEGER x IMPLIES (x MODULO 400 EQUALS 0 IMPLIES x MODULO 4 EQUALS 0)
+#ASSERT ISINTEGER x IMPLIES (x MODULO 4 EQUALS 0 IMPLIES x MODULO 400 EQUALS 0)

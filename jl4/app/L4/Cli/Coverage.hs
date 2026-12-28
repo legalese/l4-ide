@@ -113,7 +113,7 @@ coverageOptionsParser = CoverageOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver call, and each evaluation, this many seconds (1 to 86400)"
+       <> help "Give each question to the solver, and each evaluation, at most this many seconds (1 to 86400)"
         )
   <*> depthOption
   <*> colorOption
