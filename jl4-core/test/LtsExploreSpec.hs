@@ -3592,6 +3592,96 @@ spec = describe "l4 explore" do
       it ("does not draw the act of the party the GIVEN names where a WITH supplies another: " <> Text.unpack name) do
         (_, _, acts) <- exploreReads name
         filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
+  describe "19. an act that no rule reads is told apart by its field (legalese/l4-ide#1528)" do
+    -- carol may not do any act (a bare variable matches whatever she does) within 2 days, nor may
+    -- gus; dave may stop. Carol pays 7 or 5, dave stops, gus pays 5, all on day 0: every side is lost,
+    -- and the breach names the act of the first failure, which is carol's, so it differs between the
+    -- two histories. The machine never reads the act that a bare variable matches, so its log can
+    -- not say which act it was and the state's key has to take it from the path.
+    let bareActsSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave, gus"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`bare` MEANS"
+          , "       (PARTY carol SHANT x WITHIN 2)"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")"
+          , "  ROR  (PARTY gus SHANT x WITHIN 2)" ]
+        coinPath coin = [ "PARTY carol DOES pay OF " <> coin <> " AT 0", "PARTY dave DOES stop AT 0", "PARTY gus DOES pay OF five AT 0" ]
+        statesAt g evs = [ st | st <- g.gStates, st.snEvents == evs ]
+    it "draws the histories that differ only in carol's coin as two states, each naming its own act" do
+      g <- exploreSrc bareActsSrc "bare" defaultExploreOptions []
+      let five = statesAt g (coinPath "five")
+          seven = statesAt g (coinPath "seven")
+      (length five, length seven, map (.snId) five == map (.snId) seven) `shouldBe` (1, 1, False)
+      let named coin = Text.isInfixOf ("who did action pay OF " <> coin <> " at 0") . Text.unwords . Text.words . (.snResidual)
+      (map (named "five") five, map (named "seven") seven) `shouldBe` ([True], [True])
+    it "says nothing untried: the exploration is complete" do
+      g <- exploreSrc bareActsSrc "bare" defaultExploreOptions []
+      coverageComplete g.gCoverage `shouldBe` True
+    -- carol holds two norms at once, so she can do two acts at day 0, and the log (a bare variable never reads
+    -- the act) does not say which of them showed a failure of a lost side: the line holds both, in the order they came
+    let twoActsSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`par` MEANS"
+          , "       ((PARTY carol SHANT x WITHIN 2) RAND (PARTY carol MUST stop WITHIN 2))"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")" ]
+    it "keeps the acts of one party at one instant in the line: 58 states, where a line that names none of them gives 52" do
+      g <- exploreSrc twoActsSrc "par" defaultExploreOptions []
+      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (58, True)
+    -- carol holds a prohibition with a bare variable, which any act of hers violates, and two duties that stay live
+    -- after it. She pays seven (which violates the prohibition and is no duty of hers), and then does the other two
+    -- acts at day 0 in either order. The log does not say which of the three showed the failure of a lost side, and the
+    -- act that did is the first in both, so only the order of the other two tells the histories apart: each order is a
+    -- state of its own, though the order cannot matter to the run (more states than a contract written out, never fewer)
+    let orderSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`ban3` MEANS"
+          , "       ((PARTY carol SHANT x WITHIN 2) RAND (PARTY carol MUST stop WITHIN 2) RAND (PARTY carol MUST pay OF five WITHIN 2))"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")" ]
+        threeActs second third = [ "PARTY carol DOES pay OF seven AT 0", "PARTY carol DOES " <> second <> " AT 0", "PARTY carol DOES " <> third <> " AT 0" ]
+        -- a history is followed along the edges of the graph, not looked up by the first path to a state: that path may be another
+        followIn g = foldl step (Just 0)
+          where
+            step (Just i) e = case
+              [ t.tnTo | t <- g.gTransitions, t.tnFrom == i
+                       , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+                       , Text.unwords (Text.words (prettyLayout ev)) == e ] of
+                next : _ -> Just next
+                [] -> Nothing
+            step Nothing _ = Nothing
+    it "tells two acts of one party at one instant apart by their order: each order is a state of its own" do
+      g <- exploreSrc orderSrc "ban3" defaultExploreOptions []
+      let stopFirst = followIn g (threeActs "stop" "pay OF five")
+          payFirst = followIn g (threeActs "pay OF five" "stop")
+      (isJust stopFirst, isJust payFirst, stopFirst /= payFirst) `shouldBe` (True, True, True)
+    -- a declared breach prints a party and a reason and not the act that led to it: two acts that differ only in
+    -- the coin, which no rule reads here, are one state there, as they were before the act was taken from the path
+    let declaredSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`via` MEANS"
+          , "       (PARTY carol MUST x WITHIN 2 HENCE BREACH BY carol BECAUSE \"r\")"
+          , "  ROR  (PARTY dave SHANT stop WITHIN 2)" ]
+    it "does not tell two acts apart by a coin that the breach after them never prints: 19 states" do
+      g <- exploreSrc declaredSrc "via" defaultExploreOptions []
+      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (19, True)
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

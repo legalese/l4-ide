@@ -30,7 +30,8 @@
 -- The table ('goldenFile') counts each kind in those three classes, with the smallest contract that shows it in each.
 -- It is pinned: a count that goes up, a kind that turns from loud or said to silent, or a kind that disappears without its row being taken out fails the test.
 -- For each silent contract the table names a note, and a run prints its text: which fact the key leaves out and whether the evaluator hands it over, as read on the day the note was written.
--- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for #1489 and for classes 1, 2 and 3 of #1457 (not the fifth shape of class 1, whose cause is another: see its note), and the findings of those kinds went in this test; no mend was built, and none was measured on the corpus.
+-- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for #1489 and for classes 1, 2 and 3 of #1457, and the findings of those kinds went in this test; no mend was built, and none was measured on the corpus.
+-- The fifth shape of class 1 (a failure revealed by an act that a bare variable matched, which the step log never reads) was mended afterwards (legalese/l4-ide#1528); its contracts stay, and its row is gone from the table.
 --
 -- The contracts are those of "SmallScopeSpec" (about a quarter of them in CI, chosen by a hash of the label, with every one that has an anchor, and in the full scope the singles and the pairs of its @Full@ scope that do not take a number, and not the triples of its @Nightly@ one; those that take a number are run by the generator's own coverage test and never explored, so nothing holds them to a graph; the table says how many CI leaves out) and beside them what that generator lacks and the explorer needs.
 -- The shapes that the explorer once answered wrongly are in the CI half always, not by the luck of the sampling: #1165, #1167, #1168, #1169, #1192, #1217, #1288, #1358, #1375, #1377, #1383 and #1436, most of them cut down from the issues' own contracts (#1375's is a fixture's), with the keeping of cells that the issues' properties asked for, and the four kinds of #1457 (the issue's reader's contracts) with a fifth shape of its class 1 (its comment's).
@@ -1203,7 +1204,7 @@ noteFor kind label
   | "final in the run and provisional in the state" `Text.isInfixOf` kind = Just ("the provisional breach (#1503)", provisionalNote)
   | otherwise = Nothing
   where
-    -- the longest name that starts the label ("#1457 class 1, a fifth shape" and not "#1457 class 1"), and only if its kind is this one
+    -- the longest name that starts the label (a name that starts another is the shorter, so the longer is taken first), and only if its kind is this one
     byLabel = case sortOn (\ (prefix, _, _) -> negate (Text.length prefix)) [ e | e@(prefix, _, _) <- silentNotes, prefix `Text.isPrefixOf` label ] of
       ((prefix, kinds, n) : _) | any (`Text.isInfixOf` kind) kinds -> Just (prefix, n)
       _ -> Nothing
@@ -1231,9 +1232,6 @@ silentNotes =
   , ( "armed"
     , ["no step: the run is fulfilled", "the run is waiting and the state's own path is breached", "the run is fulfilled, the state is breached"]
     , "the deadline of the later duty, which counts from THE ARMING (legalese/l4-ide#1489): the same fact as armex" )
-  , ( "#1457 class 1, a fifth shape"
-    , ["shown by an act with another field"]
-    , "the act that violated a prohibition written with a bare variable, and its field (legalese/l4-ide#1528, #1457's comment, #1436): the step log has not forced an act that the bare variable never reads, so lostFailureEntries writes the failure as revealed by \"an unforced act\" (L4/Lts/Explore.hs, revealed), and acts of the same party that differ in the field, or in the act itself, are one state from the first act on, while the position is not yet in breach; the log does not hand the act over, and the explorer has the act where it adds the event (read, not tried); a reviewer's trial of the #1436 note also covering an unforced act made the contract loud (2026-12-28); the mend of class 1 (asking lostFailureEntries for a breached position) leaves its findings" )
   , ( "#1457 class 1"
     , ["the breach differs in who fails"]
     , "a side lost inside what still runs, once the position is in breach (legalese/l4-ide#1457 section 1): lostFailureEntries answers [] for a breached residual (L4/Lts/Explore.hs); a reviewer's trial of asking it for a breached residual too took this kind's findings away in this test (2026-12-28), so the evaluator hands the fact over; no mend was built" )
