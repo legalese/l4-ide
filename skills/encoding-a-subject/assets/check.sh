@@ -490,6 +490,18 @@ if [ "$TARGET" = main ]; then
   fi
 fi
 
+# --- the duty check: counted, never failed ------------------------------------------------------------
+# bare-duties.py, when it is beside this script, counts the duty rules that take no input and test nothing, and how many of those
+# have a function of the same lines beside them that no duty calls. It prints one line and cannot change $status.
+# CHECK_DUTIES=none skips it. It needs python3 and an l4 whose `ast` prints the parse.
+if [ "${CHECK_DUTIES:-}" != none ] && [ -f "$HERE/bare-duties.py" ]; then
+  if command -v python3 >/dev/null 2>&1; then
+    echo "(duty check) $(python3 "$HERE/bare-duties.py" --l4 "$L4" --quiet "$DIR" 2>&1 | tail -n 1)"
+  else
+    echo "(duty check) not made: python3 is not installed" >&2
+  fi
+fi
+
 # --- write down which builds did the checking (the header says what, and when it does not) ----------
 # Everything here goes to stderr except the one summary line, and nothing here can change $status.
 # The edit is a splice, not a rewrite: python3 finds where the top-level `checked_with` value is (or where a new

@@ -298,6 +298,81 @@ The line on stdout that names the rows says `encoding.json`, not its path, so th
 The exit status is the same with or without the recording.
 `l4_version` in `encoding.json` is the older, coarser field and is left alone: it usually names an extension release (`1.6.98 (stable, L4 VS Code extension)`), not a compiler build.
 
+**The duty check.**
+A duty, ban or permission that takes no input and tests nothing is owed in every case, whatever the facts.
+If the text puts a condition on it, the condition has to be in the rule: the bullet in step 5 on a rule and a function that answer for one clause says to have the rule call the function, or tie the two with a test, and a bare duty with its function beside it may have done neither.
+The usual fault is a function beside the duty, over the same `@ref`, that only the tests call.
+In the Supreme Court of Judicature Act row of `legalese/commons`, 20 of its 33 duty rules took no input and tested nothing; eight now call their function (that repository's pull request 277), and twelve are listed in its `NOTES.md` by kind.
+Copy [`assets/bare-duties.py`](assets/bare-duties.py) beside `check.sh` and run it on the modules' folder:
+
+```bash
+L4=/path/to/l4 ./bare-duties.py .
+```
+
+It reads the parse that `l4 ast` prints, and lists each rule that imposes a duty, ban or permission, takes no input and tests nothing.
+Under each that has a function beside it, it lists who does what, and the functions of the same module on the same lines that no duty calls, with their inputs.
+Its last line counts the duty rules, those that take no input and test nothing, and those with such a function beside them; `check.sh` prints that line when the script is beside it.
+It exits 0 whatever it finds: it is not a gate, and `check.sh` never fails for it.
+Its silence is not an all-clear.
+It does not see a duty that takes an input and tests nothing, such as one whose only input is the company's name, or a function in another module; the header of the script lists the rest.
+`--joined` lists the other way round each duty that takes inputs and calls a function of the same lines.
+
+For each rule it lists, either join the condition to the duty or say in `NOTES.md` why it is not joined (step 9).
+First read what the function answers, with its inputs beside the party's act, which the listing prints, and join only when it answers that the duty applies or that it is lifted.
+
+**It answers that the duty applies.**
+Copy the function's `GIVEN` lines above the rule, and call the function on the answer that means the duty applies:
+
+```l4
+GIVEN `the matter is an appeal` IS A BOOLEAN
+`joined prohibition` MEANS
+    IF `bar on filing` `the matter is an appeal` EQUALS JUST TRUE
+    THEN
+        PARTY `the clerk`
+        SHANT `file`
+        HENCE FULFILLED
+        LEST BREACH BY `the clerk` BECAUSE "filed"
+    ELSE FULFILLED
+```
+
+That answer is `JUST TRUE` where the function says "the bar applies", and `JUST FALSE` where it says "the party may do the act" and the rule is the ban on it.
+
+**It answers that the duty is lifted** (an exemption): write `IF` the function `EQUALS JUST TRUE THEN FULFILLED ELSE` the duty.
+Such a function usually answers `JUST TRUE` or `NOTHING`, and its `NOTHING` is "the exemption does not reach the case", so the duty stands there; written the first way round, the duty vanishes for every party the exemption does not name.
+
+Give each `#TRACE` of the rule the inputs for which the duty applies, after the rule's name, and add a `#TRACE` for which it does not: it ends `FULFILLED`, with nothing owed (for a lifted duty, the exempt case).
+Every other caller of the rule passes the inputs too, a `HENCE` or `LEST` that names it as well as a `#TRACE`.
+`l4 lts --contract NAME` takes only a rule that takes no input, so a joined duty leaves that list and shows in the `#TRACE`s.
+
+Do not join these, and say in `NOTES.md` which kind each is:
+
+- **The function answers whether the duty was kept**, or kept in time ("the person met the duty to answer"; "the notice was given within the period").
+  Joined, a person who did nothing is told `FULFILLED`.
+  A clock is of this kind when the time is all the text puts on the duty: a function that answers a date or an in-time verdict.
+  A deadline on the duty is no reason to leave its condition off: "within 30 days after receiving the application, issue a certificate if he or she is satisfied" is joined to the function that holds "is satisfied".
+- **An input of the function is the act, or a request for the act, and not a condition on it.**
+  In the Supreme Court of Judicature Act row, the function beside s 44 takes "it is asked to reverse or substantially vary the decision ... on account of an error", and the court's act, reversing, is not the same as being asked to: joined, the ban would fail to arise when the court acts on its own motion.
+- **The function mixes the condition with whether the duty was kept**, so that no function holds the condition alone.
+- **No function holds the condition.**
+  In a new encoding write it, as an input of the duty or as a function the duty calls; the note is for an older row that is not being changed.
+- **A `NOTHING` that means a fact is missing, or that the text points outside itself, and not that the text does not reach the case.**
+  `ELSE FULFILLED` says "nothing is owed", and for that arm the truth is "cannot tell".
+  Read each `NOTHING` arm of the function; if any is of that kind, the duty refuses there: `CONSIDER` the function, the duty on the answer that means it applies, `FULFILLED` on the other, `WHEN NOTHING THEN REFUSE "<what is missing>"`. `main` reads `REFUSE` from build 109, so a `main` encoding that must run on an earlier build leaves such a duty as it is and says so in `NOTES.md`.
+  Test whether the duty reaches the case before the missing fact: a case the duty does not reach is `FULFILLED`, not a refusal.
+  The function's `NOTHING` cannot tell the two kinds apart: where its arms are of both, test the missing fact itself, which then has to be an input of the duty, and where there is none, leave the duty as it is and say so in `NOTES.md`.
+  A refusal refuses the whole `#TRACE`: where several duties are joined with `RAND`, one missing fact refuses all of them, and `check.sh` does not count a refused `#TRACE`, so read the traces' output.
+
+Three cautions on joining:
+
+- **The inputs are read once, on the day the trace starts.**
+  A condition that becomes true during the trace ("where an application is pending, no second application", the first application being made on day 1) is not true on day 0, and the joined ban answers `FULFILLED` for the second application where the bare rule answered `BREACHED`.
+  Where the text makes the duty begin with an event inside the trace, start it in that event's `HENCE`.
+- **Two functions beside one duty**, one for "applies" and one for "is lifted", are joined together: `IF applies EQUALS JUST TRUE AND NOT (lifted EQUALS JUST TRUE) THEN` the duty `ELSE FULFILLED`.
+  Once the duty calls the first, it takes an input and the script stops listing it, so it will not remind you of the second.
+- **A permission that holds "only if"** needs a ban on the act without the condition as well: joined alone, a party who lacks the condition and acts is `FULFILLED`.
+
+Meng approved adding this check on 2026-12-28; the wording is decided by Claude 2026-12-28, pending Meng's review.
+
 ### 8. The independent test pass
 
 Start a **fresh session** — one that has not seen your encoding — give it the brief and the sources, and have it decide what the answers should be **before** it opens the encoding. Only then does it read the encoding for names and write `tests-independent.l4` asserting those answers.
@@ -322,6 +397,9 @@ A reviewer reads this first. It carries:
    Also the **target** the encoding was written for, `main` or `unstable`.
 6. **Open questions** for a domain expert.
 7. **Copied modules**, if any (step 5): for each module copied from another encoding, the folder it came from, the commit it was copied at, and its `sha256`.
+8. **Duties that take no input**, from `bare-duties.py` (step 7): for each rule it lists, how it was settled, either joined to its condition or why not (the text puts no condition on it; the function answers whether the duty was kept, or a clock runs from an event, or the duty is to be done before one; one of the function's inputs is the act; no function holds the condition; a missing fact the duty cannot refuse on).
+   A new encoding lists each one, or says the script lists none.
+   `check.sh` prints the count and never fails for it; a new encoding settles every rule the script lists, and the reviewer reads that list.
 
 [^judgment-calls]:
     Why every reading, and not only the one taken: an ambiguity is a judgment call, and people working with an agent tend to take the reading it argues for.
@@ -364,3 +442,4 @@ Each of these is a way for an encoding to look finished and not be:
 | an encoding only an `unstable` binary can read, filed for `main`  | the target check in `check.sh` (step 7)                                                                                |
 | a thing as `PARTY`, or one duty cut at a full stop into two rules | the duty is the unit (step 5); a trace per duty (step 6)                                                               |
 | a rule and a function for one clause that disagree                | one encoding per clause (step 5)                                                                                       |
+| a duty owed in every case, its condition in a function            | `bare-duties.py` (step 7)                                                                                              |
