@@ -1388,15 +1388,13 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
     use GetParsedAst uri >>= \ case
       Nothing -> pure ([], Just [])
       Just prog -> do
-        let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
-            extractImport = \case
-              Import _ (MkImport a n _) -> [(rangeOf a, n)]
-              _ -> []
+        let extractImport :: Import Name -> [(Maybe SrcRange, Name)]
+            extractImport (MkImport a n _) = [(rangeOf a, n)]
             resolveEdge (range, n) = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport prog)
+        edges <- catMaybes <$> traverse resolveEdge (foldImports extractImport prog)
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
@@ -1483,16 +1481,14 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           , _data_ = Nothing
           }
 
-        mkDiagsAndImports :: TopDecl Name -> Ap Action [([FileDiagnostic], ImportResult)]
-        mkDiagsAndImports = \ case
-          Import _a i@(MkImport _ n _) -> Ap do
+        mkDiagsAndImports :: Import Name -> Ap Action [([FileDiagnostic], ImportResult)]
+        mkDiagsAndImports i@(MkImport _ n _) = Ap do
             (diag, r, u) <- mkImportUri =<< mkImportPath i
             pure [(diag, MkImportResult n r u)]
-          _ -> pure []
 
 
     prog <- use_ GetParsedAst uri
-    (diags, imports) <- fmap unzip $ getAp $ foldTopDecls mkDiagsAndImports prog
+    (diags, imports) <- fmap unzip $ getAp $ foldImports mkDiagsAndImports prog
     pure (concat diags, Just imports)
 
   define shakeRecorder $ \GetTypeCheckDependencies uri -> do

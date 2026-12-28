@@ -151,12 +151,10 @@ moduleNameToCandidateUris mBaseUri mRoot modName =
 --
 -- Returns module names without the .l4 extension.
 extractImportNames :: Module Name -> [Text]
-extractImportNames = foldTopDecls extractImport
+extractImportNames = foldImports extractImport
   where
-    extractImport :: TopDecl Name -> [Text]
-    extractImport = \case
-      Import _ (MkImport _ n _) -> [rawNameToText (rawName n)]
-      _ -> []
+    extractImport :: Import Name -> [Text]
+    extractImport (MkImport _ n _) = [rawNameToText (rawName n)]
 
 -- ----------------------------------------------------------------------------
 -- Import Resolution
@@ -391,10 +389,8 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
     Right (parsed, annotationWarnings) -> do
       -- Extract and resolve imports
       let importNames = extractImportNames parsed
-          importRanges = foldTopDecls importRange parsed
-          importRange = \case
-            Import _ (MkImport a n _) -> [(rawNameToText (rawName n), rangeOf a)]
-            _ -> []
+          importRanges = foldImports importRange parsed
+          importRange (MkImport a n _) = [(rawNameToText (rawName n), rangeOf a)]
           rangeOfImportOf names = case [ r | (n, Just r) <- importRanges, n `elem` names ] of
             r : _ -> Just r
             [] -> Nothing

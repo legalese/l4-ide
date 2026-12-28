@@ -476,6 +476,12 @@ foldTopDecls
   :: forall n m. (Monoid m) => (TopDecl n -> m) -> Module n -> m
 foldTopDecls = _foldNodeType
 
+-- | Given a @'Module' n@, runs a 'foldMap' over every 'Import' in it: those at
+-- the top of the file and those under a § heading.
+foldImports
+  :: forall n m. (Monoid m) => (Import n -> m) -> Module n -> m
+foldImports = _foldNodeType
+
 -- | Given a @'Decide' n@, runs a 'foldMap' over *all* 'Decide' nodes
 -- within it (including itself *and* nested ones, e.g. in 'Where' clauses).
 foldDecides
