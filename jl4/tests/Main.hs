@@ -63,6 +63,7 @@ import qualified LtsExplore
 import qualified LtsList
 import qualified Hover
 import qualified KeywordList
+import qualified OriginLabel
 import qualified SemanticTokens
 import qualified VizAutoRefresh
 import qualified VizImplies
@@ -256,6 +257,8 @@ main = do
         it (makeRelative examplesRoot inputFile) $
           jl4OntologyGolden evalConfig (takeDirectory inputFile </> "tests") inputFile
     KeywordList.keywordListTests dataDir
+    -- after the goldens it reads: legalese/l4-ide#1479
+    OriginLabel.originLabelTests examplesRoot
   where
     tests memo evalConfig (tcOk, nlgOk) files root =
       forM_ files $ \inputFile -> do

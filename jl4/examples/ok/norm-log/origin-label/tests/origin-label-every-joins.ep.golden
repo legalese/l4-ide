@@ -1,0 +1,220 @@
+-- Origin label: what the join of an EVERY group arms.
+-- The label the norm log prints for a follow-up is the word the author wrote: a follow-up written after
+-- HENCE is armed by a HENCE, one written after LEST by a LEST (doc/reference/regulative/norm-log-read.md).
+-- Each section is one construct, plain and inside a rule that starts itself again.
+-- A line `-- ORIGIN f1=HENCE g1=LEST f2=none` before a #TRACE says, for each action, the word its follow-up was
+-- written with (`none`: it must not be armed); `-- EXERCISED look1=yes` says whether the read let the
+-- permission be exercised. jl4/tests/OriginLabel.hs checks the golden of this file against them.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+  Tenant HAS name IS A STRING
+  Landlord HAS name IS A STRING
+  Watcher HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+  Sign HAS signer IS AN Actor
+  Deliver HAS who IS AN Actor
+  Repair HAS who IS AN Actor
+  Rolling
+  Park
+  Look
+
+alice MEANS Tenant OF "Alice"
+bob MEANS Tenant OF "Bob"
+lord MEANS Landlord OF "Ms Ng"
+obs MEANS Watcher OF "Obs"
+tenants MEANS LIST alice, bob
+
+-- ----------------------------------------------------------------------
+-- every tenant signs; the barrier (ONCE ALL HAVE) is joined and its HENCE follows, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_01 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    ONCE ALL HAVE
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+main_01 MEANS
+  (body_01)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Deliver=HENCE
+#TRACE main_01 AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  PARTY bob DOES Sign bob AT 2
+  WAITUNTIL 10
+
+-- ----------------------------------------------------------------------
+-- every tenant signs; the barrier (ONCE ALL HAVE) is joined and its HENCE follows, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_02 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    ONCE ALL HAVE
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+roll_02 MEANS
+  PARTY alice MUST Rolling WITHIN 50 HENCE ((body_02) RAND (roll_02))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Deliver=HENCE
+#TRACE roll_02 AT 0 WITH
+  PARTY alice DOES Rolling AT 0
+  PARTY alice DOES Sign alice AT 1
+  PARTY bob DOES Sign bob AT 2
+  WAITUNTIL 10
+
+-- ----------------------------------------------------------------------
+-- one tenant does not sign; the barrier (ONCE ALL HAVE) fails and its LEST follows, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_03 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    ONCE ALL HAVE
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+main_03 MEANS
+  (body_03)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Repair=LEST
+#TRACE main_03 AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 13
+
+-- ----------------------------------------------------------------------
+-- one tenant does not sign; the barrier (ONCE ALL HAVE) fails and its LEST follows, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_04 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    ONCE ALL HAVE
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+roll_04 MEANS
+  PARTY alice MUST Rolling WITHIN 50 HENCE ((body_04) RAND (roll_04))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Repair=LEST
+#TRACE roll_04 AT 0 WITH
+  PARTY alice DOES Rolling AT 0
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 13
+
+-- ----------------------------------------------------------------------
+-- every tenant who signs earns the HENCE (UPON EACH), plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_05 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    UPON EACH
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+main_05 MEANS
+  (body_05)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Deliver=HENCE
+#TRACE main_05 AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 9
+
+-- ----------------------------------------------------------------------
+-- every tenant who signs earns the HENCE (UPON EACH), inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_06 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    UPON EACH
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+roll_06 MEANS
+  PARTY alice MUST Rolling WITHIN 50 HENCE ((body_06) RAND (roll_06))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Deliver=HENCE
+#TRACE roll_06 AT 0 WITH
+  PARTY alice DOES Rolling AT 0
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 9
+
+-- ----------------------------------------------------------------------
+-- every tenant who does not sign earns the LEST (UPON EACH), plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_07 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    UPON EACH
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+main_07 MEANS
+  (body_07)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Repair=LEST
+#TRACE main_07 AT 0 WITH
+  WAITUNTIL 13
+
+-- ----------------------------------------------------------------------
+-- every tenant who does not sign earns the LEST (UPON EACH), inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+body_08 MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 5
+    UPON EACH
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+GIVETH A DEONTIC Actor Action
+roll_08 MEANS
+  PARTY alice MUST Rolling WITHIN 50 HENCE ((body_08) RAND (roll_08))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN Repair=LEST
+#TRACE roll_08 AT 0 WITH
+  PARTY alice DOES Rolling AT 0
+  WAITUNTIL 13
+
+-- (a read, so that the norm log is written)
+-- read 1: OUTSTANDING of Deliver UNDER HENCE at 3
+GIVETH A DEONTIC Actor Action
+r1_01 MEANS
+  ((main_01) RAND (PARTY lord MUST Park WITHIN 99)) RAND (PARTY obs MAY Look PROVIDED OUTSTANDING (PARTY _ MUST Deliver _ UNDER HENCE))
+
+-- EXERCISED Look=yes
+#TRACE r1_01 AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  PARTY bob DOES Sign bob AT 2
+  PARTY obs DOES Look AT 3

@@ -1,0 +1,9 @@
+executing contract `main_01` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 party `bob` did `Sign` with `bob` at 2 `WAITUNTIL` with 10
+executing contract `roll_02` at 0 with the following events: party `alice` did `Rolling` at 0 party `alice` did `Sign` with `alice` at 1 party `bob` did `Sign` with `bob` at 2 `WAITUNTIL` with 10
+executing contract `main_03` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 13
+executing contract `roll_04` at 0 with the following events: party `alice` did `Rolling` at 0 party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 13
+executing contract `main_05` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 9
+executing contract `roll_06` at 0 with the following events: party `alice` did `Rolling` at 0 party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 9
+executing contract `main_07` at 0 with the following events: `WAITUNTIL` with 13
+executing contract `roll_08` at 0 with the following events: party `alice` did `Rolling` at 0 `WAITUNTIL` with 13
+executing contract `r1_01` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 party `bob` did `Sign` with `bob` at 2 party `obs` did `Look` at 3

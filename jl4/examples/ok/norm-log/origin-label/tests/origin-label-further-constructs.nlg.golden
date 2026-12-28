@@ -1,0 +1,7 @@
+executing contract `until_any` at 0 with the following events: party `bob` did `Quit` at 2 `WAITUNTIL` with 20
+executing contract `bare_breach` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `barrier_missed` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 20
+executing contract `record_after_act` at 0 with the following events: party `alice` did `Sign` with `alice` at 1 `WAITUNTIL` with 20
+executing contract `record_after_last_day` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `ror_in_part` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `r1_01` at 0 with the following events: party `obs` did `Look` at 4

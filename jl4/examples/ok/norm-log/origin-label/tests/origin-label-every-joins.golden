@@ -1,0 +1,360 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+origin-label-every-joins.l4:39:36-40:
+  I found a problem while checking the definition of `body_01`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:40:34-38:
+  I found a problem while checking the definition of `body_01`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:48:1-51:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Deliver lord
+    before their deadline, which was at
+      7
+  Norm log:
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &213@origin-label-every-joins.l4, effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &215@origin-label-every-joins.l4, effective=0, observed=0, activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=2, observed=2, activation=2]
+    FATE join released MUST   [bearer=nobody named, effective=2, observed=2, activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=2, observed=2, origin=HENCE of activation 1 (line 38), activation=1]
+    FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=7, observed=10, origin=HENCE of activation 1 (line 38), activation=1]
+origin-label-every-joins.l4:62:36-40:
+  I found a problem while checking the definition of `body_02`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:63:34-38:
+  I found a problem while checking the definition of `body_02`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:71:1-75:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      10
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Deliver lord
+    before their deadline, which was at
+      7
+  Norm log:
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, activation=1]
+    FATE performed MUST Rolling   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=0, observed=0, origin=HENCE of activation 1 (line 67), activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &307@origin-label-every-joins.l4, effective=0, observed=0, origin=HENCE of activation 1 (line 67), activation=2]
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, origin=HENCE of activation 1 (line 67), activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, origin=HENCE of activation 1 (line 67), activation=1]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=2, observed=2, origin=HENCE of activation 1 (line 67), activation=2]
+    FATE join released MUST   [bearer=nobody named, effective=2, observed=2, origin=HENCE of activation 1 (line 67), activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=2, observed=2, origin=HENCE of activation 1 (line 61), activation=1]
+    FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=7, observed=10, origin=HENCE of activation 1 (line 61), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=7, observed=10, origin=HENCE of activation 1 (line 67), activation=1]
+origin-label-every-joins.l4:86:36-40:
+  I found a problem while checking the definition of `body_03`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:87:34-38:
+  I found a problem while checking the definition of `body_03`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:95:1-97:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      13
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Repair lord
+    before their deadline, which was at
+      10
+  Norm log:
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &401@origin-label-every-joins.l4, effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &403@origin-label-every-joins.l4, effective=0, observed=0, activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
+    FATE failed (to the join) MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=5, observed=13, activation=2]
+    FATE join failed MUST   [bearer=nobody named, effective=5, observed=13, activation=1]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 1 (line 85), activation=1]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 1 (line 85), activation=1]
+origin-label-every-joins.l4:108:36-40:
+  I found a problem while checking the definition of `body_04`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:109:34-38:
+  I found a problem while checking the definition of `body_04`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:117:1-120:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      13
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Repair lord
+    before their deadline, which was at
+      10
+  Norm log:
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, activation=1]
+    FATE performed MUST Rolling   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=0, observed=0, origin=HENCE of activation 1 (line 113), activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &497@origin-label-every-joins.l4, effective=0, observed=0, origin=HENCE of activation 1 (line 113), activation=2]
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, origin=HENCE of activation 1 (line 113), activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, origin=HENCE of activation 1 (line 113), activation=1]
+    FATE failed (to the join) MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=5, observed=13, origin=HENCE of activation 1 (line 113), activation=2]
+    FATE join failed MUST   [bearer=nobody named, effective=5, observed=13, origin=HENCE of activation 1 (line 113), activation=1]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 1 (line 107), activation=1]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 1 (line 107), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=13, origin=HENCE of activation 1 (line 113), activation=1]
+origin-label-every-joins.l4:131:36-40:
+  I found a problem while checking the definition of `body_05`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:132:34-38:
+  I found a problem while checking the definition of `body_05`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:140:1-142:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Deliver lord
+    before their deadline, which was at
+      6
+  Norm log:
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &590@origin-label-every-joins.l4, effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &592@origin-label-every-joins.l4, effective=0, observed=0, activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=1, observed=1, origin=HENCE of activation 1 (line 128), activation=1]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=5, observed=9, activation=2]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=9, origin=LEST of activation 2 (line 128), activation=1]
+    FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=6, observed=9, origin=HENCE of activation 1 (line 128), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=6, observed=9, activation=1]
+origin-label-every-joins.l4:153:36-40:
+  I found a problem while checking the definition of `body_06`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:154:34-38:
+  I found a problem while checking the definition of `body_06`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:162:1-165:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Deliver lord
+    before their deadline, which was at
+      6
+  Norm log:
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, activation=1]
+    FATE performed MUST Rolling   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=0, observed=0, origin=HENCE of activation 1 (line 158), activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &679@origin-label-every-joins.l4, effective=0, observed=0, origin=HENCE of activation 1 (line 158), activation=2]
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, origin=HENCE of activation 1 (line 158), activation=2]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, origin=HENCE of activation 1 (line 158), activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=1, observed=1, origin=HENCE of activation 1 (line 150), activation=1]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=5, observed=9, origin=HENCE of activation 1 (line 158), activation=2]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=9, origin=LEST of activation 2 (line 150), activation=1]
+    FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=6, observed=9, origin=HENCE of activation 1 (line 150), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=6, observed=9, origin=HENCE of activation 1 (line 158), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=6, observed=9, origin=HENCE of activation 1 (line 158), activation=1]
+origin-label-every-joins.l4:176:36-40:
+  I found a problem while checking the definition of `body_07`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:177:34-38:
+  I found a problem while checking the definition of `body_07`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:185:1-186:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      13
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Repair lord
+    before their deadline, which was at
+      10
+    and at the same instant
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+    and the breach names, in order
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+  Norm log:
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &765@origin-label-every-joins.l4, effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &767@origin-label-every-joins.l4, effective=0, observed=0, activation=2]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF &765@origin-label-every-joins.l4, effective=5, observed=13, activation=1]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 1 (line 173), activation=1]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF &767@origin-label-every-joins.l4, effective=5, observed=13, activation=2]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 2 (line 173), activation=2]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 1 (line 173), activation=1]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 2 (line 173), activation=2]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=13, activation=1]
+origin-label-every-joins.l4:197:36-40:
+  I found a problem while checking the definition of `body_08`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:198:34-38:
+  I found a problem while checking the definition of `body_08`:
+    In this action, `lord` refers to
+    
+      lord (at origin-label-every-joins.l4:26:1-5)
+    
+    If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-every-joins.l4:206:1-208:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      13
+    surpassed the deadline of party
+      Landlord OF "Ms Ng"
+    who had to do obligatory action
+      MUST Repair lord
+    before their deadline, which was at
+      10
+    and at the same instant
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+    and the breach names, in order
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+      Landlord OF "Ms Ng"
+        who had to do obligatory action
+          MUST Repair lord
+        before their deadline, which was at
+          10
+  Norm log:
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, activation=1]
+    FATE performed MUST Rolling   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=0, observed=0, origin=HENCE of activation 1 (line 202), activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &852@origin-label-every-joins.l4, effective=0, observed=0, origin=HENCE of activation 1 (line 202), activation=2]
+    FATE armed MUST Rolling   [bearer=alice (as written), effective=0, observed=0, origin=HENCE of activation 1 (line 202), activation=2]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=5, observed=13, origin=HENCE of activation 1 (line 202), activation=1]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 1 (line 194), activation=1]
+    FATE failed (to LEST) MUST Sign (EXACTLY t)   [bearer=Tenant OF &852@origin-label-every-joins.l4, effective=5, observed=13, origin=HENCE of activation 1 (line 202), activation=2]
+    FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=13, origin=LEST of activation 2 (line 194), activation=2]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 1 (line 194), activation=1]
+    FATE failed (to breach) MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=10, observed=13, origin=LEST of activation 2 (line 194), activation=2]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=13, origin=HENCE of activation 1 (line 202), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=10, observed=13, origin=HENCE of activation 1 (line 202), activation=1]
+origin-label-every-joins.l4:217:1-220:27:
+  ((PARTY Landlord OF "Ms Ng" MUST Deliver lord WITHIN 4 HENCE FULFILLED) RAND PARTY Landlord OF "Ms Ng" MUST Park WITHIN 96 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &935@origin-label-every-joins.l4, effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &937@origin-label-every-joins.l4, effective=0, observed=0, activation=2]
+    FATE armed MUST Park   [bearer=lord (as written), effective=0, observed=0, activation=1]
+    FATE armed MAY Look   [bearer=obs (as written), effective=0, observed=0, activation=1]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
+    FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=2, observed=2, activation=2]
+    FATE join released MUST   [bearer=nobody named, effective=2, observed=2, activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=2, observed=2, origin=HENCE of activation 1 (line 38), activation=1]
+    FATE exercised MAY Look   [bearer=Watcher OF "Obs", effective=3, observed=3, activation=1]

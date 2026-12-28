@@ -1,0 +1,3 @@
+executing contract `main_01` at 1 June 2026 with the following events: party `Carol` did `a2` at 3 June 2026 `WAITUNTIL` with 9 June 2026
+executing contract `roll_02` at 1 June 2026 with the following events: party `Alice` did `r0` at 1 June 2026 party `Carol` did `a2` at 3 June 2026 `WAITUNTIL` with 9 June 2026
+executing contract `r1_01` at 1 June 2026 with the following events: party `Carol` did `a2` at 3 June 2026 party `Obs` did `look1` at 4 June 2026

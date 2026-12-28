@@ -1,0 +1,24 @@
+executing contract `main_01` at 0 with the following events: party `Bob` did `a0` at 2 `WAITUNTIL` with 8
+executing contract `roll_02` at 0 with the following events: party `Alice` did `r0` at 0 party `Bob` did `a0` at 2 `WAITUNTIL` with 8
+executing contract `main_03` at 0 with the following events: party `Carol` did `a2` at 5 party `Dan` did `g1` at 6 `WAITUNTIL` with 12
+executing contract `roll_04` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 5 party `Dan` did `g1` at 6 `WAITUNTIL` with 12
+executing contract `main_05` at 0 with the following events: party `Carol` did `a2` at 5 `WAITUNTIL` with 13
+executing contract `roll_06` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 5 `WAITUNTIL` with 13
+executing contract `main_07` at 0 with the following events: party `Carol` did `a2` at 5 party `Alice` did `a3` at 6 `WAITUNTIL` with 12
+executing contract `roll_08` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 5 party `Alice` did `a3` at 6 `WAITUNTIL` with 12
+executing contract `main_09` at 0 with the following events: party `Alice` did `a1` at 2 `WAITUNTIL` with 11
+executing contract `roll_10` at 0 with the following events: party `Alice` did `r0` at 0 party `Alice` did `a1` at 2 `WAITUNTIL` with 11
+executing contract `main_11` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `roll_12` at 0 with the following events: party `Alice` did `r0` at 0 `WAITUNTIL` with 9
+executing contract `main_13` at 0 with the following events: party `Bob` did `a0` at 1 `WAITUNTIL` with 7
+executing contract `roll_14` at 0 with the following events: party `Alice` did `r0` at 0 party `Bob` did `a0` at 1 `WAITUNTIL` with 7
+executing contract `main_15` at 0 with the following events: party `Carol` did `a2` at 2 `WAITUNTIL` with 8
+executing contract `r1_15` at 0 with the following events: party `Carol` did `a2` at 2 party `Obs` did `look1` at 3
+executing contract `r2_15` at 0 with the following events: party `Carol` did `a2` at 2 party `Obs` did `look1` at 3
+executing contract `r3_15` at 0 with the following events: party `Carol` did `a2` at 2 party `Obs` did `look1` at 7
+executing contract `r4_15` at 0 with the following events: party `Carol` did `a2` at 2 party `Obs` did `look1` at 7
+executing contract `roll_16` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 2 `WAITUNTIL` with 8
+executing contract `main_17` at 0 with the following events: party `Carol` did `a2` at 5 `WAITUNTIL` with 11
+executing contract `roll_18` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 5 `WAITUNTIL` with 11
+executing contract `main_19` at 0 with the following events: party `Carol` did `a2` at 5 `WAITUNTIL` with 11
+executing contract `roll_20` at 0 with the following events: party `Alice` did `r0` at 0 party `Carol` did `a2` at 5 `WAITUNTIL` with 11
