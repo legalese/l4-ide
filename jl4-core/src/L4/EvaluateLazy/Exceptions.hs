@@ -126,6 +126,9 @@ data UserEvalException =
   | NotAnInteger BinOp Rational
   | Stuck Resolved -- ^ stores the term we got stuck on
   | UserError Text -- ^ general user-facing error (e.g. missing TIMEZONE declaration)
+  | RequestNotMade Text
+    -- ^ A FETCH or a POST, whichever it says, where none is made ('safeMode'). It
+    -- says nothing of the rule that asks for it.
   | ValueTooDeep
     -- ^ An @#ASSERT REFUSED@ of a value that goes deeper than a directive
     -- reads ('maximumStackSize'): whether it refuses below that depth is not
@@ -155,6 +158,7 @@ evalExceptionCode = \ case
     NotAnInteger {}              -> "eval/not-an-integer"
     Stuck {}                     -> "eval/stuck"
     UserError {}                 -> "eval/user-error"
+    RequestNotMade {}            -> "eval/request-not-made"
     ValueTooDeep                 -> "eval/value-too-deep"
   RefusalException {} -> "eval/refused"
 
@@ -279,6 +283,8 @@ prettyUserEvalException = \ case
     <> [ "but it is an assumed term." ]
   UserError msg ->
     [ msg ]
+  RequestNotMade verb ->
+    [ "This needs a request (" <> verb <> "), and no request is made here." ]
   ValueTooDeep ->
     [ "The value goes deeper than a directive reads, so whether it refuses below that depth is not known." ]
 

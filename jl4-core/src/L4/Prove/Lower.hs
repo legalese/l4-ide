@@ -85,6 +85,7 @@ module L4.Prove.Lower
   , lowerLoosely
   , neverHolds
   , lowerWithoutRules
+  , callsRules
   , lowerRefusal
   , Induction (..)
   , lowerInductions
@@ -103,6 +104,7 @@ module L4.Prove.Lower
 import Base
 import Control.Applicative ((<|>))
 import Data.Functor ((<&>))
+import Data.Ord (Down (..))
 import Data.IntMap.Strict (IntMap)
 import qualified Data.IntMap.Strict as IntMap
 import qualified Data.Map.Lazy as MapLazy
@@ -116,6 +118,7 @@ import L4.Annotation (emptyAnno, rangeOf)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Prove.Fold
 import L4.Prove.Smt
+import L4.Prove.Total (Answers (..), answersOf, textFunctions)
 import L4.Prove.Types
 import L4.Syntax
 import L4.TypeCheck.Types (CheckEntity (..))
@@ -151,7 +154,7 @@ data Gap = Gap
     -- ^ what it is, as the subject of a sentence
   , gapAt   :: !(Maybe SrcRange)
   , gapRule :: !Text
-    -- ^ the rule that has it
+    -- ^ the rule that has it; none where they are too large to write out
   , gapDeep :: !Bool
     -- ^ a call past the depth, which a greater depth would write out
   }
@@ -370,6 +373,7 @@ data LState = LState
   , lsReached   :: !(Set Unique)
   , lsNonLinear :: !(Maybe Text)
   , lsCautious  :: !Bool
+  , lsAnswers   :: !Bool                      -- see 'answersOf'
   , lsLoosely   :: !Bool                      -- see 'loosely'
   , lsLoosened  :: !Loosened
   }
@@ -384,7 +388,7 @@ emptyState = LState
   , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty, lsGroups = Map.empty
   , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty, lsParts = Map.empty
   , lsWhole = Set.empty, lsTexts = Map.empty, lsTextOrder = False, lsNumbers = Set.empty, lsDates = Set.empty
-  , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False, lsLoosely = False, lsLoosened = False }
+  , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False, lsAnswers = False, lsLoosely = False, lsLoosened = False }
 
 type L = State LState
 
@@ -549,11 +553,14 @@ anything :: Int -> L Term
 anything i = Unk i <$> mayGive i
 
 -- | An unknown may give a value, or raise. What is worked out from a call past
--- the depth is past it too, and is not said to raise.
+-- the depth is past it too, and is not said to raise. In what is known to give a
+-- value, it gives one.
 mayGive :: Int -> L Ends
-mayGive i = pastDepth i >>= \case
-  True -> pure (raisesUnless (Atom withinSymbol))
-  False -> raisesUnless <$> unknownConst i "Bool" "gives"
+mayGive i = gets (.lsAnswers) >>= \case
+  True -> pure always
+  False -> pastDepth i >>= \case
+    True -> pure (raisesUnless (Atom withinSymbol))
+    False -> raisesUnless <$> unknownConst i "Bool" "gives"
 
 pastDepth :: Int -> L Bool
 pastDepth i = gets (maybe False (.gapDeep) . IntMap.lookup i . (.lsGaps))
@@ -792,12 +799,8 @@ lowerExpr env cx e = do
     then modify' (\st -> st { lsSteps = steps + 1 }) >> lowerNode env cx e
     else do
       modify' \st -> st { lsSpent = True }
-      let name = "|l4.unknown.0.gives|"
-      known <- gets (Map.member name . (.lsGapOf))
-      unless known $ do
-        modify' \st -> st { lsGaps = IntMap.insert 0 (Gap "the rest of the rules it reads, too large to write out in full for a solver," Nothing cx.cxRule False) st.lsGaps }
-        void (unknownConst 0 "Bool" "gives")
-      pure (Unk 0 (raisesUnless (Atom name)))
+      -- another unknown each time: two places that are left out are not the same
+      newGap [] (Gap "the rules it reads" Nothing "" False) >>= anything
 
 -- | A term lowered where one condition more, or none, has been decided.
 under :: SExpr -> Ctx -> Ctx
@@ -1438,14 +1441,6 @@ builtin env cx at r ts = case ts of
     Nothing -> quoted r
   quoted f = "`" <> nameOf f <> "`"
 
-  -- These give a value for every input. REPLACE and SPLIT are not here: they
-  -- fail when the text to look for is empty.
-  textFunctions =
-    [ (TC.stringLengthUnique, SReal), (TC.indexOfUnique, SReal)
-    , (TC.containsUnique, SBool), (TC.startsWithUnique, SBool), (TC.endsWithUnique, SBool)
-    , (TC.toUpperUnique, SText), (TC.toLowerUnique, SText), (TC.trimUnique, SText)
-    , (TC.substringUnique, SText), (TC.charAtUnique, SText)
-    ]
   known =
     [ (TC.todaySerialUnique, "TODAY, which is another day each day,")
     , (TC.nowSerialUnique, "NOW, which is another time each time,")
@@ -1612,14 +1607,20 @@ goalIs v w =
   [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", v]
   , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", w] ]
 
+-- | Whether an expression calls a rule.
+callsRules :: ProveEnv -> Expr Resolved -> Bool
+callsRules penv = any (\r -> Map.member (getUnique r) penv.peDecides) . toList
+
 -- | The question with every rule it calls left open, so that nothing the rules
--- say is in it. Where no value of the inputs, and no answers of the rules, make
--- it FALSE, the assertion says nothing about the rules. 'Nothing' for one that
--- calls none.
-lowerWithoutRules :: ProveEnv -> [Input] -> Expr Resolved -> Maybe Obligation
-lowerWithoutRules penv inputs e
-  | not (any (\r -> Map.member (getUnique r) penv.peDecides) (toList e)) = Nothing
-  | otherwise = either (const Nothing) Just (finish penv d st Nothing (goalIs v w))
+-- say is in it, and its script: for values of the inputs, and answers of the
+-- rules, at which it does not hold. Where there are none, the assertion says
+-- nothing about the rules but that they answer.
+lowerWithoutRules :: ProveEnv -> [Input] -> Expr Resolved -> Maybe (Obligation, [SExpr])
+lowerWithoutRules penv inputs e = case finish penv d st Nothing (goalIs v w) of
+  Left _ -> Nothing
+  Right ob -> Just (ob, ob.obPreamble
+    <> [ SList [Atom "assert", Atom name] | name <- Set.toList (foldMap symbolsIn ob.obPreamble), "|l4.unknown." `Text.isPrefixOf` name, ".gives|" `Text.isSuffixOf` name ]
+    <> [ SList [Atom "assert", SList [Atom "not", SList [Atom "and", Atom definedSymbol, Atom goalSymbol]]], SList [Atom "check-sat"] ])
  where
   (d, (v, w), st) = lowerCalls AnyAnswer penv 1 \env -> bindInputs env inputs >>= \locals -> meets env IsTrue locals e
 
@@ -1945,7 +1946,12 @@ lowerAtomsBy :: (forall a. L a -> L a) -> ProveEnv -> Int -> [Input] -> Text -> 
 lowerAtomsBy reading penv depth inputs rule atoms = do
   let (d, terms, st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        reading $ for atoms \a -> lowerExpr env (startCtx rule) { cxLocals = locals } a >>= fmap (second (.gives)) . asSort env (startCtx rule) SBool
+        -- what is known to give a value comes first: a call in it that is met
+        -- again gives one there too
+        reading $ map snd . sortOn fst <$> for (sortOn (Down . fst) [ (answersOf penv (concatMap (.inNames) inputs) a, (i, a)) | (i, a) <- zip [0 :: Int ..] atoms ]) \(answers, (i, a)) -> do
+          modify' \known -> known { lsAnswers = answers > Perhaps }
+          (v, w) <- lowerExpr env (startCtx rule) { cxLocals = locals } a >>= asSort env (startCtx rule) SBool
+          pure (i, (v, if answers == Always then tru else w.gives))
       name k i = "|l4." <> k <> "." <> Text.pack (show (i :: Int)) <> "|"
       goals = concat
         [ [ SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v]

@@ -1,0 +1,113 @@
+-- Rules too large to write out (see doubling.l4), and a claim that a list of three
+-- items makes FALSE. What is left out is another unknown at each place, so the
+-- claim is not proved "for every length" by taking them for one and the same.
+IMPORT prelude
+ASSUME `the list` IS A LIST OF NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 0` n MEANS IF n GREATER THAN 0 THEN n + 1 ELSE n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 1` n MEANS IF `step 0` n GREATER THAN 1 THEN `step 0` (n + 1) ELSE `step 0` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 2` n MEANS IF `step 1` n GREATER THAN 2 THEN `step 1` (n + 1) ELSE `step 1` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 3` n MEANS IF `step 2` n GREATER THAN 3 THEN `step 2` (n + 1) ELSE `step 2` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 4` n MEANS IF `step 3` n GREATER THAN 4 THEN `step 3` (n + 1) ELSE `step 3` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 5` n MEANS IF `step 4` n GREATER THAN 5 THEN `step 4` (n + 1) ELSE `step 4` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 6` n MEANS IF `step 5` n GREATER THAN 6 THEN `step 5` (n + 1) ELSE `step 5` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 7` n MEANS IF `step 6` n GREATER THAN 7 THEN `step 6` (n + 1) ELSE `step 6` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 8` n MEANS IF `step 7` n GREATER THAN 8 THEN `step 7` (n + 1) ELSE `step 7` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 9` n MEANS IF `step 8` n GREATER THAN 9 THEN `step 8` (n + 1) ELSE `step 8` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 10` n MEANS IF `step 9` n GREATER THAN 10 THEN `step 9` (n + 1) ELSE `step 9` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 11` n MEANS IF `step 10` n GREATER THAN 11 THEN `step 10` (n + 1) ELSE `step 10` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 12` n MEANS IF `step 11` n GREATER THAN 12 THEN `step 11` (n + 1) ELSE `step 11` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 13` n MEANS IF `step 12` n GREATER THAN 13 THEN `step 12` (n + 1) ELSE `step 12` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 14` n MEANS IF `step 13` n GREATER THAN 14 THEN `step 13` (n + 1) ELSE `step 13` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 15` n MEANS IF `step 14` n GREATER THAN 15 THEN `step 14` (n + 1) ELSE `step 14` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 16` n MEANS IF `step 15` n GREATER THAN 16 THEN `step 15` (n + 1) ELSE `step 15` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 17` n MEANS IF `step 16` n GREATER THAN 17 THEN `step 16` (n + 1) ELSE `step 16` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 18` n MEANS IF `step 17` n GREATER THAN 18 THEN `step 17` (n + 1) ELSE `step 17` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 19` n MEANS IF `step 18` n GREATER THAN 19 THEN `step 18` (n + 1) ELSE `step 18` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 20` n MEANS IF `step 19` n GREATER THAN 20 THEN `step 19` (n + 1) ELSE `step 19` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 21` n MEANS IF `step 20` n GREATER THAN 21 THEN `step 20` (n + 1) ELSE `step 20` (n - 1)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`step 22` n MEANS IF `step 21` n GREATER THAN 22 THEN `step 21` (n + 1) ELSE `step 21` (n - 1)
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`fewer than three` xs MEANS
+  CONSIDER xs
+  WHEN a FOLLOWED BY (b FOLLOWED BY (c FOLLOWED BY rest)) THEN FALSE
+  OTHERWISE TRUE
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`large but always true` xs MEANS
+  CONSIDER xs
+  WHEN EMPTY THEN TRUE
+  WHEN x FOLLOWED BY rest THEN `step 22` x AT LEAST 0 OR `step 22` x LESS THAN 0
+
+#ASSERT count `the list` AT LEAST 0 AND `large but always true` `the list` AND `fewer than three` `the list`

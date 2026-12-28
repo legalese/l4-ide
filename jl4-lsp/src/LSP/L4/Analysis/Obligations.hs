@@ -10,8 +10,8 @@
 -- report says that and what to do; its contracts are not listed in their place
 -- unless that is asked for ('everyContract'). Then each is listed as it stands
 -- before anything has happened, and one that takes inputs is given sample
--- values, the first at which it can be worked out. No request is made for
--- these, as nobody asked for one; a @#TRACE@ makes those its contract does.
+-- values, the first at which it can be worked out. No request is made then, for
+-- a @#TRACE@ either; without it, a @#TRACE@ makes those its contract does.
 module LSP.L4.Analysis.Obligations
   ( ObligationsConfig (..)
   , defaultObligationsConfig
@@ -67,33 +67,30 @@ data ObligationsReport = ObligationsReport
 -- | List what the configuration asks for. 'Left' for a contract it names that
 -- the file does not have.
 listObligations :: ObligationsConfig -> EvalConfig -> Loaded -> IO (Either Text ObligationsReport)
-listObligations cfg evalConfig loaded = case traverse (freshTrace tc.entityInfo tc.module') cfg.contracts of
+listObligations cfg evalConfig' loaded = case traverse (freshTrace tc.entityInfo tc.module') cfg.contracts of
   Left why -> pure (Left why)
   Right named -> do
-    own <- traverse (list evalConfig) (if null named then map (tc.module',) (tracesOf tc.module') else named)
+    own <- traverse list (if null named then map (tc.module',) (tracesOf tc.module') else named)
     more <- if cfg.everyContract then traverse atOutset [ r | r <- rulesOf tc, maybe False (isContractType tc.entityInfo) r.returns ] else pure []
     pure (Right ObligationsReport
       { config = cfg, traces = catMaybes (own <> map fst more), sampled = any snd more, leftOut = loaded.leftOut })
  where
   tc = loaded.checked
   program = programOf tc
+  evalConfig = evalConfig' { safeMode = evalConfig'.safeMode || cfg.everyContract }
   -- each situation is the contract run again, and each run makes every request
-  ahead | any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems program.peDecides ] = 0
+  ahead | not evalConfig.safeMode, any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems program.peDecides ] = 0
         | otherwise = cfg.ahead
-  list :: EvalConfig -> (Module Resolved, Trace) -> IO (Maybe TraceReport)
-  list config (m, tr) = reportOf ahead MkRig
-    { rigConfig = config, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
+  list :: (Module Resolved, Trace) -> IO (Maybe TraceReport)
+  list (m, tr) = reportOf ahead MkRig
+    { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
 
   atOutset r
-    | null r.inputs = (, False) . fmap (orRequest r) <$> start r []
+    | null r.inputs = (, False) <$> start r []
     | otherwise = case sampleInputs program r of
         Left why -> pure (Just (notTried (App emptyAnno r.called [ App emptyAnno x [] | (Input (x : _) _, _) <- r.inputs ]) why), False)
-        Right samples -> (, True) . fmap (orRequest r) <$> firstWorkedOut (map (start r) samples)
-  start r args = list evalConfig { safeMode = True } (outsetOf tc.module' (App emptyAnno r.called args))
-  orRequest r rp
-    | not (workedOut rp.rpStanding), any hasEffectfulNode (reachedBodies program r) =
-        rp { rpStanding = NotEvaluated "it depends on a request (FETCH or POST), and none is made here. A #TRACE of it makes the request." }
-    | otherwise = rp
+        Right samples -> (, True) <$> firstWorkedOut (map (start r) samples)
+  start r args = list (outsetOf tc.module' (App emptyAnno r.called args))
   firstWorkedOut = \case
     [] -> pure Nothing
     [one] -> one

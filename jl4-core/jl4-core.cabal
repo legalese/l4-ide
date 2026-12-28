@@ -162,6 +162,7 @@ library
     L4.Prove.Lower
     L4.Prove.Sample
     L4.Prove.Smt
+    L4.Prove.Total
     L4.Prove.Types
     L4.Prove.Values
     L4.Refusal

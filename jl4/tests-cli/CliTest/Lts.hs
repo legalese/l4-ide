@@ -39,6 +39,8 @@ aheadFixture = fixtureDir </> "lts-ahead.l4"
 contractsFixture = fixtureDir </> "lts-contracts.l4"
 -- a contract no sample value can be made for, and one that makes a request
 notTriedFixture = fixtureDir </> "lts-not-tried.l4"
+requestsFixture :: FilePath
+requestsFixture = fixtureDir </> "requests.l4"
 
 -- | The other worked examples on the reference page, in the page's own directory.
 pageExample :: String -> FilePath
@@ -275,5 +277,15 @@ spec bin = describe "l4 lts" do
     (code, sout, _) <- l4 ["lts", "--all", notTriedFixture]
     code `shouldBe` ExitSuccess
     forM_ [ "`the yearly review` OF `the employee`", "there are no sample values for its inputs"
-          , "`the order by post` OF", "it depends on a request (FETCH or POST), and none is made here. A #TRACE of it makes the request." ] \said ->
+          , "`the order by post` OF", "This needs a request (POST), and no request is made here." ] \said ->
       sout `shouldSatisfy` (said `isInfixOf`)
+
+  -- The address is one that nothing answers at, so a request that is made fails.
+  it "--all makes no request for a #TRACE or a later step either, and a #TRACE without it makes its own" do
+    (code, sout, _) <- l4 ["lts", "--all", requestsFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    forM_ ["`the order` OF \"Main Street 1\"", "Ann MUST pay", "Ann does pay now (at 0) — This needs a request (FETCH), and no request is made here."] \said ->
+      sout `shouldSatisfy` (said `isInfixOf`)
+    (_, own, _) <- l4 ["lts", requestsFixture]
+    own `shouldNotSatisfy` ("no request is made here" `isInfixOf`)

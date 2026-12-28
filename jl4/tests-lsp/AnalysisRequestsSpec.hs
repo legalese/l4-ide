@@ -305,7 +305,7 @@ spec = describe "the analysis requests" do
           , "#TRACE `the notice` AT 0 WITH"
           ])
         t <- textOf server 2 "calls"
-        t `shouldSatisfy` ("safe mode" `Text.isInfixOf`)
+        t `shouldSatisfy` ("This needs a request (FETCH), and no request is made here." `Text.isInfixOf`)
 
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do

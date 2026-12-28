@@ -82,7 +82,7 @@ import System.Timeout (timeout)
 import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Coverage.Rungs (Condition (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
+import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
 import L4.Desugar (carameliseExpr)
 import L4.Evaluate.ValueLazy (NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
@@ -201,11 +201,12 @@ inputName i = maybe "?" (nameToText . getOriginal) (listToMaybe i.inNames)
 -- | What a rule branches on, or every reason it cannot be covered.
 targetOf :: CoverageConfig -> ProveEnv -> Rule -> Either [Reason] CoverTarget
 targetOf cfg program r
-  | null conditions = Left [noCondition]
+  | null conditions, null apart = Left [noCondition]
   | not (null why) = Left why
-  | otherwise = Right (CoverTarget r conditions rungs)
+  | otherwise = Right (CoverTarget r conditions rungs apart)
  where
-  conditions = nubOrdOn conditionKey (conditionsOf returnsBoolean r.body)
+  -- one that is also written elsewhere is counted there
+  (conditions, apart) = List.partition ((< Apart) . (.place)) (nubOrdOn conditionKey (sortOn ((== Apart) . (.place)) (conditionsOf returnsBoolean r.body)))
   rungs = rungsOf returnsBoolean r.body
   returnsBoolean = case r.returns of
     Just (TyApp _ t []) -> getUnique t == TC.booleanUnique
@@ -218,6 +219,7 @@ targetOf cfg program r
     <> [ Reason ("its input `" <> inputName i <> "` has no type") Nothing "write its type in the GIVEN" | (i, Nothing) <- r.inputs ]
     <> [ Reason (tshow (length rungs) <> " conditions, past the limit of " <> tshow atomLimit) Nothing
            "give some of them a rule of their own, and cover each" | length rungs > atomLimit, length conditions > atomLimit ]
+    <> [ Reason ("every condition is in " <> partWithInputs) Nothing apartAdvice | null conditions ]
   assumed = nubOrd [ maybe "?" nameOfAssume (Map.lookup u program.peAssumes) | u <- assumesReadBy program r.body ]
   nameOfAssume (MkAssume _ _ (MkAppForm _ n _ _) _) = nameToText (getOriginal n)
   performsIO = any GR.hasEffectfulNode (reachedBodies program r)
@@ -307,6 +309,8 @@ data CoverTarget = CoverTarget
     -- ^ each once
   , ctRungs      :: [Condition]
     -- ^ as they are written, without those in an answer
+  , ctApart      :: [Condition]
+    -- ^ those that are not counted ('Apart')
   }
 
 data Level
@@ -367,8 +371,13 @@ data Cover = Cover
     -- fastest, then those some input realises where one has no value
   , cvLeftOut :: [Text]
     -- ^ the conditions in the decision's answers, where they are not covered
+  , cvApart   :: [Text]
+    -- ^ the conditions left out, as they are in a part with inputs of its own
+  , cvMissing :: Maybe Text
+    -- ^ why there may be more combinations where a condition has no value
   , cvOpen    :: [Reason]
-    -- ^ what the undecided ones depend on that no solver can work out
+    -- ^ what the undecided ones, and those that may be missing, depend on that
+    -- no solver can work out
   , cvIgnored :: [(Text, Text)]
     -- ^ fields of the inputs that the solver is told nothing of and nothing
     -- here reads
@@ -426,7 +435,7 @@ coverTargetWith ce t = do
 
   points = map pointOf t.ctConditions
   outside = if any inAnswerOf points then filter (not . inAnswerOf) points else []
-  inAnswerOf p = p.cpCondition.inAnswer
+  inAnswerOf p = p.cpCondition.place == InAnswer
 
   pointOf c = CoverPoint
     { cpCondition = c
@@ -439,12 +448,14 @@ coverTargetWith ce t = do
   level :: Level -> Spent -> [CoverPoint] -> IO (Either Text Cover)
   level lv spent pts = case lowered lowerAtoms of
     Left why -> pure (Left why)
-    Right space -> search spent pts space (lowered lowerAtomsLoosely) <&> \buckets -> Right Cover
+    Right space -> search spent pts space (lowered lowerAtomsLoosely) <&> \(buckets, missing) -> Right Cover
       { cvLevel = lv
       , cvPoints = pts
       , cvBuckets = buckets
       , cvLeftOut = [ p.cpText | lv /= LeafLevel, p <- points, inAnswerOf p ]
-      , cvOpen = if any (\b -> case b.bkStatus of Undecided _ -> True; _ -> False) buckets then gapReasons ce.ceConfig.surface ce.ceConfig.depth space.asSpace else []
+      , cvApart = map ((.cpText) . pointOf) t.ctApart
+      , cvMissing = missing
+      , cvOpen = if isJust missing || any (\b -> case b.bkStatus of Undecided _ -> True; _ -> False) buckets then gapReasons ce.ceConfig.surface ce.ceConfig.depth space.asSpace else []
       , cvIgnored = space.asSpace.obIgnored
       , cvUnread = [ inputName i | i <- params, not (any (`Set.member` foldMap (.cpReads) points) (map getUnique i.inNames)) ] }
    where
@@ -479,7 +490,7 @@ coverTargetWith ce t = do
         jobs = sortOn (\(i, j, _) -> (j, i))
           [ (i, j, args) | (i, (_, Right ws)) <- zip [0 :: Int ..] found, (j, (args, _)) <- zip [0 :: Int ..] ws ]
     answers <- Map.fromList <$> for jobs \(i, j, args) -> ((i, j),) <$> answerAt spent args
-    pure
+    pure $ (, unsure)
       [ Bucket bs case r of
           Left status -> status
           Right ws -> Witnessed
@@ -536,17 +547,19 @@ coverTargetWith ce t = do
   -- each such combination the solver finds, and why there may be others.
   withoutValue spent pts space known
     | space.asAlways || isNothing ce.ceInputs.solver = pure (Map.empty, Nothing)
-    | otherwise = go (0 :: Int) known Map.empty (if space.asSpace.obCautious then Just unread else Nothing)
+    | otherwise = go (0 :: Int) known Map.empty [] (if space.asSpace.obCautious then Just unread else Nothing)
    where
-    go n seen found unsure
-      | n >= atMost = pure (found, unsure <|> Just ("there are more than " <> tshow atMost <> " ways in which a condition has no value"))
+    -- the solver took an input for one of these combinations, and it is not
+    go n seen found doubtful unsure
+      | n >= atMost = done (Just ("there are more than " <> tshow atMost <> " ways in which a condition has no value"))
       | otherwise = askAll spent briefly space [((), NoneOf seen)] >>= \case
           [(_, Input' args said)] -> do
             actual <- concat <$> patternsAt spent pts [args]
             go (n + 1) (said : seen) (if actual `elem` known then found else Map.insertWith (\_ old -> old) actual args found)
-              (unsure <|> if actual == said then Nothing else Just unread)
-          [(_, NoInput)] -> pure (found, unsure)
-          rs -> pure (found, unsure <|> listToMaybe [ why | (_, Unsure why) <- rs ])
+              (if actual == said then doubtful else said : doubtful) unsure
+          [(_, NoInput)] -> done Nothing
+          rs -> done (listToMaybe [ why | (_, Unsure why) <- rs ])
+     where done why = pure (found, unsure <|> why <|> if all (\p -> p `elem` known || Map.member p found) doubtful then Nothing else Just unread)
     unread = "where a condition has a value could not be worked out in full"
     atMost = 64
 
@@ -749,10 +762,10 @@ statusOf es
   covers = [ c | Entry { enResult = Covered c } <- es ]
   coarse e = case e.enResult of
     NotCovered _ -> True
-    Covered c -> c.cvLevel /= LeafLevel
+    Covered c -> c.cvLevel /= LeafLevel || not (null c.cvApart)
 
 hasUndecided :: Cover -> Bool
-hasUndecided c = or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
+hasUndecided c = isJust c.cvMissing || or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
 
 ----------------------------------------------------------------------------
 -- The text report
@@ -805,7 +818,9 @@ renderEntry style cfg e = case e.enResult of
       <> [ "    " <> yellow style "covered by its conditions as written: " <> why | RungLevel why <- [c.cvLevel] ]
       <> [ "    " <> yellow style ("covered without the conditions in its answers: " <> why) | OutsideAnswers why <- [c.cvLevel] ]
       <> [ "    " <> yellow style "left out: " <> Text.intercalate ", " c.cvLeftOut | not (null c.cvLeftOut) ]
-      <> [ "    " <> yellow style "not read by any condition, so tried at one value: " <> Text.intercalate ", " c.cvUnread
+      <> [ "    " <> yellow style ("left out, in " <> partWithInputs <> ": ") <> Text.intercalate ", " c.cvApart | not (null c.cvApart) ]
+      <> [ "    " <> dim style ("  " <> apartAdvice) | not (null c.cvApart) ]
+      <> [ "    " <> yellow style "not read by any condition below, so tried at one value: " <> Text.intercalate ", " c.cvUnread
          | not (null c.cvUnread) ]
       <> [ "    " <> dim style (padRight idWidth (pointId i)) <> "  " <> p.cpText
            <> maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) p.cpRange
@@ -814,7 +829,8 @@ renderEntry style cfg e = case e.enResult of
       <> concatMap (bucketLines style cfg shownInputs idWidth) (shownBuckets cfg c)
       <> [ "    " <> dim style (noValueMark <> "  the condition has no value there: it raises, REFUSEs, or is about what is not there") | any (any isNothing . (.bkAssignment)) c.cvBuckets ]
       <> omitted style cfg c
-      <> [ "    " <> l | not (null c.cvOpen), l <- "what is undecided depends on:" : reasonLines style c.cvOpen ]
+      <> [ "    " <> yellow style ("a combination with " <> noValueMark <> " may be missing: ") <> why | Just why <- [c.cvMissing] ]
+      <> [ "    " <> l | not (null c.cvOpen), l <- (if isJust c.cvMissing then "that depends on:" else "what is undecided depends on:") : reasonLines style c.cvOpen ]
  where
   at = maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) e.enRange
   idWidth = case e.enResult of
@@ -827,6 +843,11 @@ renderEntry style cfg e = case e.enResult of
       let pointTexts = Set.fromList [ stripBackticks p.cpText | p <- c.cvPoints ]
        in [ if Set.member n pointTexts then Nothing else Just n | n <- e.enParams ]
     _ -> map Just e.enParams
+
+-- | What the conditions that are not counted are in, and what to do about it.
+partWithInputs, apartAdvice :: Text
+partWithInputs = "a local definition or function with inputs of its own"
+apartAdvice = "make that a rule of its own to have it covered"
 
 pointId :: Int -> Text
 pointId i = "c" <> tshow i
@@ -947,6 +968,8 @@ summaryLine style es
                <> [ red style (tshow errors <> " with an error") | errors > 0 ]
                <> [ yellow style (tshow noAnswers <> " with no answer") | noAnswers > 0 ]
                <> [ yellow style (tshow rung <> " by conditions as written") | rung > 0 ]
+               <> [ yellow style (tshow apart <> " with a condition left out") | apart > 0 ]
+               <> [ yellow style (tshow missing <> " with a combination that may be missing") | missing > 0 ]
                <> [ yellow style (tshow partly <> " without the conditions in " <> (if partly == 1 then "its" else "their") <> " answers") | partly > 0 ] )
         <> notCovered
  where
@@ -959,6 +982,8 @@ summaryLine style es
   errors = length (filter givesError statuses)
   noAnswers = length (filter givesNoAnswer statuses)
   rung = length [ () | c <- covers, RungLevel _ <- [c.cvLevel] ]
+  apart = length [ () | c <- covers, not (null c.cvApart) ]
+  missing = length [ () | c <- covers, isJust c.cvMissing ]
   partly = length [ () | c <- covers, OutsideAnswers _ <- [c.cvLevel] ]
   notCovered = case [ e | e@Entry { enResult = NotCovered _ } <- es ] of
     [] -> ""
@@ -990,7 +1015,8 @@ entryJson e = case e.enResult of
     , "covered" .= True
     , "level" .= (case c.cvLevel of LeafLevel -> "leaf" :: Text; OutsideAnswers _ -> "outside answers"; RungLevel _ -> "rung")
     , "levelReason" .= (case c.cvLevel of LeafLevel -> Nothing; OutsideAnswers why -> Just why; RungLevel why -> Just why)
-    , "conditionsLeftOut" .= c.cvLeftOut
+    , "conditionsLeftOut" .= (c.cvLeftOut <> c.cvApart)
+    , "mayBeMissing" .= c.cvMissing
     , "inputs" .= e.enParams
     , "inputsNoConditionReads" .= c.cvUnread
     , "undecidedDependsOn" .= map reasonJson c.cvOpen
