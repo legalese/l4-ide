@@ -51,6 +51,7 @@ module L4.Catala.Lower
 
 import Base
 import Control.Applicative ((<|>))
+import Data.Either (isLeft)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -942,12 +943,15 @@ ymdBadDay   = "YMD: that month has no such day in that year"
 isComputedYMD :: Resolved -> [Expr Resolved] -> Bool
 isComputedYMD r args =
   length args == 3
-  && any (`elem` ymdNames) [ plainName r, unqualifiedRawNameToText (rawName (getActual r)) ]
+  && isYMD r
   && any (isNothing . litNumber) args
 
 -- | daydate declares @\`YMD\` AKA \`Year month day\`@: two names, one function.
 ymdNames :: [Text]
 ymdNames = ["YMD", "Year month day"]
+
+isYMD :: Resolved -> Bool
+isYMD r = any (`elem` ymdNames) [ plainName r, unqualifiedRawNameToText (rawName (getActual r)) ]
 
 litNumber :: Expr Resolved -> Maybe Rational
 litNumber = \case
@@ -1889,7 +1893,12 @@ mayRaiseL4 e = any risky (toListOf (cosmosOf (gplate @(Expr Resolved))) e)
   risky = \case
     DividedBy {} -> True
     Modulo {}    -> True
-    App _ r _    -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "Date"] <> ymdNames
+    App _ r args
+      -- A `YMD` of literals that name a date cannot refuse; any other can.
+      | isYMD r, [y, m, d] <- args ->
+          maybe True (isLeft . \(yv, mv, dv) -> literalYMD yv mv dv)
+            ((,,) <$> litNumber y <*> litNumber m <*> litNumber d)
+      | otherwise -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "Date"]
     _            -> False
 
 -- | R2's promised per-coercion note (§8.2). @CatExpr@ has no comment slot and

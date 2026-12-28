@@ -534,6 +534,27 @@ spec = do
         , "|0004-02-29|"
         ]
 
+    it "keeps a ladder over literal YMDs, and drops it for a later condition whose YMD can refuse" $ do
+      let ladder second = Text.unlines
+            [ "IMPORT daydate"
+            , ""
+            , "@export"
+            , "GIVEN d IS A DATE"
+            , "      y IS A NUMBER"
+            , "GIVETH A NUMBER"
+            , "`rate` d y MEANS"
+            , "  BRANCH"
+            , "    IF d AT LEAST YMD 2021 1 1 THEN 4"
+            , "    IF d AT LEAST " <> second <> " THEN 2"
+            , "    OTHERWISE 1"
+            ]
+          fellBack second = do
+            m <- lowerOk (ladder second)
+            pure (Text.isInfixOf "Mode A fallback" (renderModule m))
+      fellBack "YMD 2001 1 1" `shouldReturn` False
+      fellBack "YMD y 1 1" `shouldReturn` True
+      fellBack "YMD 2001 2 29" `shouldReturn` True
+
   describe "R11: uninspected strings are elided, inspected ones are errors" $ do
     it "drops a STRING field from the structure and says so" $ do
       m <- lowerOk $ Text.unlines
