@@ -73,8 +73,10 @@ import qualified L4.Viz.GuardedRows as GR
 -- negation of an earlier guard that a row of a guarded chain carries, a
 -- connective 'Transform.simplify' builds) has no start.
 data Node = Node
-  { start :: !(Maybe SrcPos)
-  , skel  :: !Skel
+  { start  :: !(Maybe SrcPos)
+  , origin :: !(Maybe SrcPos)
+    -- ^ for a copy of a guard, which nobody wrote there, the start of the guard
+  , skel   :: !Skel
   }
 
 data Skel
@@ -129,7 +131,7 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
   top :: Expr Resolved -> State Int Node
   top = \case
     Where _ e ds -> scopeUnder ds <$> top e
-    Implies _ p q -> Node Nothing <$> (SImplies <$> side p <*> side q)
+    Implies _ p q -> plain <$> (SImplies <$> side p <*> side q)
     e -> side e
 
   side e = go (if opts.normalForm then Transform.simplify e else e)
@@ -139,7 +141,7 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
   go :: Expr Resolved -> State Int Node
   go e = do
     n <- draw e
-    pure (Node (n.start <|> writtenStart e) n.skel)
+    pure (Node (n.start <|> writtenStart e) n.origin n.skel)
 
   draw :: Expr Resolved -> State Int Node
   draw e = case e of
@@ -159,8 +161,6 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
       , not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
           guarded rows
       | otherwise -> atom e
-
-  plain = Node Nothing
 
   atom e = do
     n <- state \i -> (i, i + 1)
@@ -206,7 +206,7 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
     [x] -> x
     xs -> plain (SAnd xs)
 
-  copyOf (Node _ s) = Node Nothing case s of
+  copyOf (Node at from s) = Node Nothing (at <|> from) case s of
     SAnd xs -> SAnd (map copyOf xs)
     SOr xs -> SOr (map copyOf xs)
     SNot x -> SNot (copyOf x)
@@ -217,7 +217,11 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
 negateNode :: Node -> Node
 negateNode n = case n.skel of
   SNot x -> x
-  _ -> Node Nothing (SNot n)
+  _ -> plain (SNot n)
+
+-- | A node the reading makes up.
+plain :: Skel -> Node
+plain = Node Nothing Nothing
 
 scanAnd :: Expr Resolved -> [Expr Resolved]
 scanAnd = \case
@@ -246,7 +250,7 @@ scopeAtoms tag x = go
  where
   bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) x ]
   mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) a.expr)
-  go (Node st sk) = Node st case sk of
+  go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)
     SOr xs -> SOr (map go xs)
     SNot n -> SNot (go n)
@@ -272,7 +276,7 @@ scopeUnder ds = go
  where
   bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) ds ]
   canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
-  go (Node st sk) = Node st case sk of
+  go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)
     SOr xs -> SOr (map go xs)
     SNot n -> SNot (go n)

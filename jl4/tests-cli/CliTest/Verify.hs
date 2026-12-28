@@ -65,6 +65,13 @@ spec bin = describe "l4 verify" $ do
     (_, none, _) <- l4 ["verify", verifyFixture "numbers"]
     none `shouldNotSatisfy` ("REFUSE" `isInfixOf`)
 
+  -- not "TRUE for every input": it has no answer at all
+  it "says that a rule never answers where what it reads is not written yet" $ withZ3 $ do
+    (code, sout, _) <- l4 ["verify", verifyFixture "never-answers"]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("`the levy is low` never answers, it always REFUSEs: TBD: this rule has not been written yet" `isInfixOf`)
+    sout `shouldSatisfy` ("`is in scope` may REFUSE: no size is below zero" `isInfixOf`)
+
   it "says where z3 gave up, and tries harder when it is told to" $ withZ3 $ do
     (_, sout, _) <- l4 ["verify", verifyFixture "together"]
     sout `shouldSatisfy` ("z3 could not say of 1 combination of conditions in `is a sum of cubes`" `isInfixOf`)
@@ -207,7 +214,7 @@ spec bin = describe "l4 verify" $ do
     startsWith "`a hurdle inside a NOT`" "a OR b))"
     -- a condition whose first word is a parameter is placed in the local
     -- definition, where it is written, not at the argument of the call
-    map fst (writtenAtOf env "`a hurdle in a definition`") `shouldBe` [60, 60]
+    map fst (writtenAtOf env "`a hurdle in a definition`") `shouldBe` [60]
     -- the text report gives the kind, where the condition is written, and it
     (_, text, _) <- l4 ["verify", fixture]
     any ((== ["redundant", "23:16", "p", "OR", "q"]) . words) (lines text) `shouldBe` True
@@ -237,30 +244,30 @@ spec bin = describe "l4 verify" $ do
       `shouldBe` [(20, 66), (26, 42), (33, 24), (43, 18), (60, 5), (60, 42)]
 
   -- A local definition used more than once: a condition in it is reported
-  -- once for each use, placed where the definition writes it (or, for a bare
-  -- parameter, at the argument the use passes in). The first two decisions
-  -- get a finding nothing in them deserves, at the `c` each use repeats: the
-  -- limit --help states.
-  it "reports a condition in a local definition used twice, once for each use" $ do
+  -- once, and only if it changes nothing in any of the uses, placed where the
+  -- definition writes it (or, for a bare parameter, at the argument the use
+  -- passes in). The first two decisions get a finding nothing in them
+  -- deserves, at the `c` each use repeats: the limit --help states.
+  it "reports a condition in a local definition used twice once, and only if no use needs it" $ do
     (_, env) <- verifyJson [verifyFixture "definition-used-twice"]
     let found = findingSites env
         redundantAt sites = Just [ ("vacuous-guard", site) | site <- sites ]
         conjunct i = "body.and[" ++ show (i :: Int) ++ "]"
         alternative i = "body.and[1].or[" ++ show (i :: Int) ++ "]"
-    lookup "`both qualify`" found `shouldBe` redundantAt (map conjunct [1, 3])
-    lookup "`either qualifies`" found `shouldBe` redundantAt ["body.or[1]", "body.or[3]"]
-    lookup "`a parameter twice`" found `shouldBe` redundantAt (map conjunct [0, 1])
-    lookup "`the same call twice`" found `shouldBe` redundantAt (map conjunct [0 .. 3])
-    lookup "`a name twice`" found `shouldBe` redundantAt (map conjunct [1 .. 4])
-    lookup "`a LET name twice`" found `shouldBe` redundantAt (map conjunct [1 .. 4])
-    lookup "`a name twice in an OR`" found `shouldBe` redundantAt (map alternative [0 .. 3])
+    lookup "`both qualify`" found `shouldBe` redundantAt [conjunct 1]
+    lookup "`either qualifies`" found `shouldBe` redundantAt ["body.or[1]"]
+    lookup "`a parameter twice`" found `shouldBe` redundantAt [conjunct 0]
+    lookup "`the same call twice`" found `shouldBe` redundantAt (map conjunct [0, 1])
+    lookup "`a name twice`" found `shouldBe` redundantAt (map conjunct [1, 2])
+    lookup "`a LET name twice`" found `shouldBe` redundantAt (map conjunct [1, 2])
+    lookup "`a name twice in an OR`" found `shouldBe` redundantAt (map alternative [0, 1])
     lookup "`a definition with no parameters twice`" found
-      `shouldBe` redundantAt ["body.and[2]", "body.and[2].or[0].and[0]", "body.and[2].or[0].and[1]"]
+      `shouldBe` redundantAt ["body.and[2]"]
     map (map fst . writtenAtOf env)
         [ "`both qualify`", "`either qualifies`", "`a parameter twice`", "`the same call twice`"
         , "`a name twice`", "`a LET name twice`", "`a name twice in an OR`"
         , "`a definition with no parameters twice`" ]
-      `shouldBe` [[18, 18], [30, 30], [38, 38], [52, 52, 52, 52], [60, 60, 60, 60], [65, 65, 65, 65], [76, 76, 76, 76], [87, 89, 89]]
+      `shouldBe` [[19], [30], [38], [52, 52], [60, 60], [65, 65], [76, 76], [85]]
 
   -- An alternative the others already cover adds nothing, and is reported
   -- where it is written, under a NOT too. Alternatives that each let a case
@@ -617,6 +624,8 @@ comparedFindingsTable =
   , ("numbers",
       [ ("`is a senior member`", "vacuous-guard"), ("`is below, at or above nought`", "unreachable-outcome")
       , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
+  , ("never-answers", [])
+  , ("one-of-two-uses", [])
   , ("refuses", [("`may sign before a witness`", "unsat"), ("`may sign`", "unsat")])
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")

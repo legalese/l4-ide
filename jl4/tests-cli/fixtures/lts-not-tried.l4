@@ -1,0 +1,22 @@
+-- Contracts that --all cannot try at sample values: one has an input that no
+-- value can be made for, and one makes a request. The request goes nowhere:
+-- the port is closed.
+DECLARE Employee HAS
+    `the name`    IS A STRING
+    `the manager` IS AN Employee
+
+DECLARE Deed IS ONE OF report, deliver
+
+DECLARE Party IS ONE OF Ann, Ben
+
+GIVEN `the employee` IS AN Employee
+GIVETH A DEONTIC Employee Deed
+`the yearly review` `the employee` MEANS
+  PARTY `the employee` MUST report WITHIN 3
+
+GIVEN `the address` IS A STRING
+GIVETH A DEONTIC Party Deed
+`the order by post` `the address` MEANS
+  CONSIDER POST "http://127.0.0.1:9/orders" "" `the address`
+  WHEN "accepted" THEN PARTY Ann MUST deliver WITHIN 3
+  OTHERWISE PARTY Ben MUST deliver WITHIN 3

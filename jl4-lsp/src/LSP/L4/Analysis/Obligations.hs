@@ -10,7 +10,8 @@
 -- report says that and what to do; its contracts are not listed in their place
 -- unless that is asked for ('everyContract'). Then each is listed as it stands
 -- before anything has happened, and one that takes inputs is given sample
--- values, the first at which it can be worked out.
+-- values, the first at which it can be worked out. No request is made for
+-- these, as nobody asked for one; a @#TRACE@ makes those its contract does.
 module LSP.L4.Analysis.Obligations
   ( ObligationsConfig (..)
   , defaultObligationsConfig
@@ -26,8 +27,8 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
 
 import L4.Annotation (emptyAnno)
-import L4.EvaluateLazy (EvalConfig)
-import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, outsetOf, renderReports, reportJson, reportOf)
+import L4.EvaluateLazy (EvalConfig (..))
+import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, notTried, outsetOf, renderReports, reportJson, reportOf)
 import L4.Lts.WhatIf (Rig (..), Trace, isContractType, tracesOf)
 import L4.Prove.Lower (FreeVar (..), Goal (..), Input (..), Obligation (..), ProveEnv (..), lowerObligation)
 import L4.Prove.Sample (combineValues)
@@ -69,23 +70,30 @@ listObligations :: ObligationsConfig -> EvalConfig -> Loaded -> IO (Either Text 
 listObligations cfg evalConfig loaded = case traverse (freshTrace tc.entityInfo tc.module') cfg.contracts of
   Left why -> pure (Left why)
   Right named -> do
-    own <- traverse list (if null named then map (tc.module',) (tracesOf tc.module') else named)
+    own <- traverse (list evalConfig) (if null named then map (tc.module',) (tracesOf tc.module') else named)
     more <- if cfg.everyContract then traverse atOutset [ r | r <- rulesOf tc, maybe False (isContractType tc.entityInfo) r.returns ] else pure []
     pure (Right ObligationsReport
       { config = cfg, traces = catMaybes (own <> map fst more), sampled = any snd more, leftOut = loaded.leftOut })
  where
   tc = loaded.checked
+  program = programOf tc
   -- each situation is the contract run again, and each run makes every request
-  ahead | any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems (programOf tc).peDecides ] = 0
+  ahead | any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems program.peDecides ] = 0
         | otherwise = cfg.ahead
-  list :: (Module Resolved, Trace) -> IO (Maybe TraceReport)
-  list (m, tr) = reportOf ahead MkRig
-    { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
+  list :: EvalConfig -> (Module Resolved, Trace) -> IO (Maybe TraceReport)
+  list config (m, tr) = reportOf ahead MkRig
+    { rigConfig = config, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
 
   atOutset r
-    | null r.inputs = (, False) <$> start r []
-    | otherwise = (, True) <$> firstWorkedOut (map (start r) (sampleInputs (programOf tc) r))
-  start r args = list (outsetOf tc.module' (App emptyAnno r.called args))
+    | null r.inputs = (, False) . fmap (orRequest r) <$> start r []
+    | otherwise = case sampleInputs program r of
+        Left why -> pure (Just (notTried (App emptyAnno r.called [ App emptyAnno x [] | (Input (x : _) _, _) <- r.inputs ]) why), False)
+        Right samples -> (, True) . fmap (orRequest r) <$> firstWorkedOut (map (start r) samples)
+  start r args = list evalConfig { safeMode = True } (outsetOf tc.module' (App emptyAnno r.called args))
+  orRequest r rp
+    | not (workedOut rp.rpStanding), any hasEffectfulNode (reachedBodies program r) =
+        rp { rpStanding = NotEvaluated "it depends on a request (FETCH or POST), and none is made here. A #TRACE of it makes the request." }
+    | otherwise = rp
   firstWorkedOut = \case
     [] -> pure Nothing
     [one] -> one
@@ -95,13 +103,16 @@ listObligations cfg evalConfig loaded = case traverse (freshTrace tc.entityInfo 
   workedOut = \case NotEvaluated _ -> False; _ -> True
 
 -- | A few values of a rule's inputs: those a proof about it would be checked
--- at.
-sampleInputs :: ProveEnv -> Rule -> [[Expr Resolved]]
+-- at. 'Left' says why there are none.
+sampleInputs :: ProveEnv -> Rule -> Either Text [[Expr Resolved]]
 sampleInputs program r = case lowerObligation program 1 params Answers call of
-  Left _ -> []
+  Left why -> Left ("there are no sample values for its inputs: " <> why)
   Right ob ->
     let free = Map.fromList [ (fv.fvUnique, fv.fvSort) | fv <- ob.obFree ]
-     in map (map (.svExpr)) (combineValues 8 [ maybe [] (proofSamples ob) (Map.lookup (getUnique x) free) | x <- names ])
+        values = [ (x, maybe [] (proofSamples ob) (Map.lookup (getUnique x) free)) | x <- names ]
+     in case [ "`" <> nameToText (getOriginal x) <> "`" | (x, []) <- values ] of
+          [] -> Right (map (map (.svExpr)) (combineValues 8 (map snd values)))
+          none -> Left ("there is no sample value for its input " <> Text.intercalate ", " none <> ". Write a #TRACE that gives one.")
  where
   params = map fst r.inputs
   names = [ x | Input (x : _) _ <- params ]

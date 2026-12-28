@@ -20,6 +20,7 @@ module LSP.L4.Analysis.Load
   , programOf
   , Rule (..)
   , rulesOf
+  , reachedBodies
   ) where
 
 import Base
@@ -28,6 +29,7 @@ import Control.Exception (SomeAsyncException (..), displayException, fromExcepti
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 
 import Development.IDE.Graph (Action)
 import qualified LSP.Core.Shake as Shake
@@ -38,7 +40,7 @@ import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult, execEvalModuleWithEnv)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Prove.Lower (Input (..), ProveEnv, mkProveEnv)
+import L4.Prove.Lower (Input (..), ProveEnv (..), mkProveEnv)
 import L4.Syntax
 import qualified L4.TypeCheck as TC
 
@@ -211,9 +213,13 @@ data Rule = Rule
 
 rulesOf :: TypeCheckResult -> [Rule]
 rulesOf tc =
-  [ Rule { called = r, range = rangeOf d, inputs = zipWith typed (zipLongest givens args) (map Just (argumentsOf r) <> repeat Nothing), returns = (declared <$> mGiveth) <|> (resultOf <$> typeOf r), body = b }
+  [ Rule { called = r, range = rangeOf d, inputs = zipWith typed (zipLongest (filter (not . isAType) givens) args) (map Just (argumentsOf r) <> repeat Nothing), returns = (declared <$> mGiveth) <|> (resultOf <$> typeOf r), body = b }
   | Decide _ d@(MkDecide _ (MkTypeSig _ (MkGivenSig _ givens) mGiveth) (MkAppForm _ r args _) b) <- topDecls tc.module' ]
  where
+  -- a type is worked out from the other inputs, and no call gives one
+  isAType = \case
+    MkOptionallyTypedName _ _ (Just (Type _)) -> True
+    _ -> False
   declared (MkGivethSig _ ty) = ty
   resultOf = \case
     Fun _ _ ty -> ty
@@ -234,6 +240,15 @@ rulesOf tc =
     (MkOptionallyTypedName _ g mty : gs', _) -> (nubOrdOn getUnique (g : take 1 as), mty) : zipLongest gs' (drop 1 as)
     ([], a : as') -> ([a], Nothing) : zipLongest [] as'
     ([], []) -> []
+
+-- | The bodies of a rule and of every rule it reads, directly or not.
+reachedBodies :: ProveEnv -> Rule -> [Expr Resolved]
+reachedBodies program r = go (Set.singleton (getUnique r.called)) [r.body]
+ where
+  go _ [] = []
+  go seen (b : bs) =
+    let new = nubOrd [ u | x <- toList b, let u = getUnique x, not (Set.member u seen), Map.member u program.peDecides ]
+     in b : go (seen <> Set.fromList new) (bs <> [ e | u <- new, Just (MkDecide _ _ _ e) <- [Map.lookup u program.peDecides] ])
 
 ----------------------------------------------------------------------------
 -- In a report

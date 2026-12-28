@@ -65,7 +65,7 @@ numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  assumedRightFixture, refuseFixture :: FilePath
+  assumedRightFixture, refuseFixture, noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
 refuseFixture        = fixtureDir </> "prove" </> "refuse.l4"
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
@@ -144,6 +144,10 @@ doublingFixture = fixtureDir </> "prove" </> "doubling.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
+noAnswerInsideFixture = fixtureDir </> "prove" </> "no-answer-inside.l4"
+textsInOrderFixture = fixtureDir </> "prove" </> "texts-in-order.l4"
+refusesFirstFixture = fixtureDir </> "prove" </> "refuses-before-dividing.l4"
+typeWithoutEndFixture = fixtureDir </> "prove" </> "type-without-end.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
@@ -157,7 +161,8 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
            , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
-           , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture]
+           , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture
+           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its row (verdict, line:column, the assertion), and the
@@ -466,6 +471,39 @@ spec bin = describe "l4 prove" $ do
       twice <- readFile (dir </> "numbers-12-1.smt2")
       -- a rule is written out where it is called, under a name of its own
       twice `shouldSatisfy` ("(define-fun |l4.twice." `isInfixOf`)
+
+  it "--emit-smt exits 1 where part of the file has an error and is left out" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", partsFixture, "--emit-smt", dir]
+      code `shouldBe` ExitFailure 1
+
+  -- What gives no answer has to be seen where it is read, and passed over where
+  -- it is not: in the choice of a rule that is passed on, in a value with a
+  -- part that REFUSEs, and in the step from one length of a list to the next.
+  it "judges an assertion at an input where a rule, or a part of a value, gives no answer" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", noAnswerInsideFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [25, 34, 53, 67] `shouldBe` ["partial", "refuted", "refuted", "refuted"]
+    unwords (rowFor 25 sout) `shouldSatisfy` ("the rules REFUSE: exactly two and a half" `isInfixOf`)
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the assertion raises there: Division by zero" `isInfixOf`)
+    forM_ [53, 67] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+
+  it "finds a text that comes before, after or between those a rule puts in order" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", textsInOrderFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [4, 5, 6] `shouldBe` ["refuted", "refuted", "proved"]
+    forM_ [4, 5] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  it "--all says that a rule REFUSEs where that keeps it from dividing by zero" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--all", refusesFirstFixture]
+    code `shouldBe` ExitSuccess
+    map (`verdictOf` sout) [2, 8] `shouldBe` ["proved", "proved"]
+    unwords (rowFor 8 sout) `shouldSatisfy` ("members = 0: there are no members" `isInfixOf`)
+
+  it "says that a type has no end, and does not go on for ever" $ withZ3 $ do
+    Output code sout _ <- inSeconds 30 (runL4 bin ["prove", typeWithoutEndFixture])
+    code `shouldBe` ExitFailure 3
+    unwords (rowFor 13 sout) `shouldSatisfy` ("holds itself at ever larger parameters, which has no end" `isInfixOf`)
 
   it "gives two #ASSERTs on one source line two scripts, named by line and column" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do

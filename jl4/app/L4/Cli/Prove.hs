@@ -184,7 +184,9 @@ proveCmd opts = do
             , surface = cliSurface
             }
       case opts.proveEmitSmt of
-        Just dir -> emitScripts opts dir (obligationsOf (lowerQuestions cfg inp))
+        Just dir -> do
+          emitScripts opts dir (obligationsOf (lowerQuestions cfg inp))
+          exitWith (if null loaded.leftOut then ExitSuccess else ExitFailure 1)
         Nothing -> proveModule cfg inp >>= \case
           Left why -> failWith why
           Right report -> do

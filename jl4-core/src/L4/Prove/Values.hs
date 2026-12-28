@@ -53,7 +53,8 @@ liftModelValue ob srt0 = goV srt0 . withoutLets Map.empty
     (SBool, Atom "false") -> Right (App emptyAnno TC.falseRef [])
     (SReal, _) -> numeral <$> rational v
     (SDate, _) -> dateValue . floor <$> rational v
-    (SText, _) -> textValue ob.obTexts <$> rational v
+    (SText, _) | ob.obTextOrder -> text <$> (textAt ob.obTexts =<< rational v)
+               | otherwise -> textValue ob.obTexts <$> rational v
     (SOther t, _) -> Right (noValue t)
     (SData _ _, SList [Atom "as", c, _]) -> goV srt' c
     (SData _ _, SList (SList [Atom "as", c, _] : xs)) -> goV srt' (SList (c : xs))
@@ -100,6 +101,34 @@ textValue written r
   | otherwise = text ("another text " <> whole (numerator r))
  where
   whole = Text.pack . show
+
+-- | A string by its place among those the rules write, where they put strings
+-- in order: one that comes there among them, and before every one of a later
+-- place. 'Left' where there is none, as before the empty string.
+textAt :: [Text] -> Rational -> Either Text Text
+textAt written place
+  | denominator place == 1, place >= 1, t : _ <- drop (floor place - 1) written = Right t
+  | place < 1 = between "" (listToMaybe written) (1 / (1 - place))
+  | Just next <- listToMaybe (drop i written) = between before (Just next) (part / (1 - part))
+  | otherwise = between before Nothing (place - toRational (length written))
+ where
+  i = floor place
+  part = place - toRational i
+  before = fromMaybe "" (listToMaybe (drop (min i (length written) - 1) written))
+  between low high along = case lead low high of
+    Just start | null (drop 200 (path along)) -> Right (low <> start <> Text.pack (path along))
+    _ -> Left ("the solver takes a text that comes " <> (if Text.null low then "" else "after " <> showText low <> " and ") <> "before " <> maybe "every other" showText high <> ", and none is known")
+  showText t = "\"" <> t <> "\""
+  -- what follows a string so that what comes after that is before the next one
+  lead low high = case high >>= Text.stripPrefix low of
+    Nothing -> Just ""
+    Just rest -> Text.uncons rest >>= \(c, _) -> Text.singleton <$> find (< c) ("aA0 " :: String)
+  -- the way to a positive number down the tree of all of them, where what is
+  -- on the left is smaller
+  path x = case compare x 1 of
+    LT -> 'a' : path (x / (1 - x))
+    EQ -> "n"
+    GT -> 'z' : path (x - 1)
 
 -- | What stands for a value of a type that no value is known of.
 noValue :: Text -> Expr Resolved
@@ -236,9 +265,10 @@ sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map s
  where
   serial (y, m, d) = serialOfDay (Time.fromGregorian y m d)
 
--- | The strings tried: one the rules do not write, then each they do.
+-- | The strings tried: one the rules do not write, then each they do, and
+-- where they put strings in order, one on either side of each.
 sampleTexts :: Obligation -> [Text]
-sampleTexts ob = nubOrd ("text 1" : ob.obTexts)
+sampleTexts ob = nubOrd ("text 1" : ob.obTexts <> [ t | ob.obTextOrder, i <- [0 .. length ob.obTexts], Right t <- [textAt ob.obTexts (toRational i + 1 / 2)] ])
 
 -- | The constructors a sort reaches that no sample value can use, because
 -- every value built with one has more than 'maxSampleNodes' parts. Only the

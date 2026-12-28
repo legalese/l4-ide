@@ -1,0 +1,11 @@
+-- A REFUSE keeps the division from ever being by zero.
+GIVEN total   IS A NUMBER
+      members IS A NUMBER
+GIVETH A NUMBER
+`the total to divide` total members MEANS
+  IF members EQUALS 0 THEN REFUSE "there are no members" ELSE total
+
+GIVEN total   IS A NUMBER
+      members IS A NUMBER
+GIVETH A NUMBER
+`the part of each` total members MEANS `the total to divide` total members DIVIDED BY members

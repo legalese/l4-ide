@@ -2,38 +2,6 @@
 -- witness for each one the evaluator can realise and a proof for each one
 -- nothing can.
 --
--- A __cover point__ is a condition a decision branches on, and a __bucket__ is
--- one combination of truth values of all its cover points. The cover points
--- are the /leaves/ of the decision's rungs (an UNLESS chain, a BRANCH or IF,
--- or the body of a BOOLEAN decision): the conditions that are not themselves
--- made of @AND@, @OR@ or @NOT@, as "L4.Analysis.Skeleton" reads them, so
--- @a OR b@ is two cover points and a condition used twice is one. Each bucket
--- ends up in exactly one of three states:
---
--- * witnessed: some input realises it, found among a fixed set of candidates
---   and confirmed by the evaluator, which also gives the decision's answer
---   there;
--- * impossible: no input realises it, which the solver proved;
--- * undecided: neither, with the reason.
---
--- The evaluator decides which bucket a candidate realises and what the
--- decision answers at a witness. The solver only proves a bucket impossible,
--- and finds a witness when no candidate realises one (which the evaluator then
--- replays). Candidates come from a fixed set ('sampleValues'), so the
--- witnesses do not depend on which solver is installed.
---
--- __Leaf level, and when it is not used.__ The cross over leaves is used
--- unless there are more than 'atomLimit' leaves, or a leaf raises at an input
--- where its rung is decided without reaching it (@x /= 0 AND 10 / x > 2@ at
--- @x = 0@), so that input would land in no leaf bucket. Then the decision is
--- covered at rung level, the conditions as written, with the reason.
---
--- Carved from @unstable@. Here the leaves come from "L4.Analysis.Skeleton"
--- rather than the ladder diagram, a rule that performs I/O is not covered,
--- every evaluation runs in safe mode (FETCH and POST make no request) within
--- @--timeout@ and 'evalAllocationLimit', and the report is a table per
--- decision.
---
 -- The analysis is "LSP.L4.Analysis.Coverage", which the language server's
 -- @l4/coverage@ request runs too; this module is the command around it.
 module L4.Cli.Coverage
@@ -69,11 +37,14 @@ coverageBound =
   unlines
     [ "WHAT IT REPORTS"
     , ""
-    , "  The cover points of a decision are the separate yes-or-no conditions in"
-    , "  what it branches on (an UNLESS chain, a BRANCH or IF, or the body of a"
-    , "  BOOLEAN decision): `a OR b' is two, a condition used twice is one. A"
-    , "  bucket is one combination of their truth values: n points, 2^n buckets."
-    , "  Past 12 points the decision is covered by its conditions as written."
+    , "  The cover points of a decision are the separate yes-or-no conditions it"
+    , "  branches on, in its answers and its WHERE and LET definitions too: `a OR"
+    , "  b' is two, a condition used twice is one, and each WHEN of a CONSIDER is"
+    , "  one. A bucket is one combination of what they are: T, F, or - for one"
+    , "  that has no value there, as it raises, REFUSEs, or is about something"
+    , "  that is not there. Past 12 points those in the answers are left out and"
+    , "  named, and if there are still too many, the conditions are taken as"
+    , "  they are written."
     , ""
     , "  witnessed   an input realises the bucket, and the evaluator agrees; the"
     , "              decision's answer there is shown. Inputs come from a fixed"
@@ -85,12 +56,10 @@ coverageBound =
     , ""
     , "  An input no condition reads is tried at one value only, so where the"
     , "  answer could vary with it the report names it. A call to another rule"
-    , "  is one cover point. Conditions under a WHERE or LET, and each WHEN of a"
-    , "  CONSIDER, count too. A rule that calls itself is written out --depth"
+    , "  is one cover point. A rule that calls itself is written out --depth"
     , "  times for the solver. A decision is listed as not covered, with every"
-    , "  reason, when it reads an ASSUME, performs I/O (FETCH, POST), has an"
-    , "  input with no type, or has a condition that raises at an input an"
-    , "  earlier one decides (a guard)."
+    , "  reason, when it reads an ASSUME, performs I/O (FETCH, POST), or has an"
+    , "  input with no type."
     , ""
     , "  A part of the file with an error, and what reads it, is left out and"
     , "  named; the rest is still covered."
@@ -102,13 +71,13 @@ coverageBound =
     , ""
     , "EXIT STATUS"
     , ""
-    , "  0  every decision covered at leaf level, every bucket decided"
+    , "  0  every decision covered by all its conditions, every bucket decided"
     , "  1  the file cannot be read, or part of it has an error (the rest is"
     , "     still reported), --decision names no decision, Z3_EXE names no file,"
     , "     or Z3_MEMORY_MB is no number of MB"
     , "  2  some bucket undecided"
-    , "  3  none undecided, but some decision covered only by its conditions as"
-    , "     written, or not at all, or nothing to cover"
+    , "  3  none undecided, but some decision covered without some of its"
+    , "     conditions, or not at all, or nothing to cover"
     ]
 
 ----------------------------------------------------------------------------

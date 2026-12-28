@@ -135,18 +135,7 @@ Here the tenant had to pay rent by day 7, or the landlord has to repair by day 1
 
 See [RAND and ROR](consequences.md#rand-and-ror).
 
-## Options
-
-| Option            | What it does                                                                                                                            |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `--contract NAME` | shows a rule before anything has happened, without a `#TRACE`. The rule must take no inputs. Leave out the backticks: `"sale contract"` |
-| `--all`           | also shows every contract that no `#TRACE` runs, before anything has happened. One that takes inputs is shown with sample values        |
-| `--ahead N`       | how many situations to look at for **Looking further ahead**: 40 if you leave it out, 0 for none                                        |
-| `--steps`         | adds what each event did                                                                                                                |
-| `--json`          | gives the same answers as JSON                                                                                                          |
-| `--fixed-now`     | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`                                                                |
-
-### Past steps
+## Past steps
 
 `--steps` adds one line for each time a duty looked at an event:
 
@@ -159,7 +148,7 @@ See [RAND and ROR](consequences.md#rand-and-ror).
 A line can also say that an event was passed over, or that a deadline was missed.
 A line about a missed deadline starts with the time before the event that revealed it.
 
-### JSON output
+## JSON output
 
 `--json` gives one object for each `#TRACE`:
 
@@ -187,7 +176,7 @@ If you write a program that reads it:
 
 ## Limits
 
-- **Outside calls:** the contract is run again for every action and deadline the list tries. A rule that uses `FETCH`, `POST` or an LLM makes its call each time, which matters if the call costs money or changes something.
+- **Outside calls:** the contract is run again for every action and deadline the list tries. A rule that uses `FETCH`, `POST` or an LLM makes its call each time, which matters if the call costs money or changes something. `--all` makes no calls: it says which contracts depend on one.
 - **Endless rules:** there is no time limit, so a rule that never finishes keeps the command running.
 - **Named deadlines:** a deadline written as a name, such as `` WITHIN `the grace period` ``, is not known until the first event. Until then, **Next deadline** says so ([lts-list-grace-example.l4](lts-list-grace-example.l4)).
 - **Computed dates:** if the time of the last event cannot be worked out, the heading says that the clock is not known, and no dates are shown.
@@ -197,4 +186,4 @@ If you write a program that reads it:
 - [Regulative rules](README.md): the parts of a rule and `#TRACE`
 - [Deadlines and consequences](consequences.md): `WITHIN`, `HENCE`, `LEST`, `RAND`, `ROR`
 - [EVENT](EVENT.md): events and `WAITUNTIL`
-- [l4 lts](../../tutorials/getting-started/l4-cli/lts.md): the command at a glance, with common tasks
+- [l4 lts](../../tutorials/getting-started/l4-cli/lts.md): the options, and common tasks

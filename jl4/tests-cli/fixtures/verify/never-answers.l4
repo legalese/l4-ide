@@ -1,0 +1,14 @@
+-- Rules that read something not written yet, or refuse in part.
+IMPORT prelude
+
+GIVEN size IS A NUMBER
+GIVETH A NUMBER
+`the levy` size MEANS TBD
+
+GIVEN size IS A NUMBER
+GIVETH A BOOLEAN
+`the levy is low` size MEANS `the levy` size LESS THAN 100
+
+GIVEN size IS A NUMBER
+GIVETH A BOOLEAN
+`is in scope` size MEANS IF size LESS THAN 0 THEN REFUSE "no size is below zero" ELSE TRUE

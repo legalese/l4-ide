@@ -335,7 +335,7 @@ hasAssertion tc at = any (\(mr, _) -> maybe False at mr) (assertsOf tc)
 -- kept, as a timeout or a defect may not happen again, and only where the
 -- script says everything: what a script leaves open may change without it. It
 -- holds 'cacheSize' verdicts, and starts again empty when full.
-newtype ProofCache = ProofCache (IORef (Map Text (Verdict, Asked)))
+newtype ProofCache = ProofCache (IORef (Map (Text, [Text]) (Verdict, Asked)))
 
 newProofCache :: IO ProofCache
 newProofCache = ProofCache <$> newIORef Map.empty
@@ -355,7 +355,8 @@ proveOne (ProofCache cache) cfg inp at =
     (r, q, c) : _ -> (\(v, asked) -> Just (r, v, asked)) <$> case c of
       Left v -> pure (v, Nothing)
       Right ob -> do
-        let key = renderScript (obligationScript Anywhere ob)
+        -- a text is a number in the script, and a counterexample shows the text
+        let key = (renderScript (obligationScript Anywhere ob), ob.obTexts)
             exact = null ob.obGaps
         Map.lookup key <$> readIORef cache >>= \case
           Just (v, asked) | exact -> pure (v, Just asked)
@@ -673,13 +674,19 @@ settled desk chain q ob = do
     Nothing
       | obBounded ob -> do
           (within, asked) <- asking Within
+          -- what was left out as a REFUSE may be one that no rule reads
+          unread <- case within of
+            GotUnsat | ob.obRefuses, ob.obCautious -> failsUnread
+            _ -> pure (Right True)
+          let partProof = proofWithin ob.obDeep . partial (either (const True) id unread)
           case within of
+            GotUnsat | Left failing <- unread -> pure (failing, asked)
             GotUnsat -> do
               (anywhere, asked') <- asking Anywhere
               let both = asked { askedNoAnswer = nubOrd (asked.askedNoAnswer <> asked'.askedNoAnswer) }
               (, both) <$> case anywhere of
                 GotUnsat -> proof Proved
-                GotSat pairs -> either (const (partProof Nothing)) beyond (point pairs)
+                GotSat pairs -> either (const (partProof Nothing)) (beyond partProof) (point pairs)
                 NoAnswer _ -> partProof Nothing
                 Unreadable why -> pure (Defect why)
             _ -> (, asked) <$> onward within
@@ -692,6 +699,18 @@ settled desk chain q ob = do
   cfg = desk.cfg
   tc = desk.inp.loaded.checked
 
+  -- a value at which it is FALSE, among those where a part that no rule reads
+  -- would REFUSE, or whether there is none
+  failsUnread = case lowerLoosely (programOf tc) cfg.depth q.inputs q.goal q.expr of
+    Right loose -> readReply False loose <$> chain.chFirst.solverRun cfg.timeout (renderScript (obligationScript FalseWithin loose)) >>= \case
+      GotUnsat -> pure (Right True)
+      GotSat pairs | Right binding <- pointOf loose pairs -> evalFor allowed binding >>= \case
+        EvFails -> Left . (\(p, _) -> Refuted (showPoint' p) ("the evaluator agrees: " <> what <> " is FALSE there"))
+          <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
+        _ -> pure (Right False)
+      _ -> pure (Right False)
+    Left _ -> pure (Right False)
+
   firstShown = \case
     [] -> pure Nothing
     i : more -> allM (isUnsat desk chain ob) i.inScripts >>= \ok -> if ok then pure (Just i) else firstShown more
@@ -702,10 +721,10 @@ settled desk chain q ob = do
     | i.inIsList = "for every length of " <> i.inOver <> ": it holds for an empty list, and one more item never breaks it"
     | otherwise = "for every size of " <> i.inOver <> ": it holds for the smallest, and building on one never breaks it"
 
-  limits =
+  limits allRead =
     [ "wherever no rule calls itself more than " <> tshow ob.obDepth <> " times (" <> deeper cfg.surface cfg.depth ob <> ")"
     | ob.obDeep ]
-    <> [ whereItAnswers | ob.obRefuses ]
+    <> [ if allRead then whereItAnswers else "wherever the rules answer, and no value they build has a part that REFUSEs" | ob.obRefuses ]
 
   onward = \case
     GotSat pairs -> either (\why -> pure (Unknown why [] 0)) (replay (saysOf pairs)) (point pairs)
@@ -794,7 +813,7 @@ settled desk chain q ob = do
 
   -- It holds within the limits, and this is a point past them. The evaluator
   -- has no limits, so it may still find that it fails there.
-  beyond binding = evalFor (max 1 (allowed / 10)) binding >>= \case
+  beyond partProof binding = evalFor (max 1 (allowed / 10)) binding >>= \case
     EvFails -> (\(p, _) -> found p "is FALSE there") <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
     EvRaised msg -> (\(p, m) -> found p ("raises there: " <> m)) <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
     EvStopped msg -> partly (", where the evaluator " <> msg <> ": it may never end")
@@ -855,7 +874,7 @@ settled desk chain q ob = do
   -- Of a proof within the depth, a point where it does is one that goes deeper,
   -- as at a number a rule counts down from without end: a counterexample.
   proof = proofWithin False
-  partProof past = proofWithin ob.obDeep (\c -> Partial c limits past)
+  partial allRead past c = Partial c (limits allRead) past
   proofWithin deeperPoints verdict = do
     r <- atPoints (0, []) check
     pure case r of

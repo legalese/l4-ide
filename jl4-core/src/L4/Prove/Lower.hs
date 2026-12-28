@@ -82,13 +82,16 @@ module L4.Prove.Lower
   , Search (..)
   , obligationScript
   , obBounded
+  , lowerLoosely
   , neverHolds
   , lowerWithoutRules
   , lowerRefusal
   , Induction (..)
   , lowerInductions
   , AtomSpace (..)
+  , Meeting (..)
   , lowerAtoms
+  , lowerAtomsLoosely
   , goalSymbol
   , definedSymbol
   , withinSymbol
@@ -183,6 +186,8 @@ data Obligation = Obligation
     -- ^ every date they write, by its serial number
   , obTexts     :: ![Text]
     -- ^ every string they write, in order: the first is at 1, the second at 2
+  , obTextOrder :: !Bool
+    -- ^ strings are put in order, and not only told apart
   , obReached   :: !(Set Unique)
     -- ^ every DECIDE the obligation writes out
   }
@@ -213,6 +218,8 @@ data Search
   | Within
     -- ^ a value at which it does not hold, though evaluation stays within the
     -- depth and the rules answer
+  | FalseWithin
+    -- ^ ... at which it is FALSE there
   deriving stock (Eq, Show)
 
 obligationScript :: Search -> Obligation -> [SExpr]
@@ -227,9 +234,9 @@ obligationScript search ob =
   def = Atom definedSymbol
   broken = case search of
     Anywhere -> SList [Atom "not", SList [Atom "and", def, goal]]
-    Within -> SList [ Atom "or"
-      , sAnd (map sNot limits <> [def, SList [Atom "not", goal]])
-      , sAnd (limits <> [SList [Atom "not", def]]) ]
+    Within -> SList [ Atom "or", isFalse, sAnd (limits <> [SList [Atom "not", def]]) ]
+    FalseWithin -> isFalse
+  isFalse = sAnd (map sNot limits <> [def, SList [Atom "not", goal]])
   limits = [ Atom withinSymbol | ob.obDeep ] <> [ Atom answersSymbol | ob.obRefuses ]
 
 ----------------------------------------------------------------------------
@@ -340,9 +347,9 @@ data LState = LState
   , lsTypeOrder :: ![(Sort, Text)]            -- newest first
   , lsDefs      :: ![Entry]                     -- newest first
   , lsShared    :: !(Map SExpr SExpr)         -- what a name was given to → the name
-  , lsForced    :: !(Map (Int, Unique) (Maybe Term))
+  , lsForced    :: !(Map (Int, Unique) (Maybe (Loosened, Term)))
     -- ^ the local definitions already lowered; 'Nothing' while it is being done
-  , lsCalls     :: !(Map ((Int, Unique), [TermKey]) (Int, Term))
+  , lsCalls     :: !(Map ((Int, Unique), [TermKey]) (Loosened, (Int, Term)))
     -- ^ the calls already written out, with the depth each was made at
   , lsGroups    :: !(Map (Unique, [TermKey]) Int)
     -- ^ the local definitions met before, by what they read from around them
@@ -357,12 +364,18 @@ data LState = LState
     -- ^ the day, month and year of a date, where they are already known
   , lsWhole     :: !(Set Sort)                -- the datatypes compared as a whole
   , lsTexts     :: !(Map Text SExpr)
+  , lsTextOrder :: !Bool
   , lsNumbers   :: !(Set Rational)
   , lsDates     :: !(Set Integer)
   , lsReached   :: !(Set Unique)
   , lsNonLinear :: !(Maybe Text)
   , lsCautious  :: !Bool
+  , lsLoosely   :: !Bool                      -- see 'loosely'
+  , lsLoosened  :: !Loosened
   }
+
+-- | Whether something was read more loosely than L4 has it ('loosely').
+type Loosened = Bool
 
 emptyState :: LState
 emptyState = LState
@@ -370,8 +383,8 @@ emptyState = LState
   , lsSymbols = Map.empty, lsSpellings = Map.empty, lsTypes = Map.empty, lsTypeOrder = []
   , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty, lsGroups = Map.empty
   , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty, lsParts = Map.empty
-  , lsWhole = Set.empty, lsTexts = Map.empty, lsNumbers = Set.empty, lsDates = Set.empty
-  , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False }
+  , lsWhole = Set.empty, lsTexts = Map.empty, lsTextOrder = False, lsNumbers = Set.empty, lsDates = Set.empty
+  , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False, lsLoosely = False, lsLoosened = False }
 
 type L = State LState
 
@@ -395,14 +408,14 @@ data Calls
   deriving stock (Eq)
 
 -- | A term as far as a call needs it to know that it had it before.
-data TermKey = KVal !SExpr !Ends | KCon !Int !Unique !Ends | KFun !(Int, Unique) | KUnk !Int !Ends | KStop !Ends
+data TermKey = KVal !SExpr !Ends | KCon !Int !Unique !Ends | KFun !(Int, Unique) !Ends | KUnk !Int !Ends | KStop !Ends
   deriving stock (Eq, Ord)
 
 termKey :: Term -> TermKey
 termKey = \case
   Val v d _ -> KVal v d
   Con i h c _ -> KCon i (getUnique c) h
-  Clo _ c -> KFun c.clId
+  Clo d c -> KFun c.clId d
   Unk i d -> KUnk i d
   Stop d -> KStop d
 
@@ -441,6 +454,34 @@ declare :: Text -> Text -> L SExpr
 declare name ty = do
   define (Entry [name] [SList [Atom "declare-const", Atom name, Atom ty]])
   pure (Atom name)
+
+-- | Read what an expression comes to so that it gives a value wherever it does
+-- in L4, and perhaps elsewhere. Otherwise a value built with a part that may
+-- raise is taken to raise whole ('lsCautious'), and gives a value only where it
+-- does in L4: what is shown of it holds. What is taken to hold already is to be
+-- read this way, or more would be taken than was shown.
+--
+-- What was worked out under it is not used again after it.
+loosely :: L a -> L a
+loosely act = do
+  modify' \st -> st { lsLoosely = True }
+  x <- act
+  modify' \st -> st { lsLoosely = False, lsLoosened = False
+                    , lsForced = Map.filter (maybe True (not . fst)) st.lsForced, lsCalls = Map.filter (not . fst) st.lsCalls }
+  pure x
+
+-- | Work something out, and say whether any of it was read loosely.
+noting :: L a -> L (Loosened, a)
+noting act = do
+  before <- gets (.lsLoosened)
+  modify' \st -> st { lsLoosened = False }
+  x <- act
+  here <- gets (.lsLoosened)
+  wasLoose (before || here)
+  pure (here, x)
+
+wasLoose :: Loosened -> L ()
+wasLoose l = modify' \st -> st { lsLoosened = l || st.lsLoosened }
 
 -- | Give a term a name, so that it can be used more than once and is written
 -- once. A name, a constant and one step away from a name stay as they are.
@@ -678,8 +719,13 @@ asSort env cx want t = case t of
     case [ cd | cd <- cds, getUnique cd.cdResolved == getUnique c, length cd.cdFields == length fs ] of
       cd : _ -> do
         parts <- zipWithM (asSort env cx) cd.cdFields fs
-        when (any ((/= always) . snd) parts) $ modify' \st -> st { lsCautious = True }
-        pure (sApp cd.cdSymbol (map fst parts), h <> raisesUnless (sAnd (map ((.gives) . snd) parts)))
+        let value = sApp cd.cdSymbol (map fst parts)
+        gets (.lsLoosely) >>= \loose -> if
+          | all ((== always) . snd) parts -> pure (value, h)
+          | loose -> (value, h) <$ wasLoose True
+          | otherwise -> do
+              modify' \st -> st { lsCautious = True }
+              pure (value, h <> raisesUnless (sAnd (map ((.gives) . snd) parts)))
       [] -> mismatch
   Clo d _ -> do
     i <- newGap [t] (Gap "a rule held as a value" Nothing cx.cxRule False)
@@ -957,7 +1003,7 @@ groupId env cx names bodies = case names of
  where
   captured = \case
     Now t -> termKey t
-    Later k _ _ _ _ -> KFun k
+    Later k _ _ _ _ -> KFun k always
 
 inferredType :: Env -> Unique -> Maybe (Type' Resolved)
 inferredType env u = case Map.lookup u env.enProve.peEntities of
@@ -979,10 +1025,10 @@ congruent :: Env -> Unique -> [Term] -> L Term -> L Term
 congruent _ u ts make = do
   let key = ((-2, u), map termKey ts)
   gets (Map.lookup key . (.lsCalls)) >>= \case
-    Just (_, t) -> pure t
+    Just (loose, (_, t)) -> t <$ wasLoose loose
     Nothing -> do
-      t <- make
-      modify' \st -> st { lsCalls = Map.insert key (0, t) st.lsCalls }
+      (loose, t) <- noting make
+      modify' \st -> st { lsCalls = Map.insert key (loose, (0, t)) st.lsCalls }
       pure t
 
 -- | What a function that never fails gives, where no solver can work it out:
@@ -1009,12 +1055,12 @@ meaning :: Env -> Ctx -> Bound -> L Term
 meaning env cx = \case
   Now t -> pure t
   Later key owner name scope e -> gets (Map.lookup key . (.lsForced)) >>= \case
-    Just (Just t) -> pure t
+    Just (Just (loose, t)) -> t <$ wasLoose loose
     Just Nothing -> gap cx (rangeOf e) ("`" <> name <> "`, which is defined by way of itself,")
     Nothing -> do
       modify' \st -> st { lsForced = Map.insert key Nothing st.lsForced }
-      t <- lowerExpr env cx { cxLocals = scope, cxOwner = owner } e >>= settle env name
-      modify' \st -> st { lsForced = Map.insert key (Just t) st.lsForced }
+      (loose, t) <- noting (lowerExpr env cx { cxLocals = scope, cxOwner = owner } e >>= settle env name)
+      modify' \st -> st { lsForced = Map.insert key (Just (loose, t)) st.lsForced }
       pure t
 
 apply :: Env -> Ctx -> Maybe SrcRange -> Term -> [Term] -> L Term
@@ -1038,7 +1084,7 @@ call env cx at clo args = do
       rule = if fst clo.clId == -1 then clo.clName else cx.cxRule
   known <- gets (Map.lookup key . (.lsCalls))
   when again $ modify' \st -> st { lsRecursed = True }
-  if | Just (n, t) <- known, n <= depth -> pure t
+  if | Just (loose, (n, t)) <- known, n <= depth -> t <$ wasLoose loose
      | length args /= length clo.clParams -> gap cx at ("`" <> clo.clName <> "` without all its inputs")
      | env.enCalls == AnyAnswer && fst clo.clId == -1 -> remember key depth (gap cx at ("`" <> clo.clName <> "`"))
      | env.enCalls == StepByStep, Just i <- runningTotal clo, (before, total : rest) <- splitAt i args, termKey total /= termKey zero -> do
@@ -1061,8 +1107,8 @@ call env cx at clo args = do
  where
   zero = number (realLit 0) always
   remember key depth make = do
-    t <- make
-    modify' \st -> st { lsCalls = Map.insert key (depth, t) st.lsCalls }
+    (loose, t) <- noting make
+    modify' \st -> st { lsCalls = Map.insert key (loose, (depth, t)) st.lsCalls }
     pure t
 
 -- | A rule that walks along a list and only ever adds to a running total, as
@@ -1272,6 +1318,7 @@ equals env cx at = go
     SOther t -> t `elem` ["", "TIME", "DATETIME"]
     s@(SData _ _)
       | Set.member s seen -> True
+      | tooLargeSort s -> False
       | otherwise -> all (comparable (Set.insert s seen)) (concatMap (map snd . snd) (ctorsOfSort env.enProve s))
     _ -> True
 
@@ -1290,6 +1337,7 @@ compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfT
         ((v, d), (w, e)) <- both srt
         pure (truth (sCompare op v w) (d <> e))
     | srt `elem` [SReal, SText, SOther "TIME", SOther "DATETIME", hole] -> do
+        when (srt == SText) $ modify' \st -> st { lsTextOrder = True }
         ((v, d), (w, e)) <- both srt
         pure (truth (sCompare op v w) (d <> e))
     | otherwise -> gapOver [a, b] cx at "putting two values in order"
@@ -1536,10 +1584,18 @@ startCtx = Ctx Map.empty Map.empty 0 0 Set.empty
 -- the inputs and the ASSUMEs it reads. 'Left' for a question no solver can be
 -- asked.
 lowerObligation :: ProveEnv -> Int -> [Input] -> Goal -> Expr Resolved -> Either Text Obligation
-lowerObligation penv depth inputs goal e = do
+lowerObligation = lowerObligationBy id
+
+-- | The question read 'loosely'. A value it finds where the rules answer may be
+-- one where they do not; that there is none is sure.
+lowerLoosely :: ProveEnv -> Int -> [Input] -> Goal -> Expr Resolved -> Either Text Obligation
+lowerLoosely = lowerObligationBy loosely
+
+lowerObligationBy :: (forall a. L a -> L a) -> ProveEnv -> Int -> [Input] -> Goal -> Expr Resolved -> Either Text Obligation
+lowerObligationBy reading penv depth inputs goal e = do
   let (d, (v, w), st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        meets env goal locals e
+        reading (meets env goal locals e)
   finish penv d st (if goal == Answers then Just True else Nothing) (goalIs v w)
 
 -- | Whether an expression meets the goal, and whether that is defined.
@@ -1637,7 +1693,7 @@ lowerInductions penv inputs goal e ob =
               with whole = MapLazy.union (MapLazy.fromList (map (, Now whole) names)) others
           around <- surroundings env fv.fvSort path
           parts <- traverse (constant env . snd) fields
-          hyps <- for [ p | (p, (_, f)) <- zip parts fields, f == srt ] \p -> around p >>= \x -> meets env goal (with x) e
+          hyps <- loosely $ for [ p | (p, (_, f)) <- zip parts fields, f == srt ] \p -> around p >>= \x -> meets env goal (with x) e
           whole <- build env c parts >>= around
           (hyps,) <$> meets env goal (with whole) e
         name i = "|l4.hypothesis." <> Text.pack (show (i :: Int)) <> "|"
@@ -1708,7 +1764,7 @@ finish penv depth st0 refusalAnswers goals = do
         | otherwise = (acc, want)
       env = MkEnv penv depth WrittenOut
       st = execState (closeTypes env) st0
-  when (length st.lsTypeOrder > maxTypes) $ Left "a type that holds itself at ever larger parameters, which has no end"
+  when (length st.lsTypeOrder > maxTypes || any tooLargeSort (Map.keys st.lsTypes)) $ Left "a type that holds itself at ever larger parameters, which has no end"
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
     s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, so there is no value of it")
@@ -1758,12 +1814,22 @@ finish penv depth st0 refusalAnswers goals = do
     , obLiterals  = Set.toList st.lsNumbers
     , obDates     = Set.toList st.lsDates
     , obTexts     = map fst texts
+    , obTextOrder = st.lsTextOrder
     , obReached   = st.lsReached
     }
 
 -- | How many datatypes a script may declare.
 maxTypes :: Int
 maxTypes = 2000
+
+-- | A type at parameters larger than anyone writes. One that holds itself at
+-- twice its own parameters gets there in a few steps.
+tooLargeSort :: Sort -> Bool
+tooLargeSort s = not (null (drop 200 (go s)))
+ where
+  go = \case
+    SData _ ss -> () : concatMap go ss
+    _ -> [()]
 
 -- | Declare the types of the fields of the types declared so far.
 closeTypes :: Env -> L ()
@@ -1774,7 +1840,7 @@ closeTypes env = go Set.empty
     let new = [ s | s <- Map.keys known, not (Set.member s done) ]
         fields = nubOrd [ f | s <- new, cd <- Map.findWithDefault [] s known, f@(SData _ _) <- cd.cdFields ]
     for_ fields (ctorsOf env)
-    unless (null new || Map.size known > maxTypes) $ go (done <> Set.fromList new)
+    unless (null new || Map.size known > maxTypes || any tooLargeSort new) $ go (done <> Set.fromList new)
 
 datatypes :: LState -> [SExpr]
 datatypes st = case reverse st.lsTypeOrder of
@@ -1851,18 +1917,35 @@ data AtomSpace = AtomSpace
     -- or REFUSEs there, has some value to the solver. So an @unsat@ means that
     -- no input does, and at every input there are values that no @unsat@ rules
     -- out.
-  , asScript :: Bool -> [Bool] -> [SExpr]
-    -- ^ the commands, after 'obPreamble', whose models realise this combination
-    -- of the conditions' truth values. With 'True', every condition gives a
-    -- value; without, whether they do is left open, which matters where
-    -- 'obCautious': an @unsat@ then means no input does, whatever raises
+  , asGives  :: Int -> SExpr
+    -- ^ whether that condition gives a value, as 'asPoint' names it
+  , asAlways :: Bool
+    -- ^ every condition gives a value at every input
+  , asScript :: Meeting -> [SExpr]
+    -- ^ the commands, after 'obPreamble', that ask for an input of these
   }
 
-lowerAtoms :: ProveEnv -> Int -> [Input] -> Text -> [Expr Resolved] -> Either Text AtomSpace
-lowerAtoms penv depth inputs rule atoms = do
+-- | Inputs, by what the conditions are there: TRUE, FALSE, or, as 'Nothing',
+-- without a value.
+data Meeting
+  = Exactly [Maybe Bool]
+    -- ^ where each is this
+  | WhereGiven [Bool] [[Maybe Bool]]
+    -- ^ where each that has a value has this one, and one has, and they are
+    -- none of these
+  | NoneOf [[Maybe Bool]]
+    -- ^ where one has no value, and they are none of these; and what they are
+
+lowerAtoms, lowerAtomsLoosely :: ProveEnv -> Int -> [Input] -> Text -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtoms = lowerAtomsBy id
+-- | ... read 'loosely': where it finds no input, there is none.
+lowerAtomsLoosely = lowerAtomsBy loosely
+
+lowerAtomsBy :: (forall a. L a -> L a) -> ProveEnv -> Int -> [Input] -> Text -> [Expr Resolved] -> Either Text AtomSpace
+lowerAtomsBy reading penv depth inputs rule atoms = do
   let (d, terms, st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        for atoms \a -> lowerExpr env (startCtx rule) { cxLocals = locals } a >>= fmap (second (.gives)) . asSort env (startCtx rule) SBool
+        reading $ for atoms \a -> lowerExpr env (startCtx rule) { cxLocals = locals } a >>= fmap (second (.gives)) . asSort env (startCtx rule) SBool
       name k i = "|l4." <> k <> "." <> Text.pack (show (i :: Int)) <> "|"
       goals = concat
         [ [ SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v]
@@ -1872,17 +1955,25 @@ lowerAtoms penv depth inputs rule atoms = do
   case duplicateDeclarations ob.obPreamble of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
-  let points = zip [1 ..] terms
-      point i = Atom (name "point" (i + 1))
-      holding bs = [ SList [Atom "assert", if b then point i else SList [Atom "not", point i]] | (i, b) <- bs ]
+  let point i = Atom (name "point" (i + 1))
+      given i = Atom (name "gives" (i + 1))
+      count = length terms
+      is i b = if b then point i else sNot (point i)
+      each vs = sAnd (concat [ maybe [sNot (given i)] (\b -> [given i, is i b]) v | (i, v) <- zip [0 ..] vs ])
   pure AtomSpace
     { asSpace = ob
     , asPoint = point
-    , asScript = \strict bs ->
-        [ SList [Atom "assert", Atom (name "gives" i)] | strict, (i, _) <- points ]
+    , asGives = given
+    , asAlways = all ((== tru) . snd) terms
+    , asScript = \meeting ->
         -- a REFUSE gives no value to any condition
-        <> [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]] | ob.obRefuses ]
-        <> holding (zip [0 ..] bs)
+        [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]] | ob.obRefuses ]
+        <> map (\x -> SList [Atom "assert", x]) (case meeting of
+             Exactly vs -> [each vs]
+             WhereGiven bs known -> sOr [ given i | (i, _) <- zip [0 ..] bs ] : [ sImplies (given i) (is i b) | (i, b) <- zip [0 ..] bs ] <> map (sNot . each) known
+             NoneOf known -> sNot (sAnd (map given [0 .. count - 1])) : map (sNot . each) known)
         <> [ SList [Atom "check-sat"]
-           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree)] ]
+           , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> case meeting of
+               NoneOf _ -> concat [ [given i, point i] | i <- [0 .. count - 1] ]
+               _ -> [])] ]
     }
