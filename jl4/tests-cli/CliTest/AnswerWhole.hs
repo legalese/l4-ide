@@ -307,6 +307,26 @@ spec bin = describe "an answer is given whole, and a limit that stops it is name
             T.unpack e `shouldSatisfy` ("JL4_MAX_LIST_CELLS" `isInfixOf`)
           other -> expectationFailure ("expected an error row naming the limit, got " <> take 300 (show other))
 
+    -- EVAL UNDER RULES ENCODED AT sets an axis that no rule can read yet, so a
+    -- list pinned by it has no 7 and 9 to tell the pin from the ambient date,
+    -- and `l4 run` prints the same list with the pin or without it. What the
+    -- pin decides is how far a rule may read the list: the first 120 cells
+    -- answer, and a read of the 121st fails and names the limit. Without the
+    -- pin on this form both rows answer.
+    it "reads a list pinned by the rules' encoding date to the limit and fails, naming it, past the limit" $ do
+      env <- withEnv [("JL4_FIXED_NOW", "2025-01-31T15:45:30Z"), ("JL4_MAX_LIST_CELLS", "120")]
+      Output code sout _ <- runL4WithEnv env bin ["batch", "-c", pinnedFixture, "-i", pinnedRows, "-e", "sum pinned by encoding date"]
+      let rows = rowsOf sout
+      map rowStatus rows `shouldBe` [Just (String "success"), Just (String "error")]
+      (listToMaybe rows >>= rowResult) `shouldBe` Just (Number 840)
+      case drop 1 rows of
+        [row] | Just (Object o) <- rowResult row, Just (String e) <- KeyMap.lookup (Key.fromString "error") o -> do
+          T.unpack e `shouldSatisfy` ("pinned to a date" `isInfixOf`)
+          T.unpack e `shouldSatisfy` ("first 120 elements" `isInfixOf`)
+          T.unpack e `shouldSatisfy` ("JL4_MAX_LIST_CELLS" `isInfixOf`)
+        other -> expectationFailure ("expected an error row naming the pin, got " <> take 300 (show other))
+      code `shouldBe` ExitFailure 1
+
     -- A rule that reads only the start of a long pinned list answers, as it
     -- did on unstable: the pin does not fail where nothing reads past what it
     -- pinned. A read past the limit fails, naming it, and says that the list
