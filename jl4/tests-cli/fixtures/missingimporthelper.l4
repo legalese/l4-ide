@@ -1,0 +1,5 @@
+-- Imported by missing-import-via.l4. It imports a module that does not exist.
+IMPORT prelude
+IMPORT nosuchmodule
+
+DECLARE Quux IS ONE OF Q

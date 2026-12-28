@@ -895,7 +895,7 @@ data LoadedModule = MkLoadedModule
 -- else. 'Nothing' means there is no successful type check, and the caller says
 -- so and fails.
 loadChecked :: EvalConfig -> FilePath -> IO ([Text], Maybe LoadedModule)
-loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith (.success) evalConfig fp (\ _ -> pure ())
+loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith Rules.passesCheck evalConfig fp (\ _ -> pure ())
 
 -- | 'loadChecked', and the results of evaluating the file's directives
 -- (@#EVAL@, @#ASSERT@ and the like), in the order @l4 run@ prints them, for an
@@ -911,7 +911,7 @@ loadChecked evalConfig fp = fmap (fmap fst) <$> loadWith (.success) evalConfig f
 -- "L4.EvaluateLazy", in @jl4-core@.
 loadCheckedEvaluated :: EvalConfig -> FilePath -> IO ([Text], Maybe (LoadedModule, [EvalDirectiveResult]))
 loadCheckedEvaluated evalConfig fp = do
-  (errs, loaded) <- loadWith Rules.evaluable evalConfig fp \ uri -> Shake.use Rules.EvaluateLazy uri
+  (errs, loaded) <- loadWith Rules.passesCheck evalConfig fp \ uri -> Shake.use Rules.EvaluateLazy uri
   pure (errs, loaded >>= \ (lm, mResults) -> (,) lm <$> mResults)
 
 -- | One run of the pipeline on the file: the type check and, if the caller's

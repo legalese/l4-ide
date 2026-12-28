@@ -88,7 +88,7 @@ catalaCmd opts = do
   (errs, (mTc, mEval, importEnv)) <- runOneshot evalConfig opts.catFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    tc   <- Shake.use Rules.SuccessfulTypeCheck uri
+    tc   <- Rules.useCheckedTypeCheck uri
     eval <- Shake.use Rules.EvaluateLazy uri
     imports <- maybe [] id <$> Shake.use Rules.GetImports uri
     deps <- Shake.uses Rules.GetLazyEvaluationDependenciesFile (map (.moduleUri) imports)

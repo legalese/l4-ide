@@ -139,7 +139,7 @@ docassembleCmd opts = do
   (errs, mTc) <- runOneshot evalConfig opts.daFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
+    Rules.useCheckedTypeCheck uri
 
   case mTc of
     Nothing -> do

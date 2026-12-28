@@ -1,0 +1,21 @@
+-- This file imports a module that does not check. Its own text is fine, and
+-- every command must still refuse it, as `l4 check` does (legalese/l4-ide#1485).
+IMPORT prelude
+IMPORT typeerrorhelper
+
+DECLARE Party IS ONE OF Tenant
+DECLARE Act IS ONE OF sublet
+
+GIVETH A DEONTIC Party Act
+`no subletting` MEANS PARTY Tenant SHANT sublet WITHIN 30
+
+@export a number plus one
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`plus one` x MEANS x PLUS 1
+
+#TRACE `no subletting` AT 0 WITH
+    PARTY Tenant DOES sublet AT 3
+
+#EVAL `plus one` 1
+#EVALTRACE `plus one` 2

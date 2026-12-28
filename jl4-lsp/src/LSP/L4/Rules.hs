@@ -1500,6 +1500,32 @@ evaluable tc = tc.success && tc.importsEvaluable
 useEvaluableTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
 useEvaluableTypeCheck uri = (>>= \ tc -> if evaluable tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
 
+-- | Whether a command may work from what a module means: it is 'evaluable',
+-- and every module it imports, transitively, was found and typechecks
+-- ('importsOk').
+--
+-- 'evaluable' is the editor's and the REPL's test, and it lets an @IMPORT@ that
+-- finds no module pass: 'GetImports' leaves such an import out, so a module that
+-- names nothing from it checks, and the import has its own error
+-- (@import/module-not-found@). A command that reads a file and hands on what it
+-- made of it (a document, a graph, an answer) would then do so for a file that
+-- @l4 check@ refuses, and exit 0 (legalese/l4-ide#1485, old smucclaw/l4-ide#974).
+-- So the commands refuse a module by this, as they refuse one that does not
+-- typecheck.
+passesCheck :: TypeCheckResult -> Bool
+passesCheck tc = tc.success && importsPass tc
+
+-- | The half of 'passesCheck' that is about the imports: they were all found and
+-- check, and leave the module evaluable. For a command that accepts a module's
+-- export publication refusals, which make 'success' false.
+importsPass :: TypeCheckResult -> Bool
+importsPass tc = tc.importsEvaluable && tc.importsOk
+
+-- | The 'SuccessfulTypeCheck' of a module that 'passesCheck', and 'Nothing' for
+-- any other.
+useCheckedTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
+useCheckedTypeCheck uri = (>>= \ tc -> if passesCheck tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
+
 -- | A type-checked module evaluated on top of its imports' heaps, under the
 -- configuration given: the work of 'GetLazyEvaluationDependenciesFile', which
 -- passes the rules' own. The REPL's @:trace@ and @:traceascii@ call it with a

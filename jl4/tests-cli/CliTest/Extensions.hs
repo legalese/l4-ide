@@ -11,7 +11,7 @@
 module CliTest.Extensions (spec, probeMain, probeEnv) where
 
 import qualified Base.Map as Map
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isSuffixOf)
 import Data.Maybe (fromMaybe, isJust)
 import qualified Data.Text as T
 import qualified Data.Text.IO as TIO
@@ -170,9 +170,10 @@ spec = describe "extension hook (L4.Cli.Extensions)" do
         o <- probe "all" ["export", "probe-eval", importer]
         unwords (words o.outStdout) `shouldBe` "not loaded"
         l <- probe "all" ["export", "probe-fmt", importer]
-        -- the shared loader still hands the module over, as `l4 export`'s own
-        -- loading does: both accept a file on its own check alone
-        filter (/= '\r') l.outStdout `shouldSatisfy` ("loaded: True, " `isPrefixOf`)
+        -- the shared loader does not hand the module over either, as `l4 export`'s
+        -- own loading does not: both refuse a file whose imports do not all
+        -- check, as `l4 check` does (legalese/l4-ide#1485)
+        filter (/= '\r') l.outStdout `shouldBe` "not loaded\n"
     it "writes every target's file beside the built-in ones" do
       withOut \ dir -> do
         o <- probe "all" (exploreInto dir [])

@@ -91,7 +91,7 @@ ltsWith opts evalConfig = do
   (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.ltsFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Rules.useEvaluableTypeCheck uri
+    mTc <- Rules.useCheckedTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
       Just tcRes -> do

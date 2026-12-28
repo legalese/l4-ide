@@ -2,7 +2,8 @@
 -- does: `l4 check export-imported-hop-mid.l4` refuses that module, so its
 -- `clean` is refused (Blocking) rather than copied. Before, the export copied
 -- `clean` as 5, because only the imported module's own errors were counted.
--- The export's exit code on this file is smucclaw/l4-ide#1110, not fixed here.
+-- The export now refuses the file, as `l4 check` does: it exits 1 and writes no
+-- model (legalese/l4-ide#1485, old smucclaw/l4-ide#1110).
 IMPORT `export-imported-hop-mid`
 
 GIVEN h IS A NUMBER
