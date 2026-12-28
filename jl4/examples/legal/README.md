@@ -92,7 +92,7 @@ subjects: `anti-social.l4`, `british-citizen-act.l4`, `ceo-performance-award.l4`
 
 ## Adding a file here
 
-Four goldens ship in the same commit as the `.l4`, or the whole suite goes red for the next person
-— `failFirstTime` is `True`, so a file with no `tests/` directory fails rather than quietly
-blessing itself. `etc/check-corpus-goldens.mjs` runs on every PR with no path filter and names
-what is missing. See `AGENTS.md` §3.1 for the rule; the incidents that produced it are in `git log -p -- CLAUDE.md`.
+Four goldens ship in the same commit as the `.l4`, or the suite goes red — `failFirstTime` is
+`True`, so a file with no `tests/` directory fails rather than quietly blessing itself. CI runs
+`jl4-test` for any change under `jl4/examples/`, so the pull request that adds the file is the one
+that fails. See `AGENTS.md` §3.1 for the rule; the incidents that produced it are in `git log -p -- CLAUDE.md`.

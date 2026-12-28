@@ -107,6 +107,7 @@ import qualified CliTest.WithOverride as WithOverride
 import qualified CliTest.DeprecatedTypically as DeprecatedTypically
 import qualified CliTest.Extensions as Extensions
 import qualified CliTest.Docassemble as Docassemble
+import qualified CliTest.EndingsByPlace as EndingsByPlace
 import qualified CliTest.OpenFisca as OpenFisca
 import qualified CliTest.Prove as Prove
 import qualified CliTest.Yscript as Yscript
@@ -333,8 +334,7 @@ bilingualFramesFixture = fixtureDir </> "bilingual-frames.l4"
 -- @grep -rl digraph jl4\/examples --include=*.golden@ is empty — so a corpus
 -- file would pin the type checker on these rules and nothing about the
 -- drawing. @tests-cli\/fixtures@ is also in no goldened glob
--- (@jl4\/tests\/Main.hs@\'s list, kept in step by
--- @etc\/check-corpus-goldens.mjs@), so it ships no @tests\/@ directory.
+-- (@jl4\/tests\/Main.hs@\'s list), so it ships no @tests\/@ directory.
 captionFixture :: FilePath
 captionFixture = fixtureDir </> "state-graph-captions.l4"
 
@@ -11235,6 +11235,7 @@ spec bin = do
   ArithLayout.spec bin
   HistoryNote.spec bin
   SiblingReads.spec bin
+  EndingsByPlace.spec bin
   BreachText.spec bin
   DatedTrace.spec bin
   NumberTraceClock.spec bin

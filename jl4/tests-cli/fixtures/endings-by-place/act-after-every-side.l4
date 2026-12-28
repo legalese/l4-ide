@@ -1,0 +1,443 @@
+-- Endings by place: UNTIL an act on day 12, with EXPIRES ON 10 standing: the act comes after the last day, an EVERY group as the other side of an ROR.
+
+-- One contract and one #TRACE for each cell; the layout of the comments is described in the other files of this folder.
+
+-- `-- OPEN Qn` is what the build answers today to a question that the spec leaves open (UNTIL-SPEC §1.7, question n);
+
+-- `-- UNDECIDED` is a cell that is counted and not judged. Members of an EVERY group are written aN@Party.
+-- `-- NOT JUDGED: aN` is a comment: it names a duty that the cell leaves out of its answer, for a reason with its own issue.
+
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a4
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+
+
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVEN p IS A Person
+GIVETH A NUMBER
+`days of` MEANS IF p EQUALS Bob THEN 10 ELSE 14
+
+
+
+GIVETH A DEONTIC Person Action
+ev1_0 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_0 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_0) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / every-side / after__beside-a1-after__group-first
+-- DECIDED BY: a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_0 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_1 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_1 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (ev1_1))
+-- act-after / every-side / after__beside-a1-after__group-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_1 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_2 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_2 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_2) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / every-side / after__beside-a1-on__group-first
+-- DECIDED BY: a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- EXPECT a1=failed(breach) a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_2 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_3 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_3 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (ev1_3))
+-- act-after / every-side / after__beside-a1-on__group-second
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=failed(breach) a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_3 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_4 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_4 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_4) ROR (PARTY Alice MUST a1))
+-- act-after / every-side / after__beside-a1-undated__group-first
+-- DECIDED BY: a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_4 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_5 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE WITHIN 14
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_5 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (ev1_5))
+-- act-after / every-side / after__beside-a1-undated__group-second
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2@Bob due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_5 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_6 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_6 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_6) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / every-side / mixed__beside-a1-after__group-first
+-- DECIDED BY: a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- NOT JUDGED: a2@Carol, which a lost RAND or EVERY side leaves armed with no note (legalese/l4-ide#1490)
+-- EXPECT a1=dropped a2@Bob=failed(breach) result=FULFILLED note=yes
+#TRACE cell_every_side_6 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_7 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_7 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (ev1_7))
+-- act-after / every-side / mixed__beside-a1-after__group-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- NOT JUDGED: a2@Carol, which a lost RAND or EVERY side leaves armed with no note (legalese/l4-ide#1490)
+-- EXPECT a1=dropped a2@Bob=failed(breach) result=FULFILLED note=yes
+#TRACE cell_every_side_7 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_8 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_8 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_8) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / every-side / mixed__beside-a1-on__group-first
+-- UNDECIDED: known difference: a member of an EVERY group that is dropped in a breach is not named in the note (legalese/l4-ide#1501)
+#TRACE cell_every_side_8 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_9 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_9 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (ev1_9))
+-- act-after / every-side / mixed__beside-a1-on__group-second
+-- UNDECIDED: known difference: a member of an EVERY group that is dropped in a breach is not named in the note (legalese/l4-ide#1501)
+#TRACE cell_every_side_9 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_10 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_10 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_10) ROR (PARTY Alice MUST a1))
+-- act-after / every-side / mixed__beside-a1-undated__group-first
+-- UNDECIDED: known difference: a member of an EVERY group that is dropped in a breach is not named in the note (legalese/l4-ide#1501)
+#TRACE cell_every_side_10 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_11 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN (`days of` p)
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_11 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (ev1_11))
+-- act-after / every-side / mixed__beside-a1-undated__group-second
+-- UNDECIDED: known difference: a member of an EVERY group that is dropped in a breach is not named in the note (legalese/l4-ide#1501)
+#TRACE cell_every_side_11 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_12 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_12 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_12) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / every-side / on__beside-a1-after__group-first
+-- DECIDED BY: a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2@Bob=failed(breach) a2@Carol=failed(breach) result=FULFILLED note=yes
+#TRACE cell_every_side_12 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_13 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_13 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (ev1_13))
+-- act-after / every-side / on__beside-a1-after__group-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- EXPECT a1=dropped a2@Bob=failed(breach) a2@Carol=failed(breach) result=FULFILLED note=yes
+#TRACE cell_every_side_13 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_14 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_14 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_14) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / every-side / on__beside-a1-on__group-first
+-- DECIDED BY: a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- EXPECT a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_14 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_15 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_15 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (ev1_15))
+-- act-after / every-side / on__beside-a1-on__group-second
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- EXPECT a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_15 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_16 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_16 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_16) ROR (PARTY Alice MUST a1))
+-- act-after / every-side / on__beside-a1-undated__group-first
+-- DECIDED BY: a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_16 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_17 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2 WITHIN 10
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_17 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (ev1_17))
+-- act-after / every-side / on__beside-a1-undated__group-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Bob due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Carol due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_17 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_18 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_18 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_18) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / every-side / undated__beside-a1-after__group-first
+-- DECIDED BY: a2@Bob has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2@Carol has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_18 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_19 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_19 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (ev1_19))
+-- act-after / every-side / undated__beside-a1-after__group-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2@Bob has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2@Carol has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2@Bob=dropped a2@Carol=dropped result=FULFILLED note=yes
+#TRACE cell_every_side_19 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_20 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_20 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_20) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / every-side / undated__beside-a1-on__group-first
+-- DECIDED BY: a2@Bob has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Carol has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_20 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_21 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_21 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (ev1_21))
+-- act-after / every-side / undated__beside-a1-on__group-second
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2@Bob has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Carol has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_21 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_22 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_22 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((ev1_22) ROR (PARTY Alice MUST a1))
+-- act-after / every-side / undated__beside-a1-undated__group-first
+-- DECIDED BY: a2@Bob has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Carol has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_22 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+ev1_23 MEANS
+  EVERY p IN (LIST Bob, Carol)
+    MUST a2
+    ONCE ALL HAVE
+    HENCE FULFILLED
+GIVETH A DEONTIC Person Action
+cell_every_side_23 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (ev1_23))
+-- act-after / every-side / undated__beside-a1-undated__group-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Bob has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2@Carol has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2@Bob=failed(breach) a2@Carol=failed(breach) result=BREACH note=no
+#TRACE cell_every_side_23 AT 0 WITH
+  PARTY Carol DOES a9 AT 12

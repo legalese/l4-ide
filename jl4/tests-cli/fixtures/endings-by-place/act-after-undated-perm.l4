@@ -1,0 +1,156 @@
+-- Endings by place: UNTIL an act on day 12, with EXPIRES ON 10 standing: the act comes after the last day, a permission or ban with no date beside a duty in an ROR.
+
+-- One contract and one #TRACE for each cell; the layout of the comments is described in the other files of this folder.
+
+-- `-- OPEN Qn` is what the build answers today to a question that the spec leaves open (UNTIL-SPEC §1.7, question n);
+
+-- `-- UNDECIDED` is a cell that is counted and not judged. Members of an EVERY group are written aN@Party.
+
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a4
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+
+
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_0 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MAY a2) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / undated-perm / may-undated__beside-a1-after__perm-first
+-- DECIDED BY: a2 is a MAY with no date: it ends (6.1 table, row 'any other ban or permission'); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_undated_perm_0 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_1 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MAY a2))
+-- act-after / undated-perm / may-undated__beside-a1-after__perm-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 is a MAY with no date: it ends (6.1 table, row 'any other ban or permission')
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_undated_perm_1 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_2 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MAY a2) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / undated-perm / may-undated__beside-a1-on__perm-first
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_2 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_3 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MAY a2))
+-- act-after / undated-perm / may-undated__beside-a1-on__perm-second
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_3 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_4 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MAY a2) ROR (PARTY Alice MUST a1))
+-- act-after / undated-perm / may-undated__beside-a1-undated__perm-first
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_4 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_5 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MAY a2))
+-- act-after / undated-perm / may-undated__beside-a1-undated__perm-second
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_5 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_6 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob SHANT a2) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- act-after / undated-perm / shant-undated__beside-a1-after__perm-first
+-- DECIDED BY: a2 is a SHANT with no date: it ends (6.1 table, row 'any other ban or permission'); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_undated_perm_6 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_7 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob SHANT a2))
+-- act-after / undated-perm / shant-undated__beside-a1-after__perm-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 is a SHANT with no date: it ends (6.1 table, row 'any other ban or permission')
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_undated_perm_7 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_8 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob SHANT a2) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- act-after / undated-perm / shant-undated__beside-a1-on__perm-first
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_8 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_9 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob SHANT a2))
+-- act-after / undated-perm / shant-undated__beside-a1-on__perm-second
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_9 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_10 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob SHANT a2) ROR (PARTY Alice MUST a1))
+-- act-after / undated-perm / shant-undated__beside-a1-undated__perm-first
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_10 AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_undated_perm_11 MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob SHANT a2))
+-- act-after / undated-perm / shant-undated__beside-a1-undated__perm-second
+-- UNDECIDED: open, Q5 (UNTIL-SPEC 1.7); a permission or ban with no date beside a duty that fails on the last day; the build's result is FULFILLED (legalese/l4-ide#1502)
+#TRACE cell_undated_perm_11 AT 0 WITH
+  PARTY Carol DOES a9 AT 12

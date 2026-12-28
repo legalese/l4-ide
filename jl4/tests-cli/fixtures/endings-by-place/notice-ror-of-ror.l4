@@ -1,0 +1,252 @@
+-- Endings by place: a notice that names day 10 as the last day, given on day 2, an ROR as a side of an ROR, with a RAND inside.
+
+-- One contract and one #TRACE for each cell; the layout of the comments is described in the other files of this folder.
+
+-- `-- OPEN Qn` is what the build answers today to a question that the spec leaves open (UNTIL-SPEC §1.7, question n);
+
+-- `-- UNDECIDED` is a cell that is counted and not judged. Members of an EVERY group are written aN@Party.
+-- `-- NOT JUDGED: aN` is a comment: it names a duty that the cell leaves out of its answer, for a reason with its own issue.
+
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a4
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+
+
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_0 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 14)) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-after-after__a8-after__left
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_0 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_1 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8 WITHIN 14))
+-- notice / ror-of-ror / rand-after-after__a8-after__middle
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_1 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_2 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 14)))
+-- notice / ror-of-ror / rand-after-after__a8-after__right
+-- DECIDED BY: a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_2 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_3 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 6)) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-after-after__a8-before__left
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=failed(breach) result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_3 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_4 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8 WITHIN 6))
+-- notice / ror-of-ror / rand-after-after__a8-before__middle
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=failed(breach) result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_4 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_5 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 6)))
+-- notice / ror-of-ror / rand-after-after__a8-before__right
+-- DECIDED BY: a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=failed(breach) result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_5 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_6 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8)) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-after-after__a8-undated__left
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_6 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_7 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8))
+-- notice / ror-of-ror / rand-after-after__a8-undated__middle
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_7 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_8 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8)))
+-- notice / ror-of-ror / rand-after-after__a8-undated__right
+-- DECIDED BY: a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_8 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_9 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 14)) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-on-after__a8-after__left
+-- DECIDED BY: a1 has no date and a side of its ROR (however grouped) is open after the last day: spared and dropped (6.1 last bullet); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- NOT JUDGED: a3, which a lost RAND or EVERY side leaves armed with no note (legalese/l4-ide#1490)
+-- PENDING #1481 a1=dropped a2=failed(breach) a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_9 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_10 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8 WITHIN 14))
+-- notice / ror-of-ror / rand-on-after__a8-after__middle
+-- DECIDED BY: a1 has no date and a side of its ROR (however grouped) is open after the last day: spared and dropped (6.1 last bullet); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- NOT JUDGED: a3, which a lost RAND or EVERY side leaves armed with no note (legalese/l4-ide#1490)
+-- PENDING #1481 a1=dropped a2=failed(breach) a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_10 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_11 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 14)))
+-- notice / ror-of-ror / rand-on-after__a8-after__right
+-- DECIDED BY: a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR (however grouped) is open after the last day: spared and dropped (6.1 last bullet); a8 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- NOT JUDGED: a3, which a lost RAND or EVERY side leaves armed with no note (legalese/l4-ide#1490)
+-- PENDING #1481 a1=dropped a2=failed(breach) a8=dropped result=FULFILLED note=yes
+#TRACE cell_ror_of_ror_11 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_12 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 6)) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-on-after__a8-before__left
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_12 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_13 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8 WITHIN 6))
+-- notice / ror-of-ror / rand-on-after__a8-before__middle
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_13 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_14 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8 WITHIN 6)))
+-- notice / ror-of-ror / rand-on-after__a8-before__right
+-- DECIDED BY: a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a8 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_14 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_15 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8)) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)))
+-- notice / ror-of-ror / rand-on-after__a8-undated__left
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a8 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_15 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_16 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Alice MUST a1) ROR ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14))) ROR (PARTY Bob MUST a8))
+-- notice / ror-of-ror / rand-on-after__a8-undated__middle
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_16 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_ror_of_ror_17 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)) ROR ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a8)))
+-- notice / ror-of-ror / rand-on-after__a8-undated__right
+-- DECIDED BY: a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a8 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a8=failed(breach) result=BREACH note=yes
+#TRACE cell_ror_of_ror_17 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11

@@ -1,0 +1,239 @@
+-- Endings by place: UNTIL an act on day 12, with EXPIRES ON 10 standing: the act comes after the last day, an ROR of three sides (an undated side, a side still open after the last day, and a side due before or on it).
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- The sides are named by letters: O is a side still open after the last day, U one with no date, X one due before or on it.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_OUU__x_none MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / OUU__x-none
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_OUU__x_none AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_OUX__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 6))
+
+-- act-after / three-sides / OUX__x-before
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=failed(breach) result=FULFILLED note=yes
+#TRACE cell_three_sides_OUX__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_OUX__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 10))
+
+-- act-after / three-sides / OUX__x-on
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=failed(breach) result=FULFILLED note=yes
+#TRACE cell_three_sides_OUX__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_OXU__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 6) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / OXU__x-before
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=dropped a2=failed(breach) a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_OXU__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_OXU__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 10) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / OXU__x-on
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=dropped a2=failed(breach) a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_OXU__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UOU__x_none MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / UOU__x-none
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_UOU__x_none AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UOX__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a3 WITHIN 6))
+
+-- act-after / three-sides / UOX__x-before
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=failed(breach) result=FULFILLED note=yes
+#TRACE cell_three_sides_UOX__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UOX__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a3 WITHIN 10))
+
+-- act-after / three-sides / UOX__x-on
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- PENDING #1481 a1=dropped a2=dropped a3=failed(breach) result=FULFILLED note=yes
+#TRACE cell_three_sides_UOX__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UUO__x_none MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 14))
+
+-- act-after / three-sides / UUO__x-none
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_UUO__x_none AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UXO__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 6) ROR (PARTY Alice MUST a3 WITHIN 14))
+
+-- act-after / three-sides / UXO__x-before
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=failed(breach) a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_UXO__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UXO__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 10) ROR (PARTY Alice MUST a3 WITHIN 14))
+
+-- act-after / three-sides / UXO__x-on
+-- DECIDED BY: a1 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=failed(breach) a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_UXO__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_UXX__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 6) ROR (PARTY Alice MUST a3 WITHIN 6))
+
+-- act-after / three-sides / UXX__x-before
+-- DECIDED BY: a1 has no date and no other side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a3 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=failed(breach) result=BREACH note=no
+#TRACE cell_three_sides_UXX__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XOU__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / XOU__x-before
+-- DECIDED BY: a1 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=failed(breach) a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_XOU__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XOU__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / XOU__x-on
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left')
+-- PENDING #1481 a1=failed(breach) a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_XOU__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XUO__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 14))
+
+-- act-after / three-sides / XUO__x-before
+-- DECIDED BY: a1 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=failed(breach) a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_XUO__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XUO__x_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 14))
+
+-- act-after / three-sides / XUO__x-on
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a2 has no date and another side of its ROR is still open after the last day: dropped, not a breach (6.1, 'a breach only if no other side is left'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=failed(breach) a2=dropped a3=dropped result=FULFILLED note=yes
+#TRACE cell_three_sides_XUO__x_on AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XUX__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2) ROR (PARTY Alice MUST a3 WITHIN 6))
+
+-- act-after / three-sides / XUX__x-before
+-- DECIDED BY: a1 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 has no date and no other side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a3 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=failed(breach) result=BREACH note=no
+#TRACE cell_three_sides_XUX__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12
+
+GIVETH A DEONTIC Person Action
+cell_three_sides_XXU__x_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2 WITHIN 6) ROR (PARTY Alice MUST a3))
+
+-- act-after / three-sides / XXU__x-before
+-- DECIDED BY: a1 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a2 due by day 6, not done: breach under EXPIRES (6.1 table, first two rows); a3 has no date and no other side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=failed(breach) result=BREACH note=no
+#TRACE cell_three_sides_XXU__x_before AT 0 WITH
+  PARTY Carol DOES a9 AT 12

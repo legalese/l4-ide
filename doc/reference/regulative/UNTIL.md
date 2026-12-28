@@ -182,6 +182,19 @@ When it is over, the agreement ends as if it were cancelled then.
 - The last day counts: an act on it is in time.
 - A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
 - A duty due after the last day is dropped, with a note.
+- A duty with no date in an `ROR` is a breach only if no other side is left: "hand back the keys, or pay by next month" is not broken on the last day, because paying was still open.
+  The result says so.
+  The [norm log](norm-log-read.md) does not yet say so in every shape: it can list such a duty as failed where it should say dropped (legalese/l4-ide#1481).
+  When such a duty has a remedy of its own (`LEST`), the build lets it fail to the remedy, and the remedy runs; whether it should is open (UNTIL-SPEC §1.7).
+  Beside a side that is due on the last day, or beside another duty with no date, the build fails the duty on the last day, and the `ROR` is a breach.
+  Beside a side that is itself a `RAND`, an `EVERY` group or an `ROR`, its answer is in UNTIL-SPEC §1.7, Q4.
+  Whether either is right is not decided (UNTIL-SPEC §1.7, Q2 to Q4).
+- A failure on the last day itself counts as an earlier failure, and what follows from it is kept.
+  Whether it should is open (UNTIL-SPEC §1.7, Q1).
+- What follows from an earlier failure and has no date of its own stays owed with no end.
+  Whether the last day should be its deadline, so that it is a breach if not done by then, is open (UNTIL-SPEC §1.7, Q12).
+- A remedy for an earlier failure is kept after the end.
+  The build loses one that a member of a `RAND` owes when another member of the `RAND` has failed or has no date, in an `ROR` that has a side left: the agreement then ends `FULFILLED`, where the remedy, not done, should make it a breach (legalese/l4-ide#1509).
 - If the last day was over before the part begins, nothing in it is owed and nothing follows.
 - If something follows the last day, it runs then, even if all in the part has been done before.
 
@@ -206,7 +219,7 @@ Until then, in the notice period, the contract goes on as it was: the services a
 - The name in the notice, `end` here, can be used in the last day, the conditions, the withdrawal and what follows.
 - Where the notice names no day, count from it: `EXPIRES ON (THE JOIN PLUS 45) WHEN PARTY Customer DOES terminate`.
 - With `UNLESS`, the notice can be withdrawn. `WITHIN` counts from the notice.
-- Several notices can be given. The earliest last day that has not been withdrawn ends the part.
+- Several notices can be given. The earliest last day that has not been withdrawn ends the part, and a later one does not put it off. A notice given while an earlier one stands counts even when all in the part has been done, if something follows the earlier notice's last day. That is how the build reads it, and the specification leaves it open (UNTIL-SPEC §1.7). No note says which day stands.
 - A notice that names a day already past, or that does not meet its condition, ends nothing, and a note says so.
 - What the notice itself sets off, such as a handover plan, is a permission of its own, in the part: ``PARTY Customer MAY `give notice` end HENCE …``.
 
@@ -252,6 +265,6 @@ The library [lasting](../libraries/lasting.md) has a rule for it, written with `
 ## What this does not do yet
 
 - A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
-- **A notice may count although all was done before it.** That can happen where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
+- **A notice may count although all was done before it.** That can happen when a notice is given while an earlier notice stands and something follows the earlier notice's last day, and where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
 - [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included. It does not read a file that asks [what became of a duty](norm-log-read.md), and says so.
 - `l4 export bpmn` refuses a contract with an ending in it.

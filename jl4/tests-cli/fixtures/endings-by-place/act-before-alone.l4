@@ -1,0 +1,72 @@
+-- Endings by place: UNTIL an act on day 7, with EXPIRES ON 10 standing: the act comes before the last day, a duty alone in the part.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_alone_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    (PARTY Alice MUST a1 WITHIN 14)
+
+-- act-before / alone / after
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note
+-- EXPECT a1=dropped result=FULFILLED note=yes
+#TRACE cell_alone_after AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_alone_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    (PARTY Alice MUST a1 WITHIN 6)
+
+-- act-before / alone / before
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due earlier, not done', act column: breach (and section 2 rule 2)
+-- EXPECT a1=failed(breach) result=BREACH note=no
+#TRACE cell_alone_before AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_alone_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    (PARTY Alice MUST a1 WITHIN 10)
+
+-- act-before / alone / on
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note
+-- EXPECT a1=dropped result=FULFILLED note=yes
+#TRACE cell_alone_on AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_alone_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    (PARTY Alice MUST a1)
+
+-- act-before / alone / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty with no date', act column: dropped
+-- EXPECT a1=dropped result=FULFILLED
+#TRACE cell_alone_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 7
