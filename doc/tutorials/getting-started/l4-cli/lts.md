@@ -56,12 +56,27 @@ l4 lts lts-list-example.l4
 
 - **See how it got here.** `--steps` adds what the contract did with each event.
 
+## Looking further ahead
+
+For a contract in progress, the list ends with what it can still come to, when there is more to say than one step:
+
+```
+  Looking further ahead:
+    - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)
+    - once nothing happens by 5 (the clock reaches 6), it can only end in breach
+```
+
+If every way forward ends in breach, it says `whatever anyone does or leaves undone, it ends in breach`. That is a contradiction in the contract itself.
+
+It looks at up to 40 situations. `--ahead 200` looks at more, and `--ahead 0` does not look.
+
 ## Options
 
 | Option             | What it does                                                                                   |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
 | `--all`            | also shows every contract that no `#TRACE` runs, at the start                                  |
+| `--ahead N`        | how many situations to look at further ahead (40)                                              |
 | `--steps`          | adds what happened at each event                                                               |
 | `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
 | `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                       |

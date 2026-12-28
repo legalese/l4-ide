@@ -1,4 +1,4 @@
--- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all]@ — for every
+-- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N]@ — for every
 -- @#TRACE@ in the file, what the contract owes after the trace's events,
 -- what would discharge it, what would breach it, and the next deadline.
 -- A plain list, for a reader who does not program.
@@ -27,6 +27,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Options.Applicative
 import System.Exit (ExitCode (..), exitWith)
 import System.IO (stderr, stdout)
+import Text.Read (readMaybe)
 
 import L4.EvaluateLazy (EvalConfig)
 
@@ -46,6 +47,7 @@ data LtsOptions = LtsOptions
   , ltsJson      :: Bool
   , ltsContracts :: [Text.Text]
   , ltsAll       :: Bool
+  , ltsAhead     :: Int
   , ltsFixedNow  :: FixedNowOpt
   }
 
@@ -60,7 +62,19 @@ ltsOptionsParser = LtsOptions
         <> help "List this rule, at the top level or under a § heading, at its outset (as `#TRACE NAME AT 0 WITH` with no events) instead of the file's own #TRACE directives; repeatable"
         ))
   <*> switch (long "all" <> help "List every contract as it stands before anything has happened too, with or without a #TRACE; one that takes inputs is given sample values (slower)")
+  <*> option readAhead
+        ( long "ahead"
+        <> metavar "N"
+        <> value defaults.ahead
+        <> showDefault
+        <> help "For a contract in progress, look at up to N situations it can still come to, for a way it ends fulfilled and for steps after which it can only end in breach; 0 does not look (more is slower)"
+        )
   <*> fixedNowParser
+ where
+  defaults = defaultObligationsConfig cliSurface
+  readAhead = eitherReader \s -> case readMaybe s of
+    Just n | n >= 0 -> Right n
+    _ -> Left ("--ahead must be a whole number that is 0 or more, not " <> s)
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -88,7 +102,7 @@ ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (loadUnevaluat
       exitWith (if null report.leftOut then ExitSuccess else ExitFailure 1)
  where
   cfg = ObligationsConfig
-    { showSteps = opts.ltsSteps, contracts = opts.ltsContracts, everyContract = opts.ltsAll, surface = cliSurface }
+    { showSteps = opts.ltsSteps, contracts = opts.ltsContracts, everyContract = opts.ltsAll, ahead = opts.ltsAhead, surface = cliSurface }
   stop why = do
     Text.hPutStrLn stderr ("l4 lts: " <> why)
     exitWith (ExitFailure 1)

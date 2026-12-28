@@ -137,7 +137,7 @@ reportsOf c = do
     Left errs -> fail (c.csStem <> ": typecheck failed: " <> show errs)
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
-  fmap catMaybes $ for (tracesOf r.tcdModule) \ tr -> reportOf rig tr
+  fmap catMaybes $ for (tracesOf r.tcdModule) \ tr -> reportOf 0 rig tr
 
 goldenOf :: String -> String -> Text -> IO (Golden Text)
 goldenOf stem ext output = do

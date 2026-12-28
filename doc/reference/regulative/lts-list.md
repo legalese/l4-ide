@@ -75,12 +75,28 @@ If day 9 passes without payment, the buyer is not in breach yet: they then owe 1
 | **What the contract would pass over** | which action would change nothing, and why                                  |
 | **What could not be tried**           | what the list could not work out, and why                                   |
 | **Next deadline**                     | the soonest deadline, and whose it is                                       |
+| **Looking further ahead**             | how the contract can still end, more than one step from now                 |
 
 - A section with nothing to show is left out.
 - Times are the numbers used in the `#TRACE`. "Now" is the time of the last event.
 - For a deadline of 9, acting at 9 is in time and acting at 9.5 is late. The list tries a missed deadline one full step later, so it says `the clock reaches 10`.
-- The list looks one step ahead. It tries each owed action, done now, and each deadline passing, and reports what the contract says. It does not try other events.
+- Each "What …" section looks one step ahead. The list tries each owed action, done now, and each deadline passing, and reports what the contract says. It does not try other events.
 - A rule can take the party or the action as an input. The list then shows the action with its values, such as `alice does repay OF 1000`, while **Owed now** keeps the rule's name for the party, such as `borrower`.
+
+## Looking further ahead
+
+The last section follows a contract in progress from step to step:
+
+| It says                                                                | Meaning                                                                             |
+| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| `it can end fulfilled: …`                                              | these steps complete it                                                             |
+| `whatever anyone does or leaves undone, it ends in breach`             | nobody can save it: the duties contradict each other, or every path breaches        |
+| `once …, it can only end in breach`                                    | the step after which it is lost, though before it was not                           |
+| `no way to end fulfilled was found in 40 situations, each act tried …` | none was found, but there can be one: at another time, with another value, or later |
+
+- An action is tried as early as it can be done: now, and after each deadline.
+- It stops after 40 situations. `--ahead N` sets another number, and `--ahead 0` leaves the section out.
+- A file that uses `FETCH` or `POST` is not followed, so that nothing is sent more often than you expect.
 
 ## Open choices
 
@@ -129,6 +145,7 @@ See [RAND and ROR](consequences.md#rand-and-ror).
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `--contract NAME` | shows a rule before anything has happened, without a `#TRACE`. The rule must take no inputs. Leave out the backticks: `"sale contract"` |
 | `--all`           | also shows every contract that no `#TRACE` runs, before anything has happened. One that takes inputs is shown with sample values        |
+| `--ahead N`       | how many situations to look at for **Looking further ahead**: 40 if you leave it out, 0 for none                                        |
 | `--steps`         | adds what each event did                                                                                                                |
 | `--json`          | gives the same answers as JSON                                                                                                          |
 | `--fixed-now`     | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`                                                                |
@@ -158,6 +175,7 @@ A line about a missed deadline starts with the time before the event that reveal
 | `owed`                                                           | the duties, each with its `party`, `modal`, `action` and deadline                          |
 | `discharging`, `breaching`, `advancing`, `passedOver`, `untried` | the five "What …" sections, in the order of the table above                                |
 | `nextDeadline`, `deadlineNotKnown`                               | the soonest deadline, and the duties whose deadline is not known                           |
+| `ahead`                                                          | **Looking further ahead**, for a contract in progress (below)                              |
 | `steps`                                                          | the past steps, only with `--steps`                                                        |
 | `format`                                                         | the version of this format, which changes only when a key or a fixed value changes meaning |
 
@@ -166,6 +184,7 @@ If you write a program that reads it:
 - Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule. `dueBy` is missing if there is no deadline, or if it is not known yet.
 - In `steps`, `party` is `null` until the party is worked out. Until then, `partyAsWritten` has the words of the rule.
 - An entry in `owed` with the kind `lapsed` is a missed alternative. It has a `breach` instead of a `party`, `action` and deadline. Several can share one entry, so do not count them.
+- `ahead` has `fulfilledBy` (the steps to fulfilment, or `null`), `alwaysBreached` with `breachedBy`, `breachedOnce` (one list of steps for each way to lose it), and how many `situations` were looked at. `allSituations` is `true` when there were no more.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
 - A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.

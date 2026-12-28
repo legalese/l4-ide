@@ -29,10 +29,11 @@ import L4.Annotation (emptyAnno)
 import L4.EvaluateLazy (EvalConfig)
 import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, outsetOf, renderReports, reportJson, reportOf)
 import L4.Lts.WhatIf (Rig (..), Trace, isContractType, tracesOf)
-import L4.Prove.Lower (FreeVar (..), Goal (..), Input (..), Obligation (..), ProveEnv, lowerObligation)
+import L4.Prove.Lower (FreeVar (..), Goal (..), Input (..), Obligation (..), ProveEnv (..), lowerObligation)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Values (SampleValue (..), proofSamples)
 import L4.Syntax
+import L4.Viz.GuardedRows (hasEffectfulNode)
 
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Report
@@ -45,11 +46,14 @@ data ObligationsConfig = ObligationsConfig
     -- ^ @--contract@: these, at their outset, in place of the file's @#TRACE@s
   , everyContract :: Bool
     -- ^ @--all@: every contract at its outset, after the file's @#TRACE@s
+  , ahead         :: Int
+    -- ^ @--ahead@: at how many situations further on it looks at most, for each
+    -- contract in progress
   , surface       :: Surface
   }
 
 defaultObligationsConfig :: Surface -> ObligationsConfig
-defaultObligationsConfig s = ObligationsConfig {showSteps = False, contracts = [], everyContract = False, surface = s}
+defaultObligationsConfig s = ObligationsConfig {showSteps = False, contracts = [], everyContract = False, ahead = 40, surface = s}
 
 data ObligationsReport = ObligationsReport
   { config  :: ObligationsConfig
@@ -71,8 +75,11 @@ listObligations cfg evalConfig loaded = case traverse (freshTrace tc.entityInfo 
       { config = cfg, traces = catMaybes (own <> map fst more), sampled = any snd more, leftOut = loaded.leftOut })
  where
   tc = loaded.checked
+  -- each situation is the contract run again, and each run makes every request
+  ahead | any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems (programOf tc).peDecides ] = 0
+        | otherwise = cfg.ahead
   list :: (Module Resolved, Trace) -> IO (Maybe TraceReport)
-  list (m, tr) = reportOf MkRig
+  list (m, tr) = reportOf ahead MkRig
     { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
 
   atOutset r

@@ -17,7 +17,7 @@ import Test.Hspec
 import CliTest.Common
 import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
 
-obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture, aheadFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
@@ -33,6 +33,8 @@ saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-exam
 -- a rule whose HENCE is a REFUSE the evaluator reaches
 refuseFixture = fixtureDir </> "lts-refuse.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
+-- a contract nobody can keep, one with a wrong turn, and one with no end
+aheadFixture = fixtureDir </> "lts-ahead.l4"
 -- two contracts and no #TRACE
 contractsFixture = fixtureDir </> "lts-contracts.l4"
 
@@ -231,6 +233,28 @@ spec bin = describe "l4 lts" do
     code `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `isPrefixOf`)
     sout `shouldSatisfy` ("give --all to list every contract as it stands before anything has happened" `isInfixOf`)
+
+  -- A contract in progress is followed further: whether it can still be
+  -- fulfilled, and what makes that impossible.
+  it "looks further ahead, over as many situations as --ahead says" do
+    (code, sout, _) <- l4 ["lts", "--all", aheadFixture]
+    code `shouldBe` ExitSuccess
+    [ line | line <- lines sout, any (`isInfixOf` line) ["it can end", "it ends in breach", "it can only end", "no way to end"] ] `shouldBe`
+      [ "    - whatever anyone does or leaves undone, it ends in breach (by Alice)"
+      , "    - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)"
+      , "    - once nothing happens by 5 (the clock reaches 6), it can only end in breach"
+      , "    - no way to end fulfilled was found in 40 situations, each act tried once, as early as it can be done" ]
+    (_, fewer, _) <- l4 ["lts", "--all", "--ahead", "7", aheadFixture]
+    fewer `shouldSatisfy` ("was found in 7 situations" `isInfixOf`)
+    (_, none, _) <- l4 ["lts", "--all", "--ahead", "0", aheadFixture]
+    none `shouldNotSatisfy` ("Looking further ahead" `isInfixOf`)
+    (bad, _, serr) <- l4 ["lts", "--ahead", "-1", aheadFixture]
+    bad `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--ahead must be a whole number that is 0 or more" `isInfixOf`)
+    (_, listed) <- jsonRun run ["lts", "--json", "--all", aheadFixture]
+    case listed of
+      Array reports -> [ field "alwaysBreached" =<< field "ahead" r | r <- toList reports ] `shouldBe` map (Just . Bool) [True, False, False]
+      other -> expectationFailure ("expected an array, got " <> show other)
 
   -- With --all, a contract needs no #TRACE: it is listed from its outset, and
   -- one with inputs at values that are named.

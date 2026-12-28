@@ -182,6 +182,7 @@ obligationsConfigFrom p = Right ObligationsConfig
   { showSteps = fromMaybe def.showSteps p.steps
   , contracts = []
   , everyContract = fromMaybe def.everyContract p.everyContract
+  , ahead = def.ahead
   , surface = def.surface
   }
  where
