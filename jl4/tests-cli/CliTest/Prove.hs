@@ -63,7 +63,7 @@ numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, unusedLocalsFixture, refuseExitFixture, localsTrickyFixture, raisingFieldFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
+  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   assumedRightFixture, refuseFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
@@ -73,6 +73,9 @@ recordsFixture       = fixtureDir </> "prove" </> "records.l4"
 unknownsFixture      = fixtureDir </> "prove" </> "unknowns.l4"
 lazyArgumentFixture  = fixtureDir </> "prove" </> "lazy-argument.l4"
 recursionFixture     = fixtureDir </> "prove" </> "recursion.l4"
+everyLengthFixture   = fixtureDir </> "prove" </> "every-length.l4"
+saysNothingFixture   = fixtureDir </> "prove" </> "says-nothing.l4"
+refusesFixture       = fixtureDir </> "prove" </> "refuses.l4"
 valuesFixture        = fixtureDir </> "prove" </> "values.l4"
 partsFixture         = fixtureDir </> "prove" </> "parts.l4"
 everyRuleFixture     = fixtureDir </> "prove" </> "every-rule.l4"
@@ -151,7 +154,7 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
+           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture]
 
@@ -1079,17 +1082,25 @@ spec bin = describe "l4 prove" $ do
     it "proves what ends by itself, proves the rest as far as the depth, and finds counterexamples" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", recursionFixture]
       code `shouldBe` ExitFailure 2
-      map (`verdictOf` sout) [21, 23, 25, 27] `shouldBe` ["proved", "proved", "partial", "refuted"]
-      unwords (rowFor 25 sout) `shouldSatisfy` ("it holds wherever no rule calls itself more than 20 times (raise --depth for more)" `isInfixOf`)
-      unwords (rowFor 25 sout) `shouldSatisfy` ("not covered: amounts = LIST " `isInfixOf`)
+      map (`verdictOf` sout) [21, 23, 25, 27, 34] `shouldBe` ["proved", "proved", "proved", "refuted", "partial"]
+      unwords (rowFor 34 sout) `shouldSatisfy` ("it holds wherever no rule calls itself more than 20 times (raise --depth for more)" `isInfixOf`)
+      unwords (rowFor 34 sout) `shouldSatisfy` ("not covered: x = " `isInfixOf`)
+
+    it "proves an assertion about a list for every length of it, and shows a short list where it is false" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", everyLengthFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [41, 42, 43, 45, 46, 48] `shouldBe` ["proved", "proved", "proved", "refuted", "refuted", "refuted"]
+      forM_ [41, 42] \row -> unwords (rowFor row sout) `shouldSatisfy` ("for every length of `the amounts`: it holds for an empty list, and one more item never breaks it" `isInfixOf`)
+      unwords (rowFor 43 sout) `shouldSatisfy` ("for every length of `members` of `the household`" `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("`the amounts` = LIST -1 " `isInfixOf`)
 
     it "goes as deep as --depth says, and says so in the report" $ withZ3 $ do
       Output code sout _ <- runL4 bin ["prove", "--depth", "3", recursionFixture]
       code `shouldBe` ExitFailure 2
-      unwords (rowFor 25 sout) `shouldSatisfy` ("more than 3 times" `isInfixOf`)
+      unwords (rowFor 34 sout) `shouldSatisfy` ("more than 3 times" `isInfixOf`)
       (_, env) <- jsonRun (runner bin) ["prove", "--json", "--depth", "3", recursionFixture]
       intAt "depth" env `shouldBe` Just 3
-      [ stringAt "verdict" a | a <- arrayAt "assertions" env ] `shouldBe` map Just ["proved", "proved", "partial", "refuted"]
+      [ stringAt "verdict" a | a <- arrayAt "assertions" env ] `shouldBe` map Just ["proved", "proved", "proved", "refuted", "partial"]
 
     it "refuses a depth that is no whole number of steps" $ do
       Output code _ serr <- runL4 bin ["prove", "--depth", "0", recursionFixture]
@@ -1101,6 +1112,17 @@ spec bin = describe "l4 prove" $ do
     code `shouldBe` ExitFailure 2
     sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
     sout `shouldSatisfy` ("5 #ASSERTs: 4 proved, 1 refuted\n" `isInfixOf`)
+
+  it "says of an assertion that holds whether it says anything about the rules" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", saysNothingFixture]
+    code `shouldBe` ExitSuccess
+    map (`verdictOf` sout) [9, 11, 13, 15] `shouldBe` replicate 4 "proved"
+    unwords (rowFor 9 sout) `shouldSatisfy` ("its condition is never TRUE, so it says nothing about the rules" `isInfixOf`)
+    unwords (rowFor 11 sout) `shouldSatisfy` ("it holds whatever the rules say, so it does not test them" `isInfixOf`)
+    forM_ [13, 15] \row -> length (rowFor row sout) `shouldBe` 1
+    sout `shouldSatisfy` ("4 #ASSERTs: 4 proved, 2 of them say nothing about the rules\n" `isInfixOf`)
+    (_, env) <- jsonRun (runner bin) ["prove", "--json", saysNothingFixture]
+    [ stringAt "saysNothing" a /= Nothing | a <- arrayAt "assertions" env ] `shouldBe` [True, True, False, False]
 
   it "ignores a field nothing reads, whatever its type, and says so" $ withZ3 $ do
     Output code sout _ <- runL4 bin ["prove", unreadFieldFixture]
@@ -1137,11 +1159,19 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [3, 7, 13] `shouldBe` ["proved", "refuted", "proved"]
       unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees: the rule raises there: Division by zero" `isInfixOf`)
-      unwords (rowFor 13 sout) `shouldSatisfy` ("it is TRUE whatever its inputs are: none makes it FALSE" `isInfixOf`)
+      unwords (rowFor 13 sout) `shouldSatisfy` ("it is never FALSE: TRUE is the only answer it gives" `isInfixOf`)
       sout `shouldSatisfy` ("3 rules: 2 proved, 1 refuted\n" `isInfixOf`)
       (_, env) <- jsonRun (runner bin) ["prove", "--json", "--all", everyRuleFixture]
       [ (stringAt "rule" r, stringAt "verdict" r) | r <- arrayAt "rules" env ]
         `shouldBe` [ (Just "is large", Just "proved"), (Just "share each", Just "refuted"), (Just "is any number", Just "proved") ]
+
+    it "shows where a rule REFUSEs, and with what reason, but not where it never does" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--all", refusesFixture]
+      code `shouldBe` ExitSuccess
+      unwords (rowFor 4 sout) `shouldSatisfy` ("it REFUSEs at age = 0: minors are not covered" `isInfixOf`)
+      unwords (rowFor 4 sout) `shouldSatisfy` ("it is never TRUE: FALSE is the only answer it gives" `isInfixOf`)
+      length (rowFor 9 sout) `shouldBe` 1
+      unwords (rowFor 13 sout) `shouldSatisfy` ("it REFUSEs at month = 0: YMD: the month is not a whole number from 1 to 12" `isInfixOf`)
 
     it "is pointed to by a file with nothing to prove" $ do
       Output code sout _ <- runL4 bin ["prove", everyRuleFixture]
@@ -1251,7 +1281,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run env [secondFailsFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 6 sout `shouldBe` "refuted"
-      unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = -1 DIVIDED BY 3" `isInfixOf`)
+      unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = -1 " `isInfixOf`) -- a simpler one than cvc5's
       unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
       unwords (rowFor 6 sout) `shouldSatisfy` ("refuted by cvc5 after z3 gave no answer" `isInfixOf`)
 

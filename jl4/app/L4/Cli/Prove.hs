@@ -55,10 +55,16 @@ proveBound =
     , "  proved   no value of what it reads makes it FALSE or makes it RAISE"
     , "           (a division by zero, say). The evaluator then"
     , "           spot-checks the proof at up to 64 points."
+    , "           A note is added where the proof says nothing about the rules:"
+    , "           the condition before IMPLIES is never TRUE, or the #ASSERT holds"
+    , "           whatever the rules it calls answer."
     , "  refuted  the solver found values where it fails, and the evaluator,"
     , "           run at those values, agrees; they are shown."
     , "  partial  proved within the limits the row names (a rule calls itself more"
     , "           often than --depth, or it REFUSEs), with an input past them."
+    , "           A rule that walks a list is first tried for every length: where"
+    , "           the #ASSERT holds for the empty list, and for one more item"
+    , "           whenever it holds without it, it is proved."
     , "  unknown  neither, with every reason and what to change: something no"
     , "           solver can work out, a timeout, or the solver out of memory."
     , "  DEFECT   the solver and the evaluator disagree: a bug in l4 prove, not a"
@@ -127,7 +133,7 @@ proveOptionsParser = ProveOptions
        <> help "Give each solver, and each evaluator check, this many seconds per question (1 to 86400)"
         )
   <*> depthOption
-  <*> switch (long "all" <> help "Ask about every rule that has an input too, with or without an #ASSERT: does it answer for every input, and can it be both TRUE and FALSE? (Slower: up to three questions for each rule)")
+  <*> switch (long "all" <> help "Ask about every rule that has an input too, with or without an #ASSERT: does it answer for every input, and does it REFUSE anywhere, and can it be both TRUE and FALSE? (Slower: up to four questions for each rule)")
   <*> optional
         ( strOption
             ( long "emit-smt"

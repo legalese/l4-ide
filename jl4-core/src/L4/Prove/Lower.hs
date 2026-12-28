@@ -45,6 +45,10 @@
 -- that goes deeper at all ('Within', 'Anywhere')? A script too large to
 -- write is written again at half the depth.
 --
+-- What is asked for every list has a better answer where there is one: it
+-- holds for the empty list, and adding an item never breaks it
+-- ('lowerInductions').
+--
 -- == Definedness
 --
 -- L4 raises where SMT-LIB is total (@x / 0@ is just some real to a solver), so
@@ -77,6 +81,11 @@ module L4.Prove.Lower
   , Search (..)
   , obligationScript
   , obBounded
+  , neverHolds
+  , lowerWithoutRules
+  , lowerRefusal
+  , Induction (..)
+  , lowerInductions
   , AtomSpace (..)
   , lowerAtoms
   , goalSymbol
@@ -293,6 +302,9 @@ data LState = LState
     -- ^ the local definitions already lowered; 'Nothing' while it is being done
   , lsCalls     :: !(Map ((Int, Unique), [TermKey]) (Int, Term))
     -- ^ the calls already written out, with the depth each was made at
+  , lsGroups    :: !(Map (Unique, [TermKey]) Int)
+    -- ^ the local definitions met before, by what they read from around them
+    -- ('StepByStep' only)
   , lsFree      :: ![FreeVar]                 -- newest first
   , lsGaps      :: !(IntMap Gap)
   , lsGapOf     :: !(Map Text Int)            -- a constant that stands for an unknown → which
@@ -314,7 +326,7 @@ emptyState :: LState
 emptyState = LState
   { lsNext = 0, lsSteps = 0, lsSpent = False, lsRecursed = False
   , lsSymbols = Map.empty, lsSpellings = Map.empty, lsTypes = Map.empty, lsTypeOrder = []
-  , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty
+  , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty, lsGroups = Map.empty
   , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty, lsParts = Map.empty
   , lsWhole = Set.empty, lsTexts = Map.empty, lsNumbers = Set.empty, lsDates = Set.empty
   , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False }
@@ -325,7 +337,20 @@ type L = State LState
 data Env = MkEnv
   { enProve :: !ProveEnv
   , enDepth :: !Int
+  , enCalls :: !Calls
   }
+
+-- | What a call of a rule is written as.
+data Calls
+  = WrittenOut
+    -- ^ the rule's text, and past the depth an unknown that evaluation may not
+    -- get past
+  | StepByStep
+    -- ^ ... and past the depth an unknown of its own, the same for each call
+    -- with the same values, as 'lowerInductions' needs
+  | AnyAnswer
+    -- ^ an unknown: whatever the rule may answer
+  deriving stock (Eq)
 
 -- | A term as far as a call needs it to know that it had it before.
 data TermKey = KVal !SExpr !SExpr | KCon !Int !Unique !SExpr | KFun !(Int, Unique) | KUnk !Int !SExpr | KStop !SExpr
@@ -467,8 +492,10 @@ fromUnknown :: Int -> [Term] -> L Term
 fromUnknown i ts = child i ts >>= anything
 
 -- | A call past the depth.
-deeper :: Ctx -> Text -> Maybe SrcRange -> L Term
-deeper cx name at = (`Unk` Atom withinSymbol) <$> newGap [] (Gap ("`" <> name <> "`") at cx.cxRule True)
+deeper :: Env -> Ctx -> Text -> Maybe SrcRange -> L Term
+deeper env cx name at = do
+  i <- newGap [] (Gap ("`" <> name <> "`") at cx.cxRule True)
+  if env.enCalls == StepByStep then anything i else pure (Unk i (Atom withinSymbol))
 
 ----------------------------------------------------------------------------
 -- Symbols and sorts
@@ -732,8 +759,8 @@ lowerNode env cx expr = case expr of
     t <- lowerExpr env cx e
     project env cx (rangeOf expr) t f
   Lam _ (MkGivenSig _ givens) body -> do
-    n <- fresh
     let params = [ getUnique r | MkOptionallyTypedName _ r _ <- givens ]
+    n <- groupId env cx params [body]
     pure $ case params of
       -- a GIVEN with no names of its own is told apart by where it is entered
       p : _ -> Clo tru (Closure (n, p) "a GIVEN … YIELD" cx.cxOwner params body cx.cxLocals)
@@ -791,7 +818,7 @@ lowerNode env cx expr = case expr of
   -- on: a chain of locals, each built from the one before and used twice, is
   -- as long as it is written.
   withLocals locals body = do
-    gid <- fresh
+    gid <- groupId env cx [ getUnique r | LocalDecide _ (MkDecide _ _ (MkAppForm _ r _ _) _) <- locals ] [ e | LocalDecide _ (MkDecide _ _ _ e) <- locals ]
     assumed <- sequence
       [ (getUnique r,) . Now <$> gap cx (rangeOf a) ("the ASSUME `" <> nameOf r <> "` inside a rule")
       | LocalAssume a (MkAssume _ _ (MkAppForm _ r _ _) _) <- locals ]
@@ -853,6 +880,25 @@ lowerNode env cx expr = case expr of
           unless known $ freeVar env (getUnique r) (nameOf r) srt sym
           pure (Val (Atom sym) tru srt)
   giveth (MkGivethSig _ ty) = ty
+
+-- | What tells the rules defined at one place of the text apart from the same
+-- ones entered another time. An induction has to know a call that it had
+-- before, so there they are told apart by what they read from around them only.
+groupId :: Env -> Ctx -> [Unique] -> [Expr Resolved] -> L Int
+groupId env cx names bodies = case names of
+  first' : _ | env.enCalls == StepByStep -> do
+    let key = (first', [ k | u <- nubOrd (map getUnique (concatMap toList bodies)), Just k <- [captured <$> Map.lookup u cx.cxLocals] ])
+    gets (Map.lookup key . (.lsGroups)) >>= \case
+      Just n -> pure n
+      Nothing -> do
+        n <- fresh
+        modify' \st -> st { lsGroups = Map.insert key n st.lsGroups }
+        pure n
+  _ -> fresh
+ where
+  captured = \case
+    Now t -> termKey t
+    Later k _ _ _ _ -> KFun k
 
 inferredType :: Env -> Unique -> Maybe (Type' Resolved)
 inferredType env u = case Map.lookup u env.enProve.peEntities of
@@ -935,7 +981,12 @@ call env cx at clo args = do
   when again $ modify' \st -> st { lsRecursed = True }
   if | Just (n, t) <- known, n <= depth -> pure t
      | length args /= length clo.clParams -> gap cx at ("`" <> clo.clName <> "` without all its inputs")
-     | depth > env.enDepth || cx.cxFrames > maxFrames -> deeper cx clo.clName at
+     | env.enCalls == AnyAnswer && fst clo.clId == -1 -> remember key depth (gap cx at ("`" <> clo.clName <> "`"))
+     | env.enCalls == StepByStep, Just i <- runningTotal clo, (before, total : rest) <- splitAt i args, termKey total /= termKey zero -> do
+         fromZero <- call env cx at clo (before <> [zero] <> rest) >>= settle env clo.clName
+         calculate env cx "+" total fromZero
+     | depth > env.enDepth || cx.cxFrames > maxFrames ->
+         if env.enCalls == StepByStep then remember key depth (deeper env cx clo.clName at) else deeper env cx clo.clName at
      | otherwise -> do
          when (fst clo.clId == -1) $ modify' \st -> st { lsReached = Set.insert (snd clo.clId) st.lsReached }
          t <- lowerExpr env Ctx
@@ -947,8 +998,41 @@ call env cx at clo args = do
                 , cxRule = rule
                 } clo.clBody
               >>= settle env clo.clName
-         modify' \st -> st { lsCalls = Map.insert key (depth, t) st.lsCalls }
-         pure t
+         remember key depth (pure t)
+ where
+  zero = number (realLit 0) tru
+  remember key depth make = do
+    t <- make
+    modify' \st -> st { lsCalls = Map.insert key (depth, t) st.lsCalls }
+    pure t
+
+-- | A rule that walks along a list and only ever adds to a running total, as
+-- @sum@ and @count@ of the prelude do: which of its inputs is the total. What
+-- it gives is then the total it is given, plus what it gives from 0, for any
+-- list: by induction, since numbers are exact and it does nothing else with
+-- the total.
+runningTotal :: Closure -> Maybe Int
+runningTotal clo = case clo.clBody of
+  Consider _ (App _ l [])
+    [ MkBranch _ (When _ (PatApp _ e [])) (App _ end [])
+    , MkBranch _ (When _ (PatCons _ (PatVar _ _) (PatVar _ xs))) (App _ self args) ]
+    | getUnique e == TC.emptyUnique, getUnique self == snd clo.clId, length args == length clo.clParams
+    , Just i <- elemIndex (getUnique end) clo.clParams
+    , getUnique end /= getUnique l
+    , and (zipWith (stays i (getUnique l) (getUnique xs)) [0 ..] (zip clo.clParams args)) -> Just i
+  _ -> Nothing
+ where
+  stays i l xs k (param, arg)
+    | k == i = case arg of
+        Plus _ a b -> adds a b
+        App _ plus [a, b] | getUnique plus == TC.plusUnique -> adds a b
+        _ -> False
+    | param == l = isName xs arg
+    | otherwise = isName param arg
+   where
+    adds a b = (isName param a && not (mentions param b)) || (isName param b && not (mentions param a))
+  isName u = \case App _ r [] -> getUnique r == u; _ -> False
+  mentions u e = any ((== u) . getUnique) (toList e)
 
 -- | Field @f@ of a term.
 project :: Env -> Ctx -> Maybe SrcRange -> Term -> Resolved -> L Term
@@ -1395,22 +1479,152 @@ lowerObligation :: ProveEnv -> Int -> [Input] -> Goal -> Expr Resolved -> Either
 lowerObligation penv depth inputs goal e = do
   let (d, (v, w), st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        t <- lowerExpr env (startCtx "the assertion") { cxLocals = locals } e
-        case goal of
-          IsTrue -> asSort env (startCtx "the assertion") SBool t
-          Answers -> pure (tru, defined t)
-  finish penv d st (goal == Answers)
-    [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", v]
-    , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", w] ]
+        meets env goal locals e
+  finish penv d st (if goal == Answers then Just True else Nothing) (goalIs v w)
+
+-- | Whether an expression meets the goal, and whether that is defined.
+meets :: Env -> Goal -> Map Unique Bound -> Expr Resolved -> L (SExpr, SExpr)
+meets env goal locals e = do
+  let cx = (startCtx "the assertion") { cxLocals = locals }
+  t <- lowerExpr env cx e
+  case goal of
+    IsTrue -> asSort env cx SBool t
+    Answers -> pure (tru, defined t)
+
+goalIs :: SExpr -> SExpr -> [SExpr]
+goalIs v w =
+  [ SList [Atom "define-fun", Atom goalSymbol, SList [], Atom "Bool", v]
+  , SList [Atom "define-fun", Atom definedSymbol, SList [], Atom "Bool", w] ]
+
+-- | The question with every rule it calls left open, so that nothing the rules
+-- say is in it. Where no value of the inputs, and no answers of the rules, make
+-- it FALSE, the assertion says nothing about the rules. 'Nothing' for one that
+-- calls none.
+lowerWithoutRules :: ProveEnv -> [Input] -> Expr Resolved -> Maybe Obligation
+lowerWithoutRules penv inputs e
+  | not (any (\r -> Map.member (getUnique r) penv.peDecides) (toList e)) = Nothing
+  | otherwise = either (const Nothing) Just (finish penv d st Nothing (goalIs v w))
+ where
+  (d, (v, w), st) = lowerCalls AnyAnswer penv 1 \env -> bindInputs env inputs >>= \locals -> meets env IsTrue locals e
+
+-- | The question at which values of its inputs a rule ends in a REFUSE, and
+-- its script, for a rule known not to raise. 'Nothing' where it reaches none.
+lowerRefusal :: ProveEnv -> Int -> [Input] -> Expr Resolved -> Maybe (Obligation, [SExpr])
+lowerRefusal penv depth inputs e = do
+  let (d, (v, w), st) = lowerWithin penv depth \env -> bindInputs env inputs >>= \locals -> meets env Answers locals e
+  ob <- either (const Nothing) Just (finish penv d st Nothing (goalIs v w))
+  guard ob.obRefuses
+  pure (ob, ob.obPreamble
+    <> [ SList [Atom "assert", Atom withinSymbol] | ob.obDeep ]
+    <> [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]]
+       , SList [Atom "assert", SList [Atom "not", Atom definedSymbol]]
+       , SList [Atom "check-sat"]
+       , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol])] ])
+
+-- | The script that asks for values at which the goal is FALSE, whether or not
+-- it is defined there: @unsat@ is that it is never FALSE.
+neverHolds :: Obligation -> [SExpr]
+neverHolds ob = ob.obPreamble <> [ SList [Atom "assert", SList [Atom "not", Atom goalSymbol]], SList [Atom "check-sat"] ]
+
+----------------------------------------------------------------------------
+-- Every length
+----------------------------------------------------------------------------
+
+-- | A way to show an assertion for every value of a type that holds itself,
+-- such as every length of a list: it holds for each way to build a value,
+-- given that it holds for the values of the type that are its parts.
+data Induction = Induction
+  { inOver    :: !Text
+    -- ^ what is built up, as a report names it
+  , inIsList  :: !Bool
+  , inScripts :: ![[SExpr]]
+    -- ^ one question for each constructor: all @unsat@, and it is shown
+  }
+
+-- | The inductions there are for a question that recursion makes too deep to
+-- write out: one for each list (or other type that holds itself) among its
+-- inputs and the fields of its records. The input must be one that the question
+-- itself reads and no rule does by name, so that two values of it are two
+-- values of all that depends on it.
+lowerInductions :: ProveEnv -> [Input] -> Goal -> Expr Resolved -> Obligation -> [Induction]
+lowerInductions penv inputs goal e ob =
+  [ Induction { inOver = place, inIsList = isList, inScripts = scripts }
+  | fv <- ob.obFree
+  , not (Set.member fv.fvUnique readByRules)
+  , (place, isList, path, srt) <- take maxInductions (places 3 ("`" <> fv.fvName <> "`") fv.fvSort)
+  , Just scripts <- [traverse (scriptFor fv path srt) (ctorsOfSort penv srt)] ]
+ where
+  readByRules = Set.fromList [ u | r <- Set.toList ob.obReached, Just (MkDecide _ _ _ b) <- [Map.lookup r penv.peDecides], u <- assumesReadBy penv b ]
+
+  -- each place in a value of this sort that holds a type that holds itself:
+  -- the fields that lead there
+  places :: Int -> Text -> Sort -> [(Text, Bool, [Int], Sort)]
+  places room name srt = case srt of
+    SData u _
+      | any (any ((== srt) . snd) . snd) cs -> [(name, u == TC.listUnique, [], srt)]
+      | room > 0, [(_, fields)] <- cs ->
+          [ (place, isList, i : path, s)
+          | (i, (mf, f)) <- zip [0 ..] fields
+          , maybe True (\r -> not (Set.member (getUnique r) ob.obUnread)) mf
+          , (place, isList, path, s) <- places (room - 1) (maybe name (\r -> "`" <> nameOf r <> "` of " <> name) mf) f ]
+     where cs = ctorsOfSort penv srt
+    _ -> []
+
+  scriptFor fv path srt (c, fields) =
+    let (d, (hypotheses, (v, w)), st) = lowerCalls StepByStep penv 1 \env -> do
+          others <- bindInputs env [ i | i <- inputs, not (any ((== fv.fvUnique) . getUnique) i.inNames) ]
+          let names = maybe [fv.fvUnique] (map getUnique . (.inNames)) (find (any ((== fv.fvUnique) . getUnique) . (.inNames)) inputs)
+              with whole = MapLazy.union (MapLazy.fromList (map (, Now whole) names)) others
+          around <- surroundings env fv.fvSort path
+          parts <- traverse (constant env . snd) fields
+          hyps <- for [ p | (p, (_, f)) <- zip parts fields, f == srt ] \p -> around p >>= \x -> meets env goal (with x) e
+          whole <- build env c parts >>= around
+          (hyps,) <$> meets env goal (with whole) e
+        name i = "|l4.hypothesis." <> Text.pack (show (i :: Int)) <> "|"
+        given = [ SList [Atom "define-fun", Atom (name i), SList [], Atom "Bool", sAnd [hw, hv]] | (i, (hv, hw)) <- zip [1 ..] hypotheses ]
+     in case finish penv d st (Just (goal == Answers)) (given <> goalIs v w) of
+          Right step | null (duplicateDeclarations step.obPreamble) -> Just $
+            step.obPreamble
+              <> [ SList [Atom "assert", Atom (name i)] | (i, _) <- zip [1 ..] hypotheses ]
+              <> [ SList [Atom "assert", SList [Atom "not", SList [Atom "and", Atom definedSymbol, Atom goalSymbol]]], SList [Atom "check-sat"] ]
+          _ -> Nothing
+
+  -- the value around a place, for what is put there: its other fields are the
+  -- same constants each time
+  surroundings env srt = \case
+    [] -> pure pure
+    i : path -> case ctorsOfSort penv srt of
+      [(c, fields)] | (before, (_, f) : later) <- splitAt i fields -> do
+        xs <- traverse (constant env . snd) before
+        ys <- traverse (constant env . snd) later
+        inner <- surroundings env f path
+        pure \x -> inner x >>= \y -> build env c (xs <> [y] <> ys)
+      _ -> pure pure
+
+  build _ c ts | null ts = pure (Con 0 tru c [])
+               | otherwise = fresh <&> \n -> Con n tru c ts
+
+  constant env srt = do
+    n <- fresh
+    ty <- sortText env srt
+    v <- declare ("|l4.any." <> Text.pack (show n) <> "|") ty
+    pure (Val v tru srt)
+
+-- | How many places of one input are tried.
+maxInductions :: Int
+maxInductions = 3
 
 -- | Lower at a depth, or, where writing the question out takes more work than
 -- is allowed and recursion is part of it, at half of it, and so on.
 lowerWithin :: ProveEnv -> Int -> (Env -> L a) -> (Int, a, LState)
-lowerWithin penv depth act
-  | st.lsSpent && st.lsRecursed && depth > 1 = lowerWithin penv (depth `div` 2) act
+lowerWithin = lowerCalls WrittenOut
+
+lowerCalls :: Calls -> ProveEnv -> Int -> (Env -> L a) -> (Int, a, LState)
+lowerCalls calls penv depth act
+  | st.lsSpent && st.lsRecursed && depth > 1 = lowerCalls calls penv (depth `div` 2) act
   | otherwise = (depth, a, st)
  where
-  (a, st) = runState (traverse_ define calendar >> act (MkEnv penv depth)) emptyState
+  (a, st) = runState (traverse_ define calendar >> act (MkEnv penv depth calls)) emptyState
 
 bindInputs :: Env -> [Input] -> L (Map Unique Bound)
 bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.inNames of
@@ -1422,9 +1636,9 @@ bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.in
     pure [ (getUnique r', Now (Val (Atom sym) tru srt)) | r' <- i.inNames ]
 
 -- | The script's declarations: what the last commands read, directly or
--- through another definition, and nothing else. A REFUSE counts as an answer
--- or not.
-finish :: ProveEnv -> Int -> LState -> Bool -> [SExpr] -> Either Text Obligation
+-- through another definition, and nothing else. A REFUSE counts as an answer,
+-- as none, or, where that is not said, as either.
+finish :: ProveEnv -> Int -> LState -> Maybe Bool -> [SExpr] -> Either Text Obligation
 finish penv depth st0 refusalAnswers goals = do
   let free = reverse st0.lsFree
       roots = foldMap symbolsIn goals <> Set.fromList (map (.fvSymbol) free)
@@ -1432,7 +1646,7 @@ finish penv depth st0 refusalAnswers goals = do
       keep (acc, want) (Entry names cmds)
         | any (`Set.member` want) names = (cmds <> acc, want <> foldMap symbolsIn cmds)
         | otherwise = (acc, want)
-      env = MkEnv penv depth
+      env = MkEnv penv depth WrittenOut
       st = execState (closeTypes env) st0
   when (length st.lsTypeOrder > maxTypes) $ Left "a type that holds itself at ever larger parameters, which has no end"
   case uninhabitedTypes st.lsTypes of
@@ -1447,8 +1661,9 @@ finish penv depth st0 refusalAnswers goals = do
         <> [ SList [Atom "define-fun", v, SList [], Atom "Real", realLit (fromInteger k)]
            | (k, (_, v)) <- zip [1 ..] texts, Atom a <- [v], Set.member a wanted ]
         <> [ SList [Atom "declare-const", Atom withinSymbol, Atom "Bool"] | deep ]
-        <> [ if refusalAnswers then SList [Atom "define-fun", Atom answersSymbol, SList [], Atom "Bool", tru]
-             else SList [Atom "declare-const", Atom answersSymbol, Atom "Bool"]
+        <> [ case refusalAnswers of
+               Just answers -> SList [Atom "define-fun", Atom answersSymbol, SList [], Atom "Bool", if answers then tru else fls]
+               Nothing -> SList [Atom "declare-const", Atom answersSymbol, Atom "Bool"]
            | Set.member answersSymbol wanted ]
         <> needed
         <> goals
@@ -1477,7 +1692,7 @@ finish penv depth st0 refusalAnswers goals = do
     , obGaps      = gaps
     , obDepth     = depth
     , obDeep      = deep
-    , obRefuses   = not refusalAnswers && Set.member answersSymbol wanted
+    , obRefuses   = isNothing refusalAnswers && Set.member answersSymbol wanted
     , obCautious  = st.lsCautious
     , obNonLinear = st.lsNonLinear
     , obLiterals  = Set.toList st.lsNumbers
@@ -1570,6 +1785,12 @@ data AtomSpace = AtomSpace
   { asSpace  :: !Obligation
     -- ^ 'obFree' holds the parameters, in order; the datatypes and literals
     -- are what the candidates are drawn from
+  , asHolds  :: [(Int, Bool)] -> [SExpr]
+    -- ^ the commands, after 'obPreamble', that ask whether some input makes
+    -- these conditions, by position from 0, TRUE or FALSE. One that gives no
+    -- value at an input, as it raises or REFUSEs there, has some value to the
+    -- solver. So an @unsat@ means that no input does, and at every input there
+    -- are values that no @unsat@ rules out.
   , asScript :: Bool -> [Bool] -> [SExpr]
     -- ^ the commands, after 'obPreamble', whose models realise this combination
     -- of the conditions' truth values. With 'True', every condition gives a
@@ -1587,19 +1808,21 @@ lowerAtoms penv depth inputs rule atoms = do
         [ [ SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v]
           , SList [Atom "define-fun", Atom (name "gives" i), SList [], Atom "Bool", w] ]
         | (i, (v, w)) <- zip [1 ..] terms ]
-  ob <- finish penv d st False goals
+  ob <- finish penv d st Nothing goals
   case duplicateDeclarations ob.obPreamble of
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
   let points = zip [1 ..] terms
+      holding bs =
+        [ SList [Atom "assert", if b then Atom (name "point" (i + 1)) else SList [Atom "not", Atom (name "point" (i + 1))]] | (i, b) <- bs ]
   pure AtomSpace
     { asSpace = ob
+    , asHolds = \bs -> holding bs <> [SList [Atom "check-sat"]]
     , asScript = \strict bs ->
+        [ SList [Atom "assert", Atom (name "gives" i)] | strict, (i, _) <- points ]
         -- a REFUSE gives no value to any condition
-        [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]] | ob.obRefuses ]
-        <> [ SList [Atom "assert", Atom (name "gives" i)] | strict, (i, _) <- points ]
-        <> [ SList [Atom "assert", if b then Atom (name "point" i) else SList [Atom "not", Atom (name "point" i)]]
-           | ((i, _), b) <- zip points bs ]
+        <> [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]] | ob.obRefuses ]
+        <> holding (zip [0 ..] bs)
         <> [ SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree)] ]
     }

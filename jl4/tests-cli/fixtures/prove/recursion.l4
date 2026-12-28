@@ -25,3 +25,10 @@ GIVETH A BOOLEAN
 #ASSERT `none is negative` amounts IMPLIES `the total of` amounts AT LEAST 0
 -- false, and a short list shows it
 #ASSERT `the total of` amounts AT LEAST 0
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the steps down from` n MEANS IF n AT MOST 0 THEN 0 ELSE 1 + `the steps down from` (n - 1)
+
+-- true of every number, and proved up to twenty steps: a number has no parts to build it from
+#ASSERT `the steps down from` x AT LEAST 0

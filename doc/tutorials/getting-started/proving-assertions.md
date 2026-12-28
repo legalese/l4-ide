@@ -86,7 +86,7 @@ You can also ask Legalese AI to prove the assertions in a file: see [Run the che
 | -------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
 | ✅ assertion is proved                             | No value of what the assertion reads makes it false, or makes it raise an error.                                                              |
 | ❌ assertion is refuted                            | At the values shown, it is false, or raises an error (a division by zero, say). An assertion that crashes for some input does not hold there. |
-| ❔ assertion is proved in part                     | It holds within the limits named, such as lists of up to 20 items. A value past them is shown (see [Limits](#limits)).                        |
+| ❔ assertion is proved in part                     | It holds within the limits named, such as a rule that calls itself up to 20 times. A value past them is shown (see [Limits](#limits)).        |
 | ❔ assertion is undecided                          | No verdict, with every reason and what to change: something no solver can work out (see [Limits](#limits)), or no time left.                  |
 | ⚠️ assertion is undecided, and "a bug in l4 prove" | The prover and L4's evaluator disagree, so it gives no verdict it cannot stand behind. See below.                                             |
 
@@ -97,6 +97,10 @@ Do not rely on that assertion either way.
 The verdict says where the two disagree; evaluating the rule at those values shows which side is right.
 Then report it, with the file, at [legalese/l4-ide](https://github.com/legalese/l4-ide/issues).
 The other assertions in the file keep their verdicts.
+
+**When a proof says nothing about your rules,** a note under the verdict says so.
+Either the condition before `IMPLIES` is never true, so the rest is never tested, or the assertion holds whatever the rules it calls answer.
+Check that you wrote what you meant.
 
 ---
 
@@ -170,7 +174,9 @@ An assertion that takes longer is undecided; the command line can give it more t
   An assertion that holds whatever it is, is still proved.
   Otherwise the verdict lists each one with its line.
   Pass the value in as an input of its own, and the assertion can be decided for every value it could have.
-- **Rules that call themselves, and lists of any length,** are followed for 20 steps.
+- **Lists of any length:** L4 first tries to prove the assertion for every length.
+  It holds if it is true for the empty list, and stays true whenever one more item is added.
+- **Rules that call themselves, and lists where that does not work,** are followed for 20 steps.
   If the assertion holds that far and more steps are possible, it is proved in part.
   More steps take longer: set them with `--depth` on the command line.
 - **Rules that `REFUSE`:** the assertion is proved in part, wherever the rules do answer, with a value at which they refuse.
@@ -226,7 +232,7 @@ The last lines count the assertions and each verdict, name any field that was ig
 
 ### Options
 
-- `--all`: ask about every rule with an input too, with or without an `#ASSERT`. Does it answer for every input? Can a yes-or-no rule be both TRUE and FALSE? This takes longer.
+- `--all`: ask about every rule with an input too, with or without an `#ASSERT`. Does it answer for every input? Where does it `REFUSE`? Can a yes-or-no rule be both TRUE and FALSE? This takes longer.
 - `--depth N`: how many steps to follow a rule that calls itself, or that walks along a list: from 1 to 1000, 20 if you leave it out.
 - `--timeout N`: the seconds each solver, and each run of the evaluator, gets for each assertion: a whole number from 1 to 86400, 10 if you leave it out.
 - `--solver z3`, `--solver cvc5`, or both in the order you want: which solvers are asked.

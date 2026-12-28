@@ -9,6 +9,7 @@ module L4.Prove.Values
   ( liftModelValue
   , exactValue
   , showValue
+  , simplerValues
   , readsNoValue
   , SampleValue (..)
   , constructorNumbers
@@ -146,6 +147,36 @@ exactValue = \case
   e -> e
  where
   shortDecimal r = any (\k -> denominator (r * 10 ^ k) == 1) [0 .. 6 :: Int]
+
+-- | A value a step simpler to read, in every way there is, the biggest step
+-- first: a list without some of its items, and a number that is 0, positive,
+-- whole or round.
+simplerValues :: Expr Resolved -> [Expr Resolved]
+simplerValues = \case
+  Lit a (NumericLit b r) -> [ Lit a (NumericLit b x) | x <- simplerNumbers r ]
+  -- a date is its day, month and year, which are not free to change
+  App _ f _ | getUnique f == getUnique TC.dateFromDMYRef -> []
+  App a c args -> App a c <$> oneSimpler args
+  List a xs -> map (List a) (shorter xs <> oneSimpler xs)
+  Cons a x xs -> xs : [ Cons a x' xs | x' <- simplerValues x ] <> [ Cons a x xs' | xs' <- simplerValues xs ]
+  _ -> []
+ where
+  shorter xs = nubOrd
+    [ take i xs <> drop (i + k) xs | k <- takeWhile (> 0) (iterate (`div` 2) (length xs)), i <- [0, k .. length xs - 1] ]
+  oneSimpler = \case
+    [] -> []
+    x : xs -> [ x' : xs | x' <- simplerValues x ] <> [ x : xs' | xs' <- oneSimpler xs ]
+
+-- | Numbers simpler to read than this one: each has fewer digits, or as many
+-- and no sign.
+simplerNumbers :: Rational -> [Rational]
+simplerNumbers r = [ x | x <- nubOrd ([0, 1, signum r, negate r] <> rounded), effort x < effort r ]
+ where
+  rounded = [ fromInteger (f (r / unit) * numerator unit) | unit <- reverse (takeWhile (<= max 1 (abs r)) (iterate (* 10) 1)), f <- [truncate, awayFromZero] ]
+  awayFromZero x = if x < 0 then floor x else ceiling x :: Integer
+  effort :: Rational -> (Int, Bool, Integer)
+  effort x = (digits (numerator x) + (if denominator x == 1 then 0 else 1 + digits (denominator x)), x < 0, abs (numerator x))
+  digits n = length (dropWhileEnd (== '0') (show (abs n)))
 
 -- | The most parts a sample value may have.
 maxSampleNodes :: Int
