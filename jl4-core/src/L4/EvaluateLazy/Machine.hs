@@ -12560,7 +12560,8 @@ startValueAt dateVal attrVal = do
 --   * Beyond the depth budget the original reference is kept: what is read
 --     there is read under the ambient context, and nothing says so
 --     (legalese/l4-ide#1491 asks the pin to warn). A list past its limit, or
---     past the total of cells, fails instead ('pinKids').
+--     past the total of cells, is pinned as far as that, and what lies past it
+--     fails, naming the limit, if something reads it ('pinKids').
 --
 -- The cost is strictness: a field the consumer never demands is now forced,
 -- so an error or a divergence hiding in an undemanded field of a pinned
@@ -12581,19 +12582,21 @@ startDeepPin originalCtx val = do
 -- read with ('readChildren'). A cell of a list is counted against the total of
 -- all the lists of the pinned value ('totalListCells'), as 'L4.EvaluateLazy.nf'
 -- counts the cells of an answer. A list that goes on past its limit, or past
--- the total, cannot be pinned whole, and the rest of it would be read under
--- the ambient context and give a wrong answer with nothing to show it, so the
--- pin fails and names the limit (legalese/l4-ide#1485). The pin reads to
+-- the total, cannot be pinned whole: pass 1 does not force the rest of it, and
+-- pass 2 ('snapshotVal', 'snapshotRef') puts a reference there that fails and
+-- names the limit when it is read, since the rest would otherwise be read under
+-- the ambient context and give a wrong answer with nothing to show it
+-- (legalese/l4-ide#1485). So a rule that reads only the start of a long list
+-- answers, and one that reads past the limit fails. The pin reads to
 -- 'wholeReadBudget' whoever asks: the value it pins is not the answer that is
 -- shown, and a rule may compute with all of it.
 pinKids :: ReadBudget -> WHNF -> Machine [(ReadBudget, Reference)]
 pinKids d val = case val of
   ValCons {}
-    | not (consRead d) -> userException (UserError (pinCutMessage d.limit))
+    | not (consRead d) -> pure (readChildren d val)
     | otherwise -> do
         tooMany <- liftIO (countCell d)
-        when tooMany $ userException (UserError pinTallyMessage)
-        pure (readChildren d val)
+        pure (if tooMany then [] else readChildren d val)
   _ -> pure (readChildren d val)
 
 -- | One step of pass 1. @kids@ are the children of the value just forced,
@@ -12624,10 +12627,18 @@ driveDeepPin kids seen pending result =
 -- | Pass 2 on a value: replace each child reference by its snapshot,
 -- threading the memo left to right. Forces nothing.
 snapshotVal :: ReadBudget -> Map Address Reference -> WHNF -> Machine (Map Address Reference, WHNF)
-snapshotVal d memo0 val = do
-  (memo', rs) <- mapAccumLM snapshotKid memo0 (readChildren d val)
-  pure (memo', refill rs val)
+snapshotVal d memo0 val = case val of
+  -- the cell after the last one that may be read: the pin did not force its
+  -- element or its rest, and they are not left to be read under the ambient
+  -- context, but fail, naming the limit, if anything reads them
+  ValCons {} | not (consRead d) -> do
+    failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails (pinCutMessage d.limit)))
+    pure (memo0, ValCons failing failing)
+  _ -> snapshotKids
   where
+    snapshotKids = do
+      (memo', rs) <- mapAccumLM snapshotKid memo0 (readChildren d val)
+      pure (memo', refill rs val)
     snapshotKid memo (d', r) = snapshotRef d' memo r
     -- 'Traversable' and 'Foldable' agree on order, so refilling in list order
     -- is the exact inverse of 'toList'.
@@ -12652,7 +12663,9 @@ snapshotVal d memo0 val = do
 -- under a later context. The original reference is left untouched.
 --
 -- Three cases keep the original reference instead: the depth budget is spent;
--- the thunk is still 'Unevaluated' (pass 1 skipped it as a back-edge); or the
+-- the thunk is still 'Unevaluated' and is being forced (pass 1 skipped it as a
+-- back-edge; one that no thread entered, because the total of cells was
+-- spent, gets a reference that fails when it is read); or the
 -- address is already in the memo, in which case its snapshot is reused so
 -- sharing and cycles in the pinned value survive as sharing and cycles in the
 -- snapshot. The memo is seeded with a placeholder BEFORE recursing, which is
@@ -12664,7 +12677,14 @@ snapshotRef d memo r
   | otherwise = do
       thunk <- readThunk r
       case thunk of
-        Unevaluated {}   -> pure (memo, r)
+        -- never entered by a thread: pass 1 did not force it, because the lists
+        -- of the pinned value hold more cells together than the total allows
+        -- ('pinKids'); one that is being forced (a back-edge) keeps its reference
+        Unevaluated tids _ _
+          | Set.null tids -> do
+              failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails pinTallyMessage))
+              pure (memo, failing)
+          | otherwise -> pure (memo, r)
         WHNF v           -> freeze Nothing v
         WHNFWhen fp v _ _ -> freeze (Just fp.crLedgerReads) v
   where
@@ -13893,6 +13913,7 @@ builtinBinOps =
 -- moot but harmless.
 evalNullaryBuiltin :: NullaryBuiltinFun -> Machine WHNF
 evalNullaryBuiltin = \case
+  NullaryFails message -> userException (UserError message)
   NullaryTodaySerial -> do
     sysTime <- readTcSystemTime
     mTzName <- readTcDocumentTimezone

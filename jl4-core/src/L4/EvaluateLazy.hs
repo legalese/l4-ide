@@ -52,7 +52,6 @@ module L4.EvaluateLazy
 , defaultNotes
 , evalDirectiveResultToJsonWithFields
 , failedIfCut
-, failedIfCutShown
 , prettyAssertionOutcome
 , prettyReductionOutcome
 , prettyUndetermined
@@ -1711,12 +1710,6 @@ evalDirectiveResultToJsonWithFields fields r0 = case res of
 -- end for what it is.
 failedIfCut :: EvalDirectiveResult -> EvalDirectiveResult
 failedIfCut = failedIfCutBy cutOf
-
--- | The same for a result that was read to 'displayReadBudget', as the editor's
--- inspector reads it: its 201st element is worked out and not shown
--- ('cutOfShown').
-failedIfCutShown :: EvalDirectiveResult -> EvalDirectiveResult
-failedIfCutShown = failedIfCutBy cutOfShown
 
 failedIfCutBy :: (NF -> Maybe Cut) -> EvalDirectiveResult -> EvalDirectiveResult
 failedIfCutBy cut r = case r.result of

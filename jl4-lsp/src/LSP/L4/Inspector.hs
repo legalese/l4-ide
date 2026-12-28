@@ -172,9 +172,11 @@ evalDirectiveToResult fields dirType rng evalRes0 =
     , range = rng
     }
   where
-    -- an answer cut short at a limit is an error that names it, not a value
-    -- with a null where the rest of a list should be (smucclaw/l4-ide#1005)
-    evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) = EL.failedIfCutShown evalRes0
+    -- The editor shows what a list holds as far as a person reads it (200
+    -- elements) and says that it goes on: the text ends in `...`, and the
+    -- structured value has "…" where the rest of the list is, not a null that
+    -- reads as data (legalese/l4-ide#1485).
+    evalRes@(EL.MkEvalDirectiveResult _range res _mtrace _led _notes _ _ _) = evalRes0
 
 ------------------------------------------------------
 -- Simple NF-to-JSON converter
@@ -182,7 +184,7 @@ evalDirectiveToResult fields dirType rng evalRes0 =
 
 nfToJson :: Val.NF -> Aeson.Value
 nfToJson (Val.MkNF v) = valueToJson v
-nfToJson Val.Omitted   = Aeson.Null
+nfToJson Val.Omitted   = Aeson.String "…"
 
 valueToJson :: Val.Value Val.NF -> Aeson.Value
 valueToJson = \case
@@ -301,8 +303,8 @@ evalDirectiveToUpdateItem
   -> EL.EvalDirectiveResult
   -> Maybe DirectiveUpdateItem
 evalDirectiveToUpdateItem fields getLines evalRes0
-  -- an answer cut short at a limit is an error that names it ('evalDirectiveToResult')
-  | evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) <- EL.failedIfCutShown evalRes0 =
+  -- an answer cut short is shown as far as it is read and ends in `...` ('evalDirectiveToResult')
+  | evalRes@(EL.MkEvalDirectiveResult (Just (MkSrcRange (MkSrcPos startLine colNo) (MkSrcPos endLine _) _ _)) res _mtrace _led _notes _ _ _) <- evalRes0 =
   Just DirectiveUpdateItem
     { directiveId = Text.pack (show startLine) <> ":" <> Text.pack (show colNo)
     , prettyText  = EL.prettyEvalDirectiveResultWithFields fields evalRes

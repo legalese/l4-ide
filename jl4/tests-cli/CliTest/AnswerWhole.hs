@@ -33,7 +33,7 @@ import CliTest.Common
 dir :: FilePath
 dir = "tests-cli" </> "fixtures"
 
-endlessFixture, endlessRows, wholeFixture, wholeRows, edgeRows, nestedRows, schedulesRows, pinnedRows, towerFixture, towerRows, pinnedFixture :: FilePath
+endlessFixture, endlessRows, wholeFixture, wholeRows, edgeRows, nestedRows, schedulesRows, pinnedRows, towerFixture, towerRows, pinnedFixture, prefixFixture, prefixRows :: FilePath
 endlessFixture = dir </> "answer-endless.l4"
 endlessRows = dir </> "answer-endless-rows.json"
 wholeFixture = dir </> "answer-whole.l4"
@@ -45,10 +45,12 @@ pinnedRows = dir </> "answer-pinned-rows.json"
 towerFixture = dir </> "refuse-depth-tower.l4"
 towerRows = dir </> "refuse-depth-tower-rows.json"
 pinnedFixture = dir </> "answer-pinned-250.l4"
+prefixFixture = dir </> "answer-pinned-prefix.l4"
+prefixRows = dir </> "answer-pinned-prefix-rows.json"
 
 -- | The files these tests read, checked before hspec runs anything.
 fixtures :: [FilePath]
-fixtures = [endlessFixture, endlessRows, wholeFixture, wholeRows, edgeRows, nestedRows, schedulesRows, pinnedRows, towerFixture, towerRows, pinnedFixture]
+fixtures = [endlessFixture, endlessRows, wholeFixture, wholeRows, edgeRows, nestedRows, schedulesRows, pinnedRows, towerFixture, towerRows, pinnedFixture, prefixFixture, prefixRows]
 
 -- | The environment of a run: the parent's, with these set and the clock fixed.
 withEnv :: [(String, String)] -> IO (Maybe [(String, String)])
@@ -288,10 +290,10 @@ spec bin = describe "an answer is given whole, and a limit that stops it is name
       map last lists `shouldBe` replicate 4 "..."
 
     -- With the limit at 120 a list of 120 is read whole, and a list of 121 is
-    -- not, and the pin of a list of 121 fails and names the limit, where it
-    -- used to stop silently and leave the last element to the ambient date.
-    -- If the pin stopped a cell short of what the evaluator reads, the last
-    -- element of the 120 would be a 9 and not a 7.
+    -- not, and what reads the 121st fails and names the limit, where it used
+    -- to leave the last element to the ambient date. If the pin stopped a cell
+    -- short of what the evaluator reads, the last element of the 120 would be
+    -- a 9 and not a 7.
     forM_ [("pinned by rule date", "rules' effective date"), ("pinned by system time", "system time")] \(entry, form) ->
       it ("has every element l4 batch reads from the pinned date, to the last cell of the limit, pinned by the " <> form) $ do
         env <- withEnv [("JL4_FIXED_NOW", "2025-01-31T15:45:30Z"), ("JL4_MAX_LIST_CELLS", "120")]
@@ -301,7 +303,32 @@ spec bin = describe "an answer is given whole, and a limit that stops it is name
         (listToMaybe rows >>= rowResult >>= numbersOf) `shouldBe` Just (replicate 120 (Number 7))
         case drop 1 rows of
           [row] | Just (Object o) <- rowResult row, Just (String e) <- KeyMap.lookup (Key.fromString "error") o -> do
-            T.unpack e `shouldSatisfy` ("pinned to a date" `isInfixOf`)
             T.unpack e `shouldSatisfy` ("more than 120 elements" `isInfixOf`)
             T.unpack e `shouldSatisfy` ("JL4_MAX_LIST_CELLS" `isInfixOf`)
+          other -> expectationFailure ("expected an error row naming the limit, got " <> take 300 (show other))
+
+    -- A rule that reads only the start of a long pinned list answers, as it
+    -- did on unstable: the pin does not fail where nothing reads past what it
+    -- pinned. A read past the limit fails, naming it, and says that the list
+    -- is pinned to a date.
+    describe "read only at its start" $ do
+      it "answers under l4 run for each of the three forms, at the default limit" $ do
+        Output _ sout _ <- runL4 bin ["run", prefixFixture]
+        let out = filter (/= '\r') sout
+        T.count "LIST 1, 2, 3, 4, 5" (T.pack out) `shouldBe` 2
+        T.count "\n  15\n" (T.pack out) `shouldBe` 1
+        out `shouldSatisfy` (not . ("is pinned to its first" `isInfixOf`))
+
+      it "answers up to the limit under l4 batch and fails, naming the limit, past it" $ do
+        env <- withEnv [("JL4_MAX_LIST_CELLS", "100")]
+        Output code sout _ <- runL4WithEnv env bin ["batch", "-c", prefixFixture, "-i", prefixRows, "-e", "sum of the first"]
+        let rows = rowsOf sout
+        map rowStatus rows `shouldBe` [Just (String "success"), Just (String "success"), Just (String "error")]
+        map rowResult (take 2 rows) `shouldBe` [Just (Number 15), Just (Number 5050)]
+        case drop 2 rows of
+          [row] | Just (Object o) <- rowResult row, Just (String e) <- KeyMap.lookup (Key.fromString "error") o -> do
+            T.unpack e `shouldSatisfy` ("pinned to a date" `isInfixOf`)
+            T.unpack e `shouldSatisfy` ("first 100 elements" `isInfixOf`)
+            T.unpack e `shouldSatisfy` ("JL4_MAX_LIST_CELLS" `isInfixOf`)
           other -> expectationFailure ("expected an error row naming the pin, got " <> take 300 (show other))
+        code `shouldBe` ExitFailure 1

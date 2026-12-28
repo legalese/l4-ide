@@ -39,9 +39,10 @@
 -- reads (a part of what the pin reads) was worked out under the pinned
 -- context, and 'readChildren' is the rule for both. A list of the pinned value
 -- that is longer than the limit, or all of whose lists together are more
--- than the total, fails the pin and names the limit ('pinCutMessage',
--- 'pinTallyMessage'): the rest of it would be read under the ambient context.
--- That includes a list that the rule goes on to read only a prefix of.
+-- than the total, is pinned as far as that: what a rule reads of the start of
+-- it answers, and a read past it fails and names the limit ('pinCutMessage',
+-- 'pinTallyMessage'), since the rest of it would be read under the ambient
+-- context.
 module L4.Evaluate.ReadBudget
   ( ReadBudget (..)
   , readBudget
@@ -187,24 +188,25 @@ tallyMessage b =
     <> " elements together, which is as many as the lists of one answer are read to"
     <> " (100 times the list length limit, JL4_MAX_LIST_CELLS, and no more than 1000000)."
 
--- | What the deep pin of an @EVAL AS OF@, @EVAL UNDER …@ or @VALUE AT@ says of
--- a list it cannot pin whole, instead of leaving the rest of it to the ambient
--- context: it names the limit. A list that is read later without being pinned
--- would answer under the wrong date, with nothing to show it.
+-- | What a read past the end of a pinned list says. The deep pin of an
+-- @EVAL AS OF@, @EVAL UNDER …@ or @VALUE AT@ pins a list as far as one list is
+-- read to; what a rule reads of the start of it answers, and a read past that
+-- fails, naming the limit, since the rest of it would otherwise be read under
+-- the ambient date, with nothing to show it.
 pinCutMessage :: Int -> Text
 pinCutMessage n =
-  "A list that is pinned to a date holds more than " <> Text.textShow n
+  "A list that is pinned to a date is pinned to its first " <> Text.textShow n
     <> " elements, which is as many as one list is read to (" <> listLimitName n
-    <> "), so the rest of it cannot be pinned, and would be read under another date."
+    <> "), and this reads past them: the rest of it cannot be pinned, and would be read under another date."
 
--- | What the pin says when all the lists it pins together hold more than
--- 'totalListCells' elements.
+-- | What a read says when all the lists the pin pins together hold more than
+-- 'totalListCells' elements, and it goes past the ones that were pinned.
 pinTallyMessage :: Text
 pinTallyMessage =
-  "The lists that are pinned to a date hold more than " <> Text.textShow (totalListCells maximumListCells)
+  "The lists that are pinned to a date are pinned to " <> Text.textShow (totalListCells maximumListCells)
     <> " elements together, which is as many as the lists of one answer are read to"
     <> " (100 times the list length limit, JL4_MAX_LIST_CELLS, and no more than 1000000),"
-    <> " so the rest of them cannot be pinned, and would be read under another date."
+    <> " and this reads past them: the rest cannot be pinned, and would be read under another date."
 
 -- | A value with no levels left is not read: it is 'Omitted'.
 exhausted :: ReadBudget -> Bool

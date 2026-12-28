@@ -1,0 +1,24 @@
+-- Typechecks cleanly. An endless list is made inside each of the forms that pin
+-- a value to a date (`EVAL AS OF SYSTEM TIME`, `EVAL UNDER RULES EFFECTIVE AT`
+-- and `VALUE AT`), and the rule reads only the start of it. That answers, as it
+-- did before the pin was read to the list length limit: a list is pinned as far
+-- as one list is read to (JL4_MAX_LIST_CELLS), and a read past that fails and
+-- names the limit, since the rest of it would be read under the ambient date.
+IMPORT prelude
+IMPORT daydate
+
+TIMEZONE IS "Etc/UTC"
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`naturals from` n MEANS n FOLLOWED BY `naturals from` (n PLUS 1)
+
+#EVAL take 5 (`EVAL AS OF SYSTEM TIME` (Date 1 6 2023) (`naturals from` 1))
+#EVAL sum (take 5 (`EVAL UNDER RULES EFFECTIVE AT` (Date 1 6 2023) (`naturals from` 1)))
+#EVAL take 5 (`VALUE AT` (Date 1 6 2023) (GIVEN d IS A DATE YIELD `naturals from` 1))
+
+-- the sum of the first n numbers of a pinned endless list
+@export the sum of the first n of a pinned endless list
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`sum of the first` n MEANS sum (take n (`EVAL AS OF SYSTEM TIME` (Date 1 6 2023) (`naturals from` 1)))
