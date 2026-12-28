@@ -123,20 +123,6 @@ spec = describe "ReadBudget" $ do
     it "is the ceiling for a reader that prints, whatever the list length limit says" $
       displayReadBudget.total `shouldBe` totalListCeiling
 
-  describe "cutOfShown" $ do
-    it "finds nothing in a list of 200 elements, which is all that is shown" $
-      cutOfShown (listOf (map number [1 .. 200]) (MkNF ValNil)) `shouldBe` Nothing
-
-    it "calls the 201st element, which is worked out and not shown, a cut at 200, whatever follows" $ do
-      cutOfShown (listOf (map number [1 .. 200] ++ [Omitted]) (MkNF ValNil)) `shouldBe` Just (CutList 200)
-      cutOfShown (listOf (map number [1 .. 200] ++ [Omitted]) Omitted) `shouldBe` Just (CutList 200)
-
-    it "is cutOf for a depth that is cut before the 201st cell" $
-      cutOfShown (listOf [number 1, Omitted] (MkNF ValNil)) `shouldBe` Just CutDepth
-
-    it "is not what an answer that is handed on is read by, which has no hidden element" $
-      cutOf (listOf (map number [1 .. 200] ++ [Omitted]) (MkNF ValNil)) `shouldBe` Just CutDepth
-
   describe "the limit's wording" $ do
     it "names the limit that stopped the answer" $ do
       cutMessage CutDepth `shouldSatisfy` Text.isInfixOf "the nesting limit"

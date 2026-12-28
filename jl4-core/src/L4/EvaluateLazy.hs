@@ -1701,13 +1701,13 @@ evalDirectiveResultToJsonWithFields fields r0 = case res of
 -- 'maximumStackSize' levels) as the error that names the limit.
 --
 -- It is for a caller that hands the answer on to a program: @l4 batch@,
--- @l4 list-exports@, the decision service ('readWholeAnswer', which reads each
--- list to 'maximumListCells') and the editor's inspector, which reads a list
--- as far as it is shown ('displayListCells'). What lies past a limit is
+-- @l4 list-exports@ and the decision service ('readWholeAnswer', which reads
+-- each list to 'maximumListCells'). What lies past a limit is
 -- 'Omitted', and a JSON writer that met it wrote @null@, which a program reads
--- as data, and the call succeeded (smucclaw/l4-ide#1005). @l4 run@ does not
--- need it: it prints the cut answer for a person, who reads the @...@ at the
--- end for what it is.
+-- as data, and the call succeeded (smucclaw/l4-ide#1005). @l4 run@ and the
+-- editor's inspector do not need it: they show the cut answer to a person, who
+-- reads the @...@ at the end for what it is, and the inspector's structured
+-- value marks what is cut as @{"$omitted": true}@, which is not data.
 failedIfCut :: EvalDirectiveResult -> EvalDirectiveResult
 failedIfCut = failedIfCutBy cutOf
 

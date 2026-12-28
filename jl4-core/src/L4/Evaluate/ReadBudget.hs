@@ -64,7 +64,6 @@ module L4.Evaluate.ReadBudget
   , readChildren
   , Cut (..)
   , cutOf
-  , cutOfShown
   , reachesOmitted
   , cutMessage
   , listCutUndecided
@@ -261,31 +260,19 @@ data Cut
 -- else is 'Omitted' by the cells, so 'Omitted' as the rest of a list is
 -- 'CutList' and anywhere else it is 'CutDepth'.
 cutOf :: NF -> Maybe Cut
-cutOf = cutOfWith False
-
--- | The same for an answer read to 'displayReadBudget', where the element of
--- the last cell that is read is worked out and not shown ('hideLast'): a list
--- with a 201st cell is cut at the 200 elements that are shown, whatever
--- follows it.
-cutOfShown :: NF -> Maybe Cut
-cutOfShown = cutOfWith True
-
-cutOfWith :: Bool -> NF -> Maybe Cut
-cutOfWith hidden = \ case
+cutOf = \ case
   Omitted -> Just CutDepth
   MkNF (ValCons x xs) -> cell 1 x xs
-  MkNF v -> asum (map (cutOfWith hidden) (toList v))
+  MkNF v -> asum (map cutOf (toList v))
   where
     -- a loop, so that the length of a list is no depth to this
     cell :: Int -> NF -> NF -> Maybe Cut
-    cell n x xs
-      | hidden && n == displayListCells = Just (CutList (n - 1))
-      | otherwise = cutOfWith hidden x <|> inRest (n + 1) xs
+    cell n x xs = cutOf x <|> inRest (n + 1) xs
     inRest :: Int -> NF -> Maybe Cut
     inRest n = \ case
       Omitted -> Just (CutList (n - 1))
       MkNF (ValCons x xs) -> cell n x xs
-      other -> cutOfWith hidden other
+      other -> cutOf other
 
 -- | Does the answer stop short of the value anywhere?
 reachesOmitted :: NF -> Bool
