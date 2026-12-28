@@ -642,6 +642,9 @@ export interface VerifyParams {
   decisions?: string[]
   /** Skip a decision whose normal form has more nodes. Default 4096. */
   maxNodes?: number
+  /** How many times as hard as usual z3 tries to say whether some conditions can
+   *  hold together. Default 1. */
+  effort?: number
   /** `false` makes every occurrence of a condition its own atom. Default `true`. */
   coalesceAtoms?: boolean
 }

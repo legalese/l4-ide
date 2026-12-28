@@ -1785,12 +1785,12 @@ data AtomSpace = AtomSpace
   { asSpace  :: !Obligation
     -- ^ 'obFree' holds the parameters, in order; the datatypes and literals
     -- are what the candidates are drawn from
-  , asHolds  :: [(Int, Bool)] -> [SExpr]
-    -- ^ the commands, after 'obPreamble', that ask whether some input makes
-    -- these conditions, by position from 0, TRUE or FALSE. One that gives no
-    -- value at an input, as it raises or REFUSEs there, has some value to the
-    -- solver. So an @unsat@ means that no input does, and at every input there
-    -- are values that no @unsat@ rules out.
+  , asPoint  :: Int -> SExpr
+    -- ^ after 'obPreamble', the condition with this position, from 0: TRUE or
+    -- FALSE at every input. One that gives no value at an input, as it raises
+    -- or REFUSEs there, has some value to the solver. So an @unsat@ means that
+    -- no input does, and at every input there are values that no @unsat@ rules
+    -- out.
   , asScript :: Bool -> [Bool] -> [SExpr]
     -- ^ the commands, after 'obPreamble', whose models realise this combination
     -- of the conditions' truth values. With 'True', every condition gives a
@@ -1813,11 +1813,11 @@ lowerAtoms penv depth inputs rule atoms = do
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
   let points = zip [1 ..] terms
-      holding bs =
-        [ SList [Atom "assert", if b then Atom (name "point" (i + 1)) else SList [Atom "not", Atom (name "point" (i + 1))]] | (i, b) <- bs ]
+      point i = Atom (name "point" (i + 1))
+      holding bs = [ SList [Atom "assert", if b then point i else SList [Atom "not", point i]] | (i, b) <- bs ]
   pure AtomSpace
     { asSpace = ob
-    , asHolds = \bs -> holding bs <> [SList [Atom "check-sat"]]
+    , asPoint = point
     , asScript = \strict bs ->
         [ SList [Atom "assert", Atom (name "gives" i)] | strict, (i, _) <- points ]
         -- a REFUSE gives no value to any condition

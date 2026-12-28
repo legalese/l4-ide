@@ -27,6 +27,9 @@ spec bin = describe "l4 verify" $ do
   let run = runner bin
       l4 = run Nothing
       verifyJson args = jsonRun run ("verify" : "--json" : args)
+      withoutSolver check = withSystemTempDirectory "l4-verify-no-solver" \dir -> do
+        env <- filter ((/= "Z3_EXE") . fst) <$> envWithPath dir
+        check (runL4WithEnv (Just env) bin)
 
   it "reports no findings on a clean module and exits 0" $ do
     (code, sout, serr) <- l4 ["verify", verifyFixture "clean"]
@@ -36,21 +39,39 @@ spec bin = describe "l4 verify" $ do
 
   it "states its bound in the report, not only in --help" $ withZ3 $ do
     (_, sout, _) <- l4 ["verify", verifyFixture "clean"]
-    sout `shouldSatisfy` ("conditions about the same input are compared two at a time" `isInfixOf`)
     sout `shouldSatisfy` ("no findings is not a proof" `isInfixOf`)
+    sout `shouldNotSatisfy` ("each condition stands alone here" `isInfixOf`)
 
   -- What the AND / OR / NOT of a rule shows is found without a solver, and the
   -- report says what is not.
   it "without a solver, finds what needs none, and says what it did not look at" $
-    withSystemTempDirectory "l4-verify-no-solver" \dir -> do
-      env <- filter ((/= "Z3_EXE") . fst) <$> envWithPath dir
-      Output code sout _ <- runL4WithEnv (Just env) bin ["verify", verifyFixture "cases"]
+    withoutSolver \alone -> do
+      Output code sout _ <- alone ["verify", verifyFixture "cases"]
       code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("1 finding in 1 decision" `isInfixOf`)
       sout `shouldSatisfy` ("each condition stands alone here" `isInfixOf`)
       sout `shouldSatisfy` ("install z3, or set Z3_EXE" `isInfixOf`)
-      Output _ json _ <- runL4WithEnv (Just env) bin ["verify", "--json", verifyFixture "cases"]
+      Output _ json _ <- alone ["verify", "--json", verifyFixture "cases"]
       field "conditionsCompared" <$> decodeOrFail json `shouldReturn` Just (Bool False)
+
+  it "names a rule that may REFUSE, with the reason, and counts it as no finding" $ withZ3 $ do
+    (code, sout, _) <- l4 ["verify", "--decision", "may vote", verifyFixture "refuses"]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("`may vote` may REFUSE: minors are not covered" `isInfixOf`)
+    (_, json) <- jsonRun run ["verify", "--json", verifyFixture "refuses"]
+    (field "mayRefuse" =<< field "summary" json) `shouldBe` Just (Number 4)
+    (_, none, _) <- l4 ["verify", verifyFixture "numbers"]
+    none `shouldNotSatisfy` ("REFUSE" `isInfixOf`)
+
+  it "says where z3 gave up, and tries harder when it is told to" $ withZ3 $ do
+    (_, sout, _) <- l4 ["verify", verifyFixture "together"]
+    sout `shouldSatisfy` ("z3 could not say of 1 combination of conditions in `is a sum of cubes`" `isInfixOf`)
+    sout `shouldSatisfy` ("(try --effort 10)" `isInfixOf`)
+    (_, more, _) <- l4 ["verify", "--effort", "2", verifyFixture "together"]
+    more `shouldSatisfy` ("(try --effort 20)" `isInfixOf`)
+    (code, _, serr) <- l4 ["verify", "--effort", "0", verifyFixture "together"]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--effort must be a positive whole number, not 0" `isInfixOf`)
 
   it "skips a rule that is too large once its definitions are put in place, in moments, and says so" $
     within 30 (run Nothing ["verify", verifyFixture "definitions-in-a-chain"]) \(code, sout, _) -> do
@@ -60,7 +81,7 @@ spec bin = describe "l4 verify" $ do
 
   it "states the same bound in --help, where a caller reads it first" $ do
     (_, sout, _) <- l4 ["verify", "--help"]
-    sout `shouldSatisfy` ("two conditions about one input" `isInfixOf`)
+    sout `shouldSatisfy` ("which of them can hold together" `isInfixOf`)
     sout `shouldSatisfy` ("--no-coalesce-atoms" `isInfixOf`)
 
   it "renders that bound as paragraphs, not as one reflowed wall" $ do
@@ -524,14 +545,21 @@ spec bin = describe "l4 verify" $ do
 
   -- A call whose meaning is too large stays an opaque atom. The rule is still
   -- analysed, every other call is still read through, and the one left
-  -- opaque is named, on its rule and in the summary.
+  -- opaque is named, on its rule and in the summary. A solver still reads it.
   it "leaves a call opaque, and names it, when its meaning is too large" $ do
-    (_, env) <- verifyJson [verifyFixture "unfold-calls", "--max-nodes", "5"]
+    env <- withoutSolver \alone -> do
+      Output _ json _ <- alone ["verify", "--json", verifyFixture "unfold-calls", "--max-nodes", "5"]
+      decodeOrFail json
     summaryInt "analysed" env `shouldBe` Just 5
     summaryInt "callsLeftOpaque" env `shouldBe` Just 1
     lookup "`the arrow is broken`" (findingKinds env) `shouldBe` Just []
     (_, sout, _) <- l4 ["verify", verifyFixture "unfold-calls", "--max-nodes", "5"]
     sout `shouldSatisfy` ("not read through in `the arrow is broken`: `the offence is made out`" `isInfixOf`)
+
+  it "has a solver read a call whose meaning is too large" $ withZ3 $ do
+    (_, env) <- verifyJson [verifyFixture "unfold-calls", "--max-nodes", "5"]
+    lookup "`the arrow is broken`" (findingKinds env) `shouldBe` Just ["unsat"]
+    lookup "`the arrow is broken in the bad encoding`" (findingKinds env) `shouldBe` Just []
 
   -- Termination: a recursive rule is never unfolded; and `all hold xs AND b`
   -- is two atoms, so neither conjunct is reported.
@@ -586,6 +614,9 @@ comparedFindingsTable =
       [ ("`is a senior member`", "vacuous-guard"), ("`is below, at or above nought`", "unreachable-outcome")
       , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
   , ("refuses", [("`may sign before a witness`", "unsat"), ("`may sign`", "unsat")])
+  , ("together",
+      [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
+      , ("`the order`", "never-reached") ])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs

@@ -64,13 +64,15 @@ data VerifyParams = VerifyParams
     -- ^ the @--decision@ names; none means every decision
   , maxNodes      :: Maybe Int
     -- ^ @--max-nodes@
+  , effort        :: Maybe Int
+    -- ^ @--effort@
   , coalesceAtoms :: Maybe Bool
     -- ^ 'False' for @--no-coalesce-atoms@
   }
 
 instance Aeson.FromJSON VerifyParams where
   parseJSON = Aeson.withObject "VerifyParams" \o ->
-    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms"
+    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "effort" <*> o .:? "coalesceAtoms"
 
 -- | @l4/coverage@: as @l4 coverage@.
 data CoverageParams = CoverageParams
@@ -138,14 +140,17 @@ instance Aeson.FromJSON ProveAssertionParams where
 verifyConfigFrom :: VerifyParams -> Either Text VerifyConfig
 verifyConfigFrom p = do
   let def = defaultVerifyConfig serverSurface
-  nodes <- case p.maxNodes of
-    Nothing -> Right def.maxNodes
-    Just n | n > 0 -> Right n
-    Just n -> Left ("maxNodes must be a positive whole number, not " <> tshow n)
+  let positive name usual = \case
+        Nothing -> Right usual
+        Just n | n > 0 -> Right n
+        Just n -> Left (name <> " must be a positive whole number, not " <> tshow n)
+  nodes <- positive "maxNodes" def.maxNodes p.maxNodes
+  tries <- positive "effort" def.effort p.effort
   pure VerifyConfig
     { decisions = fromMaybe [] p.decisions
     , coalesceAtoms = fromMaybe def.coalesceAtoms p.coalesceAtoms
     , maxNodes = nodes
+    , effort = tries
     , surface = def.surface
     }
 

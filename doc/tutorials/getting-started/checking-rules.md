@@ -38,7 +38,7 @@ l4 verify  checking-rules-example.l4
 | `unreachable`   | an answer no input gives                                                           |
 | `never reached` | a case no input gets to, such as "65 or over" after a case for everyone 18 or over |
 
-No findings is a good sign, not a proof: `l4 verify` compares conditions two at a time, and can miss a conflict between three.
+No findings is a good sign, not a proof: what `l4 verify` cannot work out, such as the length of a text, it takes to be possible. It also names each rule that may `REFUSE`, with the reason.
 
 ## `l4 coverage`: every case, with an example
 

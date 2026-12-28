@@ -88,23 +88,26 @@ propositionalBound =
     , "WHAT A CLEAN RUN PROVES, AND WHAT IT DOES NOT"
     , ""
     , "  AND, OR, NOT, IMPLIES and IF / BRANCH / CONSIDER are read. Every other"
-    , "  condition is TRUE or FALSE and no more is known of it by itself. z3 says"
-    , "  what two conditions about one input have to do with each other: that"
-    , "  `amount > 5000' and `amount < 1000' are never both TRUE. What takes three"
-    , "  of them to see (a < b, b < c, c < a) is not found. Without z3 (Z3_EXE,"
-    , "  else the z3 beside l4, else z3 on PATH) no two are compared, and the"
+    , "  condition is TRUE or FALSE, and z3 says which of them can hold together:"
+    , "  never `amount > 5000' and `amount < 1000', nor a < b, b < c and c < a."
+    , "  What z3 cannot work out, such as what a text function gives, is taken to"
+    , "  be possible, and so is what it gives up on: the report names the rule,"
+    , "  and --effort 10 makes it try ten times as hard. Without z3 (Z3_EXE, else"
+    , "  the z3 beside l4, else z3 on PATH) each condition stands alone, and the"
     , "  report says so. Two conditions are one only when they are the same term"
-    , "  (--no-coalesce-atoms makes every occurrence its own, and compares none,"
+    , "  (--no-coalesce-atoms makes every occurrence its own, and does not ask z3,"
     , "  which can only hide findings). Findings are sound; no findings is not a"
     , "  proof of consistency."
     , ""
     , "  A REFUSE is no answer: a rule that is never TRUE except where it would"
-    , "  REFUSE is reported as one nobody can meet."
+    , "  REFUSE is reported as one nobody can meet. A rule that has a REFUSE in it,"
+    , "  or in a rule it uses, is named with the reason, also where no input gets"
+    , "  to it (l4 prove --all shows an input that does)."
     , ""
     , "  Calls to other BOOLEAN rules, in this file or one it imports, are read"
     , "  through: the called rule's meaning is used, though findings are"
     , "  reported only at this rule's own conditions. A recursive rule, or one"
-    , "  too large to read through, stays an opaque atom and is named."
+    , "  too large to read through, is one condition like any other, and is named."
     , "  WHERE and LET definitions are put in place first. A definition nested"
     , "  in a WHERE is not checked as a rule of its own; the report counts them."
     , ""
@@ -137,6 +140,7 @@ data VerifyOptions = VerifyOptions
   , verifyDecisions :: [Text]
   , verifyCoalesce  :: Bool
   , verifyMaxNodes  :: Int
+  , verifyEffort    :: Int
   , verifyColor     :: ColorMode
   }
 
@@ -155,18 +159,25 @@ verifyOptionsParser = VerifyOptions
         ( long "no-coalesce-atoms"
        <> help "Treat every occurrence of a condition as its own atom (weaker: can only hide findings)"
         )
-  <*> option (eitherReader readNodes)
+  <*> option (eitherReader (readPositive "--max-nodes"))
         ( long "max-nodes"
        <> metavar "N"
        <> value 4096
        <> showDefault
        <> help "Skip a decision whose normal form has more than N nodes"
         )
+  <*> option (eitherReader (readPositive "--effort"))
+        ( long "effort"
+       <> metavar "N"
+       <> value 1
+       <> showDefault
+       <> help "Let z3 try N times as hard before it gives up on a combination of conditions"
+        )
   <*> colorOption
  where
-  readNodes s = case reads s of
+  readPositive name s = case reads s of
     [(n, "")] | n > 0 -> Right n
-    _ -> Left ("--max-nodes must be a positive whole number, not " <> s)
+    _ -> Left (name <> " must be a positive whole number, not " <> s)
 
 
 ----------------------------------------------------------------------------
@@ -185,6 +196,7 @@ verifyCmd opts = do
         { decisions = opts.verifyDecisions
         , coalesceAtoms = opts.verifyCoalesce
         , maxNodes = opts.verifyMaxNodes
+        , effort = opts.verifyEffort
         , surface = cliSurface
         }
   loadForAnalysis evalConfig opts.verifyFile (Shake.use Rules.TypeCheck) >>= \case
