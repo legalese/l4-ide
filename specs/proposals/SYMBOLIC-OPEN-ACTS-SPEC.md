@@ -1,10 +1,10 @@
 # Symbolic open acts: `l4 explore` splits a number where the contract splits it
 
-**Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
+**Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. A review the same day added three things, also assumed, not ruled: lines that close a part of a contract (§3), the cost (§4.1), and what must land first (§6.1). The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
 **Author:** drafted by Claude for Meng Wong.
 **Scope:** acts whose open number is read only while the act is being taken (Stage 1). A number that lives on in the contract is registered as deferred (D-L11), not designed.
 **Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4. Line numbers are `unstable` at `d477316e9`.
-**Order:** build after `main` is merged into `unstable`, because the prover's lowering has changed on both sides (§6).
+**Order:** build after `main` is merged into `unstable`, because the prover's lowering has changed on both sides (§6), and after the explorer's known silent faults are mended (§6.1).
 
 ## 1. The gap
 
@@ -64,6 +64,23 @@ Probes, all with `l4 run`:
 
 So a split on the first obligation's guard alone would be wrong, and an error needs a class of its own.
 
+**Lines that close a part of the contract.**
+An event is offered to more than the obligations.
+A closing line, `UNTIL PARTY … DOES pay n PROVIDED …`, reads it too, and so does an `EXPIRES` that ends on notice.
+A signature that counts obligations alone is then wrong.
+
+```l4
+UNTIL PARTY Tenant DOES pay n PROVIDED n AT LEAST 500
+  ((PARTY Tenant MUST pay m PROVIDED m AT LEAST 100 WITHIN 10)
+   RAND (PARTY Landlord MUST repair WITHIN 20))
+```
+
+Both 150 and 600 satisfy the one duty to pay, so they would share a signature.
+With `l4 run`, `pay 150` leaves the Landlord's repair owed, and `pay 600` ends the whole contract (re-run 2026-12-29).
+So every closing line in force that can match the act has an entry of its own in the signature, with the same four outcomes.
+Nothing goes wrong today, because `l4 explore` refuses a contract with an `UNTIL` or an `EXPIRES`.
+If that refusal is lifted before the signature counts closing lines, a split beside one must be refused.
+
 **Claim.** If an open number does not live on (§3.1), two numbers with one signature, at one instant, lead to the same position.
 This is argued from what taking an act reads, and is not proved.
 The finite twin of the first contract agrees: 100, 150 and 199 lead to the same three positions, and 200 and 250 to another.
@@ -105,6 +122,28 @@ The guard is therefore also checked at the 64 points `l4 prove` uses (`L4.Prove.
 No solver, a timeout, a guard outside the prover's fragment, or more classes than `--max-acts`: refused as today, with the reason.
 A `STRING` field, such as the currency beside an amount, does not stop a split if no guard reads it, but `unstable`'s lowering refuses the whole record for it. `main`'s ignores a field nothing reads.
 
+### 4.1. What it costs
+
+A split is asked for at each position, for each act with an open number, at each instant the act is tried.
+
+| what is counted                                                                                                   | measured 2026-12-29         |
+| ----------------------------------------------------------------------------------------------------------------- | --------------------------- |
+| `the lease` with three amounts: acts tried, and instants they were tried at (`sublet` and `give notice` included) | 119 acts at 330 instants    |
+| one question of this kind, starting z3 each time                                                                  | about 10 ms                 |
+| 500 such questions in one z3 process                                                                              | about 16 ms for all of them |
+
+So for `the lease` the solver costs at most about 3 seconds if it is started for every instant, and next to nothing if one process is kept.
+A guard that does not read the clock gives the same formula at every instant, so an answer kept by its formula saves most of the questions.
+The z3 times are for a two-line question about one number, on a busy machine, with z3 4.16.0. A guard with more numbers or with division will cost more, and that is not measured.
+
+The larger cost is likely to be the evaluator's.
+The check of §4 asks it for a signature at 64 points for each split, and each class adds a move to replay.
+Neither is measured, because nothing is built.
+For comparison, CUTECat's largest run took 6 h 37 min, of which 366 seconds were spent in the solver.
+
+The bound of 4 to the power _k_ is for _k_ obligations that can all match one act, and is reached only if their guards are independent.
+`--max-acts` stops a split that grows past it, and the refusal says so.
+
 ## 5. What a reader sees
 
 A transition names the class, and the number that was tried:
@@ -126,6 +165,18 @@ A transition names the class, and the number that was tried:
 - The formulas come from the atoms the coverage command lowers: `lowerAtoms` on `unstable` (`jl4-core/src/L4/Prove/Lower.hs:803`), and `lowerAtomsBy` on `main`, with other arguments. **Write this against whichever survives the merge.**
 - `l4 coverage` finds this split today for a rule that `BRANCH`es on the two guards of §3: three combinations witnessed, at 0, 100 and 200, and the fourth proved impossible.
 
+### 6.1. What must land first
+
+A refusal exits 2 today, and a complete split exits 0 (R-OA3).
+So a split can turn a run that warned into one that does not, and every silent fault the explorer has then goes unannounced.
+A measured case: `(ann SHANT tell WITHIN 4) RAND (ben MUST pay n PROVIDED n AT LEAST 100 WITHIN 7)` is refused for its number and exits 2.
+Split by hand into two finite amounts it explores to 17 states and exits 0 with nothing untried, although the graph has the fault of legalese/l4-ide#1503 (a breach shown as "may still grow" after it is settled).
+
+1. The explorer's known silent faults are mended, or are named on the coverage line of a graph they can touch.
+2. The prover has passed its own regression cases on the merged build, because R-OA3 lets its word decide exit 0. `main`'s prover was corrected for false proofs as late as 2026-12-28 (legalese/l4-ide#1519).
+
+A reason to prefer `main`'s lowering: its `AtomSpace` has `asGives`, which says whether a condition gives a value at all (`jl4-core/src/L4/Prove/Lower.hs:1921` on `main` at `e19bc867b`). That is the "raises an error" outcome of §3, and `unstable`'s has no such field, only `asUnguarded`, which asks about a combination without that condition.
+
 ## 7. Landed when
 
 1. `lease.l4` explores to the 65 states of its finite twin, with the same arrows once arrows that differ only in the number are merged. Its `Landlord MAY` note stays `UNTRIED`, as it is now, so it still exits 2.
@@ -135,6 +186,9 @@ A transition names the class, and the number that was tried:
 5. Without a solver, every output is what it is today, byte for byte.
 6. The sweep of §1 is run again, and this file says how many of the 48 graphs changed.
 7. `doc/reference/regulative/explore.md` says what a class is, under "Acts the rule leaves open", and lists the solver's claim under its silent failures.
+
+8. The contract with the closing line of §3 is a fixture: either `pay 150` and `pay 600` lead to different positions, or the split is refused.
+9. The solver calls, evaluator runs and seconds for `lease.l4` are written into §4.1 in place of the estimate.
 
 **Not fixed by this:** the course's loan contract.
 Its amount is read only by its guard, but its deadline is a name under `WHERE`, which the explorer does not work out, and its `Money` holds a `STRING`.
@@ -147,9 +201,11 @@ Its amount is read only by its guard, but its deadline is a name under `WHERE`, 
 | the solver's number has another signature                        | loud: `ENCODING DEFECT`, exit 4          |
 | the act's effect depends on the number in a way §3 does not list | **silent**: a position is missing        |
 | a wrong lowering makes step 5 prove too much                     | **silent**, unless a point of §4 hits it |
+| a closing line reads the number and is left out of the signature | **silent**: a position is missing        |
+| a fault the explorer already has, in a graph that now exits 0    | **silent**: the refusal used to warn     |
 | a guard that also reads the clock, tried at too few instants     | as today; `--grid 1` tries every one     |
 
-The third row is the one to worry about.
+The third row is the one to worry about, and the closing line of §3 was a case of it, found by review.
 Before building, read what the step and the `EVERY` joins take from an event besides its match and its guard (`L4.EvaluateLazy.DeonticStep`, `ContractFrame`, `Endings`).
 A test should also explore the finite twin of every split contract in the corpus, with two numbers from each class, and compare.
 
