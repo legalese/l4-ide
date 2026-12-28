@@ -15,8 +15,9 @@ DUTY_HEADS below, and the field names the functions read, are where to mend.
 A rule is a duty rule when its body holds a Regulative (PARTY or EVERY ... MUST, MAY, SHANT or DO ...).
 It takes no input when it has no GIVEN of its own (a GIVEN on a section is not read), and tests nothing when its body holds
 no IF, BRANCH, CONSIDER or WHERE.
-A file with none of the words MUST, MAY, SHANT or DO is not parsed (it holds no duty rule), which keeps the very large dumps of
-seat and test modules out of the way.
+A file with none of the words MUST, MAY, SHANT or DO in its code (not in a comment, a string, a name between backticks or an annotation) is not parsed (it holds no duty rule),
+which keeps the very large dumps of seat and test modules out of the way.
+On the Companies Act row, whose seat module is 3.6 MB and holds the word MUST once, in a comment, one parse of it takes about 2.3 GB, and four workers parsing the biggest modules at once peaked at 18.8 GB over five `l4` processes, and one parse was killed.
 A function is "called" when its name appears in the body of any duty rule of the same module.
 The listing puts, under each bare duty that has a companion, who does what and the companion's inputs, so that the decision can be made from it:
 join the duty only if every input is a condition on the duty and none is the act itself (the case of s 44 of the Supreme Court of Judicature Act).
@@ -258,13 +259,29 @@ def rules_of(tree):
 
 
 MODALS = re.compile(r'\b(MUST|MAY|SHANT|DO)\b')
+# What the lexer does not read as code, so that a MUST in it is no duty: a string, a name between backticks, a line comment (-- or //),
+# a block comment ({- -} or /* */), an annotation (@ref, @desc, @nlg, @export, any @name, to the end of its line, except @nonassertable, whose
+# line is code), an inline annotation ([...] or <<...>>).
+# The first match on the left wins, as in the lexer, so a -- inside a string stays in the string.
+# Where it is not sure it parses: a block comment that holds another one (it is not clear here where the outer one ends) puts the whole file
+# to the parse.
+# A false "skip" is the one failure that is silent, because a file that is skipped has no duty rule to report; a needless parse only costs time.
+NON_CODE = re.compile(
+    r'"(?:\\\^[@-_]|\\.|[^"\\])*"|`[^`\n]*`'
+    r'|@(?!nonassertable\b)[^\W\d_][^\n]*|\[(?:\\.|[^\]\\])*\]|<<(?:\\.|[^\\>]|>(?!>))*>>'
+    r'|--[^\n]*|//[^\n]*|\{-.*?-\}|/\*.*?\*/', re.S)
+def code_of(text):
+    for m in NON_CODE.finditer(text):
+        if m.group()[:2] in ('{-', '/*') and re.search(r'\{-|/\*', m.group()[2:]):
+            return text   # a comment inside a comment: do not guess where it ends, parse the file
+    return NON_CODE.sub(' ', text)
 
 
 def check_file(l4, path):
     try:
         with open(path, encoding='utf-8', errors='replace') as fh:
-            if not MODALS.search(fh.read()):
-                return (0, [], []), None   # no MUST, MAY, SHANT or DO anywhere: no duty rule, and no need for a dump
+            if not MODALS.search(code_of(fh.read())):
+                return (0, [], []), None   # no MUST, MAY, SHANT or DO in the code: no duty rule, and no need for a dump
     except OSError as e:
         return None, 'could not open %s: %s' % (path, e)
     lines, rc, err = dump_lines(l4, path)
