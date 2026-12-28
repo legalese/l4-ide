@@ -733,10 +733,11 @@ Where the target is `main`, keep the `f's` until field opening reaches `main`.
   In a `PROVIDED` guard, a bare field name that the action does not bind is an error: `check/ambiguous-identifier` under `>=`, `AT LEAST`, `<` or `>`, and `check/type-mismatch` under `=` or `EQUALS`.
   If the action's argument binds the same name, as in `MUST Pay Borrower principal PROVIDED principal >= 50`, the guard reads the amount paid, with no message: paying 60 against a `principal` of 100 and paying 60 against a `principal` of 10 both come out `FULFILLED`.
   Write `(loan's principal)` in a regulative; the body of an `EVENT` does not open either (the reference page says so; not measured here).
-- **Silent, and a wrong answer:** a `WHERE` or `LET` local, or a plain definition in a nearer section, named like the section's input captures the opened field.
-  The rule stops reading the section's input and answers from the other definition: with `applicant MEANS Person WITH bankrupt IS TRUE` in the `WHERE` of a rule whose body is `NOT bankrupt`, and `applicant` a section `GIVEN`, `#EVAL` gives `FALSE`, and `l4 check` exits 0 with no diagnostic (smucclaw/l4-ide#982, open).
+- **An error from the build that carries legalese/l4-ide#1505, silent and a wrong answer before it:** a `WHERE` or `LET` local, a lambda or pattern variable, or a plain definition in a nearer section, named like the input whose fields you open bare captures the opened field.
+  Without the fix the rule stops reading the input and answers from the other definition: with `applicant MEANS Person WITH bankrupt IS TRUE` in the `WHERE` of a rule whose body is `NOT bankrupt`, and `applicant` a section `GIVEN`, `#EVAL` gives `FALSE`, and `l4 check` exits 0 with no diagnostic (smucclaw/l4-ide#982).
   Measured 2026-12-02 on an `l4` built from `unstable` at `ff8a24b01`, on both repros of that issue (the `WHERE` local and the definition in a nearer section): exit 0, no warning, `FALSE`.
-  Do not name a local, or a definition in a nearer section, after a section input whose fields you open bare.
+  With the fix, `l4 check` reports `check/opened-field-captured` at the bare read and says where the input and the nearer thing are declared; a build without it says nothing.
+  Do not name a local, or a definition in a nearer section, after an input whose fields you open bare; give the two different names.
 
 ### Spell the last connective — `..` … `OR`, and `...` … `AND`
 
