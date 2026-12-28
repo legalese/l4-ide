@@ -1,0 +1,192 @@
+-- Endings by place: a notice that names day 10 as the last day, given on day 2, a side of an ROR that reads an input.
+
+-- One contract and one #TRACE for each cell; the layout of the comments is described in the other files of this folder.
+
+-- `-- OPEN Qn` is what the build answers today to a question that the spec leaves open (UNTIL-SPEC §1.7, question n);
+
+-- `-- UNDECIDED` is a cell that is counted and not judged. Members of an EVERY group are written aN@Party.
+
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a4
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+
+
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_0 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2 WITHIN 14) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_0 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((if1_0 TRUE)) ROR (PARTY Alice MUST a1))
+-- notice / input-side / duty-after__beside-a1-undated__input-first
+-- DECIDED BY: a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=dropped a4=never-armed result=FULFILLED note=yes
+#TRACE cell_input_side_0 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_1 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2 WITHIN 14) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_1 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR ((if1_1 TRUE)))
+-- notice / input-side / duty-after__beside-a1-undated__input-second
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a4=never-armed result=FULFILLED note=yes
+#TRACE cell_input_side_1 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_2 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2 WITHIN 10) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_2 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((if1_2 TRUE)) ROR (PARTY Alice MUST a1))
+-- notice / input-side / duty-on__beside-a1-undated__input-first
+-- DECIDED BY: a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a4=never-armed result=BREACH note=no
+#TRACE cell_input_side_2 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_3 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2 WITHIN 10) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_3 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR ((if1_3 TRUE)))
+-- notice / input-side / duty-on__beside-a1-undated__input-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a4=never-armed result=BREACH note=no
+#TRACE cell_input_side_3 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_4 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_4 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((if1_4 TRUE)) ROR (PARTY Alice MUST a1))
+-- notice / input-side / duty-undated__beside-a1-undated__input-first
+-- DECIDED BY: a2 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a4=never-armed result=BREACH note=no
+#TRACE cell_input_side_4 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_5 flag MEANS
+  IF flag THEN (PARTY Bob MUST a2) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_5 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR ((if1_5 TRUE)))
+-- notice / input-side / duty-undated__beside-a1-undated__input-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a4=never-armed result=BREACH note=no
+#TRACE cell_input_side_5 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_6 flag MEANS
+  IF flag THEN ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_6 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((if1_6 TRUE)) ROR (PARTY Alice MUST a1))
+-- notice / input-side / rand-after-after__beside-a1-undated__input-first
+-- DECIDED BY: a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a4=never-armed result=FULFILLED note=yes
+#TRACE cell_input_side_6 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_7 flag MEANS
+  IF flag THEN ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a3 WITHIN 14)) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_7 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR ((if1_7 TRUE)))
+-- notice / input-side / rand-after-after__beside-a1-undated__input-second
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a2 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- PENDING #1481 a1=dropped a2=dropped a3=dropped a4=never-armed result=FULFILLED note=yes
+#TRACE cell_input_side_7 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_8 flag MEANS
+  IF flag THEN ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_8 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      (((if1_8 TRUE)) ROR (PARTY Alice MUST a1))
+-- notice / input-side / rand-on-after__beside-a1-undated__input-first
+-- DECIDED BY: a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a4=never-armed result=BREACH note=yes
+#TRACE cell_input_side_8 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVEN flag IS A BOOLEAN
+GIVETH A DEONTIC Person Action
+if1_9 flag MEANS
+  IF flag THEN ((PARTY Bob MUST a2 WITHIN 10) RAND (PARTY Alice MUST a3 WITHIN 14)) ELSE (PARTY Alice MUST a4 WITHIN 5)
+GIVETH A DEONTIC Person Action
+cell_input_side_9 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR ((if1_9 TRUE)))
+-- notice / input-side / rand-on-after__beside-a1-undated__input-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a2 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a3 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- OPEN Q2 a1=failed(breach) a2=failed(breach) a3=dropped a4=never-armed result=BREACH note=yes
+#TRACE cell_input_side_9 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11

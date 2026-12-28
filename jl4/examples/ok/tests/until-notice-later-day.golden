@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+until-notice-later-day.l4:25:1-29:14:
+  PARTY Carol MUST a2 WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 6
+until-notice-later-day.l4:32:1-35:14:
+  PARTY Carol MUST a2 WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 9
+  NOTE: The last day, 8, is over. Ended unfinished: PARTY Alice MUST a0, due by 12.
+until-notice-later-day.l4:38:1-41:14:
+  PARTY Carol MUST a2 WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 9
+  NOTE: The last day, 8, is over. Ended unfinished: PARTY Alice MUST a0, due by 12.
+until-notice-later-day.l4:44:1-48:14:
+  PARTY Carol MUST a2 WITHIN 0 HENCE FULFILLED
+  NOTE: the clock stands at 6
+  NOTE: The last day, 4, is over. Ended unfinished: PARTY Alice MUST a0, due by 12.
+until-notice-later-day.l4:51:1-53:14:
+  PARTY Carol MUST a2 WITHIN 1 HENCE FULFILLED
+  NOTE: the clock stands at 9
+  NOTE: The last day, 8, is over. Ended unfinished: PARTY Alice MUST a0, due by 12.
+until-notice-later-day.l4:57:1-60:14:
+  FULFILLED
+  NOTE: All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start.

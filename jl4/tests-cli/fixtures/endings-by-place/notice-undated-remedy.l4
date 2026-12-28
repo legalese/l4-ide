@@ -1,0 +1,50 @@
+-- Endings by place: a notice that names day 10 as the last day, given on day 2, a duty with no date and a remedy of its own (a LEST) as one side of an ROR, the other side due after the last day.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_undated_remedy_0 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1 LEST (PARTY Bob MUST a8 WITHIN 3)) ROR (PARTY Bob MUST a2 WITHIN 14))
+
+-- notice / undated-remedy / undated-first
+-- OPEN, Q10: what the build does today. A duty with no date that has a remedy of its own (a LEST), beside a side due after the last day, fails to its remedy, and the remedy runs (UNTIL-SPEC §1.7)
+-- OPEN Q10 a1=failed(LEST) a2=dropped a8=armed result=OPEN note=yes
+#TRACE cell_undated_remedy_0 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_undated_remedy_1 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 14) ROR (PARTY Alice MUST a1 LEST (PARTY Bob MUST a8 WITHIN 3)))
+
+-- notice / undated-remedy / undated-second
+-- OPEN, Q10: what the build does today. A duty with no date that has a remedy of its own (a LEST), beside a side due after the last day, fails to its remedy, and the remedy runs (UNTIL-SPEC §1.7)
+-- OPEN Q10 a1=failed(LEST) a2=dropped a8=armed result=OPEN note=yes
+#TRACE cell_undated_remedy_1 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11

@@ -237,6 +237,7 @@ test-suite l4-cli-test
     CliTest.Deploy
     CliTest.DmnBpmn
     CliTest.Docassemble
+    CliTest.EndingsByPlace
     CliTest.Ledger
     CliTest.Lint
     CliTest.ListExports

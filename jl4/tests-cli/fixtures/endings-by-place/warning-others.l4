@@ -1,0 +1,152 @@
+-- Endings by place: a count of 6 days from a warning given on day 4, so day 10, a ban of its own, due after the last day or with no date, a permission of its own, due after the last day or with no date, a duty whose HENCE nobody triggers, a duty that is done, so its LEST is never triggered.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read of a ban` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ SHANT a1)
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read of a permission` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MAY a1)
+
+GIVETH A DEONTIC Person Action
+cell_other_ban_later MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice SHANT a1 WITHIN 14)
+
+-- warning / other-ban / later
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'any other ban or permission, with a later date of its own or without': ends (section 2 rule 5: everything else is dropped)
+-- EXPECT a1=dropped result=FULFILLED
+#TRACE cell_other_ban_later AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_other_ban_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice SHANT a1)
+
+-- warning / other-ban / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'any other ban or permission, with a later date of its own or without': ends (section 2 rule 5: everything else is dropped)
+-- EXPECT a1=dropped result=FULFILLED
+#TRACE cell_other_ban_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_other_permission_later MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MAY a1 WITHIN 14)
+
+-- warning / other-permission / later
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'any other ban or permission, with a later date of its own or without': ends (section 2 rule 5: everything else is dropped)
+-- EXPECT a1=dropped result=FULFILLED
+#TRACE cell_other_permission_later AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_other_permission_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MAY a1)
+
+-- warning / other-permission / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'any other ban or permission, with a later date of its own or without': ends (section 2 rule 5: everything else is dropped)
+-- EXPECT a1=dropped result=FULFILLED
+#TRACE cell_other_permission_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_never_triggered_hence_duty_after_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 14 HENCE (PARTY Bob MUST a2 WITHIN 4))
+
+-- warning / never-triggered-hence / duty-after-dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the HENCE of a duty nobody performed is never triggered: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=dropped a2=never-armed result=FULFILLED note=yes
+#TRACE cell_never_triggered_hence_duty_after_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_never_triggered_hence_duty_after_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 14 HENCE (PARTY Bob MUST a2))
+
+-- warning / never-triggered-hence / duty-after-undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the HENCE of a duty nobody performed is never triggered: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=dropped a2=never-armed result=FULFILLED note=yes
+#TRACE cell_never_triggered_hence_duty_after_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_never_triggered_hence_duty_before_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 6 HENCE (PARTY Bob MUST a2 WITHIN 4))
+
+-- warning / never-triggered-hence / duty-before-dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due earlier, not done', EXPIRES column: breach; the HENCE of a duty nobody performed is never triggered: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=failed(breach) a2=never-armed result=BREACH note=no
+#TRACE cell_never_triggered_hence_duty_before_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_never_triggered_hence_duty_before_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 6 HENCE (PARTY Bob MUST a2))
+
+-- warning / never-triggered-hence / duty-before-undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due earlier, not done', EXPIRES column: breach; the HENCE of a duty nobody performed is never triggered: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=failed(breach) a2=never-armed result=BREACH note=no
+#TRACE cell_never_triggered_hence_duty_before_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_never_triggered_lest_duty_done MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 5 LEST (PARTY Bob MUST a2 WITHIN 4))
+
+-- warning / never-triggered-lest / duty-done
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what has not been triggered': never starts (the LEST of a duty that was done is not triggered); the part was done before the ending (section 2 rule 2, first bullet)
+-- EXPECT a1=performed a2=never-armed result=FULFILLED
+#TRACE cell_never_triggered_lest_duty_done AT 0 WITH
+  PARTY Alice DOES a1 AT 2
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11

@@ -1,0 +1,252 @@
+-- Endings by place: a notice that names day 10 as the last day, given on day 2, a remedy (LEST) in a side of an ROR.
+
+-- One contract and one #TRACE for each cell; the layout of the comments is described in the other files of this folder.
+
+-- `-- OPEN Qn` is what the build answers today to a question that the spec leaves open (UNTIL-SPEC §1.7, question n);
+
+-- `-- UNDECIDED` is a cell that is counted and not judged. Members of an EVERY group are written aN@Party.
+
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  a4
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+
+
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_0 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-after__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- EXPECT a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_0 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_1 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-after__remedy-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- EXPECT a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_1 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_2 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-on__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- EXPECT a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_2 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_3 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-on__remedy-second
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- EXPECT a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_3 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_4 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)) ROR (PARTY Alice MUST a1))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-undated__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_4 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_5 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 20)))
+-- notice / remedy-side / fails-before__remedy-after__beside-a1-undated__remedy-second
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- PENDING #1481 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_5 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_6 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 4)) ROR (PARTY Alice MUST a1))
+-- notice / remedy-side / fails-before__remedy-before-day__beside-a1-undated__remedy-first
+-- DECIDED BY: a8 due by day 4, not done: breach under EXPIRES (6.1 table, first two rows); a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2)
+-- OPEN Q2 a1=failed(breach) a2=failed(LEST) a8=failed(breach) result=BREACH note=no
+#TRACE cell_remedy_side_6 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_7 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8 WITHIN 4)))
+-- notice / remedy-side / fails-before__remedy-before-day__beside-a1-undated__remedy-second
+-- DECIDED BY: a1 has no date and no side is left: a breach on the last day (6.1 table row 3; beside a side due on the day or another undated side: open, Q2); a8 due by day 4, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q2 a1=failed(breach) a2=failed(LEST) a8=failed(breach) result=BREACH note=no
+#TRACE cell_remedy_side_7 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_8 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)) ROR (PARTY Alice MUST a1 WITHIN 14))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-after__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later')
+-- OPEN Q12 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_8 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_9 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-after__remedy-second
+-- DECIDED BY: a1 due after the day: dropped, with a note (6.1 table, row 'a duty due later'); a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- OPEN Q12 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_9 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_10 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)) ROR (PARTY Alice MUST a1 WITHIN 10))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-on__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows)
+-- OPEN Q12 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_10 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_11 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-on__remedy-second
+-- DECIDED BY: a1 due by day 10, not done: breach under EXPIRES (6.1 table, first two rows); a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- OPEN Q12 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_11 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_12 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)) ROR (PARTY Alice MUST a1))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-undated__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4)
+-- PENDING #1481 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_12 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_13 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 3 LEST (PARTY Bob MUST a8)))
+-- notice / remedy-side / fails-before__remedy-undated__beside-a1-undated__remedy-second
+-- DECIDED BY: a1 has no date and a side of its ROR is open after the last day: spared and dropped (6.1, the ROR bullet; what open means for a compound side: open, Q4); a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- PENDING #1481 a1=dropped a2=failed(LEST) a8=armed result=OPEN note=yes
+#TRACE cell_remedy_side_13 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_14 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 10 LEST (PARTY Bob MUST a8 WITHIN 5)) ROR (PARTY Alice MUST a1))
+-- notice / remedy-side / fails-on-day__remedy-after__beside-a1-undated__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 has no date, and whether a side that failed on the last day, with a remedy that is kept, leaves the other side of its ROR open is open, Q3 (the line below says what the build does today)
+-- OPEN, Q3: what the build does today. A side that fails on the last day does not spare a side with no date: they fail together, and the remedy is kept (UNTIL-SPEC §1.7)
+-- OPEN Q3 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_14 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_15 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 10 LEST (PARTY Bob MUST a8 WITHIN 5)))
+-- notice / remedy-side / fails-on-day__remedy-after__beside-a1-undated__remedy-second
+-- DECIDED BY: a1 has no date, and whether a side that failed on the last day, with a remedy that is kept, leaves the other side of its ROR open is open, Q3 (the line below says what the build does today); a8 is a remedy of an earlier failure: kept, with its own deadline (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- OPEN, Q3: what the build does today. A side that fails on the last day does not spare a side with no date: they fail together, and the remedy is kept (UNTIL-SPEC §1.7)
+-- OPEN Q3 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_15 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_16 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Bob MUST a2 WITHIN 10 LEST (PARTY Bob MUST a8)) ROR (PARTY Alice MUST a1))
+-- notice / remedy-side / fails-on-day__remedy-undated__beside-a1-undated__remedy-first
+-- DECIDED BY: a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1); a1 has no date, and whether a side that failed on the last day, with a remedy that is kept, leaves the other side of its ROR open is open, Q3 (the line below says what the build does today)
+-- OPEN, Q3: what the build does today. A side that fails on the last day does not spare a side with no date: they fail together, and the remedy is kept (UNTIL-SPEC §1.7)
+-- OPEN Q3 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_16 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_side_17 MEANS
+  EXPIRES ON end
+    WHEN PARTY Alice DOES notice end
+      ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 10 LEST (PARTY Bob MUST a8)))
+-- notice / remedy-side / fails-on-day__remedy-undated__beside-a1-undated__remedy-second
+-- DECIDED BY: a1 has no date, and whether a side that failed on the last day, with a remedy that is kept, leaves the other side of its ROR open is open, Q3 (the line below says what the build does today); a8 is a remedy of an earlier failure: kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (6.1 table, section 2 rule 4; a failure on the last day counts as earlier: open, Q1)
+-- OPEN, Q3: what the build does today. A side that fails on the last day does not spare a side with no date: they fail together, and the remedy is kept (UNTIL-SPEC §1.7)
+-- OPEN Q3 a1=failed(breach) a2=failed(LEST) a8=armed result=OPEN note=no
+#TRACE cell_remedy_side_17 AT 0 WITH
+  PARTY Alice DOES notice 10 AT 2
+  WAITUNTIL 11
