@@ -208,6 +208,17 @@ export function caseOptions(type: AskType): CaseOption[] | undefined {
     : cases
 }
 
+/** How many of the questions still to come are drawn as boxes. */
+export const MAX_COMING_BOXES = 5
+
+/** The boxes drawn for the questions that still matter, and how many more there are. A rule
+ *  with many inputs would otherwise end in a column of empty boxes much taller than the
+ *  Interview, which says no more than a number does. */
+export function comingBoxes(others: number): { boxes: number; more: number } {
+  const boxes = Math.min(others, MAX_COMING_BOXES)
+  return { boxes, more: others - boxes }
+}
+
 /** A value as the list of answers shows it. */
 export function valueText(v: unknown, type?: AskType): string {
   if (v === null || v === undefined)

@@ -3,7 +3,8 @@
   until it is decided. Each is asked by its type (`value-editor.svelte`), as a form that
   grows downwards: the answered questions stand above the one asked, each with Change, and
   the result comes where the next question would have. A changed answer's question is asked
-  where that answer stood. A box is answered Yes or No (Y and N), and a CONSIDER no input
+  where that answer stood. Below, an empty box stands for each other question that still
+  matters. A box is answered Yes or No (Y and N), and a CONSIDER no input
   decides by its cases (1 to 9). An input that is a yes or no is answered the same way, with
   Unsure (U) too for a MAYBE of one, and so is one that is a case (1 to 9), where a case with
   fields opens them to be filled in first. A rule that works out a value, not yes or no, ends
@@ -13,12 +14,14 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte'
+  import { slide } from 'svelte/transition'
   import type { UBoolValue } from '@repo/ladder-core'
   import {
     AskModel,
     answerText,
     caseOptions,
     choiceOptions,
+    comingBoxes,
     valueText,
     yesNoOptions,
     type AskAnswer,
@@ -73,6 +76,13 @@
   /** How many answers stand above the card: all but those given after the answer whose
    *  question is asked again. */
   const above = $derived(s.kind === 'asking' ? s.number - 1 : steps.length)
+
+  /** The questions still to come, after the one asked. */
+  const coming = $derived(comingBoxes(s.kind === 'asking' ? s.others : 0))
+
+  /** How long a box takes to go. */
+  const leaving = () =>
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200
 
   /** The first question has the focus once it is worked out, as each next one does. */
   let started = false
@@ -552,6 +562,22 @@
     </div>
 
     {@render answers(steps.slice(above), 'Answered later')}
+
+    <!-- the questions still to come, for the eye only: the card says how many in words. Still,
+         not shimmering, as nothing is being fetched; each fainter than the one above -->
+    <div class="coming" aria-hidden="true">
+      {#each Array.from({ length: coming.boxes }, (_, i) => i) as i (i)}
+        <div
+          class="box"
+          class:estimate={s.kind === 'asking' && s.estimate}
+          style:opacity={1 - i * 0.2}
+          out:slide={{ duration: leaving() }}
+        >
+          <span></span><span></span>
+        </div>
+      {/each}
+      {#if coming.more}<p>and {coming.more} more</p>{/if}
+    </div>
   </div>
 </div>
 
@@ -829,6 +855,45 @@
   .answered b {
     color: var(--ask-ink);
     font-weight: 600;
+  }
+  /* an entry of the answers not yet filled in: a bar for the question, a shorter one for the
+     answer, as tall as an entry. Margins, not a gap, so that a box that goes takes its space
+     with it */
+  .coming:empty {
+    display: none;
+  }
+  .coming .box {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    height: 36px;
+    box-sizing: border-box;
+    padding: 0 10px;
+    border: 1px solid
+      var(
+        --vscode-contrastBorder,
+        color-mix(in srgb, var(--ask-ink) 14%, var(--ask-bg))
+      );
+    border-radius: 6px;
+  }
+  .coming .box + .box {
+    margin-top: 6px;
+  }
+  .coming .box.estimate {
+    border-style: dashed;
+  }
+  .coming span {
+    width: 42%;
+    height: 8px;
+    border-radius: 4px;
+    background: color-mix(in srgb, var(--ask-ink) 14%, var(--ask-bg));
+  }
+  .coming span + span {
+    width: 14%;
+  }
+  .coming p {
+    margin: 6px 0 0;
+    color: var(--ask-muted);
   }
   /* the answer on the left, however long, and its edit button always in the top right */
   .answered li {

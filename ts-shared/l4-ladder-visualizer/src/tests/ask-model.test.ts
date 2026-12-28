@@ -18,6 +18,7 @@ import {
   answerText,
   caseOptions,
   choiceOptions,
+  comingBoxes,
   valueText,
   yesNoOptions,
   type AskBackend,
@@ -563,5 +564,14 @@ describe('caseOptions', () => {
     expect(caseOptions({ kind: 'boolean' })).toBeUndefined()
     expect(caseOptions({ kind: 'number' })).toBeUndefined()
     expect(caseOptions({ kind: 'list', of: membership })).toBeUndefined()
+  })
+})
+
+describe('comingBoxes', () => {
+  it('draws a box for each question to come, up to 5, and counts the rest', () => {
+    expect(comingBoxes(0)).toEqual({ boxes: 0, more: 0 })
+    expect(comingBoxes(1)).toEqual({ boxes: 1, more: 0 })
+    expect(comingBoxes(5)).toEqual({ boxes: 5, more: 0 })
+    expect(comingBoxes(12)).toEqual({ boxes: 5, more: 7 })
   })
 })
