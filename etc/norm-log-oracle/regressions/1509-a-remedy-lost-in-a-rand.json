@@ -425,7 +425,7 @@
     },
     {
       "name": "the-rand-was-lost-before-the-last-day",
-      "about": "a2 was due on 3. consequences.md (RAND and ROR) says that such a RAND is dropped, with its open part, once an event later than its failure has passed, so a1 is not owed on 4. The issue counts this contract with the others, so the reads carry an open flag.",
+      "about": "a2 was due on 3. consequences.md (RAND and ROR) says that such a RAND is dropped, with its open part, once an event later than its failure has passed, so a1 is not owed on 4. UNTIL-SPEC section 1.7, Q13 leaves it open, so the reads carry an open flag.",
       "contract": {
         "t": "until",
         "lines": [

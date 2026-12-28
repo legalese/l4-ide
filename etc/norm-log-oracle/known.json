@@ -28,7 +28,7 @@
       "flag": "expires-remedy-in-a-lost-rand",
       "issue": 1509,
       "status": "pending",
-      "about": "A remedy that is still owed on the last day, in a RAND, as a side of an ROR with another side left, where another member of the RAND has no date or fails on that day: UNTIL-SPEC section 2, rule 4, keeps it, l4 loses it. The result can differ too: with the other member undated, l4 says FULFILLED where the remedy, not done, is a breach. Where the RAND was lost before the last day the reads agree, and carry an open flag.",
+      "about": "A remedy that is still owed on the last day, in a RAND, as a side of an ROR with another side left, where another member of the RAND has no date or fails on that day: UNTIL-SPEC section 2, rule 4, keeps it, l4 loses it. The result can differ too: with the other member undated, l4 says FULFILLED where the remedy, not done, is a breach. Where the RAND was lost before the last day the reads agree, and carry an open flag (UNTIL-SPEC section 1.7, Q13).",
       "file": "regressions/1509-a-remedy-lost-in-a-rand.json",
       "explained_by": "lost_rand_loses_its_remedy"
     },

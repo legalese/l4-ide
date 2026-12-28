@@ -1,7 +1,7 @@
 # Ending a running part of a contract: `UNTIL` and `EXPIRES`
 
 **Status: ruled and built, but for what §8 lists as open.**
-At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): ten questions are open (§1.7), and 255 of its cells are pending a repair of the build (legalese/l4-ide#1481; §6.4).
+At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): eleven questions are open (§1.7), and 254 of its cells are pending a repair of the build (legalese/l4-ide#1481; §6.4).
 The rulings of 26 December 2026 fix what it is to mean and how it is written (§1).
 The cases of §4, §5 and §6 were first run on a trial build, which was not merged, and run again on the build: the answers are the same.
 The page for authors is `doc/reference/regulative/UNTIL.md`; the examples are `jl4/examples/ok/until-and-expires.l4` and, for `l4 lts`, `jl4/examples/lts/endings.l4`.
@@ -150,9 +150,9 @@ Assumed:
 Open questions, as at 2026-12-28.
 The table of §6.1 runs every cell against the build.
 These are the answers that this document does not give.
-The cells that depend on Q1, Q2, Q3, Q10 and Q12 are marked `OPEN Qn` in the table, which holds what the build does today, so that a ruling changes those cells (20 cells that also rest on Q12 carry the label of Q1, Q3 or PENDING instead); Q4's example is among Q2's cells.
+The cells that depend on Q1, Q2, Q3, Q10, Q12 and Q13 are marked `OPEN Qn` in the table, which holds what the build does today, so that a ruling changes those cells (20 cells that also rest on Q12 carry the label of Q1, Q3 or PENDING instead); Q4's example is among Q2's cells.
 The cells of Q5, Q6 and #1501 are counted and not judged; Q7 and Q11 have no cell.
-Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the last day is the only thing that happens.
+Every example but Q13's is under `EXPIRES ON 10`, with nobody doing anything, so that the last day is the only thing that happens.
 
 - **Q1. Is a failure on the last day itself an earlier failure, so that its remedy is kept after the end?** (§2 rule 4 and §6.1; 8 cells)
   `PARTY Alice MUST a1 WITHIN 10 LEST (PARTY Bob MUST a2)`.
@@ -204,6 +204,17 @@ Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the 
   What was ruled also says that a duty "that has no date, and was not done, is a breach" (§1.3, condition 2), which points to the other answer.
   Three language models, shown only the plain meanings of the words and the sentence of §0, each called the kept answer wrong, at 80 to 85%; the same three called the dated remedy, which is ruled, wrong at 55 to 60%, so their answer does not tell the two apart.
   Under `UNTIL` with no `EXPIRES` there is no last day to give, and the question is not asked there (6 cells keep such a remedy armed).
+
+- **Q13. A remedy for an earlier failure that stands in a `RAND` which was lost before the last day, in an `ROR` that has a side left: is it kept after the end, or dropped with the `RAND`?** (§6.1; 1 cell)
+  `(((PARTY Alice MUST a0 WITHIN 2 LEST (PARTY Bob MUST a1 WITHIN 9)) RAND (PARTY Carol MUST a2 WITHIN 3)) ROR (PARTY Alice MUST a3 WITHIN 8))` under `EXPIRES ON 4`, nobody doing anything, and the trace running to day 20.
+  Today: `a0` fails on day 2 and arms its remedy `a1`, which is owed to day 11; `a2` fails on day 3, so the `RAND` is lost; `a1` is left `armed` in the log with no fate, and nobody is blamed for it.
+  `a3` is dropped with a note, and the result is `FULFILLED`.
+  With no ending at all the build does the same: after day 3 only `a3` is left of what remains, and the result is a breach of `a3` on day 8.
+  One answer: the page on `RAND` and `ROR` (`consequences.md`) says that a lost `RAND` is dropped with what is open in it once an event later than its failure has passed, if the other side is still open, so the ending finds no remedy to keep.
+  The other answer: §2 rule 4 keeps a remedy for an earlier failure, with its own deadline, so `a1` is kept to day 11 and, not done, is a breach by Bob.
+  `a1` is not named in the note, which is the shape of #1490 (a duty due after the last day, in a `RAND` side that failed, left `armed`), so a repair of #1490 changes this cell's line whichever way Q13 is ruled.
+  The same remedy in a `RAND` that has a member with no date, or a member that fails on the last day itself, is read as not in question: the ending falls at the instant of that failure, so no later event has passed and the rule of the page has dropped nothing yet, and §2 rule 4 gives the breach, which the build misses (legalese/l4-ide#1509).
+  If "later" in the page does not mean that, the cell of #1509 in which the other member fails on the last day belongs under Q13 as well.
 
 Known differences with issues of their own: a duty due after the last day, or a member, that a lost `RAND` or `EVERY` side leaves behind in an `ROR` that goes on, is left `armed` and no note names it (legalese/l4-ide#1490; 72 cells, in which that duty alone is left out of the answer and the rest is judged or pending); a member of an `EVERY` group dropped in a breach is not named in the note (legalese/l4-ide#1501; 16 cells, counted and not judged); an `ROR` that runs its sides one after the other (§8 item 5) still fails a duty with no date on the last day (legalese/l4-ide#1500; no cell in the table).
 Q2 to Q6, #1490 and #1500 all turn on how an `ROR` reads its sides when time runs out, and a repair of #1481 that settled some of them case by case was tried and withdrawn (§6.4).
@@ -432,9 +443,9 @@ Each answer that is not open was worked out by a second program written from thi
 The eight cells of the `*-undated-remedy.l4` files were written by hand afterwards, when a review found their shape, and the five of `expires-remedy-in-rand-side.l4`, when a check on random contracts found the shape and a probe found its dated forms.
 The test reads the result, the fate of each duty and the note; it does not read the day or the party of a breach.
 In the 72 cells of #1490 the program's answer stands for every duty but the one that is left out.
-Of the 1,103 cells, 792 are judged: 530 on the answer of that program, which the build gives, and 262 on the build's own answer, because §1.7 leaves the question open (the `OPEN Qn` cells).
-255 cells are PENDING: in 252 the build's result is the one §6.1 gives and its norm log or its note is not; in the other 3 the result is not, and the line says what the build answers today (`build-result=`; on those cells the test reads only that result).
-Of the 255, 241 are on #1481, 12 on #1490 (the note should name a duty that #1490 leaves `armed`), and 2 on #1509.
+Of the 1,103 cells, 793 are judged: 530 on the answer of that program, which the build gives, and 263 on the build's own answer, because §1.7 leaves the question open (the `OPEN Qn` cells).
+254 cells are PENDING: in 252 the build's result is the one §6.1 gives and its norm log or its note is not; in the other 2 the result is not, and the line says what the build answers today (`build-result=`; on those cells the test reads only that result).
+Of the 254, 241 are on #1481, 12 on #1490 (the note should name a duty that #1490 leaves `armed`), and 1 on #1509.
 The test fails when one starts to agree, or when its result stops being what the line says, so that the mark goes in the change that mends the build.
 In 149 of them the line cites Q4's reading of a side that is itself a compound; which of those would change with another ruling is open.
 56 are counted and not judged (§1.7: Q5, 32 cells; Q6, 8 cells; legalese/l4-ide#1501, 16 cells).
@@ -453,7 +464,8 @@ A duty that a lost `RAND` or `EVERY` side leaves `armed` (legalese/l4-ide#1490) 
   Whether the sentence also drops the remedy of such a duty is open (§1.7, Q10).
   What the build does beside a side due on the last day, or beside another duty with no date, and beside a side that is itself a compound, is open (§1.7, Q2 to Q4).
 - A remedy for an earlier failure is kept (§2 rule 4).
-  The build loses a remedy that a member of a `RAND` owes when another member of the `RAND` has failed, or has no date, in an `ROR` that has a side left: the remedy stays `armed` with no fate and no note, and the result is `FULFILLED` where the rule gives a breach by Bob (legalese/l4-ide#1509; 3 cells of `expires-remedy-in-rand-side.l4`, marked PENDING with the result the build gives today).
+  The build loses a remedy that a member of a `RAND` owes when another member of the `RAND` has no date, or fails on the last day, in an `ROR` that has a side left: the remedy stays `armed` with no fate and no note, and the result is `FULFILLED` where the rule gives a breach by Bob (legalese/l4-ide#1509; 2 cells of `expires-remedy-in-rand-side.l4`, marked PENDING with the result the build gives today).
+  Where the other member failed before the last day, the build drops the remedy with the lost `RAND`, as the page on `RAND` and `ROR` says; whether §2 rule 4 keeps it instead is open (§1.7, Q13).
 
 **Why a duty due later is dropped.** Two agreements, each right under one rule and wrong under the other:
 
@@ -544,7 +556,7 @@ Where the five days count from the provider's answer, given on day 48, a withdra
 
 A repair of the log for the `ROR` bullet of §6.1 was written on 2026-12-28 and withdrawn the same day.
 Each side of an `ROR` was told, before any side was told, whether another side was open after the last day, and a side was read by what is in it.
-It mended 237 of the 255 cells marked PENDING, and the only other cells it changed were the 8 of Q10, to the other answer.
+It mended 237 of the 255 cells then marked PENDING, and the only other cells it changed were the 8 of Q10, to the other answer.
 Reviews then found results that it changed against this section, in shapes the table did not hold: a breach by an `ROR` beside an `EVERY` group with its own deadline on the last day became `FULFILLED`, because the group was read by its members' deadlines; and so did a breach beside an inner ending on the last day whose `HENCE` fails that day, while the build's own log recorded the breach.
 They found also that a duty with no date in a lost `RAND` side, which the log used to call failed, was left `armed`.
 Q2 to Q6, #1490 and #1500 all turn on how an `ROR` reads its sides when time runs out, and a repair that settles some of them case by case is not proposed here.

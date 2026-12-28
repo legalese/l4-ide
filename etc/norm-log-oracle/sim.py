@@ -80,7 +80,7 @@ FLAGS = {
     "expires-remedy-of-the-last-day":
         ("open", "UNTIL-SPEC §1.7, Q1", "whether a failure on the last day itself is an earlier failure, so that its remedy is kept; read here as: it is"),
     "remedy-let-go-before-the-ending":
-        ("open", "consequences.md, RAND and ROR; UNTIL-SPEC §6.1", "a remedy in a RAND that was lost before the ending, as a side of an ROR with another side left: consequences.md says that the RAND was dropped then, with what was open in it; UNTIL-SPEC says of legalese/l4-ide#1509 that the remedy is owed after the ending; read here as: it was dropped, so the ending finds nothing to keep"),
+        ("open", "UNTIL-SPEC §1.7, Q13; consequences.md, RAND and ROR", "a remedy in a RAND that was lost before the ending, as a side of an ROR with another side left: consequences.md says that the RAND was dropped then, with what was open in it, and UNTIL-SPEC §2 rule 4 keeps a remedy for an earlier failure (open, Q13); read here as the page reads it: it was dropped, so the ending finds nothing to keep"),
     "expires-remedy-with-no-date":
         ("open", "UNTIL-SPEC §1.7, Q12", "a remedy with no date, owed for a failure in the part, when the last day is over: whether it is kept with no end or fell due on that day; read here as: it is kept"),
     "expires-ror-side-due-that-day":

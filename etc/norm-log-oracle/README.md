@@ -5,6 +5,7 @@ This folder holds a second program that says what each of those questions answer
 It makes small contracts with fixed seeds, runs a trace on each, puts some thirty reads to it, and wants the same answer from both.
 
 The check runs on every pull request that builds the compiler (the "Compare l4 with the norm-log oracle" step of `.github/workflows/pr-checks.yml`) and in `etc/verify-branch.sh`.
+The CI step and the branch check must not be carried to `main` before the words that read the norm log (`OUTSTANDING`, `EVER FAILED`, `REPAIRED` and the rest) are there: `main` has none, so its `l4` cannot run the files and the check fails every read (see below, on an `l4` that cannot run the files).
 
 ## Written from the specification
 
