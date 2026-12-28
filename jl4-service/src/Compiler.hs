@@ -35,9 +35,6 @@ import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
 import L4.Print (prettyTypeForDisplay)
 import L4.Syntax (Resolved, Declare(..), Type'(..), RawName(..), getActual, rawName, rawNameToText)
-import qualified L4.Syntax as Syntax
-import L4.Annotation (rangeOf)
-import L4.Parser.SrcSpan (SrcRange, prettySrcRangeM)
 import Logging (Logger, logInfo, logWarn)
 import qualified LSP.L4.Rules as Rules
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
@@ -161,21 +158,8 @@ compileBundle logger deployId sources = do
       -- Phase 2: Process typecheck results per file
       results <- forM l4Files $ \(filepath, content) ->
         case Map.lookup filepath tcMap of
-          Just (Just tcResult)
-            | misplaced@(_ : _) <- importsUnderSection tcResult.module' -> do
-                let why =
-                      [ prettySrcRangeM range <> ": IMPORT " <> name
-                          <> " is under a § heading. Put every IMPORT at the top of the file, before the first §."
-                      | (range, name) <- misplaced
-                      ]
-                logWarn logger "Deploy rejected: IMPORT under a § heading"
-                  [ ("deploymentId", toJSON deployId)
-                  , ("file", toJSON filepath)
-                  , ("errors", toJSON why)
-                  ]
-                pure (filepath, Left (Text.intercalate "\n" why))
-            | otherwise ->
-                processTypecheckedFile logger deployId filepath content moduleContext unresolved tcResult evalMap
+          Just (Just tcResult) ->
+            processTypecheckedFile logger deployId filepath content moduleContext unresolved tcResult evalMap
           _ -> do
             -- No result at all: the file did not parse, or did not get as far
             -- as being checked. The reason is in what the session reported.
@@ -255,20 +239,6 @@ compileBundle logger deployId sources = do
               ]
 
           pure $ Right (fnMap, meta)
-
--- | The IMPORTs a file writes under a § heading, with where each one is: those
--- inside a section, not at the top of the file. A file's top is the section
--- with no heading; everything after a § belongs to that § until the next one.
-importsUnderSection :: Syntax.Module Resolved -> [(Maybe SrcRange, Text)]
-importsUnderSection (Syntax.MkModule _ _ (Syntax.MkSection _ _ _ top)) =
-  concatMap headed top
-  where
-    headed (Syntax.Section _ (Syntax.MkSection _ _ _ decls)) = concatMap inside decls
-    headed _ = []
-    inside (Syntax.Import ann (Syntax.MkImport _ name _)) =
-      [(rangeOf ann, rawNameToText (rawName (getActual name)))]
-    inside (Syntax.Section _ (Syntax.MkSection _ _ _ decls)) = concatMap inside decls
-    inside _ = []
 
 -- | Process a single typechecked file: discover exports, build CompiledModules.
 -- The typecheck result and evaluator import environment come from the shared
