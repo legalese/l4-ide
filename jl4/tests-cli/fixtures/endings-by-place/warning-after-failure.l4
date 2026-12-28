@@ -1,0 +1,180 @@
+-- Endings by place: a count of 6 days from a warning given on day 4, so day 10, the remedy (LEST) of a duty that failed on day 3, the remedy (LEST) of a duty that is due on or after the last day and fails, a right to claim that follows a failure on day 3, a ban that follows a failure on day 3.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_before_after MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MUST a2 WITHIN 11))
+
+-- warning / remedy-of-failure-before / after
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure': kept, with its own deadline (section 2 rule 4: kept even if that deadline is the day of the act)
+-- EXPECT a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_remedy_of_failure_before_after AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_before_before MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MUST a2 WITHIN 3))
+
+-- warning / remedy-of-failure-before / before
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure': kept, with its own deadline (section 2 rule 4); its deadline is over by the ending, so it fails
+-- EXPECT a1=failed(LEST) a2=failed(breach) result=BREACH note=no
+#TRACE cell_remedy_of_failure_before_before AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_before_on MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MUST a2 WITHIN 7))
+
+-- warning / remedy-of-failure-before / on
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure': kept, with its own deadline (section 2 rule 4); its deadline is over by the ending, so it fails
+-- EXPECT a1=failed(LEST) a2=failed(breach) result=BREACH note=no
+#TRACE cell_remedy_of_failure_before_on AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_before_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MUST a2))
+
+-- warning / remedy-of-failure-before / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure': kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (section 2 rule 4: kept even if that deadline is the day of the act)
+-- OPEN Q12 a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_remedy_of_failure_before_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_on_or_after_after_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 14 LEST (PARTY Bob MUST a2 WITHIN 8))
+
+-- warning / remedy-of-failure-on-or-after / after-dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; its remedy is never armed: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=dropped a2=never-armed result=FULFILLED note=yes
+#TRACE cell_remedy_of_failure_on_or_after_after_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_on_or_after_after_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 14 LEST (PARTY Bob MUST a2))
+
+-- warning / remedy-of-failure-on-or-after / after-undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; its remedy is never armed: 6.1 table, row 'what has not been triggered': never starts
+-- EXPECT a1=dropped a2=never-armed result=FULFILLED note=yes
+#TRACE cell_remedy_of_failure_on_or_after_after_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_on_or_after_on_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 10 LEST (PARTY Bob MUST a2 WITHIN 8))
+
+-- warning / remedy-of-failure-on-or-after / on-dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table: a duty due that day fails (EXPIRES column); what follows from the failure is kept with its own deadline; whether a failure on the last day itself counts as an earlier one is open, Q1 (the line below says what the build does today)
+-- OPEN Q1 a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_remedy_of_failure_on_or_after_on_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_remedy_of_failure_on_or_after_on_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 10 LEST (PARTY Bob MUST a2))
+
+-- warning / remedy-of-failure-on-or-after / on-undated
+-- OPEN, Q1: what the build does today. A failure on the last day itself counts as an earlier one, so its remedy is kept, dated or not (UNTIL-SPEC §1.7)
+-- OPEN Q1 a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_remedy_of_failure_on_or_after_on_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_follow_claim_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MAY a2 WITHIN 11))
+
+-- warning / follow-claim / dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure: damages, a right to claim, a ban': kept, with its own deadline (section 2 rule 4)
+-- EXPECT a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_follow_claim_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_follow_claim_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob MAY a2))
+
+-- warning / follow-claim / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure: damages, a right to claim, a ban': kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (section 2 rule 4)
+-- OPEN Q12 a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_follow_claim_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_follow_ban_dated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob SHANT a2 WITHIN 11))
+
+-- warning / follow-ban / dated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure: damages, a right to claim, a ban': kept, with its own deadline (section 2 rule 4)
+-- EXPECT a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_follow_ban_dated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11
+
+GIVETH A DEONTIC Person Action
+cell_follow_ban_undated MEANS
+  EXPIRES AFTER 6
+    WHEN PARTY Alice DOES warn
+      (PARTY Alice MUST a1 WITHIN 3 LEST (PARTY Bob SHANT a2))
+
+-- warning / follow-ban / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'what follows from an earlier failure: damages, a right to claim, a ban': kept; whether a remedy with no date of its own stays owed with no end, or falls due on the last day, is open, Q12 (section 2 rule 4)
+-- OPEN Q12 a1=failed(LEST) a2=armed result=OPEN note=no
+#TRACE cell_follow_ban_undated AT 0 WITH
+  PARTY Alice DOES warn AT 4
+  WAITUNTIL 11

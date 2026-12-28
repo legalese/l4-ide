@@ -1,0 +1,120 @@
+-- Endings by place: UNTIL an act on day 7, with EXPIRES ON 10 standing: the act comes before the last day, the tested duty on the left of a RAND, the other side due after the last day, the tested duty on the right of a RAND, the other side due after the last day.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_rand_left_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) RAND (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-before / rand-left / after
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_left_after AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_left_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) RAND (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-before / rand-left / before
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due earlier, not done', act column: breach (and section 2 rule 2); the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=failed(breach) a2=dropped result=BREACH note=yes
+#TRACE cell_rand_left_before AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_left_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) RAND (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-before / rand-left / on
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_left_on AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_left_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) RAND (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-before / rand-left / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty with no date', act column: dropped; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_left_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_right_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a1 WITHIN 14))
+
+-- act-before / rand-right / after
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_right_after AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_right_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a1 WITHIN 6))
+
+-- act-before / rand-right / before
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due earlier, not done', act column: breach (and section 2 rule 2); the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=failed(breach) a2=dropped result=BREACH note=yes
+#TRACE cell_rand_right_before AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_right_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a1 WITHIN 10))
+
+-- act-before / rand-right / on
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty due later': dropped, with a note; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_right_on AT 0 WITH
+  PARTY Carol DOES a9 AT 7
+
+GIVETH A DEONTIC Person Action
+cell_rand_right_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Bob MUST a2 WITHIN 14) RAND (PARTY Alice MUST a1))
+
+-- act-before / rand-right / undated
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table, row 'a duty with no date', act column: dropped; the other side is due later: dropped, with a note; a breach stands and the ending drops what is still open (section 2 rule 2, rule 5)
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_rand_right_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 7

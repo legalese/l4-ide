@@ -106,6 +106,7 @@ import qualified CliTest.WithOverride as WithOverride
 import qualified CliTest.DeprecatedTypically as DeprecatedTypically
 import qualified CliTest.Extensions as Extensions
 import qualified CliTest.Docassemble as Docassemble
+import qualified CliTest.EndingsByPlace as EndingsByPlace
 import qualified CliTest.OpenFisca as OpenFisca
 import qualified CliTest.Prove as Prove
 import qualified CliTest.Yscript as Yscript
@@ -11250,6 +11251,7 @@ spec bin = do
   ArithLayout.spec bin
   HistoryNote.spec bin
   SiblingReads.spec bin
+  EndingsByPlace.spec bin
   BreachText.spec bin
   DatedTrace.spec bin
   NumberTraceClock.spec bin

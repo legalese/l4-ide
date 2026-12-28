@@ -1,0 +1,216 @@
+-- Endings by place: UNTIL an act on day 10, with EXPIRES ON 10 standing: the act comes on the last day, the two sides of an ROR, each dated before, on or after the last day, or not at all.
+-- One contract and one #TRACE for each cell. The line `-- EXPECT` above a #TRACE says what the result and the norm log must be:
+--   aN=<fate> for each duty (armed, performed, dropped, failed(breach), failed(LEST), never-armed; a|b for either), result=FULFILLED|BREACH|OPEN,
+--   note=yes when the note "Ended unfinished" is printed. A key the spec does not decide is left out.
+-- `-- OPEN Qn` is the same for a cell on a question that the spec leaves open (UNTIL-SPEC §1.7, question n): the line is what the build answers today.
+-- `-- PENDING #n` is what the spec says, for a cell where the build does not agree (legalese/l4-ide#n); the cell fails when the build agrees.
+-- `-- UNDECIDED` marks a cell the spec does not decide, or one where the build is known to differ for a reason with its own issue; it is counted and not judged.
+-- Read by jl4/tests-cli/CliTest/EndingsByPlace.hs (legalese/l4-ide#1481).
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a8
+  a9
+  look1
+  notice HAS `last day` IS A NUMBER
+  warn
+
+-- only so that the norm log is printed: it is printed for a module that holds a read
+GIVETH A DEONTIC Person Action
+`the read` MEANS
+  PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST a1)
+
+GIVETH A DEONTIC Person Action
+cell_ror_after_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-on / ror / after-after
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_after_after AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_after_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 6))
+
+-- act-on / ror / after-before
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=failed(breach) result=FULFILLED note=yes
+#TRACE cell_ror_after_before AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_after_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2 WITHIN 10))
+
+-- act-on / ror / after-on
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_after_on AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_after_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 14) ROR (PARTY Bob MUST a2))
+
+-- act-on / ror / after-undated
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_after_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_before_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-on / ror / before-after
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=failed(breach) a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_before_after AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_before_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2 WITHIN 6))
+
+-- act-on / ror / before-before
+-- DECIDED BY: UNTIL-SPEC.md 6.1 table: both sides are due by the ending, so no side is left and the ROR is a breach
+-- EXPECT a1=failed(breach) a2=failed(breach) result=BREACH note=no
+#TRACE cell_ror_before_before AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_before_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2 WITHIN 10))
+
+-- act-on / ror / before-on
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=failed(breach) a2=dropped result=FULFILLED
+#TRACE cell_ror_before_on AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_before_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 6) ROR (PARTY Bob MUST a2))
+
+-- act-on / ror / before-undated
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=failed(breach) a2=dropped result=FULFILLED
+#TRACE cell_ror_before_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_on_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-on / ror / on-after
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_on_after AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_on_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 6))
+
+-- act-on / ror / on-before
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=failed(breach) result=FULFILLED
+#TRACE cell_ror_on_before AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_on_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2 WITHIN 10))
+
+-- act-on / ror / on-on
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED
+#TRACE cell_ror_on_on AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_on_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1 WITHIN 10) ROR (PARTY Bob MUST a2))
+
+-- act-on / ror / on-undated
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED
+#TRACE cell_ror_on_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_undated_after MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 14))
+
+-- act-on / ror / undated-after
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED note=yes
+#TRACE cell_ror_undated_after AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_undated_before MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 6))
+
+-- act-on / ror / undated-before
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=failed(breach) result=FULFILLED
+#TRACE cell_ror_undated_before AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_undated_on MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2 WITHIN 10))
+
+-- act-on / ror / undated-on
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED
+#TRACE cell_ror_undated_on AT 0 WITH
+  PARTY Carol DOES a9 AT 10
+
+GIVETH A DEONTIC Person Action
+cell_ror_undated_undated MEANS
+  UNTIL PARTY Carol DOES a9
+  EXPIRES ON 10
+    ((PARTY Alice MUST a1) ROR (PARTY Bob MUST a2))
+
+-- act-on / ror / undated-undated
+-- DECIDED BY: section 2: in an ROR a side that failed earlier is not a breach; UNTIL-SPEC.md 6.1: a duty with no date in an ROR is a breach only if no other side is left; a side still open at the ending is dropped and the failed side is not a breach
+-- EXPECT a1=dropped a2=dropped result=FULFILLED
+#TRACE cell_ror_undated_undated AT 0 WITH
+  PARTY Carol DOES a9 AT 10
