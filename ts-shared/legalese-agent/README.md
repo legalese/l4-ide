@@ -79,8 +79,9 @@ here.
   would end with compile errors of its own making, and writes the status line
   added to the reply. Failed checks only ever go in that status line: pushing a
   model to turn them green invites it to weaken them.
-- **Analyses.** `l4__analyse` runs verify, coverage, prove or obligations only
-  on a file that parses and type-checks; failed checks don't stop it. It is
+- **Analyses.** `l4__analyse` runs verify, coverage, prove or obligations on
+  any file that parses. What has a type error is left out of the report and
+  named there; failed checks don't stop it. It is
   cancelled after 2 minutes, or when the turn stops (`ToolCallContext.signal`).
   On a host whose `L4Language` has no `analyse`, a call says analyses are
   unavailable.

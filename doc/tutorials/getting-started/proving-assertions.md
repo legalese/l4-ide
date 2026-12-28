@@ -129,7 +129,9 @@ The sample points are chosen where mistakes are most likely:
 
 - **Numbers:** zero, a half, and the numbers your rule writes, with the whole numbers and halves either side of each and the points between them.
 - **True-or-false values:** both.
-- **Choices:** every option, as far as the points allow.
+- **Dates:** the ones your rule writes, with the days either side of each, and a few at the edge of a month or year.
+- **Text:** the ones your rule writes, and one it does not.
+- **Choices, `MAYBE` and lists:** every option, as far as the points allow, an empty list included.
 - **Two inputs of the same type:** equal at some point and different at another.
 - **Records:** combinations of their fields' values, chosen the same way.
 
@@ -162,8 +164,10 @@ An assertion that takes longer is undecided; the command line can give it more t
 ## Limits
 
 - **What is followed:** true-or-false values, numbers (exactly, never rounded), dates, text, `MAYBE`, lists, records and choices, every operator on them, `WHERE` and `LET`, and every rule that is called, in this file or one it imports.
-- **What no solver can work out** may be anything, as far as the proof knows: a square root, a logarithm, joined text, the clock, `FETCH` and `POST`, an obligation, or an `ASSUME` that is a function.
-  An assertion that does not depend on it is still decided.
+- **Text is compared, not read:** the proof knows whether two texts are the same and which comes first.
+  It does not know what a text function gives, such as `STARTSWITH`, `STRINGLENGTH` or `CONCAT`.
+- **What no solver can work out** may be anything, as far as the proof knows: what a text function gives, a square root, a logarithm, the clock, `FETCH` and `POST`, an obligation, or an `ASSUME` that is a function.
+  An assertion that holds whatever it is, is still proved.
   Otherwise the verdict lists each one with its line.
   Pass the value in as an input of its own, and the assertion can be decided for every value it could have.
 - **Rules that call themselves, and lists of any length,** are followed for 20 steps.
@@ -172,6 +176,7 @@ An assertion that takes longer is undecided; the command line can give it more t
 - **Rules that `REFUSE`:** the assertion is proved in part, wherever the rules do answer, with a value at which they refuse.
 - **A field that nothing reads** is ignored, whatever its type, and the report names it.
 - **A rule with an error** is left out, with everything that uses it, and named. The rest is decided.
+  The hover and the Inspector wait until the file has no errors.
 - **Not attempted:** the `#ASSERT`s of imported files, and `#ASSERT REFUSED`.
 - **Two unknown amounts multiplied together** are hard for any solver, so such an assertion may stay undecided.
 - **A counterexample that is no fraction** (for `x TIMES x EQUALS 2`, say) cannot be written in L4, so the assertion is undecided.
