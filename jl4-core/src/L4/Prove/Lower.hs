@@ -13,8 +13,9 @@
 --
 -- What has no such counterpart (a square root, joining text, the clock, an
 -- obligation) does not stop the lowering. It is an /unknown/ ('gap'): a
--- constant that may have any value, and may raise, kept with the reason. That
--- can only give the solver more ways to break an assertion, never fewer. So
+-- constant that may have any value, and may raise unless it is known not to
+-- ('textFunction'), kept with the reason. That can only give the solver more
+-- ways to break an assertion, never fewer. So
 -- an assertion that holds whatever the unknowns are is proved, and one that
 -- may not is reported with every unknown it depends on, all at once.
 --
@@ -295,6 +296,9 @@ data LState = LState
   , lsFree      :: ![FreeVar]                 -- newest first
   , lsGaps      :: !(IntMap Gap)
   , lsGapOf     :: !(Map Text Int)            -- a constant that stands for an unknown → which
+  , lsGiven     :: !(IntMap (Set Text, Set Sort))
+    -- ^ what each unknown was worked out from: the names it reads, and the
+    -- types of the values it was given whole. None of it is in the script.
   , lsParts     :: !(Map SExpr (SExpr, SExpr, SExpr))
     -- ^ the day, month and year of a date, where they are already known
   , lsWhole     :: !(Set Sort)                -- the datatypes compared as a whole
@@ -311,7 +315,7 @@ emptyState = LState
   { lsNext = 0, lsSteps = 0, lsSpent = False, lsRecursed = False
   , lsSymbols = Map.empty, lsSpellings = Map.empty, lsTypes = Map.empty, lsTypeOrder = []
   , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty
-  , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsParts = Map.empty
+  , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty, lsParts = Map.empty
   , lsWhole = Set.empty, lsTexts = Map.empty, lsNumbers = Set.empty, lsDates = Set.empty
   , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False }
 
@@ -413,13 +417,24 @@ settle env hint = \case
 
 -- | Something the solver is told nothing about: any value, or none.
 gap :: Ctx -> Maybe SrcRange -> Text -> L Term
-gap cx at what = newGap (Gap what at cx.cxRule False) >>= anything
+gap = gapOver []
 
-newGap :: Gap -> L Int
-newGap g = do
+-- | ... worked out from these.
+gapOver :: [Term] -> Ctx -> Maybe SrcRange -> Text -> L Term
+gapOver ts cx at what = newGap ts (Gap what at cx.cxRule False) >>= anything
+
+newGap :: [Term] -> Gap -> L Int
+newGap ts g = do
   i <- fresh
-  modify' \st -> st { lsGaps = IntMap.insert i g st.lsGaps }
+  modify' \st -> st { lsGaps = IntMap.insert i g st.lsGaps, lsGiven = IntMap.insert i (foldMap (readBy st) ts) st.lsGiven }
   pure i
+ where
+  readBy st = \case
+    Val v d t -> (symbolsIn v <> symbolsIn d, Set.fromList [ t | SData _ _ <- [t] ])
+    Con _ h _ fs -> (symbolsIn h, mempty) <> foldMap (readBy st) fs
+    Clo d _ -> (symbolsIn d, mempty)
+    Unk i d -> (symbolsIn d, mempty) <> IntMap.findWithDefault mempty i st.lsGiven
+    Stop d -> (symbolsIn d, mempty)
 
 anything :: Int -> L Term
 anything i = Unk i <$> unknownConst i "Bool" "gives"
@@ -442,18 +457,18 @@ unknownAt env i srt = do
 -- | Another unknown, for the same reason: a part of it, or what a rule makes
 -- of it.
 partOf :: Int -> SExpr -> L Term
-partOf i d = (`Unk` d) <$> child i
+partOf i d = (`Unk` d) <$> child i []
 
-child :: Int -> L Int
-child i = gets (IntMap.lookup i . (.lsGaps)) >>= maybe (pure i) newGap
+child :: Int -> [Term] -> L Int
+child i ts = gets (IntMap.lookup i . (.lsGaps)) >>= maybe (pure i) (newGap (Unk i tru : ts))
 
--- | What reading an unknown gives: anything, or nothing.
-fromUnknown :: Int -> L Term
-fromUnknown i = child i >>= anything
+-- | What reading an unknown gives, together with these: anything, or nothing.
+fromUnknown :: Int -> [Term] -> L Term
+fromUnknown i ts = child i ts >>= anything
 
 -- | A call past the depth.
 deeper :: Ctx -> Text -> Maybe SrcRange -> L Term
-deeper cx name at = (`Unk` Atom withinSymbol) <$> newGap (Gap ("`" <> name <> "`") at cx.cxRule True)
+deeper cx name at = (`Unk` Atom withinSymbol) <$> newGap [] (Gap ("`" <> name <> "`") at cx.cxRule True)
 
 ----------------------------------------------------------------------------
 -- Symbols and sorts
@@ -584,7 +599,7 @@ asSort env cx want t = case t of
         pure (sApp cd.cdSymbol (map fst parts), sAnd (h : map snd parts))
       [] -> mismatch
   Clo d _ -> do
-    i <- newGap (Gap "a rule held as a value" Nothing cx.cxRule False)
+    i <- newGap [t] (Gap "a rule held as a value" Nothing cx.cxRule False)
     (, d) <$> unknownAt env i want
   Unk i d -> (, d) <$> unknownAt env i want
   -- nothing reads the value where evaluation ended: 1, so that dividing by it
@@ -605,7 +620,7 @@ asSort env cx want t = case t of
           declare (renderSExpr none) ty
  where
   mismatch = do
-    i <- newGap (Gap "a value whose type could not be worked out" Nothing cx.cxRule False)
+    i <- newGap [t] (Gap "a value whose type could not be worked out" Nothing cx.cxRule False)
     (,) <$> unknownAt env i want <*> unknownConst i "Bool" "gives"
 
 -- | One of two terms, by a condition the solver has to decide.
@@ -735,8 +750,11 @@ lowerNode env cx expr = case expr of
     t <- operand x; ts <- operand xs
     built TC.consRef [t, ts]
   Refuse {} -> pure (Stop (Atom answersSymbol))
-  Concat {}     -> unknown "joining text"
-  AsString {}   -> unknown "turning a value into text"
+  Concat _ es -> do
+    ts <- traverse operand es
+    -- no function has the unique of a type, so this one stands for joining
+    textFunction env cx (rangeOf expr) TC.stringUnique "joining text" SText ts
+  AsString _ e -> operand e >>= asText env cx (rangeOf expr)
   RAnd {}       -> regulative
   ROr {}        -> regulative
   Regulative {} -> regulative
@@ -825,7 +843,7 @@ lowerNode env cx expr = case expr of
   assumption (MkAssume ann (MkTypeSig _ (MkGivenSig _ givens) mGiveth) (MkAppForm _ r ps _) mty) args
     | not (null ps && null args && null givens) = do
         ts <- traverse operand args
-        congruent env (getUnique r) ts (gap cx (rangeOf ann) ("the ASSUME `" <> nameOf r <> "`, which takes inputs of its own,"))
+        congruent env (getUnique r) ts (gapOver ts cx (rangeOf ann) ("the ASSUME `" <> nameOf r <> "`, which takes inputs of its own,"))
     | otherwise = case mty <|> (giveth <$> mGiveth) <|> inferredType env (getUnique r) of
         Nothing -> congruent env (getUnique r) [] (gap cx (rangeOf ann) ("the ASSUME `" <> nameOf r <> "`, which has no type,"))
         Just ty -> do
@@ -862,6 +880,25 @@ congruent _ u ts make = do
       modify' \st -> st { lsCalls = Map.insert key (0, t) st.lsCalls }
       pure t
 
+-- | What a function that never fails gives, where no solver can work it out:
+-- any value of its sort, whenever its inputs have one.
+textFunction :: Env -> Ctx -> Maybe SrcRange -> Unique -> Text -> Sort -> [Term] -> L Term
+textFunction env cx at u what srt ts =
+  after (sAnd (map defined ts)) <$> congruent env u ts do
+    i <- newGap ts (Gap what at cx.cxRule False)
+    v <- unknownAt env i srt
+    pure (Val v tru srt)
+
+-- | A value as text. A record, a list or a choice has no text, and raises.
+asText :: Env -> Ctx -> Maybe SrcRange -> Term -> L Term
+asText env cx at t
+  | srt == SText = pure t
+  | srt `elem` [SBool, SReal, SDate] = textFunction env cx at TC.toStringUnique what SText [t]
+  | otherwise = congruent env TC.toStringUnique [t] (gapOver [t] cx at what)
+ where
+  srt = sortOfTerm env t
+  what = "turning a value into text"
+
 -- | What a name stands for.
 meaning :: Env -> Ctx -> Bound -> L Term
 meaning env cx = \case
@@ -878,9 +915,9 @@ meaning env cx = \case
 apply :: Env -> Ctx -> Maybe SrcRange -> Term -> [Term] -> L Term
 apply env cx at t args = case t of
   Clo d clo -> after d <$> call env cx at clo args
-  Unk i d -> after d <$> fromUnknown i
+  Unk i d -> after d <$> fromUnknown i args
   Stop d -> pure (Stop d)
-  _ -> gap cx at "a rule that is one of the inputs"
+  _ -> gapOver (t : args) cx at "a rule that is one of the inputs"
 
 -- | Write a rule out over these values.
 call :: Env -> Ctx -> Maybe SrcRange -> Closure -> [Term] -> L Term
@@ -925,7 +962,7 @@ project env cx at t f = case Map.lookup u env.enProve.peSels of
         -- a field read on the wrong constructor of a type with several raises
         cd : _ -> pure (after (testerOf cds cd v) (fieldOf cd i t))
         [] -> unreadable
-    Unk j d -> after d <$> fromUnknown j
+    Unk j d -> after d <$> fromUnknown j []
     Stop d -> pure (Stop d)
     _ -> unreadable
   -- a field with a MEANS is a rule over the record
@@ -1006,8 +1043,8 @@ matchPattern env cx t = \case
           inTurn (testerOf cds cd v) d [ (fieldOf cd i t, p) | (i, p) <- zip [0 ..] subs ]
         _ -> unreadable at c
     Unk i d -> do
-      test <- fromUnknown i >>= asSort env cx SBool
-      parts <- for subs \p -> (, p) <$> fromUnknown i
+      test <- fromUnknown i [] >>= asSort env cx SBool
+      parts <- for subs \p -> (, p) <$> fromUnknown i []
       inTurn (fst test) d parts
     Stop d -> pure (PatternMatch fls d [])
     _ -> unreadable at c
@@ -1059,11 +1096,11 @@ equals env cx at = go
       | s == s', comparable Set.empty s -> do
           modify' \st -> st { lsWhole = Set.insert s st.lsWhole }
           pure (sEq v w, sAnd [d, e])
-      | otherwise -> gap cx at "comparing two values of a type that has no equality, or none that is known here," >>= asSort env cx SBool
+      | otherwise -> gapOver [a, b] cx at "comparing two values of a type that has no equality, or none that is known here," >>= asSort env cx SBool
     (Clo {}, _) -> functions
     (_, Clo {}) -> functions
-    (Unk i _, _) -> fromUnknown i >>= asSort env cx SBool
-    (_, Unk i _) -> fromUnknown i >>= asSort env cx SBool
+    (Unk i _, _) -> fromUnknown i [b] >>= asSort env cx SBool
+    (_, Unk i _) -> fromUnknown i [a] >>= asSort env cx SBool
   functions = gap cx at "comparing two rules" >>= asSort env cx SBool
   headOf = \case
     Con _ h _ _ -> h
@@ -1096,7 +1133,7 @@ equals env cx at = go
 
 compareTerms :: Env -> Ctx -> Maybe SrcRange -> Text -> Term -> Term -> L Term
 compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfTerm env b)) of
-  (Unk i _, Unk _ _, _) -> fromUnknown i
+  (Unk i _, Unk _ _, _) -> fromUnknown i [b]
   (_, _, srt)
     | srt == SBool -> do
         ((v, d), (w, e)) <- both srt
@@ -1111,7 +1148,7 @@ compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfT
     | srt `elem` [SReal, SText, SOther "TIME", SOther "DATETIME", hole] -> do
         ((v, d), (w, e)) <- both srt
         pure (truth (sCompare op v w) (sAnd [d, e]))
-    | otherwise -> gap cx at "putting two values in order"
+    | otherwise -> gapOver [a, b] cx at "putting two values in order"
  where
   both srt = (,) <$> asSort env cx srt a <*> asSort env cx srt b
 
@@ -1189,12 +1226,14 @@ builtin env cx at r ts = case ts of
     | u == TC.dateDayUnique -> part x \(d, _, _) -> d
     | u == TC.dateMonthUnique -> part x \(_, m, _) -> m
     | u == TC.dateYearUnique -> part x \(_, _, y) -> y
+    | u == TC.toStringUnique -> asText env cx at x
   [a, b, c]
     | u == TC.dateFromDMYUnique -> do
         (d, dd) <- real a; (m, dm) <- real b; (y, dy) <- real c
         let whole = sAnd [dd, dm, dy, sIsInt d, sIsInt m, sIsInt y]
         dateOf (floorInt d) (floorInt m) (floorInt y) whole
-  _ -> opaque
+  _ | Just srt <- lookup u textFunctions -> textFunction env cx at u (quoted r) srt ts
+    | otherwise -> opaque
  where
   u = getUnique r
   real = asSort env cx SReal
@@ -1202,9 +1241,19 @@ builtin env cx at r ts = case ts of
   unary f x = real x <&> \(v, d) -> number (f v) d
 
   -- What is not worked out is still the same for the same inputs.
-  opaque = congruent env u ts $ gap cx at case lookup u known of
+  opaque = congruent env u ts $ gapOver ts cx at case lookup u known of
     Just what -> what
-    Nothing -> "`" <> nameOf r <> "`"
+    Nothing -> quoted r
+  quoted f = "`" <> nameOf f <> "`"
+
+  -- These give a value for every input. REPLACE and SPLIT are not here: they
+  -- fail when the text to look for is empty.
+  textFunctions =
+    [ (TC.stringLengthUnique, SReal), (TC.indexOfUnique, SReal)
+    , (TC.containsUnique, SBool), (TC.startsWithUnique, SBool), (TC.endsWithUnique, SBool)
+    , (TC.toUpperUnique, SText), (TC.toLowerUnique, SText), (TC.trimUnique, SText)
+    , (TC.substringUnique, SText), (TC.charAtUnique, SText)
+    ]
   known =
     [ (TC.todaySerialUnique, "TODAY, which is another day each day,")
     , (TC.nowSerialUnique, "NOW, which is another time each time,")
@@ -1404,11 +1453,17 @@ finish penv depth st0 refusalAnswers goals = do
         <> needed
         <> goals
   when (exceedsAtoms preamble) $ Left tooLarge
-  let whole = wholeTypes penv st.lsWhole
+  let -- what an unknown the question depends on was worked out from is read too
+      read' = foldl' readFor wanted st.lsDefs
+      readFor want (Entry names cmds)
+        | any (`Set.member` want) names = want <> foldMap symbolsIn cmds <> foldMap (fst . givenTo) names
+        | otherwise = want
+      givenTo name = fromMaybe mempty (Map.lookup name st.lsGapOf >>= (`IntMap.lookup` st.lsGiven))
+      whole = wholeTypes penv (st.lsWhole <> foldMap (snd . givenTo) (Set.intersection read' (Map.keysSet st.lsGapOf)))
       unread = [ (f, srt, cs)
                | (cs, cds) <- Map.toList st.lsTypes, not (Set.member cs whole)
                , cd <- cds, (Just f, srt, sel) <- zip3 cd.cdNames cd.cdFields cd.cdSelectors
-               , not (Set.member sel wanted) ]
+               , not (Set.member sel read') ]
       inputTypes = wholeTypes penv (Set.fromList (map (.fvSort) free))
       gaps = nubOrd $
         [ g | (name, i) <- Map.toList st.lsGapOf, Set.member name wanted, Just g <- [IntMap.lookup i st.lsGaps], not g.gapDeep ]

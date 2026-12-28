@@ -4154,7 +4154,9 @@ runTernaryBuiltin TernaryReplace val1 val2 val3 = do
   old <- expectString val2
   new <- expectString val3
   -- Use Text.replace: replace needle replacement haystack
-  continueBackward $ ValString (Text.replace old new str)
+  if Text.null old
+    then userException $ UserError "REPLACE expects a text to look for, and was given an empty one"
+    else continueBackward $ ValString (Text.replace old new str)
 runTernaryBuiltin TernaryPost val1 val2 val3 = runPost val1 val2 val3
 runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dNum <- expectNumber dVal
@@ -4282,6 +4284,8 @@ runBinOp BinOpIndexOf    (ValString haystack) (ValString needle)
        then continueBackward $ ValNumber (-1)  -- not found
        else continueBackward $ ValNumber (fromIntegral $ Text.length before)
 -- SPLIT: STRING → STRING → LIST OF STRING
+runBinOp BinOpSplit      (ValString _)    (ValString "")    =
+  userException $ UserError "SPLIT expects a text to split at, and was given an empty one"
 runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   -- Text.splitOn returns [Text], convert to ValCons/ValNil list with proper allocation
   let parts = Text.splitOn delim text

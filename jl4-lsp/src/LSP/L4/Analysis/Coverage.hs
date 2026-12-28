@@ -586,14 +586,15 @@ coverTargetWith ce t
   -- One evaluation, within its time and its allocation. The result is forced
   -- inside both, so no work escapes them.
   evalExpr e = do
-    res <- try $ withAllocationLimit evalAllocationLimit $ timeout (secs * 1000000) $
+    res <- try $ withAllocationLimit evalAllocationLimit $ timeout (secs * 1000000) $ crashSaid $
       execEvalExprInContextOfModule ce.ceInputs.evalConfig tc.entityInfo e (ce.ceInputs.loaded.importEnv, tc.module') >>= evaluate . force
     pure case res of
       Left AllocationLimitExceeded ->
         Left (Exhausted "it ran past the 1 GiB an evaluation may allocate (a recursion with no end?)")
       Right Nothing -> Left (Exhausted ("it did not finish within " <> tshow secs <> "s"))
-      Right (Just Nothing) -> Left (Raised "the evaluator gave no result")
-      Right (Just (Just d)) -> case d.result of
+      Right (Just (Left crash)) -> Left (Raised ("the evaluator " <> crash))
+      Right (Just (Right Nothing)) -> Left (Raised "the evaluator gave no result")
+      Right (Just (Right (Just d))) -> case d.result of
         Reduction (Reduced nf) -> Right nf
         Reduction (ReducedErrored exc) -> Left (Raised (clipText 120 (oneLine (Text.unlines (prettyEvalException exc)))))
         Reduction (ReducedRefused why)

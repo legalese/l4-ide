@@ -63,7 +63,7 @@ numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
   roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, unusedLocalsFixture, refuseExitFixture, localsTrickyFixture, raisingFieldFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
+  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
   assumedRightFixture, refuseFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
@@ -77,6 +77,7 @@ valuesFixture        = fixtureDir </> "prove" </> "values.l4"
 partsFixture         = fixtureDir </> "prove" </> "parts.l4"
 everyRuleFixture     = fixtureDir </> "prove" </> "every-rule.l4"
 unreadFieldFixture   = fixtureDir </> "prove" </> "unread-field.l4"
+textFunctionsFixture = fixtureDir </> "prove" </> "text-functions.l4"
 integersFixture      = fixtureDir </> "prove" </> "integers.l4"
 collideFixture       = fixtureDir </> "prove" </> "collide.l4"
 localsFixture        = fixtureDir </> "prove" </> "locals.l4"
@@ -150,7 +151,7 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
+           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture]
 
@@ -1105,6 +1106,18 @@ spec bin = describe "l4 prove" $ do
     Output code sout _ <- runL4 bin ["prove", unreadFieldFixture]
     code `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("ignored, as no rule asked about reads it: `scoring` (FUNCTION" `isInfixOf`)
+
+  -- What a text function gives is not worked out, but it always gives
+  -- something. REPLACE of an empty text does not, and only a field's own values
+  -- show that, though the field is read by nothing the solver is given.
+  it "proves what holds whatever a text function gives, and tries the texts it is given" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", textFunctionsFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [22, 24, 26, 28, 30, 32, 34]
+      `shouldBe` ["proved", "proved", "proved", "refuted", "unknown", "refuted", "refuted"]
+    unwords (rowFor 32 sout) `shouldSatisfy` ("Division by zero" `isInfixOf`)
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the evaluator found this one: the assertion raises there: REPLACE expects a text to look for" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ignored" `isInfixOf`)
 
   -- A file with an error is decided where it is sound, and says what is not.
   it "leaves out what has an error and what reads it, names both, decides the rest, and exits 1" $ withZ3 $ do

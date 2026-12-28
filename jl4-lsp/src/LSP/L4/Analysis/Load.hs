@@ -13,6 +13,7 @@ module LSP.L4.Analysis.Load
   , loadUnevaluated
   , soundPart
   , evaluateImports
+  , crashSaid
   , leftOutLines
   , leftOutJson
     -- * What it says
@@ -23,6 +24,7 @@ module LSP.L4.Analysis.Load
 
 import Base
 import Control.Applicative ((<|>))
+import Control.Exception (SomeAsyncException (..), displayException, fromException, tryJust)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
@@ -105,6 +107,14 @@ evaluateImports :: EvalConfig -> (Module Resolved -> Module Resolved) -> [TypeCh
 evaluateImports evalConfig change = foldM evaluated mempty
  where
   evaluated env d = (<> env) . fst <$> execEvalModuleWithEnv evalConfig d.entityInfo env (change d.module')
+
+-- | Run the evaluator, and say so if it crashes: one rule that makes it do so
+-- must not take the rest of the report with it. A time or memory limit that
+-- runs out is not a crash.
+crashSaid :: IO a -> IO (Either Text a)
+crashSaid = tryJust \e -> case fromException e of
+  Just (SomeAsyncException _) -> Nothing
+  Nothing -> Just ("crashes there: " <> clipText 120 (Text.takeWhile (/= '\n') (Text.pack (displayException e))))
 
 -- | A checked file without the declarations and directives that have an error
 -- and those that read, directly or not, a name left out: here, or before, in a

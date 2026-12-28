@@ -76,7 +76,7 @@ import Control.Applicative ((<|>))
 import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
-import Control.Exception (bracket_)
+import Control.Exception (bracket_, evaluate)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import Data.Char (isAlphaNum, toUpper)
@@ -810,13 +810,15 @@ decide desk chain q ob
         evaluate' = do
           env <- if imported then evaluateImports desk.inp.evalConfig (bindAssumes values) (reverse (Rules.transitiveDependencies tc))
                  else pure desk.inp.loaded.importEnv
-          execEvalExprInContextOfModule desk.inp.evalConfig tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module')
-    mres <- timeout (ceiling (seconds * 1000000)) evaluate'
+          -- forced here, so that no part of it is worked out after its time
+          execEvalExprInContextOfModule desk.inp.evalConfig tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module') >>= evaluate . force
+    mres <- timeout (ceiling (seconds * 1000000)) (crashSaid evaluate')
     took <- subtract before <$> getMonotonicTime
     pure $ (took,) case mres of
       Nothing -> EvStopped ("did not finish within " <> showSeconds seconds)
-      Just Nothing -> EvOther "returned no result"
-      Just (Just d) -> case d.result of
+      Just (Left crash) -> EvOther crash
+      Just (Right Nothing) -> EvOther "returned no result"
+      Just (Right (Just d)) -> case d.result of
         -- Stuck on an ASSUME at a point where every ASSUME the lowering found
         -- has a value: one it could give none, or missed.
         Reduction (Reduced (MkNF (ValAssumed a))) -> EvOther (stuckOn a)
