@@ -738,6 +738,42 @@ spec = describe "the analysis requests" do
         answer <- answerTo server 2
         errorText answer `shouldSatisfy` maybe False ("reads the norm log" `Text.isInfixOf`)
 
+    it "does not date a deadline that names an imported rule which reads the clock" do
+      let lib = "`the period` MEANS ((DATE_SERIAL TODAY) MODULO 7) PLUS 3\n"
+      withClientUsing (\dir -> Text.writeFile (dir </> "quayside.l4") lib >> pure ([], [])) (object []) \server -> do
+        open server "task" 1 (Text.unlines
+          [ "IMPORT quayside"
+          , ""
+          , "TIMEZONE IS \"Asia/Singapore\""
+          , ""
+          , "DECLARE Person IS ONE OF Buyer"
+          , "DECLARE Action IS ONE OF pay"
+          , ""
+          , "GIVETH A DEONTIC Person Action"
+          , "`the sale` MEANS PARTY Buyer MUST pay WITHIN `the period`"
+          , ""
+          , "#TRACE `the sale` AT 0 WITH"
+          ])
+        t <- textOf server 2 "task"
+        t `shouldSatisfy` ("its deadline is not known here" `Text.isInfixOf`)
+    it "refuses a file whose import reads the norm log" do
+      let lib = Text.unlines
+            [ "DECLARE Person IS ONE OF Buyer"
+            , "DECLARE Action IS ONE OF pay"
+            , ""
+            , "GIVETH A DEONTIC Person Action"
+            , "`the sale` MEANS"
+            , "  PARTY Buyer"
+            , "  MUST pay"
+            , "  WITHIN 7"
+            , "  LEST (PARTY Buyer MAY pay PROVIDED OUTSTANDING (PARTY Buyer MUST pay))"
+            ]
+      withClientUsing (\dir -> Text.writeFile (dir </> "logged.l4") lib >> pure ([], [])) (object []) \server -> do
+        open server "task" 1 (Text.unlines ["IMPORT logged", "", "#TRACE `the sale` AT 0 WITH"])
+        requestOn server "task" 2 "l4/obligations" []
+        answer <- answerTo server 2
+        errorText answer `shouldSatisfy` maybe False ("reads the norm log" `Text.isInfixOf`)
+
   describe "a hover" do
     it "shows l4 prove's verdict on an #ASSERT that reads an ASSUME" do
       withAnsweringSolver \server -> do

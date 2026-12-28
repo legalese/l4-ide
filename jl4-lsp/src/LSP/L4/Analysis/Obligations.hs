@@ -11,12 +11,15 @@
 --
 -- It lists as unstable's @l4 lts@ does: a deadline is held to what the imported
 -- rules read ('closedInWith'), ledger rows are not forced for display, and a
--- file that reads the norm log is refused.
+-- file that reads the norm log is refused. A @#TRACE@ that produces no result
+-- is named in the text as not listed, in the words @l4 lts@ writes to stderr;
+-- the JSON holds the listed ones, as @l4 lts --json@ does.
 module LSP.L4.Analysis.Obligations
   ( ObligationsConfig (..)
   , defaultObligationsConfig
   , ObligationsReport (..)
   , listObligations
+  , collectReports
   , obligationsJson
   , obligationsText
   ) where
@@ -24,12 +27,14 @@ module LSP.L4.Analysis.Obligations
 import Base
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
+import qualified Data.Text as Text
 
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, skipLedgerDisplay)
 import L4.Lts.Explore (readsNormLogRefusal)
 import L4.Lts.List (TraceReport, renderReports, reportJson, reportOfWith)
-import L4.Lts.WhatIf (Rig (..), closedInWith, tracesOf)
+import L4.Lts.WhatIf (Rig (..), Trace (..), closedInWith, tracesOf)
+import L4.Print (prettyLayout)
 import L4.Syntax (Module (..), Resolved, moduleReadsNormLog)
 
 import qualified LSP.L4.Rules as Rules
@@ -45,6 +50,8 @@ defaultObligationsConfig = ObligationsConfig {showSteps = False}
 data ObligationsReport = ObligationsReport
   { config :: ObligationsConfig
   , traces :: [TraceReport]
+  , unlisted :: [Text]
+    -- ^ the contract of each @#TRACE@ that produced no result
   }
 
 -- | List every @#TRACE@ of a checked module, given its imports' environment,
@@ -54,8 +61,10 @@ listObligations cfg evalConfig tc importEnv
   | any moduleReadsNormLog (tc.module' : imported) =
       pure (Left (readsNormLogRefusal "the obligations analysis"))
   | otherwise = do
-      reports <- traverse (reportOfWith (closedInWith imported rig) rig) (tracesOf tc.module')
-      pure (Right ObligationsReport {config = cfg, traces = catMaybes reports})
+      let closed = closedInWith imported rig
+      listed <- for (tracesOf tc.module') \ tr ->
+        (prettyLayout tr.trContract,) <$> reportOfWith closed rig tr
+      pure (Right (collectReports cfg listed))
  where
   imported = importedModules tc
   rig = MkRig
@@ -64,6 +73,15 @@ listObligations cfg evalConfig tc importEnv
     , rigEnv = importEnv
     , rigModule = tc.module'
     }
+
+-- | The report of a file's traces, each given as its contract and what listing
+-- it came to.
+collectReports :: ObligationsConfig -> [(Text, Maybe TraceReport)] -> ObligationsReport
+collectReports cfg listed = ObligationsReport
+  { config = cfg
+  , traces = [ r | (_, Just r) <- listed ]
+  , unlisted = [ c | (c, Nothing) <- listed ]
+  }
 
 -- | The modules a file imports, transitively, each once.
 importedModules :: Rules.TypeCheckResult -> [Module Resolved]
@@ -80,4 +98,8 @@ obligationsJson :: ObligationsReport -> Aeson.Value
 obligationsJson r = Aeson.toJSON (map (reportJson r.config.showSteps) r.traces)
 
 obligationsText :: ObligationsReport -> Text
-obligationsText r = renderReports r.config.showSteps r.traces
+obligationsText r
+  | null r.unlisted = renderReports r.config.showSteps r.traces
+  | otherwise = Text.intercalate "\n" (notes <> [renderReports r.config.showSteps r.traces | not (null r.traces)])
+ where
+  notes = [ "A #TRACE produced no result and is not listed: " <> c | c <- r.unlisted ]

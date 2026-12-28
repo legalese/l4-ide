@@ -10,7 +10,7 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..))
-import LSP.L4.Analysis.Obligations (ObligationsConfig (..))
+import LSP.L4.Analysis.Obligations (ObligationsConfig (..), collectReports, defaultObligationsConfig, obligationsText)
 import LSP.L4.Analysis.Protocol
 import LSP.L4.Analysis.Prove (ProveConfig (..), settingSolvers)
 import LSP.L4.Analysis.Solver (SolverKind (..))
@@ -81,6 +81,15 @@ spec = describe "the analysis requests' parameters" do
     it "leaves the step log out unless it is asked for" do
       fmap (.showSteps) (obligationsWith []) `shouldBe` Right False
       fmap (.showSteps) (obligationsWith ["steps" .= True]) `shouldBe` Right True
+
+  describe "l4/obligations' report" do
+    it "names a #TRACE that produced no result, and does not say the file has none" do
+      let text = obligationsText (collectReports defaultObligationsConfig [("`the sale`", Nothing)])
+      text `shouldBe` "A #TRACE produced no result and is not listed: `the sale`"
+
+    it "says there is nothing to do for a file with no #TRACE" do
+      obligationsText (collectReports defaultObligationsConfig [])
+        `shouldBe` "No #TRACE directives found in this file. Nothing to do."
 
   describe "l4/prove" do
     it "keeps the solvers in the order given" do
