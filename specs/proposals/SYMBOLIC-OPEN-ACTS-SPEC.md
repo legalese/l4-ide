@@ -1,6 +1,6 @@
 # Symbolic open acts: `l4 explore` splits a number where the contract splits it
 
-**Status:** Proposal, 2026-12-29. Nothing here is built, and nothing here is ruled. It needs an amendment to R-L4, which is proposed in the same change in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
+**Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
 **Author:** drafted by Claude for Meng Wong.
 **Scope:** acts whose open number is read only while the act is being taken (Stage 1). A number that lives on in the contract is registered as deferred (D-L11), not designed.
 **Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4. Line numbers are `unstable` at `d477316e9`.
@@ -153,11 +153,13 @@ The third row is the one to worry about.
 Before building, read what the step and the `EVERY` joins take from an event besides its match and its guard (`L4.EvaluateLazy.DeonticStep`, `ContractFrame`, `Endings`).
 A test should also explore the finite twin of every split contract in the corpus, with two numbers from each class, and compare.
 
-## 9. Rulings asked for
+## 9. Rulings (ruled 2026-12-29, in session, not on a bench)
 
-- **R-OA1 Amend R-L4** as proposed there: a split with a proof is not a sample. **Recommendation: accept.**
-- **R-OA2 On by default, or behind a flag?** On by default changes the graph of a contract that is refused today, and only for someone who has a solver. **Recommendation: on by default, with `--no-split` to get today's answer**, because a refusal nobody lifts is a gap nobody sees.
-- **R-OA3 Is a complete split good enough for exit 0?** It rests on the solver's word, as `proved impossible` does in `l4 coverage`, which exits 0. **Recommendation: yes, with the solver named on the coverage line.**
+Meng was asked the three questions together and answered "Yes, yes, yes."
+
+- **R-OA1 Amend R-L4** as proposed there: a split with a proof is not a sample. **Recommendation: accept.** **Ruled 2026-12-29: accept.**
+- **R-OA2 On by default, or behind a flag?** On by default changes the graph of a contract that is refused today, and only for someone who has a solver. **Recommendation: on by default, with `--no-split` to get today's answer**, because a refusal nobody lifts is a gap nobody sees. **Ruled 2026-12-29: on by default, with `--no-split`.**
+- **R-OA3 Is a complete split good enough for exit 0?** It rests on the solver's word, as `proved impossible` does in `l4 coverage`, which exits 0. **Recommendation: yes, with the solver named on the coverage line.** **Ruled 2026-12-29: yes, with the solver named.**
 
 ## 10. Deferred: a number that lives on (D-L11)
 
