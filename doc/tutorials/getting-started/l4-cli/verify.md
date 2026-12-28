@@ -46,11 +46,11 @@ It looks only at how conditions are joined with `AND`, `OR` and `NOT`. It does n
 
 ## Exit status
 
-| Status | Meaning                                 |
-| ------ | --------------------------------------- |
-| 0      | no findings                             |
-| 1      | the file or an option could not be used |
-| 2      | at least one finding                    |
+| Status | Meaning                                                                                               |
+| ------ | ----------------------------------------------------------------------------------------------------- |
+| 0      | no findings                                                                                           |
+| 1      | the file has an error (the rules that don't use it are still checked), or an option could not be used |
+| 2      | at least one finding                                                                                  |
 
 ## Related pages
 

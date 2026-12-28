@@ -62,7 +62,7 @@ Each condition is a cover point (`c1`, `c2`). Each row is one combination of the
 - **impossible**: z3 proved no input reaches it (here: above 50000 but not above 10000).
 - **UNDECIDED**: neither; the reason is shown. Never counted as covered.
 
-`--all` lists every witness. A rule that reads an `ASSUME`, uses `FETCH` or `POST`, or reads strings or dates is listed as not covered, with the reason.
+`--all` lists every witness. A rule that reads an `ASSUME`, or uses `FETCH` or `POST`, is listed as not covered, with the reason and what to change.
 
 ## `l4 prove`: true for every value
 
@@ -87,32 +87,36 @@ l4 prove  tax-bounds.prove.l4
                   the evaluator agrees: the assertion is FALSE there
 
   2 #ASSERTs: 1 proved, 1 refuted
-  rules from imported files, read without checking them for errors they can raise: `the tax on`
   solver: Z3 version 4.15.4
 ```
 
 The second claim fails for a negative income: the rule gives 0, which is more than 30% of -5.
 
-| Verdict   | Meaning                                                                              |
-| --------- | ------------------------------------------------------------------------------------ |
-| `proved`  | holds for every value (and spot-checked by the evaluator)                            |
-| `refuted` | fails at the values shown, and the evaluator agrees                                  |
-| `unknown` | out of reach, with the reason: strings, dates, lists and recursion are not supported |
-| `DEFECT`  | the solver and the evaluator disagree: a bug in `l4 prove`; please report it         |
+| Verdict   | Meaning                                                                                      |
+| --------- | -------------------------------------------------------------------------------------------- |
+| `proved`  | holds for every value (and spot-checked by the evaluator)                                    |
+| `refuted` | fails at the values shown, and the evaluator agrees                                          |
+| `partial` | holds within the limits shown (lists of up to 20 items, say), with a value they do not cover |
+| `unknown` | out of reach, with every reason and what to change                                           |
+| `DEFECT`  | the solver and the evaluator disagree: a bug in `l4 prove`; please report it                 |
+
+No `#ASSERT` yet? `l4 prove FILE --all` asks of every rule whether it answers for every input, and whether a yes-or-no rule can be both.
 
 An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer. [Prove an assertion for every input](proving-assertions.md) says more: how each answer is checked, the second solver, and the limits.
 
 ## In scripts and CI
 
+A rule with an error does not stop the others: it is left out, with the rules that use it, and named at the top of the report. The exit status is then 1.
+
 All three take `--json` for a machine-readable report, and `--color always|never|auto`. Colour is on only in a terminal, and off when `NO_COLOR` is set.
 
-| Exit | `verify`                      | `coverage`                                 | `prove`                                     |
-| ---- | ----------------------------- | ------------------------------------------ | ------------------------------------------- |
-| 0    | no findings                   | every case decided                         | everything proved or holds                  |
-| 1    | the file could not be checked | the file could not be checked              | the file could not be checked, or no solver |
-| 2    | findings                      | a case undecided                           | a claim refuted or failing                  |
-| 3    |                               | a rule covered only roughly, or not at all | a claim unknown                             |
-| 4    |                               |                                            | a `DEFECT`                                  |
+| Exit | `verify`              | `coverage`                                 | `prove`                             |
+| ---- | --------------------- | ------------------------------------------ | ----------------------------------- |
+| 0    | no findings           | every case decided                         | everything proved or holds          |
+| 1    | the file has an error | the file has an error                      | the file has an error, or no solver |
+| 2    | findings              | a case undecided                           | a claim refuted or failing          |
+| 3    |                       | a rule covered only roughly, or not at all | a claim unknown or partial          |
+| 4    |                       |                                            | a `DEFECT`                          |
 
 `l4 COMMAND --help` says exactly what each check does and does not establish.
 

@@ -48,6 +48,12 @@ l4 lts lts-list-example.l4
   l4 lts lts-list-example.l4 --contract 'sale contract'
   ```
 
+- **See every contract in the file at the start,** with no `#TRACE` needed. A contract that takes inputs is shown with sample values:
+
+  ```bash
+  l4 lts lts-list-example.l4 --all
+  ```
+
 - **See how it got here.** `--steps` adds what the contract did with each event.
 
 ## Options
@@ -55,16 +61,17 @@ l4 lts lts-list-example.l4
 | Option             | What it does                                                                                   |
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
+| `--all`            | also shows every contract that no `#TRACE` runs, at the start                                  |
 | `--steps`          | adds what happened at each event                                                               |
 | `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
 | `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                       |
 
 ## Exit status
 
-| Status | Meaning                                                                        |
-| ------ | ------------------------------------------------------------------------------ |
-| 0      | the list is written, also when a contract is in breach or there is no `#TRACE` |
-| 1      | the file or an import has an error, or `--contract` names no rule it can show  |
+| Status | Meaning                                                                                                                          |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | the list is written, also when a contract is in breach or there is no `#TRACE`                                                   |
+| 1      | the file or an import has an error (the contracts that don't use it are still listed), or `--contract` names no rule it can show |
 
 ## Related pages
 

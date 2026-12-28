@@ -128,6 +128,7 @@ See [RAND and ROR](consequences.md#rand-and-ror).
 | Option            | What it does                                                                                                                            |
 | ----------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `--contract NAME` | shows a rule before anything has happened, without a `#TRACE`. The rule must take no inputs. Leave out the backticks: `"sale contract"` |
+| `--all`           | also shows every contract that no `#TRACE` runs, before anything has happened. One that takes inputs is shown with sample values        |
 | `--steps`         | adds what each event did                                                                                                                |
 | `--json`          | gives the same answers as JSON                                                                                                          |
 | `--fixed-now`     | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`                                                                |
