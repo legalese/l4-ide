@@ -442,7 +442,7 @@ sign-off from both sides' specs in their next revision.
   dates silently falling back to concrete; DateSAT is the candidate date-encoding fix.
   Corrected 2026-12-29: CUTECat is no longer a fork pinned to Catala 0.10.0.
   It is still not merged, but it is carried on branches of `CatalaLang/catala` itself: `cutecat-refacto` was last committed to on 2026-12-18 and was then 15 commits ahead of `master` and 0 behind (`gh api repos/CatalaLang/catala/compare/master...cutecat-refacto`).
-  Whether its handling of lists and of month and year dates has changed there was not checked; the paper (arXiv 2410.18212) gives both as evaluated concretely, at the cost of completeness.
+  Whether its handling of lists and of month and year dates has changed there was not checked; the paper (arXiv 2410.18212) says that operations on lists and dates are only partially supported, and that those with no symbolic encoding are evaluated concretely, at the cost of completeness.
   Updated 2026-10-30: route 1 is built on draft PR legalese/l4-ide#784 (`l4 prove`), not yet merged into `unstable`.
   Updated 2026-12-02: #784 merged into `unstable` on 2026-11-12, so route 1 is shipped as `l4 prove`; the two sentences below were re-read on unstable at `ff8a24b01` on 2026-12-02 and still hold; only the line cite moved.
   That PR also closes §8.4's witness gap as a design: `l4 export catala` writes one test scope per realisable combination of a ladder's conditions, calling the real emitted scope with a witness the evaluator checks; z3 only proves combinations impossible or finds a witness when the fixed candidate set has none.

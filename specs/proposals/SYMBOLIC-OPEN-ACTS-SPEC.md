@@ -4,7 +4,7 @@
 **Author:** drafted by Claude for Meng Wong.
 **Scope:** acts whose open number is read only while the act is being taken (Stage 1). A number that lives on in the contract is registered as deferred (D-L11), not designed.
 **Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4. Line numbers are `unstable` at `d477316e9`.
-**Order:** build after `main` is merged into `unstable`, because the prover's lowering has changed on both sides (§6), and after the explorer's known silent faults are mended (§6.1).
+**Order:** build after `main` is merged into `unstable`, because the prover's lowering has changed on both sides (§6), and after the explorer's known silent faults are mended or named on the coverage line (§6.1).
 
 ## 1. The gap
 
@@ -51,7 +51,7 @@ For each obligation in force of that party whose action pattern can match the sh
 - it matches, and its `PROVIDED` is true;
 - working it out raises an error.
 
-The list of outcomes, one per obligation, is the number's **signature**, and a class is all the numbers with one signature.
+The list of outcomes, one per obligation and one per closing line (below), is the number's **signature**, and a class is all the numbers with one signature.
 
 Probes, all with `l4 run`:
 
@@ -78,6 +78,10 @@ UNTIL PARTY Tenant DOES pay n PROVIDED n AT LEAST 500
 Both 150 and 600 satisfy the one duty to pay, so they would share a signature.
 With `l4 run`, `pay 150` leaves the Landlord's repair owed, and `pay 600` ends the whole contract (re-run 2026-12-29).
 So every closing line in force that can match the act has an entry of its own in the signature, with the same four outcomes.
+A closing line can also go on to use the number.
+A notice can name the last day itself (`EXPIRES ON d WHEN PARTY Tenant DOES give notice d`), and the `HENCE` of an `UNTIL` can read the number that ended it.
+Two numbers with the same outcomes then lead to different positions, so such a number lives on (§3.1) and is refused.
+Both were run with `l4 run` on 2026-12-29: after notice for day 20 a repair on day 30 is too late, and after notice for day 40 it counts; and after `pay 600` a refund of 600 is what is owed, while after `pay 700` it is not.
 Nothing goes wrong today, because `l4 explore` refuses a contract with an `UNTIL` or an `EXPIRES`.
 If that refusal is lifted before the signature counts closing lines, a split beside one must be refused.
 
@@ -89,6 +93,7 @@ The finite twin of the first contract agrees: 100, 150 and 199 lead to the same 
 
 The number must not occur, by the scope of its name, in the obligation's `HENCE`, or in its `LEST` where that is what the act leads to (a `SHANT`).
 The same goes for every other obligation in force that the act could fulfil.
+The same holds for a closing line: the number must not occur in its last day, in its withdrawal, or in what follows it.
 A second `MUST pay amount` inside a `LEST` may be a new name spelled alike, so the test is on the resolved name and not on its text.
 `the lease` above is such a case.
 
@@ -106,7 +111,7 @@ That is a use, but a harmless one: the class's chosen number is printed, and at 
 5. If it proves there is none, the split is complete.
 
 This is the loop of CUTECat (Goutagny, Fromherz and Monat, ESOP 2025, arXiv 2410.18212): run with real values, then ask a solver for an input that would go another way.
-It ends, because _k_ obligations have at most 4 to the power _k_ signatures.
+It ends, because _k_ obligations and closing lines have at most 4 to the power _k_ signatures.
 
 **One semantics.**
 The evaluator decides every signature and makes every move.
@@ -132,16 +137,19 @@ A split is asked for at each position, for each act with an open number, at each
 | one question of this kind, starting z3 each time                                                                  | about 10 ms                 |
 | 500 such questions in one z3 process                                                                              | about 16 ms for all of them |
 
-So for `the lease` the solver costs at most about 3 seconds if it is started for every instant, and next to nothing if one process is kept.
+So for `the lease`, at one question for each instant, the solver costs about 3 to 5 seconds if it is started each time, and well under a second if one process is kept.
+That is an estimate and not a bound: §4 asks once more for each class the ready numbers missed, and the 330 instants include those of the two acts that have no number.
 A guard that does not read the clock gives the same formula at every instant, so an answer kept by its formula saves most of the questions.
-The z3 times are for a two-line question about one number, on a busy machine, with z3 4.16.0. A guard with more numbers or with division will cost more, and that is not measured.
+The z3 times are for a two-line question about one number, on a busy machine, with z3 4.16.0.
+The 500 were asked with `push` and `pop`.
+A guard with more numbers or with division will cost more, and that is not measured.
 
 The larger cost is likely to be the evaluator's.
 The check of §4 asks it for a signature at 64 points for each split, and each class adds a move to replay.
 Neither is measured, because nothing is built.
-For comparison, CUTECat's largest run took 6 h 37 min, of which 366 seconds were spent in the solver.
+For comparison, CUTECat's largest run took 6 h 37 min, of which 366 seconds were spent in the solver; the same paper reports that the solver takes most of the time on its small examples.
 
-The bound of 4 to the power _k_ is for _k_ obligations that can all match one act, and is reached only if their guards are independent.
+The bound of 4 to the power _k_ is for _k_ obligations and closing lines that can all match one act, and is reached only if their guards are independent.
 `--max-acts` stops a split that grows past it, and the refusal says so.
 
 ## 5. What a reader sees
@@ -175,7 +183,8 @@ Split by hand into two finite amounts it explores to 17 states and exits 0 with 
 1. The explorer's known silent faults are mended, or are named on the coverage line of a graph they can touch.
 2. The prover has passed its own regression cases on the merged build, because R-OA3 lets its word decide exit 0. `main`'s prover was corrected for false proofs as late as 2026-12-28 (legalese/l4-ide#1519).
 
-A reason to prefer `main`'s lowering: its `AtomSpace` has `asGives`, which says whether a condition gives a value at all (`jl4-core/src/L4/Prove/Lower.hs:1921` on `main` at `e19bc867b`). That is the "raises an error" outcome of §3, and `unstable`'s has no such field, only `asUnguarded`, which asks about a combination without that condition.
+A reason to prefer `main`'s lowering: its `AtomSpace` has `asGives`, which says whether a condition gives a value at all (`jl4-core/src/L4/Prove/Lower.hs:1921` on `main` at `e19bc867b`).
+That is the "raises an error" outcome of §3, and `unstable`'s has no such field: there `asScript` requires every condition to give a value, and `asUnguarded` asks about the same combination without that requirement.
 
 ## 7. Landed when
 
@@ -186,7 +195,6 @@ A reason to prefer `main`'s lowering: its `AtomSpace` has `asGives`, which says 
 5. Without a solver, every output is what it is today, byte for byte.
 6. The sweep of §1 is run again, and this file says how many of the 48 graphs changed.
 7. `doc/reference/regulative/explore.md` says what a class is, under "Acts the rule leaves open", and lists the solver's claim under its silent failures.
-
 8. The contract with the closing line of §3 is a fixture: either `pay 150` and `pay 600` lead to different positions, or the split is refused.
 9. The solver calls, evaluator runs and seconds for `lease.l4` are written into §4.1 in place of the estimate.
 
