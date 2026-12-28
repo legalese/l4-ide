@@ -63,8 +63,11 @@ cp "$root/jl4/examples/bpmn/expected/tenancy-fork.fidelity.txt"  "$d/C.fidelity.
 "$L4" lts "$d/probes.l4" --steps                               > "$d/probes.out"
 
 # ---- 4. promissory-note.l4 / `Payment Obligations`, the file's own second
-#         #TRACE (line 192): one late payment, sitting in the LEST arm ----
-d="$here/promissory-note"; src="$root/jl4/examples/legal/promissory-note.l4"
+#         #TRACE (line 192): one late payment, sitting in the LEST arm.
+#         source.l4 is the note that run 2's artifacts were cut from. The
+#         corpus file was corrected on 2026-12-29 (OF-20) and answers Q5
+#         differently. ----
+d="$here/promissory-note"; src="$d/source.l4"
 "$L4" lts "$src"        | lts_block 2                          > "$d/A.txt"
 "$L4" lts "$src" --json | jq '.[1]'                            > "$d/lts.json"
 "$L4" state-graph "$src" | dot_for '"Payment Obligations"'     > "$d/B.dot"

@@ -107,6 +107,13 @@ GIVEN `Outstanding Payment Amount` IS A Money
                                           `Amount Transferred`
                                           `Next Payment Due Amount With Penalty` -- Now `The Borrower` gets the installment amount with Penalty
                        WITHIN  `Default After Days Beyond Commencement`
+                       HENCE   `Payment Obligations`        -- Paid late, but paid: the note goes on with the installments still to come.
+                                  (Money WITH               -- Without this HENCE, one late payment would end the whole note.
+                                      Currency  IS `Monthly Installment Amount`'s Currency
+                                      Value     IS `Outstanding Payment Amount`'s Value -- The penalty is the price of being late. It repays nothing, so we don't subtract it.
+                                                        MINUS (`Amount Transferred`'s Value
+                                                                  MINUS (`Next Payment Due Amount With Penalty`'s Value
+                                                                            MINUS `Next Payment Due`'s Amount's Value)))
                        LEST    PARTY  `The Borrower`
                                MUST   `pay monthly installment to`
                                           `The Lender`
@@ -192,7 +199,7 @@ GIVEN `Outstanding Payment Amount` IS A Money
 #TRACE `Payment Obligations` `Total Repayment Amount` AT Day (February 4 2025) WITH
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (April 3 2025)
 
--- In this last #TRACE you see the state after just one event where Borrower pays once and late.
+-- In this second #TRACE you see the state after just one event where Borrower pays once and late, and without the penalty.
 -- The #TRACE returns the next obligation definition. Because the late payment
 -- was offered to this residual obligation (it reveals that the first monthly
 -- deadline expired, so it is re-offered to the LEST reparation, whose PROVIDED
@@ -211,10 +218,42 @@ GIVEN `Outstanding Payment Amount` IS A Money
 -- MUST `pay monthly installment to` `The Lender`
 --                                    `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`
 -- WITHIN 44
--- HENCE FULFILLED
+-- HENCE `Payment Obligations` OF what is still owed once this payment, without its penalty, is taken off
 -- LEST PARTY `The Borrower`
 -- MUST `pay monthly installment to` `The Lender`
 --                                   `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`
+
+#TRACE `Payment Obligations` `Total Repayment Amount` AT Day (February 4 2025) WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (April 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (May 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (June 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (July 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (August 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (September 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (October 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (November 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (December 4 2025)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (January 4 2026)
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT Day (February 4 2026)
+
+-- The first installment is paid late, with the 5% penalty, and the other eleven on time: [FULFILLED].
+-- That is 27,190.35 in all, against 27,077.52 for twelve on time: 112.83 more, the penalty on one installment.
+
+#TRACE `Payment Obligations` `Total Repayment Amount` AT Day (February 4 2025) WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
+    WAITUNTIL (Day (April 4 2026))
+
+-- The first installment is paid late, with the penalty, and then nothing more. A year later the note is not
+-- [FULFILLED]: the borrower owes `All Outstanding Debts`, 24,933.85, which is the rest of the note and one
+-- more penalty. It is not a breach either, because this note sets no deadline for that last demand.
+
+#TRACE `Payment Obligations` `Total Repayment Amount` AT Day (February 4 2025) WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
+    WAITUNTIL (Day (April 4 2026))
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 24821.03) AT Day (April 5 2026)
+
+-- The rest of the note is 24,821.03, and paying just that is not enough, because the second penalty is owed too.
 
 § `Promissory Appendix`
 

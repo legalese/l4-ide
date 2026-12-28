@@ -772,9 +772,11 @@ None of them carries a balance, and none has it.
 
 ## OF-20 — in the promissory note, one late payment ends the whole loan
 
-**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. FIXED in the pull request that carries this line. Not filed.**
 
 Found on 2026-12-29, while looking for OF-18 in other contracts, and measured with an `l4` built from `d477316e9`.
+It was known before: the answer key of the reader experiment in `etc/lts-reader-proxy/promissory-note/truth.json` says that a late payment "ends the twelve-installment note", and adds that "a reader may reasonably expect otherwise".
+Everything down to "How it was fixed" describes the note before the fix, and the line numbers there are those of `d477316e9`.
 In `` `Payment Obligations` ``, the `LEST` branch for a late payment has a `WITHIN` and a `LEST` and no `HENCE` (`:102-116`), so a borrower who pays one instalment late, with the penalty, is `FULFILLED` and owes nothing more.
 The file's comment on its last `#TRACE` prints the residual, `HENCE FULFILLED` included, without remarking on it.
 
@@ -786,6 +788,67 @@ The file's comment on its last `#TRACE` prints the residual, `HENCE FULFILLED` i
 ```
 
 The balance there starts at the total repayment, interest included, and falls by the amount paid, so OF-18 itself is not in it.
+
+**How it was fixed.** ANSWERED 2026-12-29, decided by Claude, pending Meng's review: the late branch has a `HENCE` that goes on with the instalments still to come, and the penalty is not taken off the balance.
+Three `#TRACE`s in the file show it: the first instalment late with its penalty and eleven more on time is `FULFILLED`, 27,190.35 in all against 27,077.52 on time; one late payment and then nothing leaves 24,933.85 owed; and paying 24,821.03 of that is not enough, as it would be if the first penalty had come off the balance.
+The reader experiment keeps the old note, as `etc/lts-reader-proxy/promissory-note/source.l4`, because its artifacts were cut from that note and its readers were scored on them.
+
+**The same shape elsewhere**, a `LEST` that ends in performance while the rule goes on in its own `HENCE`.
+Every `LEST` under `jl4/examples/legal` that starts another duty was read:
+
+- `promissory-note.l4`, the late branch: this finding.
+- `promissory-note.l4`, the last demand, for all outstanding debts: right to end there, since everything is paid. It has another fault, OF-22.
+- `ceo-performance-award.l4:370`, forfeit the unvested shares when eligible service ends: not the shape; that rule does not go on.
+- `modal-words-chosen.l4:20` and `modal-words-default.l4:19`, the landlord may post a notice when the rent is late: not the shape, since the rule does not go on. It does let the unpaid rent go; the two files exist to show the wording of the modal words.
+- `modal-words-chosen.l4:26` and `modal-words-default.l4:25`, `LEST FULFILLED` when the landlord does not use a permission to enter: harmless, since nothing is owed for an unused permission.
+- The other contracts there have no `LEST`.
+
+Outside that folder, `jl4/experiments/promissory-note-amount.l4:95` and `promissory-note-tracking.l4:90` are earlier drafts of this note and have the fault. They are not mended.
+
+---
+
+## OF-21 — in the promissory note, the time allowed for each instalment grows, up to a year for the last
+
+**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+
+Found on 2026-12-29, while fixing OF-20.
+`` `Next Payment Due Date` `` is a number of days from the date of the note: 41 for the first instalment, 71 for the second, 376 for the twelfth.
+It is used as the `WITHIN` (`:96`), and a `WITHIN` counts from the act before it.
+So a borrower who pays the first on day 28 has until day 99 for the second and not until day 71, and has 376 days after the eleventh payment to make the twelfth.
+The delay adds up: twelve payments, each on its last allowed day, end on day 2,500 without a penalty.
+`` `Default After Days Beyond Commencement` `` (`:109`) is the same kind of number, and it counts from the deadline that was missed, so the first default comes after day 102 and not after day 61.
+
+**Witness**, appended to a copy of the file: the second payment, on day 99, is taken as on time, without a penalty; on day 100 it is late.
+
+```l4
+#TRACE `Payment Obligations` `Total Repayment Amount` AT 0 WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT 28
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT 99
+```
+
+---
+
+## OF-22 — in the promissory note, the last demand has no deadline, so the borrower is never in breach
+
+**Severity: a silent gap in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+
+Found on 2026-12-29, while fixing OF-20; the reader experiment's answer key says it too.
+The last `LEST`, for `` `All Outstanding Debts` ``, has no `WITHIN` and no `LEST` (`:117-123`), so a borrower who stops paying owes the whole rest of the note for ever and is never in `BREACH`.
+After one late payment and then nothing, the state on day 100,000 is still that demand.
+The note does not say how long the borrower has, so a fix has to choose a number of days.
+
+---
+
+## OF-23 — in the promissory note, four smaller things a lawyer would raise
+
+**Severity: mostly terms that the note does not state, in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+
+Found on 2026-12-29 by an independent reader of the fix for OF-20.
+
+- **Part payments do not count.** Two halves of an instalment, both in time, leave the whole instalment owed, and the last demand cannot be paid in two parts.
+- **The last demand includes interest not yet earned**, 27,190.32 on day 103 if nothing was paid, and paying early earns no rebate. The course's loan does the opposite (OF-18).
+- **The 5-cent tolerance is not used to decide whether the note is paid** (`:88`). A payment of 27,077.46 on day 1 is accepted, leaves 3 cents owed, and the note is not `FULFILLED`.
+- **The dates disagree.** `` `Note Date` `` is 4 February 2024 (`:9`) and no rule uses it, while every `#TRACE` starts on 4 February 2025.
 
 ---
 
@@ -813,4 +876,7 @@ Filed by whoever holds GitHub write authority. **Nothing here has been posted ex
 | OF-17      | **FILED** 2026-10-13 as smucclaw/l4-ide#1041. The `GIVETH` gap is live on `main` and `unstable`; the `WHERE` half on `main` only (#545 merged into `main` on 2026-10-14 with it).                   |
 | OF-18      | **FIXED** on the three copies, in the pull request that carries this line. Nothing to file.                                                                                                         |
 | OF-19      | **FIXED** in the same pull request. Nothing to file.                                                                                                                                                |
-| OF-20      | New issue, or straight to a PR. Nothing is posted.                                                                                                                                                  |
+| OF-20      | **FIXED** in the pull request that carries this line. Nothing to file.                                                                                                                              |
+| OF-21      | New issue, or straight to a PR. Nothing is posted.                                                                                                                                                  |
+| OF-22      | New issue, or straight to a PR once the number of days is decided. Nothing is posted.                                                                                                               |
+| OF-23      | New issue, or decided together with OF-21 and OF-22. Nothing is posted.                                                                                                                             |

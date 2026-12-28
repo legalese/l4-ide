@@ -126,13 +126,15 @@ So `every-run-example/B`, `tenancy/B`, `promissory-note/B` and `promissory-note/
 run-2 readers byte-identically to run 1 — four cells that measure the instrument rather than the
 artifact.
 
+> **The promissory note's key was stale until it was corrected on 2026-09-21; see `truth.json`'s `corrected` key.** What follows is the warning as it stood before that, kept as the record.
+>
 > **The promissory note's key is STILL STALE, and it is now stale against the committed artifact.**
 > This warning stood here before run 2 and was not acted on, so it is restated as a defect rather
 > than a risk. `promissory-note/truth.json` answers with a reparation deadline of day 739769 /
 > 3 June 2025 / 61 days from the position. `12055ae73` (2026-09-17,
 > EVERY-EACH-QUANTIFIER-SPEC §5.2) anchors a `LEST` at the missed deadline rather than at the late
 > act, so the list says **739752 (44 from now)** — day 102 after commencement, 17 May 2025; see
-> `jl4/examples/legal/promissory-note.l4:202-208`. **The 2026-09-21 re-cut moved `A.txt` to 739752
+> `promissory-note/source.l4:202-208`. **The 2026-09-21 re-cut moved `A.txt` to 739752
 > and left `truth.json` at 739769**, which is exactly the split the `drift` key says must never
 > happen, and run 2's readers were marked wrong for printing the artifact's own number: eight of
 > A's eleven misses on that contract name the day serial as a ground (RESULTS.md §6.6).
@@ -140,6 +142,13 @@ artifact.
 > **Fix the key and re-cut in ONE change, before quoting any `promissory-note` column from run 2.** > `truth.json`'s `drift` key spells out the substitutions. Correcting the key without re-cutting A,
 > or re-cutting A without correcting the key, puts the two on different trees either way — and the
 > second is what happened.
+
+**The promissory note is cut from `promissory-note/source.l4`, a copy, and not from the corpus.**
+The corpus file, `jl4/examples/legal/promissory-note.l4`, was corrected on 2026-12-29: one late payment used to end the whole note, and now the note goes on (OF-20 in `specs/todo/OPEN-FINDINGS-2026-09-05.md`).
+The artifacts of both runs were cut from the note before that, the answer to Q5 in `truth.json` is right for that note only, and Q5 is scored in `RESULTS.md`.
+So `source.l4` keeps the note that run 2's artifacts were cut from, and `prepare.sh` cuts from it.
+Run 1's was the same rule, spelled with `EXACTLY`, and its clock ran differently (above).
+Wherever this directory names the corpus file and a line, read `source.l4`; the exception is the header comment in `probes.l4`, whose line numbers are those of run 1's note.
 
 **What run 2 changed in A, and why it is two things and not one.** On 2026-09-21 the what-if
 stopped refusing a bound pattern variable and began answering for the SET of acts it describes

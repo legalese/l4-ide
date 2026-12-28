@@ -15,23 +15,31 @@ promissory-note.l4:104:35-47:
       `Promissory Note`.Parties.`The Lender` (at promissory-note.l4:46:1-13)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
-promissory-note.l4:112:43-55:
+promissory-note.l4:119:43-55:
   I found a problem while checking the definition of `Payment Obligations`:
     In this action, `The Lender` refers to
     
       `Promissory Note`.Parties.`The Lender` (at promissory-note.l4:46:1-13)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
-promissory-note.l4:165:1-30:
+promissory-note.l4:172:1-30:
   Money OF "USD", 2077.49370354708
-promissory-note.l4:167:1-31:
+promissory-note.l4:174:1-31:
   Money OF "USD", 27077.49370354708
-promissory-note.l4:169:1-30:
+promissory-note.l4:176:1-30:
   0.0125
-promissory-note.l4:171:1-35:
+promissory-note.l4:178:1-35:
   Money OF "USD", 2256.4578086289234
-promissory-note.l4:176:1-188:111:
+promissory-note.l4:183:1-195:111:
   FULFILLED
-promissory-note.l4:192:1-193:108:
-  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`) WITHIN 44 HENCE FULFILLED LEST (PARTY `The Borrower` MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`))
+promissory-note.l4:199:1-200:108:
+  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`) WITHIN 44 HENCE (`Payment Obligations` OF (Money WITH Currency IS (`Monthly Installment Amount` OF NaN)'s Currency, Value IS (`Outstanding Payment Amount`'s Value) MINUS ((`Amount Transferred`'s Value) MINUS ((`Next Payment Due Amount With Penalty`'s Value) MINUS ((`Next Payment Due`'s Amount)'s Value)))), NaN) LEST (PARTY `The Borrower` MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`))
   NOTE: the clock stands at 739708
+promissory-note.l4:226:1-238:111:
+  FULFILLED
+promissory-note.l4:243:1-245:35:
+  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`) HENCE FULFILLED
+  NOTE: the clock stands at 740074
+promissory-note.l4:251:1-254:109:
+  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`) HENCE FULFILLED
+  NOTE: the clock stands at 740075

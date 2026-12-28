@@ -1,5 +1,6 @@
 {
   "contract": "`Payment Obligations` (jl4/examples/legal/promissory-note.l4), the LEST chain",
+  "source": "source.l4 in this directory: the note as it was before jl4/examples/legal/promissory-note.l4 was corrected on 2026-12-29 (OF-20). Q5 is right for this copy and wrong for the corrected note, which goes on after a late payment. Where the text below names the corpus file, read source.l4.",
   "position": "the file's own second #TRACE (line 192): note dated 4 Feb 2025; one payment of USD 2256.46 on 3 April 2025, after the first installment's deadline of 17 March 2025; clock = 3 April 2025 (day 739708)",
   "questions": [
     "Q1. What is owed right now, and by whom?",
