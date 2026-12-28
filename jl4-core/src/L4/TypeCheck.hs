@@ -202,6 +202,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , moduleUri
     , sectionStack = []
     , localBindings = Set.empty
+    , inputAt = Map.empty
     , keptPlaceholders = Set.empty
     , knownHeads = Map.empty
     , skipDeferred = False
@@ -2403,7 +2404,7 @@ inferProgram (MkModule ann uri section) = do
 -- TODO: This is more complicated due to potential polymorphism.
 --
 inferDecide :: Decide Name -> Check (Decide Resolved, [CheckInfo])
-inferDecide dec@(MkDecide ann _tysig _appForm expr) = do
+inferDecide dec@(MkDecide ann tysig _appForm expr) = do
   decideErrorContext dec do
     -- An @nonexhaustive-decorated definition is declared deliberately partial by
     -- its author (not defined for all inputs; evaluation fails outside the
@@ -2413,7 +2414,19 @@ inferDecide dec@(MkDecide ann _tysig _appForm expr) = do
     withNonexhaustiveFlag $ lookupFunTypeSigByAnno ann >>= \ dHead -> do
         -- The respelled inputs come first, so that each input's own name is
         -- the one its entity is recorded under.
-        decide <- extendKnownMany (clauseInputSpellings dec dHead <> dHead.arguments) $ do
+        -- Each input by where its GIVEN line writes it, which is how a read of one
+        -- of its fields is traced back to it when the rule's head does not name it
+        -- ('checkOpenedRead').
+        let MkTypeSig _ (MkGivenSig _ givens) _ = tysig
+            declared = Map.fromList
+              [ (r, getUnique res)
+              | MkOptionallyTypedName _ n _ _ <- givens
+              , Just r <- [rangeOf n]
+              , ci <- dHead.arguments
+              , res <- ci.names
+              , rawName (getOriginal res) == rawName n
+              ]
+        decide <- local (\ env -> env { inputAt = Map.union declared env.inputAt }) $ extendKnownMany (clauseInputSpellings dec dHead <> dHead.arguments) $ do
           rexpr <- settleOneClause do
             rexpr <- checkExpr (ExpectDecideSignatureContext (rangeOf dHead.resultType)) expr dHead.resultType
             -- Clause-matrix exhaustiveness for multi-clause pattern-matching
@@ -12965,13 +12978,19 @@ checkOpenedRead :: Name -> Expr Resolved -> Check ()
 checkOpenedRead field re = do
   env <- ask
   for_ (rangeOf field >>= binderOfRead env) \ b -> case re of
-    Var _ (Ref _ _ found)
+    Var _ res@(Ref _ _ found)
       | Just want <- rangeOf b.binderName
-      , Just got <- rangeOf found
-      , got `notElem` (want : b.alsoDeclaredAt) ->
-          modifying' #openedCaptures (MkOpenedFieldCapture field b (Just got) :)
+      , captured env b want res found ->
+          modifying' #openedCaptures (MkOpenedFieldCapture field b (rangeOf found) :)
     _ -> pure ()
   where
+    -- Where a thing is declared tells it from the input, unless it has no place
+    -- in the source: then the input is the one its GIVEN line declared, and
+    -- anything else is a capture (a clause variable of a multi-clause rule, or
+    -- a parameter that the desugarer made).
+    captured env b want res found = case rangeOf found of
+      Just got -> got `notElem` (want : b.alsoDeclaredAt)
+      Nothing  -> Map.lookup want env.inputAt /= Just (getUnique res)
     -- the binder a rewritten read, or a name in a phrase that reads as a
     -- field, was opened from
     binderOfRead env r =

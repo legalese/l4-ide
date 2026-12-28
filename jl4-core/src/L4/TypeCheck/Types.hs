@@ -1964,6 +1964,12 @@ data CheckEnv =
     -- (lexical shadowing), so we must track them explicitly: they are absent
     -- from 'sectionPaths', which otherwise conflates them with top-level and
     -- imported bindings.
+    , inputAt              :: !(Map SrcRange Unique)
+    -- ^ The input that each @GIVEN@ line of the rules being checked declares,
+    -- by where the line writes its name (an enclosing rule's too, while one of
+    -- its @WHERE@ or @LET@ definitions is checked). An input that the rule's
+    -- head does not name has no place of its own in the source, so this is how
+    -- it is told from another thing of its name ('L4.TypeCheck.checkOpenedRead').
     , keptPlaceholders     :: !(Set Unique)
     -- ^ Uniques, all of them also in 'localBindings', of the names that a
     -- regulative action's pattern kept as the placeholder of an argument it
@@ -2104,6 +2110,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , errorContext = None
     , sectionStack = []
     , localBindings = Set.empty
+    , inputAt = Map.empty
     , keptPlaceholders = Set.empty
     , knownHeads = Map.empty
     , skipDeferred = False
@@ -4042,6 +4049,7 @@ extendEnv cis env0 =
     , inOwnSlots = e.inOwnSlots
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings
+    , inputAt = e.inputAt
     , keptPlaceholders = e.keptPlaceholders
     , knownHeads = e.knownHeads
     , skipDeferred = e.skipDeferred
