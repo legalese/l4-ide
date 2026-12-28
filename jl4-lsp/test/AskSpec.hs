@@ -292,6 +292,8 @@ spec = describe "Interview" $ do
     it "says which value it cannot read" $ do
       r <- Ask.askRule fineSrc fine (obj "{\"loan\": {\"the borrower\": {\"membership\": \"teacher\"}}}") Map.empty
       either Just (const Nothing) r `shouldBe` Just "loan: the borrower: membership: cannot read \"teacher\" as Membership"
+      long <- Ask.askRule fineSrc fine (obj "{\"loan\": {\"days late\": 1e999999999}}") Map.empty
+      either Just (const Nothing) long `shouldBe` Just "loan: days late: Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 1.0e999999999"
 
     it "is written in JSON as the editors read it, in the browser as in the editor" $ do
       reply <- l4Ask fines "file:///ask-fines.l4" fine (T.pack (member "staff")) "{}"

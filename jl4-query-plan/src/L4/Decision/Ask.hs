@@ -45,10 +45,11 @@ import L4.Annotation (emptyAnno)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.EvaluateLazy.Machine as Machine
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..), resolvedNameText)
-import L4.EvaluateLazy.Machine (jsonDateText, jsonDatetimeText, jsonTimeText)
+import L4.EvaluateLazy.Machine (jsonDateText, jsonDatetimeText, jsonForMessage, jsonTimeText)
 import L4.Export.ModuleInfo
 import L4.Print (prettyLayout)
 import L4.Syntax
+import L4.Utils.Ratio (fromScientific, numberExpected)
 import qualified L4.TypeCheck as TC
 import qualified L4.Viz.Ladder as Ladder
 import L4.Viz.Lanes (MissingCases)
@@ -679,7 +680,8 @@ valueExpr mi notGiven ty0 v
       _ -> Left "expected a list"
   | otherwise = case v of
       Aeson.Bool b | is TC.booleanUnique -> Right (App emptyAnno (if b then TC.trueRef else TC.falseRef) [])
-      Aeson.Number n | is TC.numberUnique -> Right (number (toRational n))
+      Aeson.Number n | is TC.numberUnique ->
+        maybe (Left (numberExpected <> ", but got: " <> jsonForMessage v)) (Right . number) (fromScientific n)
       Aeson.String s
         | is TC.stringUnique -> Right (Lit emptyAnno (StringLit emptyAnno s))
         | is TC.dateUnique, Just day <- jsonDateText s -> Right (date day)

@@ -32,6 +32,7 @@ import Servant.API
 import Data.OpenApi (ToSchema)
 import L4.EvaluateLazy.Exceptions (Refusal (..), parseRefusalMarker, prettyRefusal, refusalMarker)
 import L4.EvaluateLazy.Machine (jsonForMessage)
+import L4.Utils.Ratio (fromScientific, numberExpected, numerator)
 
 type FunctionName = Text
 
@@ -66,7 +67,9 @@ instance FromJSON FnLiteral where
     Bool val -> pure $ FnLitBool val
     Number val
       -- Check if it's an integer (no fractional part) - supports arbitrary precision
-      | Scientific.isInteger val -> pure $ FnLitInt $ Scientific.coefficient val * (10 ^ Scientific.base10Exponent val)
+      | Scientific.isInteger val -> case fromScientific val of
+          Just r -> pure $ FnLitInt $ numerator r
+          Nothing -> fail $ Text.unpack $ numberExpected <> ", but got: " <> jsonForMessage (Number val)
       -- Otherwise it's a floating point number
       | Right d <- Scientific.toBoundedRealFloat val -> pure $ FnLitDouble d
       | otherwise -> Aeson.typeMismatch "Failed to parse number into bounded real" (Number val)
