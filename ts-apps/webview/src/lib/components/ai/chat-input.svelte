@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, tick } from 'svelte'
   import type { AiChatStore } from '$lib/stores/ai-chat.svelte'
-  import type { AiMentionCandidate } from 'jl4-client-rpc'
+  import { withLeadingBlock, type AiMentionCandidate } from 'jl4-client-rpc'
   import UsageLine from './usage-line.svelte'
   import MentionPopup from './mention-popup.svelte'
 
@@ -163,6 +163,12 @@
     }
   }
 
+  /** The user's words, after the instructions staged with them. */
+  function promptOf(words: string): string {
+    const instructions = store.stagedInstructions
+    return instructions ? withLeadingBlock(instructions, words) : words
+  }
+
   function submit(): void {
     const trimmed = text.trim()
     if (!trimmed || disabled) return
@@ -174,7 +180,7 @@
     if (store.pendingQuestion) {
       store.answerQuestion(trimmed)
     } else {
-      store.send(trimmed, stagedMentions)
+      store.send(promptOf(trimmed), stagedMentions)
       stagedMentions = []
     }
     text = ''
@@ -193,7 +199,7 @@
   function submitCloud(): void {
     const trimmed = text.trim()
     if (!trimmed || disabled || store.pendingQuestion) return
-    void store.sendCloud(trimmed, stagedMentions)
+    void store.sendCloud(promptOf(trimmed), stagedMentions)
     stagedMentions = []
     text = ''
     store.setDraft('')
@@ -371,8 +377,24 @@
     />
   {/if}
 
-  {#if store.stagedAttachments.length > 0}
+  {#if store.stagedInstructions || store.stagedAttachments.length > 0}
     <div class="attachment-strip" role="list" aria-label="Staged attachments">
+      {#if store.stagedInstructions}
+        <span
+          class="attachment-chip label"
+          role="listitem"
+          title="Instructions sent with this prompt"
+        >
+          <span class="chip-name">{store.stagedInstructions.label}</span>
+          <button
+            type="button"
+            class="chip-remove"
+            title="Remove instructions"
+            aria-label="Remove instructions"
+            onclick={() => store.removeInstructions()}>✕</button
+          >
+        </span>
+      {/if}
       {#each store.stagedAttachments as att, i (att.name + i)}
         <span class="attachment-chip" role="listitem">
           <button
@@ -1011,6 +1033,11 @@
     font-size: 11px;
     color: var(--vscode-descriptionForeground);
     max-width: 220px;
+  }
+  /* Instructions: the pill the sent message shows them as. */
+  .attachment-chip.label {
+    padding: 2px 4px 2px 8px;
+    border-radius: 999px;
   }
   .chip-body {
     display: inline-flex;
