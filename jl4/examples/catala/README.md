@@ -1,9 +1,9 @@
 # `l4 export catala` exhibits
 
-Seventeen L4 sources and the literate Catala they compile to, plus the
+Eighteen L4 sources and the literate Catala they compile to, plus the
 `--boolean-only` rendering of one of them. The goldens under `expected/` are
 byte-for-byte what `l4 export catala <file>.l4` prints, and `jl4/tests-cli/CliTest/Catala.hs`
-pins them. An eighteenth source, `imported-domain.l4`, is never compiled on its
+pins them. A nineteenth source, `imported-domain.l4`, is never compiled on its
 own — it is what `imports.l4` imports, and `l4 export catala` refuses it correctly for
 carrying no exported decision. `not-ok/` holds eight sources that `l4 export catala`
 **refuses**, each because emitting it would have made the Catala say something
@@ -56,6 +56,7 @@ not computed by L4's evaluator.
 | `household.l4` | a port of `../openfisca/household.l4`: `LIST OF` group entity, `sum`∘`map` absorbed by R5, two R11 elisions                              |
 | `tariff.l4`    | `CONSIDER` on an enumeration → `match`                                                                                                    |
 | `registry.l4` | R3's dates: `YMD` to native construction and the lenient `Date day month year` through the emitted day-granular helper (§8.3) |
+| `ymd-parts.l4` | the rest of `YMD`: computed parts through the emitted `l4_ymd`, which refuses as `l4 run` does, and the years 10000 and -4, which no Catala date literal holds |
 | `export-chain.l4` | the `@export`-everything hatch, and a section `GIVEN` threaded transitively as a scope `input` (§8.1.1) |
 | `imports.l4` | the import closure: an imported record, an imported enumeration reached only through that record's field, and an imported helper lowered to a toplevel (R1) |
 | `all-string-record.l4` | a record every field of which is a `STRING`, so R11 elides the structure itself and the field that carried it (§8.11 addendum) |
