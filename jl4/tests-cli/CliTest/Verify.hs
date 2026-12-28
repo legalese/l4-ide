@@ -48,7 +48,9 @@ spec bin = describe "l4 verify" $ do
     withoutSolver \alone -> do
       Output code sout _ <- alone ["verify", verifyFixture "cases"]
       code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("1 finding in 1 decision" `isInfixOf`)
+      sout `shouldSatisfy` ("2 findings in 2 decisions" `isInfixOf`)
+      -- a WHEN is placed where what it matches is
+      sout `shouldSatisfy` ("never reached  112:8  colour EQUALS red" `isInfixOf`)
       sout `shouldSatisfy` ("each condition stands alone here" `isInfixOf`)
       sout `shouldSatisfy` ("install z3, or set Z3_EXE" `isInfixOf`)
       Output _ json _ <- alone ["verify", "--json", verifyFixture "cases"]
@@ -607,7 +609,9 @@ unplaced = \case
 comparedFindingsTable :: [(String, [(String, String)])]
 comparedFindingsTable =
   [ ("cases",
-      [ ("`the desk for`", "never-reached"), ("`the discount`", "never-reached"), ("`the nested fee`", "never-reached") ])
+      [ ("`the band of`", "never-reached"), ("`the desk for`", "never-reached"), ("`the discount`", "never-reached")
+      , ("`the most a lawyer is paid of`", "never-reached"), ("`the nested fee`", "never-reached")
+      , ("`the sign for`", "never-reached") ])
   , ("clause-table", [("`either rule by hand`", "dead-branch"), ("`either rule`", "dead-branch")])
   , ("definitions-in-a-chain", [])
   , ("numbers",

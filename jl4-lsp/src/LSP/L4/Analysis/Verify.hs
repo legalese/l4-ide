@@ -350,7 +350,7 @@ analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
         -- twice, and so is each that it uses
         | not (null (drop unfoldBudget (cosmos body))) ->
             skipped (Refused ("with its definitions put in place it has more than " <> tshow unfoldBudget <> " parts"))
-        | not isBoolean -> choosing (casesOf body)
+        | not isBoolean -> choosing (casesOf body0 body)
         -- counted before the skeleton is drawn, which would build all of it
         | not (normalFormWithin cfg.maxNodes body) -> tooBig
         | Transform.writtenAsClauses decide
@@ -418,7 +418,7 @@ analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
             , anConstant = Nothing
             } unclear
      where
-      drawn = map (fmap (\e -> (writtenStart e, asWritten e))) cases
+      drawn = map (fmap (\e -> (testStart e, asWritten e))) cases
       tests = concatMap (map snd . toList) drawn
       (read', space1) = runState (traverse (traverse (traverse (\n -> state (`toBool` n)))) drawn) (emptySpace cfg.coalesceAtoms)
       meanings = meaningsIn space1
@@ -766,9 +766,10 @@ mkFinding kn kind sign site e writtenAt message =
     FFalse -> Just False
     _ -> Nothing
 
--- | The cases a rule chooses between, in order, each its test and the cases
--- within it; and those within what is left (@OTHERWISE@).
-data Cases a = Cases [(a, [Cases a])] [Cases a]
+-- | The cases a rule chooses between, in order, each its test, the cases
+-- within that test and those within its answer; and those within what is left
+-- (@OTHERWISE@).
+data Cases a = Cases [(a, [Cases a], [Cases a])] [Cases a]
   deriving stock (Functor, Foldable, Traversable)
 
 -- | An expression and all within it.
@@ -778,35 +779,65 @@ cosmos e = e : concatMap cosmos (toListOf (gplate @(Expr Resolved)) e)
 chooses :: Expr Resolved -> Bool
 chooses = isJust . GR.normaliseGuarded
 
-casesOf :: Expr Resolved -> [Cases (Expr Resolved)]
-casesOf e = case e of
-  Lam {} -> []
-  Where _ inner _ -> casesOf inner
-  LetIn _ _ inner -> casesOf inner
-  _ | Just rows <- GR.normaliseGuarded e, not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
-        [Cases [ (test, casesOf b) | (test, b) <- rows.grRows ] (maybe [] casesOf rows.grOtherwise)]
-    | otherwise -> concatMap casesOf (toListOf (gplate @(Expr Resolved)) e)
+-- | Where the test of a case is written. That of a @WHEN@ is made up, and is
+-- where what it matches is.
+testStart :: Expr Resolved -> Maybe SrcPos
+testStart test = writtenStart test <|> case test of
+  Equals _ _ (App _ option []) -> (.start) <$> rangeOf option
+  Equals _ _ (Lit _ option) -> (.start) <$> rangeOf option
+  Equals _ _ option -> writtenStart option
+  _ -> Nothing
+
+-- | What a rule chooses between, given the rule as written and with its local
+-- definitions put in place. A function in it is read by itself, because what it
+-- is applied to is not known there. So is each local definition if one could
+-- not be put in, because that one may use the others.
+casesOf :: Expr Resolved -> Expr Resolved -> [Cases (Expr Resolved)]
+casesOf written body = concatMap reading (body : if null (definitions body) then [] else definitions written)
+ where
+  reading e = concatMap choices (e : [ inner | Lam _ _ inner <- cosmos e ])
+  definitions e =
+    [ inner
+    | locals <- [ ds | Where _ _ ds <- cosmos e ] <> [ ds | LetIn _ ds _ <- cosmos e ]
+    , LocalDecide _ (MkDecide _ _ _ inner) <- locals ]
+  choices = \case
+    Lam {} -> []
+    Where _ inner _ -> choices inner
+    LetIn _ _ inner -> choices inner
+    x | Just rows <- GR.normaliseGuarded x, not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
+          [Cases [ (test, choices test, choices b) | (test, b) <- rows.grRows ] (maybe [] choices rows.grOtherwise)]
+      | otherwise -> concatMap choices (toListOf (gplate @(Expr Resolved)) x)
 
 -- | The cases no input gets to: none meets the test there, or every one that
 -- does was taken by a case before it. An @OTHERWISE@ no input gets to is not
 -- one of them: it is how a rule says that its cases are all there are.
+--
+-- A local definition that is used twice is read twice. Its case is never
+-- reached only if no use of it gets there, and is then reported once.
 neverReached :: Known -> [Cases (Maybe SrcPos, Formula Int)] -> Checks [Finding]
-neverReached kn cases0 = concat <$> traverse (go "body" []) (zip [0 ..] cases0)
+neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 ..] cases0)
  where
-  go :: Text -> [Formula Int] -> (Int, Cases (Maybe SrcPos, Formula Int)) -> Checks [Finding]
+  reported met = nubOrdOn (\f -> maybe (Left f.findingSite) Right f.findingWrittenAt)
+    [ f | (start, Just f) <- met, maybe True (`Set.notMember` reached) start ]
+   where reached = Set.fromList [ start | (Just start, Nothing) <- met ]
+
+  -- where each test met is written, and what is wrong with it there
+  go :: Text -> [Formula Int] -> (Int, Cases (Maybe SrcPos, Formula Int)) -> Checks [(Maybe SrcPos, Maybe Finding)]
   go within ctx (n, Cases arms rest) = do
     let site = within <> ".choice[" <> tshow n <> "]"
-        failed = [ FNot test | ((_, test), _) <- arms ]
-    each <- for (zip3 [0 :: Int ..] arms (inits failed)) \(i, ((start, test), inner), before) -> do
+        failed = [ FNot test | ((_, test), _, _) <- arms ]
+    each <- for (zip3 [0 :: Int ..] arms (inits failed)) \(i, ((start, test), within', inner), before) -> do
       let here = site <> ".case[" <> tshow i <> "]"
-          finding = pure . mkFinding kn "never-reached" False here test start
+          finding message = pure [ (start, Just (mkFinding kn "never-reached" False here test start message)) | interesting test ]
+      inTest <- if null within' then pure [] else do
+        asked <- sat' kn (ctx <> before)
+        if asked then concat <$> traverse (go (here <> ".test") (ctx <> before)) (zip [0 ..] within') else pure []
       possible <- sat' kn (ctx <> [test])
       free <- if possible then sat' kn (ctx <> before <> [test]) else pure False
-      case (interesting test, possible, free) of
-        (False, _, _) -> pure []
-        (_, False, _) -> pure (finding ("no input " <> (if null ctx then "" else "that gets here ") <> "meets this test, so this case is never reached"))
-        (_, _, False) -> pure (finding "the cases before it take every input that meets this test, so this case is never reached")
-        _ -> concat <$> traverse (go here (ctx <> before <> [test])) (zip [0 ..] inner)
+      (inTest <>) <$> case (possible, free) of
+        (False, _) -> finding ("no input " <> (if null ctx then "" else "that gets here ") <> "meets this test, so this case is never reached")
+        (_, False) -> finding "the cases before it take every input that meets this test, so this case is never reached"
+        _ -> ((start, Nothing) :) . concat <$> traverse (go here (ctx <> before <> [test])) (zip [0 ..] inner)
     left <- sat' kn (ctx <> failed)
     others <- if left then concat <$> traverse (go (site <> ".otherwise") (ctx <> failed)) (zip [0 ..] rest) else pure []
     pure (concat each <> others)

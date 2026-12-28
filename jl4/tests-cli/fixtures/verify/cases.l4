@@ -1,4 +1,6 @@
 -- Rules that choose between cases and return something other than BOOLEAN.
+IMPORT prelude
+
 DECLARE Colour IS ONE OF red, green, blue
 
 GIVEN age IS A NUMBER
@@ -36,3 +38,76 @@ GIVETH A STRING
   WHEN green THEN "g"
   WHEN blue THEN "b"
   OTHERWISE "?"
+
+-- nothing to find in the next three: `the amount` is used where no day can be
+-- before the first, and also where one can, which is in a condition, in a
+-- function, and in a definition that calls itself
+GIVEN days IS A NUMBER
+GIVETH A NUMBER
+`the interest after` days MEANS
+  IF `the amount` LESS THAN 20 THEN 0 ELSE `the amount`
+  WHERE
+    `the amount` MEANS IF days AT MOST 0 THEN 0 ELSE days TIMES 2
+
+GIVEN days IS A NUMBER
+      fees IS A LIST OF NUMBER
+GIVETH A LIST OF NUMBER
+`the fees after` days fees MEANS
+  IF days GREATER THAN 5
+  THEN LIST `the amount`
+  ELSE map (GIVEN fee YIELD fee PLUS `the amount`) fees
+  WHERE
+    `the amount` MEANS IF days AT MOST 0 THEN 0 ELSE days TIMES 2
+
+GIVEN days IS A NUMBER
+      reminders IS A NUMBER
+GIVETH A NUMBER
+`the penalty after` days reminders MEANS
+  IF days GREATER THAN 5
+  THEN `the amount`
+  ELSE `counted down from` reminders
+  WHERE
+    `the amount` MEANS IF days AT MOST 0 THEN 0 ELSE days TIMES 2
+    GIVEN n IS A NUMBER
+    GIVETH A NUMBER
+    `counted down from` n MEANS
+      IF n AT MOST 0 THEN `the amount` ELSE `counted down from` (n MINUS 1)
+
+-- a fifth of 50,000 or less is never more than 10,000, wherever it is used
+GIVEN recovered IS A NUMBER
+GIVETH A NUMBER
+`the most a lawyer is paid of` recovered MEANS
+  IF recovered GREATER THAN 50000
+  THEN 0
+  ELSE IF `the greater` AT LEAST 5000 THEN `the greater` ELSE 5000
+  WHERE
+    `the greater` MEANS IF recovered DIVIDED BY 5 GREATER THAN 10000 THEN recovered DIVIDED BY 5 ELSE 10000
+
+-- a case within a condition
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the band of` n MEANS
+  IF n GREATER THAN 10 THEN 1
+  ELSE IF (IF n GREATER THAN 20 THEN 1 ELSE n) EQUALS 3 THEN 2 ELSE 3
+
+-- nothing to find: each colour is met in one of the two places it is used
+GIVEN colour IS A Colour
+GIVETH A NUMBER
+`the price of` colour MEANS
+  IF colour EQUALS red THEN `the base` ELSE `the base` PLUS 1
+  WHERE
+    `the base` MEANS
+      CONSIDER colour
+      WHEN red THEN 1
+      WHEN green THEN 2
+      WHEN blue THEN 3
+
+-- the second red is where the finding is placed
+GIVEN colour IS A Colour
+GIVETH A STRING
+`the sign for` colour MEANS
+  CONSIDER colour
+  WHEN red THEN "stop"
+  WHEN green THEN "go"
+  WHEN red THEN "nobody sees this"
+  OTHERWISE "wait"
