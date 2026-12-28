@@ -80,23 +80,19 @@ If day 9 passes without payment, the buyer is not in breach yet: they then owe 1
 - A section with nothing to show is left out.
 - Times are the numbers used in the `#TRACE`. "Now" is the time of the last event.
 - For a deadline of 9, acting at 9 is in time and acting at 9.5 is late. The list tries a missed deadline one full step later, so it says `the clock reaches 10`.
-- Each "What …" section looks one step ahead. The list tries each owed action, done now, and each deadline passing, and reports what the contract says. It does not try other events.
+- Each "What …" section looks one step ahead: each owed action, done now, and each deadline passing.
 - A rule can take the party or the action as an input. The list then shows the action with its values, such as `alice does repay OF 1000`, while **Owed now** keeps the rule's name for the party, such as `borrower`.
 
 ## Looking further ahead
 
-The last section follows a contract in progress from step to step:
+The last section follows the contract from step to step, and answers two questions: can it still end well, and what would make that impossible?
 
-| It says                                                                | Meaning                                                                             |
-| ---------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `it can end fulfilled: …`                                              | these steps complete it                                                             |
-| `whatever anyone does or leaves undone, it ends in breach`             | nobody can save it: the duties contradict each other, or every path breaches        |
-| `once …, it can only end in breach`                                    | the step after which it is lost, though before it was not                           |
-| `no way to end fulfilled was found in 40 situations, each act tried …` | none was found, but there can be one: at another time, with another value, or later |
-
-- An action is tried as early as it can be done: now, and after each deadline.
-- It stops after 40 situations. `--ahead N` sets another number, and `--ahead 0` leaves the section out.
-- A file that uses `FETCH` or `POST` is not followed, so that nothing is sent more often than you expect.
+| It says                                                    | Meaning                                                                   |
+| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
+| `it can end fulfilled: …`                                  | these steps complete it                                                   |
+| `once …, it can only end in breach`                        | after this step, nothing can save it                                      |
+| `whatever anyone does or leaves undone, it ends in breach` | nobody can keep this contract. Look for duties that contradict each other |
+| `no way to end fulfilled was found in 40 situations, …`    | there can still be one. Look further with `--ahead 200`                   |
 
 ## Open choices
 
@@ -184,7 +180,7 @@ If you write a program that reads it:
 - Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule. `dueBy` is missing if there is no deadline, or if it is not known yet.
 - In `steps`, `party` is `null` until the party is worked out. Until then, `partyAsWritten` has the words of the rule.
 - An entry in `owed` with the kind `lapsed` is a missed alternative. It has a `breach` instead of a `party`, `action` and deadline. Several can share one entry, so do not count them.
-- `ahead` has `fulfilledBy` (the steps to fulfilment, or `null`), `alwaysBreached` with `breachedBy`, `breachedOnce` (one list of steps for each way to lose it), and how many `situations` were looked at. `allSituations` is `true` when there were no more.
+- In `ahead`, `fulfilledBy` has the steps that complete the contract, or `null`. `alwaysBreached` says whether it can only end in breach, and `breachedOnce` lists the steps after which it can.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
 - A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.

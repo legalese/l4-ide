@@ -31,14 +31,14 @@ l4 verify  checking-rules-example.l4
 
 | Finding         | Meaning                                                                            |
 | --------------- | ---------------------------------------------------------------------------------- |
-| `unsat`         | the conditions can never all hold: nobody meets the rule, or it can only `REFUSE`  |
+| `unsat`         | the conditions can never all hold: nobody meets the rule                           |
 | `dead branch`   | an alternative that can never hold where it stands                                 |
 | `vacuous`       | a scope nobody is in                                                               |
 | `redundant`     | a condition the others already imply                                               |
 | `unreachable`   | an answer no input gives                                                           |
 | `never reached` | a case no input gets to, such as "65 or over" after a case for everyone 18 or over |
 
-`l4 verify` compares two conditions at a time, so it knows that `age > 18` and `age < 16` cannot both hold. It can miss a conflict that takes three, so no finding is not a proof.
+No findings is a good sign, not a proof: `l4 verify` compares conditions two at a time, and can miss a conflict between three.
 
 ## `l4 coverage`: every case, with an example
 
@@ -59,11 +59,9 @@ $ l4 coverage checking-rules-example.l4
 
 Each condition is a cover point (`c1`, `c2`). Each row is one combination of them:
 
-- **witnessed**: an input that reaches it, and what the rule gives there: an answer, an error, or a `REFUSE` and its reason. Read these to see whether the answers are the ones the law intends.
-- **impossible**: z3 proved no input reaches it (here: above 50000 but not above 10000).
-- **UNDECIDED**: neither; the reason is shown. Never counted as covered.
-
-`--all` lists every witness. A rule that reads an `ASSUME`, or uses `FETCH` or `POST`, is listed as not covered, with the reason and what to change.
+- **witnessed**: an input that reaches it, and what the rule gives there. Read these to see whether the answers are the ones the law intends.
+- **impossible**: no input reaches it (here: above 50000 but not above 10000).
+- **UNDECIDED**: it could not be worked out, and the report says why.
 
 ## `l4 prove`: true for every value
 
@@ -93,23 +91,21 @@ l4 prove  tax-bounds.prove.l4
 
 The second claim fails for a negative income: the rule gives 0, which is more than 30% of -5.
 
-| Verdict   | Meaning                                                                                      |
-| --------- | -------------------------------------------------------------------------------------------- |
-| `proved`  | holds for every value (and spot-checked by the evaluator)                                    |
-| `refuted` | fails at the values shown, and the evaluator agrees                                          |
-| `partial` | holds within the limits shown (lists of up to 20 items, say), with a value they do not cover |
-| `unknown` | out of reach, with every reason and what to change                                           |
-| `DEFECT`  | the solver and the evaluator disagree: a bug in `l4 prove`; please report it                 |
+| Verdict   | Meaning                                                                            |
+| --------- | ---------------------------------------------------------------------------------- |
+| `proved`  | holds for every value                                                              |
+| `refuted` | fails at the values shown                                                          |
+| `partial` | holds within the limits shown, with a value they do not cover                      |
+| `unknown` | no answer, with the reasons and what to change                                     |
+| `DEFECT`  | a bug in `l4 prove`; please [report it](https://github.com/legalese/l4-ide/issues) |
 
-No `#ASSERT` yet? `l4 prove FILE --all` asks of every rule whether it answers for every input, whether it `REFUSE`s anywhere, and whether a yes-or-no rule can be both.
+No `#ASSERT` yet? `l4 prove FILE --all` checks every rule for missed cases and errors.
 
-An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer. [Prove an assertion for every input](proving-assertions.md) says more: how each answer is checked, the second solver, and the limits.
+[Prove an assertion for every input](proving-assertions.md) shows which claims to start with, and what to do when there is no answer.
 
 ## In scripts and CI
 
-A rule with an error does not stop the others: it is left out, with the rules that use it, and named at the top of the report. The exit status is then 1.
-
-All three take `--json` for a machine-readable report, and `--color always|never|auto`. Colour is on only in a terminal, and off when `NO_COLOR` is set.
+Each command ends with an exit status that a script can test, and takes `--json` for a report that a program can read. A rule with an error does not stop the others: it is named at the top of the report, and the rest is checked.
 
 | Exit | `verify`              | `coverage`                                 | `prove`                             |
 | ---- | --------------------- | ------------------------------------------ | ----------------------------------- |
@@ -118,8 +114,6 @@ All three take `--json` for a machine-readable report, and `--color always|never
 | 2    | findings              | a case undecided                           | a claim refuted or failing          |
 | 3    |                       | a rule covered only roughly, or not at all | a claim unknown or partial          |
 | 4    |                       |                                            | a `DEFECT`                          |
-
-`l4 COMMAND --help` says exactly what each check does and does not establish.
 
 ## Next steps
 

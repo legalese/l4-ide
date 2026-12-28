@@ -29,11 +29,11 @@ Every student is already exempt, so the age test at line 17, column 27 changes n
 
 [Find gaps and contradictions](../checking-rules.md#l4-verify-conditions-that-cannot-matter) explains each kind of finding.
 
-## What it can't see
+## No findings?
 
-It knows that `age > 18` and `age < 16` exclude each other. It compares two conditions at a time, so it can miss a conflict that takes three, and "no findings" does not prove that a rule is right. [l4 coverage](coverage.md) shows every combination.
+That is a good sign, not a proof. Conditions are compared two at a time: `age > 18` and `age < 16` are caught, but a conflict between three can be missed. Use [l4 coverage](coverage.md) to see every combination, and [l4 prove](prove.md) to be sure of a claim.
 
-Comparing numbers, dates and choices takes the z3 solver, which comes with the VS Code extension and the install script. Without it, only the way conditions are joined with `AND`, `OR` and `NOT` is checked, and the report says so.
+To compare numbers, dates and choices, `l4 verify` needs the z3 solver, which comes with the VS Code extension and the install script. The report tells you if it is missing.
 
 ## Options
 

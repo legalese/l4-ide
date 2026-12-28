@@ -56,19 +56,15 @@ l4 lts lts-list-example.l4
 
 - **See how it got here.** `--steps` adds what the contract did with each event.
 
-## Looking further ahead
+- **Find out whether it can still end well.** For a contract with more than one step to go, the list ends with **Looking further ahead**: the steps that complete it, and the step after which it is lost.
 
-For a contract in progress, the list ends with what it can still come to, when there is more to say than one step:
+  ```
+    Looking further ahead:
+      - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)
+      - once nothing happens by 5 (the clock reaches 6), it can only end in breach
+  ```
 
-```
-  Looking further ahead:
-    - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)
-    - once nothing happens by 5 (the clock reaches 6), it can only end in breach
-```
-
-If every way forward ends in breach, it says `whatever anyone does or leaves undone, it ends in breach`. That is a contradiction in the contract itself.
-
-It looks at up to 40 situations. `--ahead 200` looks at more, and `--ahead 0` does not look.
+  If it says `whatever anyone does or leaves undone, it ends in breach`, nobody can keep the contract. Look for duties that contradict each other.
 
 ## Options
 
@@ -76,7 +72,7 @@ It looks at up to 40 situations. `--ahead 200` looks at more, and `--ahead 0` do
 | ------------------ | ---------------------------------------------------------------------------------------------- |
 | `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
 | `--all`            | also shows every contract that no `#TRACE` runs, at the start                                  |
-| `--ahead N`        | how many situations to look at further ahead (40)                                              |
+| `--ahead N`        | how many situations to look at for **Looking further ahead** (40; 0 leaves it out)             |
 | `--steps`          | adds what happened at each event                                                               |
 | `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
 | `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                       |

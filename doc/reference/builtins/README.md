@@ -30,23 +30,23 @@ A number beyond about 10^308, or very close to 0, is treated as infinite or as 0
 
 Positions in a STRING count from 0.
 
-| Function       | Inputs                 | Gives          | What it does                                                                                    |
-| -------------- | ---------------------- | -------------- | ----------------------------------------------------------------------------------------------- |
-| `CONCAT`       | STRING, STRING, ...    | STRING         | Joins any number of strings: `CONCAT "Hello, ", name, "!"`                                      |
-| `STRINGLENGTH` | STRING                 | NUMBER         | The number of characters                                                                        |
-| `TOUPPER`      | STRING                 | STRING         | Upper case                                                                                      |
-| `TOLOWER`      | STRING                 | STRING         | Lower case                                                                                      |
-| `TRIM`         | STRING                 | STRING         | Without spaces at the start and end                                                             |
-| `CONTAINS`     | STRING, STRING         | BOOLEAN        | `CONTAINS text part`: TRUE if `part` occurs in `text`                                           |
-| `STARTSWITH`   | STRING, STRING         | BOOLEAN        | `STARTSWITH text start`                                                                         |
-| `ENDSWITH`     | STRING, STRING         | BOOLEAN        | `ENDSWITH text end`                                                                             |
-| `INDEXOF`      | STRING, STRING         | NUMBER         | `INDEXOF text part`: the position of the first `part`, or -1                                    |
-| `SPLIT`        | STRING, STRING         | LIST OF STRING | `SPLIT text separator`: `SPLIT "a,b" ","` is `LIST "a", "b"`. An error for an empty `separator` |
-| `CHARAT`       | STRING, NUMBER         | STRING         | `CHARAT text position`: one character                                                           |
-| `SUBSTRING`    | STRING, NUMBER, NUMBER | STRING         | `SUBSTRING text start length`: `SUBSTRING "hello" 1 3` is `"ell"`                               |
-| `REPLACE`      | STRING, STRING, STRING | STRING         | `REPLACE text old new`: every `old` replaced by `new`. An error for an empty `old`              |
+| Function       | Inputs                 | Gives          | What it does                                                      |
+| -------------- | ---------------------- | -------------- | ----------------------------------------------------------------- |
+| `CONCAT`       | STRING, STRING, ...    | STRING         | Joins any number of strings: `CONCAT "Hello, ", name, "!"`        |
+| `STRINGLENGTH` | STRING                 | NUMBER         | The number of characters                                          |
+| `TOUPPER`      | STRING                 | STRING         | Upper case                                                        |
+| `TOLOWER`      | STRING                 | STRING         | Lower case                                                        |
+| `TRIM`         | STRING                 | STRING         | Without spaces at the start and end                               |
+| `CONTAINS`     | STRING, STRING         | BOOLEAN        | `CONTAINS text part`: TRUE if `part` occurs in `text`             |
+| `STARTSWITH`   | STRING, STRING         | BOOLEAN        | `STARTSWITH text start`                                           |
+| `ENDSWITH`     | STRING, STRING         | BOOLEAN        | `ENDSWITH text end`                                               |
+| `INDEXOF`      | STRING, STRING         | NUMBER         | `INDEXOF text part`: the position of the first `part`, or -1      |
+| `SPLIT`        | STRING, STRING         | LIST OF STRING | `SPLIT text separator`: `SPLIT "a,b" ","` is `LIST "a", "b"`      |
+| `CHARAT`       | STRING, NUMBER         | STRING         | `CHARAT text position`: one character                             |
+| `SUBSTRING`    | STRING, NUMBER, NUMBER | STRING         | `SUBSTRING text start length`: `SUBSTRING "hello" 1 3` is `"ell"` |
+| `REPLACE`      | STRING, STRING, STRING | STRING         | `REPLACE text old new`: every `old` replaced by `new`             |
 
-`STARTSWITH` and `ENDSWITH` are written as one word.
+`STARTSWITH` and `ENDSWITH` are written as one word. `SPLIT` and `REPLACE` need a text to look for: an empty one is an error.
 
 ## Dates
 

@@ -32,26 +32,25 @@ l4 prove  tax-bounds.prove.l4
 
 The second claim fails for a negative income. If an income is never negative, say so in the claim: ``#ASSERT `some income` AT LEAST 0 IMPLIES …``.
 
-| Verdict   | What to do                                                                                                             |
-| --------- | ---------------------------------------------------------------------------------------------------------------------- |
-| `proved`  | nothing: it holds for every value                                                                                      |
-| `refuted` | look at the counterexample: is the rule wrong, or the claim?                                                           |
-| `partial` | it holds within the limits shown, such as a rule that calls itself up to 20 times; look at the value it does not cover |
-| `unknown` | read the reasons: each says what stands in the way, on which line, and what to change                                  |
-| `DEFECT`  | don't rely on it, and [report it](https://github.com/legalese/l4-ide/issues): the solver and L4 disagree               |
+| Verdict   | What to do                                                                                               |
+| --------- | -------------------------------------------------------------------------------------------------------- |
+| `proved`  | nothing, unless a note says that the proof says nothing about your rules                                 |
+| `refuted` | look at the counterexample: is the rule wrong, or the claim?                                             |
+| `partial` | it holds within the limits shown; look at the value it does not cover                                    |
+| `unknown` | read the reasons: each says what stands in the way, on which line, and what to change                    |
+| `DEFECT`  | don't rely on it, and [report it](https://github.com/legalese/l4-ide/issues): the solver and L4 disagree |
 
 An `#ASSERT` without an `ASSUME` is simply tested, as `l4 run` does.
 
 ## Common tasks
 
-- **Check rules that have no `#ASSERT`.** `--all` asks three things of every rule with an input: does it answer for every input, where does it `REFUSE`, and can a yes-or-no rule be both? It finds divisions by zero, missed cases, and rules that always give the same answer. It takes longer.
+- **Check rules that have no `#ASSERT`.** `--all` looks at every rule that takes an input, and finds divisions by zero, missed cases, inputs at which a rule `REFUSE`s, and yes-or-no rules that always give the same answer. It takes longer.
 
   ```bash
   l4 prove rules.l4 --all
   ```
 
-- **Watch for a proof that says nothing.** If the condition before `IMPLIES` is never true, or the claim holds whatever your rules answer, a note under `proved` says so.
-- **Look further along lists.** A claim about a list is often proved for every length. Where that does not work, a rule that calls itself, or walks along a list, is followed for 20 steps. `--depth 50` follows it for 50.
+- **Look further along lists.** Many claims about a list are proved for every length. For the others, `--depth 50` follows the list for 50 steps instead of 20.
 - **Work on a file that is not finished.** A rule with an error is left out, with the rules that use it, and named at the top. The rest is still checked.
 
 ## Options
@@ -85,5 +84,5 @@ l4 prove rules.l4 && l4 deploy rules.l4
 
 ## Related pages
 
-- [Prove an assertion for every input](../proving-assertions.md): a full walk-through, how answers are checked, and the limits
+- [Prove an assertion for every input](../proving-assertions.md): a walk-through, claims to start with, and what to do when there is no answer
 - [l4 verify](verify.md) and [l4 coverage](coverage.md): the other two checks

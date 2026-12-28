@@ -60,9 +60,7 @@ l4 coverage  checking-rules-example.l4
 | 2      | a case is `UNDECIDED`                                                   |
 | 3      | a rule could be covered only roughly or not at all; the report says why |
 
-- A rule that reads an `ASSUME` or makes a web request is not covered. The report says why, and what to change.
-- A rule with an error is left out, with the rules that use it, and named at the top. The rest is still covered.
-- A field no rule reads is ignored, and named at the end.
+If a rule could not be covered, the report says why and what to change. The other rules are still covered.
 
 ## Related pages
 
