@@ -1,0 +1,11 @@
+`JSONENCODE` with 31 January 2026
+`JSONENCODE` with `half past ten`
+`JSONENCODE` with `TIME_FROM_HMS` with 10, 30 and 15.5
+`JSONENCODE` with `half past ten` on 31 January 2026 in the document's time zone
+`JSONENCODE` with `TIME_FROM_HMS` with 9, 0 and 0 on 1 June 2026 in Europe/London
+`JSONENCODE` with list of 31 January 2026 and 1 February 2026
+`JSONENCODE` with `the appointment`
+`JSONENCODE` with `EVENT` with Ann, `payment` with 5 and 31 January 2026 and 3
+`event in` with `JSONENCODE` with `EVENT` with Ann, `payment` with 5 and 31 January 2026 and 3
+`appointment in` with `JSONENCODE` with `the appointment` is equal to `RIGHT` with `the appointment`
+`time in` with `JSONENCODE` with `TIME_FROM_HMS` with 10, 30 and 15.5 is equal to `RIGHT` with `TIME_FROM_HMS` with 10, 30 and 15.5
