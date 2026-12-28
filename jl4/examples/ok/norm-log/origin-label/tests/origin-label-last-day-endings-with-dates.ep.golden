@@ -1,0 +1,72 @@
+-- Origin label: the same, on a trace that starts on a date.
+-- The label the norm log prints for a follow-up is the word the author wrote: a follow-up written after
+-- HENCE is armed by a HENCE, one written after LEST by a LEST (doc/reference/regulative/norm-log-read.md).
+-- Each section is one construct, plain and inside a rule that starts itself again.
+-- A line `-- ORIGIN f1=HENCE g1=LEST f2=none` before a #TRACE says, for each action, the word its follow-up was
+-- written with (`none`: it must not be armed); `-- EXERCISED look1=yes` says whether the read let the
+-- permission be exercised. jl4/tests/OriginLabel.hs checks the golden of this file against them.
+
+IMPORT daydate
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Dan, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  f1
+  f2
+  g1
+  r0
+  look1
+  park
+  notice HAS `last day` IS A NUMBER
+  withdraw HAS `day it named` IS A NUMBER
+  warn
+
+-- ----------------------------------------------------------------------
+-- EXPIRES ON a calendar date, on a trace that starts on a date, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_01 MEANS
+  EXPIRES ON (June 4 2026)
+    (PARTY Bob SHANT a0)
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_01 MEANS
+  (body_01)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE
+#TRACE main_01 AT (June 1 2026) WITH
+  WAITUNTIL (June 12 2026)
+
+-- ----------------------------------------------------------------------
+-- EXPIRES ON a calendar date, on a trace that starts on a date, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_02 MEANS
+  EXPIRES ON (June 4 2026)
+    (PARTY Bob SHANT a0)
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_02 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_02) RAND (roll_02))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE
+#TRACE roll_02 AT (June 1 2026) WITH
+  PARTY Alice DOES r0 AT (June 1 2026)
+  WAITUNTIL (June 12 2026)
+
+-- (a read, so that the norm log is written)
+-- read 1: OUTSTANDING of f1 UNDER HENCE at (June 6 2026)
+GIVETH A DEONTIC Person Action
+r1_01 MEANS
+  ((main_01) RAND (PARTY Dan MUST park WITHIN 99)) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST f1 UNDER HENCE))
+
+-- EXERCISED look1=yes
+#TRACE r1_01 AT (June 1 2026) WITH
+  PARTY Obs DOES look1 AT (June 6 2026)

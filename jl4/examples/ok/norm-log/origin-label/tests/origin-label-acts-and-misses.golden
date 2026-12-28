@@ -1,0 +1,632 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+origin-label-acts-and-misses.l4:38:1-40:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      5
+  Norm log:
+    FATE armed SHANT a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE violated SHANT a0   [bearer=Bob, effective=2, observed=2, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=2, origin=LEST of activation 1 (line 30), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=8, origin=LEST of activation 1 (line 30), activation=1]
+origin-label-acts-and-misses.l4:55:1-58:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      8
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      5
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed SHANT a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 51), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 51), activation=2]
+    FATE violated SHANT a0   [bearer=Bob, effective=2, observed=2, origin=HENCE of activation 1 (line 51), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=2, origin=LEST of activation 1 (line 47), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=8, origin=LEST of activation 1 (line 47), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=8, origin=HENCE of activation 1 (line 51), activation=1]
+origin-label-acts-and-misses.l4:73:1-74:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed SHANT a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE kept SHANT a0   [bearer=Bob, effective=5, observed=11, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=HENCE of activation 1 (line 65), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=HENCE of activation 1 (line 65), activation=1]
+origin-label-acts-and-misses.l4:89:1-91:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed SHANT a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 85), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 85), activation=2]
+    FATE kept SHANT a0   [bearer=Bob, effective=5, observed=11, origin=HENCE of activation 1 (line 85), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=HENCE of activation 1 (line 81), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=HENCE of activation 1 (line 81), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=8, observed=11, origin=HENCE of activation 1 (line 85), activation=1]
+origin-label-acts-and-misses.l4:106:1-109:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      5
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST a1   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 98), activation=1]
+    FATE performed MUST a1   [bearer=Bob, effective=2, observed=2, origin=HENCE of activation 1 (line 98), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=2, origin=HENCE of activation 1 (line 98), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=9, origin=HENCE of activation 1 (line 98), activation=1]
+origin-label-acts-and-misses.l4:124:1-128:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      5
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 120), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 120), activation=2]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 120), activation=1]
+    FATE armed MUST a1   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 116), activation=1]
+    FATE performed MUST a1   [bearer=Bob, effective=2, observed=2, origin=HENCE of activation 1 (line 116), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=2, origin=HENCE of activation 1 (line 116), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=9, origin=HENCE of activation 1 (line 116), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=9, origin=HENCE of activation 1 (line 120), activation=1]
+origin-label-acts-and-misses.l4:143:1-145:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Dan
+    who had to do obligatory action
+      MUST g1
+    before their deadline, which was at
+      4
+    and at the same instant
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          4
+    and the breach names, in order
+      Dan
+        who had to do obligatory action
+          MUST g1
+        before their deadline, which was at
+          4
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          4
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=1, observed=1, origin=HENCE of activation 1 (line 135), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 135), activation=1]
+    FATE failed (to breach) MUST g1   [bearer=Dan, effective=4, observed=7, origin=HENCE of activation 1 (line 135), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 135), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 135), activation=1]
+origin-label-acts-and-misses.l4:160:1-163:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Dan
+    who had to do obligatory action
+      MUST g1
+    before their deadline, which was at
+      4
+    and at the same instant
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          4
+    and the breach names, in order
+      Dan
+        who had to do obligatory action
+          MUST g1
+        before their deadline, which was at
+          4
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          4
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 156), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 156), activation=2]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 156), activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=1, observed=1, origin=HENCE of activation 1 (line 152), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 152), activation=1]
+    FATE failed (to breach) MUST g1   [bearer=Dan, effective=4, observed=7, origin=HENCE of activation 1 (line 152), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 152), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 152), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 156), activation=1]
+origin-label-acts-and-misses.l4:178:1-180:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 170), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 170), activation=1]
+origin-label-acts-and-misses.l4:195:1-198:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 191), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 191), activation=2]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 191), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 187), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 187), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 191), activation=1]
+origin-label-acts-and-misses.l4:213:1-214:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      7
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=2, observed=11, activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=2, observed=11, origin=LEST of activation 1 (line 205), activation=1]
+    FATE failed (to LEST) MUST g1   [bearer=Dan, effective=4, observed=11, origin=LEST of activation 1 (line 205), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=4, observed=11, origin=LEST of activation 1 (line 205), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=7, observed=11, origin=LEST of activation 1 (line 205), activation=1]
+origin-label-acts-and-misses.l4:229:1-231:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      7
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 225), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 225), activation=2]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=2, observed=11, origin=HENCE of activation 1 (line 225), activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=2, observed=11, origin=LEST of activation 1 (line 221), activation=1]
+    FATE failed (to LEST) MUST g1   [bearer=Dan, effective=4, observed=11, origin=LEST of activation 1 (line 221), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=4, observed=11, origin=LEST of activation 1 (line 221), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=7, observed=11, origin=LEST of activation 1 (line 221), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=7, observed=11, origin=HENCE of activation 1 (line 225), activation=1]
+origin-label-acts-and-misses.l4:246:1-247:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Dan
+    who had to do obligatory action
+      MUST g1
+    before their deadline, which was at
+      5
+    and at the same instant
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      Dan
+        who had to do obligatory action
+          MUST g1
+        before their deadline, which was at
+          5
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          5
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=2, observed=9, activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=2, observed=9, origin=LEST of activation 1 (line 238), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=9, origin=LEST of activation 1 (line 238), activation=1]
+    FATE failed (to breach) MUST g1   [bearer=Dan, effective=5, observed=9, origin=LEST of activation 1 (line 238), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=9, origin=LEST of activation 1 (line 238), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=9, origin=LEST of activation 1 (line 238), activation=1]
+origin-label-acts-and-misses.l4:262:1-264:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Dan
+    who had to do obligatory action
+      MUST g1
+    before their deadline, which was at
+      5
+    and at the same instant
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          5
+    and the breach names, in order
+      Dan
+        who had to do obligatory action
+          MUST g1
+        before their deadline, which was at
+          5
+      Carol
+        who had to do obligatory action
+          MUST f1
+        before their deadline, which was at
+          5
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 258), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 258), activation=2]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=2, observed=9, origin=HENCE of activation 1 (line 258), activation=1]
+    FATE armed MUST g1   [bearer=Dan, effective=2, observed=9, origin=LEST of activation 1 (line 254), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=9, origin=LEST of activation 1 (line 254), activation=1]
+    FATE failed (to breach) MUST g1   [bearer=Dan, effective=5, observed=9, origin=LEST of activation 1 (line 254), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=9, origin=LEST of activation 1 (line 254), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=9, origin=LEST of activation 1 (line 254), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=9, origin=HENCE of activation 1 (line 258), activation=1]
+origin-label-acts-and-misses.l4:279:1-281:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE exercised MAY a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 271), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 271), activation=1]
+origin-label-acts-and-misses.l4:296:1-299:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 292), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 292), activation=2]
+    FATE exercised MAY a0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 292), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 288), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 288), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 292), activation=1]
+origin-label-acts-and-misses.l4:314:1-315:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE lapsed MAY a0   [bearer=Bob, effective=5, observed=11, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=LEST of activation 1 (line 306), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 306), activation=1]
+origin-label-acts-and-misses.l4:330:1-332:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MAY a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 326), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 326), activation=2]
+    FATE lapsed MAY a0   [bearer=Bob, effective=5, observed=11, origin=HENCE of activation 1 (line 326), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=LEST of activation 1 (line 322), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 322), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=8, observed=11, origin=HENCE of activation 1 (line 326), activation=1]
+origin-label-acts-and-misses.l4:347:1-349:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=5, observed=6, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=6, origin=LEST of activation 1 (line 339), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 339), activation=1]
+origin-label-acts-and-misses.l4:364:1-367:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 360), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 360), activation=2]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=5, observed=6, origin=HENCE of activation 1 (line 360), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=6, origin=LEST of activation 1 (line 356), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 356), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=8, observed=11, origin=HENCE of activation 1 (line 360), activation=1]
+origin-label-acts-and-misses.l4:382:1-383:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=5, observed=11, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=LEST of activation 1 (line 374), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 374), activation=1]
+origin-label-acts-and-misses.l4:398:1-400:15:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      11
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      8
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 394), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 394), activation=2]
+    FATE failed (to LEST) MUST a0   [bearer=Bob, effective=5, observed=11, origin=HENCE of activation 1 (line 394), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=5, observed=11, origin=LEST of activation 1 (line 390), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=8, observed=11, origin=LEST of activation 1 (line 390), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=8, observed=11, origin=HENCE of activation 1 (line 394), activation=1]
+origin-label-acts-and-misses.l4:415:1-417:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 407), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 407), activation=1]
+origin-label-acts-and-misses.l4:432:1-435:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      7
+    surpassed the deadline of party
+      Carol
+    who had to do obligatory action
+      MUST f1
+    before their deadline, which was at
+      4
+  Norm log:
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST a0   [bearer=Bob, effective=0, observed=0, origin=HENCE of activation 1 (line 428), activation=1]
+    FATE armed MUST r0   [bearer=Alice, effective=0, observed=0, origin=HENCE of activation 1 (line 428), activation=2]
+    FATE performed MUST a0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 428), activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=1, observed=1, origin=HENCE of activation 1 (line 424), activation=1]
+    FATE failed (to breach) MUST f1   [bearer=Carol, effective=4, observed=7, origin=HENCE of activation 1 (line 424), activation=1]
+    FATE joined (AND, breached)   [bearer=nobody named, effective=4, observed=7, origin=HENCE of activation 1 (line 428), activation=1]
+origin-label-acts-and-misses.l4:450:1-452:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      9
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST r0
+    before their deadline, which was at
+      6
+  Norm log:
+    FATE armed MUST r0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE performed MUST r0   [bearer=Bob, effective=1, observed=1, activation=1]
+    FATE armed MUST r0   [bearer=Bob, effective=1, observed=1, origin=HENCE of activation 1 (line 442), activation=2]
+    FATE failed (to breach) MUST r0   [bearer=Bob, effective=6, observed=9, origin=HENCE of activation 1 (line 442), activation=2]
+origin-label-acts-and-misses.l4:467:1-468:15:
+  PARTY Bob MUST r0 WITHIN 2 HENCE FULFILLED LEST body_26
+  NOTE: the clock stands at 13
+  Norm log:
+    FATE armed MUST r0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST r0   [bearer=Bob, effective=5, observed=13, activation=1]
+    FATE armed MUST r0   [bearer=Bob, effective=5, observed=13, origin=LEST of activation 1 (line 459), activation=2]
+    FATE failed (to LEST) MUST r0   [bearer=Bob, effective=10, observed=13, origin=LEST of activation 1 (line 459), activation=2]
+    FATE armed MUST r0   [bearer=Bob, effective=10, observed=13, origin=LEST of activation 2 (line 459), activation=3]
+origin-label-acts-and-misses.l4:477:1-479:28:
+  ((PARTY Carol MUST f1 WITHIN 2 HENCE FULFILLED) RAND PARTY Dan MUST park WITHIN 96 HENCE FULFILLED) RAND PARTY Obs MAY look1 PROVIDED (OUTSTANDING (PARTY _ MUST f1 UNDER HENCE)) HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed SHANT a0   [bearer=Bob, effective=0, observed=0, activation=1]
+    FATE armed MUST park   [bearer=Dan, effective=0, observed=0, activation=1]
+    FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
+    FATE violated SHANT a0   [bearer=Bob, effective=2, observed=2, activation=1]
+    FATE armed MUST f1   [bearer=Carol, effective=2, observed=2, origin=LEST of activation 1 (line 30), activation=1]

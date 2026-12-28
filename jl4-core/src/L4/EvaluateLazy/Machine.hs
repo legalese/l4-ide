@@ -7635,8 +7635,13 @@ backwardContractFrame val = \ case
     lifecycle' <- case pending >>= \ step -> (,) <$> step.dsNorm <*> expiredBranch step.dsOutcome of
       Just (norm, branch) -> do
         named <- naming val norm
-        -- the event that revealed the miss is where the hand-off was seen
-        origin <- handoffOrigin named (case branch of { ToHence -> ViaHence; _ -> ViaLest })
+        -- the event that revealed the miss is where the hand-off was seen.
+        -- A last day runs as a permission of nobody's that lapses, with the
+        -- ending as its LEST (L4.EvaluateLazy.Endings); what follows the
+        -- ending is what its line says, a HENCE, so the parent link says so
+        -- too and no UNDER LEST read finds it (#1479).
+        let viaHence = case branch of { ToHence -> True; _ -> isCount (Just followup) }
+        origin <- handoffOrigin named (if viaHence then ViaHence else ViaLest)
                     (pending >>= \ step -> (.ekStamp) <$> step.dsEvent)
         pure (withOrigin lifecycle origin)
       Nothing -> pure lifecycle

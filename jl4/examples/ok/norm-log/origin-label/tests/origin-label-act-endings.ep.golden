@@ -1,0 +1,449 @@
+-- Origin label: what an UNTIL act, a settled ROR and a remedy inside an ended part arm.
+-- The label the norm log prints for a follow-up is the word the author wrote: a follow-up written after
+-- HENCE is armed by a HENCE, one written after LEST by a LEST (doc/reference/regulative/norm-log-read.md).
+-- Each section is one construct, plain and inside a rule that starts itself again.
+-- A line `-- ORIGIN f1=HENCE g1=LEST f2=none` before a #TRACE says, for each action, the word its follow-up was
+-- written with (`none`: it must not be armed); `-- EXERCISED look1=yes` says whether the read let the
+-- permission be exercised. jl4/tests/OriginLabel.hs checks the golden of this file against them.
+
+DECLARE Person IS ONE OF Alice, Bob, Carol, Dan, Obs
+DECLARE Action IS ONE OF
+  a0
+  a1
+  a2
+  a3
+  f1
+  f2
+  g1
+  r0
+  look1
+  park
+  notice HAS `last day` IS A NUMBER
+  withdraw HAS `day it named` IS A NUMBER
+  warn
+
+-- ----------------------------------------------------------------------
+-- a ban written with the UNTIL shorthand is broken, and its own LEST follows, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_01 MEANS
+  PARTY Bob SHANT a0 UNTIL PARTY Alice DOES a3 LEST (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_01 MEANS
+  (body_01)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=LEST
+#TRACE main_01 AT 0 WITH
+  PARTY Bob DOES a0 AT 2
+  WAITUNTIL 8
+
+-- ----------------------------------------------------------------------
+-- a ban written with the UNTIL shorthand is broken, and its own LEST follows, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_02 MEANS
+  PARTY Bob SHANT a0 UNTIL PARTY Alice DOES a3 LEST (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_02 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_02) RAND (roll_02))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=LEST
+#TRACE roll_02 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Bob DOES a0 AT 2
+  WAITUNTIL 8
+
+-- ----------------------------------------------------------------------
+-- the damages kept by an ending are paid after it, and their own HENCE follows, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_03 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4 HENCE (PARTY Carol MUST f2 WITHIN 3)))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_03 MEANS
+  (body_03)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f2=HENCE
+#TRACE main_03 AT 0 WITH
+  PARTY Carol DOES a2 AT 5
+  PARTY Dan DOES g1 AT 6
+  WAITUNTIL 12
+
+-- ----------------------------------------------------------------------
+-- the damages kept by an ending are paid after it, and their own HENCE follows, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_04 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4 HENCE (PARTY Carol MUST f2 WITHIN 3)))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_04 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_04) RAND (roll_04))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f2=HENCE
+#TRACE roll_04 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 5
+  PARTY Dan DOES g1 AT 6
+  WAITUNTIL 12
+
+-- ----------------------------------------------------------------------
+-- a duty with a LEST inside a part an UNTIL ends: the damages are kept, and their own LEST follows when they fail, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_05 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4 LEST (PARTY Dan MUST f2 WITHIN 3)))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_05 MEANS
+  (body_05)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE f2=LEST
+#TRACE main_05 AT 0 WITH
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 13
+
+-- ----------------------------------------------------------------------
+-- a duty with a LEST inside a part an UNTIL ends: the damages are kept, and their own LEST follows when they fail, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_06 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4 LEST (PARTY Dan MUST f2 WITHIN 3)))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_06 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_06) RAND (roll_06))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE f2=LEST
+#TRACE roll_06 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 13
+
+-- ----------------------------------------------------------------------
+-- the damages kept by an ending have an UNTIL of their own, and its HENCE follows when its act comes, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+un2_07 MEANS
+  UNTIL PARTY Alice DOES a3 HENCE (PARTY Carol MUST f2 WITHIN 3)
+    (PARTY Dan MUST g1 WITHIN 9)
+
+GIVETH A DEONTIC Person Action
+body_07 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (un2_07))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_07 MEANS
+  (body_07)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE f2=HENCE
+#TRACE main_07 AT 0 WITH
+  PARTY Carol DOES a2 AT 5
+  PARTY Alice DOES a3 AT 6
+  WAITUNTIL 12
+
+-- ----------------------------------------------------------------------
+-- the damages kept by an ending have an UNTIL of their own, and its HENCE follows when its act comes, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+un2_08 MEANS
+  UNTIL PARTY Alice DOES a3 HENCE (PARTY Carol MUST f2 WITHIN 3)
+    (PARTY Dan MUST g1 WITHIN 9)
+
+GIVETH A DEONTIC Person Action
+body_08 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob MUST a0 WITHIN 3 LEST (un2_08))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_08 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_08) RAND (roll_08))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE f2=HENCE
+#TRACE roll_08 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 5
+  PARTY Alice DOES a3 AT 6
+  WAITUNTIL 12
+
+-- ----------------------------------------------------------------------
+-- an ROR settled by one side; the other side, dropped before its deadline, has a LEST that must not start, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_09 MEANS
+  ((PARTY Bob MUST a0 WITHIN 5 LEST (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 9))
+
+GIVETH A DEONTIC Person Action
+main_09 MEANS
+  (body_09)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=none
+#TRACE main_09 AT 0 WITH
+  PARTY Alice DOES a1 AT 2
+  WAITUNTIL 11
+
+-- ----------------------------------------------------------------------
+-- an ROR settled by one side; the other side, dropped before its deadline, has a LEST that must not start, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_10 MEANS
+  ((PARTY Bob MUST a0 WITHIN 5 LEST (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 9))
+
+GIVETH A DEONTIC Person Action
+roll_10 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_10) RAND (roll_10))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=none
+#TRACE roll_10 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Alice DOES a1 AT 2
+  WAITUNTIL 11
+
+-- ----------------------------------------------------------------------
+-- an ROR whose first side is missed while the second side is still open; the first side has a LEST, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_11 MEANS
+  ((PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 9))
+
+GIVETH A DEONTIC Person Action
+main_11 MEANS
+  (body_11)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=LEST
+#TRACE main_11 AT 0 WITH
+  WAITUNTIL 9
+
+-- ----------------------------------------------------------------------
+-- an ROR whose first side is missed while the second side is still open; the first side has a LEST, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_12 MEANS
+  ((PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 9))
+
+GIVETH A DEONTIC Person Action
+roll_12 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_12) RAND (roll_12))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=LEST
+#TRACE roll_12 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  WAITUNTIL 9
+
+-- ----------------------------------------------------------------------
+-- an ROR settled by the side that is done; that side's HENCE follows and the other side's HENCE does not, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_13 MEANS
+  ((PARTY Bob MUST a0 WITHIN 5 HENCE (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 5 HENCE (PARTY Carol MUST f2 WITHIN 3)))
+
+GIVETH A DEONTIC Person Action
+main_13 MEANS
+  (body_13)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE f2=none
+#TRACE main_13 AT 0 WITH
+  PARTY Bob DOES a0 AT 1
+  WAITUNTIL 7
+
+-- ----------------------------------------------------------------------
+-- an ROR settled by the side that is done; that side's HENCE follows and the other side's HENCE does not, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_14 MEANS
+  ((PARTY Bob MUST a0 WITHIN 5 HENCE (PARTY Carol MUST f1 WITHIN 3)) ROR (PARTY Alice MUST a1 WITHIN 5 HENCE (PARTY Carol MUST f2 WITHIN 3)))
+
+GIVETH A DEONTIC Person Action
+roll_14 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_14) RAND (roll_14))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE f2=none
+#TRACE roll_14 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Bob DOES a0 AT 1
+  WAITUNTIL 7
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, over a ban, with a HENCE on the ending line, plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_15 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob SHANT a0)
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_15 MEANS
+  (body_15)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE
+#TRACE main_15 AT 0 WITH
+  PARTY Carol DOES a2 AT 2
+  WAITUNTIL 8
+
+-- read 1: OUTSTANDING of f1 UNDER HENCE at 3
+GIVETH A DEONTIC Person Action
+r1_15 MEANS
+  ((main_15) RAND (PARTY Dan MUST park WITHIN 99)) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST f1 UNDER HENCE))
+
+-- EXERCISED look1=yes
+#TRACE r1_15 AT 0 WITH
+  PARTY Carol DOES a2 AT 2
+  PARTY Obs DOES look1 AT 3
+
+-- read 2: OUTSTANDING of f1 UNDER LEST at 3
+GIVETH A DEONTIC Person Action
+r2_15 MEANS
+  ((main_15) RAND (PARTY Dan MUST park WITHIN 99)) RAND (PARTY Obs MAY look1 PROVIDED OUTSTANDING (PARTY _ MUST f1 UNDER LEST))
+
+-- EXERCISED look1=no
+#TRACE r2_15 AT 0 WITH
+  PARTY Carol DOES a2 AT 2
+  PARTY Obs DOES look1 AT 3
+
+-- read 3: EVER FAILED of f1 UNDER HENCE at 7
+GIVETH A DEONTIC Person Action
+r3_15 MEANS
+  ((main_15) RAND (PARTY Dan MUST park WITHIN 99)) RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY _ MUST f1 UNDER HENCE))
+
+-- EXERCISED look1=yes
+#TRACE r3_15 AT 0 WITH
+  PARTY Carol DOES a2 AT 2
+  PARTY Obs DOES look1 AT 7
+
+-- read 4: EVER FAILED of f1 UNDER LEST at 7
+GIVETH A DEONTIC Person Action
+r4_15 MEANS
+  ((main_15) RAND (PARTY Dan MUST park WITHIN 99)) RAND (PARTY Obs MAY look1 PROVIDED EVER FAILED (PARTY _ MUST f1 UNDER LEST))
+
+-- EXERCISED look1=no
+#TRACE r4_15 AT 0 WITH
+  PARTY Carol DOES a2 AT 2
+  PARTY Obs DOES look1 AT 7
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, over a ban, with a HENCE on the ending line, inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_16 MEANS
+  UNTIL PARTY Carol DOES a2
+    (PARTY Bob SHANT a0)
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_16 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_16) RAND (roll_16))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN f1=HENCE
+#TRACE roll_16 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 2
+  WAITUNTIL 8
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, for cause: the ending line asks EVER FAILED of a duty that has a LEST (two follow-ups: the damages and the ending's HENCE), plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_17 MEANS
+  UNTIL PARTY Carol DOES a2 PROVIDED EVER FAILED (PARTY Bob MUST a0)
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_17 MEANS
+  (body_17)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE
+#TRACE main_17 AT 0 WITH
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 11
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, for cause: the ending line asks EVER FAILED of a duty that has a LEST (two follow-ups: the damages and the ending's HENCE), inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_18 MEANS
+  UNTIL PARTY Carol DOES a2 PROVIDED EVER FAILED (PARTY Bob MUST a0)
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_18 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_18) RAND (roll_18))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE
+#TRACE roll_18 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 11
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, for cause: the ending line asks OUTSTANDING of the damages (UNDER LEST), plain
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_19 MEANS
+  UNTIL PARTY Carol DOES a2 PROVIDED OUTSTANDING (PARTY Dan MUST g1 UNDER LEST)
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+main_19 MEANS
+  (body_19)
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE
+#TRACE main_19 AT 0 WITH
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 11
+
+-- ----------------------------------------------------------------------
+-- UNTIL an act, for cause: the ending line asks OUTSTANDING of the damages (UNDER LEST), inside a rolling rule
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Person Action
+body_20 MEANS
+  UNTIL PARTY Carol DOES a2 PROVIDED OUTSTANDING (PARTY Dan MUST g1 UNDER LEST)
+    (PARTY Bob MUST a0 WITHIN 3 LEST (PARTY Dan MUST g1 WITHIN 4))
+  HENCE (PARTY Carol MUST f1 WITHIN 3)
+
+GIVETH A DEONTIC Person Action
+roll_20 MEANS
+  PARTY Alice MUST r0 WITHIN 50 HENCE ((body_20) RAND (roll_20))
+
+-- the label run: the contract alone, the whole trace
+-- ORIGIN g1=LEST f1=HENCE
+#TRACE roll_20 AT 0 WITH
+  PARTY Alice DOES r0 AT 0
+  PARTY Carol DOES a2 AT 5
+  WAITUNTIL 11

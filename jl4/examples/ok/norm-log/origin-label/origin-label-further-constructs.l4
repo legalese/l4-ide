@@ -1,0 +1,123 @@
+-- Origin label: constructs that arm a follow-up and are not in the other fixtures.
+-- The label the norm log prints for a follow-up is the word the author wrote: a follow-up written after
+-- HENCE is armed by a HENCE, one written after LEST by a LEST (doc/reference/regulative/norm-log-read.md).
+-- `-- ORIGIN Repair=LEST Deliver=none BREACH=HENCE` before a #TRACE says, for each action, the word its
+-- follow-up was written with (`none`: it must not be armed; BREACH: a bare BREACH); `-- EXERCISED Look=yes`
+-- says whether the read let the permission be exercised.
+-- jl4/tests/OriginLabel.hs checks the golden of this file against them.
+
+IMPORT prelude
+
+DECLARE Actor IS ONE OF
+  Tenant HAS name IS A STRING
+  Landlord HAS name IS A STRING
+  Watcher HAS name IS A STRING
+
+DECLARE Action IS ONE OF
+  Sign HAS signer IS AN Actor
+  Deliver HAS who IS AN Actor
+  Repair HAS who IS AN Actor
+  Park
+  Look
+  Quit
+
+alice MEANS Tenant OF "Alice"
+bob MEANS Tenant OF "Bob"
+lord MEANS Landlord OF "Ms Ng"
+obs MEANS Watcher OF "Obs"
+tenants MEANS LIST alice, bob
+
+-- ----------------------------------------------------------------------
+-- UNTIL ANY PARTY: whoever does the act ends the part, and what follows is armed by a HENCE
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+until_any MEANS
+  UNTIL ANY PARTY DOES Quit
+    (PARTY lord SHANT Look)
+  HENCE (PARTY alice MUST Repair alice WITHIN 3)
+
+-- ORIGIN Repair=HENCE
+#TRACE until_any AT 0 WITH
+  PARTY bob DOES Quit AT 2
+  WAITUNTIL 20
+
+-- ----------------------------------------------------------------------
+-- a bare BREACH written after the HENCE of a last day
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+bare_breach MEANS
+  EXPIRES ON 3
+    (PARTY lord SHANT Quit)
+  HENCE (BREACH BY alice BECAUSE "the rent was not paid")
+
+-- ORIGIN BREACH=HENCE
+#TRACE bare_breach AT 0 WITH
+  WAITUNTIL 20
+
+-- ----------------------------------------------------------------------
+-- a barrier with a deadline of its own that is missed: the LEST after it is armed, the HENCE after it is not
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+barrier_missed MEANS
+  EVERY Tenant t IN tenants
+    MUST Sign t
+    WITHIN 10
+    ONCE ALL HAVE WITHIN 4
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+    LEST (PARTY lord MUST Repair lord WITHIN 5)
+
+-- ORIGIN Repair=LEST Deliver=none
+#TRACE barrier_missed AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 20
+
+-- ----------------------------------------------------------------------
+-- a RECORD between an act and its follow-up
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+record_after_act MEANS
+  PARTY alice MUST Sign alice WITHIN 3
+    HENCE RECORD `signed` IS 1
+    HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+
+-- ORIGIN Deliver=HENCE
+#TRACE record_after_act AT 0 WITH
+  PARTY alice DOES Sign alice AT 1
+  WAITUNTIL 20
+
+-- ----------------------------------------------------------------------
+-- a RECORD between a last day and its follow-up
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+record_after_last_day MEANS
+  EXPIRES ON 3
+    (PARTY lord SHANT Quit)
+  HENCE RECORD `ended` IS 1
+  HENCE (PARTY lord MUST Deliver lord WITHIN 5)
+
+-- ORIGIN Deliver=HENCE
+#TRACE record_after_last_day AT 0 WITH
+  WAITUNTIL 20
+
+-- ----------------------------------------------------------------------
+-- a ROR inside a part that ends on its last day: the first side is missed
+-- ----------------------------------------------------------------------
+GIVETH A DEONTIC Actor Action
+ror_in_part MEANS
+  EXPIRES ON 5
+    ((PARTY alice MUST Sign alice WITHIN 5 LEST (PARTY lord MUST Repair lord WITHIN 4)) ROR (PARTY bob MUST Sign bob WITHIN 9))
+  HENCE (PARTY lord MUST Deliver lord WITHIN 3)
+
+-- ORIGIN Deliver=HENCE Repair=LEST
+#TRACE ror_in_part AT 0 WITH
+  WAITUNTIL 20
+
+-- (a read, so that the norm log is written)
+-- read 1: OUTSTANDING of Deliver UNDER HENCE at 4, after a last day at 3
+GIVETH A DEONTIC Actor Action
+r1_01 MEANS
+  ((record_after_last_day) RAND (PARTY lord MUST Park WITHIN 99)) RAND (PARTY obs MAY Look PROVIDED OUTSTANDING (PARTY _ MUST Deliver _ UNDER HENCE))
+
+-- EXERCISED Look=yes
+#TRACE r1_01 AT 0 WITH
+  PARTY obs DOES Look AT 4
