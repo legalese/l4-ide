@@ -264,6 +264,15 @@ fillTests fields oracle m =
   -- expect, which is the self-comparison R7 exists to avoid.
   humanBlock v = SegProse [ "L4 computes that as: `" <> Text.strip v <> "`." ]
 
+-- | A date as @catala interpret -F json@ prints it: the year as C's @%04d@
+-- writes it, then the month and the day. For the years 0000 to 9999 that is
+-- ISO 8601; for year -4 Catala prints @-004@ where ISO 8601 writes @-0004@,
+-- and the test block must hold what Catala prints.
+catalaDate :: Day -> Text
+catalaDate d = Text.pack (printf "%04d-%02d-%02d" y m dd)
+ where
+  (y, m, dd) = toGregorian d
+
 -- | Render an L4 normal form the way @catala interpret -F json@ prints the
 -- corresponding Catala value.
 --
@@ -277,15 +286,6 @@ fillTests fields oracle m =
 -- a list is an array. Using JSON rather than the human renderer is R7's
 -- amendment: the pretty printer writes @1,000.0@ where L4 writes @1000@, and
 -- there is no reason to solve a canonicalisation problem we can decline to have.
--- | A date as @catala interpret -F json@ prints it: the year as C's @%04d@
--- writes it, then the month and the day. For the years 0000 to 9999 that is
--- ISO 8601; for year -4 Catala prints @-004@ where ISO 8601 writes @-0004@,
--- and the test block must hold what Catala prints.
-catalaDate :: Day -> Text
-catalaDate d = Text.pack (printf "%04d-%02d-%02d" y m dd)
- where
-  (y, m, dd) = toGregorian d
-
 catalaJson :: ConstructorFieldNames -> NF -> Maybe Text
 catalaJson fields = goNF
  where
