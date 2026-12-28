@@ -71,7 +71,6 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import Control.Concurrent
 import System.Environment (lookupEnv)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
@@ -110,6 +109,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
 import qualified Data.IntMap.Strict as IntMap
@@ -3160,10 +3160,15 @@ expectInteger op n = do
     Nothing -> userException (NotAnInteger op n)
     Just i -> pure i
 
+-- | A number as a place in a text. One too long for an Int is a place past
+-- every text, and not the one it comes to as an Int.
+placeInText :: Rational -> Int
+placeInText = fromInteger . max (toInteger (minBound :: Int)) . min (toInteger (maxBound :: Int)) . floor
+
 expectWhole :: Text -> Rational -> Machine Integer
 expectWhole label n =
   case isInteger n of
-    Nothing -> internalException $ RuntimeTypeError label
+    Nothing -> userException $ UserError $ label <> ", but got: " <> prettyRatio n
     Just i -> pure i
 
 -- | Extract field names from a constructor's function type
@@ -3255,9 +3260,7 @@ encodeValueToJson = \case
 -- | Type-directed JSON decoding - uses type information to construct proper records
 decodeJsonToValueTyped :: Text -> Type' Resolved -> Machine WHNF
 decodeJsonToValueTyped jsonStr ty = do
-  let jsonBytes :: BS.ByteString
-      jsonBytes = TE.encodeUtf8 jsonStr
-  case Aeson.eitherDecodeStrict' jsonBytes of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -3660,7 +3663,7 @@ jsonListToWHNFTyped (x:xs) elementType = do
 
 decodeJsonToValue :: Text -> Machine WHNF
 decodeJsonToValue jsonStr = do
-  case Aeson.eitherDecodeStrict' (TE.encodeUtf8 jsonStr) of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -3687,6 +3690,27 @@ jsonValueToWHNF jsonValue = case jsonValue of
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | JSON as aeson reads it, unless a number in it has a power of ten too long
+-- for a machine integer, which aeson reads as another power
+-- ('powerOverflows').
+decodeJsonText :: Text -> Machine (Either String Aeson.Value)
+decodeJsonText json = case overflowing json of
+  Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+  Nothing -> pure (Aeson.eitherDecodeStrict' (TE.encodeUtf8 json))
+ where
+  overflowing t = case Text.uncons next of
+    Nothing -> Nothing
+    Just ('"', inside) -> overflowing (afterString inside)
+    _ | powerOverflows number -> Just number
+      | otherwise -> overflowing after
+   where
+    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
+  afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
+    Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
+    Just (_, after) -> after
+    Nothing -> ""
 
 -- | A JSON number, unless it is too long to write out ('fromScientific').
 jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
@@ -3807,18 +3831,10 @@ isDateConstructor con =
 
 runDateToString :: Rational -> Rational -> Rational -> Machine Config
 runDateToString dayNum monthNum yearNum = do
-  dayInt <- expectIntegerNamed "day" dayNum
-  monthInt <- expectIntegerNamed "month" monthNum
-  yearInt <- expectIntegerNamed "year" yearNum
+  dayInt <- expectWhole "Expected an integer day" dayNum
+  monthInt <- expectWhole "Expected an integer month" monthNum
+  yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-expectIntegerNamed :: Text -> Rational -> Machine Integer
-expectIntegerNamed label n =
-  case isInteger n of
-    Just i -> pure i
-    Nothing ->
-      internalException $ RuntimeTypeError $
-        "Expected an integer " <> label <> " but got: " <> prettyRatio n
 
 formatDateParts :: Integer -> Integer -> Integer -> Text
 formatDateParts year month day =
@@ -4150,8 +4166,8 @@ runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
   start <- expectNumber val2
   len <- expectNumber val3
-  let startInt = floor start :: Int
-      lenInt = floor len :: Int
+  let startInt = placeInText start
+      lenInt = placeInText len
   -- Use Text.take and Text.drop for substring
   continueBackward $ ValString (Text.take lenInt (Text.drop startInt str))
 runTernaryBuiltin TernaryReplace val1 val2 val3 = do
@@ -4159,7 +4175,9 @@ runTernaryBuiltin TernaryReplace val1 val2 val3 = do
   old <- expectString val2
   new <- expectString val3
   -- Use Text.replace: replace needle replacement haystack
-  continueBackward $ ValString (Text.replace old new str)
+  if Text.null old
+    then userException $ UserError "REPLACE expects a text to look for, and was given an empty one"
+    else continueBackward $ ValString (Text.replace old new str)
 runTernaryBuiltin TernaryPost val1 val2 val3 = runPost val1 val2 val3
 runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dNum <- expectNumber dVal
@@ -4168,7 +4186,7 @@ runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dInt <- expectWhole "DATE_FROM_DMY expects integer day" dNum
   mInt <- expectWhole "DATE_FROM_DMY expects integer month" mNum
   yInt <- expectWhole "DATE_FROM_DMY expects integer year" yNum
-  case Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) of
+  case calendarDay yInt mInt dInt of
     Just day -> continueBackward (ValDate day)
     Nothing ->
       userException $ UserError $
@@ -4249,7 +4267,12 @@ runBinOp BinOpTrunc (ValNumber value) (ValNumber digits) =
           else
             let factor = scale (abs digitsInt)
             in fromInteger (truncate (value / factor)) * factor
-  in continueBackward $ ValNumber truncated
+  -- as many digits are worked out in full
+  in if abs digitsInt > fromIntegral largestPower
+       then userException $ UserError $
+              "TRUNC keeps at most " <> Text.textShow largestPower <> " decimal places, or cuts as many digits before them, but was asked for "
+              <> prettyRatio digits
+       else continueBackward $ ValNumber truncated
 runBinOp BinOpEquals val1             val2                       = runBinOpEquals val1 val2
 runBinOp BinOpLeq    (ValNumber num1) (ValNumber num2)           = continueBackward $ ValBool (num1 <= num2)
 runBinOp BinOpLeq    (ValString str1) (ValString str2)           = continueBackward $ ValBool (str1 <= str2)
@@ -4287,6 +4310,8 @@ runBinOp BinOpIndexOf    (ValString haystack) (ValString needle)
        then continueBackward $ ValNumber (-1)  -- not found
        else continueBackward $ ValNumber (fromIntegral $ Text.length before)
 -- SPLIT: STRING → STRING → LIST OF STRING
+runBinOp BinOpSplit      (ValString _)    (ValString "")    =
+  userException $ UserError "SPLIT expects a text to split at, and was given an empty one"
 runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   -- Text.splitOn returns [Text], convert to ValCons/ValNil list with proper allocation
   let parts = Text.splitOn delim text
@@ -4294,7 +4319,7 @@ runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   continueBackward listVal
 -- CHARAT: STRING → NUMBER → STRING
 runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
-  let i = floor idx :: Int
+  let i = placeInText idx
   in if i < 0 || i >= Text.length text
      then continueBackward $ ValString ""  -- Out of bounds returns empty string
      else continueBackward $ ValString (Text.singleton (Text.index text i))
@@ -5116,14 +5141,17 @@ toDateFormats =
 
 parseNumberText :: Text -> Maybe Rational
 parseNumberText raw
-  | powerOverflows = Nothing
+  | powerOverflows trimmed = Nothing
   | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
  where
   trimmed = Text.strip raw
-  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
-  -- that holds comes out as another: @5e18446744073709551617@ was 50
-  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
-  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
+
+-- | Has a number's power of ten more digits than a machine integer holds?
+-- 'readMaybe' and aeson read the power into an 'Int', and such a one comes out
+-- as another: @5e18446744073709551617@ was 50.
+powerOverflows :: Text -> Bool
+powerOverflows number = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+ where power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) number)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =

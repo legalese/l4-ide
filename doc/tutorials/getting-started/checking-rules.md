@@ -4,7 +4,7 @@
 
 | Command            | What it asks                                                                                    |
 | ------------------ | ----------------------------------------------------------------------------------------------- |
-| `l4 verify FILE`   | Does a yes-or-no rule hold a condition that can never matter, or a requirement nobody can meet? |
+| `l4 verify FILE`   | Does a rule hold a condition or a case that can never matter, or a requirement nobody can meet? |
 | `l4 coverage FILE` | Which combinations of a rule's conditions can happen, and what does the rule give in each?      |
 | `l4 prove FILE`    | Does an `#ASSERT` hold for **every** value of the `ASSUME`s it reads?                           |
 
@@ -24,20 +24,21 @@ l4 verify  checking-rules-example.l4
     redundant  17:27  `is a student` AND `is under 25`
                       already covered by the alternatives beside it, so it admits nothing new
 
-  1 decision checked: 1 finding in 1 decision
+  2 decisions checked: 1 finding in 1 decision
 ```
 
 `is a student OR (is a student AND is under 25)` is just `is a student`: the age test changes nothing. Perhaps the author meant something else.
 
-| Finding       | Meaning                                                  |
-| ------------- | -------------------------------------------------------- |
-| `unsat`       | the conditions can never all hold: nobody meets the rule |
-| `dead branch` | an alternative that can never hold where it stands       |
-| `vacuous`     | a scope nobody is in                                     |
-| `redundant`   | a condition the others already imply                     |
-| `unreachable` | an answer no input gives                                 |
+| Finding         | Meaning                                                                            |
+| --------------- | ---------------------------------------------------------------------------------- |
+| `unsat`         | the conditions can never all hold: nobody meets the rule                           |
+| `dead branch`   | an alternative that can never hold where it stands                                 |
+| `vacuous`       | a scope nobody is in                                                               |
+| `redundant`     | a condition the others already imply                                               |
+| `unreachable`   | an answer no input gives                                                           |
+| `never reached` | a case no input gets to, such as "65 or over" after a case for everyone 18 or over |
 
-`l4 verify` reads only the AND / OR / NOT shape of a rule. It does not know that `age > 18` and `age < 16` cannot both hold, so no finding is not a proof.
+No findings is a good sign, not a proof: what `l4 verify` cannot work out, such as the length of a text, it takes to be possible. It also names each rule that may `REFUSE`, with the reason.
 
 ## `l4 coverage`: every case, with an example
 
@@ -58,11 +59,9 @@ $ l4 coverage checking-rules-example.l4
 
 Each condition is a cover point (`c1`, `c2`). Each row is one combination of them:
 
-- **witnessed**: an input that reaches it, and what the rule gives there: an answer, an error, or a `REFUSE` and its reason. Read these to see whether the answers are the ones the law intends.
-- **impossible**: z3 proved no input reaches it (here: above 50000 but not above 10000).
-- **UNDECIDED**: neither; the reason is shown. Never counted as covered.
-
-`--all` lists every witness. A rule that reads an `ASSUME`, uses `FETCH` or `POST`, or reads strings or dates is listed as not covered, with the reason.
+- **witnessed**: an input that reaches it, and what the rule gives there. Read these to see whether the answers are the ones the law intends.
+- **impossible**: no input reaches it (here: above 50000 but not above 10000).
+- **UNDECIDED**: it could not be worked out, and the report says why.
 
 ## `l4 prove`: true for every value
 
@@ -87,34 +86,34 @@ l4 prove  tax-bounds.prove.l4
                   the evaluator agrees: the assertion is FALSE there
 
   2 #ASSERTs: 1 proved, 1 refuted
-  rules from imported files, read without checking them for errors they can raise: `the tax on`
   solver: Z3 version 4.15.4
 ```
 
 The second claim fails for a negative income: the rule gives 0, which is more than 30% of -5.
 
-| Verdict   | Meaning                                                                              |
-| --------- | ------------------------------------------------------------------------------------ |
-| `proved`  | holds for every value (and spot-checked by the evaluator)                            |
-| `refuted` | fails at the values shown, and the evaluator agrees                                  |
-| `unknown` | out of reach, with the reason: strings, dates, lists and recursion are not supported |
-| `DEFECT`  | the solver and the evaluator disagree: a bug in `l4 prove`; please report it         |
+| Verdict   | Meaning                                                                            |
+| --------- | ---------------------------------------------------------------------------------- |
+| `proved`  | holds for every value                                                              |
+| `refuted` | fails at the values shown                                                          |
+| `partial` | holds within the limits shown, with a value they do not cover                      |
+| `unknown` | no answer, with the reasons and what to change                                     |
+| `DEFECT`  | a bug in `l4 prove`; please [report it](https://github.com/legalese/l4-ide/issues) |
 
-An `#ASSERT` that reads no `ASSUME` is listed with the evaluator's own answer. [Prove an assertion for every input](proving-assertions.md) says more: how each answer is checked, the second solver, and the limits.
+No `#ASSERT` yet? `l4 prove FILE --all` checks every rule for missed cases and errors.
+
+[Prove an assertion for every input](proving-assertions.md) shows which claims to start with, and what to do when there is no answer.
 
 ## In scripts and CI
 
-All three take `--json` for a machine-readable report, and `--color always|never|auto`. Colour is on only in a terminal, and off when `NO_COLOR` is set.
+Each command ends with an exit status that a script can test, and takes `--json` for a report that a program can read. A rule with an error does not stop the others: it is named at the top of the report, and the rest is checked.
 
-| Exit | `verify`                      | `coverage`                                 | `prove`                                     |
-| ---- | ----------------------------- | ------------------------------------------ | ------------------------------------------- |
-| 0    | no findings                   | every case decided                         | everything proved or holds                  |
-| 1    | the file could not be checked | the file could not be checked              | the file could not be checked, or no solver |
-| 2    | findings                      | a case undecided                           | a claim refuted or failing                  |
-| 3    |                               | a rule covered only roughly, or not at all | a claim unknown                             |
-| 4    |                               |                                            | a `DEFECT`                                  |
-
-`l4 COMMAND --help` says exactly what each check does and does not establish.
+| Exit | `verify`              | `coverage`                                 | `prove`                             |
+| ---- | --------------------- | ------------------------------------------ | ----------------------------------- |
+| 0    | no findings           | every case decided                         | everything proved or holds          |
+| 1    | the file has an error | the file has an error                      | the file has an error, or no solver |
+| 2    | findings              | a case undecided                           | a claim refuted or failing          |
+| 3    |                       | a rule covered only roughly, or not at all | a claim unknown or partial          |
+| 4    |                       |                                            | a `DEFECT`                          |
 
 ## Next steps
 

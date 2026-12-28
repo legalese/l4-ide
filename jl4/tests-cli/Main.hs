@@ -2356,6 +2356,8 @@ spec bin = do
     forM_ [ ("a CONSIDER with no matching branch", "eval-consider-mid.l4", 14, ["reached a CONSIDER that has no branch for it"])
           , ("a division by zero",                 "eval-div0-mid.l4",     5, ["Division by zero"])
           , ("an #ASSERT whose expression raises", "assert-raises-mid.l4", 5, ["assertion could not be evaluated", "Division by zero"])
+          , ("a REPLACE of an empty text", "replace-nothing.l4", 2, ["REPLACE expects a text to look for, and was given an empty one"])
+          , ("a SPLIT at an empty text", "split-at-nothing.l4", 2, ["SPLIT expects a text to split at, and was given an empty one"])
           ] \(what, file, midLine, messages) -> do
       let fixture = fixtureDir </> file
 

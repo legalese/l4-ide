@@ -48,12 +48,12 @@ import qualified Data.Set as Set
 import L4.Annotation
 import L4.Lexer (LangTag, PosToken, isNlgEscapable, langMatchRank)
 import L4.Syntax
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio (prettyRatio)
 import L4.Desugar
 import L4.Nlg.Phrasebook (Phrasebook, phrasebookFor, maqaf)
 import Optics
 import Data.Ratio (denominator, numerator)
-import Data.Time (fromGregorianValid)
 import qualified Data.Time.Format as TimeFormat
 import Data.Char (isAlphaNum, isLetter)
 
@@ -989,7 +989,7 @@ daydateLiteral r args@[_, _, _] = do
   order <- lookup (unqualifiedRawNameToText (rawName (getActual r))) orders
   [a, b, c] <- traverse wholeLit args
   let (y, m, d) = order (a, b, c)
-  day <- fromGregorianValid y (fromInteger m) (fromInteger d)
+  day <- calendarDay y m d
   -- The month is a frame word, so a phrasebook can name it; the day and
   -- the year are figures in every language we render.
   let fmt f = Text.pack (TimeFormat.formatTime TimeFormat.defaultTimeLocale f day)

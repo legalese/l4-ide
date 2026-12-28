@@ -1,0 +1,37 @@
+-- Conditions on dates, text, a MAYBE and a LIST, some of them under a WHERE.
+IMPORT daydate
+
+DECLARE Claim HAS
+    `the day it was made` IS A DATE
+    `the day it was paid` IS A MAYBE DATE
+    `the reference` IS A STRING
+    `the amounts` IS A LIST OF NUMBER
+    `how it is scored` IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN claim IS A Claim
+GIVETH A STRING
+`the state of` claim MEANS
+    CONSIDER claim's `the day it was paid`
+    WHEN NOTHING THEN "open"
+    WHEN JUST day THEN
+        IF day AT MOST Date 30 6 2026 THEN "paid in time" ELSE "paid late"
+
+GIVEN claim IS A Claim
+GIVETH A BOOLEAN
+`is to be looked at` claim MEANS `is old` OR `is marked` OR `has no amount`
+    WHERE
+        `is old` MEANS claim's `the day it was made` LESS THAN Date 1 1 2020
+        `is marked` MEANS claim's `the reference` EQUALS "review"
+        `has no amount` MEANS claim's `the amounts` EQUALS EMPTY
+
+GIVEN amounts IS A LIST OF NUMBER
+GIVETH A NUMBER
+`the total of` amounts MEANS
+    CONSIDER amounts
+    WHEN EMPTY THEN 0
+    WHEN amount FOLLOWED BY others THEN amount + `the total of` others
+
+GIVEN amounts IS A LIST OF NUMBER
+GIVETH A STRING
+`the band of` amounts MEANS
+    IF `the total of` amounts GREATER THAN 1000 THEN "high" ELSE "low"

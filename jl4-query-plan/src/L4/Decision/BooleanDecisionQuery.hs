@@ -13,7 +13,10 @@ module L4.Decision.BooleanDecisionQuery (
   -- * Many satisfiability checks over one BDD
   SatSession,
   newSatSession,
-  satisfiableIn,
+  NodeId,
+  conjunctionIn,
+  Branching (..),
+  branchesOf,
 
   -- * The fewest questions
   RouteBudget (..),
@@ -278,12 +281,13 @@ data SatSession v = SatSession
 newSatSession :: (Ord v) => [v] -> SatSession v
 newSatSession order = SatSession (Map.fromList (zip order [0 ..])) emptyBdd Map.empty
 
--- | Is the conjunction of these satisfiable?
-satisfiableIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Bool, SatSession v)
-satisfiableIn = go 1
+-- | The conjunction of these, unless it is unsatisfiable. In one session,
+-- two conjunctions that say the same are one node.
+conjunctionIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Maybe NodeId, SatSession v)
+conjunctionIn = go 1
  where
-  go acc [] s = (acc /= 0, s)
-  go 0 _ s = (False, s)
+  go 0 _ s = (Nothing, s)
+  go acc [] s = (Just acc, s)
   go acc (c : cs) s =
     let (nid, s1) = compiledIn c s
         (acc', bdd') = if acc == 1 then (nid, s1.ssBdd) else apply OpAnd acc nid s1.ssBdd
@@ -293,6 +297,27 @@ satisfiableIn = go 1
     Nothing ->
       let (nid, bdd') = compile s.ssVToIdx c s.ssBdd
        in (nid, s {ssBdd = bdd', ssCompiled = Map.insert c nid s.ssCompiled})
+
+-- | A node of the BDD: what it comes to when its variable is FALSE or TRUE,
+-- where 0 is FALSE and 1 is TRUE.
+data Branching v = Branching
+  { node :: !NodeId
+  , on :: !v
+  , whenFalse :: !NodeId
+  , whenTrue :: !NodeId
+  }
+
+-- | Every node these depend on, themselves included, each after those it
+-- branches to.
+branchesOf :: SatSession v -> [NodeId] -> [Branching v]
+branchesOf s roots = [Branching n (names IntMap.! v) lo hi | n <- IntSet.toAscList reached, Branch v lo hi <- [s.ssBdd.nodes Map.! n]]
+ where
+  names = IntMap.fromList [(i, v) | (v, i) <- Map.toList s.ssVToIdx]
+  reached = foldl' visit IntSet.empty roots
+  visit seen n
+    | IntSet.member n seen = seen
+    | Branch _ lo hi <- s.ssBdd.nodes Map.! n = visit (visit (IntSet.insert n seen) lo) hi
+    | otherwise = seen
 
 queryDecision :: (Ord v) => CompiledDecisionQuery v -> Map v Bool -> DecisionQueryResult v
 queryDecision compiled bindings =

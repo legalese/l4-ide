@@ -1,0 +1,48 @@
+-- Assertions about a list of any length. One that holds for the empty list, and
+-- for one more item whenever it holds without it, holds for every list.
+IMPORT prelude
+
+DECLARE Person HAS
+  name IS A STRING
+  income IS A NUMBER
+
+DECLARE Household HAS
+  address IS A STRING
+  members IS A LIST OF Person
+
+ASSUME `the amounts` IS A LIST OF NUMBER
+ASSUME `the household` IS A Household
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is not negative` n MEANS n AT LEAST 0
+
+GIVEN person IS A Person
+GIVETH A NUMBER
+`the counted income of` person MEANS IF person's income GREATER THAN 0 THEN person's income ELSE 0
+
+GIVEN household IS A Household
+GIVETH A NUMBER
+`the income of` household MEANS sum (map `the counted income of` (household's members))
+
+-- a running total that is read before the end is no plain sum
+GIVEN amounts IS A LIST OF NUMBER
+GIVETH A NUMBER
+`the doubled total of` amounts MEANS go 1 amounts
+  WHERE
+    GIVEN total IS A NUMBER
+          rest IS A LIST OF NUMBER
+    GIVETH A NUMBER
+    go total rest MEANS
+      CONSIDER rest
+      WHEN EMPTY THEN total
+      WHEN amount FOLLOWED BY others THEN go (total + total + amount) others
+
+#ASSERT all `is not negative` `the amounts` IMPLIES sum `the amounts` AT LEAST 0
+#ASSERT count `the amounts` AT LEAST 0
+#ASSERT `the income of` `the household` AT LEAST 0
+-- false, and the list shown is a short one
+#ASSERT sum `the amounts` AT LEAST 0
+#ASSERT sum `the amounts` AT MOST 1000
+-- false: for the list -1, 0 it is -2
+#ASSERT `the doubled total of` `the amounts` AT LEAST 0 - 1

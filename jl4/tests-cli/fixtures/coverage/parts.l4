@@ -1,0 +1,13 @@
+-- One rule here has an error. It is left out, with what reads it, and the rest is
+-- covered.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is large` n MEANS n GREATER THAN 100
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`the wrong rule` n MEANS n GREATER THAN "a hundred"
+
+GIVEN n IS A NUMBER
+GIVETH A STRING
+`reads the wrong rule` n MEANS IF `the wrong rule` n THEN "yes" ELSE "no"

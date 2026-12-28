@@ -1,6 +1,6 @@
 -- A rule that REFUSEs below a threshold. An #ASSERT that reads no ASSUME is
 -- the evaluator's, which reports the refusal; one that reads an ASSUME is
--- unknown, naming REFUSE as what the solver cannot model.
+-- proved in part: wherever the rules answer, with a year at which they do not.
 GIVETH A NUMBER
 `fees before 2000 are not encoded` MEANS
     REFUSE "this schedule is not encoded for years before 2000"

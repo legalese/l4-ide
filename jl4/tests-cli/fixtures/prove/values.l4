@@ -1,0 +1,23 @@
+-- Dates, text, lists, MAYBE, and a record that holds them.
+IMPORT daydate
+
+DECLARE Claim HAS
+    `the claimant` IS A STRING
+    `the day it was made` IS A DATE
+    `the day it was paid` IS A MAYBE DATE
+    `the amounts` IS A LIST OF NUMBER
+
+ASSUME claim IS A Claim
+
+GIVEN c IS A Claim
+GIVETH A BOOLEAN
+`was paid in time` c MEANS
+    CONSIDER c's `the day it was paid`
+    WHEN NOTHING THEN FALSE
+    WHEN JUST day THEN day AT MOST Date 30 6 2026
+
+#ASSERT `was paid in time` claim IMPLIES NOT c EQUALS NOTHING WHERE c MEANS claim's `the day it was paid`
+#ASSERT claim's `the claimant` EQUALS "Ada" IMPLIES NOT claim's `the claimant` EQUALS "Grace"
+#ASSERT claim's `the day it was made` AT LEAST Date 1 1 2026 IMPLIES claim's `the day it was made` GREATER THAN Date 31 12 2025
+#ASSERT claim's `the amounts` EQUALS EMPTY OR NOT claim's `the amounts` EQUALS EMPTY
+#ASSERT `was paid in time` claim

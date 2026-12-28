@@ -36,3 +36,26 @@ GIVETH A BOOLEAN
 #EVAL `decode number` "1e999999999"
 #EVAL `decode number` "-2.5e-999999999"
 #EVAL `decode list` "[1, 1e999999999]"
+#EVAL `decode number` "5e18446744073709551617"
+#EVAL `decode list` "[1, 2.5E-18446744073709551617]"
+
+-- a text in JSON is a text, whatever it looks like
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING STRING
+`decode text` s MEANS JSONDECODE s
+#EVAL `decode text` "\"5e18446744073709551617\""
+
+-- TRUNC works out the digits it is asked for, so they have the same limit
+#EVAL TRUNC 12.987 1024
+#EVAL TRUNC 12.987 (-1024)
+#EVAL TRUNC 12.987 1025
+#EVAL TRUNC 12.987 (-999999999999)
+
+-- a number longer than a computer counts with is not cut to a shorter one
+#EVAL DATE_FROM_DMY 1 18446744073709551617 2020
+#EVAL SUBSTRING "abcdef" 18446744073709551616 2
+#EVAL SUBSTRING "abcdef" 1 18446744073709551618
+#EVAL CHARAT "abcdef" 18446744073709551617
+
+-- a day that is not a whole number is an error of the rule, not of L4
+#EVAL DATE_FROM_DMY 1.5 1 2020

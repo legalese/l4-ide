@@ -126,6 +126,7 @@ Truncates a number toward zero.
 - Non-negative `digits` truncate fractional places
 - Negative `digits` truncate to the left of the decimal point
 - Truncates toward zero (not floor/ceiling)
+- `digits` can be from -1024 to 1024
 
 **Examples:**
 

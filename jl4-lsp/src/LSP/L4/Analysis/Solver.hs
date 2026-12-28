@@ -14,6 +14,7 @@ module LSP.L4.Analysis.Solver
   , readSolverKind
   , findZ3
   , lookForZ3
+  , chunksOf
   , Chain (..)
   , Second (..)
   , resolveChain
@@ -23,7 +24,7 @@ module LSP.L4.Analysis.Solver
 import Base
 import qualified Base.Text as Text
 import Control.Concurrent (forkIOWithUnmask)
-import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, readMVar)
+import Control.Concurrent.MVar (MVar, modifyMVar, newEmptyMVar, newMVar, putMVar, readMVar)
 import Control.Exception (IOException, SomeException, mask, onException, throwIO, try)
 import Data.Char (isDigit)
 import Data.Functor ((<&>))
@@ -323,17 +324,15 @@ resolveChain surface = \case
       (Left why, _) -> pure (Left why)
       (_, Left why) -> pure (Left why)
       (Right z3, Right mexe) -> do
-        ref <- newIORef Nothing
+        -- several questions may need it at once, and it is started once
+        ref <- newMVar Nothing
         let find' = case mexe of
               Nothing -> pure (Left ("none found (set " <> kindEnv Cvc5 <> " or put cvc5 on PATH)"))
               Just exe -> first (\why -> "none (" <> why <> ")") <$> openSolver Cvc5 exe
-            get' = readIORef ref >>= \case
-              Just found -> pure found
-              Nothing -> do
-                found <- find'
-                writeIORef ref (Just found)
-                pure found
-        pure (Right (Chain z3 (Just (Second get' (readIORef ref)))))
+            get' = modifyMVar ref \known -> do
+              found <- maybe find' pure known
+              pure (Just found, found)
+        pure (Right (Chain z3 (Just (Second get' (readMVar ref)))))
   kinds -> do
     found <- traverse named kinds
     pure case sequence found of
@@ -355,3 +354,8 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 
 tshow :: Show a => a -> Text
 tshow = Text.pack . show
+
+-- | So many at a time, for many short questions to be asked in one run.
+chunksOf :: Int -> [a] -> [[a]]
+chunksOf _ [] = []
+chunksOf k xs = let (a, b) = splitAt k xs in a : chunksOf k b

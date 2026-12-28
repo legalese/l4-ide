@@ -3,8 +3,9 @@
 --
 -- == What it looks for
 --
--- Four families, all of them statements about the /propositional structure/ of
--- a @DECIDE@, none of them about arithmetic or about the world:
+-- What no input can do, or every input must, by how the conditions of a
+-- @DECIDE@ are joined and by which of them can hold together
+-- ("LSP.L4.Analysis.Together"):
 --
 -- [@unsat@] A conjunction (the whole decision, or one nested @AND@ read in the
 --   context that reaches it) that no assignment of its atoms satisfies. A
@@ -23,17 +24,22 @@
 --
 -- [@unreachable-outcome@] One of a rule's two outcomes cannot be reached.
 --
+-- [@never-reached@] A case of a rule that returns something other than BOOLEAN
+--   that no input gets to ('neverReached').
+--
 -- == How it reaches the ROBDD
 --
 -- @
 -- Decide -> L4.Analysis.Skeleton.skeletonOf           -- AND/OR/NOT over atoms
 --        -> BoolExpr Int                              -- atoms numbered by term
---        -> L4.Decision.BooleanDecisionQuery.satisfiableIn
+--        -> L4.Decision.BooleanDecisionQuery.conjunctionIn
 -- @
 --
 -- A reduced ordered BDD is the constant @0@ node if and only if the formula is
 -- unsatisfiable, so each check answers with no search. One decision's checks
--- share one BDD, in which each part of the rule is compiled once.
+-- share one BDD, in which each part of the rule is compiled once. What is
+-- satisfiable there is put to a solver, node by node, which knows what the
+-- atoms say ('settled').
 --
 -- Carved from @unstable@, where it reads the ladder diagram. Here it reads the
 -- skeleton in "L4.Analysis.Skeleton", which reads a rule as that ladder does,
@@ -60,6 +66,7 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
+import Optics (gplate, toListOf)
 
 import qualified LSP.L4.Rules as Rules
 
@@ -67,13 +74,17 @@ import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
+import L4.Refusal (refusalReasons)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 
+import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart)
 import LSP.L4.Analysis.Report
+import LSP.L4.Analysis.Solver (Solver)
+import LSP.L4.Analysis.Together (Reply (..), askTogether)
 
 ----------------------------------------------------------------------------
 -- Configuration
@@ -86,6 +97,9 @@ data VerifyConfig = VerifyConfig
     -- ^ whether two occurrences of one term are one atom
   , maxNodes      :: Int
     -- ^ a decision whose normal form has more nodes is skipped
+  , effort        :: Int
+    -- ^ how many times the usual the solver may take to say whether some
+    -- conditions can hold together
   , surface       :: Surface
   }
 
@@ -94,6 +108,7 @@ defaultVerifyConfig s = VerifyConfig
   { decisions = []
   , coalesceAtoms = True
   , maxNodes = 4096
+  , effort = 1
   , surface = s
   }
 
@@ -103,17 +118,27 @@ data VerifyReport = VerifyReport
   { config           :: VerifyConfig
   , decisionReports  :: [DecisionReport]
   , nestedNotVisited :: Int
+  , leftOut          :: [LeftOut]
+  , compared         :: Bool
+    -- ^ whether a solver was there to say which conditions can hold together
   }
 
--- | Check the module's decisions. The source is the text that was checked,
--- for conditions to be quoted in their author's words.
-verifyModule :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> VerifyReport
-verifyModule cfg source tc =
-  VerifyReport
+-- | Check the module's decisions, those of them that check. The solver says
+-- which of their conditions can hold together; without one each stands alone.
+-- The source is the text that was checked, for conditions to be quoted
+-- in their author's words.
+verifyModule :: VerifyConfig -> Maybe Solver -> Maybe Text -> Rules.TypeCheckResult -> IO VerifyReport
+verifyModule cfg solver source whole = do
+  reports <- analyseModule cfg solver source tc
+  pure VerifyReport
     { config = cfg
-    , decisionReports = analyseModule cfg source tc
+    , decisionReports = reports
     , nestedNotVisited = nestedNotVisited tc
+    , leftOut = out
+    , compared = isJust solver && cfg.coalesceAtoms
     }
+ where
+  (tc, out) = soundPart whole
 
 -- | The names the configuration asks for that name no decision of the module.
 unknownDecisions :: VerifyConfig -> Rules.TypeCheckResult -> [Text]
@@ -169,21 +194,26 @@ data Analysis = Analysis
 
 data DecisionReport = DecisionReport
   { drName      :: Text
-  , drAt        :: Maybe SrcPos
   , drResult    :: Either Skip Analysis
   , drUnfolding :: Unfolding
+  , drUnsettled :: Int
+    -- ^ how many times the solver could not say whether some conditions can hold
+    -- together
+  , drRefusals  :: [Text]
+    -- ^ the reason of each REFUSE that is written in it or in what it calls
   }
 
 -- | Why a decision was not analysed. Never silently dropped: a decision this
 -- command cannot read is a hole in what a clean run means.
 data Skip
-  = NotBoolean Bool
-    -- ^ and whether it is a contract: a rule that returns DEONTIC
+  = NoConditions Bool
+    -- ^ it neither returns BOOLEAN nor chooses between cases; and whether it is
+    -- a contract: a rule that returns DEONTIC
   | Refused Text
 
 skipText :: Skip -> Text
 skipText = \case
-  NotBoolean _ -> "it does not return a BOOLEAN"
+  NoConditions _ -> "it does not return a BOOLEAN and has no cases"
   Refused why -> why
 
 data Unfolding = Unfolding
@@ -201,6 +231,7 @@ instance Aeson.ToJSON DecisionReport where
         [ "name" .= d.drName
         , "analysed" .= False
         , "reason" .= skipText why
+        , "mayRefuse" .= d.drRefusals
         ]
     Right a ->
       Aeson.object $
@@ -212,6 +243,8 @@ instance Aeson.ToJSON DecisionReport where
         , "callsReadThrough" .= d.drUnfolding.readThrough
         , "callsLeftOpaque" .= d.drUnfolding.leftOpaque
         , "findings" .= a.anFindings
+        , "unsettled" .= d.drUnsettled
+        , "mayRefuse" .= d.drRefusals
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
 
@@ -222,13 +255,24 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 -- Analysis, per module
 ----------------------------------------------------------------------------
 
-analyseModule :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> [DecisionReport]
-analyseModule cfg source tc =
-  [ analyseDecide cfg source tc callees decide
-  | decide <- topLevelDecides tc
-  , wanted (decideName decide)
-  ]
+analyseModule :: VerifyConfig -> Maybe Solver -> Maybe Text -> Rules.TypeCheckResult -> IO [DecisionReport]
+analyseModule cfg solver source tc =
+  for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
+    report <- analyseDecide (together decide) cfg source tc callees decide
+    pure report { drRefusals = Set.toList (refusals decide) }
  where
+  refusals = refusalReasons (map (.module') (tc : Rules.transitiveDependencies tc))
+  -- An atom that is told apart from another of the same term, by the
+  -- definitions it reads or as I/O, is not one to a solver. A REFUSE is
+  -- neither TRUE nor FALSE.
+  together decide sp = case solver of
+    Just z3 | cfg.coalesceAtoms ->
+      askTogether z3 cfg.effort program (decideName decide) (inputsOf decide)
+        [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a) ]
+    _ -> \_ _ -> pure mempty
+  program = programOf tc
+  inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
+  inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
   callees = unfoldableRules tc
   wanted nm
     | null cfg.decisions = True
@@ -253,6 +297,11 @@ decideName (MkDecide _ _ (MkAppForm _ n _ _) _) = prettyLayout (getOriginal n)
 decideAt :: Decide Resolved -> Maybe SrcPos
 decideAt (MkDecide _ _ (MkAppForm ann _ _ _) _) = (.start) <$> rangeOf ann
 
+isRefusal :: Atom -> Bool
+isRefusal a = case a.expr of
+  Refuse {} -> True
+  _ -> False
+
 literalText :: Bool -> Text
 literalText b = if b then "TRUE" else "FALSE"
 
@@ -274,71 +323,105 @@ returnType m e = case getAnno e of
 moduleUriOf :: Rules.TypeCheckResult -> NormalizedUri
 moduleUriOf m = case m.module' of MkModule _ uri _ -> uri
 
--- | Analyse one decision.
+-- | Analyse one decision, given how to learn which of its atoms can hold
+-- together.
 --
 -- Most findings are read off the normal form, whose conditions need not
 -- exist in the source; a redundant condition is read off the rule as written
 -- ('Written'). Local bindings are put in first. A call to another BOOLEAN
 -- rule is one atom, but not an opaque one: 'callMeanings' works out what it
 -- means, and every satisfiability check uses that meaning.
+--
+-- Of a rule that returns something else, the tests that choose between its
+-- cases are read ('casesOf').
 analyseDecide
-  :: VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> DecisionReport
-analyseDecide cfg source tc callees decide@(MkDecide _ _ _ body0)
-  | not (returnsBoolean tc body0) = skipped (NotBoolean (returnType tc body0 == Just TC.contractUnique))
+  :: Monad m
+  => (Space -> Ask m)
+  -> VerifyConfig -> Maybe Text -> Rules.TypeCheckResult -> Callees -> Decide Resolved -> m DecisionReport
+analyseDecide askAbout cfg source tc callees decide@(MkDecide _ _ _ body0)
+  | returned == Just TC.contractUnique = skipped (NoConditions True)
   | otherwise = case Transform.inlineLocalBindingsForDrawing body0 of
-      Nothing ->
-        skipped (Refused "it is written as clauses too long to read through")
+      Nothing
+        | isBoolean -> skipped (Refused "it is written as clauses too long to read through")
+        | otherwise -> skipped (NoConditions False)
       Just body
+        | not isBoolean, not (any chooses (cosmos body0)) -> skipped (NoConditions False)
+        -- counted as far as the budget: a local definition used twice is here
+        -- twice, and so is each that it uses
+        | not (null (drop unfoldBudget (cosmos body))) ->
+            skipped (Refused ("with its definitions put in place it has more than " <> tshow unfoldBudget <> " parts"))
+        | not isBoolean -> choosing (casesOf body0 body)
         -- counted before the skeleton is drawn, which would build all of it
         | not (normalFormWithin cfg.maxNodes body) -> tooBig
         | Transform.writtenAsClauses decide
-        , SAtom _ a <- normalised.skel
+        , SAtom _ a <- (normal body).skel
         , Consider leafAnn _ _ <- a.expr
         , Just PmConsider {} <- view annPmSynthetic leafAnn ->
             skipped (Refused notBrokenDown)
-        | nodes > cfg.maxNodes -> tooBig
-        | otherwise ->
-            DecisionReport
-              { drName = name
-              , drAt = decideAt decide
-              , drResult = Right Analysis
-                  { anAtoms = length occurrences
-                  , anAtomClasses = length order
-                  , anNodes = nodes
-                  , anFindings = if isJust constant then [] else findings
-                  , anConstant = constant
-                  }
-              , drUnfolding = Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque
-              }
-       where
-        tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
-                                   <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
-        normalised = normal body
-        nodes = nodeCount cfg.maxNodes normalised
-        occurrences = atomsOf normalised
-        space0 = emptySpace cfg.coalesceAtoms
-        (bodyExpr, space1) = toBool space0 normalised
-        order = spaceOrder space1
-        meanings
-          | cfg.coalesceAtoms = callMeanings cfg callees name space1
-          | otherwise = noMeanings space1
-        space2 = meanings.cmSpace
-        writtenNode = skeletonOf (SkelOptions False (name <> "/written")) body
-        (writtenExpr, space3) = toBool space2 writtenNode
-        written = Written writtenExpr (siteStarts writtenNode)
-        analysisOrder = spaceOrder space3
-        labels = spaceLabels source space3
-        positions = spacePositions space3
-        findings =
-          analyseBody labels positions analysisOrder meanings.cmDefs meanings.cmListed
-            (decideAt decide) bodyExpr written
+        | nodeCount cfg.maxNodes (normal body) > cfg.maxNodes -> tooBig
+        | otherwise -> deciding body
  where
   name = decideName decide
+  returned = returnType tc body0
+  isBoolean = returned == Just TC.booleanUnique
   constant = GR.literalBool body0
   normal = skeletonOf (SkelOptions True (name <> "/normal"))
-  skipped why = DecisionReport name (decideAt decide) (Left why) noUnfolding
+  asWritten = skeletonOf (SkelOptions False (name <> "/written"))
+  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [])
+  tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
+                             <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
   notBrokenDown =
     "its clauses match a pattern other than an enum value or a literal (JUST x, a list, and the like), so the whole rule is one condition and there is nothing in it to check"
+  meaningsIn space
+    | cfg.coalesceAtoms = callMeanings cfg callees name space
+    | otherwise = noMeanings space
+  -- a call is asked about as what it means
+  checking meanings space = settled (askAbout space { spOrder = filter (`Map.notMember` meanings.cmDefs) space.spOrder }) (spaceOrder space)
+  known meanings space = Known
+    { knLabels = spaceLabels source space
+    , knPositions = spacePositions space
+    , knDefs = meanings.cmDefs
+    , knListed = meanings.cmListed
+    , knRefusals = Map.keysSet (Map.filter isRefusal space.spAtoms)
+    , knRuleAt = decideAt decide
+    }
+  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear []
+
+  deciding body = do
+    let normalised = normal body
+        (bodyExpr, space1) = toBool (emptySpace cfg.coalesceAtoms) normalised
+        meanings = meaningsIn space1
+        writtenNode = asWritten body
+        (writtenExpr, space) = toBool meanings.cmSpace writtenNode
+    (findings, unclear) <-
+      if isJust constant
+        then pure ([], 0)
+        else checking meanings space (analyseBody (known meanings space) bodyExpr (Written writtenExpr (siteStarts writtenNode)))
+    pure $ report meanings Analysis
+      { anAtoms = length (atomsOf normalised)
+      , anAtomClasses = length (spaceOrder space1)
+      , anNodes = nodeCount cfg.maxNodes normalised
+      , anFindings = findings
+      , anConstant = constant
+      } unclear
+
+  choosing cases
+      | null cases = skipped (NoConditions False)
+      | sum (map (nodeCount cfg.maxNodes) tests) > cfg.maxNodes = tooBig
+      | otherwise = do
+          (findings, unclear) <- checking meanings meanings.cmSpace (neverReached (known meanings meanings.cmSpace) read')
+          pure $ report meanings Analysis
+            { anAtoms = length (concatMap atomsOf tests)
+            , anAtomClasses = length (spaceOrder space1)
+            , anNodes = sum (map (nodeCount cfg.maxNodes) tests)
+            , anFindings = findings
+            , anConstant = Nothing
+            } unclear
+     where
+      drawn = map (fmap (\e -> (testStart e, asWritten e))) cases
+      tests = concatMap (map snd . toList) drawn
+      (read', space1) = runState (traverse (traverse (traverse (\n -> state (`toBool` n)))) drawn) (emptySpace cfg.coalesceAtoms)
+      meanings = meaningsIn space1
 
 ----------------------------------------------------------------------------
 -- Atoms and their variables
@@ -478,8 +561,9 @@ callMeanings cfg callees name sp0 =
 
   tooLongReason = "it calls a rule written as clauses too long to read through"
 
--- | A memory guard on unfolding one call, in expression nodes. A call past it
--- stays opaque, and is named.
+-- | A memory guard, in expression nodes, on a rule with its local definitions
+-- put in place, which is skipped past it, and on unfolding one call, which
+-- then stays opaque. Either is named.
 unfoldBudget :: Int
 unfoldBudget = 200000
 
@@ -587,57 +671,83 @@ data Pass
     -- ^ a redundant condition or alternative, and only that
   deriving stock Eq
 
-analyseBody
-  :: Map Int Text -> Map Int SrcPos -> [Int] -> Map Int (Formula Int) -> Set Int
-  -> Maybe SrcPos -> Formula Int -> Written -> [Finding]
-analyseBody labels positions order defs listed ruleAt body written =
-  evalState analysis (BDQ.newSatSession order)
+-- | What is known of one decision's atoms.
+data Known = Known
+  { knLabels    :: Map Int Text
+  , knPositions :: Map Int SrcPos
+  , knDefs      :: Map Int (Formula Int)
+    -- ^ 'cmDefs'
+  , knListed    :: Set Int
+    -- ^ 'cmListed'
+  , knRefusals  :: Set Int
+    -- ^ the atoms that are a REFUSE
+  , knRuleAt    :: Maybe SrcPos
+  }
+
+-- | The checks of one decision, which share one BDD, with the conjunctions met
+-- so far that the BDD can satisfy, and those of them that no input can.
+data Checking = Checking
+  { ckBdd        :: BDQ.SatSession Int
+  , ckMet        :: Set BDQ.NodeId
+  , ckImpossible :: Set BDQ.NodeId
+  }
+
+type Checks = State Checking
+
+-- | Does some input meet all of these? The context comes first, so the checks
+-- of one conjunction's parts share it.
+sat' :: Known -> [Formula Int] -> Checks Bool
+sat' kn = satisfiable . map (lowerFormula kn.knDefs)
+
+satisfiable :: [BDQ.BoolExpr Int] -> Checks Bool
+satisfiable es = state \ck -> case BDQ.conjunctionIn es ck.ckBdd of
+  (Just n, bdd) | Set.notMember n ck.ckImpossible -> (True, ck { ckBdd = bdd, ckMet = Set.insert n ck.ckMet })
+  (_, bdd) -> (False, ck { ckBdd = bdd })
+
+-- | How to learn which of these nodes no input makes TRUE.
+type Ask m = [BDQ.Branching Int] -> [BDQ.NodeId] -> m Reply
+
+-- | What the checks find, over atoms in this order, once each \"some input
+-- can\" they rest on has been asked about. An answer can lead to other checks,
+-- so they are made again until there is nothing new to ask. There are only so
+-- many that can be made, so that ends. Also how many were not settled.
+settled :: Monad m => Ask m -> [Int] -> Checks a -> m (a, Int)
+settled asking order checks = go 0 (Checking (BDQ.newSatSession order) Set.empty Set.empty)
  where
-  analysis = do
-    whole <- sat [] body
-    if not whole
-      then pure
-        [ mkFinding "unsat" False "body" body Nothing
-            "no input makes this rule TRUE: a requirement nobody can meet"
-        ]
-      else do
-        top <- topTautology
-        normal <- walk Normalised Map.empty [] [] "body" body
-        -- The limbs the normal form reports dead, for the walk over the rule
-        -- as written not to report the same condition again.
-        let deadLimbs = [ (f.findingSite, e) | (f, e) <- normal, f.findingKind == "dead-branch" ]
-        asWritten <- walk AsWritten (wStartsOf written) deadLimbs [] "body" written.wBody
-        pure (top <> map fst normal <> map fst asWritten)
-  wStartsOf w = w.wStarts
-  -- Every check of one decision shares one BDD ('BDQ.satisfiableIn'): the
-  -- context comes first, so the checks of one conjunction's parts share it.
-  sat :: [Formula Int] -> Formula Int -> State (BDQ.SatSession Int) Bool
-  sat ctx e = state (BDQ.satisfiableIn (map (lowerFormula defs) (ctx <> [e])))
-  label u = stripBackticks (Map.findWithDefault (tshow u) u labels)
+  go unclear before = do
+    let (found, after) = runState checks before
+        new = Set.toList (after.ckMet Set.\\ before.ckMet)
+    answers <- if null new then pure mempty else asking (BDQ.branchesOf after.ckBdd new) new
+    let unclear' = unclear + answers.unsettled
+    if null answers.impossible
+      then pure (found, unclear')
+      else go unclear' after { ckImpossible = after.ckImpossible <> Set.fromList answers.impossible }
 
-  mkFinding kind sign site e writtenAt message =
-    Finding
-      { findingKind = kind
-      , findingSite = site
-      , findingAtoms = [ label u | u <- nubOrd (varsOf e) ]
-      , findingMessage = message <> readsThroughConstants sign e
-      , findingWrittenAt = writtenAt
-      , findingAt = writtenAt <|> listToMaybe (mapMaybe (`Map.lookup` positions) (varsOf e)) <|> ruleAt
-      , findingCondition = clipText 160 (renderCondition (\u -> Map.findWithDefault (tshow u) u labels) e)
-      }
-
+mkFinding :: Known -> Text -> Bool -> Text -> Formula Int -> Maybe SrcPos -> Text -> Finding
+mkFinding kn kind sign site e writtenAt message =
+  Finding
+    { findingKind = kind
+    , findingSite = site
+    , findingAtoms = [ stripBackticks (label u) | u <- nubOrd (varsOf e) ]
+    , findingMessage = message <> readsThroughConstants
+    , findingWrittenAt = writtenAt
+    , findingAt = writtenAt <|> listToMaybe (mapMaybe (`Map.lookup` kn.knPositions) (varsOf e)) <|> kn.knRuleAt
+    , findingCondition = clipText 160 (renderCondition label e)
+    }
+ where
+  label u = Map.findWithDefault (tshow u) u kn.knLabels
   -- A sentence naming each constant read through inside the reported
   -- condition whose value, read where it stands, is the finding's sign: FALSE
   -- for a finding that something can never hold, TRUE for one that something
   -- always holds. A finding through a constant is often what the drafter
   -- meant, and this lets a reader see that the cause may be the constant.
-  readsThroughConstants sign e =
+  readsThroughConstants =
     mconcat
-      [ " (it reads through " <> Map.findWithDefault (tshow v) v labels
-          <> (if Set.member v listed then ", which is the constant " else ", whose meaning is ")
+      [ " (it reads through " <> label v
+          <> (if Set.member v kn.knListed then ", which is the constant " else ", whose meaning is ")
           <> literalText b <> ")"
       | v <- nubOrd (varsOf e)
-      , Just meaning <- [Map.lookup v defs]
+      , Just meaning <- [Map.lookup v kn.knDefs]
       , Just b <- [constantMeaning meaning]
       , any (\positive -> (b == positive) == sign) (Map.findWithDefault [] v (polarities e))
       ]
@@ -656,6 +766,102 @@ analyseBody labels positions order defs listed ruleAt body written =
     FFalse -> Just False
     _ -> Nothing
 
+-- | The cases a rule chooses between, in order, each its test, the cases
+-- within that test and those within its answer; and those within what is left
+-- (@OTHERWISE@).
+data Cases a = Cases [(a, [Cases a], [Cases a])] [Cases a]
+  deriving stock (Functor, Foldable, Traversable)
+
+-- | An expression and all within it.
+cosmos :: Expr Resolved -> [Expr Resolved]
+cosmos e = e : concatMap cosmos (toListOf (gplate @(Expr Resolved)) e)
+
+chooses :: Expr Resolved -> Bool
+chooses = isJust . GR.normaliseGuarded
+
+-- | Where the test of a case is written. That of a @WHEN@ is made up, and is
+-- where what it matches is.
+testStart :: Expr Resolved -> Maybe SrcPos
+testStart test = writtenStart test <|> case test of
+  Equals _ _ (App _ option []) -> (.start) <$> rangeOf option
+  Equals _ _ (Lit _ option) -> (.start) <$> rangeOf option
+  Equals _ _ option -> writtenStart option
+  _ -> Nothing
+
+-- | What a rule chooses between, given the rule as written and with its local
+-- definitions put in place. A function in it is read by itself, because what it
+-- is applied to is not known there. So is each local definition if one could
+-- not be put in, because that one may use the others.
+casesOf :: Expr Resolved -> Expr Resolved -> [Cases (Expr Resolved)]
+casesOf written body = concatMap reading (body : if null (definitions body) then [] else definitions written)
+ where
+  reading e = concatMap choices (e : [ inner | Lam _ _ inner <- cosmos e ])
+  definitions e =
+    [ inner
+    | locals <- [ ds | Where _ _ ds <- cosmos e ] <> [ ds | LetIn _ ds _ <- cosmos e ]
+    , LocalDecide _ (MkDecide _ _ _ inner) <- locals ]
+  choices = \case
+    Lam {} -> []
+    Where _ inner _ -> choices inner
+    LetIn _ _ inner -> choices inner
+    x | Just rows <- GR.normaliseGuarded x, not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
+          [Cases [ (test, choices test, choices b) | (test, b) <- rows.grRows ] (maybe [] choices rows.grOtherwise)]
+      | otherwise -> concatMap choices (toListOf (gplate @(Expr Resolved)) x)
+
+-- | The cases no input gets to: none meets the test there, or every one that
+-- does was taken by a case before it. An @OTHERWISE@ no input gets to is not
+-- one of them: it is how a rule says that its cases are all there are.
+--
+-- A local definition that is used twice is read twice. Its case is never
+-- reached only if no use of it gets there, and is then reported once.
+neverReached :: Known -> [Cases (Maybe SrcPos, Formula Int)] -> Checks [Finding]
+neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 ..] cases0)
+ where
+  reported met = nubOrdOn (\f -> maybe (Left f.findingSite) Right f.findingWrittenAt)
+    [ f | (start, Just f) <- met, maybe True (`Set.notMember` reached) start ]
+   where reached = Set.fromList [ start | (Just start, Nothing) <- met ]
+
+  -- where each test met is written, and what is wrong with it there
+  go :: Text -> [Formula Int] -> (Int, Cases (Maybe SrcPos, Formula Int)) -> Checks [(Maybe SrcPos, Maybe Finding)]
+  go within ctx (n, Cases arms rest) = do
+    let site = within <> ".choice[" <> tshow n <> "]"
+        failed = [ FNot test | ((_, test), _, _) <- arms ]
+    each <- for (zip3 [0 :: Int ..] arms (inits failed)) \(i, ((start, test), within', inner), before) -> do
+      let here = site <> ".case[" <> tshow i <> "]"
+          finding message = pure [ (start, Just (mkFinding kn "never-reached" False here test start message)) | interesting test ]
+      inTest <- if null within' then pure [] else do
+        asked <- sat' kn (ctx <> before)
+        if asked then concat <$> traverse (go (here <> ".test") (ctx <> before)) (zip [0 ..] within') else pure []
+      possible <- sat' kn (ctx <> [test])
+      free <- if possible then sat' kn (ctx <> before <> [test]) else pure False
+      (inTest <>) <$> case (possible, free) of
+        (False, _) -> finding ("no input " <> (if null ctx then "" else "that gets here ") <> "meets this test, so this case is never reached")
+        (_, False) -> finding "the cases before it take every input that meets this test, so this case is never reached"
+        _ -> ((start, Nothing) :) . concat <$> traverse (go here (ctx <> before <> [test])) (zip [0 ..] inner)
+    left <- sat' kn (ctx <> failed)
+    others <- if left then concat <$> traverse (go (site <> ".otherwise") (ctx <> failed)) (zip [0 ..] rest) else pure []
+    pure (concat each <> others)
+
+analyseBody :: Known -> Formula Int -> Written -> Checks [Finding]
+analyseBody kn body written = do
+    whole <- sat [] body
+    if not whole
+      then pure
+        [ mkFinding kn "unsat" False "body" body Nothing
+            "no input makes this rule TRUE: a requirement nobody can meet"
+        ]
+      else do
+        top <- (<>) <$> topTautology <*> onlyRefuses
+        normal <- walk Normalised Map.empty [] [] "body" body
+        -- The limbs the normal form reports dead, for the walk over the rule
+        -- as written not to report the same condition again.
+        let deadLimbs = [ (f.findingSite, e) | (f, e) <- normal, f.findingKind == "dead-branch" ]
+        asWritten <- walk AsWritten (wStartsOf written) deadLimbs [] "body" written.wBody
+        pure (top <> map fst normal <> map fst asWritten)
+ where
+  wStartsOf w = w.wStarts
+  sat ctx e = sat' kn (ctx <> [e])
+
   isSeam FImplies {} = True
   isSeam _ = False
 
@@ -664,19 +870,34 @@ analyseBody labels positions order defs listed ruleAt body written =
     | otherwise = do
         holdsSomewhereFalse <- sat [] (FNot body)
         pure
-          [ mkFinding "unreachable-outcome" True "body" body Nothing
+          [ mkFinding kn "unreachable-outcome" True "body" body Nothing
               "TRUE for every input: its conditions do not affect the answer"
           | not holdsSomewhereFalse ]
+
+  -- A rule's TRUE is an answer only where it is TRUE whatever is put for the
+  -- REFUSEs in it.
+  onlyRefuses
+    | Set.null kn.knRefusals || body `elem` map FVar (toList kn.knRefusals) = pure []
+    | otherwise = do
+        let answering b = lowerFormula (Map.map (given b) kn.knDefs) (given b body)
+            given b = mapFormula \case
+              FVar v | Set.member v kn.knRefusals -> if b then FTrue else FFalse
+              x -> x
+        answersTrue <- satisfiable [answering True, answering False]
+        pure
+          [ mkFinding kn "unsat" False "body" body Nothing
+              "no input makes this rule TRUE: where it is not FALSE, it REFUSEs"
+          | not answersTrue ]
 
   -- One walk over one drawing. Below an unsatisfiable conjunction, a dead limb
   -- or an unsatisfiable scope everything is entailed, so the walk stops there.
   walk
     :: Pass -> Map Text SrcPos -> [(Text, Formula Int)] -> [Formula Int] -> Text
-    -> Formula Int -> State (BDQ.SatSession Int) [(Finding, Formula Int)]
+    -> Formula Int -> Checks [(Finding, Formula Int)]
   walk pass starts dead = go []
    where
     normalised = pass == Normalised
-    finding kind sign site e message = (mkFinding kind sign site e (Map.lookup site starts) message, e)
+    finding kind sign site e message = (mkFinding kn kind sign site e (Map.lookup site starts) message, e)
     unsat ctx e = not <$> sat ctx e
     -- the findings, where every check holds; the checks are made in order, and
     -- only until one fails
@@ -702,7 +923,7 @@ analyseBody labels positions order defs listed ruleAt body written =
         | (ds, d) <- dead ]
     seamPart = takeWhile (`elem` ["body", "scope", "requirement"]) . Text.splitOn "."
 
-    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> State (BDQ.SatSession Int) [(Finding, Formula Int)]
+    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> Checks [(Finding, Formula Int)]
     go nv ctx site = \case
       e@(FAnd es) -> sat ctx e >>= \case
         False -> pure
@@ -812,8 +1033,10 @@ verifyJson :: Text -> VerifyReport -> Aeson.Value
 verifyJson file vr =
   Aeson.object
     [ "file" .= file
-    , "ok" .= (total == 0)
+    , "ok" .= (total == 0 && null vr.leftOut)
+    , "leftOut" .= leftOutJson vr.leftOut
     , "coalesceAtoms" .= vr.config.coalesceAtoms
+    , "conditionsCompared" .= vr.compared
     , "decisions" .= reports
     , "summary"
         .= Aeson.object
@@ -826,6 +1049,7 @@ verifyJson file vr =
           , "callsReadThrough" .= sum [ r.drUnfolding.readThrough | r <- reports ]
           , "callsLeftOpaque" .= sum [ length r.drUnfolding.leftOpaque | r <- reports ]
           , "nestedNotVisited" .= nested
+          , "mayRefuse" .= length [ () | r <- reports, not (null r.drRefusals) ]
           , "constants" .= length [ () | a <- analysed, isJust a.anConstant ]
           ]
     ]
@@ -844,12 +1068,15 @@ kindWord f = case f.findingKind of
     | ".scope" `Text.isSuffixOf` f.findingSite -> "vacuous"
     | otherwise -> "redundant"
   "unreachable-outcome" -> "unreachable"
+  "never-reached" -> "never reached"
   other -> other
 
 verifyText :: Style -> Text -> VerifyReport -> Text
 verifyText style file vr =
   Text.unlines $
     [ line | vr.config.surface.heading, line <- [ bold style "l4 verify" <> "  " <> file, "" ] ]
+      <> map ("  " <>) (leftOutLines style vr.leftOut)
+      <> [ "" | not (null vr.leftOut) ]
       <> intercalate [""] (map decisionLines withFindings)
       <> [ "" | not (null withFindings) ]
       <> [ "  " <> summary ]
@@ -875,6 +1102,7 @@ verifyText style file vr =
     ]
   paintKind f = case f.findingKind of
     "dead-branch" -> yellow style
+    "never-reached" -> yellow style
     "vacuous-guard" | not (".scope" `Text.isSuffixOf` f.findingSite) -> yellow style
     _ -> red style
   showPos = maybe "" (\p -> tshow p.line <> ":" <> tshow p.column)
@@ -886,7 +1114,7 @@ verifyText style file vr =
              else red style (countOf total "finding") <> " in " <> countOf (length withFindings) "decision" )
   notes =
     [ "skipped " <> countOf (length nonBoolean) "decision" <> " that do" <> (if length nonBoolean == 1 then "es" else "")
-        <> " not return BOOLEAN" | not (null nonBoolean) ]
+        <> " not return BOOLEAN and ha" <> (if length nonBoolean == 1 then "s" else "ve") <> " no cases" | not (null nonBoolean) ]
       <> [ countOf contracts "contract" <> " among them: " <> vr.config.surface.contractsReader
              <> " lists what each #TRACE of a contract leaves owed" | contracts > 0 ]
       <> [ "skipped " <> r.drName <> ": " <> why | r <- reports, Left (Refused why) <- [r.drResult] ]
@@ -897,8 +1125,12 @@ verifyText style file vr =
              <> " not checked on " <> (if nested == 1 then "its" else "their") <> " own" | nested > 0 ]
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
-      <> [ "a propositional check: conditions are opaque atoms, so silence is not a proof" <> maybe "" (\h -> " (" <> h <> ")") vr.config.surface.helpHint ]
-  nonBoolean = [ isContract | r <- reports, Left (NotBoolean isContract) <- [r.drResult] ]
+      <> [ r.drName <> " may REFUSE: " <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
+      <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
+      <> [ (if vr.compared then "" else
+              "each condition stands alone here, so that two about one number can exclude each other is not seen" <> (if vr.config.coalesceAtoms then " (install z3, or set Z3_EXE)" else "") <> "; ")
+            <> "no findings is not a proof" <> maybe "" (\h -> " (" <> h <> ")") vr.config.surface.helpHint ]
+  nonBoolean = [ isContract | r <- reports, Left (NoConditions isContract) <- [r.drResult] ]
   contracts = length (filter id nonBoolean)
   constants = [ (r, b) | r <- reports, Right a <- [r.drResult], Just b <- [a.anConstant] ]
 

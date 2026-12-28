@@ -157,7 +157,7 @@ commandParser =
              (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footerDoc (Just (verbatim proveBound))))
       <> command "verify"
            (info (helper <*> (CmdVerify <$> verifyOptionsParser))
-             (progDesc "Find contradictions, dead branches and redundant conditions in the AND/OR structure of each BOOLEAN DECIDE"
+             (progDesc "Find conditions that can never matter, cases that are never reached, and requirements nobody can meet"
                <> footerDoc (Just (verbatim propositionalBound))))
       <> command "coverage"
            (info (helper <*> (CmdCoverage <$> coverageOptionsParser))

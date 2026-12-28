@@ -77,7 +77,8 @@ readPast = \case
   v -> v
  where
   optionNames = \case
-    Aeson.String t -> Aeson.String (T.replace "(maxNodes)" "(--max-nodes)" t)
+    Aeson.String t -> Aeson.String (foldr (uncurry T.replace) t
+      [ ("(maxNodes)", "(--max-nodes)"), ("raise depth", "raise --depth"), ("lower depth", "lower --depth"), ("raise timeout", "raise --timeout"), ("try effort", "try --effort") ])
     Aeson.Object o -> Aeson.Object (KeyMap.map optionNames o)
     Aeson.Array a -> Aeson.Array (fmap optionNames a)
     v -> v

@@ -45,6 +45,7 @@ l4 coverage  checking-rules-example.l4
 | ------------------- | ----------------------------------------------------------- |
 | `--decision NAME`   | covers only this rule; repeat it for more                   |
 | `--all`             | shows every example, where the report would say `(+2 more)` |
+| `--depth N`         | how many steps to follow a rule that calls itself (20)      |
 | `--timeout SECONDS` | how long the solver may take for each question (10)         |
 | `--json`            | prints the report as JSON                                   |
 | `--color WHEN`      | `auto`, `always` or `never`                                 |
@@ -55,11 +56,11 @@ l4 coverage  checking-rules-example.l4
 | Status | Meaning                                                                 |
 | ------ | ----------------------------------------------------------------------- |
 | 0      | every case is decided                                                   |
-| 1      | the file or an option could not be used                                 |
+| 1      | the file has an error, or a file or an option could not be used         |
 | 2      | a case is `UNDECIDED`                                                   |
 | 3      | a rule could be covered only roughly or not at all; the report says why |
 
-Rules that read an `ASSUME`, make a web request, or test texts, dates or lists are not covered.
+If a rule could not be covered, the report says why and what to change. The other rules are still covered.
 
 ## Related pages
 
