@@ -186,6 +186,22 @@ export interface CaseOption {
   opens?: Extract<AskType, { kind: 'record' }>
 }
 
+/** The key that presses the i-th of `count` choices, counted from 0: its number. With ten or
+ *  more there are none, as somebody typing "12" would answer the first case. */
+export function numberKey(i: number, count: number): string | undefined {
+  return count < 10 ? String(i + 1) : undefined
+}
+
+/** What a MAYBE given as none reads as: "None", unless a case of the enumeration is called
+ *  that too, which would make two buttons, and two answers, that read the same. */
+export function noneText(type: AskType): string {
+  return type.kind === 'maybe' &&
+    type.of.kind === 'enum' &&
+    type.of.cases.includes('None')
+    ? 'No value'
+    : 'None'
+}
+
 /** The answers a case is picked from, one button each: an enumeration's cases, and in a
  *  MAYBE of one, None after them; a type's cases that may have fields. Undefined for any
  *  other type, and for more than `MAX_CASE_BUTTONS` cases. */
@@ -204,7 +220,7 @@ export function caseOptions(type: AskType): CaseOption[] | undefined {
   else return undefined
   if (cases.length === 0 || cases.length > MAX_CASE_BUTTONS) return undefined
   return type.kind === 'maybe'
-    ? [...cases, { text: 'None', value: null }]
+    ? [...cases, { text: noneText(type), value: null }]
     : cases
 }
 
@@ -224,7 +240,9 @@ export function valueText(v: unknown, type?: AskType): string {
   if (v === null || v === undefined)
     return type?.kind === 'maybe' && type.of.kind === 'boolean'
       ? 'Unsure'
-      : 'None'
+      : type
+        ? noneText(type)
+        : 'None'
   if (type?.kind === 'maybe') return valueText(v, type.of)
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (typeof v === 'number' || typeof v === 'string') return String(v)

@@ -1,16 +1,19 @@
 <!--
-  The Ask tab: the rule's inputs, one at a time, in the order that settles the rule soonest,
-  until it is decided. Each is asked by its type (`value-editor.svelte`), as a form that
-  grows downwards: the answered questions stand above the one asked, each with Change, and
-  the result comes where the next question would have. A changed answer's question is asked
-  where that answer stood. Below, an empty box stands for each other question that still
-  matters. A box is answered Yes or No (Y and N), and a CONSIDER no input
-  decides by its cases (1 to 9). An input that is a yes or no is answered the same way, with
-  Unsure (U) too for a MAYBE of one, and so is one that is a case (1 to 9), where a case with
-  fields opens them to be filled in first. A rule that works out a value, not yes or no, ends
-  with the value; it has no decision graph to show the answers on. A question about an input
-  says what the input is, as its `@desc` does. While the next step is worked out, what is
-  shown stays, its form and buttons disabled, with a bar moving along the card's top edge.
+  The Ask tab: the rule's inputs, one at a time, in the order that settles the rule
+  soonest, until it is decided. Each is asked by its type (`value-editor.svelte`), as a
+  form that grows downwards: the answered questions stand above the one asked, each with
+  Change, and the result comes where the next question would have. A changed answer's
+  question is asked where that answer stood. Below, empty boxes stand for the other
+  questions that still matter, five at most. A box is answered Yes or No (Y and N), and a
+  CONSIDER no input decides by its cases (1 to 9; with ten or more, no keys). An input
+  that is a yes or no is answered the same way, with Unsure (U) too for a MAYBE of one,
+  and so is one that is a case (1 to 9), where a case with fields opens them to be filled
+  in first. A rule that works out a value, not yes or no, ends with the value; it has no
+  decision graph to show the answers on. A question about an input says what the input is,
+  as its `@desc` does. While the next step is worked out, what is shown stays, its form
+  and buttons disabled, with a bar moving along the card's top edge. One press answers one
+  question: a repeating key answers nothing, and neither does Enter or a click in the
+  moment after a new card appears.
 -->
 <script lang="ts">
   import { tick } from 'svelte'
@@ -22,6 +25,8 @@
     caseOptions,
     choiceOptions,
     comingBoxes,
+    noneText,
+    numberKey,
     valueText,
     yesNoOptions,
     type AskAnswer,
@@ -84,22 +89,70 @@
   const leaving = () =>
     window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 200
 
+  /** The case picked whose fields are being filled in, of which question. */
+  let opened: { key: string; name: string } | undefined = $state.raw()
+
+  /** How long after a new card appears a press that does not say which answer it means
+   *  answers nothing: Enter, Space on a button, or a click of the mouse, which press whatever
+   *  has the focus or lies under the pointer. A second Enter or a double click was meant for
+   *  the card before, and replies come faster than a finger lifts. A question's key names its
+   *  answer, so it has no pause, and typing into the card ends it. It is not shown. */
+  const NEW_CARD_PAUSE_MS = 300
+  /** Which card is shown; the fields of a case, once opened, are a new one. */
+  const shownCard = $derived(
+    s.kind === 'asking'
+      ? `${s.number} ${s.question.key} ${opened?.name ?? ''}`
+      : s.kind
+  )
+  let shownAt = 0
+  $effect(() => {
+    void shownCard
+    shownAt = performance.now()
+  })
+  /** By the time of the event itself, so that a press made before the card was drawn, and
+   *  handled after, as when the page freezes, is not let through. */
+  const justShown = (e: Event) => e.timeStamp - shownAt < NEW_CARD_PAUSE_MS
+  const oninput = () => (shownAt = -Infinity)
+
+  /** A mouse's click on a button, before the button has it. A click made by a key has no
+   *  `detail`: `onkeydown` has seen to it. */
+  function onclickcapture(e: MouseEvent) {
+    if (e.detail === 0 || !justShown(e)) return
+    if (!(e.target as Element).closest('button')) return
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  /** The key that last pressed a button for the card, so that holding it does not go on to
+   *  type into the field it opens. */
+  let shortcut: string | undefined
+
+  /** Whether a field may take the focus as it is drawn: not from somebody typing elsewhere,
+   *  as in the editor beside the Interview, when an edit draws the question again. */
+  const focusIsFree = () =>
+    // not where somebody is typing in another frame, as VS Code's editor is
+    document.hasFocus() &&
+    (document.activeElement === null ||
+      document.activeElement === document.body ||
+      !!root?.contains(document.activeElement))
+
   /** The first question has the focus once it is worked out, as each next one does. */
   let started = false
   $effect(() => {
     if (started || busy) return
     started = true
-    void focusCard()
+    void focusCard(true)
   })
 
   /** Focus what the card is answered or ended with: the button marked for it (an ending's
-   *  Start again), else its first field or button. */
-  async function focusCard() {
+   *  Start again), else its first field or button. Somebody who has gone to type elsewhere
+   *  keeps the focus, except as the Interview is opened. */
+  async function focusCard(opening = false) {
     await tick()
     const first =
       card?.querySelector<HTMLElement>('[data-focus]') ??
       card?.querySelector<HTMLElement>('input, select, textarea, button')
-    first?.focus({ preventScroll: true })
+    if (opening || focusIsFree()) first?.focus({ preventScroll: true })
     reveal()
   }
 
@@ -130,9 +183,6 @@
     model.skip()
     void focusCard()
   }
-
-  /** The case picked whose fields are being filled in, of which question. */
-  let opened: { key: string; name: string } | undefined = $state.raw()
 
   type Button = {
     text: string
@@ -174,20 +224,19 @@
         { text: 'No', value: false, key: 'n' },
       ]
     if (q.kind === 'choice')
-      return choiceOptions(q).map((text, i) => ({
+      return choiceOptions(q).map((text, i, all) => ({
         text,
         value: i,
-        key: digit(i),
+        key: numberKey(i, all.length),
       }))
     const cases = caseOptions(q.type)
-    if (cases) return cases.map((c, i) => ({ ...c, key: digit(i) }))
+    if (cases)
+      return cases.map((c, i) => ({ ...c, key: numberKey(i, cases.length) }))
     return yesNoOptions(q.type)?.map((o) => ({
       ...o,
       key: o.text[0].toLowerCase(),
     }))
   }
-
-  const digit = (i: number) => (i < 9 ? String(i + 1) : undefined)
 
   let root: HTMLElement | undefined = $state()
 
@@ -195,10 +244,25 @@
    *  where nothing has the focus, as after a click on the page, but not in a field, and not in
    *  anything else on the page, such as an editor beside it. */
   function onkeydown(e: KeyboardEvent) {
-    if (busy || s.kind !== 'asking') return
     if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return
+    if (!e.repeat) shortcut = undefined
     const target = e.target as HTMLElement
     if (target !== document.body && !root?.contains(target)) return
+    // hidden, as the web editor keeps it while another view shows
+    if (!root?.getClientRects().length) return
+    // Enter, and Space on a button, would press what has the focus: not from a key held down,
+    // nor in the moment after a new card appears
+    const presses =
+      (e.key === 'Enter' && !(target instanceof HTMLTextAreaElement)) ||
+      (e.key === ' ' && target instanceof HTMLButtonElement)
+    if (
+      (presses && (e.repeat || justShown(e))) ||
+      (e.repeat && e.key === shortcut)
+    ) {
+      e.preventDefault()
+      return
+    }
+    if (e.repeat || busy || s.kind !== 'asking') return
     // a dropdown does not send its form on Enter, as a field does
     if (e.key === 'Enter' && target instanceof HTMLSelectElement) {
       if (target.form && draft !== undefined) {
@@ -219,6 +283,7 @@
     const hit = buttons(q)?.find((b) => b.key === k)
     if (hit) {
       e.preventDefault()
+      shortcut = e.key
       void press(q, hit)
     }
   }
@@ -328,7 +393,7 @@
 <!-- svelte-ignore a11y_no_static_element_interactions -->
 <svelte:window {onkeydown} />
 
-<div class="l4-ask" bind:this={root}>
+<div class="l4-ask" bind:this={root} {onclickcapture}>
   <div class="column">
     <header>
       <div class="heading">
@@ -358,7 +423,7 @@
     <!-- while the next step is worked out the card stays, its form and buttons disabled, and
          a bar moves along its top edge; both only once it takes a moment, so that a quick
          reply does not flash them -->
-    <div class="stage" class:busy aria-busy={busy} bind:this={stage}>
+    <div class="stage" class:busy aria-busy={busy} bind:this={stage} {oninput}>
       {#if busy}<span class="bar" aria-hidden="true"></span>{/if}
       <fieldset disabled={busy}>
         {#if s.kind === 'loading'}
@@ -384,7 +449,7 @@
             {/if}
             {#key q.key}
               {#if bs}
-                <div class="row">
+                <div class="row" role="group" aria-label={q.label}>
                   {#each bs as b, i (i)}
                     <button
                       type="button"
@@ -416,7 +481,7 @@
                       <ValueEditor
                         type={picked.opens}
                         label={picked.text}
-                        autofocus
+                        autofocus={focusIsFree()}
                         nested
                         onvalue={(v) =>
                           (draft =
@@ -444,7 +509,7 @@
                   <ValueEditor
                     type={none && t.kind === 'maybe' ? t.of : t}
                     label={q.label}
-                    autofocus
+                    autofocus={focusIsFree()}
                     onvalue={(v) => (draft = v)}
                   />
                   <button
@@ -454,7 +519,7 @@
                   >
                   {#if none}
                     <button type="button" onclick={() => give(null)}
-                      >None</button
+                      >{noneText(t)}</button
                     >
                   {/if}
                   <button type="button" class="link" onclick={skip}
@@ -612,6 +677,9 @@
   :global(body.vscode-dark) .l4-ask,
   :global(body.vscode-high-contrast:not(.vscode-high-contrast-light)) .l4-ask {
     color-scheme: dark;
+  }
+  :global(body.vscode-high-contrast) .l4-ask {
+    --ask-bar: color-mix(in srgb, var(--ask-ink) 40%, var(--ask-bg));
   }
   .column {
     max-width: 580px;
@@ -859,7 +927,7 @@
   /* an entry of the answers not yet filled in: a bar for the question, a shorter one for the
      answer, as tall as an entry. Margins, not a gap, so that a box that goes takes its space
      with it */
-  .coming:empty {
+  .coming:not(:has(*)) {
     display: none;
   }
   .coming .box {
@@ -869,11 +937,7 @@
     height: 36px;
     box-sizing: border-box;
     padding: 0 10px;
-    border: 1px solid
-      var(
-        --vscode-contrastBorder,
-        color-mix(in srgb, var(--ask-ink) 14%, var(--ask-bg))
-      );
+    border: 1px solid var(--ask-line);
     border-radius: 6px;
   }
   .coming .box + .box {
@@ -886,7 +950,7 @@
     width: 42%;
     height: 8px;
     border-radius: 4px;
-    background: color-mix(in srgb, var(--ask-ink) 14%, var(--ask-bg));
+    background: var(--ask-bar, var(--ask-line));
   }
   .coming span + span {
     width: 14%;

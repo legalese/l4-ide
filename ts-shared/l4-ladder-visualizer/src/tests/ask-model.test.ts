@@ -19,6 +19,7 @@ import {
   caseOptions,
   choiceOptions,
   comingBoxes,
+  numberKey,
   valueText,
   yesNoOptions,
   type AskBackend,
@@ -519,6 +520,18 @@ describe('caseOptions', () => {
     ])
   })
 
+  it('tells the none of a MAYBE apart from a case called None', () => {
+    const of: AskType = { kind: 'enum', cases: ['None', 'some'] }
+    const maybe: AskType = { kind: 'maybe', of }
+    expect(caseOptions(maybe)?.map((c) => c.text)).toEqual([
+      'None',
+      'some',
+      'No value',
+    ])
+    expect(valueText(null, maybe)).toBe('No value')
+    expect(valueText('None', maybe)).toBe('None')
+  })
+
   it('offers a variant its cases, with the fields to fill in for one that has them', () => {
     const fields = [{ name: 'amount', type: { kind: 'number' as const } }]
     expect(
@@ -573,5 +586,13 @@ describe('comingBoxes', () => {
     expect(comingBoxes(1)).toEqual({ boxes: 1, more: 0 })
     expect(comingBoxes(5)).toEqual({ boxes: 5, more: 0 })
     expect(comingBoxes(12)).toEqual({ boxes: 5, more: 7 })
+  })
+})
+
+describe('numberKey', () => {
+  it('numbers up to nine choices, and none of ten or more', () => {
+    expect([0, 8].map((i) => numberKey(i, 9))).toEqual(['1', '9'])
+    for (const count of [10, 12, 13])
+      expect(numberKey(0, count)).toBeUndefined()
   })
 })
