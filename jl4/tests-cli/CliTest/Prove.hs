@@ -142,7 +142,9 @@ sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
 nestedConsiderFixture = fixtureDir </> "prove" </> "nested-consider.l4"
 doublingFixture = fixtureDir </> "prove" </> "doubling.l4"
 tooLargeListFixture, textNamesFixture, requestsFixture :: FilePath
-tooLargeListFixture = fixtureDir </> "prove" </> "too-large-for-every-length.l4"
+-- not in the folder of the others: a solver may or may not answer it in time, so
+-- no two runs of it are compared
+tooLargeListFixture = fixtureDir </> "prove-too-large.l4"
 textNamesFixture = fixtureDir </> "prove" </> "text-names.l4"
 requestsFixture = fixtureDir </> "requests.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
