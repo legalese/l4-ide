@@ -170,6 +170,7 @@ mkInitialCheckState substitution =
     , bindLogLen   = 0
     , overloadedCallees = Map.empty
     , openedPhraseReads = Set.empty
+    , openedCaptures = []
     , deferralMemo = Nothing
     }
 
@@ -209,6 +210,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , scopeDepth = 0
     , bindingDepths = Map.empty
     , openedPhraseItems = Map.empty
+    , openedReads = Map.empty
     }
 
 -- | Main entry point for scope- and type-checking.
@@ -303,6 +305,15 @@ doCheckProgramWithDependencies checkState checkEnv program =
         [ MkCheckErrorWithContext (CheckWarning (OpenedFieldShadowsDefinition s)) None
         | s <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) shadows
         ]
+        ++
+        -- A bare read whose input the checker did not find under the input's
+        -- name, because something else answered to it (old
+        -- smucclaw/l4-ide#982): loud, because the answer would otherwise come
+        -- from the wrong thing, with nothing said. Found while checking
+        -- ('checkOpenedRead').
+        [ MkCheckErrorWithContext (OpenedFieldCaptured c) None
+        | c <- nubBy (\ x y -> rangeOf x.fieldRead == rangeOf y.fieldRead) (reverse st.openedCaptures)
+        ]
         where
           readInPhrases =
             [ op | (r, op) <- Map.toList phraseOpenings, r `Set.member` st.openedPhraseReads ]
@@ -322,7 +333,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
       -- which the elaboration leaves in place. Its record table is read off
       -- the ORIGINAL module and the import environment, so computed fields —
       -- which the first pass strips from their DECLARE — are still in it.
-      (desugaredProgram, fieldCollisions, fieldShadows, phraseOpenings) =
+      (desugaredProgram, fieldCollisions, fieldShadows, phraseOpenings, readOpenings) =
         openFields (recordFieldTable checkEnv.entityInfo program)
           (shadowCandidates checkEnv.entityInfo program)
           (desugarSectionGivens (desugarComputedFields program))
@@ -331,6 +342,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
         , openedPhraseItems = phraseOpenings
+        , openedReads = readOpenings
         }
   in case runCheckUnique (checkProgram desugaredProgram) checkEnv' checkState of
     (w, s) ->
@@ -7528,6 +7540,7 @@ inferExpr' expected g =
               -- detonates arbitrarily far away (eval/nlg/serialization).
               _ -> error "internal error in matchFunTy: projection expected exactly one resolved argument"
 
+          checkOpenedRead projL re
           pure (Proj projAnn re rl, rt)
     Var ann n -> do
       (r, pt) <- resolveTerm n
@@ -10958,6 +10971,19 @@ prettyCheckError (OpenedFieldCollisionAtRead c)              =
       let proj = openedProjection c.fieldRead b
       in "  " <> proj <> Text.replicate (width - Text.length proj + 5) " "
            <> "(" <> openedBinderDecl b <> ", declared at " <> openedBinderAt b <> ")"
+prettyCheckError (OpenedFieldCaptured c)                    =
+  [ "This name is a field of the input " <> quotedName c.binder.binderName
+      <> ", but here " <> quotedName c.binder.binderName <> " is not that input:"
+  , ""
+  , "  " <> quotedName c.fieldRead
+  , ""
+  , "The input is declared at " <> openedBinderAt c.binder <> " (" <> openedBinderDecl c.binder <> ")."
+  , "A bare field name stands for " <> openedProjection c.fieldRead c.binder <> ", and a name is looked up where it is written,"
+  , "where " <> maybe "something else" (\ r -> "the " <> quotedName c.binder.binderName <> " declared at " <> prettySrcRange r) c.nearer
+      <> " answers to it."
+  , "So the field of that one would be read, and the input's would not."
+  , "Give the two different names."
+  ]
 prettyCheckError (OpenedFieldCollisionAtOpening c b fields)  =
   [ "This input has " <> (if oneField then "a field name" else "field names")
       <> " that an earlier input of the " <> siteWord c.site <> " also has:"
@@ -12926,6 +12952,30 @@ prettyOptionallyNamedType (MkOptionallyNamedType _ (Just r) t) =
 -- | @r's f@, as the R5 collision diagnostics ask the author to write it.
 openedProjection :: Name -> OpenedBinderDecl -> Text
 openedProjection field b = prettyLayout b.binderName <> "'s " <> prettyLayout field
+
+-- | A bare read of a field is checked as @r's f@ ('L4.Desugar.openFields'), and
+-- @r@ is found by name and by type, like any name. If what it found is not
+-- the input the field was opened from, the field read is the field of
+-- something else (old smucclaw/l4-ide#982), and the read is reported once the
+-- module is checked. Only a name found, and an input with a place in the
+-- source to compare it by, are compared: a read the checker could not
+-- resolve is reported already, and nothing is said where the places cannot
+-- be told.
+checkOpenedRead :: Name -> Expr Resolved -> Check ()
+checkOpenedRead field re = do
+  env <- ask
+  for_ (rangeOf field >>= binderOfRead env) \ b -> case re of
+    Var _ (Ref _ _ found)
+      | Just want <- rangeOf b.binderName
+      , Just got <- rangeOf found
+      , got `notElem` (want : b.alsoDeclaredAt) ->
+          modifying' #openedCaptures (MkOpenedFieldCapture field b (Just got) :)
+    _ -> pure ()
+  where
+    -- the binder a rewritten read, or a name in a phrase that reads as a
+    -- field, was opened from
+    binderOfRead env r =
+      Map.lookup r env.openedReads <|> (.openedFrom) <$> Map.lookup r env.openedPhraseItems
 
 -- | @buyer IS A Buyer@ — the binder as its GIVEN line declared it.
 openedBinderDecl :: OpenedBinderDecl -> Text

@@ -18,7 +18,7 @@ import L4.Syntax
 import L4.TypeCheck.With
 import qualified L4.Utils.IntervalMap as IV
 import L4.Mixfix (MixfixInfo(..))
-import L4.Names (OpenedBinderDecl (..), OpenedFieldCollision (..), OpenedFieldShadow (..), PhraseOpening (..), SectionBinderDecl)
+import L4.Names (OpenedBinderDecl (..), OpenedFieldCapture (..), OpenedFieldCollision (..), OpenedFieldShadow (..), PhraseOpening (..), SectionBinderDecl)
 import qualified Base.Set as Set
 
 import Control.Applicative
@@ -141,6 +141,10 @@ data CheckState =
     -- shadowed definition each one means is reported, once the module is
     -- checked. Every outcome of a search reads a phrase the same way, so
     -- this is not part of what tells outcomes apart ('stateKey').
+    , openedCaptures :: ![OpenedFieldCapture]
+    -- ^ The bare reads of a field whose input the checker did not find
+    -- under the input's name ('L4.TypeCheck.checkOpenedRead'), reported
+    -- once the module is checked. Not part of 'stateKey' either.
     , deferralMemo :: !(Maybe ((Int, Int), Bool))
     -- ^ The last answer of 'deferralPossible', with the sizes of
     -- 'sectionPaths' and of the environment's entity table it was found at
@@ -658,6 +662,13 @@ data CheckError =
     -- stacked on the identical range.
     -- Emitted only alongside an 'OpenedFieldCollisionAtRead' — two binders
     -- that merely share a field name and read it as @r's f@ are fine.
+  | OpenedFieldCaptured OpenedFieldCapture
+    -- ^ A bare read of a field that an input opens, where the checker found
+    -- something else for the input's name: a nearer @WHERE@ or @LET@ local, a
+    -- lambda input, a pattern variable, a rule's input or a definition. The
+    -- read is @r's f@, so the field of that thing would be read, with no word
+    -- said (old smucclaw/l4-ide#982). Decided after the name is found
+    -- ('L4.TypeCheck.checkOpenedRead'). Anchored at the read.
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -1468,6 +1479,7 @@ checkErrorCode = \ case
   SuspiciousClausePattern {}      -> "lint/suspicious-clause-pattern"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
   OpenedFieldCollisionAtOpening {}-> "check/opened-field-collision-at-opening"
+  OpenedFieldCaptured {}          -> "check/opened-field-captured"
   -- TYPICALLY wave (codes decided by Claude 2026-11-23, pending Meng's review)
   IncompleteWithal {}                -> "check/withal-fields-without-default"
   IllegalWithal {}                   -> "check/withal-misused"
@@ -1691,6 +1703,7 @@ instance HasSrcRange CheckError where
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
+  rangeOf (OpenedFieldCaptured c)           = rangeOf c.fieldRead
   rangeOf _                                 = Nothing
 
 -- | A checked function signature.
@@ -2007,6 +2020,10 @@ data CheckEnv =
     -- written ('L4.Desugar.openFields'): each is the field where its phrase
     -- reads it as a value, and the name in scope where it reads it as a
     -- function applied or as a word ('L4.TypeCheck.phraseOutcome').
+    , openedReads          :: !(Map SrcRange OpenedBinderDecl)
+    -- ^ The bare reads of a field that 'L4.Desugar.openFields' rewrote to
+    -- @r's f@, by where each is written, with the binder the field was
+    -- opened from ('L4.TypeCheck.checkOpenedRead').
     }
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
@@ -2095,6 +2112,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , scopeDepth = 0
     , bindingDepths = Map.empty
     , openedPhraseItems = Map.empty
+    , openedReads = Map.empty
     }
 
 newtype SectionNames =
@@ -4033,6 +4051,7 @@ extendEnv cis env0 =
     , bindingDepths =
         if e.scopeDepth > 0 then Map.insert u e.scopeDepth e.bindingDepths else e.bindingDepths
     , openedPhraseItems = e.openedPhraseItems
+    , openedReads = e.openedReads
     }
     where
       u :: Unique

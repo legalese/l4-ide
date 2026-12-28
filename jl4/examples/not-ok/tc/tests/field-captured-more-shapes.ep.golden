@@ -1,0 +1,54 @@
+-- Field opening, old smucclaw/l4-ide#982 (legalese/l4-ide#1484), more shapes
+-- of a nearer thing that takes the read of a bare field name. In each, the
+-- bare field belongs to the input `applicant` of the section or the rule, and
+-- the name `applicant` is found at something nearer. The nearer thing is a
+-- Person here, so the read type-checks and used to answer from the wrong
+-- record with no message.
+
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+-- A nearer definition in a section that names itself by a synonym (AKA).
+§ `By a synonym`
+    GIVEN applicant IS A Person
+
+§§ `Inner`
+GIVETH A Person
+the_other AKA applicant MEANS Person WITH bankrupt IS TRUE
+
+GIVETH A BOOLEAN
+DECIDE `solvent by a synonym` IF NOT bankrupt
+
+-- A rule that names the input in its head and does not declare it: the head's
+-- `applicant` is the nearer thing.
+§ `Head only`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+`solvent head only` applicant MEANS NOT bankrupt
+
+-- The same heading twice: the definition under the first `Inner` is nearer
+-- than the input of the section above it, to a rule under the second.
+§ `Repeated`
+    GIVEN applicant IS A Person
+
+§§ `Again`
+GIVETH A Person
+applicant MEANS Person WITH bankrupt IS TRUE
+
+§§ `Again`
+
+GIVETH A BOOLEAN
+DECIDE `solvent repeated` IF NOT bankrupt
+
+-- Three levels down: the nearer definition is in the middle one.
+§ `Three levels`
+    GIVEN applicant IS A Person
+
+§§ `Middle`
+GIVETH A Person
+applicant MEANS Person WITH bankrupt IS TRUE
+
+§§§ `Innermost`
+
+GIVETH A BOOLEAN
+DECIDE `solvent three levels` IF NOT bankrupt

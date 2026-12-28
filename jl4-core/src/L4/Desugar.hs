@@ -634,17 +634,17 @@ bindingFrame names = MkFrame names Map.empty Set.empty DeclarationOpening
 -- or an enclosing one's — opens nothing: it is a universally quantified type
 -- variable, and the record that shares its spelling is not what the checker
 -- resolves it to.
-signatureFrame :: RecordFieldTable -> OpeningSite -> Set RawName -> [RawName] -> [OptionallyTypedName Name] -> Frame
-signatureFrame table site outerTyVars extraBound otns =
+signatureFrame :: RecordFieldTable -> OpeningSite -> Set RawName -> [Name] -> [OptionallyTypedName Name] -> Frame
+signatureFrame table site outerTyVars headNames otns =
   MkFrame bound opened tyvars site
  where
-  bound = Set.fromList (extraBound <> [ rawName (getName otn) | otn <- otns ])
+  bound = Set.fromList (map rawName headNames <> [ rawName (getName otn) | otn <- otns ])
   tyvars =
     outerTyVars
       <> Set.fromList [ rawName n | MkOptionallyTypedName _ n (Just (Type _)) _ <- otns ]
   opened =
     Map.fromListWith (flip (<>))
-      [ (field, [MkOpenedBinderDecl n ty])
+      [ (field, [MkOpenedBinderDecl n ty (declaredInHead n)])
       | MkOptionallyTypedName _ n (Just ty) _ <- otns
       , TyApp _ tyName _ <- [ty]
       , not (rawName tyName `Set.member` tyvars)
@@ -652,6 +652,9 @@ signatureFrame table site outerTyVars extraBound otns =
       , field <- Set.toList fields
       , not (field `Set.member` bound)
       ]
+  -- where the head names a binder too, which is where the checker finds it
+  declaredInHead n =
+    [ r | h <- headNames, rawName h == rawName n, Just r <- [rangeOf h] ]
 
 -- | Every TYPE parameter a stack of frames has in scope.
 tyVarsInScope :: [Frame] -> Set RawName
@@ -671,9 +674,11 @@ mergeSectionFrames outer inner =
     }
 
 -- | The writer 'openFields' runs in: collisions, the silent-rank warnings,
--- and the names in phrases that opened fields have, by where they are
--- written.
-type Opening = Writer ([OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
+-- the names in phrases that opened fields have, by where they are written,
+-- and the bare reads it has rewritten, by where each is written, with the
+-- binder it opened the field from.
+type Opening =
+  Writer ([OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening, Map SrcRange OpenedBinderDecl)
 
 -- | What a bare name resolves to under a stack of frames.
 data Lookup
@@ -752,10 +757,10 @@ openFields
   :: RecordFieldTable
   -> Map RawName ShadowedByOpening
   -> Module Name
-  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening)
+  -> (Module Name, [OpenedFieldCollision], [OpenedFieldShadow], Map SrcRange PhraseOpening, Map SrcRange OpenedBinderDecl)
 openFields table shadowed (MkModule mAnn uri sect) =
-  let (sect', (collisions, shadows, inPhrases)) = runWriter (goSection [] sect)
-  in (MkModule mAnn uri sect', collisions, shadows, inPhrases)
+  let (sect', (collisions, shadows, inPhrases, readSites)) = runWriter (goSection [] sect)
+  in (MkModule mAnn uri sect', collisions, shadows, inPhrases, readSites)
  where
   goSection :: [Frame] -> Section Name -> Opening (Section Name)
   goSection frames (MkSection sAnn mn maka mgiven decls) = do
@@ -781,12 +786,16 @@ openFields table shadowed (MkModule mAnn uri sect) =
   goDecide frames (MkDecide dAnn tysig@(MkTypeSig _ (MkGivenSig _ otns) _) af@(MkAppForm _ hd args _) body) = do
     let frame =
           signatureFrame table DeclarationOpening (tyVarsInScope frames)
-            (rawName hd : map rawName args) otns
+            (hd : args) otns
     MkDecide dAnn tysig af <$> go (frame : frames) body
 
   opened :: Anno -> OpenedBinderDecl -> Name -> Opening (Expr Name)
   opened ann b n = do
-    for_ (shadowOf b n) \ sh -> tell ([], [sh], Map.empty)
+    for_ (shadowOf b n) \ sh -> tell ([], [sh], Map.empty, Map.empty)
+    -- The read becomes @r's f@, and the checker looks @r@ up by name. Where
+    -- the read is written is how it finds the read again, and checks that @r@
+    -- is the input the field was opened from ('L4.TypeCheck.checkOpenedRead').
+    for_ (rangeOf n) \ r -> tell ([], [], Map.empty, Map.singleton r b)
     pure (openedFieldProjection ann b n)
 
   shadowOf :: OpenedBinderDecl -> Name -> Maybe OpenedFieldShadow
@@ -801,7 +810,7 @@ openFields table shadowed (MkModule mAnn uri sect) =
             Unchanged   -> pure expr
             Opened b    -> opened ann b n
             Collided site bs@(b :| _) -> do
-              tell ([MkOpenedFieldCollision n site (toList bs)], [], Map.empty)
+              tell ([MkOpenedFieldCollision n site (toList bs)], [], Map.empty, Map.empty)
               opened ann b n
       | otherwise ->
           App ann n <$> traverse (go frames) args
@@ -891,7 +900,7 @@ openFields table shadowed (MkModule mAnn uri sect) =
       | not (bracketed ann)
       , Just r <- rangeOf item
       , Just (b, collision) <- openingOf n frames -> do
-          tell ([], [], Map.singleton r (MkPhraseOpening b collision (shadowOf b n)))
+          tell ([], [], Map.singleton r (MkPhraseOpening b collision (shadowOf b n)), Map.empty)
           pure item
     _ -> go frames item
 
