@@ -665,6 +665,130 @@ For a group of clauses (#545 and `unstable`; `main` does not parse one) the note
 
 ---
 
+## OF-18 — the course's loan example never adds interest to the balance, so paying late, or defaulting, costs the borrower less than paying on time
+
+**Severity: a wrong answer in a shipped teaching example. No tool is at fault: the evaluator does what the L4 says. FIXED in the pull request that carries this line; what was chosen is under "How it was fixed" below. Not filed.**
+
+Everything down to that heading describes the example before the fix, and its line numbers are those of `d477316e9`.
+
+Found on 2026-12-29 while checking what `l4 explore` can see of a contract whose act carries a `NUMBER`.
+Measured with an `l4` built from `unstable` at `7564896ce`; line numbers are `unstable` at `d477316e9`, where all three copies are as they were.
+
+`` `payment obligation` `` starts `outstanding` at the principal, 25,000, and takes a whole instalment off it each time (`doc/courses/advanced/module-a3-contracts-examples.l4:170`).
+An instalment is part interest, and nothing adds interest to `outstanding`, so interest paid counts as principal repaid.
+The loan therefore ends when the instalments add up to the principal, not when there have been `` `the number of installments` `` of them.
+The example's own terms hide this: eleven instalments of 2,256.46 come to 24,821.06, just short of 25,000, so a twelfth falls due and the total looks right.
+
+What each course of events costs the borrower, on the example's terms (15% a year, 12 instalments), each run to `FULFILLED`:
+
+| what the borrower does                                     | payments | total paid |
+| ---------------------------------------------------------- | -------- | ---------- |
+| pays every instalment on time                              | 12       | 27,077.52  |
+| pays one instalment late, with the penalty                 | 12       | 27,190.35  |
+| pays two instalments late, with the penalty                | 11       | 25,046.72  |
+| pays nothing until in default, then the "full balance due" | 1        | 25,000.00  |
+
+Five things follow from it, or sit beside it:
+
+1. **Two late payments save 2,030.80.** The late branch takes the penalty off the balance as well (`:199`), so two penalties of 112.82 cover the 178.94 that the twelfth instalment was for.
+2. **Default is the cheapest course, and costs no interest at all.** `` `default handling` `` asks for `outstanding` (`:211`), which is the principal less what has been paid, so whoever defaults is asked for 25,000 in all, whenever it happens.
+   The module's summary calls this "Default acceleration".
+3. **A longer loan ends early even when every payment is on time.** With 24 instalments of 1,212.17, the contract is `FULFILLED` after 21, which is 3,636.51 short.
+   Worked out by the same arithmetic and not run: 36 instalments end after 29, and 60 after 43.
+4. **An overpayment is accepted and not credited.** The guard takes any amount `>=` the instalment, and the balance falls by the instalment and not by the amount paid.
+   A borrower who pays 25,000 on day 1 and then nothing is in `BREACH`.
+   This one is separate from the interest: the comment beside it says "simplified".
+5. **A default after the first instalment cannot be paid in dollars and cents.**
+   The default act must equal `outstanding` exactly, and an L4 number is not rounded: after one instalment that is 25,000 less an instalment of 2,256.4578…, so 22,743.54 and 22,743.55 are both turned down and the borrower is in `BREACH`.
+   The same amount written as the unrounded expression is taken, and gives `FULFILLED`.
+
+**Witness:** the default, appended to a copy of `module-a3-contracts-examples.l4`; `l4 run` answers `FULFILLED`.
+
+```l4
+#TRACE `payment obligation` `the example loan` `Alice the borrower` `Bob the lender` (USD 25000) AT 0 WITH
+    (WAITUNTIL 31)
+    (WAITUNTIL 72)
+    PARTY (`the borrower party` `Alice the borrower`) DOES `pay installment` `Bob the lender` (USD 25000) AT 73
+```
+
+For two late payments, write `(WAITUNTIL 31)` and a payment of `USD 2369.29` `AT 32`, then `(WAITUNTIL 63)` and another `AT 64`, then nine of `USD 2256.46` a day apart: it is `FULFILLED` at the ninth, and not at the eighth.
+
+**Where it is:** three copies of the same rules, all with the subtraction at issue.
+
+- `doc/courses/advanced/module-a3-contracts-examples.l4:170`, `:199`, `:211`
+- `doc/courses/advanced/module-a3-contracts.md:180`, `:212`, `:227`
+- `jl4/examples/ontology/loan.l4:170`, `:199`, `:211`
+
+**Why nothing caught it.**
+The example's traces stop after a few payments, so none reaches the end of the loan.
+`l4 explore` does not help here: on a contract that calls `` `payment obligation` `` with the example's terms it stops at 1 state and 0 transitions, exit 2, because `` `the amount paid` `` holds a `NUMBER` (refused, REGULATIVE-LOWERING-SPEC R-L4) and because the `WITHIN` is a name a `WHERE` defines.
+
+**What a fix had to decide:**
+
+- Interest: `outstanding` becomes `outstanding * (1 + monthly rate) - instalment`, which makes it a real principal balance.
+  Tried on a copy, together with the next line: the loan ends at the 12th payment and not the 11th, on time or with two late, and a loan of 24 instalments ends at the 24th and not the 23rd.
+- The penalty: taken off the balance no more, so the late branch credits `` `the base payment` ``.
+- Default: the amount needs rounding, or a guard, so that it can be paid; and whether the borrower owes the principal and the interest so far, or every instalment still to come. These are different contracts, and the module should say which it teaches.
+- Overpayment: credited, or refused by a guard with `EQUALS`.
+
+**How it was fixed.** ANSWERED 2026-12-29, decided by Claude, pending Meng's review:
+
+- Interest: the balance grows by a month's interest, and then the payment comes off it. Fractions of a cent of interest are dropped.
+- The last payment: the monthly payment is rounded up to the cent, and the last payment is whatever is left, so that the loan ends on it. In the example that is eleven payments of 2,256.46 and one of 2,256.37.
+- The penalty is not credited to the balance.
+- Default: the borrower owes the balance, its interest from the last payment to the day of default (70 days in the example), and the penalty already charged, to the cent and with `>=`. Instalments still to come are not owed.
+  The penalty is in it because without it default would cost less than paying late for the last three instalments of the example (6,796.13 against 6,798.89 at the tenth).
+- Overpayment: credited.
+- Currency, which is not in the list above: the three guards compared numbers only, so 25,312.50 of any currency paid off the loan. They now use `` `is valid payment` ``, which the module defined and no rule called, and which no longer lets a payment be 5 cents short.
+- Left as it is, and said on the page: a late payment carries the penalty and no interest for the days of delay, so paying late is dearer than paying on time in total, but a long delay early in the loan is cheap as credit. Twelve instalments each paid on the last day of the second chance come to 28,431.26 over 840 days, about 10.4% a year on a 15% loan.
+
+| what the borrower does                          | payments | total paid |
+| ----------------------------------------------- | -------- | ---------- |
+| pays every instalment on time                   | 12       | 27,077.43  |
+| pays one instalment late, with the penalty      | 12       | 27,190.25  |
+| pays two instalments late, with the penalty     | 12       | 27,303.07  |
+| pays nothing until in default, then what is due | 1        | 25,841.98  |
+| pays 24 instalments on time                     | 24       | 29,091.85  |
+
+`doc/courses/advanced/module-a3-contracts-tests.l4` runs these and three others to the end with `#ASSERT`, checks that a payment that is too late, a cent short or in another currency does not clear the loan, and `doc/test-docs.sh` runs that file.
+It also checks, at each of the twelve instalments, that clearing the whole loan costs more late than on time, and more in default than late; that is shown for the example's terms and not for all terms.
+Nothing checks that the three copies stay the same. They were compared by a script on 2026-12-29, and agreed.
+
+---
+
+## OF-19 — the course's card example took only the minimum off the balance, whatever was paid
+
+**Severity: a wrong answer in a shipped teaching example. FIXED in the pull request that carries this line. Not filed.**
+
+Found on 2026-12-29, while fixing OF-18, in the same module.
+`` `credit payment` `` lets the cardholder pay any amount from the minimum up, but the next balance was the old one less `` `the minimum payment` `` (`doc/courses/advanced/module-a3-contracts-examples.l4:311` and `module-a3-contracts.md:437`, both at `d477316e9`).
+On a balance of 1,000 with a 10% minimum, two payments of 500 left 810 owing.
+Now what was paid comes off, and the two payments give `FULFILLED`, which the module shows as a `#TRACE` and `module-a3-contracts-tests.l4` asserts.
+
+The module's other contracts were read for the same fault, an amount paid that the next step does not use: the escrow, the service contract, the delivery options, the milestones, the support agreement, the security deposit and the procurement example.
+None of them carries a balance, and none has it.
+
+---
+
+## OF-20 — in the promissory note, one late payment ends the whole loan
+
+**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+
+Found on 2026-12-29, while looking for OF-18 in other contracts, and measured with an `l4` built from `d477316e9`.
+In `` `Payment Obligations` ``, the `LEST` branch for a late payment has a `WITHIN` and a `LEST` and no `HENCE` (`:102-116`), so a borrower who pays one instalment late, with the penalty, is `FULFILLED` and owes nothing more.
+The file's comment on its last `#TRACE` prints the residual, `HENCE FULFILLED` included, without remarking on it.
+
+**Witness**, appended to a copy of the file: `l4 run` answers `FULFILLED` after one payment of 2,500 on a loan whose repayments come to 27,077.49.
+
+```l4
+#TRACE `Payment Obligations` `Total Repayment Amount` AT Day (February 4 2025) WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2500) AT Day (April 3 2025)
+```
+
+The balance there starts at the total repayment, interest included, and falls by the amount paid, so OF-18 itself is not in it.
+
+---
+
 ## Owed upstream
 
 Filed by whoever holds GitHub write authority. **Nothing here has been posted except the rows marked FILED.**
@@ -687,3 +811,6 @@ Filed by whoever holds GitHub write authority. **Nothing here has been posted ex
 | OF-15      | **FILED** 2026-10-06 as smucclaw/l4-ide#1007.                                                                                                                                                       |
 | OF-16      | **FILED** 2026-10-09 as smucclaw/l4-ide#1030. **FIXED** on `main` by legalese/l4-ide#545 (merged 2026-10-14, `c6532c1d7`); #1030 closed.                                                            |
 | OF-17      | **FILED** 2026-10-13 as smucclaw/l4-ide#1041. The `GIVETH` gap is live on `main` and `unstable`; the `WHERE` half on `main` only (#545 merged into `main` on 2026-10-14 with it).                   |
+| OF-18      | **FIXED** on the three copies, in the pull request that carries this line. Nothing to file.                                                                                                         |
+| OF-19      | **FIXED** in the same pull request. Nothing to file.                                                                                                                                                |
+| OF-20      | New issue, or straight to a PR. Nothing is posted.                                                                                                                                                  |
