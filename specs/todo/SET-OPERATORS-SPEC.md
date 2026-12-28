@@ -2932,3 +2932,35 @@ The golden of an `ok/` example does not print a warning, so the four `ok/` examp
 Five mutations of the code were each caught by 1 to 14 of the 22 examples it had then: the value comparison never holding, always holding, the one-line grouping taken from the layout, unmatched runs not reported, and `MODULO` evaluated as a product.
 
 Assumed, not ruled: the code and the message; that a regrouping with the same value draws no warning; that a declared operator is not covered (decided by Claude 2026-12-23, pending Meng's review).
+
+## 19. Which meaning is read when nothing says (legalese/l4-ide#1526)
+
+Decided by Claude 2026-12-28, pending Meng's review.
+
+A built-in operator that another module also gives a meaning, the libraries included (`__PLUS__`, `__MINUS__`, `__EQUALS__`), is read as the built-in one where no such meaning takes, at any position, the type the built-in one has there.
+The rule is about the candidates, not about names: at the end of the search for a top-level declaration or directive, `prune` (`L4.TypeCheck.Types`) takes of the viable outcomes the one that gave the fewest names a meaning from another module, if there is exactly one and none of the built-in choices it took shares an input type with such a meaning.
+A definition in the file being checked is never passed over, so a `+` of the file's own beside an untyped sum stays ambiguous.
+The default on an operator can still settle which of the file's own definitions of another name applies: with `describe` defined on `NUMBER` and on `SET OF NUMBER`, `describe (x + y)` on two unstated inputs is the one on numbers, and a later call on two sets is a type mismatch.
+
+What follows from it:
+
+- The prelude's set meanings share no input with the built-in ones, so `x + y`, `x - y` and `x = y` are read as the built-in.
+- `daydate` has `DATE + NUMBER`, `NUMBER + DATE`, `DATE + DATE`, `DATE - NUMBER`, `NUMBER - DATE` and `DATE - DATE`, and four of these share a number, so an untyped sum or difference stays ambiguous in any file that imports it, directly or through another library.
+- `time` has `TIME - TIME` only, which shares nothing, so an untyped `x - y` under `IMPORT time` is read as a difference of numbers; it was refused before.
+- A `=` whose operands are known to be sets stays ambiguous.
+
+Once the whole module is checked, each built-in choice made this way is checked again.
+It is reported as ambiguous if an operand has turned out to be of a type another meaning takes there, or if nothing ever said what the operand is, which only `=` can do.
+
+A `+` or `-` read this way settles the types of the rule's unstated inputs.
+A mismatch at a later use of such an input ends with a sentence naming the rule and the operator, in this module and in its importers.
+An input with no type that is passed, as it is, to such an input gets a sentence naming the rule it goes to.
+The sentence is left off where something else had already fixed the type, so that no other reading of the operator was possible.
+
+Outcomes of the search that bind alike are run as one (`mergeAlike`), however many set meanings each took.
+Keeping them apart doubled the cost of a chain of untyped `=` at every conjunct (`BuiltinBesideScaleSpec`).
+
+Not done: an untyped `=` rule that nothing in its own file uses stays ambiguous.
+Accepting it would let another file that imports it compare two sets element order and all; carrying the question across the import needs the importer to keep the imported module's unsolved types apart from its own first, which is one to two days' work.
+
+Not taken: passing over every library meaning, which also loaded untyped sums under `daydate` that are refused (jl4-core `RefuseSpec`).

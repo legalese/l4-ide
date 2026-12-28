@@ -1,0 +1,7 @@
+DECLARE Money HAS cents IS A NUMBER
+
+-- A `+` of a module's own, for builtin-beside-own-module.l4.
+GIVEN a IS A Money
+      b IS A Money
+GIVETH A Money
+`__PLUS__` MEANS Money (a's cents PLUS b's cents)

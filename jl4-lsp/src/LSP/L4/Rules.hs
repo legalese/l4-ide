@@ -248,6 +248,7 @@ data TypeCheckResult = TypeCheckResult
     -- including those reached through its imports. Propagated to importers by
     -- 'unionCheckStates' so an imported name can be named under its defining
     -- section. See 'L4.TypeCheck.Types.SectionPaths'.
+  , operatorInputs :: TypeCheck.OperatorInputs
   , implicitReaders :: Set Unique
     -- ^ Definitions with a non-empty read-set, this module's and its
     -- dependencies'. Propagated to importers by 'unionCheckEnv' so that an
@@ -298,6 +299,7 @@ instance NFData TypeCheckResult where
     `seq` foldr seq () dependencies
     `seq` rnf mixfixRegistry
     `seq` rnf sectionPaths
+    `seq` rnf operatorInputs
     `seq` rnf implicitReaders
     `seq` rnf untypedAssumeReaders
     `seq` rnf inputDefaults
@@ -1929,13 +1931,16 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           , overloadedCallees = Map.empty
           , openedPhraseReads = Set.empty
           , openedCaptures = []
+          , libraryChoices = []
+          , builtinChoices = []
+          , defaultedBuiltins = []
           , deferralMemo = Nothing
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
         -- 'unionImportedCheckEnv' requires.
         unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.implicitReaders tcRes.inputDefaults tcRes.untypedAssumeReaders
+          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry tcRes.operatorInputs tcRes.implicitReaders tcRes.inputDefaults tcRes.untypedAssumeReaders
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) dependencies
@@ -1999,6 +2004,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
         , importsEvaluable = all (\(_, mTc) -> maybe False (\tc -> tc.success && tc.importsEvaluable) mTc) importResults
         , mixfixRegistry = result.mixfixRegistry
         , sectionPaths = result.sectionPaths
+        , operatorInputs = result.operatorInputs
         , implicitReaders = result.implicitReaders
         , untypedAssumeReaders = result.untypedAssumeReaders
         , inputDefaults = result.inputDefaults

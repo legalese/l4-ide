@@ -1,0 +1,16 @@
+IMPORT prelude
+IMPORT daydate
+
+§ `A sum with no stated types beside the date library`
+
+-- legalese/l4-ide#1526. daydate has `DATE + NUMBER`, `NUMBER + DATE` and
+-- `DATE - NUMBER`, which each take a number where the built-in operator does,
+-- so where nothing says what either side is, both readings stand.
+
+`total` MEANS
+  GIVEN x, y
+  YIELD x + y
+
+`difference` MEANS
+  GIVEN x, y
+  YIELD x - y

@@ -157,6 +157,7 @@ partialTypeCheckResult r =
     , dependencies = unused "dependencies"
     , mixfixRegistry = unused "mixfixRegistry"
     , sectionPaths = unused "sectionPaths"
+    , operatorInputs = unused "operatorInputs"
     , implicitReaders = unused "implicitReaders"
     , untypedAssumeReaders = unused "untypedAssumeReaders"
     , inputDefaults = unused "inputDefaults"
