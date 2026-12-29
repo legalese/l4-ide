@@ -909,7 +909,7 @@ no penalty.)_
 
 The corpus's own note beside this arithmetic is worth reading as a warning rather than as a model —
 `-- It's curious that the ACTUAL due date is the due date + grace period.`
-(`jl4/examples/legal/promissory-note.l4:142`). The curiosity is the collapse this entry is about.
+(`jl4/examples/legal/promissory-note.l4:144`). The curiosity is the collapse this entry is about.
 
 **Not** the grace period folded into the due date:
 

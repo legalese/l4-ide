@@ -85,7 +85,7 @@ IMPORT daydate
 
 GIVEN `Outstanding Payment Amount` IS A Money               
 `Payment Obligations` MEANS                                 -- This function implements the obligation for `The Borrower`.
-    IF `Outstanding Payment Amount`'s Value GREATER THAN 0  -- As long as there is still money owed
+    IF `Outstanding Payment Amount`'s Value GREATER THAN `Monthly Installments` TIMES 0.05  -- As long as there is still money owed. Each payment may be 5 cents short, so we don't chase those cents.
         THEN  PARTY   `The Borrower`                        -- These keywords create the next obligations
               MUST    `pay monthly installment to`          -- This function/action is defined in the prelude and expects an object of type Lender and a Money
                           `The Lender`                    -- A name in an action refers to what it names: the payee must be this `The Lender` object, not any other Lender
@@ -121,6 +121,8 @@ GIVEN `Outstanding Payment Amount` IS A Money
                                               `is money at least equal within error`
                                                   `Amount Transferred`
                                                   `All Outstanding Debts`
+                               WITHIN `Default After Days Not Paid Beyond Due` -- No OF here: these 30 days count from the deadline that was just missed.
+                               LEST   BREACH BY `The Borrower` BECAUSE "the borrower defaulted and did not repay the rest of the note"
         ELSE  FULFILLED
     WHERE                                                   -- After WHERE we can define private variables and functions only available within the `Payment Obligation` function.
         `Installments Covered Since Commencement` MEANS     -- We'll need this value to figure out what Payment is next.
@@ -219,6 +221,8 @@ GIVEN `Outstanding Payment Amount` IS A Money
 -- LEST PARTY `The Borrower`
 -- MUST `pay monthly installment to` `The Lender`
 --                                   `Amount Transferred` PROVIDED `is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`
+-- WITHIN `Default After Days Not Paid Beyond Due`
+-- LEST BREACH BY `The Borrower` BECAUSE "the borrower defaulted and did not repay the rest of the note"
 
 #TRACE `Payment Obligations` `Total Repayment Amount` AT Day `Note Date` WITH
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
@@ -241,9 +245,9 @@ GIVEN `Outstanding Payment Amount` IS A Money
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
     WAITUNTIL (Day (April 4 2026))
 
--- The first installment is paid late, with the penalty, and then nothing more. A year later the note is not
--- [FULFILLED]: the borrower owes `All Outstanding Debts`, 24,933.85, which is the rest of the note and one
--- more penalty. It is not a breach either, because this note sets no deadline for that last demand.
+-- The first installment is paid late, with the penalty, and then nothing more. After day 91 the borrower owes
+-- `All Outstanding Debts`, 24,933.85, which is the rest of the note and one more penalty, and has 30 days to pay it.
+-- Nothing comes, so the borrower is in [BREACH] after day 121.
 
 #TRACE `Payment Obligations` `Total Repayment Amount` AT Day `Note Date` WITH
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2369.29) AT Day (April 3 2025)
@@ -274,6 +278,11 @@ GIVEN `Outstanding Payment Amount` IS A Money
 
 -- The first installment is paid early, on day 28, and the second on day 99. Paying early does not move the next due
 -- date: the second was due on day 71 either way, so on day 99 it is too late for that amount.
+
+#TRACE `Payment Obligations` `Total Repayment Amount` AT Day `Note Date` WITH
+    PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 27077.46) AT Day (February 5 2025)
+
+-- Everything is paid at once, 3 cents short: [FULFILLED].
 
 § `Promissory Appendix`
 

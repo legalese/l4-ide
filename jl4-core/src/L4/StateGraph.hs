@@ -1791,7 +1791,7 @@ classifyTarget rules = \case
 -- @jl4\/examples\/legal\/promissory-note.l4@ writes one @MUST@ three times
 -- (@:90@, @:103@, @:118@) — same party, same modal, same act pattern — under
 -- an escalating clock, @\`Next Payment Due Date\`@, then
--- @\`Default After Days Beyond Commencement\`@, then none at all. Until
+-- @\`Default After Days Beyond Commencement\`@, then none (to 2026-12-29). Until
 -- 2026-09-22 the node printed @PARTY … MUST …@ and stopped, so three of the
 -- note\'s six states carried the identical string and the only difference the
 -- picture drew was on their out-edges. @PARTY … MUST … WITHIN …@ is one

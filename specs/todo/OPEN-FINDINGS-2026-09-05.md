@@ -790,14 +790,14 @@ The file's comment on its last `#TRACE` prints the residual, `HENCE FULFILLED` i
 The balance there starts at the total repayment, interest included, and falls by the amount paid, so OF-18 itself is not in it.
 
 **How it was fixed.** ANSWERED 2026-12-29, decided by Claude, pending Meng's review: the late branch has a `HENCE` that goes on with the instalments still to come, and the penalty is not taken off the balance.
-Three `#TRACE`s in the file show it: the first instalment late with its penalty and eleven more on time is `FULFILLED`, 27,190.35 in all against 27,077.52 on time; one late payment and then nothing leaves 24,933.85 owed; and paying 24,821.03 of that is not enough, as it would be if the first penalty had come off the balance.
+Three `#TRACE`s in the file show it: the first instalment late with its penalty and eleven more on time is `FULFILLED`, 27,190.35 in all against 27,077.52 on time; one late payment and then nothing left 24,933.85 owed, and since OF-22 it ends in `BREACH`; and paying 24,821.03 of that is not enough, as it would be if the first penalty had come off the balance.
 The reader experiment keeps the old note, as `etc/lts-reader-proxy/promissory-note/source.l4`, because its artifacts were cut from that note and its readers were scored on them.
 
 **The same shape elsewhere**, a `LEST` that ends in performance while the rule goes on in its own `HENCE`.
 Every `LEST` under `jl4/examples/legal` that starts another duty was read:
 
 - `promissory-note.l4`, the late branch: this finding.
-- `promissory-note.l4`, the last demand, for all outstanding debts: right to end there, since everything is paid. It has another fault, OF-22.
+- `promissory-note.l4`, the last demand, for all outstanding debts: right to end there, since everything is paid. It had another fault, OF-22.
 - `ceo-performance-award.l4:370`, forfeit the unvested shares when eligible service ends: not the shape; that rule does not go on.
 - `modal-words-chosen.l4:20` and `modal-words-default.l4:19`, the landlord may post a notice when the rent is late: not the shape, since the rule does not go on. It does let the unpaid rent go; the two files exist to show the wording of the modal words.
 - `modal-words-chosen.l4:26` and `modal-words-default.l4:25`, `LEST FULFILLED` when the landlord does not use a permission to enter: harmless, since nothing is owed for an unused permission.
@@ -838,12 +838,20 @@ Two `#TRACE`s show it: twelve payments, each on its last allowed day, are `FULFI
 
 ## OF-22 — in the promissory note, the last demand has no deadline, so the borrower is never in breach
 
-**Severity: a silent gap in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+**Severity: a silent gap in a shipped example, `jl4/examples/legal/promissory-note.l4`. FIXED in the pull request that carries this line. Not filed.**
 
 Found on 2026-12-29, while fixing OF-20; the reader experiment's answer key says it too.
+Everything down to "How it was fixed" describes the note before the fix.
 The last `LEST`, for `` `All Outstanding Debts` ``, has no `WITHIN` and no `LEST` (`:117-123`), so a borrower who stops paying owes the whole rest of the note for ever and is never in `BREACH`.
 After one late payment and then nothing, the state on day 100,000 is still that demand.
 The note does not say how long the borrower has, so a fix has to choose a number of days.
+
+**How it was fixed.** ANSWERED 2026-12-29, **assumed, not ruled**: the borrower has 30 days from the demand, the note's own `` `Default After Days Not Paid Beyond Due` ``, and is then in `BREACH`.
+The 30 days count from the deadline that was missed, as a bare `WITHIN` under a `LEST` does.
+The `#TRACE` with one late payment and then nothing shows it: the second instalment could be paid late until day 91, and the breach comes after day 121.
+With a breach at the end, the third point of OF-23 stopped being harmless: twelve payments of 2,256.45, each accepted as on time, left 9 cents owed and would have ended in `BREACH`.
+So the note now counts as paid when no more than 5 cents for each instalment is left, 60 cents in all.
+It is a commit of its own, so that it can be reverted alone.
 
 ---
 
@@ -854,8 +862,8 @@ The note does not say how long the borrower has, so a fix has to choose a number
 Found on 2026-12-29 by an independent reader of the fix for OF-20.
 
 - **Part payments do not count.** Two halves of an instalment, both in time, leave the whole instalment owed, and the last demand cannot be paid in two parts.
-- **The last demand includes interest not yet earned**, 27,190.32 on day 103 if nothing was paid, and paying early earns no rebate. The course's loan does the opposite (OF-18).
-- **The 5-cent tolerance is not used to decide whether the note is paid** (`:88`). A payment of 27,077.46 on day 1 is accepted, leaves 3 cents owed, and the note is not `FULFILLED`.
+- **The last demand includes interest not yet earned**, 27,190.32 from day 62 if nothing was paid, and paying early earns no rebate. The course's loan does the opposite (OF-18).
+- **The 5-cent tolerance was not used to decide whether the note is paid** (`:88`). A payment of 27,077.46 on day 1 was accepted, left 3 cents owed, and the note was not `FULFILLED`. FIXED with OF-22.
 - **The dates disagreed.** `` `Note Date` `` was 4 February 2024 (`:9`) and no rule used it, while every `#TRACE` started on 4 February 2025. FIXED with OF-21.
 
 ---
@@ -886,5 +894,5 @@ Filed by whoever holds GitHub write authority. **Nothing here has been posted ex
 | OF-19      | **FIXED** in the same pull request. Nothing to file.                                                                                                                                                |
 | OF-20      | **FIXED** in the pull request that carries this line. Nothing to file.                                                                                                                              |
 | OF-21      | **FIXED** in the pull request that carries this line. Nothing to file.                                                                                                                              |
-| OF-22      | New issue, or straight to a PR once the number of days is decided. Nothing is posted.                                                                                                               |
-| OF-23      | Three of the four are left as they are: terms for a lender to choose. Nothing is posted.                                                                                                            |
+| OF-22      | **FIXED** in the same pull request as OF-21, assumed and not ruled. Nothing to file.                                                                                                                |
+| OF-23      | The first two are left as they are: terms for a lender to choose. Nothing is posted.                                                                                                                |

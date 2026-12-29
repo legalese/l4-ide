@@ -208,7 +208,7 @@ GIVEN a IS A NUMBER                         -- At some point in the future, ther
         ELSE a
 ```
 
-— `jl4/examples/legal/promissory-note.l4:338-343`
+— `jl4/examples/legal/promissory-note.l4:347-352`
 
 **It is doing** exactly what it says. The interest is that "greater of" and "lesser of" are the two
 words most often swapped by an amendment: the 2021 amendment to the investor limit in Regulation
@@ -623,7 +623,7 @@ whose benefit it is choosing:
     CEILING (`Next Payment Due`'s `Days Beyond Commencement`) -- We round this up to not be too anal in the lenders favor
 ```
 
-— `jl4/examples/legal/promissory-note.l4:142-143`
+— `jl4/examples/legal/promissory-note.l4:144-145`
 
 **It is doing** deciding who gets the fraction. Every rounding rule is a small allocation between
 the parties, which is why instruments spell out the direction rather than leaving it to arithmetic.
