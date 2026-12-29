@@ -376,6 +376,8 @@ The whole Penal Code deposit, 36 files run one after another: 147 s → 263 s.
 ## 10. Expanding calls in the ladder (2026-10-05)
 
 _Merged into `unstable` on 2026-10-06 by PR #561; see the status header._
+_What a drawing shows of a call: [the ladder on any web page](../as-built/ladder-and-compiled-backend.md), B4._
+_`main`'s language server and WebAssembly build send `expansion` unasked with a call of a BOOLEAN rule of the file, up to a budget of size and not for a definition in a `WHERE`; its service sends none. `unstable`'s language server sends it when asked, and its WebAssembly build and service send none (run on 2026-12-30; the services read, not run)._
 
 **What prompted it.** Meng saw a hand-built page on 2026-10-05 (session `ed4dacbb`'s scratchpad, `ladder/foldable-ladder.html`) in which a call to another rule opens in place, inside a box named after the call, and folds back.
 He asked for the infrastructure under it to be made real and internally consistent, stacked on #520.

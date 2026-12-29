@@ -2,7 +2,7 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: two parts are built: E0, the code that handles clicks, pan and zoom without a framework (`ts-shared/ladder-svg/src/controller.ts`, §3), and the service route that gives a rule's ladder as data (`GET …/functions/{name}/ladder`, §5.2).
 Not built: the element `<l4-ladder>` and all that comes after it (§4, §5, and E1a to E3 of §7).
-`main` has none of it.
+`main` has none of it; what is built, for a reader who starts there: [the ladder on any web page](../../as-built/ladder-and-compiled-backend.md).
 
 _Scoped 2026-07-27; revised 2026-07-27 after a three-lens adversarial review (disposition
 in §11). Track E of [SPEC.md](./SPEC.md). Companion to
