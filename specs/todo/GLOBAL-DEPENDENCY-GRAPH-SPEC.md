@@ -1,7 +1,9 @@
 # Specification: Global Dependency Graph
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: only the last section, "Cycles of rules", is built: a warning for a rule that starts itself again (`lint/starts-copies-at-once`, `lint/not-shown-to-end`).
-The dependency graph of the rest was never built, nor were its check for cycles across records, its warning for unused definitions and its pruning: a cycle through two record types is found only when it runs (`eval/infinite-loop`).
+The dependency graph of the rest was never built, nor were its check for cycles across records, its warning for unused definitions and its pruning: a cycle through two record types is found only when it runs.
+Between stored fields that is `eval/infinite-loop`; between computed fields, which is the case the Motivation speaks of, it is the limit on steps (`eval/too-many-steps`) or a stack overflow.
+`main` has no limit on steps: the example of the Motivation, in `COMPUTED-FIELDS-SPEC.md`, had not ended there after 90 seconds.
 `main` has none of it.
 
 ## Motivation

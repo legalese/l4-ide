@@ -2,7 +2,8 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: what is built is in §11: an input for a whole section (a `GIVEN` indented under the heading, supplied with `WITH`), `DECLARE Vessel` with no body, a record's fields read by their bare names (§11.7.1), and a warning that `ASSUME` is being retired.
 §1 to §10 are the design before it, and their own proposals were not built: there is no implicit `props` environment and no word `TAKING`; the default values of §11.5 (`TYPICALLY`) were built and then removed, and `@reads` (§11.11) is not built.
-`main` refuses the empty `DECLARE` and the bare field names.
+`main` refuses the empty `DECLARE`, and it has no reading of bare field names.
+It accepts a file with one in two cases, without a message: where a definition has the field's name, the bare name is that definition and not the field; and `f MEANS age`, with no `GIVETH`, makes `f` give a function back.
 A `GIVEN` indented under a heading it refuses too, unless a definition follows directly: then `main` accepts the file and reads the `GIVEN` as that definition's own input, and not as the section's.
 
 **Status (older):** Design exploration / pre-implementation

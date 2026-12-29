@@ -3,7 +3,8 @@
 Status, checked 2026-12-29 against `unstable` 3e958e4345: most of this is built: the input for a whole section (§2.1 to §2.4), the empty `DECLARE`, and `REFUSE`.
 Default values (`TYPICALLY`) were built and then removed, and `@reads` is not built.
 Read `IMPLICIT-PROPS-DESIGN.md` §11 for what was ruled and built; this file has the arguments.
-`main` has `REFUSE`, and refuses the other two.
+`main` has `REFUSE`, and refuses the empty `DECLARE`.
+It refuses the input for a whole section too, unless a definition follows the `GIVEN` directly: then it accepts the file and reads the `GIVEN` as that definition's own input.
 
 _Status (older): **a proposal, not implemented.** R0 is ruled (2026-09-04, `IMPLICIT-PROPS-DESIGN.md`
 §11.1). R1–R12 were all ruled on 2026-09-04 and are recorded in `IMPLICIT-PROPS-DESIGN.md`

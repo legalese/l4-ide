@@ -1,7 +1,10 @@
 # How to read a contract's own history — DRAFT
 
-Status, checked 2026-12-29 against `unstable` 3e958e4345: replaced: the feature is built with other words, and the page to read is `doc/reference/regulative/norm-log-read.md`.
-The spellings in capitals below are not L4, except `THE INSTANT`, whose name is now `THE TIME OF THE ACTION`: a rule that asks `FAILED (…) AND NOT CURED` does not check.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: replaced: the feature is built, and the page to read is `doc/reference/regulative/norm-log-read.md`.
+The nine words in the table of Step 2, from `OUTSTANDING` to `KEPT`, are L4 as they stand there, with `_` and `UNDER LEST`, also where a box says "illustrative, not L4".
+Not built: the last two rows of that table (`THE NUMBER OF FAILURES OF …` and `THE INSTANT OF THE LAST FAILURE OF …`).
+`THE INSTANT` is now called `THE TIME OF THE ACTION`.
+The two boxes near the end, on rules side by side and on SEESAW, say "not built" and "not yet on `unstable`": the sides of a `RAND` now run in step, in either order, and SEESAW is built.
 `main` has nothing of the feature.
 
 > **Status (older, 2026-09-28): a draft, written before anything exists.**

@@ -1,6 +1,6 @@
 # Presumption and assertion: the contract for evaluators and exporters
 
-Status, checked 2026-12-29 against `unstable` 3e958e4345: two small parts are built: the mark `@nonassertable` on a definition (§6), which is read, kept and printed and on which nothing acts yet, and the choice between a soft and a hard reading of an input that was left out (§1), as `--presumption` of `l4 batch` and `presumption` of a service request.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: two small parts are built: the mark `@nonassertable` on a definition (§6), which is read, kept and printed and on which nothing acts yet, and the choice between a soft and a hard reading of an input that was left out, as `--presumption` of `l4 batch` and `presumption` of a service request (§1 only names it; `../TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.1 describes it).
 Not built: a request that asserts a named step, the `asserted` list in the answer (§4), and a presumption on a named step (§7).
 `main` has none of it.
 

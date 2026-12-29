@@ -2,7 +2,9 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: the log that the machine keeps of what became of each duty (P1); `THE TIME OF THE ACTION` in a `PROVIDED` (§6.4, under its old name `THE INSTANT`, which still works with a warning); and nine words that ask what became of another duty, such as `UNCURED (PARTY Alice MUST pay)` (§6.5).
 Not built: `EFFECTIVE` on a `RECORD` (N15), and the counts of N13, such as how often a duty has failed.
-Read §6.1 for the rulings and §6.2 for what is built of each; the page `doc/reference/regulative/norm-log-read.md` is the shortest account of the nine words.
+Read §6.1 for the rulings and §6.5 for the nine words.
+The table of §6.2 says ruling by ruling what is built, but its rows N4, N13 and N18 are older than the nine words and still call the asking "not built".
+The page `doc/reference/regulative/norm-log-read.md` is the shortest account of the nine words.
 `main` has none of this.
 
 > **Status (2026-12-26): P1, the fates writer, is built (legalese/l4-ide#868). P2's first half is built and merged (#870): the pure reader, `THE INSTANT` (renamed `THE TIME OF THE ACTION` since) and the `NOW` warning (§6.4). P2's second half, the read as written (§6.5), is built and merged (legalese/l4-ide#893, 2026-12-26): nine words, one for each state the log keeps, whose spelling Meng ruled on 2026-12-26 (cards CURED and STATES, §6.5), and the extension of the sibling-read check to the norm log (a read inside an operand of `RAND`, `ROR` or `EVERY`, answered or refused by name). A follow-up that refuses the reads a second program, written from this specification, found answered wrongly with no error is proposed, not landed. P3 onwards is proposed, not landed, except N18's tag on each entry (2026-12-16), its record of who reached a write and what a settle dropped, and its skip for a plain `RECALL` (2026-12-17); §6.2. N18 has four follow-up rulings of 2026-12-17 (TIMESHARE, CURTAINCALL, PARTICIPATIONTROPHY, RAINDELAY), built in that skip; the norm-log reader's skip is built for the four words about failures, outstanding norms and cures, from 2026-12-27 (§6.1, legalese/l4-ide#1450).**
