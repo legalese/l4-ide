@@ -131,6 +131,7 @@ The time of a `WAITUNTIL` is an ordinary number and is read as any event's is.
 A `CONSIDER` over an event that has a branch for every party of your party type, or for every action of your action type, and no `OTHERWISE`, has no branch for a `WAITUNTIL`, since neither its party nor its action is one of yours.
 `l4 check` warns about it, asking for ``WHEN EVENT `_` `_` `_` THEN``; it warns too about a rule written as clauses that leaves the `WAITUNTIL` out.
 It also warns about a `CONSIDER` of the party or the action itself that names every value and has no `OTHERWISE`, where that `CONSIDER` is all the branch does.
+Where the cases still missing are too many to list in full, the warning, if there is one, does not ask for the `WAITUNTIL`.
 Run anyway, such a rule stops, saying so: `The event WAITUNTIL 2 reached a CONSIDER that has no branch for it.` (a time that is worked out, such as `WAITUNTIL (1 PLUS 1)`, is not shown).
 Add a branch that takes the party and the action as names, `WHEN EVENT party action time`, or an `OTHERWISE`.
 

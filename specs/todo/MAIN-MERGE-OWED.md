@@ -116,6 +116,7 @@ Ported on branch `feat/waituntil-1172-improvements` (not merged):
 - Row 6, `eval/waituntil-part-used`, and the internal error in `assertTime`: ported, with unstable's wording.
 - Row 7, the agreement suite: not ported.
 - Row 8, the extra fixture cases: added, with unstable's goldens.
+- Mended on the same branch, where main's #1172 still has them: the warning is not given for the `WAITUNTIL`s alone where the missing cases are too many to list, and it does not ask for a branch that another branch it asks for covers (`waituntil-warning-limits.l4`).
 
 ## Step A4: main up to e6510822cd (legalese/l4-ide#1425, #1430, #1465 and #1487)
 

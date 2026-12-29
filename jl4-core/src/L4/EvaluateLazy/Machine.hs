@@ -14319,8 +14319,9 @@ peekNF = go (8 :: Int)
 --
 -- Only data is followed (a constructor, a list, an event): a function's
 -- environment can hold the function itself. At most 'writtenNodes' parts are
--- shown, so a value that holds itself more than once still ends (assumed, not
--- ruled: decided by Claude 2026-12-29, pending Meng's review).
+-- shown, so a value that holds itself still ends, and a long list stops near
+-- where main's 'peekNF' stops, at about 200 elements (assumed, not ruled:
+-- decided by Claude 2026-12-29, pending Meng's review).
 writtenNF :: WHNF -> Machine NF
 writtenNF = \ val -> evalStateT (go val) writtenNodes
   where
@@ -14340,8 +14341,9 @@ writtenNF = \ val -> evalStateT (go val) writtenNodes
           WHNFWhen _ w _ _            -> go w
           Unevaluated _ (Lit _ lit) _ -> go =<< lift (runLit lit)
           Unevaluated{}               -> pure Omitted
+    -- A list element is two parts: the element and the rest.
     writtenNodes :: Int
-    writtenNodes = 10000
+    writtenNodes = 400
 
 -- The serial helpers ('dayNumberFromDay', 'l4EpochDay', 'secondsPerDay',
 -- 'serialToUTCTime') are in "L4.Instant", which the printers can import.

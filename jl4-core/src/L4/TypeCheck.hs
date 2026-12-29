@@ -2889,13 +2889,16 @@ checkClauseMatrix dec dHead =
                         [ (cl, rpats)
                         | (cl, rpats, ClauseCounts) <- List.zip3 clauseRows rpatss verdicts
                         ]
-                  (answered, redundant) <-
+                  (answered, overCap, redundant) <-
                     if BailGroup `elem` verdicts
-                      then pure (False, [])
+                      then pure (False, False, [])
                       else analyseResolvedRows matrix ei (ClauseCoversNothing `elem` verdicts) rpatss counted
                   -- Where there is no verdict, a one-clause group's CONSIDERs
-                  -- report a WAITUNTIL themselves, as they do the rest.
-                  unless (answered || length matrix.clauses < 2) do
+                  -- report a WAITUNTIL themselves, as they do the rest. Past
+                  -- the cap the group stays silent ('literalTiers'): a list of
+                  -- the WAITUNTILs alone would read as every clause still
+                  -- needed.
+                  unless (answered || overCap || length matrix.clauses < 2) do
                     reportMissing matrix (withWaitUntils rpatss [])
                   pure (answered, redundant, newNameCatchAll matrix rpatss)
             resolved -> do
@@ -2971,8 +2974,9 @@ checkClauseMatrix dec dHead =
 
     -- | The clauses that count ('clauseVerdict'), with their resolved
     -- patterns, analysed in two tiers ('literalTiers'); a column the missing
-    -- values leave open renders as its input's name.
-    analyseResolvedRows :: PmMatrix -> EntityInfo -> Bool -> [[Pattern Resolved]] -> [(PmMatrixClause, [Pattern Resolved])] -> Check (Bool, [Int])
+    -- values leave open renders as its input's name. Says whether it reported,
+    -- and whether no tier's list fitted under the cap.
+    analyseResolvedRows :: PmMatrix -> EntityInfo -> Bool -> [[Pattern Resolved]] -> [(PmMatrixClause, [Pattern Resolved])] -> Check (Bool, Bool, [Int])
     analyseResolvedRows matrix ei leftOut rpatss counted = do
       -- ONE 'VarEnv' spans all rows and columns: the map is keyed by
       -- (scrutinee, constructor), so cross-clause payload variables are
@@ -3007,10 +3011,10 @@ checkClauseMatrix dec dHead =
             , any (\ b -> rangeOf b == cl.headRange) redundant
             ]
       case verdict of
-        Nothing -> pure (False, redundantIndices redundantAnyway)
+        Nothing -> pure (False, True, redundantIndices redundantAnyway)
         Just (missingRows, _, redundant) -> do
           reportMissing matrix (withWaitUntils rpatss missingRows)
-          pure (True, redundantIndices redundant)
+          pure (True, False, redundantIndices redundant)
 
     -- | A synthesized leaf whose only consumed parts are its identity and
     -- its anno (the clause-head range).
@@ -5817,13 +5821,39 @@ inActionPattern = (/= NotInActionPattern) <$> asks (.actionPatternPos)
 -- as one that is.
 missingWaitUntils :: [[Pattern Resolved]] -> [[Pattern Resolved]] -> [[Pattern Resolved]]
 missingWaitUntils rows reported =
-  [ candidate
-  | candidate <- nubOrdOn (map (prettyMissingPattern True)) (concatMap withWaitUntil rows)
-  , not (any (and . zipWith canMatch candidate) (rows <> reported))
-  ]
+  mostGeneral
+    [ candidate
+    | candidate <- nubOrdOn (map (prettyMissingPattern True)) (concatMap withWaitUntil rows)
+    , not (any (and . zipWith canMatch candidate) (rows <> reported))
+    ]
   where
     withWaitUntil = putWaitUntil \ party action _ ->
       if isOpen party && isOpen action then Nothing else Just (PatVar emptyAnno underscoreRef)
+
+-- | The candidates that no other candidate covers, and of two that cover each
+-- other the first, so that a warning does not ask for @1@ beside @_@ in the
+-- same place: the second branch would then be redundant.
+mostGeneral :: [[Pattern Resolved]] -> [[Pattern Resolved]]
+mostGeneral candidates =
+  [ c
+  | (i, c) <- indexed
+  , not (or [ coversRow c' c && (j < i || not (coversRow c c')) | (j, c') <- indexed, j /= i ])
+  ]
+  where
+    indexed = zip [0 :: Int ..] candidates
+    coversRow general specific =
+      length general == length specific && and (zipWith covers general specific)
+
+-- | Whether every value the second pattern matches is matched by the first.
+-- 'False' where that is not plain from the two, so that both are kept.
+covers :: Pattern Resolved -> Pattern Resolved -> Bool
+covers general specific = case (general, specific) of
+  (PatVar {}, _) -> True
+  (PatApp _ c ps, PatApp _ c' ps') ->
+    c `sameResolved` c' && length ps == length ps' && and (zipWith covers ps ps')
+  (PatCons _ p ps, PatCons _ p' ps') -> covers p p' && covers ps ps'
+  (PatLit _ l, PatLit _ l') -> litKey l == litKey l'
+  _ -> False
 
 -- | The branches of a CONSIDER that match a WAITUNTIL no branch above them
 -- matches, so that they are of use whatever else is above them: after a branch
@@ -6111,15 +6141,17 @@ checkConsider ec ann e branches t = do
         -- a group of clauses compiled to leaves a missing case to the group.
         let overflow = maxOverflowSuggestions <$ guard (isNothing generated)
         pure (literalTiers cl (ClauseCoversNothing `elem` verdicts) overflow render rankArm rows)
-      (missing, onlyFirst, redundant) = case analysis of
-        Just (Just (missingArms, more, redundantArms), _) -> (missingArms, more, redundantArms)
-        Just (Nothing, redundantArms) -> ([], False, redundantArms)
-        Nothing -> ([], False, [])
+      (missing, onlyFirst, overCap, redundant) = case analysis of
+        Just (Just (missingArms, more, redundantArms), _) -> (missingArms, more, False, redundantArms)
+        Just (Nothing, redundantArms) -> ([], False, True, redundantArms)
+        Nothing -> ([], False, False, [])
       -- A WAITUNTIL is found from the branches alone, so it is added where
       -- the analysis stands down too; not to a list cut at the first few,
-      -- which says how many of the listed are first.
+      -- which says how many of the listed are first, and not where no list
+      -- fitted under the cap, where alone it would read as every branch
+      -- still needed.
       missingAll
-        | onlyFirst = missing
+        | onlyFirst || overCap = missing
         | otherwise = andWaitUntil rbranches missing
       -- A branch that only a WAITUNTIL reaches is of use.
       redundantAll = filter (`notElem` takingWaitUntil rbranches) redundant

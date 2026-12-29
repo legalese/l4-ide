@@ -1875,7 +1875,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         drg <- sumtypeDrg
         -- Phase 4 adds D-PARTIAL: the payload projection is ALSO L11's
         -- refusal — a selector over a multi-constructor union raises
-        -- NonExhaustivePatterns at run time — so DMN-SAFE and the data-model
+        -- MissingField at run time — so DMN-SAFE and the data-model
         -- analysis state the same hazard from two sides, deliberately.
         [(n.code, n.severity) | n <- drgNotesAll drg, n.element == "decision_stated_term"]
           `shouldBe` [("D-SUMTYPE", Blocking), ("D-PARTIAL", Blocking)]
@@ -3317,7 +3317,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       -- all 62 files), so both sides are synthetic — deliberately. `l4 check`
       -- says "Check succeeded" on the rejecting shape; the exporter must
       -- still refuse, because the selector application raises
-      -- NonExhaustivePatterns at run time with no CONSIDER in sight.
+      -- MissingField at run time with no CONSIDER in sight.
       it "L11: refuses a projection over a multi-constructor enum missing the field" $ do
         let drg = drgOf
               "DECLARE Shape IS ONE OF\n\
@@ -3702,7 +3702,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         let live = drgOf (helperSrc <> "GIVETH A NUMBER\nliveuse MEANS helper 5\n")
         map (.bkmName) (drgBkms live) `shouldSatisfy` elem "helper"
 
-    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 13
+    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 15
     -- constructors, and every one is either foreclosed by a DMN-SAFE clause
     -- or deliberately NOT foreclosed. A sixteenth constructor makes the case
     -- below incomplete — under -Wall -Werror the WARNING is the alarm — and
