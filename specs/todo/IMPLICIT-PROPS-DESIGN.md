@@ -1183,6 +1183,8 @@ what was written; `prettyLayout` emits the indented form; both have round-trip g
 
 ### 11.7 R5 — Field-opening is lexical only. RULED 2026-09-04 (marked accept). BUILT 2026-09-16, see §11.7.1.
 
+What is built, and what a build from `main` needs, is in [`specs/as-built/field-opening.md`](../as-built/field-opening.md); this section is its design record.
+
 The fields of a record-typed `GIVEN`, function or section, are in scope by bare name within the
 function that declares or sees the binder, never in its callees. Rank, innermost first:
 `WHERE`/`LET` locals; the function's own `GIVEN`; fields opened from it; section `GIVEN`s; fields
