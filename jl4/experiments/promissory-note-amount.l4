@@ -1,4 +1,4 @@
-IMPORT prelude
+IMPORT prelude -- Known fault: one late payment ends the whole note (OF-20 in specs/todo/OPEN-FINDINGS-2026-09-05.md). The mended note is jl4/examples/legal/promissory-note.l4.
 IMPORT daydate
 
 § `Promissory Note`
