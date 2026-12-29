@@ -1,4 +1,4 @@
-{-# LANGUAGE OverloadedRecordDot #-}
+{-# LANGUAGE DataKinds, ExplicitNamespaces, OverloadedRecordDot, TupleSections #-}
 -- | A call of the prelude's @elem@ is drawn as one box that says what it asks as a
 -- phrase: the member, "is one of", and the list or its items. The wire carries
 -- the phrase as a note on the call's box (@phrase@), which is still the call:
@@ -7,6 +7,8 @@
 -- browser's) carry it alike.
 module ElemPhraseLadderSpec (spec) where
 
+import Control.Monad.Except (runExceptT)
+import Control.Monad.State (State, get, put, runState)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
@@ -16,14 +18,21 @@ import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import qualified Data.Text.IO as T
 import Data.Traversable (for)
-import Language.LSP.Protocol.Types (VersionedTextDocumentIdentifier (..), fromNormalizedUri, getUri, toNormalizedUri, uriToFilePath)
+import Language.LSP.Protocol.Message (Method (..), TResponseError (..))
+import Language.LSP.Protocol.Types
+  ( CodeLens (..), Command (..), Diagnostic (..), DiagnosticSeverity (..), Null (..), VersionedTextDocumentIdentifier (..), type (|?) (..)
+  , fromNormalizedUri, getUri, toNormalizedUri, uriToFilePath )
 
 import L4.API.EmbeddedLibraries (lookupEmbeddedLibrary)
-import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..), TopDecl (..), getActual, rawName, rawNameToText)
+import L4.Syntax (AppForm (..), Decide (..), Module (..), Resolved, Section (..), TopDecl (..), foldTopLevelDecides, getActual, getUnique, rawName, rawNameToText, Unique (..))
 import qualified L4.Viz.Ladder as Core
 import qualified L4.Viz.VizExpr as V
 
 import CheckSource (checkSource)
+import ImportOnceSpec (Mode (..), runTree)
+import LSP.Core.Shake (RecentlyVisualised (..))
+import LSP.Core.Types.Diagnostics (FileDiagnostic (..))
+import LSP.L4.Actions (decisionGraphCodeLenses, decodeVisualiseArgs, visualise)
 import LSP.L4.Rules (TypeCheckResult (..))
 import qualified LSP.L4.Viz.Ladder as Ladder
 
@@ -173,6 +182,49 @@ spec = describe "a call of the prelude's elem" $ do
       case Aeson.eitherDecode old :: Either String V.FunDecl of
         Left err -> expectationFailure err
         Right g -> [ () | V.UBoolVar _ _ _ _ _ _ _ (Just _) <- leavesIn g.body ] `shouldBe` []
+
+  describe "a list named from an imported file" $ do
+    it "has its items and its name, as a list of the same file has" $ do
+      (ver, tc) <- checkTree "elem-imported-list" (treeOf fiveFounders kImportedList)
+      ps <- editorPhrases rule ver tc
+      same <- phrasesOf "k2-named-list" kNamedList
+      ps `shouldBe` take 1 (map snd same)
+      [ (p.list, p.items) | p <- ps ] `shouldBe` [(Just "`ASEAN founders`", Just ["Indonesia", "Malaysia", "Singapore", "Thailand", "Vietnam"])]
+
+    it "is one box in the browser's ladder, which draws one module" $ do
+      (ver, tc) <- checkTree "elem-imported-list-browser" (treeOf fiveFounders kImportedList)
+      f <- either (fail . T.unpack) pure ((editorLadders ver tc !! 1) rule)
+      [ (p.list, p.items) | V.UBoolVar _ _ _ _ _ _ _ (Just p) <- leavesIn f.body ] `shouldBe` [(Just "`ASEAN founders`", Nothing)]
+
+    it "has the items of the definition the rule reads, not of one of the same spelling" $ do
+      -- the file defines `ASEAN founders` again, as a list of strings, and the
+      -- type of the rule's other argument says which of the two each rule reads
+      (ver, tc) <- checkTree "elem-two-definitions" (treeOf fiveFounders kTwoDefinitions)
+      -- the two definitions have one key between them (each is the first rule of
+      -- its file), so a lookup by key alone could not tell them apart either
+      let (importedKeys, localKeys) = founderKeys tc
+      importedKeys `shouldBe` localKeys
+      length localKeys `shouldBe` 1
+      imported <- editorPhrases rule ver tc
+      local <- editorPhrases "`is a listed name`" ver tc
+      [ (p.list, p.items) | p <- imported ] `shouldBe` [(Just "`ASEAN founders`", Just ["Indonesia", "Malaysia", "Singapore", "Thailand", "Vietnam"])]
+      [ (p.list, p.items) | p <- local ] `shouldBe` [(Just "`ASEAN founders`", Just ["\"Brunei\"", "\"Japan\""])]
+
+    it "is one box with its name when the imported name is not a list written out" $ do
+      (ver, tc) <- checkTree "elem-imported-filter" (treeOf fiveFounders kImportedFilter)
+      ps <- editorPhrases rule ver tc
+      [ (p.list, p.items) | p <- ps ] `shouldBe` [(Just "`ASEAN without Thailand`", Nothing)]
+
+    it "is read again from the newer check when the ladder is refreshed" $ do
+      -- two checks of the same entry, whose import lists different items: the
+      -- refresh must draw the newer check's, so it takes the newer check's imports
+      (verA, tcA) <- checkTree "elem-refresh-older" (treeOf fiveFounders kImportedList)
+      (verB, tcB) <- checkTree "elem-refresh-newer" (treeOf "Brunei, Japan" kImportedList)
+      args <- lensArgsFor rule tcA verA
+      (Just first, store) <- request tcA verA args Nothing
+      itemsIn first `shouldBe` [Just ["Indonesia", "Malaysia", "Singapore", "Thailand", "Vietnam"]]
+      (Just refreshed, _) <- request tcB verB [] store
+      itemsIn refreshed `shouldBe` [Just ["Brunei", "Japan"]]
 
 -- | The template of the @\@nlg@ on the prelude's @elem@, as the prelude the
 -- check imported has it: its file when it came from one (@JL4_LIBRARY_PATH@, or
@@ -471,4 +523,150 @@ kWorkedOut = T.unlines
   , "      all1 IS A LIST OF NUMBER"
   , "GIVETH A BOOLEAN"
   , "r a cutoff all1 MEANS `in the high ones` a cutoff all1"
+  ]
+
+-- | Check an entry file called @entry.l4@ that imports the other files of the
+-- fixture, which sit beside it, as the language server checks it.
+checkTree :: String -> [(String, T.Text)] -> IO (VersionedTextDocumentIdentifier, TypeCheckResult)
+checkTree label files = do
+  (diags, mTc) <- runTree label Check files "entry"
+  [ d.fdLspDiagnostic._message | d <- diags, d.fdLspDiagnostic._severity == Just DiagnosticSeverity_Error ] `shouldBe` []
+  case mTc of
+    Nothing -> fail ("fixture " <> label <> " did not type-check")
+    Just tc -> let MkModule _ uri _ = tc.module' in pure (VersionedTextDocumentIdentifier (fromNormalizedUri uri) 0, tc)
+
+type Store = Maybe RecentlyVisualised
+
+-- | One @l4.visualize@ request, as the handler runs it ('visualise', with the
+-- store of the last render held in 'State'): the config it draws with, the
+-- imports of the check included, is the one the editor makes.
+request :: TypeCheckResult -> VersionedTextDocumentIdentifier -> [Aeson.Value] -> Store -> IO (Maybe V.RenderAsLadderInfo, Store)
+request tc verId args store = case decodeVisualiseArgs args of
+  Left err -> fail ("decodeVisualiseArgs: " <> T.unpack err)
+  Right msrcPos -> do
+    let run :: State Store (Either (TResponseError 'Method_WorkspaceExecuteCommand) (Aeson.Value |? Null))
+        run = runExceptT (visualise (Just tc) (get, put . Just) verId msrcPos)
+    case runState run store of
+      (Left e, _) -> fail ("visualise: " <> T.unpack e._message)
+      (Right (InL v), store') -> case Aeson.fromJSON v of
+        Aeson.Success info -> pure (Just info, store')
+        Aeson.Error e -> fail ("the reply is no ladder: " <> e)
+      (Right (InR Null), store') -> pure (Nothing, store')
+
+-- | The arguments the "Decision graph" lens sends for the rule with this name,
+-- minus the document id.
+lensArgsFor :: T.Text -> TypeCheckResult -> VersionedTextDocumentIdentifier -> IO [Aeson.Value]
+lensArgsFor wanted tc verId = do
+  let lenses =
+        [ args
+        | CodeLens {_command = Just Command {_command = "l4.visualize", _arguments = Just (_ : args)}}
+            <- decisionGraphCodeLenses verId tc
+        ]
+  named <- traverse (\ args -> (, args) . fmap (.funDecl.fnName.label) . fst <$> request tc verId args Nothing) lenses
+  case [ args | (Just n, args) <- named, n == wanted ] of
+    [args] -> pure args
+    other -> fail ("expected one lens for " <> T.unpack wanted <> ", found " <> show (length other))
+
+-- | The items of each box with a phrase, in a reply.
+itemsIn :: V.RenderAsLadderInfo -> [Maybe [T.Text]]
+itemsIn info = [ p.items | V.UBoolVar _ _ _ _ _ _ _ (Just p) <- leavesIn info.funDecl.body ]
+
+-- | The phrase of each box of the rule with this name, as the editor draws it
+-- ('request'): the language server's ladder, as the handler configures it.
+editorPhrases :: T.Text -> VersionedTextDocumentIdentifier -> TypeCheckResult -> IO [V.MemberPhrase]
+editorPhrases name ver tc = do
+  args <- lensArgsFor name tc ver
+  request tc ver args Nothing >>= \ case
+    (Just info, _) -> pure [ p | V.UBoolVar _ _ _ _ _ _ _ (Just p) <- leavesIn info.funDecl.body ]
+    (Nothing, _) -> fail ("no ladder for " <> T.unpack name)
+
+-- | The files the fixtures import, beside the entry file: the nationalities, and
+-- the founders of ASEAN as a list written out and a list worked out from it.
+treeOf :: T.Text -> T.Text -> [(String, T.Text)]
+treeOf founders entry = [("nationtypes", nationTypes), ("nations", nationsOf founders), ("entry", entry)]
+
+nationTypes :: T.Text
+nationTypes = T.unlines
+  [ "DECLARE Nationality IS ONE OF"
+  , "    Singapore"
+  , "    Malaysia"
+  , "    Brunei"
+  , "    Indonesia"
+  , "    Thailand"
+  , "    Vietnam"
+  , "    Japan"
+  ]
+
+nationsOf :: T.Text -> T.Text
+nationsOf founders = T.unlines
+  [ "IMPORT prelude"
+  , "IMPORT nationtypes"
+  , ""
+  , "GIVETH A LIST OF Nationality"
+  , "DECIDE `ASEAN founders` IS LIST " <> founders
+  , ""
+  , "GIVETH A LIST OF Nationality"
+  , "DECIDE `ASEAN without Thailand` IS filter (GIVEN n YIELD NOT (n EQUALS Thailand)) `ASEAN founders`"
+  ]
+
+fiveFounders :: T.Text
+fiveFounders = "Indonesia, Malaysia, Singapore, Thailand, Vietnam"
+
+-- | What the entry files share: the imports, and a traveller.
+entryHeader :: [T.Text]
+entryHeader =
+  [ "IMPORT prelude"
+  , "IMPORT nationtypes"
+  , "IMPORT nations"
+  , ""
+  , "DECLARE Traveller HAS"
+  , "    nationality                 IS A Nationality"
+  , "    `holds a return ticket`     IS A BOOLEAN"
+  , ""
+  ]
+
+kImportedList :: T.Text
+kImportedList = T.unlines $ entryHeader <>
+  [ "GIVEN applicant IS A Traveller"
+  , "GIVETH A BOOLEAN"
+  , "`may enter without a visa` applicant MEANS"
+  , "        elem (applicant's nationality) `ASEAN founders`"
+  , "    AND applicant's `holds a return ticket`"
+  ]
+
+-- | The imported name, defined again here as a list of another type, the first
+-- rule of the file as the imported one is of its file. The type of the other
+-- argument of @elem@ says which of the two a call reads.
+kTwoDefinitions :: T.Text
+kTwoDefinitions = T.unlines
+  [ "IMPORT prelude"
+  , "IMPORT nationtypes"
+  , "IMPORT nations"
+  , ""
+  , "GIVETH A LIST OF STRING"
+  , "DECIDE `ASEAN founders` IS LIST \"Brunei\", \"Japan\""
+  , ""
+  , "GIVEN nationality IS A Nationality"
+  , "GIVETH A BOOLEAN"
+  , "`may enter without a visa` nationality MEANS elem nationality `ASEAN founders`"
+  , ""
+  , "GIVEN word IS A STRING"
+  , "GIVETH A BOOLEAN"
+  , "`is a listed name` word MEANS elem word `ASEAN founders`"
+  ]
+
+-- | The keys of the rules called @ASEAN founders@ that the check imports, and of
+-- those it defines.
+founderKeys :: TypeCheckResult -> ([Int], [Int])
+founderKeys tc = (concat [ keyIn d.module' | d <- tc.dependencies, "/nations.l4" `T.isSuffixOf` (let MkModule _ u _ = d.module' in (fromNormalizedUri u).getUri) ], keyIn tc.module')
+  where
+    keyIn m = [ (getUnique n).unique | MkDecide _ _ (MkAppForm _ n _ _) _ <- foldTopLevelDecides (\ d -> [d]) m, rawNameToText (rawName (getActual n)) == "ASEAN founders" ]
+
+kImportedFilter :: T.Text
+kImportedFilter = T.unlines $ entryHeader <>
+  [ "GIVEN applicant IS A Traveller"
+  , "GIVETH A BOOLEAN"
+  , "`may enter without a visa` applicant MEANS"
+  , "        elem (applicant's nationality) `ASEAN without Thailand`"
+  , "    AND applicant's `holds a return ticket`"
   ]
