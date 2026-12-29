@@ -12,7 +12,7 @@ His note: "Against B on greppability grounds. I know `\b` but most people appare
 **On card STATES he set no mark and wrote:** "Let's build B first with comprehensive tests. Then we build C and then rebuild B as a product on top of C's primitives."
 So this page has one word for each state the record keeps, and nothing else yet (no order, no chains, no causes).
 The tests that every word keeps its meaning against every kind of rule are in `jl4-core/test/NormLogSpec.hs` and `NormLogReadSpec.hs` ("STATES B"), and are what the later rebuild on the pattern language has to pass.
-Nothing on this page is in a released `l4` until the branch that builds it is merged.
+The words are in the prereleases of `l4` made from `unstable` since 2026-12-26, and in no release made from `main`.
 
 ## Words used here
 
@@ -57,6 +57,8 @@ EVER FAILED (PARTY _ MUST pay _ UNDER LEST)
 ```
 
 - `PARTY patron` is a bearer written as in a rule; `PARTY _` matches any bearer.
+  Where a party is a record, such as `Person "Alice"`, the answers can be wrong with no error: a duty that was done is not found as `PERFORMED` under its party's name, and a failure that was put right stays `UNCURED`, also under `PARTY _` (legalese/l4-ide#1594).
+  Use parties that are bare names, texts or numbers.
 - The modal is `MUST`, `MAY` or `SHANT`.
 - The action is the **name** of an action, with one `_` for each of its fields: a read matches a norm by the name of its action and does not compare the arguments.
   `pay _` matches every `pay` whatever the amount.
