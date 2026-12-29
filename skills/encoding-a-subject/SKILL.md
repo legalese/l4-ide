@@ -14,6 +14,8 @@ It sits between two other things:
   It does not write L4.
   You do not need it to produce a good encoding, and nothing in this skill depends on it.
 
+A copy of this skill is also kept in `legalese/commons`, at `.claude/skills/encoding-a-subject/`; the two have drifted apart, and on 29 December 2026 this copy has step 2a ("Read for trouble first"), the extra things a brief must get right, the finer coverage rows, and `srcrefs.py` and `fetch-main-l4.sh` under `assets/`, which the Commons copy lacks, while the Commons copy has the pinned-build check, `newest-unstable.sh`, the schemas, `tests/run-tests.sh` with its fixtures, and `references/splitting-lists.md`, which this copy lacks.
+
 ## What makes the difference
 
 Measured on 2026-09-21 on an Israeli licensing Law and its fee regulations (the THERMOSTAT comparison): **one agent working alone from a good brief produced encodings as faithful as a pipeline of thirteen or fourteen agents, at about a tenth of the cost** — $15–21 against about $172.
@@ -29,7 +31,7 @@ An encoding answers the questions that a person asks about the law that applies 
 There is always the seat of the individual the law is applied to (the tenant, under a tenancy law), and there may be others beside it, for other parties the law puts duties on (the landlord).
 So a request to encode an Act "from the seat of the landlord" asks for that seat, and the tenant's is still required.
 Settle the seats before you write the brief, and name them there.
-Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers).
+Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers). Before a seat's questions are published, read [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published): a question can mislead people although every test holds.
 
 ## The workflow
 
@@ -144,6 +146,20 @@ For a long Act keep the table in a file of its own, one table for each Part, and
 **Why so fine:** in our own unpublished review of faults in finished encodings of contracts (December 2026), the largest group was a rule left out, a condition dropped, or a rule that reached the wrong thing, person or time.
 For 11 of the 12 left-out rules and dropped conditions that were looked up, the encoder's own table already named the sentence.
 So this step asks for a row for each condition; whether that lowers the number of faults has not been measured.
+
+### 3a. List the limits before you write the rules
+
+For each section, list every place where something outside it changes its answer: another section, another sentence of the same section, a note (a first day, a law printed only there), or a definition that holds for every Act.
+Make the list from the statute and all its notes, by somebody who has not seen the rules.
+For each limit write a short story, a question, the answer of the section read alone, and the right answer.
+Have two agents do it apart, and join the two lists.
+On Title 4 of the United States Code the joined list had 286 limits: the first list held 271 of them, the second 140, and 125 were on both.
+When the rules exist, put every story to them as a test (step 6).
+Where the list says that the text is open or contradicts itself, the rule asks the person or refuses, as step 5 says for a case the sources do not answer.
+The list does not replace a reader who tries to break the rules: on Title 4 it held 18 of the 41 faults that readers had found, and rules that had passed every test still answered 90 of its 286 stories wrongly (both are the encoder's own counts, not recounted here).
+Skip it for a text that refers to nothing outside itself and has no notes, such as one fee table; there a reader is enough (a judgment, not measured).
+
+<!-- Evidence for step 3a, 29 December 2026: one body of law (Title 4 of the United States Code, with all its notes), and every agent a Claude model. Recounted from the joined list: 286 limits, 125 on both lists, 146 on the first only, 15 on the second only. Not recounted: "18 of the 41" and "90 of its 286", which are the encoder's own counts in its write-up of Title 4. There was no comparison group that encoded without the list. -->
 
 ### 4. Nouns first: one shared domain module
 
