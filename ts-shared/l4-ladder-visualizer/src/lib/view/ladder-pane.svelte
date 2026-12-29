@@ -60,6 +60,8 @@
   /** Bumped after every change to the model, so everything derived from it is redrawn. */
   let version = $state(0)
   let open: NodeId | null = $state(null)
+  /** The long lists of `elem` calls the reader has opened; a new rule closes them. */
+  let expanded: ReadonlySet<NodeId> = $state.raw(new Set())
   let focusedId: string | undefined
   /** The reader has panned or zoomed since the picture was last fitted. */
   let moved = false
@@ -117,6 +119,7 @@
     const m = model
     untrack(() => {
       open = null
+      expanded = new Set()
       moved = false
       void m.recompute().then(() => {
         version++
@@ -143,6 +146,7 @@
       values: nodeValues(model.drawn.body, model.valuation),
       moot: model.moot,
       folded: model.folded,
+      expanded,
       callNames: model.calls,
       openable: onopencall !== undefined,
       measure,
@@ -237,8 +241,19 @@
         }
       const said =
         answer === 'TrueV' ? 'yes' : answer === 'FalseV' ? 'no' : 'not answered'
+      // An `elem` call with its items: the node is the box that says the phrase, and its items
+      // are drawn beyond it, so that the answer's popover opens under the box, in view however
+      // long the list is.
+      const cell = n.group?.cell
       return {
         ...common,
+        ...(cell
+          ? {
+              position: { x: n.x, y: n.y + cell.y },
+              width: cell.w,
+              height: cell.h,
+            }
+          : {}),
         type: 'leaf',
         ariaLabel: `${n.label}, ${said}`,
         data: { ...n, answer, canAnswer, canUnfold: canUnfoldIds.has(n.id) },
@@ -320,7 +335,30 @@
     onopencall?.(id)
   }
 
-  setLadderActions({ activate, unfold, fold, open: openCall })
+  /**
+   * "and N more" on a long list opens it, "show fewer" shuts it. The picture grows or shrinks
+   * about the middle of the list, so it is moved to keep the list where it was on the screen,
+   * and not fitted again: a list of hundreds would shrink everything else to a dot.
+   */
+  function toggleList(id: NodeId) {
+    open = null
+    const middle = () => {
+      const n = scene?.nodes.find((x) => x.id === id)
+      return n ? n.y + n.h / 2 : undefined
+    }
+    const before = middle()
+    const next = new Set(expanded)
+    if (!next.delete(id)) next.add(id)
+    expanded = next
+    const after = middle()
+    if (before !== undefined && after !== undefined && after !== before) {
+      const v = flow.getViewport()
+      void flow.setViewport({ ...v, y: v.y - (after - before) * v.zoom })
+    }
+    requestAnimationFrame(() => focusNode(nodeId(id)))
+  }
+
+  setLadderActions({ activate, unfold, fold, open: openCall, toggleList })
 
   const headPieces = $derived(tokenize(model.head))
 
@@ -554,6 +592,9 @@
           nodeId={open === null ? undefined : nodeId(open)}
           isVisible={open !== null && !!openNode}
           position={Position.Bottom}
+          align={openNode?.kind === 'leaf' && openNode.group
+            ? 'start'
+            : 'center'}
           offset={10}
         >
           {#if openNode}
