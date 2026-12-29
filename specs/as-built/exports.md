@@ -51,11 +51,13 @@ l4 export: fidelity report written to sale.fidelity.txt
 
 OpenFisca 45.0.4 runs the ten examples with `L4_OPENFISCA_CHECK=1`: by hand on 2026-12-29 it agreed with L4 on all.
 The formats that go by `@export` say nothing of the rules that they leave out.
-`catala`, `blawx`, `docassemble` and `yscript` keep a rule's `@ref`; the others leave it out and say nothing (#1493).
+`catala`, `blawx`, `docassemble` and `yscript` keep the `@ref` of an `@export` rule; the others leave it out and say nothing (#1493).
+`catala` and `blawx` leave out that of every other rule, `docassemble` that of a rule with inputs, and `blawx` also that of an `@export` rule with a description.
+`docassemble` and `blawx` refuse the types and rules of an `IMPORT`, but for a few of the standard libraries, which [their page](export-docassemble-catala-blawx.md) names; ours takes a rule of any other file for one of those if it has the same name (#1622, #1626).
 `export blawx -o a.blawx` also writes `a.pl`.
 `l4 import blawx a.blawx` prints L4 or refuses, and does not take back all that the export writes.
 
-More: [BPMN, yscript and OpenFisca](export-bpmn-yscript-openfisca.md); [the users' pages](../../doc/exports/README.md).
+More: [BPMN, yscript and OpenFisca](export-bpmn-yscript-openfisca.md); [docassemble, Catala and Blawx](export-docassemble-catala-blawx.md); [the users' pages](../../doc/exports/README.md).
 
 ## Who decided, and what it needs
 
