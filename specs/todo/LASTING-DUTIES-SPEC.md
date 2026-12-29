@@ -1,5 +1,8 @@
 # Duties about what goes on: must be so, from one day to another
 
+What is built, for a reader who starts from `main`: [`specs/as-built/lasting-duties.md`](../as-built/lasting-duties.md), checked against `unstable` 3e958e4345 on 2026-12-29.
+From here on: the design record. Where it differs from that page, the page is right.
+
 **Status: the way is ruled, the details are assumed, and the rule is in the library: `jl4-core/libraries/lasting.l4`, with the page `doc/reference/libraries/lasting.md`.**
 §1 gives the rulings, and §2 says of each rule whether it is ruled.
 It rests on `UNTIL-SPEC.md`: the rule is written with `UNTIL ANY PARTY`.
