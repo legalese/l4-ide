@@ -1,0 +1,37 @@
+-- A JSONDECODE whose type to decode into nothing fixes is refused
+-- (smucclaw/l4-ide#993; ruled by Meng 2026-12-29: an error in `l4 check`).
+--
+-- It used to run untyped: with nothing to go by, a JSON object came back as
+-- NOTHING inside a RIGHT, with no message and exit 0, and the same JSON read
+-- at the right type came back as the record. The message asks for the type and
+-- shows how to write it.
+--
+-- A decode whose type the rest of the module fixes is not refused, wherever it
+-- is written: see ok/jsondecode-inferred-target.l4. At a type parameter it is
+-- refused with a message of its own, in not-ok/tc/jsondecode-at-type-parameter.l4.
+
+IMPORT prelude
+
+DECLARE Point HAS
+  x IS A NUMBER
+  y IS A NUMBER
+
+-- The program of the issue: written on its own line, with no type.
+#EVAL JSONDECODE "{\"x\": 1, \"y\": 2}"
+
+-- A definition with no signature that nothing here uses. Its answer for a
+-- JSON object would have been RIGHT OF NOTHING.
+DECIDE `decode whatever` s IS JSONDECODE s
+
+-- A number, a string, a boolean and a list of them read right with no type,
+-- and are refused all the same.
+DECIDE `decode a number` IS JSONDECODE "42"
+
+-- JSONDECODE handed on bare, to a rule that works for any type, with nothing
+-- to say which type is meant.
+DECIDE `decode each` IS map JSONDECODE (LIST "1", "2")
+
+-- With the type written, the same decode is fine.
+GIVETH AN EITHER STRING Point
+`the point` MEANS JSONDECODE "{\"x\": 1, \"y\": 2}"
+#EVAL `the point`

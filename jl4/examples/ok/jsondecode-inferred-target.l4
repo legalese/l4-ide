@@ -12,12 +12,12 @@
 -- The same held for JSONDECODE passed as a function, as in `map JSONDECODE
 -- xs`, where the decode happens inside `map`.
 --
--- The CONTROLS at the end pin answers that did not change and must not change
--- by accident: a decode whose type nothing fixes, and a decode whose type a
--- signature already gave. A JSONDECODE at a type parameter (GIVEN a IS A
--- TYPE), which is the issue's own repro, is refused before the rules run;
--- those are in not-ok/tc/jsondecode-at-type-parameter.l4 and, for JSONDECODE
--- handed on bare, not-ok/tc/jsondecode-passed-at-type-parameter.l4.
+-- The CONTROLS at the end pin an answer that did not change and must not
+-- change by accident: a decode whose type a signature already gave.
+-- A JSONDECODE at a type parameter (GIVEN a IS A TYPE), which is the issue's own
+-- repro, is refused before the rules run; those are in
+-- not-ok/tc/jsondecode-at-type-parameter.l4 and, for JSONDECODE handed on bare,
+-- not-ok/tc/jsondecode-passed-at-type-parameter.l4.
 
 IMPORT prelude
 
@@ -164,7 +164,7 @@ GIVETH A NUMBER
 #ASSERT `label via named decoder` EQUALS 6
 
 --------------------------------------------------------------------------------
--- CONTROLS: answers that did not change.
+-- CONTROLS: an answer that did not change.
 --------------------------------------------------------------------------------
 
 -- JSONDECODE as the body of a definition whose signature gives the type.
@@ -179,11 +179,9 @@ GIVETH A NUMBER
 
 #ASSERT `label via decode tree` EQUALS 7
 
--- A decode whose type nothing fixes: a definition with no signature that
--- nothing here uses. It is not refused. Its type is not a type parameter,
--- only unknown, and a library wrapper written like this is used by its
--- importers, as `parseResponse` in the llm library is.
-DECIDE `decode whatever` s IS JSONDECODE s
+-- A decode whose type nothing fixes is refused: see
+-- not-ok/tc/jsondecode-no-type.l4 (smucclaw/l4-ide#993, ruled by Meng
+-- 2026-12-29).
 
 --------------------------------------------------------------------------------
 -- Types declared under a section. This comes last, because everything after a

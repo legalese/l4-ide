@@ -87,8 +87,8 @@ GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `with a json decoding` n MEANS n
   WHERE
+    GIVETH AN EITHER STRING NUMBER
     `decoded` MEANS JSONDECODE "1"
-
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `with the clock` n MEANS n

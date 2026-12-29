@@ -1,0 +1,79 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from jsondecode-no-type.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from jsondecode-no-type.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: jsondecode-no-type.l4
+  Hidden: no
+  Range: 20:7-20:17
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/jsondecode-no-type
+  Message:
+    JSONDECODE turns JSON text into a value of the type its result is used as, and nothing here says which type that is.
+
+    Write the type you expect, in the rule that holds the decode. For a record
+    called Point:
+
+      GIVETH AN EITHER STRING Point
+      `the point` MEANS JSONDECODE "{\"x\": 1, \"y\": 2}"
+
+    A record cannot be built from a JSON object, nor one of the choices of an
+    IS ONE OF type from a string, unless the type is known; the same line is
+    asked for a number, a text or a list, so that every decode says what it reads.
+
+File: jsondecode-no-type.l4
+  Hidden: no
+  Range: 24:31-24:41
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/jsondecode-no-type
+  Message:
+    JSONDECODE turns JSON text into a value of the type its result is used as, and nothing here says which type that is.
+
+    Write the type you expect, in the rule that holds the decode. For a record
+    called Point:
+
+      GIVETH AN EITHER STRING Point
+      `the point` MEANS JSONDECODE "{\"x\": 1, \"y\": 2}"
+
+    A record cannot be built from a JSON object, nor one of the choices of an
+    IS ONE OF type from a string, unless the type is known; the same line is
+    asked for a number, a text or a list, so that every decode says what it reads.
+
+File: jsondecode-no-type.l4
+  Hidden: no
+  Range: 28:29-28:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/jsondecode-no-type
+  Message:
+    JSONDECODE turns JSON text into a value of the type its result is used as, and nothing here says which type that is.
+
+    Write the type you expect, in the rule that holds the decode. For a record
+    called Point:
+
+      GIVETH AN EITHER STRING Point
+      `the point` MEANS JSONDECODE "{\"x\": 1, \"y\": 2}"
+
+    A record cannot be built from a JSON object, nor one of the choices of an
+    IS ONE OF type from a string, unless the type is known; the same line is
+    asked for a number, a text or a list, so that every decode says what it reads.
+
+File: jsondecode-no-type.l4
+  Hidden: no
+  Range: 32:29-32:39
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/jsondecode-no-type
+  Message:
+    This hands JSONDECODE on, to be used on texts later, and nothing says which type it will decode into.
+
+    Write the type you expect where the decoded values end up. For a record called
+    Point, in a rule that decodes a list of texts:
+
+      GIVETH A LIST OF EITHER STRING Point
+      `the points` MEANS map JSONDECODE `the texts`
+
+    or, to give the decoder a name of its own:
+
+      GIVETH A FUNCTION FROM STRING TO EITHER STRING Point
+      `decode a point` MEANS JSONDECODE

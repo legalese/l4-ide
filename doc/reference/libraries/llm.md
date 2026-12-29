@@ -13,17 +13,16 @@ Each call sends one user message and gives back the provider's reply exactly as 
 
 ## Functions
 
-| Function               | Inputs                                                   | Gives           | What it does                                                                              |
-| ---------------------- | -------------------------------------------------------- | --------------- | ----------------------------------------------------------------------------------------- |
-| `callAnthropic`        | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING          | Calls Anthropic's Messages API                                                            |
-| `callOpenAI`           | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING          | Calls OpenAI's Chat Completions API                                                       |
-| `callOpenRouter`       | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING          | Calls OpenRouter's chat completions API                                                   |
-| `callClaude`           | `apiKey`, `prompt`: STRING                               | STRING          | `callAnthropic` with the model `claude-sonnet-4-5-20250929` and 1000 tokens               |
-| `callGPT4`             | `apiKey`, `prompt`: STRING                               | STRING          | `callOpenAI` with the model `gpt-4` and 1000 tokens                                       |
-| `queryLLM`             | `model`, `prompt`: STRING, `maxTokens`: NUMBER           | STRING          | Calls the first provider whose key is set, trying OpenRouter, then OpenAI, then Anthropic |
-| `queryLLMWithDefaults` | `prompt`: STRING                                         | STRING          | The same order, with each provider's default model and 1000 tokens                        |
-| `parseResponse`        | `jsonString`: STRING                                     | EITHER STRING a | `JSONDECODE` of the text                                                                  |
-| `createMessage`        | `role`, `content`: STRING                                | `Message`       | A `Message` record, as sent in the request                                                |
+| Function               | Inputs                                                   | Gives     | What it does                                                                              |
+| ---------------------- | -------------------------------------------------------- | --------- | ----------------------------------------------------------------------------------------- |
+| `callAnthropic`        | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING    | Calls Anthropic's Messages API                                                            |
+| `callOpenAI`           | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING    | Calls OpenAI's Chat Completions API                                                       |
+| `callOpenRouter`       | `apiKey`, `model`, `prompt`: STRING, `maxTokens`: NUMBER | STRING    | Calls OpenRouter's chat completions API                                                   |
+| `callClaude`           | `apiKey`, `prompt`: STRING                               | STRING    | `callAnthropic` with the model `claude-sonnet-4-5-20250929` and 1000 tokens               |
+| `callGPT4`             | `apiKey`, `prompt`: STRING                               | STRING    | `callOpenAI` with the model `gpt-4` and 1000 tokens                                       |
+| `queryLLM`             | `model`, `prompt`: STRING, `maxTokens`: NUMBER           | STRING    | Calls the first provider whose key is set, trying OpenRouter, then OpenAI, then Anthropic |
+| `queryLLMWithDefaults` | `prompt`: STRING                                         | STRING    | The same order, with each provider's default model and 1000 tokens                        |
+| `createMessage`        | `role`, `content`: STRING                                | `Message` | A `Message` record, as sent in the request                                                |
 
 `queryLLM` passes the same model name to whichever provider it calls, and the providers name models differently (OpenRouter writes `anthropic/claude-3.5-sonnet`), so give it a name the provider you expect will accept.
 
@@ -48,7 +47,9 @@ These constants name models the way OpenRouter does, for `callOpenRouter`. They 
 
 ## Reading the reply
 
-The reply is the provider's JSON. Declare records for the fields you need and decode into them with `JSONDECODE`; fields you do not declare are ignored.
+The reply is the provider's JSON. Declare records for the fields you need and decode into them with `JSONDECODE`, in a rule whose `GIVETH` names the record (`GIVETH AN EITHER STRING <the record>`); fields you do not declare are ignored. The library has no function that decodes a reply for you, because a decode needs the type it decodes into, and a function written once for every reply cannot name it.
+
+The library once had one, `parseResponse`. It was removed in the change that made a `JSONDECODE` with no type an error ([HTTP and JSON](../builtins/http-json.md#jsondecode)); it gave `RIGHT OF NOTHING` for a JSON object.
 
 - Anthropic puts the text in `content`, a list of blocks that each have a `text` field: `{"content": [{"type": "text", "text": "..."}]}`.
 - OpenAI and OpenRouter put it in `choices`, a list whose items have a `message` with a `content` field: `{"choices": [{"message": {"content": "..."}}]}`.
