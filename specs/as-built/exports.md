@@ -38,16 +38,16 @@ l4 export: fidelity report written to sale.fidelity.txt
 
 ## The formats
 
-| Format        | Takes                                                                                    | What it cannot carry                       | Which program reads it in CI                             |
-| ------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------- |
-| `dmn`         | every decision of the file, marked `@export` or not, but for samples that only tests use | reported                                   | KIE and Camunda                                          |
-| `dmn-md`      | the same                                                                                 | reported                                   | none                                                     |
-| `bpmn`        | one contract rule                                                                        | reported; `UNTIL` and `EXPIRES` refused    | Camunda Modeler's reader, a checker of our own, and jBPM |
-| `openfisca`   | `@export` rules, which may call only each other                                          | refused                                    | none                                                     |
-| `catala`      | `@export` rules, and those that they call                                                | refused                                    | Catala 1.3.0                                             |
-| `blawx`       | the same                                                                                 | refused                                    | none                                                     |
-| `docassemble` | the same                                                                                 | some refused (`REFUSE`), the rest reported | none                                                     |
-| `yscript`     | the same, without inputs                                                                 | refused                                    | none; we have none that does                             |
+| Format                 | Takes                                                                                    | What it cannot carry                       | Which program reads it in CI                             |
+| ---------------------- | ---------------------------------------------------------------------------------------- | ------------------------------------------ | -------------------------------------------------------- |
+| [`dmn`](export-dmn.md) | every decision of the file, marked `@export` or not, but for samples that only tests use | reported                                   | KIE and Camunda                                          |
+| `dmn-md`               | the same                                                                                 | reported                                   | none                                                     |
+| `bpmn`                 | one contract rule                                                                        | reported; `UNTIL` and `EXPIRES` refused    | Camunda Modeler's reader, a checker of our own, and jBPM |
+| `openfisca`            | `@export` rules, which may call only each other                                          | refused                                    | none                                                     |
+| `catala`               | `@export` rules, and those that they call                                                | refused                                    | Catala 1.3.0                                             |
+| `blawx`                | the same                                                                                 | refused                                    | none                                                     |
+| `docassemble`          | the same                                                                                 | some refused (`REFUSE`), the rest reported | none                                                     |
+| `yscript`              | the same, without inputs                                                                 | refused                                    | none; we have none that does                             |
 
 OpenFisca 45.0.4 runs the ten examples with `L4_OPENFISCA_CHECK=1`: by hand on 2026-12-29 it agreed with L4 on all.
 The formats that go by `@export` say nothing of the rules that they leave out.

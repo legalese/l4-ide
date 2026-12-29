@@ -4,6 +4,11 @@ Status, checked 2026-12-29 against `unstable` 3e958e4345: built, and it runs: `l
 The passages that say "not built" in their place were not all checked again.
 `main` has no `l4 export`.
 
+> What is built, for a reader who starts from `main` (checked 2026-12-29 and 30, on both engines): [Export to DMN](../as-built/export-dmn.md).
+> From here on: the design record, of July to December 2026.
+> Where it differs from that page, the page is right.
+> "Today", "the current model" and "the exporter" in §1 to §6 mean the exporter of July 2026, and the `file:line` citations are of that time too.
+
 _Status (older, July 2026): **design, not yet implemented.** Supersedes the program model then in
 `jl4-core/src/L4/Dmn/{IR,Lower,Emit,Markdown}.hs`. Written 2026-07-26 on branch
 `mengwong/dmn-export`._
@@ -173,6 +178,8 @@ For each top-level `DECIDE` `d` with parameters `p₁…pₙ`:
   to the same argument expressions. Then `d` becomes a `<decision>`; each `pᵢ` becomes an
   `<inputData>` shared with every other decision that names it; and references to `d` are bare names
   carrying an `<informationRequirement><requiredDecision>` edge. Nothing is lost.
+  (As built, that is true only where every call gives the caller's own inputs of the same names, or where the member of a list has the name of the rule's input and the rule is written out in its place.
+  Any other value that a call gives is dropped, and both engines then answer for another one: D8 of [the page on what is built](../as-built/export-dmn.md#calls), measured 2026-12-29, #1619.)
 
   > **"Non-directive" added 2026-07-27 (R6).** §2.4.3 already found that counting
   > `#EVAL`/`#ASSERT`/`#TRACE` sites as call sites flips tier 2 from ~4% to 69–84%, i.e. inverts the
@@ -210,6 +217,8 @@ charities-jersey-2014/`, `jl4/experiments/housing-act-*.l4`):
 - **No decision is ever applied to a constructed record or a conditional.** The complete
   argument grammar to lower is: bare variable | projection chain of depth ≤2 | application of
   another decision or arithmetic | numeric literal. The hard cases occur only in fixtures.
+  (So in these three corpora, in July 2026.
+  A bare variable with another name than the callee's `GIVEN`, as in `adult buyer`, is ordinary L4, and it is the case that §2.1 gets wrong.)
 
 The second bullet is the frame paying rent: within a module parameters unify, across modules
 they cannot, because **each module is its own λ**. Which makes §11-R1 (scope unit) and "where
@@ -218,6 +227,7 @@ do we draw the lambda" literally the same question.
 ### 2.3 The λ boundary is the `§`, and DMN's word for it is `decisionService`
 
 **Ruled 2026-07-26.** One `<definitions>` per L4 module; one `<decisionService>` per `§` section.
+(As built, the services only group; only the `kie` flavour can call one, in the narrow case of §13.5.)
 `tInvocable` is a `drgElement` (`DMN13.xsd:143`), so many services live in one model — the
 "several models" fan-out was never forced.
 
@@ -543,6 +553,7 @@ JSON decoder's dozen `UserError` sites are reachable only through these, so they
 **`DETERMINISTIC(d)`**: no clock reader at all. `TODAY` is total once `TIMEZONE IS` is declared, but
 DMN has no clock — kept separate from L10 because the remedy differs: partiality routes to a
 fallback, a clock reader routes to "synthesise `today` as an `inputData`".
+(Not built: `TODAY` is written as that bare word, for which KIE refuses the file, and which Camunda reads as null; measured 2026-12-30, #1628.)
 
 **Explicitly _not_ a partiality: a reference to an `ASSUME`d term.** Forcing one is `Stuck` in L4
 precisely _because_ it is an input, and in DMN it is an `<inputData>` supplied at invocation.
@@ -603,6 +614,11 @@ criterion's largest false-rejection class. `IF d EQUALS 0 THEN 0 ELSE n / d` is 
 the guard and the division sit in the same decision, and rejected only when the guard lives in a
 _different_ decision from the division — which is precisely the configuration un-lifting creates
 and R2 exists to catch.
+
+(Measured 2026-12-30, #1628: as built, two things here do not hold.
+The condition of an `ELSE IF`, or of an `IF` inside an arm, becomes an input entry, which is strict by the list above, and yet the analysis counts it as guarded: for `IF n EQUALS 0 THEN "none" ELSE IF total DIVIDED BY n AT LEAST 5 THEN "high" ELSE "low"` with `n` 0, KIE fails the decision, and the report has `D-ORDERDEPENDENT` only.
+And an output entry counts as safe whether or not its row keeps the divisor from 0: `IF n LESS THAN 0 THEN 0 ELSE total DIVIDED BY n` is null for 0, with no `D-PARTIAL`.
+See D10 and D19 of [the page on what is built](../as-built/export-dmn.md#the-rules).)
 
 #### 2.4.2 On refusal: route by the _call site_, not by the node kind
 
@@ -1316,6 +1332,8 @@ tOutputClause = outputValues?   : tUnaryTests
 expression rather than a name, a projection `investor.annual_income` **is** a binding, typed at
 its point of use. The columns materialise from what the decision reads; nothing declares them
 globally.
+
+(As built, a row whose conditions need one thing first false and then true, as the first in `IF NOT minor THEN (IF minor AND student THEN "exempt" ELSE "pays") ELSE "child"`, keeps only the `false`, so an arm that nobody can reach answers; D4 of [the page on what is built](../as-built/export-dmn.md#the-rules), measured 2026-12-30, #1628.)
 
 **Consequence: columns come first, `itemDefinition` second.** A table is well-typed and
 analysable from its columns alone. `itemDefinition` is needed only to type the `<inputData>`
@@ -3417,6 +3435,14 @@ the census showed 0 cyclic files. The census is blind to suppressed self-edges b
 > silently, and it inherits `D-PARTIAL`'s migration obligation verbatim: when FIDELITY W1/W2
 > lands, the two severities collapse to one severity plus one `FidelityEffect`.
 
+(Measured 2026-12-29 and 30, on both engines: four rows below promise more than the build does.
+`D-PARAM-AS-INPUT` is `Advisory`, but the dropped value makes the answer wrong wherever it is not the caller's input of the same name.
+`D-PARTIAL` is missing for a `CONSIDER` without a case that is itself an arm of an `IF` or a `BRANCH`: the table then goes on to the next row (#1621).
+It is missing too for a division or `MODULO` in an arm, and for one in the condition of an `ELSE IF`, which KIE works out whichever row holds (#1628).
+`D-MAYBE-NULL` stands on the input or field, and the rule that compares it under a `NOT` answers wrongly for `NOTHING` with an `Advisory` note (#1628).
+`D-REFUSE` speaks of a `null`, but a call, with values, of a rule that can refuse is written as L4 text, and neither engine loads the file, legalese/l4-ide#1286.
+See D8 to D11 and D19 of [the page on what is built](../as-built/export-dmn.md).)
+
 | Code                  | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Rationale                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
 | --------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `D-SCOPE`             | **Predicate and severity KEPT — the 2026-07-27 "repurpose" was overruled by FIDELITY W9 and the type-conflict test landed as the NEW code `D-PARAMTYPE` below (2026-07-31).** This predicate is the tree's only detector of DMN 1.3 §7.3.4's duplicate-`inputData/@name` `SHALL` violation (TP=185/FP=0/FN=0 over 507 artifacts) and stays exactly as shipped. What Phase 4 changed here, and only this: the `lost:` text now **branches on what collided** — "L4's lexical scoping of GIVEN parameters" was false when two global `ASSUME`s collide, and that arm now says what is actually lost (the distinct identity of two module-scoped globals). **Message rewritten 2026-07-29 (predicate and severity untouched):** it names both L4 spellings and the resolved FEEL names and handles 3+.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   | **The merge makes this code fall quiet exactly where the hazard becomes real** — after merging there is one element per name, so nothing shares a FEEL name — which is why `D-PARAMTYPE` exists and is `Blocking`. Measured on `regcf-corpus`: D-SCOPE 9 → 7, the residue being groups containing a tier-2 or not-certified-total member whose parameter did not merge. The old last-wins `freeTermTypes` defect is fixed **structurally**: the Phase 4 group map is built with `Map.fromListWith` and consumed whole (`paramGroups`, `Lower.hs`), never `Map.fromList`.                                                                                                                       |
@@ -3487,6 +3513,8 @@ the census showed 0 cyclic files. The census is blind to suppressed self-edges b
 ---
 
 ## 8. The markdown carrier
+
+(As built, the text `"-"` in a condition is written as the cell `-`, which means "anything", with no note (#1621), and the text `""` as an empty cell; measured 2026-12-29 and 30.)
 
 ### 8.0 `D-MD-NOCONTEXT`, and what R8-d′ did to `D-MD-NOLITERAL`
 
@@ -4136,6 +4164,9 @@ cast to BusinessKnowledgeModel` inside `parse()` and rejects the entire DRG**, i
     | `CONSIDER m WHEN JUST g THEN a / WHEN NOTHING THEN b` | `if m != null then a[g := m] else b` | `FullFeel`                            |
     | `isJust e` / `isNothing e`                            | `e != null` / `e = null`             | `FullFeel`                            |
 
+    (Not covered, and wrong as built: a comparison.
+    The prelude's `m AT LEAST JUST 5` is `FALSE` for `NOTHING`, and FEEL's `m >= 5` is null, so its negation takes the wrong arm; D11 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs), measured 2026-12-30, #1628.)
+
     **All four rows are GUARDED on the MAYBE being one level deep and carrying no `EITHER`**, and
     the guard was added in review after the unguarded version shipped — see R8-c above for what it
     cost. A refused arm falls through to `verbatim`, which is the refusal, not the note.
@@ -4417,6 +4448,7 @@ that matters differs:
 expressions — it cannot run a BKM at all, which is exactly axis 2 — and it is end-of-life: 7.24.0
 is the final minor and Community received nothing after 2025-10-14. Camunda 8 ran every construct
 this exporter might emit, correctly.
+(Not a comparison of two comparisons: the export writes `(x EQUALS 1) EQUALS (y EQUALS 1)` as `x = 1 = (y = 1)`, for which Camunda 8.7.6 refuses the whole file; measured 2026-12-29, #1621.)
 
 Camunda 7 is still worth **measuring** — it is the reason axis 2 looked like a divergence — but it
 is not a flavor we emit for. Where C7 and C8 differ, C8 wins and C7's behaviour is recorded as
@@ -5476,6 +5508,8 @@ own rows, so the same number names the same source arm in all three refusal mess
 
 ### 15.4 FEEL dates
 
+(Not covered here, and wrong as built: a number of days added to a date, `d PLUS 14`, the difference of two dates, `b MINUS a` (#1620), and the days from a date that is worked out, ``Day b MINUS Day (`add months` a 1)``, which loses its inner brackets and is null (#1628); see D14 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs).)
+
 > **AMENDED 2026-08-02: `YMD y m d` folds too.** The paragraph below saying "`YMD` is not folded at
 > all" is superseded — its stated reason does not survive reading the library, and the cost of the
 > refusal was paid by exactly the modules that took the library's own advice. See §15.4.1, which
@@ -6291,6 +6325,9 @@ Under the binder, three rules replace three unsound renderings:
 | saturated call to an un-lifted decide | bare decision name, argument discarded | body inlined with **every** parameter bound to its argument                                                                |
 | bare reference to such a decide       | bare decision name                     | body inlined with the **shadowed** parameters bound to the element; the rest keep reading their globals, exactly as before |
 | a BKM's λ-lifted closure              | `name: name`, the global               | the lifted decide's body, inlined against the element                                                                      |
+
+(As built, the first row holds only where the bound variable has the name of the callee's `GIVEN`.
+`all (GIVEN q YIELD adult q) people`, with `GIVEN p` on `adult`, is still written with the bare name `adult`, so both engines ask about the input `p`; measured 2026-12-29, #1619.)
 
 A reference the binder covers that will not inline is **refused verbatim**. There is no fallback to
 the global: falling back is the silent wrong answer this ruling exists to prevent. `BkmCallInfo`
