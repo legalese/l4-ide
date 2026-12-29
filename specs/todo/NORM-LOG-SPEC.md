@@ -437,6 +437,7 @@ _Settled 2026-11-22 (decided by Claude, pending Meng's review), before the build
   The other alternative's miss does not count; the reader reads the cure from the alternative that settled it.
   With two alternatives fulfilled, the earliest by its own norm's instant settled it; if two share an instant and the cure answers differ, or one was fulfilled by a reparation and so cannot be placed by its own norm, or an alternative is itself a compound, or the log holds no fulfilling fate at all, the reader refuses by name, because a fulfilment carries no time.
   An `ROR` run in step (N17, built in the S2 build's PR 3a) settles at the end of the round in which an alternative is fulfilled, so a log it wrote has two fulfilled alternatives only when one event fulfilled both; an `ROR` held off the in-step path (an alternative that could refuse or read an unknown input) never arms its right alternative once its left was fulfilled, so its log has one at most.
+  Checked 29 December 2026 against the build: only an alternative that reads an input that is not known holds an `ROR` off the in-step path; one that could refuse, make a record or hold an `EVERY … ONCE ALL HAVE` runs in step (`l4 lts --steps` on one contract of each shape, and `heldBackFromStep` in `Machine.hs`).
   A reparation that is a `MAY` nobody takes up lapses, which is `FULFILLED` with no performance, so the reader counts it as a cure: N8's wording read literally (decided by Claude 2026-11-24, pending Meng's review, as a meaning question, not a ruling); a `MAY` that lapses into a `BREACH` is not a cure, and a one-word change in `Read.hs` (`Lapsed`) would flip the first reading if Meng rules the other way.
 
 **N9 — ANSWERED 2026-10-26 (option B, revised): waiver is an idiom, not a primitive.**
@@ -515,6 +516,7 @@ Assumed, not ruled:
 - A side that is lost has its waiting duties let go at the first instant after the one it was lost at, where before they still took the event that showed it.
 
 Not so: an `ROR` held off the in-step path (an alternative that could refuse or read an unknown input) still runs its left side over the whole trace and then its right side only if the left was not fulfilled. A `WAITUNTIL` changes nothing there either, but which side stands is decided by the order they are written in, and not by which was fulfilled first.
+Checked 29 December 2026 against the build: only an alternative that reads an input that is not known holds an `ROR` off the in-step path; one that could refuse, make a record or hold an `EVERY … ONCE ALL HAVE` runs in step (`l4 lts --steps` on one contract of each shape, and `heldBackFromStep` in `Machine.hs`).
 What an idle event can still change is not the result or the record:
 
 - The text of a breach by a missed deadline names the event that showed it, and the note that an act came after a deadline had passed says so only of the first event that did.
