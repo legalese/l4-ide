@@ -1524,6 +1524,7 @@ checkWarningCode = \ case
     ExitByRor {}         -> "lint/exit-by-ror"
     -- legalese/l4-ide#1469 (code decided by Claude 2026-12-27, pending Meng's review)
     RoundKeptByLest {}   -> "lint/ending-keeps-the-next-round"
+    DutyAfterLastDay {}  -> "lint/duty-after-the-last-day"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"

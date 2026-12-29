@@ -149,6 +149,15 @@ origin-label-further-constructs.l4:108:73-77:
       lord (at origin-label-further-constructs.l4:26:1-5)
     
     If you wanted a placeholder variable that matches any value, choose a name not already taken.
+origin-label-further-constructs.l4:108:93-127:
+  This side of an ROR is due after the last day of the term: WITHIN 9, against EXPIRES ON 5 (line 107):
+  
+    PARTY bob MUST Sign bob WITHIN 9
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
 origin-label-further-constructs.l4:108:114-117:
   I found a problem while checking the definition of `ror_in_part`:
     In this action, `bob` refers to

@@ -29,6 +29,9 @@
 --   matches.
 -- * 'ExitByRor': a contract that somebody may leave, written with @ROR@: leaving
 --   then counts as performing, and an earlier breach is forgotten.
+-- * 'DutyAfterLastDay': a duty that is dated after the last day of its term, alone
+--   or as a side of an @ROR@: it is dropped when the term ends. Said only where
+--   the day and the date are plain numbers and the duty starts with the term.
 module L4.Lint.Endings
   ( EndingNotice (..)
   , ActRole (..), Mind (..)
@@ -114,6 +117,19 @@ data EndingNotice
     , heading :: Text
       -- ^ the ending line to write in its place
     }
+  | DutyAfterLastDay
+    { site    :: Maybe SrcRange
+      -- ^ the duty
+    , duty    :: Text
+    , due     :: Text
+      -- ^ its time, as @WITHIN 15@
+    , lastDay :: Text
+      -- ^ the last day, as @EXPIRES ON 10@
+    , ofAnOr  :: Bool
+      -- ^ the duty is a side of an @ROR@, and not alone
+    , endedAt :: Maybe SrcRange
+      -- ^ the line with the last day
+    }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -150,6 +166,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
       EndsAtAnything {}    -> 4
       ExitByRor {}         -> 5
       RoundKeptByLest {}   -> 7
+      DutyAfterLastDay {}  -> 8
 
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
@@ -160,6 +177,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
           <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) x | let atTheStart = map rangeOf (standing part), x <- reached defs part ]
           <> instalments (rangeOf ann) part
           <> restarts (rangeOf ann) part
+          <> lateDuties ends part
       ROr {} -> exits (sidesOf e)
       _ -> []
 
@@ -206,6 +224,50 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
         | line <- inner, f <- toList (endingHence line) <> toList next, not (isFulfilledName f)
         , let (clause, waitsOn) = onceMore atStart line f ]
       _ -> []
+
+    -- a duty, alone or a side of an ROR, that is due after a fixed last day, when it
+    -- starts with the term. Only where both are plain numbers: a day that a notice,
+    -- a count or a calendar date names is not read, and nor is a duty that waits
+    -- for an AFTER, whose WITHIN counts from there, or one that counts from an
+    -- anchor. A side that is itself more than one duty is not read either. With
+    -- more than one last day the earliest is the one that ends the part
+    lateDuties ends part = case sortOn fst
+        [ (n, (endedAt, kw <> " " <> render.expr x))
+        | EndsOnDay ann day Nothing Nothing _ <- ends
+        , let endedAt = rangeOf ann
+        , (kw, x) <- [case day of { OnDay _ x -> ("EXPIRES ON", x); AfterLength _ x -> ("EXPIRES AFTER", x) }]
+        , Just n <- [plainNumber x] ] of
+      [] -> []
+      (lastN, (endedAt, lastDay)) : _ ->
+        [ DutyAfterLastDay
+            { site = rangeOf ann, duty = oneLine (Regulative emptyAnno (alone d)), due = "WITHIN " <> render.expr w
+            , lastDay, ofAnOr, endedAt }
+        | (ofAnOr, ann, d) <- startingAlone part
+        , d.action.modal `elem` [DMust, DDo]
+        , Party {} <- [d.subject]
+        , isNothing d.opens
+        , Just (MkDeadline _ w Nothing) <- [d.due]
+        , Just n <- [plainNumber w]
+        , n > lastN ]
+
+    plainNumber = \ case
+      Lit _ (NumericLit _ n) -> Just n
+      _                      -> Nothing
+
+    -- the duties that a part starts with and that stand alone: the part itself, or
+    -- a side of an ROR, with the names it uses followed to what they stand for.
+    -- Whether each is a side of an ROR is said. What is joined with RAND, chosen by
+    -- IF or CONSIDER, or has an ending of its own, is not read
+    startingAlone = go Set.empty
+      where
+        go seen e = case e of
+          Regulative ann d -> [(False, ann, d)]
+          ROr {} -> [ (True, ann, d) | s <- sidesOf e, Regulative ann d <- [named Set.empty s] ]
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
+          _ -> []
+        named seen = \ case
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> named (Set.insert (getUnique f) seen) b
+          e -> e
 
     -- the act that a duty asks for, as a permission that leads to what it led to.
     -- Its times mean the same outside only if they count from the start of the part

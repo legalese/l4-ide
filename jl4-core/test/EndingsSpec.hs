@@ -232,6 +232,52 @@ spec = do
       unreached ["EXPIRES ON 90", "  undated"] `shouldReturn` 0
       unreached ["EXPIRES ON 90", "  PARTY Seller MUST deliver LEST undated"] `shouldReturn` 1
 
+  describe "a duty due after the last day" $ do
+    let late = "lint/duty-after-the-last-day"
+    it "warns of a duty alone, and of a side of an ROR, and names the duty, its time and the last day" $ do
+      alone <- noticesOf ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"]
+      [ (n.duty, n.due, n.lastDay, n.ofAnOr) | n@DutyAfterLastDay {} <- alone ]
+        `shouldBe` [("PARTY Seller MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)]
+      sides <- noticesOf ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"]
+      [ (n.duty, n.ofAnOr) | n@DutyAfterLastDay {} <- sides ] `shouldBe` [("PARTY Seller MUST deliver WITHIN 15", True)]
+    it "is a warning, and the file has no error" $ do
+      r <- withoutErrors ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"]
+      [ severity e | e <- r.tcdErrors, checkErrorCode e.kind == late ] `shouldBe` [SWarn]
+    it "counts EXPIRES AFTER from the start of the term, as WITHIN does" $ do
+      kinds ["EXPIRES AFTER 10", "  PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` [late]
+      kinds ["EXPIRES AFTER 10", "  PARTY Seller MUST deliver WITHIN 10"] `shouldReturn` []
+    it "follows the name of a rule, and says it once however many parts reach it" $ do
+      kinds ["EXPIRES ON 10", "  deposit"] `shouldReturn` [late]
+      kinds ["EXPIRES ON 10", "  deposit", "", "#GIVETH A DEONTIC Party Act", "#other MEANS", "#  EXPIRES ON 5", "#    deposit"] `shouldReturn` [late]
+      kinds ["EXPIRES ON 10", "  (deposit) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` [late]
+    it "names the earliest of several last days" $ do
+      ns <- noticesOf ["EXPIRES ON 20", "EXPIRES ON 12", "  PARTY Seller MUST deliver WITHIN 15"]
+      [ n.lastDay | n@DutyAfterLastDay {} <- ns ] `shouldBe` ["EXPIRES ON 12"]
+    it "says nothing of a duty due on the last day or before it" $ do
+      kinds ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 10"] `shouldReturn` []
+      kinds ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 8) ROR (PARTY Buyer MUST pay WITHIN 10)"] `shouldReturn` []
+    it "says nothing of a duty written after the term, or beside it" $ do
+      kinds ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 5", "HENCE PARTY Buyer MUST pay WITHIN 30"] `shouldReturn` []
+      kinds ["(EXPIRES ON 10", "   PARTY Seller MUST deliver WITHIN 5)", "RAND PARTY Buyer MUST pay WITHIN 30"] `shouldReturn` []
+    it "says nothing where a notice names the last day" $
+      kinds ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "    PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` []
+    it "says nothing of a duty that does not start with the term, or whose time counts from somewhere else" $ do
+      -- the HENCE of a duty is another warning's, the dropped price
+      let ofThis = fmap (filter (== late)) . kinds
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 3 WITHIN 15"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15 OF THE ARMING"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 5", "    HENCE PARTY Buyer MUST pay WITHIN 15"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` []
+    it "says nothing of a duty that is one of several joined with RAND, or of a side that is more than one duty" $ do
+      kinds ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
+      kinds ["EXPIRES ON 10", "  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
+    it "says nothing of a permission or a ban" $ do
+      kinds ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
+      kinds ["EXPIRES ON 10", "  PARTY Seller SHANT leak WITHIN 15"] `shouldReturn` []
+    it "leaves what the file runs to as it was" $
+      answers ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] ["(WAITUNTIL 40)"]
+        `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 15."])
+
   describe "whose a line is" $ do
     it "an UNTIL in line with the heading ends the part, and not a ban above it" $
       fst <$> answers ["UNTIL PARTY Buyer DOES terminate", "  HENCE PARTY Seller SHANT leak", "UNTIL PARTY Seller DOES terminate", "    PARTY Seller MUST deliver WITHIN 10"] ["PARTY Seller DOES terminate AT 2", "(WAITUNTIL 30)"]

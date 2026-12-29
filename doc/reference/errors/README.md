@@ -90,6 +90,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A ban on the act that ends the part](#a-ban-on-the-act-that-ends-the-part)
 - [An ending line that names no act](#an-ending-line-that-names-no-act)
 - [A last day that is not a day](#a-last-day-that-is-not-a-day)
+- [A duty due after the last day](#a-duty-due-after-the-last-day)
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
@@ -2378,6 +2379,59 @@ GIVETH A DEONTIC Party Action
 
 **How to fix it:** write the day as a DATE, `EXPIRES ON (YMD 2026 12 31)`, or as a NUMBER.
 `EXPIRES AFTER` takes a length of time instead: a NUMBER of days, or a [period](../regulative/periods.md).
+
+---
+
+<a id="lint-duty-after-the-last-day"></a>
+
+### A duty due after the last day
+
+**Warning:** `This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, or `This side of an ROR is due after the last day of the term` for a side of an `ROR`.
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) ROR (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
+
+A last day belongs to a term, the part under `EXPIRES`.
+When the last day is over the term ends, and a duty that is still pending is dropped.
+The run says so in a note.
+Here the payment is due on the 15th, and the term ends on the 10th, so the payment is dropped before it falls due.
+
+This is a warning and not an error: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+L4 cannot tell which of two things was meant.
+
+**How to fix it:** if the duty is meant to be done inside the term, give it a time inside the term, here `WITHIN 10` or less.
+
+If it is meant to survive the term, take it out and write it after the term, in its `HENCE`, or beside the term, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `return the keys` WITHIN 8
+  HENCE PARTY Tenant MUST `pay by next month` WITHIN 30
+```
+
+If it is meant to go with the term, nothing needs to be done.
+
+**When it is silent:** the warning is said where the last day (`EXPIRES ON` or `EXPIRES AFTER`, with a plain number) and the time of the duty (`WITHIN`, with a plain number) can be compared when the file is checked, and the duty starts with the term.
+It is silent:
+
+- where a notice, a count or a calendar date names the last day, as in `EXPIRES ON end WHEN …`, or where the time of the duty is a date, or a time counted from an anchor;
+- where the duty starts after the term starts: it has an `AFTER`, it follows a `HENCE`, or it is under an ending of its own;
+- for a duty that is one of several joined with `RAND`, or chosen by an `IF`, and for a side of an `ROR` that is itself more than one duty;
+- for a duty due on the last day itself, which is inside the term.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ---
 
