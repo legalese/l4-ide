@@ -9,7 +9,10 @@
 -- * 'PerformanceUnpaid': a duty that follows from somebody else's performance, a
 --   price for a delivery, is dropped when the part is ended before it is due. A
 --   duty after a failure is kept, and one that follows from the same party's own
---   act (next month's service) is what an ending is for.
+--   act (next month's service) is what an ending is for. The clause to write beside
+--   the part waits for the act with a @MAY@: the duty stays in the part, and a @MUST@
+--   beside it would be owed after the part had ended. Said where the duty is a side
+--   of an @ROR@, the clause is not, and the other side does not free the price.
 -- * 'InstalmentDropped': a remedy is kept until the party in breach has done what it
 --   asks, so a second payment written after the first, in its @HENCE@, is dropped.
 --   Not said of a remedy that leads back into the contract, which an ending is to
@@ -28,7 +31,9 @@
 -- * 'EndsAtAnything': the ending line names no act, but a new name, which any act
 --   matches.
 -- * 'ExitByRor': a contract that somebody may leave, written with @ROR@: leaving
---   then counts as performing, and an earlier breach is forgotten.
+--   then counts as performing, and an earlier breach is forgotten. Where the permission
+--   has a date, it lapses when the date is over, and a permission that lapses is
+--   fulfilled, so the whole @ROR@ is, and the duty beside it goes with it.
 -- * 'BanEndsWithTerm': a ban in a part that an @EXPIRES@ or an @UNTIL@ ends goes with
 --   it. A ban on subletting should end with the lease and a duty of secrecy should
 --   not, and the checker cannot tell which this is. Not said of the shorthand
@@ -45,7 +50,7 @@
 --   'startsWith' says, for each form of expression, whether it is read.
 module L4.Lint.Endings
   ( EndingNotice (..)
-  , ActRole (..), Mind (..)
+  , ActRole (..), Mind (..), LestAdvice (..)
   , Render (..)
   , endingNotices
   , dueOnALastDay
@@ -74,6 +79,8 @@ data EndingNotice
       -- ^ the clause to write beside the part
     , mind    :: [Mind]
       -- ^ what that clause does not do by itself
+    , ofAnOr  :: Bool
+      -- ^ the duty that is waited for is a side of an @ROR@ in the part, and the clause is not
     , endedAt :: Maybe SrcRange
     }
   | InstalmentDropped
@@ -125,8 +132,17 @@ data EndingNotice
     { site    :: Maybe SrcRange
       -- ^ the permission to leave
     , exit    :: Text
-    , heading :: Text
-      -- ^ the ending line to write in its place
+    , heading :: Maybe Text
+      -- ^ the ending line to write in its place, with the permission's time on it, on one
+      -- line. Nothing where putting it on one line would change it
+    , dated   :: Bool
+      -- ^ the permission has a time, and lapses when it is over
+    , lestAdvice :: LestAdvice
+      -- ^ what the notice says of the duty written as the @LEST@ of the permission
+    , ror     :: Maybe SrcRange
+      -- ^ the whole @ROR@ that the permission is a side of
+    , others  :: [Maybe SrcRange]
+      -- ^ the other sides of that @ROR@
     }
   | BanEndsWithTerm
     { site    :: Maybe SrcRange
@@ -152,6 +168,24 @@ data EndingNotice
     , endedAt :: Maybe SrcRange
       -- ^ the line with the last day
     }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What a notice of a permission with a time says of the duty beside it written as the
+-- @LEST@ of the permission, with its time counted from the start. It is said only of one
+-- duty with a plain @WITHIN n@ and nothing else (no @AFTER@, @BEFORE@, @HENCE@ or @LEST@
+-- of its own, and a time), because a @LEST@ begins when the permission has lapsed.
+data LestAdvice
+  = NoLest
+    -- ^ the duty is not of that kind: the notice says nothing of a @LEST@
+  | LestPrinted [Text]
+    -- ^ both times are plain numbers and the permission's is smaller: the lines to write
+  | LestInWords
+    -- ^ the permission's time is not a plain number, or printing the lines would change
+    -- them: said in words, with the condition that the permission lapse before the duty's last day
+  | LestTooLate
+    -- ^ both times are plain numbers and the permission's is not smaller: as a @LEST@ the duty
+    -- would begin after its own last day, and nobody could ever perform it
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
@@ -204,12 +238,12 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     ofExpr e = case endedPart e of
       Ended ann ends part next ->
         concatMap ofLine ends
-          <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) x | let atTheStart = map rangeOf (standing part), x <- reached defs part ]
+          <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) (isJust (rangeOf x) && rangeOf x `elem` sidesOfAnOr) x | let atTheStart = map rangeOf (standing part), let sidesOfAnOr = map rangeOf (inAnOr part), x <- reached defs part ]
           <> instalments (rangeOf ann) part
           <> restarts (rangeOf ann) part
           <> lateDuties ends part
           <> (if isRegulative e then [] else bansEnded ann ends part next)
-      ROr {} -> exits (sidesOf e)
+      ROr {} -> exits (rangeOf e) (sidesOf e)
       _ -> []
 
     ofLine line = (case line of { EndsUpon _ acts _ -> concatMap window acts; EndsOnDay {} -> [] })
@@ -229,7 +263,7 @@ endingNotices render m = nubOrdOn key (map earliest raw)
       (PatVar {}, Nothing) -> [ EndsAtAnything {site = rangeOf act, newName = render.pat act.action.action, doer = actorText act.actor, role} ]
       _                     -> []
 
-    ofPart endedAt ends atStart x = case x of
+    ofPart endedAt ends atStart ofAnOr x = case x of
       -- a kept ban leads to its HENCE by the clock, and nobody performed
       Regulative ann d
         | d.action.modal /= DMustNot
@@ -239,7 +273,7 @@ endingNotices render m = nubOrdOn key (map earliest raw)
             [ PerformanceUnpaid
                 { site = rangeOf owed, duty = oneLine (Regulative emptyAnno (alone o)), after = doesText p d
                 , beside = oneLine clause, mind = mindOf (Just d) clause <> [ OnlyOnce | repeats ann next ] <> [ NoTimeLimit | not atStart || isNothing d.due ]
-                , endedAt }
+                , ofAnOr, endedAt }
             | owed@(Regulative _ o) <- starting next
             , o.action.modal `elem` [DMust, DDo]
             , Party _ q <- [o.subject]
@@ -506,6 +540,10 @@ endingNotices render m = nubOrdOn key (map earliest raw)
 
     alone o = o {hence = Nothing, lest = Nothing}
 
+    -- the duties that start a side of an ROR in the part, which are sides of it, and not
+    -- what a clause beside the part would be
+    inAnOr part = [ x | ROr _ a b <- reached defs part, side <- sidesOf a <> sidesOf b, x <- starting side ]
+
     -- the same party and the same act. A name that the ban or the line binds matches
     -- any value there, and one whose act is left open is not one act with the other
     sameAct p d a = sameParty && alike d.action.action a.action.action
@@ -541,17 +579,76 @@ endingNotices render m = nubOrdOn key (map earliest raw)
           _ -> go seen rest
 
     -- @c ROR (PARTY p MAY leave)@, with nothing after the permission, beside a
-    -- side with a duty in it
-    exits sides =
-      [ ExitByRor {site = rangeOf s, exit = oneLine s, heading = Text.unwords (Text.words (Text.takeWhile (/= '\n') (render.expr (asHeading pann p d))))}
+    -- side with a duty in it. A permission with a time is told of as well: it is
+    -- fulfilled when the time is over, and that fulfils the @ROR@ whatever the
+    -- other side has done or is yet to do
+    exits whole sides =
+      [ ExitByRor
+          { site = rangeOf s, exit = permissionText s, heading = headingOf (asHeading pann p d), dated = isJust d.due
+          , lestAdvice = if isJust d.due then lestAdviceOf i d else NoLest
+          , ror = whole, others = [ rangeOf o | (j, o) <- indexed, j /= i ] }
       | (i, s@(Regulative _ d)) <- indexed
-      , d.action.modal == DMay, isNothing d.lest, isNothing d.due, maybe True isFulfilledName d.hence
+      , d.action.modal == DMay, isNothing d.lest, maybe True isFulfilledName d.hence
       , Party pann p <- [d.subject]
       , or [ any isDuty (reached defs o) | (j, o) <- indexed, j /= i ] ]
       where
         indexed = zip [0 :: Int ..] sides
         asHeading pann p d = Ended emptyAnno
-          [EndsUpon emptyAnno [MkEndingAct {anno = emptyAnno, actor = OneParty pann p, action = d.action, opens = d.opens, due = Nothing}] Nothing] (App emptyAnno fulfilled []) Nothing
+          [EndsUpon emptyAnno [MkEndingAct {anno = emptyAnno, actor = OneParty pann p, action = d.action, opens = d.opens, due = d.due}] Nothing] (App emptyAnno fulfilled []) Nothing
+        -- the ending line on one line, without the part under it: a time that is written over
+        -- several lines is joined, so that what is printed is the whole line. Not where joining
+        -- would change the text, as with a string that has two spaces in it or a LET with two
+        -- bindings: the notice then says it in words
+        headingOf e
+          | not (joinable e) = Nothing
+          | otherwise =
+              let ls = Text.lines (render.expr e)
+                  stripped = Text.strip (render.expr (App emptyAnno fulfilled []))
+                  body = case reverse ls of
+                    l : rest | Text.strip l == stripped -> reverse rest
+                    _ -> ls
+              in Just (Text.unwords (Text.words (Text.unlines body)))
+        -- the permission as the notice quotes it: on one line, unless that changes it, and
+        -- then as the printer set it, with each later line moved in to stand under the first
+        permissionText s
+          | joinable s = oneLine s
+          | otherwise = Text.intercalate "\n  " (Text.lines (render.expr s))
+        -- the printed text of this joins into one line without a change: the printer puts
+        -- a LET with two bindings over several lines, which do not parse on one, and a
+        -- string with a run of spaces in it would be joined into another string
+        joinable e =
+          and [ Text.unwords (Text.words t) == t | StringLit _ t <- Optics.toListOf (Optics.gplate @Lit) e ]
+            && null [ () | LetIn _ ds _ <- under e, length ds > 1 ]
+        -- the duty beside the permission, as its LEST, counting its time from the start. Only
+        -- where the ROR is the two of them, the duty is one duty with a plain number of days
+        -- and nothing else (no AFTER, no BEFORE, no HENCE, no LEST of its own, and a time), and
+        -- the permission has nothing but its time
+        lestShape i d = case [ o | (j, o) <- indexed, j /= i ] of
+          [Regulative _ o]
+            | o.action.modal `elem` [DMust, DDo]
+            , Party {} <- o.subject
+            , isNothing o.opens, isNothing o.hence, isNothing o.lest, isNothing o.until, isNothing o.join
+            , Just (MkDeadline dann w Nothing) <- o.due
+            , Just n <- plainNumber w
+            , isNothing d.until, isNothing d.join -> Just (o, dann, w, n)
+          _ -> Nothing
+        -- ... and offered only where the permission lapses before the duty's last day, both
+        -- being plain numbers: a LEST begins when the permission has lapsed, so a duty whose
+        -- last day is not later than that is begun after its own last day, and nobody can
+        -- perform it. Where the permission's time is not a plain number (a date, a name that
+        -- needs an input, a sum), it is not compared, and the notice says it in words
+        lestAdviceOf i d = case lestShape i d of
+          Nothing -> NoLest
+          Just (o, dann, w, n) -> case dueDay d of
+            Just (p, _) | p >= n -> LestTooLate
+            Just _ -> case lestLines d o dann w of
+              Just ls -> LestPrinted ls
+              Nothing -> LestInWords
+            Nothing -> LestInWords
+        lestLines d o dann w =
+          let lapsing = Regulative emptyAnno d {hence = Just (App emptyAnno fulfilled [])}
+              later = Regulative emptyAnno o {due = Just (MkDeadline dann w (Just (AnchorArming emptyAnno))), hence = Nothing}
+          in if joinable lapsing && joinable later then Just [ oneLine lapsing, "  LEST " <> oneLine later ] else Nothing
     fulfilled = render.fulfilled
     isDuty = \ case
       Regulative _ d -> d.action.modal `elem` [DMust, DDo, DMustNot]
