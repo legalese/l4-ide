@@ -36,7 +36,9 @@
 --   the part, in its @HENCE@ or beside it.
 -- * 'DutyAfterLastDay': a duty that is dated after the last day of its term, alone
 --   or as a side of an @ROR@: it is dropped when the term ends. Said only where
---   the day and the date are plain numbers and the duty starts with the term.
+--   the day and the time (@WITHIN b@, or @AFTER a WITHIN b@, which is @a + b@) are
+--   plain numbers and the duty starts with the term, also inside an ending that is
+--   inside the term.
 module L4.Lint.Endings
   ( EndingNotice (..)
   , ActRole (..), Mind (..)
@@ -138,6 +140,8 @@ data EndingNotice
       -- ^ its time, as @WITHIN 15@
     , lastDay :: Text
       -- ^ the last day, as @EXPIRES ON 10@
+    , lastNumber :: Rational
+      -- ^ that day as a number, for choosing the earliest when more than one ending reaches the duty
     , ofAnOr  :: Bool
       -- ^ the duty is a side of an @ROR@, and not alone
     , endedAt :: Maybe SrcRange
@@ -167,8 +171,14 @@ data Render = MkRender {expr :: Expr Resolved -> Text, pat :: Pattern Resolved -
 
 -- | Every notice of a module, each once however many endings reach it.
 endingNotices :: Render -> Module Resolved -> [EndingNotice]
-endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
+endingNotices render m = nubOrdOn key (map earliest raw)
   where
+    raw = concatMap ofExpr everyExpr
+    -- a duty that endings inside one another all reach is told of by the one whose last day is first
+    earliest = \ case
+      n@DutyAfterLastDay {} -> fromMaybe n (Map.lookup n.site firstOf)
+      n                     -> n
+    firstOf = Map.fromListWith (\ a b -> if b.lastNumber < a.lastNumber then b else a) [ (n.site, n) | n@DutyAfterLastDay {} <- raw ]
     key n = (constructorOf n, n.site)
     constructorOf = \ case
       PerformanceUnpaid {} -> 0 :: Int
@@ -242,23 +252,29 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
 
     -- a duty, alone or a side of an ROR, that is due after a fixed last day, when it
     -- starts with the term. Only where both are plain numbers: a day that a notice,
-    -- a count or a calendar date names is not read, and nor is a duty that waits
-    -- for an AFTER, whose WITHIN counts from there, or one that counts from an
-    -- anchor. A side that is itself more than one duty is not read either. With
-    -- more than one last day the earliest is the one that ends the part
+    -- a count or a calendar date names is not read, and nor is a duty whose time
+    -- counts from an anchor. An AFTER with a WITHIN is due at their sum, and an
+    -- AFTER alone is not read. A side that is itself more than one duty is not read
+    -- either. With more than one last day the earliest is the one that ends the part
     lateDuties ends part = case fixedLastDays ends of
       [] -> []
       (lastN, (endedAt, lastDay)) : _ ->
         [ DutyAfterLastDay
-            { site = rangeOf ann, duty = oneLine (Regulative emptyAnno (alone d)), due = "WITHIN " <> render.expr w
-            , lastDay, ofAnOr, endedAt }
+            { site = rangeOf ann, duty = oneLine (Regulative emptyAnno (alone d)), due
+            , lastDay, lastNumber = lastN, ofAnOr, endedAt }
         | (ofAnOr, ann, d) <- startingAlone part
         , d.action.modal `elem` [DMust, DDo]
         , Party {} <- [d.subject]
-        , isNothing d.opens
-        , Just (MkDeadline _ w Nothing) <- [d.due]
-        , Just n <- [plainNumber w]
+        , Just (n, due) <- [dueDay d]
         , n > lastN ]
+
+    -- the day a duty is due, from the start of the part, and as it is written
+    dueDay d = case (d.opens, d.due) of
+      (Nothing, Just (MkDeadline _ w Nothing))
+        | Just n <- plainNumber w -> Just (n, "WITHIN " <> render.expr w)
+      (Just (MkOpening _ a Nothing), Just (MkDeadline _ w Nothing))
+        | Just k <- plainNumber a, Just n <- plainNumber w -> Just (k + n, "AFTER " <> render.expr a <> " WITHIN " <> render.expr w)
+      _ -> Nothing
 
     -- the last days of these ending lines that are plain numbers, the earliest first,
     -- each with the line it is on and as it is written. Not one that a notice sets
@@ -280,11 +296,11 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
     -- day, nor one that stands again after the part: the same party and the same
     -- act in the HENCE of the ending, or beside it joined with RAND
     bansEnded ann ends part next =
-      [ BanEndsWithTerm {site = rangeOf bann, ban = "PARTY " <> render.expr p <> " SHANT " <> render.pat d.action.action, term = or [ True | EndsOnDay {} <- ends ], endedAt}
+      [ BanEndsWithTerm {site = rangeOf bann, ban = oneLine (Regulative emptyAnno (alone d)), term = or [ True | EndsOnDay {} <- ends ], endedAt}
       | Regulative bann d <- reached defs part
       , d.action.modal == DMustNot
       , isNothing d.until
-      , Party _ p <- [d.subject]
+      , Party {} <- [d.subject]
       , not (overByTheLastDay d)
       , not (or [ sameBan d x | Regulative _ x <- standsAfter ]) ]
       where
@@ -294,9 +310,11 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
         endedAt = rangeOf ann
         standsAfter = concatMap (reached defs) (mapMaybe endingHence ends <> toList next) <> fromMaybe [] (endedAt >>= (`Map.lookup` besides))
 
-    -- what stands beside each ending, joined with RAND, by the place of the ending
+    -- what stands beside each ending, joined with RAND, by the place of the ending.
+    -- A neighbour that has an ending of its own ends what is in it: only what follows
+    -- that ending stands beside this one
     besides = Map.fromListWith (<>)
-      [ (r, [ x | (j, o) <- indexed, j /= i, x <- reached defs o ])
+      [ (r, [ x | (j, o) <- indexed, j /= i, x <- apart o ])
       | RAnd _ a b <- everyExpr
       , let indexed = zip [0 :: Int ..] (rands a <> rands b)
       , (i, c) <- indexed
@@ -304,19 +322,33 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
       , Just r <- [rangeOf eann] ]
     rands = \ case { RAnd _ a b -> rands a <> rands b; e -> [e] }
 
+    -- an expression and all in it, through the names it uses, apart from the parts of
+    -- its endings, which end with them; what follows an ending does stand
+    apart e0 = go Set.empty [e0]
+      where
+        go _ [] = []
+        go seen (e : rest) = case e of
+          Ended _ ends _ next -> e : go seen (mapMaybe endingHence ends <> toList next <> rest)
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> e : go (Set.insert (getUnique f) seen) (b : rest)
+          Regulative ann d | isJust d.lest -> e : go seen (children (Regulative ann (d {lest = Nothing})) <> rest)
+          _ -> e : go seen (children e <> rest)
+        children = Optics.toListOf (Optics.gplate @(Expr Resolved))
+
     sameBan d x = x.action.modal == DMustNot && case (d.subject, x.subject) of
       (Party _ p, Party _ q) -> render.expr p == render.expr q && (alike d.action.action x.action.action || render.pat d.action.action == render.pat x.action.action)
       _                      -> False
 
     -- the duties that a part starts with and that stand alone: the part itself, or
     -- a side of an ROR, with the names it uses followed to what they stand for.
-    -- Whether each is a side of an ROR is said. What is joined with RAND, chosen by
-    -- IF or CONSIDER, or has an ending of its own, is not read
+    -- Whether each is a side of an ROR is said. What is joined with RAND, or chosen
+    -- by IF or CONSIDER, is not read. A part inside the part is: its duties start
+    -- with the term as well, and the term's last day cuts them off
     startingAlone = go Set.empty
       where
         go seen e = case e of
           Regulative ann d -> [(False, ann, d)]
           ROr {} -> [ (True, ann, d) | s <- sidesOf e, Regulative ann d <- [named Set.empty s] ]
+          Ended _ _ inner _ -> go seen inner
           App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
           _ -> []
         named seen = \ case

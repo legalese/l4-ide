@@ -264,17 +264,49 @@ spec = do
     it "says nothing of a duty that does not start with the term, or whose time counts from somewhere else" $ do
       -- the HENCE of a duty is another warning's, the dropped price
       let ofThis = fmap (filter (== late)) . kinds
-      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 3 WITHIN 15"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15 OF THE ARMING"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 5", "    HENCE PARTY Buyer MUST pay WITHIN 15"] `shouldReturn` []
-      ofThis ["EXPIRES ON 10", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` []
+      -- a window that opens after the last day, with no time of its own, is another question
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 12"] `shouldReturn` []
+    it "adds an AFTER to the WITHIN that counts from it, and says both" $ do
+      let ofThis = fmap (filter (== late)) . kinds
+      late' <- noticesOf ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 6 WITHIN 5"]
+      [ (n.due, n.lastDay) | n@DutyAfterLastDay {} <- late' ] `shouldBe` [("AFTER 6 WITHIN 5", "EXPIRES ON 10")]
+      side <- noticesOf ["EXPIRES ON 10", "  (PARTY Seller MUST deliver AFTER 3 WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"]
+      [ (n.due, n.ofAnOr) | n@DutyAfterLastDay {} <- side ] `shouldBe` [("AFTER 3 WITHIN 15", True)]
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 5 WITHIN 5"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  (PARTY Seller MUST deliver AFTER 3 WITHIN 5) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver AFTER 3 WITHIN 15 OF THE ARMING"] `shouldReturn` []
+    it "says the last day as it is written, and is late from the day after it" $ do
+      ns <- noticesOf ["EXPIRES AFTER 10", "  PARTY Seller MUST deliver WITHIN 11"]
+      [ (n.due, n.lastDay) | n@DutyAfterLastDay {} <- ns ] `shouldBe` [("WITHIN 11", "EXPIRES AFTER 10")]
+      kinds ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 11"] `shouldReturn` [late]
+      kinds ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 10"] `shouldReturn` []
+    it "reads a part inside the part, whose duties start with the term as well" $ do
+      let ofThis = fmap (filter (== late)) . kinds
+          lastDays body = (\ ns -> [ n.lastDay | n@DutyAfterLastDay {} <- ns ]) <$> noticesOf body
+      ofThis ["EXPIRES ON 10", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` [late]
+      ofThis ["EXPIRES ON 10", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller MUST deliver WITHIN 8"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  UNTIL PARTY Buyer DOES terminate", "    (PARTY Seller MUST deliver WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` [late]
+      -- a longer last day inside does not save the duty
+      lastDays ["EXPIRES ON 10", "  EXPIRES ON 20", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 10"]
+      -- a shorter one inside cuts it off first
+      lastDays ["EXPIRES ON 20", "  EXPIRES ON 10", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 10"]
+      -- both reach it, and the earlier is named, once
+      lastDays ["EXPIRES ON 10", "  EXPIRES ON 5", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 5"]
+      lastDays ["EXPIRES ON 5", "  EXPIRES ON 10", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 5"]
     it "says nothing of a duty that is one of several joined with RAND, or of a side that is more than one duty" $ do
       kinds ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
       kinds ["EXPIRES ON 10", "  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
-    it "says nothing of a permission or a ban" $ do
+    it "says nothing of a permission or a ban, alone or as a side of an ROR, or of a duty of EVERY" $ do
       let ofThis = fmap (filter (== late)) . kinds
       ofThis ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  PARTY Seller SHANT leak WITHIN 15"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  (PARTY Seller MAY deliver WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  (PARTY Seller SHANT leak WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  EVERY l IN (LIST Buyer) MUST pay WITHIN 15"] `shouldReturn` []
+      -- the same duty, not of EVERY, is warned of
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` [late]
     it "leaves what the file runs to as it was" $
       answers ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] ["(WAITUNTIL 40)"]
         `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 15."])
@@ -283,11 +315,11 @@ spec = do
     let named = "lint/ban-ends-with-the-term"
     it "is named once, with the ban, and says whether the part has a last day" $ do
       day <- noticesOf ["EXPIRES ON 90", "  PARTY Seller SHANT leak"]
-      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- day ] `shouldBe` [("PARTY Seller SHANT leak", True)]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- day ] `shouldBe` [("PARTY Seller MUST NOT leak", True)]
       act <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller SHANT leak"]
-      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- act ] `shouldBe` [("PARTY Seller SHANT leak", False)]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- act ] `shouldBe` [("PARTY Seller MUST NOT leak", False)]
       notice' <- noticesOf ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "    PARTY Seller SHANT leak"]
-      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- notice' ] `shouldBe` [("PARTY Seller SHANT leak", True)]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- notice' ] `shouldBe` [("PARTY Seller MUST NOT leak", True)]
     it "is information, and the file has no error" $ do
       r <- withoutErrors ["EXPIRES ON 90", "  PARTY Seller SHANT leak"]
       [ severity e | e <- r.tcdErrors, checkErrorCode e.kind == named ] `shouldBe` [SInfo]
@@ -306,6 +338,14 @@ spec = do
       kinds ["(EXPIRES ON 90", "   PARTY Seller SHANT leak)", "RAND PARTY Seller SHANT leak"] `shouldReturn` []
       kinds ["(UNTIL PARTY Buyer DOES terminate", "   PARTY Seller SHANT leak)", "RAND banned", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
       kinds ["`the term` RAND banned", "", "#GIVETH A DEONTIC Party Act", "#`the term` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
+    it "names a ban in each of two terms joined with RAND: a term that ends does not keep the other's ban" $ do
+      let terms = ["`term a` RAND `term b`", "", "#GIVETH A DEONTIC Party Act", "#`term a` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak", "", "#GIVETH A DEONTIC Party Act", "#`term b` MEANS", "#  EXPIRES ON 50", "#    PARTY Seller SHANT leak"]
+      kinds terms `shouldReturn` [named, named]
+      -- the ban that the second term writes after its ending does stand beside the first, whose ban is then not named
+      kinds (init (init terms) <> ["#  EXPIRES ON 50", "#    PARTY Seller SHANT deliver", "#  HENCE PARTY Seller SHANT leak"]) `shouldReturn` [named]
+    it "prints the ban as it was written, with its condition and its time, and not what follows it" $ do
+      ns <- noticesOf ["EXPIRES ON 90", "  PARTY Seller SHANT act PROVIDED `is a leak` act WITHIN 95 HENCE deposit"]
+      [ n.ban | n@BanEndsWithTerm {} <- ns ] `shouldBe` ["PARTY Seller MUST NOT act PROVIDED (`is a leak` OF act) WITHIN 95"]
     it "names a ban that another one stands beside, when the party or the act is not the same" $ do
       kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak", "HENCE PARTY Buyer SHANT leak WITHIN 1000"] `shouldReturn` [named]
       kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak", "HENCE PARTY Seller SHANT deliver WITHIN 1000"] `shouldReturn` [named]
