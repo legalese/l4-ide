@@ -295,17 +295,83 @@ spec = do
       -- both reach it, and the earlier is named, once
       lastDays ["EXPIRES ON 10", "  EXPIRES ON 5", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 5"]
       lastDays ["EXPIRES ON 5", "  EXPIRES ON 10", "    PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` ["EXPIRES ON 5"]
-    it "says nothing of a duty that is one of several joined with RAND, or of a side that is more than one duty" $ do
-      kinds ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
-      kinds ["EXPIRES ON 10", "  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
-    it "says nothing of a permission or a ban, alone or as a side of an ROR, or of a duty of EVERY" $ do
+    describe "a duty with others, which starts with the term as it does alone" $ do
+      -- what is said of each late duty: the duty, its time, the last day, whether it is a whole side of an ROR
+      let said body = (\ ns -> [ (n.duty, n.due, n.lastDay, n.ofAnOr) | n@DutyAfterLastDay {} <- ns ]) <$> noticesOf body
+          -- the words of each warning, so that the wording is tested too
+          words' body = do
+            r <- withoutErrors body
+            pure [ fst (T.breakOn ": " (T.strip l)) | e <- r.tcdErrors, checkErrorCode e.kind == late, l <- prettyCheckErrorWithContext e, "is due after the last day" `T.isInfixOf` l ]
+          silent body = fmap (filter (== late)) (kinds body) `shouldReturn` []
+          theTerm = ["EXPIRES ON 10"]
+          lateOne = ("PARTY Seller MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)
+      it "reads each member of a RAND, and only the late one speaks" $ do
+        said (theTerm <> ["  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"]) `shouldReturn` [lateOne]
+        said (theTerm <> ["  (PARTY Seller MUST deliver WITHIN 8) RAND (PARTY Buyer MUST pay WITHIN 15)"])
+          `shouldReturn` [("PARTY Buyer MUST pay WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)]
+        fmap (map (\ (d, _, _, _) -> d)) (said (theTerm <> ["  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 20)"]))
+          `shouldReturn` ["PARTY Seller MUST deliver WITHIN 15", "PARTY Buyer MUST pay WITHIN 20"]
+        said (theTerm <> ["  (PARTY Seller MUST deliver WITHIN 8) RAND (PARTY Buyer MUST pay WITHIN 9)"]) `shouldReturn` []
+        words' (theTerm <> ["  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"])
+          `shouldReturn` ["This duty is due after the last day of the term"]
+      it "reads a RAND inside a RAND, one through a name, and one that is an ending of its own" $ do
+        said (theTerm <> ["  ((PARTY Buyer MUST pay WITHIN 8) RAND (PARTY Seller MUST deliver WITHIN 15)) RAND (PARTY Buyer MUST pay WITHIN 9)"])
+          `shouldReturn` [lateOne]
+        fmap (map (\ (d, _, _, _) -> d)) (said (theTerm <> ["  (deposit) RAND (PARTY Buyer MUST pay WITHIN 8)"])) `shouldReturn` ["PARTY Seller MUST pay WITHIN 30"]
+        let inner = ["", "#GIVETH A DEONTIC Party Act", "#inner MEANS", "#  EXPIRES ON 20", "#    PARTY Seller MUST deliver WITHIN 15"]
+        said (theTerm <> ["  (inner) RAND (PARTY Buyer MUST pay WITHIN 8)"] <> inner) `shouldReturn` [lateOne]
+      it "reads each branch of an IF and each arm of a CONSIDER" $ do
+        said (theTerm <> ["  IF TRUE THEN (PARTY Seller MUST deliver WITHIN 15) ELSE (PARTY Buyer MUST pay WITHIN 8)"]) `shouldReturn` [lateOne]
+        said (theTerm <> ["  IF TRUE THEN (PARTY Seller MUST deliver WITHIN 8) ELSE (PARTY Seller MUST deliver WITHIN 15)"]) `shouldReturn` [lateOne]
+        said (theTerm <> ["  IF TRUE THEN (PARTY Seller MUST deliver WITHIN 8) ELSE (PARTY Buyer MUST pay WITHIN 9)"]) `shouldReturn` []
+        let arms late' = ["deposit", "#GIVEN owed IS A LIST OF NUMBER", "#GIVETH A DEONTIC Party Act", "#picked MEANS", "#  EXPIRES ON 10", "#    CONSIDER owed", "#      WHEN EMPTY THEN PARTY Buyer MUST pay WITHIN 8", "#      WHEN d FOLLOWED BY rest THEN PARTY Seller MUST deliver WITHIN " <> late']
+        said (arms "15") `shouldReturn` [lateOne]
+        said (arms "9") `shouldReturn` []
+        words' (arms "15") `shouldReturn` ["This duty is due after the last day of the term"]
+      it "reads each duty of a side of an ROR that is several, as a duty, and a side that is one as a side" $ do
+        said (theTerm <> ["  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"])
+          `shouldReturn` [lateOne]
+        words' (theTerm <> ["  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"])
+          `shouldReturn` ["This duty is due after the last day of the term"]
+        said (theTerm <> ["  ((PARTY Seller MUST deliver WITHIN 8) RAND (PARTY Buyer MUST pay WITHIN 9)) ROR (PARTY Buyer MUST pay WITHIN 8)"]) `shouldReturn` []
+        -- one side of each kind: the whole side is a side, and each duty of the other is a duty
+        said (theTerm <> ["  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 20)"])
+          `shouldReturn` [lateOne, ("PARTY Buyer MUST pay WITHIN 20", "WITHIN 20", "EXPIRES ON 10", True)]
+        words' (theTerm <> ["  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 20)"])
+          `shouldReturn` ["This duty is due after the last day of the term", "This side of an ROR is due after the last day of the term"]
+      it "says a duty once, and as a duty, when a rule is reached both alone and as a side" $ do
+        let both = ["", "#GIVETH A DEONTIC Party Act", "#d1 MEANS PARTY Seller MUST deliver WITHIN 15", "", "#GIVETH A DEONTIC Party Act", "#d2 MEANS (d1) ROR (PARTY Buyer MUST pay WITHIN 8)"]
+        said (["EXPIRES ON 10", "  (d1) RAND (d2)"] <> both)
+          `shouldReturn` [lateOne]
+      it "reads a duty of EVERY that has no ONCE line, and not one that has" $ do
+        said (theTerm <> ["  EVERY l IN (LIST Buyer) MUST pay WITHIN 15"])
+          `shouldReturn` [("EVERY l IN (LIST Buyer) MUST pay WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)]
+        said (theTerm <> ["  EVERY l IN (LIST Buyer) MUST pay WITHIN 8"]) `shouldReturn` []
+        said (theTerm <> ["  (EVERY l IN (LIST Buyer) MUST pay WITHIN 15) RAND (PARTY Seller MUST deliver WITHIN 8)"])
+          `shouldReturn` [("EVERY l IN (LIST Buyer) MUST pay WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)]
+        said (theTerm <> ["  EVERY l IN (LIST Buyer) MUST pay WITHIN 15 ONCE ALL HAVE HENCE FULFILLED"]) `shouldReturn` []
+      it "says nothing of what starts after the term starts, or is not inside it" $ do
+        -- after a HENCE, and in a LEST
+        silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "    HENCE (PARTY Buyer MUST pay WITHIN 15) RAND (PARTY Seller MUST deliver WITHIN 20)"])
+        silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "    HENCE IF TRUE THEN (PARTY Buyer MUST pay WITHIN 15) ELSE (PARTY Seller MUST deliver WITHIN 20)"])
+        silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "    LEST (PARTY Buyer MUST pay WITHIN 15) RAND (PARTY Seller MUST deliver WITHIN 20)"])
+        silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "  HENCE (PARTY Buyer MUST pay WITHIN 15) RAND (PARTY Seller MUST deliver WITHIN 20)"])
+        -- beside the term, not in it
+        silent ["(EXPIRES ON 10", "   PARTY Seller MUST deliver WITHIN 5)", "RAND ((PARTY Buyer MUST pay WITHIN 30) RAND (PARTY Seller MUST deliver WITHIN 40))"]
+      it "says nothing where the last day is set by a notice, where the time is a bare AFTER, or of a permission or a ban in them" $ do
+        silent ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "    (PARTY Seller MUST deliver WITHIN 60) RAND (PARTY Buyer MUST pay WITHIN 70)"]
+        silent (theTerm <> ["  (PARTY Seller MUST deliver AFTER 12) RAND (PARTY Buyer MUST pay WITHIN 8)"])
+        silent (theTerm <> ["  (PARTY Seller MAY deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"])
+        silent (theTerm <> ["  (PARTY Seller SHANT leak WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"])
+        silent (theTerm <> ["  IF TRUE THEN (PARTY Seller MAY deliver WITHIN 15) ELSE (PARTY Seller SHANT leak WITHIN 15)"])
+        silent (theTerm <> ["  ((PARTY Seller MAY deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"])
+    it "says nothing of a permission or a ban, alone or as a side of an ROR" $ do
       let ofThis = fmap (filter (== late)) . kinds
       ofThis ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  PARTY Seller SHANT leak WITHIN 15"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  (PARTY Seller MAY deliver WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
       ofThis ["EXPIRES ON 10", "  (PARTY Seller SHANT leak WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
-      ofThis ["EXPIRES ON 10", "  EVERY l IN (LIST Buyer) MUST pay WITHIN 15"] `shouldReturn` []
-      -- the same duty, not of EVERY, is warned of
+      -- the same duty, as a duty, is warned of
       ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` [late]
     it "leaves what the file runs to as it was" $
       answers ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] ["(WAITUNTIL 40)"]

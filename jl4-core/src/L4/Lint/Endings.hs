@@ -34,11 +34,12 @@
 --   not, and the checker cannot tell which this is. Not said of the shorthand
 --   @SHANT … UNTIL@, which is there to end a ban, nor of a ban that stands again after
 --   the part, in its @HENCE@ or beside it.
--- * 'DutyAfterLastDay': a duty that is dated after the last day of its term, alone
---   or as a side of an @ROR@: it is dropped when the term ends. Said only where
---   the day and the time (@WITHIN b@, or @AFTER a WITHIN b@, which is @a + b@) are
---   plain numbers and the duty starts with the term, also inside an ending that is
---   inside the term.
+-- * 'DutyAfterLastDay': a duty that is dated after the last day of its term: it is
+--   dropped when the term ends. Said only where the day and the time (@WITHIN b@, or
+--   @AFTER a WITHIN b@, which is @a + b@) are plain numbers and the duty starts with
+--   the term. Those are a duty alone, a side of an @ROR@, a member of a @RAND@, a
+--   branch of an @IF@ and an arm of a @CONSIDER@, in any depth, also inside an ending
+--   that is inside the term, and a duty of @EVERY@ that has no @ONCE@ line.
 module L4.Lint.Endings
   ( EndingNotice (..)
   , ActRole (..), Mind (..)
@@ -143,7 +144,8 @@ data EndingNotice
     , lastNumber :: Rational
       -- ^ that day as a number, for choosing the earliest when more than one ending reaches the duty
     , ofAnOr  :: Bool
-      -- ^ the duty is a side of an @ROR@, and not alone
+      -- ^ the duty is the whole of a side of an @ROR@; otherwise it is one duty among
+      -- others in a side, or a member of a @RAND@, or alone
     , endedAt :: Maybe SrcRange
       -- ^ the line with the last day
     }
@@ -174,11 +176,12 @@ endingNotices :: Render -> Module Resolved -> [EndingNotice]
 endingNotices render m = nubOrdOn key (map earliest raw)
   where
     raw = concatMap ofExpr everyExpr
-    -- a duty that endings inside one another all reach is told of by the one whose last day is first
+    -- a duty that endings inside one another all reach is told of by the one whose last day is
+    -- first, and once, as a duty and not as a side of an ROR where both are said of it
     earliest = \ case
       n@DutyAfterLastDay {} -> fromMaybe n (Map.lookup n.site firstOf)
       n                     -> n
-    firstOf = Map.fromListWith (\ a b -> if b.lastNumber < a.lastNumber then b else a) [ (n.site, n) | n@DutyAfterLastDay {} <- raw ]
+    firstOf = Map.fromListWith (\ a b -> if (b.lastNumber, b.ofAnOr) < (a.lastNumber, a.ofAnOr) then b else a) [ (n.site, n) | n@DutyAfterLastDay {} <- raw ]
     key n = (constructorOf n, n.site)
     constructorOf = \ case
       PerformanceUnpaid {} -> 0 :: Int
@@ -250,12 +253,13 @@ endingNotices render m = nubOrdOn key (map earliest raw)
         , let (clause, waitsOn) = onceMore atStart line f ]
       _ -> []
 
-    -- a duty, alone or a side of an ROR, that is due after a fixed last day, when it
-    -- starts with the term. Only where both are plain numbers: a day that a notice,
-    -- a count or a calendar date names is not read, and nor is a duty whose time
-    -- counts from an anchor. An AFTER with a WITHIN is due at their sum, and an
-    -- AFTER alone is not read. A side that is itself more than one duty is not read
-    -- either. With more than one last day the earliest is the one that ends the part
+    -- a duty that is due after a fixed last day, when it starts with the term (see
+    -- 'startingAlone' for which do). Only where both are plain numbers: a day that a
+    -- notice, a count or a calendar date names is not read, and nor is a duty whose
+    -- time counts from an anchor. An AFTER with a WITHIN is due at their sum, and an
+    -- AFTER alone is not read. A duty of EVERY is read when it has no ONCE line,
+    -- whose duties do not all start with the term. A permission and a ban are not
+    -- read. With more than one last day the earliest is the one that ends the part
     lateDuties ends part = case fixedLastDays ends of
       [] -> []
       (lastN, (endedAt, lastDay)) : _ ->
@@ -264,9 +268,13 @@ endingNotices render m = nubOrdOn key (map earliest raw)
             , lastDay, lastNumber = lastN, ofAnOr, endedAt }
         | (ofAnOr, ann, d) <- startingAlone part
         , d.action.modal `elem` [DMust, DDo]
-        , Party {} <- [d.subject]
+        , startsWithTheTerm d
         , Just (n, due) <- [dueDay d]
         , n > lastN ]
+
+    startsWithTheTerm d = case d.subject of
+      Party {} -> True
+      Every {} -> isNothing d.join
 
     -- the day a duty is due, from the start of the part, and as it is written
     dueDay d = case (d.opens, d.due) of
@@ -338,22 +346,29 @@ endingNotices render m = nubOrdOn key (map earliest raw)
       (Party _ p, Party _ q) -> render.expr p == render.expr q && (alike d.action.action x.action.action || render.pat d.action.action == render.pat x.action.action)
       _                      -> False
 
-    -- the duties that a part starts with and that stand alone: the part itself, or
-    -- a side of an ROR, with the names it uses followed to what they stand for.
-    -- Whether each is a side of an ROR is said. What is joined with RAND, or chosen
-    -- by IF or CONSIDER, is not read. A part inside the part is: its duties start
-    -- with the term as well, and the term's last day cuts them off
+    -- the duties that a part starts with: the part itself, each member of a RAND,
+    -- each side of an ROR, each branch of an IF and each arm of a CONSIDER, with the
+    -- names they use followed to what they stand for. Whether each is the whole of a
+    -- side of an ROR is said: a side that is several duties gives each of them as a
+    -- duty of its own. A part inside the part is read: its duties start with the term
+    -- as well, and the term's last day cuts them off. Not read: what follows a HENCE
+    -- or a LEST, which starts later, and what is beside the term, not inside it
     startingAlone = go Set.empty
       where
         go seen e = case e of
           Regulative ann d -> [(False, ann, d)]
-          ROr {} -> [ (True, ann, d) | s <- sidesOf e, Regulative ann d <- [named Set.empty s] ]
+          ROr {} -> concatMap (side seen) (sidesOf e)
+          RAnd _ a b -> go seen a <> go seen b
+          IfThenElse _ _ t f -> go seen t <> go seen f
+          MultiWayIf _ gs o -> concat [ go seen b | MkGuardedExpr _ _ b <- gs ] <> go seen o
+          Consider _ _ bs -> concat [ go seen b | MkBranch _ _ b <- bs ]
           Ended _ _ inner _ -> go seen inner
           App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
           _ -> []
-        named seen = \ case
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> named (Set.insert (getUnique f) seen) b
-          e -> e
+        side seen s = case s of
+          Regulative ann d -> [(True, ann, d)]
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> side (Set.insert (getUnique f) seen) b
+          _ -> go seen s
 
     -- the act that a duty asks for, as a permission that leads to what it led to.
     -- Its times mean the same outside only if they count from the start of the part
