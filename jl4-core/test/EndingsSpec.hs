@@ -10,6 +10,7 @@ module EndingsSpec (spec) where
 import Base
 
 import qualified Data.ByteString as BS
+import Control.Exception (evaluate)
 import Data.Char (isDigit)
 import qualified Data.Text as T
 import Data.Text.Encoding (decodeUtf8)
@@ -31,6 +32,7 @@ import L4.TypeCheck (prettyCheckErrorWithContext)
 import L4.TypeCheck.Types (CheckError (..), CheckErrorWithContext (..), CheckWarning (..), checkErrorCode, severity, Severity (..))
 import qualified Optics
 import System.Directory (doesFileExist)
+import System.Timeout (timeout)
 import Test.Hspec
 
 spec :: Spec
@@ -373,6 +375,16 @@ spec = do
       ofThis ["EXPIRES ON 10", "  (PARTY Seller SHANT leak WITHIN 15) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
       -- the same duty, as a duty, is warned of
       ofThis ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] `shouldReturn` [late]
+    it "reads rules that share a rule many times over in time that does not grow with the ways through them" $ do
+      -- n0 MEANS (n1) RAND (n1), n1 MEANS (n2) RAND (n2), and so on: 2 to the 40th ways through 41 rules
+      ns <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 2 40 "PARTY Seller MUST deliver WITHIN 15"))
+      length [ () | DutyAfterLastDay {} <- ns ] `shouldBe` 1
+      -- three ways at each rule, 25 deep
+      ns3 <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 3 25 "PARTY Seller MUST deliver WITHIN 15"))
+      length [ () | DutyAfterLastDay {} <- ns3 ] `shouldBe` 1
+      -- and the same chain, with the duty on time, is silent
+      ontime <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 2 40 "PARTY Seller MUST deliver WITHIN 8"))
+      length [ () | DutyAfterLastDay {} <- ontime ] `shouldBe` 0
     it "leaves what the file runs to as it was" $
       answers ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] ["(WAITUNTIL 40)"]
         `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 15."])
@@ -426,6 +438,11 @@ spec = do
       kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver WITHIN 5"] `shouldReturn` []
     it "says nothing of a ban that nothing ends" $
       kinds ["PARTY Seller SHANT leak"] `shouldReturn` []
+    it "reads rules that share a rule many times over in time that does not grow with the ways through them" $ do
+      ns <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 2 40 "PARTY Seller SHANT leak"))
+      length [ () | BanEndsWithTerm {} <- ns ] `shouldBe` 1
+      ns3 <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 3 25 "PARTY Seller SHANT leak"))
+      length [ () | BanEndsWithTerm {} <- ns3 ] `shouldBe` 1
     it "leaves what the file runs to as it was" $ do
       (result, notes) <- answers ["EXPIRES ON 10", "  PARTY Seller SHANT leak"] ["PARTY Seller DOES leak AT 3"]
       result `shouldSatisfy` ("DEONTIC BREACHED" `T.isPrefixOf`)
@@ -925,6 +942,22 @@ codes keep body = case checkWithImports (vfsFromList []) (source body) of
 -- | What the checker says of a rule @c@, by code, of the endings and of a @LEST@
 -- out of reach. The rule @undated@ is in every module, and is left out unless @c@
 -- names it.
+-- | Rules @n0@ to @n<depth>@ where each is @fanOut@ copies of the next joined with RAND and the last is
+-- @leaf@, as lines for 'source' that stand after the rule @c@.
+sharedChain :: Int -> Int -> Text -> [Text]
+sharedChain fanOut depth leaf =
+  concat
+    [ [ "", "#GIVETH A DEONTIC Party Act", "#n" <> n i <> " MEANS " <> T.intercalate " RAND " (replicate fanOut ("(n" <> n (i + 1) <> ")")) ]
+    | i <- [0 .. depth - 1] ]
+  <> [ "", "#GIVETH A DEONTIC Party Act", "#n" <> n depth <> " MEANS " <> leaf ]
+  where n = T.pack . show
+
+-- | An action that must finish in this many seconds, forced to the end: a check that does not is a failure, not a hang.
+within :: Int -> IO [a] -> IO [a]
+within secs act = do
+  r <- timeout (secs * 1000000) (act >>= \ xs -> evaluate (length xs) >> pure xs)
+  maybe (expectationFailure ("did not finish in " <> show secs <> " seconds") >> pure []) pure r
+
 kinds :: [Text] -> IO [Text]
 kinds body = do
   r <- withoutErrors body

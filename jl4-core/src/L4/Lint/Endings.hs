@@ -353,22 +353,25 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     -- duty of its own. A part inside the part is read: its duties start with the term
     -- as well, and the term's last day cuts them off. Not read: what follows a HENCE
     -- or a LEST, which starts later, and what is beside the term, not inside it
-    startingAlone = go Set.empty
+    --
+    -- The walk keeps one set of the names it has been into, for the whole walk, as 'reached'
+    -- does: a rule that many others use is read once, and not once for each way to it. A name
+    -- is told apart by whether it is reached as a whole side of an ROR, which is how its duty
+    -- is worded, so a rule reached both ways is read both ways and said once, as a duty
+    startingAlone e0 = go Set.empty [(False, e0)]
       where
-        go seen e = case e of
-          Regulative ann d -> [(False, ann, d)]
-          ROr {} -> concatMap (side seen) (sidesOf e)
-          RAnd _ a b -> go seen a <> go seen b
-          IfThenElse _ _ t f -> go seen t <> go seen f
-          MultiWayIf _ gs o -> concat [ go seen b | MkGuardedExpr _ _ b <- gs ] <> go seen o
-          Consider _ _ bs -> concat [ go seen b | MkBranch _ _ b <- bs ]
-          Ended _ _ inner _ -> go seen inner
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
-          _ -> []
-        side seen s = case s of
-          Regulative ann d -> [(True, ann, d)]
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> side (Set.insert (getUnique f) seen) b
-          _ -> go seen s
+        go _ [] = []
+        go seen ((asSide, e) : rest) = case e of
+          Regulative ann d -> (asSide, ann, d) : go seen rest
+          ROr {} -> go seen ([ (True, s) | s <- sidesOf e ] <> rest)
+          RAnd _ a b -> go seen ((False, a) : (False, b) : rest)
+          IfThenElse _ _ t f -> go seen ((False, t) : (False, f) : rest)
+          MultiWayIf _ gs o -> go seen ([ (False, b) | MkGuardedExpr _ _ b <- gs ] <> [(False, o)] <> rest)
+          Consider _ _ bs -> go seen ([ (False, b) | MkBranch _ _ b <- bs ] <> rest)
+          Ended _ _ inner _ -> go seen ((False, inner) : rest)
+          App _ f _ | Set.notMember (getUnique f, asSide) seen, Just b <- Map.lookup (getUnique f) defs ->
+            go (Set.insert (getUnique f, asSide) seen) ((asSide, b) : rest)
+          _ -> go seen rest
 
     -- the act that a duty asks for, as a permission that leads to what it led to.
     -- Its times mean the same outside only if they count from the start of the part
@@ -509,21 +512,25 @@ endingNotices render m = nubOrdOn key (map earliest raw)
 
     -- the duties an expression starts with, through what joins or chooses them
     starting e = [ x | x@Regulative {} <- standing e ]
-    -- the duties and the endings that stand there from the start
-    standing = go (Set.empty)
+    -- the duties and the endings that stand there from the start, each once: one set of
+    -- the names gone into is kept for the whole walk, as 'reached' keeps it, so that rules
+    -- that share a rule many times over are read in time that grows with their number and
+    -- not with the number of ways through them
+    standing e0 = go Set.empty [e0]
       where
-        go seen e = case e of
-          RAnd _ a b -> go seen a <> go seen b
-          ROr _ a b  -> go seen a <> go seen b
-          IfThenElse _ _ t f -> go seen t <> go seen f
-          MultiWayIf _ gs o -> concat [ go seen b | MkGuardedExpr _ _ b <- gs ] <> go seen o
-          Consider _ _ bs -> concat [ go seen b | MkBranch _ _ b <- bs ]
-          Where _ b _ -> go seen b
-          LetIn _ _ b -> go seen b
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
-          Regulative {} -> [e]
-          Ended _ _ part _ -> e : go seen part
-          _ -> []
+        go _ [] = []
+        go seen (e : rest) = case e of
+          RAnd _ a b -> go seen (a : b : rest)
+          ROr _ a b  -> go seen (a : b : rest)
+          IfThenElse _ _ t f -> go seen (t : f : rest)
+          MultiWayIf _ gs o -> go seen ([ b | MkGuardedExpr _ _ b <- gs ] <> [o] <> rest)
+          Consider _ _ bs -> go seen ([ b | MkBranch _ _ b <- bs ] <> rest)
+          Where _ b _ -> go seen (b : rest)
+          LetIn _ _ b -> go seen (b : rest)
+          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) (b : rest)
+          Regulative {} -> e : go seen rest
+          Ended _ _ part _ -> e : go seen (part : rest)
+          _ -> go seen rest
 
     -- @c ROR (PARTY p MAY leave)@, with nothing after the permission, beside a
     -- side with a duty in it
