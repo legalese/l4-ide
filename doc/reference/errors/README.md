@@ -2431,9 +2431,9 @@ When more than one last day reaches a duty, the warning names the earliest.
 
 It is silent:
 
-- where a notice, a count of something other than days, or a calendar date names the last day, as in `EXPIRES ON end WHEN …`, or where the time of the duty is a date, or a time counted from an anchor;
+- where a notice sets the last day, as in `EXPIRES ON end WHEN …`, or where the last day or the time of the duty is not a plain number (a name, a sum, a calendar date), or the time is counted from an anchor;
 - for an `AFTER` with no `WITHIN`, which opens a window and sets no time to do the duty;
-- where the duty starts after the term starts: it follows a `HENCE`, or it waits for an event, as under `WHEN … DOES …`;
+- where the duty starts after the term starts: it follows a `HENCE`;
 - for a duty that is one of several joined with `RAND`, or chosen by an `IF`, and for a side of an `ROR` that is itself more than one duty;
 - for a duty of `EVERY`, for a permission (`MAY`) and for a ban (`SHANT`), whether alone or as a side of an `ROR`;
 - for a duty due on the last day itself, which is inside the term.
@@ -2466,7 +2466,7 @@ GIVETH A DEONTIC Party Action
 
 A ban ends with the part it is in, when an `EXPIRES` or an `UNTIL` ends that part.
 A ban on subletting should end with the lease, and a duty of secrecy should not.
-L4 cannot tell which this is, so it says so of each ban in such a part, once, with the ban as it is written.
+L4 cannot tell which this is, so it says so of each ban in such a part, once, with the ban as the printer writes it: `SHANT` shows as `MUST NOT`, and a `PROVIDED` condition and the ban's own `WITHIN` are kept.
 It is information and not a warning: `l4 check` succeeds, and `l4 run` runs the file as it did before.
 
 **How to fix it:** if the ban is meant to end with the part, nothing needs to be done.
@@ -2486,9 +2486,9 @@ GIVETH A DEONTIC Party Action
 **When it is silent:**
 
 - for the shorthand `SHANT … UNTIL`, which is there to end a ban;
-- where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`;
+- where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`; a neighbour joined with `RAND` that has an ending of its own does not count, because what is in its part ends with it, and only what follows its ending stands beside this one;
 - for a ban whose own `WITHIN` is a plain number that is not after a fixed last day, because the ban is over by then;
-- for a permission, which is not named;
+- for a permission, which is not named, and for a ban of `EVERY`, which is not read;
 - for a ban in the `LEST` of a duty in the part, which is not read, and for a ban written after the ending, in its `HENCE`, which is not in the part.
 
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
