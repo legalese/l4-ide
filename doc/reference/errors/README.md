@@ -2438,7 +2438,7 @@ GIVETH A DEONTIC Party Action
 If it is meant to go with the term, nothing needs to be done.
 
 **When it is said:** where the last day (`EXPIRES ON n` or `EXPIRES AFTER n`) and the time of the duty can be compared when the file is checked, and the duty starts with the term.
-A number can be compared when it is written out, or when it is the name of a rule that has no inputs and is a plain number, as in `` `rent days` MEANS 15 ``.
+A number can be compared when it is written out, or when it is the name of a rule in the same file that has no inputs and is a plain number, as in `` `rent days` MEANS 15 ``; a name imported from another file, or a body that is itself a `WHERE` or `LET` that works out a number, is not followed.
 The warning shows a time as the author wrote it, `WITHIN` `` `rent days` ``.
 The duties that start with the term are the ones directly in it: a duty on its own, each member of a `RAND`, each side of an `ROR`, each branch of an `IF`, each arm of a `CONSIDER`, the body of a `WHERE` or a `LET`, the rule that a name calls (also when its inputs are given by name), what follows a `RECORD` with a `HENCE`, to any depth, and a duty of `EVERY` that has no `ONCE` or `UPON EACH` line.
 A duty in a rule with a `WHERE` or a `LET` is read as it is without them:
@@ -2473,6 +2473,7 @@ It is silent:
 - for a `RAND` beside the term, joined to it and not inside it;
 - for a duty of `EVERY` that has a `ONCE` or `UPON EACH` line;
 - for a duty that is handed to a rule as an input, as in `` `pass it on` (PARTY Tenant MUST … WITHIN 15) ``: it starts where the rule uses it, which is not followed;
+- for a duty written as a lambda inside a `LET`, which starts where the lambda is applied, which is not followed;
 - for a permission (`MAY`) and for a ban (`SHANT`), wherever they stand;
 - for a duty due on the last day itself, which is inside the term.
 
