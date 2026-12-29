@@ -10,7 +10,7 @@ import qualified Data.Aeson.Types as Aeson
 import qualified Data.Map.Strict as Map
 import Data.Text (Text)
 import Test.Hspec
-import Types (FunctionSummary (..))
+import Types (FunctionSummary (..), OutputSummary)
 
 spec :: Spec
 spec = do
@@ -18,6 +18,12 @@ spec = do
   -- compiled yet is listed from it. An entry written while the service had a
   -- contract path may hold an "isDeontic" key (that path went with card DEON,
   -- option B, 2026-12-04); it still loads, and the key is not written back.
+  describe "OutputSummary" $ do
+    it "refuses a duration too long to write out in full" $ do
+      let summary n = Aeson.eitherDecode ("{\"casesRead\":1,\"casesProcessed\":1,\"casesIgnored\":0,\"processorDurationSec\":" <> n <> ",\"processorCasesPerSec\":1,\"processorQueuedSec\":0}") :: Either String OutputSummary
+      either (`shouldContain` "at most 1024 zeros or decimal places") (const (expectationFailure "it was taken")) (summary "1e999999999")
+      either expectationFailure (const (pure ())) (summary "1.5")
+
   describe "FunctionSummary from the metadata cache" $ do
     it "loads an entry that holds isDeontic, and does not write the key back" $ do
       let decoded :: Either String FunctionSummary

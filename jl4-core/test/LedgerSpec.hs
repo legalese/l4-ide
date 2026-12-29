@@ -222,6 +222,8 @@ pureSpec = describe "L4.Ledger.Row" do
       either (const True) (const False) (renderStamp (1 % 3)) `shouldBe` True
       either (const True) (const False) (renderStamp (-1)) `shouldBe` True
       parseStamp "12.25" `shouldBe` Right (49 % 4)
+      parseStamp ("0." <> Text.replicate 1025 "1")
+        `shouldSatisfy` either (Text.isInfixOf "at most 1024 zeros or decimal places") (const False)
 
     it "writes a trace whose first line is the opening, and refuses any other" do
       traceBlock [(OpeningEvent "`the arrangement`", 64800), (ActEvent "World" check, 65100), (TickEvent, 75601)]

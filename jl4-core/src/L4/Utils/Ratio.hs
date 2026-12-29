@@ -1,4 +1,4 @@
-module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact, writtenExactly, fromScientific, numberExpected) where
+module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact, writtenExactly, fromScientific, fromDecimal, numberExpected) where
 
 import Data.Ratio
 import Base
@@ -21,6 +21,11 @@ fromScientific s
   | Sci.coefficient s == 0 = Just 0
   | abs (Sci.base10Exponent s) > largestPower = Nothing
   | otherwise = Just (toRational s)
+
+-- | A number written as @digits@ with @places@ of them after the point, unless
+-- it is too long to write out ('fromScientific').
+fromDecimal :: Integer -> Int -> Maybe Rational
+fromDecimal digits places = fromScientific (Sci.scientific digits (negate places))
 
 -- | The limit aeson has for the exact numbers it reads itself. A double ends
 -- at about 1.8e308.

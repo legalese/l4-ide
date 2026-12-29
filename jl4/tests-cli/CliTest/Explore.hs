@@ -300,6 +300,12 @@ statePath phrases out = do
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 explore" $ do
+  it "refuses a --at, --now, --until or --grid too long to write out in full" $
+    forM_ ["--at", "--now", "--until", "--grid"] $ \flag -> do
+      Output code _ serr <- runL4 bin ["explore", instants </> "half.l4", flag, "0." <> replicate 1025 '1']
+      (flag, code) `shouldBe` (flag, ExitFailure 1)
+      serr `shouldSatisfy` ("at most 1024 zeros or decimal places" `isInfixOf`)
+
   -- a time stamp that is not a whole number is used as written; the note says
   -- what `l4 explore` will not do with it
   describe "a time stamp in a #TRACE that is not a whole number" $ do

@@ -42,6 +42,7 @@ module Types (
 import Backend.Api (EvalBackend, FnLiteral, LimitHit, Presumption, RunFunction, EvaluatorError (EvaluatorRefused), ResponseWithReason, GraphVizResponse, responseTag)
 import Backend.DecisionQueryPlan (CachedDecisionQuery)
 import L4.FunctionSchema (Parameters, Parameter)
+import L4.Utils.Ratio (fromScientific, numberExpected)
 import Backend.Jl4 (CompiledModule, ModuleContext)
 import BundleStore (BundleStore)
 import Control.Applicative ((<|>))
@@ -655,12 +656,12 @@ instance FromJSON OutputSummary where
       <$> o .: "casesRead"
       <*> o .: "casesProcessed"
       <*> o .: "casesIgnored"
-      <*> fmap toFixed (o .: "processorDurationSec")
-      <*> fmap toFixed (o .: "processorCasesPerSec")
-      <*> fmap toFixed (o .: "processorQueuedSec")
+      <*> (o .: "processorDurationSec" >>= toFixed)
+      <*> (o .: "processorCasesPerSec" >>= toFixed)
+      <*> (o .: "processorQueuedSec" >>= toFixed)
    where
-    toFixed :: Scientific.Scientific -> Centi
-    toFixed = realToFrac
+    toFixed :: Scientific.Scientific -> Parser Centi
+    toFixed = maybe (fail (Text.unpack numberExpected)) (pure . fromRational) . fromScientific
 
 instance ToJSON OutputSummary where
   toJSON os =
