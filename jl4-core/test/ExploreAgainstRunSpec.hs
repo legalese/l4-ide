@@ -30,8 +30,15 @@
 -- The table ('goldenFile') counts each kind in those three classes, with the smallest contract that shows it in each.
 -- It is pinned: a count that goes up, a kind that turns from loud or said to silent, or a kind that disappears without its row being taken out fails the test.
 -- For each silent contract the table names a note, and a run prints its text: which fact the key leaves out and whether the evaluator hands it over, as read on the day the note was written.
--- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for #1489 and for classes 1, 2 and 3 of #1457, and the findings of those kinds went in this test; no mend was built, and none was measured on the corpus.
+-- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for classes 1, 2 and 3 of #1457, and the findings of those kinds went in this test; no mend was built, and none was measured on the corpus.
 -- The fifth shape of class 1 (a failure revealed by an act that a bare variable matched, which the step log never reads) was mended afterwards (legalese/l4-ide#1528); its contracts stay, and its row is gone from the table.
+-- The same was done for #1489, under @--grid@, and was then built: the kinds that @armex@ and @armed@ showed are gone from the table (legalese/l4-ide#1489),
+-- and so are the rows that three repeating contracts (@DO@, @MUST@ and @MAY repeats, OF THE ARMING@) gave under @--grid@, the "no step: waiting" one (3 histories) and the "one state, two futures" ones (3):
+-- they were loud on those contracts, and the two explorations of @DO repeats, OF THE ARMING@ (by regions, and by grid, the only one the change reaches) draw 20 states between them where they drew 9 (2026-12-29).
+-- A review of the first mend found a kind the table did not show, for want of a contract that has it: a duty that arms a later deadline, waiting beside another when the clock reaches it (@armpar@).
+-- It is a subject now, it showed silent rows (1 and 4 histories) under the first mend, and it shows none under the key that holds when each such duty was armed.
+-- A second review found the same under an @ONCE ALL HAVE@ barrier, whose members hand on a sentinel and not the barrier's @HENCE@.
+-- It is held by section 18 of "LtsExploreSpec" and not by a subject here: a barrier member prints as @Sign Tenant@ in a state and as @Sign t@ in a run, and a party written as a constant prints expanded in an edge, so a subject with a barrier shows rows that say nothing about the key (tried on 2026-12-29).
 --
 -- The contracts are those of "SmallScopeSpec" (about a quarter of them in CI, chosen by a hash of the label, with every one that has an anchor, and in the full scope the singles and the pairs of its @Full@ scope that do not take a number, and not the triples of its @Nightly@ one; those that take a number are run by the generator's own coverage test and never explored, so nothing holds them to a graph; the table says how many CI leaves out) and beside them what that generator lacks and the explorer needs.
 -- The shapes that the explorer once answered wrongly are in the CI half always, not by the luck of the sampling: #1165, #1167, #1168, #1169, #1192, #1217, #1288, #1358, #1375, #1377, #1383 and #1436, most of them cut down from the issues' own contracts (#1375's is a fixture's), with the keeping of cells that the issues' properties asked for, and the four kinds of #1457 (the issue's reader's contracts) with a fifth shape of its class 1 (its comment's).
@@ -356,6 +363,7 @@ shapeSubjects full =
 handSubjects :: [Subject]
 handSubjects =
   [ Subject "armex: an anchor, entered at 0 or at 1" "anchor" armex "e" (historiesOf [("P", "z"), ("P", "x"), ("Q", "y")] 3 [[0, 1, 6], [1, 1, 6], [4, 6, 8], [0, 0, 5], [1, 2, 7]]) True False
+  , Subject "armpar: an anchor, the duty that arms it entered at 0 or at 1, waiting beside another" "anchor" armpar "e" (historiesOf [("P", "z"), ("R", "w"), ("P", "x"), ("Q", "y")] 4 [[0, 1, 2, 6], [1, 1, 2, 6], [0, 1, 2, 5], [1, 1, 2, 5], [0, 0, 2, 7]]) True False
   , Subject "armed: an anchor, entered at 0 or at 4" "anchor" armed "d" (historiesOf [("P", "z"), ("P", "x"), ("Q", "y")] 3 [[4, 6, 14], [4, 6, 12], [0, 6, 12], [4, 5, 14]]) True False
   , Subject "lap: a rent that comes round" "repeat" lap "rent" (historiesOf [("Alice", "pay")] 3 [[0, 0, 0], [30, 30, 30], [10, 30, 31], [31, 31, 31]]) False True
   , Subject "owed: a rule under an UNTIL" "ending" owed "deal" (historiesOf [("Alice", "pay"), ("Bob", "stop")] 2 [[30, 36], [35, 36], [31, 36]]) False False
@@ -368,6 +376,14 @@ handSubjects =
       , "e MEANS"
       , "  PARTY P MAY z WITHIN 4"
       , "    HENCE (PARTY P MUST x WITHIN 0 OF 6 HENCE (PARTY Q MUST y WITHIN 5 OF THE ARMING))" ]
+    armpar = Text.unlines
+      [ "DECLARE Who IS ONE OF P, Q, R"
+      , "DECLARE Step IS ONE OF x, y, z, w"
+      , "GIVETH A DEONTIC Who Step"
+      , "e MEANS"
+      , "  (PARTY P MAY z WITHIN 4"
+      , "    HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE (PARTY Q MUST y WITHIN 5 OF THE ARMING)))"
+      , "  RAND (PARTY R MAY w WITHIN 4)" ]
     armed = Text.unlines
       [ "DECLARE Who IS ONE OF P, Q"
       , "DECLARE Step IS ONE OF x, y, z"
@@ -1226,13 +1242,7 @@ twinNotes =
 -- this note's kind.
 silentNotes :: [(Text, [Text], Text)]
 silentNotes =
-  [ ( "armex"
-    , ["no step: the run is fulfilled", "the run is waiting and the state's own path is breached", "the run is fulfilled, the state is breached"]
-    , "the deadline of the later duty, which counts from THE ARMING (legalese/l4-ide#1489): under a HENCE THE ARMING is when the duty it continues was entered (lifecycleArmingUnique, kept in the environment of each live duty), so two histories that enter that duty at other instants leave the later duty with other deadlines; stateKey (L4/Lts/Explore.hs) works out each live duty's deadline (liveDeadlines) and by grid keeps the clock and not the deadlines (ClockKept); a reviewer's trial of keeping those deadlines by grid took all its findings away in this test (2026-12-28); no mend was built" )
-  , ( "armed"
-    , ["no step: the run is fulfilled", "the run is waiting and the state's own path is breached", "the run is fulfilled, the state is breached"]
-    , "the deadline of the later duty, which counts from THE ARMING (legalese/l4-ide#1489): the same fact as armex" )
-  , ( "#1457 class 1"
+  [ ( "#1457 class 1"
     , ["the breach differs in who fails"]
     , "a side lost inside what still runs, once the position is in breach (legalese/l4-ide#1457 section 1): lostFailureEntries answers [] for a breached residual (L4/Lts/Explore.hs); a reviewer's trial of asking it for a breached residual too took this kind's findings away in this test (2026-12-28), so the evaluator hands the fact over; no mend was built" )
   , ( "#1457 class 2"

@@ -20,14 +20,28 @@
 -- at, which says which line follows the join, and everything its environment
 -- has that can differ between positions, which says what the line reads.
 --
--- What differs between positions for no reason is left out: the instants the
--- evaluator binds (@THE ARMING@ and the like; the key drops the clock, see
--- "L4.Lts.Explore"), and the numbers it gives the markers it makes during a
--- run. So is a top-level name that no other definition is spelled like, so
--- that whether the replay happened to work out a party written as one makes
--- no difference. A top-level name that another is spelled like (two sections
--- each with a rule of one name) is listed by what it stands for, because the
--- printed residual cannot tell the two apart.
+-- What differs between positions for no reason is left out: the numbers it
+-- gives the markers it makes during a run. So is a top-level name that no
+-- other definition is spelled like, so that whether the replay happened to
+-- work out a party written as one makes no difference. A top-level name that
+-- another is spelled like (two sections each with a rule of one name) is
+-- listed by what it stands for, because the printed residual cannot tell the
+-- two apart.
+--
+-- The instants the evaluator binds (@THE ARMING@ and the like) differ between
+-- positions that print alike. Under @--grid@, whose key holds the clock, the
+-- text says the instant of each one that something in it reads as a value: a
+-- guard (@PROVIDED (THE JOIN MINUS THE ARMING) AT MOST 3@), or an argument or a
+-- @WHERE@ name that a guard goes on to read ('scInstants', legalese/l4-ide#1489).
+-- One written in the @HENCE@ or @LEST@ of a duty is not said there, because it
+-- is that duty's own and not the one its environment holds: the key holds the
+-- instant the duty was armed at beside this text ('L4.Lts.Explore.armedAt').
+-- One in a duty that a name stands for is said as its environment holds it,
+-- though handing the duty on binds it anew: that merges nothing and costs states.
+-- An instant that is the anchor of a deadline is not said either: the key holds
+-- the deadline it fixes. By regions none of them is said, and two positions
+-- whose live deadlines come in the same order are one state
+-- ('L4.Lts.Explore.ClockDropped').
 --
 -- Two positions with the same text stand for the same things, up to the depth
 -- 'depthLimit'. Deeper than that the text stops, and the names it stopped at
@@ -52,6 +66,7 @@ import Base.Text (textShow)
 import qualified Optics
 
 import L4.Evaluate.ValueLazy
+import qualified L4.EvaluateLazy.Machine as Machine
 import L4.Print (LayoutPrinter, prettyLayout)
 import L4.Syntax
 
@@ -66,6 +81,9 @@ data Scope = MkScope
     -- ^ the section @GIVEN@s. They are top-level names, but "L4.Discharge"
     -- passes each to its readers as a parameter under the same unique, so a
     -- @WITH@ gives it another value in the environment
+  , scInstants :: !Bool
+    -- ^ say the instant of each @THE ARMING@, @THE JOIN@ and @THE DEADLINE@
+    -- that the text reads as a value
   }
 
 -- | One part of a position.
@@ -74,6 +92,10 @@ data Root
     -- ^ an expression of the residual, as written (what the replay worked out
     -- is in its environment and is not read back into it), and the
     -- environment it closed over
+  | RootNext !Environment !(Expr Resolved)
+    -- ^ the same, for the @HENCE@ or the @LEST@ of an obligation that waits: a
+    -- lifecycle noun written in it is that obligation's, and is not in the
+    -- environment yet
   | RootEnv !Environment !Text
     -- ^ everything that can vary in the environment of a member waiting on a
     -- join, and where in the source the @EVERY@ it belongs to is written
@@ -126,17 +148,8 @@ meanings scope roots = do
   let walk = MkWalk {wkScope = scope, wkSeen = seen, wkCount = count, wkDepth = depth, wkLabel = label, wkCut = cut}
       named what act = writeIORef walk.wkLabel what *> act
   texts <- for roots \ case
-    RootExpr env e -> do
-      bound <- for [ (r, rf) | r <- namesIn e, Just rf <- [runBound walk env r] ] \ (r, rf) -> do
-        let name = unqualifiedNameToText (getOriginal r)
-        labelled name <$> named name (reference walk rf)
-      -- a name the replay resolves at the top level means the same in every
-      -- position, but two definitions can be spelled alike (two sections
-      -- each with a rule of one name), and the printed residual says only the
-      -- spelling: for those the key holds which definition it is
-      let which = [ labelled (unqualifiedNameToText (getOriginal r)) ("c " <> nameKey r)
-                  | r <- namesIn e, isNothing (runBound walk env r), isAmbiguous walk (getUnique r) ]
-      pure (bound <> which)
+    RootExpr env e -> (<>) <$> rootNames walk named env e <*> instants walk env (pointsIn [e])
+    RootNext env e -> rootNames walk named env e
     RootEnv env site -> do
       entries <- for [ (u, rf) | (u, rf) <- Map.toList env, varies walk u ] \ (u, rf) ->
         labelled (if u.sort == 'e' then "e" else textShow u) <$> named "a value a join reads" (reference walk rf)
@@ -147,9 +160,46 @@ meanings scope roots = do
   pure (concat texts, nubOrd (reverse stopped))
   where
     labelled name text = name <> "=" <> text
+    rootNames walk named env e = do
+      bound <- for [ (r, rf) | r <- namesIn e, Just rf <- [runBound walk env r] ] \ (r, rf) -> do
+        let name = unqualifiedNameToText (getOriginal r)
+        labelled name <$> named name (reference walk rf)
+      -- a name the replay resolves at the top level means the same in every
+      -- position, but two definitions can be spelled alike (two sections
+      -- each with a rule of one name), and the printed residual says only the
+      -- spelling: for those the key holds which definition it is
+      let which = [ labelled (unqualifiedNameToText (getOriginal r)) ("c " <> nameKey r)
+                  | r <- namesIn e, isNothing (runBound walk env r), isAmbiguous walk (getUnique r) ]
+      pure (bound <> which)
 
 namesIn :: Expr Resolved -> [Resolved]
 namesIn = Optics.toListOf (Optics.gplate @Resolved)
+
+-- | The lifecycle nouns that an expression, or a part of a rule, reads as values
+-- in the environment it is written in. The @HENCE@ and the @LEST@ of a duty
+-- written inside it are left out: a noun there is that duty's own.
+pointsIn :: Optics.GPlate (Expr Resolved) x => x -> [LifecyclePoint]
+pointsIn = nubOrd . concatMap point . Optics.toListOf (Optics.gplate @(Expr Resolved))
+  where
+    point = \ case
+      Lifecycle _ p  -> [p]
+      Regulative _ d -> pointsIn d {hence = Nothing, lest = Nothing}
+      e              -> pointsIn e
+
+-- | What an environment holds for these nouns, when the text is to say it. A
+-- noun that it does not hold is bound when the thing is handed on.
+instants :: Walk -> Environment -> [LifecyclePoint] -> IO [Text]
+instants walk env ps
+  | walk.wkScope.scInstants, Just held <- Machine.lifecycleOf env =
+      sequence
+        [ ((lifecyclePointWords p <> "=") <>) <$> reference walk rf
+        | p <- ps
+        , Just rf <- [case p of
+            LifecycleJoin     -> held.join
+            LifecycleDeadline -> held.deadline
+            LifecycleArming   -> Just held.armed
+            LifecycleInstant  -> Nothing] ]
+  | otherwise = pure []
 
 -- | Whether what an environment holds under this unique can differ between
 -- positions: not a builtin (@b@), an instant the evaluator binds (@l@) or a
@@ -282,18 +332,24 @@ written walk env = \ case
 -- with no arguments, are written as their values are, so that whether the
 -- replay happened to work one out makes no difference.
 suspended :: Walk -> Environment -> Expr Resolved -> IO Text
-suspended walk env = \ case
+suspended walk env e = suspendedReading (pointsIn [e]) walk env e
+
+-- | The same, with the lifecycle nouns whose instants its own text is said to read.
+suspendedReading :: [LifecyclePoint] -> Walk -> Environment -> Expr Resolved -> IO Text
+suspendedReading ps walk env = \ case
   Lit _ (NumericLit _ r) -> pure ("n " <> textShow r)
   Lit _ (StringLit _ s)  -> pure ("s " <> textShow s)
   App _ r []
     | Nothing <- runBound walk env r
     , Set.member (getUnique r) walk.wkScope.scTopLevel -> pure ("c " <> nameKey r)
-  e -> syntax walk env (prettyLayout e) (namesIn e)
+  e -> syntax walk env (prettyLayout e) (namesIn e) ps
 
-syntax :: Walk -> Environment -> Text -> [Resolved] -> IO Text
-syntax walk env printed rs = do
+-- | An expression as it prints, what its names stand for, and the instants it reads.
+syntax :: Walk -> Environment -> Text -> [Resolved] -> [LifecyclePoint] -> IO Text
+syntax walk env printed rs ps = do
   names <- namesOf walk env rs
-  pure ("`" <> printed <> "`" <> names)
+  at' <- instants walk env ps
+  pure ("`" <> printed <> "`" <> names <> Text.concat [ "[" <> t <> "]" | t <- at' ])
 
 value :: Walk -> WHNF -> IO Text
 value walk = \ case
@@ -315,8 +371,8 @@ value walk = \ case
     act' <- whole env act
     opens' <- either (maybe (pure "-") (whole env)) (maybe (pure "-") (value walk)) opens
     due' <- either (maybe (pure "-") (whole env)) (value walk) due
-    hence' <- suspended walk env hence
-    lest' <- maybe (pure "-") (suspended walk env) lest
+    hence' <- next env hence
+    lest' <- maybe (pure "-") (next env) lest
     pure (Text.unwords ["obligation", party', act', opens', due', hence', lest'])
   ValROp env op l r -> do
     l' <- either (suspended walk env) (value walk) l
@@ -347,5 +403,8 @@ value walk = \ case
       args' <- traverse (reference walk) args
       pure ("(" <> Text.unwords (tag : args') <> ")")
     -- a part of a contract as it prints, with the names in it
-    whole :: (LayoutPrinter x, Optics.GPlate Resolved x) => Environment -> x -> IO Text
-    whole env x = syntax walk env (prettyLayout x) (Optics.toListOf (Optics.gplate @Resolved) x)
+    whole :: (LayoutPrinter x, Optics.GPlate Resolved x, Optics.GPlate (Expr Resolved) x) => Environment -> x -> IO Text
+    whole env x = syntax walk env (prettyLayout x) (Optics.toListOf (Optics.gplate @Resolved) x) (pointsIn x)
+    -- what an obligation hands on: a noun written in it is the obligation's own. What a name in it stands for is
+    -- written as anywhere else, since the walk writes a shared reference once and a guard can read the same name
+    next = suspendedReading [] walk

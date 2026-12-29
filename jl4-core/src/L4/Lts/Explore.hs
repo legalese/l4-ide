@@ -175,7 +175,7 @@ import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
 import L4.Evaluate.ValueLazy hiding (Blame)
-import L4.EvaluateLazy.Machine (anchorInstant, eventsInRunOrder, lifecycleActorUnique, lifecycleGroupDeadlineUnique, outOfDateOrderRefusal, pattern ValFulfilled)
+import L4.EvaluateLazy.Machine (anchorInstant, eventsInRunOrder, joinCheckpointName, joinFailpointName, lifecycleActorUnique, lifecycleArmedUnique, lifecycleGroupDeadlineUnique, outOfDateOrderRefusal, pattern ValFulfilled)
 import L4.EvaluateLazy
   ( EntityInfo
   , EvalConfig (..)
@@ -407,6 +407,13 @@ data ReadSites = MkReadSites
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
+  , rsMentionsArming :: !Bool
+    -- ^ the modules write @THE ARMING@ somewhere, as an anchor or on its own. Only then does
+    -- 'stateKey' look for an obligation whose continuation counts from the instant it was armed
+    -- at (legalese/l4-ide#1489)
+  , rsArmingRules :: !(Set Unique)
+    -- ^ the rules among those the modules reach that write @THE ARMING@, directly or by naming
+    -- a rule that does ('armingContinuation')
   }
 
 -- | What a module defines at its top level that a residual can print in place
@@ -563,6 +570,8 @@ readSitesOf main imported = MkReadSites
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
   , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
+  , rsMentionsArming = any writesArming everyExpr -- every expression is a root, so one nested in a @HENCE@ counts
+  , rsArmingRules = armers
   }
   where
     inputRules = Set.fromList [ getUnique n | (n, ps, _) <- rules, not (null ps) ]
@@ -603,6 +612,8 @@ readSitesOf main imported = MkReadSites
     -- @ADVISE@): a force that does is cached as it first was
     recorders = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, recordsDirectly body ])
     recordsDirectly body = not (null [ () | Record {} <- subExprsOf body ])
+    -- the rules that write @THE ARMING@, directly or by naming one that does
+    armers = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, writesArming body ])
     -- the rules that record in the acting party's own ledger, and what an
     -- obligation works out before its own hand-off
     ownWriters = fixpoint (Set.fromList [ getUnique name | (name, body, _) <- allDecides, recordsOwn body ])
@@ -628,6 +639,33 @@ readSitesOf main imported = MkReadSites
 -- cell kept that no property needed costs states, not soundness.
 keepCells :: [(Text, Bool)] -> ReadSites -> ReadSites
 keepCells cells sites = sites {rsCells = Map.unionWith (||) (Map.fromListWith (||) cells) sites.rsCells}
+
+-- | Whether an expression, or a part of it, writes @THE ARMING@ of the duty it is the continuation of:
+-- as a value, or as the anchor of a deadline, an opening or the deadline of a join. The @HENCE@ and
+-- the @LEST@ of a duty written inside it are not looked into: @THE ARMING@ there is that duty's own.
+writesArming :: Expr Resolved -> Bool
+writesArming = \ case
+  Lifecycle _ LifecycleArming -> True
+  Regulative _ d ->
+    any isArming (anchorsOf d)
+      || any writesArming (concat [ children d.subject, children d.action, children d.opens, children d.due, children d.until, children d.join ])
+  e -> any writesArming (children e)
+  where
+    anchorsOf d =
+      [ a | Just (MkDeadline _ _ (Just a)) <- [d.due] ]
+        <> [ a | Just (MkOpening _ _ (Just a)) <- [d.opens] ]
+        <> [ a | Just (JoinOnce _ _ (Just (MkDeadline _ _ (Just a)))) <- [d.join] ]
+
+-- | The expressions directly inside a syntax node.
+children :: Optics.GPlate (Expr Resolved) x => x -> [Expr Resolved]
+children = Optics.toListOf (Optics.gplate @(Expr Resolved))
+
+-- | An anchor that counts from the arming of the duty it is written in.
+isArming :: Anchor Resolved -> Bool
+isArming = \ case
+  AnchorArming _ -> True
+  AnchorAt _ (Lifecycle _ LifecycleArming) -> True
+  _ -> False
 
 exprsOf :: Module Resolved -> [Expr Resolved]
 exprsOf = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
@@ -1307,7 +1345,18 @@ data ClockKey
     -- the position stands, and the printed residual does not say it for an
     -- anchored one: two positions that differ only in that were one state
     -- (smucclaw/l4-ide, the explorer's X1)
-  | ClockKept !Rational
+  | ClockKept !Rational ![Maybe Rational] ![Maybe Rational] ![Maybe Rational]
+    -- ^ the clock; the instant of each live deadline and of each window opening
+    -- where it is known; and, where the modules write @THE ARMING@, the instant
+    -- each live obligation was armed at whose continuation can count from it
+    -- ('armedAt'; the others have none). By grid the clock is the state's own,
+    -- but two histories that reach the same clock can leave a duty with other
+    -- deadlines: a deadline written @WITHIN 5 OF THE ARMING@ counts from the
+    -- instant the duty it continues was entered, which the printed residual does
+    -- not say. It is in the deadline of a duty that is live, and in the
+    -- arming of the duty whose continuation holds it, while that duty waits
+    -- (legalese/l4-ide#1489). An instant that a guard reads is in neither, and is said
+    -- with what the names stand for ('skMeaning', "L4.Lts.Explore.Meaning")
   deriving stock (Eq, Ord, Show)
 
 -- | What the state key leaves out, for the coverage.
@@ -1323,7 +1372,8 @@ data KeyNotes = MkKeyNotes
   , knHeld          :: ![Maybe Rational]
     -- ^ the instants of the live deadlines, then of the openings, obligation by
     -- obligation in the residual's order, so that two positions with one key
-    -- line up. The key keeps their order and which have passed, not the instants
+    -- line up. By regions the key keeps their order and which have passed, not the instants;
+    -- by grid it keeps the instants ('ClockKept')
   , knPassed        :: !Bool
     -- ^ the clock has passed a live deadline
   , knDated         :: ![Rational]
@@ -1422,10 +1472,16 @@ stateKey ex events pos = do
       ([], [])    -> pure ("no obligation in force reads it", True, [])
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
+  armings <- case ex.exOptions.eoTime of
+    Grid _ | ex.exSites.rsMentionsArming -> for (obligationsOf pos) (armedAt ex pos)
+    _ -> pure []
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
       clock = case ex.exOptions.eoTime of
         Regions -> ClockDropped [ pos.posClock > d | (_, Just (Right d)) <- deadlines ] dueRanks openRanks
-        Grid _  -> ClockKept pos.posClock
+        Grid _  -> ClockKept pos.posClock (map instantOf [ d | (_, d) <- deadlines ]) (map instantOf openings) armings
+      instantOf = \ case
+        Just (Right t) -> Just t
+        _ -> Nothing
       -- a breached position holds on to what it still waits on: two that blame
       -- the same party are not one state when one has a sibling pending
       waiting = waitingLines True pos [ d | (_, d) <- deadlines ] openings
@@ -1446,7 +1502,10 @@ stateKey ex events pos = do
       pure (parts' <> continuation)
   let verdictParts = [ RootText (verdictKeyText v) | Just v <- [breachVerdictOf pos] ]
                      <> [ RootText ("failure outside the residual, at the clock: " <> l) | l <- lostFailures (pathActs events) pos ]
-  (held, cut) <- keyMeanings ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
+  let onGrid = case ex.exOptions.eoTime of
+        Grid _  -> True
+        Regions -> False
+  (held, cut) <- keyMeanings onGrid ex pos (parts <> verdictParts <> pendingParts <> ledgerParts <> concat [ ps | (_, (_, _, ps)) <- cafs ])
   groups <- groupLines ex pos
   actors <- if ex.exSites.rsOwnLedger then actorLines pos else pure ""
   let addressed = any holdsAddress ([residual, waitingText waiting, groups, actors] <> held)
@@ -1491,14 +1550,15 @@ stateKey ex events pos = do
         contract = pure (prettyLayout v, True, [RootValue v])
 
 -- | What the names in the parts of a position stand for ('meanings'), and
--- what was too deep to write.
-keyMeanings :: Explorer -> Position -> [Root] -> IO ([Text], [Text])
-keyMeanings ex pos = meanings scope
+-- what was too deep to write; with the instants they read when asked for ('scInstants').
+keyMeanings :: Bool -> Explorer -> Position -> [Root] -> IO ([Text], [Text])
+keyMeanings withInstants ex pos = meanings scope
   where
     scope = MkScope
       { scTopLevel = pos.posReplayScope
       , scAmbiguous = ex.exSites.rsAmbiguous
-      , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens }
+      , scRebound = Map.keysSet ex.exSites.rsReads.mrSectionGivens
+      , scInstants = withInstants }
 
 -- | The state key as text, without the acts of a path: two positions with the same text are one state, except that
 -- two that lost a side by acts only the path tells apart (an act no rule reads, or one with a field) print alike here
@@ -1528,7 +1588,7 @@ timeSignature ex pos = do
     Just v  -> canonResidual pos.posReplayScope (withoutTimes v)
     Nothing -> pure (standingText pos.posResult, [])
   (cells, _, _, ledgerParts) <- projectLedger ex.exSites pos.posResult.ledger
-  (held, _) <- keyMeanings ex pos (parts <> ledgerParts)
+  (held, _) <- keyMeanings False ex pos (parts <> ledgerParts)
   deadlines <- liveDeadlines ex pos
   openings <- for (obligationsOf pos) (openingOf pos.posClock)
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
@@ -1704,10 +1764,10 @@ reifyResidual scope = \ case
     (t', m4) <- case t of
       Left mt -> first Left <$> inside env mt
       Right x -> pure (Right x, [])
-    (f', m5) <- expr env f
+    (f', m5) <- next env f
     (l', m6) <- case l of
       Nothing -> pure (Nothing, [])
-      Just e  -> first Just <$> expr env e
+      Just e  -> first Just <$> next env e
     -- a member waiting on a join: what comes after it is not written here
     let waits = any ((== 's') . (.sort) . getUnique) (concatMap (Optics.toListOf (Optics.gplate @Resolved)) (f : maybeToList l))
     pure (ValObligation env p' a' o' t' f' l', concat [m1, m2, m3, m4, m5, m6, [ RootEnv env (maybe "" prettySrcRange (rangeOf a)) | waits ]])
@@ -1723,6 +1783,7 @@ reifyResidual scope = \ case
     expr env e = do
       e' <- reifyLocals scope env e
       pure (e', [RootExpr env e])
+    next env e = second (const [RootNext env e]) <$> expr env e
     inside :: Optics.GPlate (Expr Resolved) x => Environment -> x -> IO (x, [Root])
     inside env x = do
       x' <- Optics.traverseOf (Optics.gplate @(Expr Resolved)) (reifyLocals scope env) x
@@ -1799,6 +1860,84 @@ liveDeadlines :: Explorer -> Position -> IO [(RawObligation NF, Maybe (Either Te
 liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
   Left Nothing -> pure (raw, Nothing)
   _ -> (raw,) . Just <$> deadlineOf ex.exClosed pos raw
+
+-- | The instant an obligation still waiting was armed at, as the machine left it in
+-- the obligation's environment ('lifecycleArmedUnique'), when its continuation can count
+-- @THE ARMING@ from it: nothing the residual prints says it, and it is not the deadline
+-- of anything that is live yet (legalese/l4-ide#1489). 'Nothing' for an obligation of the
+-- outset, which has none, for one whose continuation cannot, and for a value not worked out.
+armedAt :: Explorer -> Position -> RawObligation NF -> IO (Maybe Rational)
+armedAt ex pos raw = do
+  counts <- armingContinuation ex.exSites sameEverywhere raw
+  case Map.lookup lifecycleArmedUnique raw.roEnv of
+    Just rf | counts -> (\ case
+      WHNF v           -> either (const Nothing) Just (anchorInstant v)
+      WHNFWhen _ v _ _ -> either (const Nothing) Just (anchorInstant v)
+      Unevaluated{}    -> Nothing) <$> readIORef rf.pointer
+    _ -> pure Nothing
+  where
+    -- a top-level rule, which 'rsArmingRules' answers for; a section @GIVEN@ is one by name, and holds what a
+    -- @WITH@ gave it
+    sameEverywhere u = Set.member u pos.posReplayScope && Map.notMember u ex.exSites.rsReads.mrSectionGivens
+
+-- | Whether what an obligation hands on can read @THE ARMING@: its @HENCE@ or @LEST@ writes it,
+-- or names a rule that does ('rsArmingRules'), or names a value the residual binds that does
+-- (an argument passed in: @after k@ hands on @k@). It answers yes where it cannot tell, which costs
+-- states and merges none.
+--
+-- A name is followed once, whatever the rules name each other (a rent that comes round is a rule that
+-- names itself), and is looked up where the text that names it was written: in the environment of the
+-- obligation for its own @HENCE@, in the thunk's for what the thunk names. A value already worked out is
+-- read for every contract in it: an obligation, the operands of an @RAND@ or @ROR@, an @EVERY@, the cells
+-- of a list or a record, the body of a function. One that is worked out again when a @RECALL@ answers
+-- otherwise is read as written too, since what it was is not what it will be. The hand-on of a barrier
+-- member is taken to read it, because the barrier holds its @HENCE@ and @LEST@ and not the member.
+armingContinuation :: ReadSites -> (Unique -> Bool) -> RawObligation NF -> IO Bool
+armingContinuation sites sameEverywhere raw = do
+  seen <- newIORef Set.empty
+  anyM (mayRead seen raw.roEnv) (raw.roHence : maybeToList raw.roLest)
+  where
+    mayRead seen env e
+      | writesArming e || not (Set.disjoint (Set.fromList (map getUnique names)) sites.rsArmingRules) = pure True
+      | otherwise = anyM (follow seen) (mapMaybe bound names)
+      where
+        names = Optics.toListOf (Optics.gplate @Resolved) e
+        bound n = if sameEverywhere (getUnique n) then Nothing else Map.lookup (getUnique n) env
+    follow seen rf = do
+      followed <- Set.member rf.address <$> readIORef seen
+      if followed then pure False else do
+        modifyIORef' seen (Set.insert rf.address)
+        readIORef rf.pointer >>= \ case
+          Unevaluated _ e env -> mayRead seen env e
+          WHNF v              -> worked seen v
+          WHNFWhen _ v e env  -> anyM id [worked seen v, mayRead seen env e]
+    worked :: IORef (Set Address) -> WHNF -> IO Bool
+    worked seen = \ case
+      -- the sentinel a member of an @ONCE ALL HAVE@ barrier hands on in place of the barrier's own @HENCE@
+      -- and @LEST@, which are not in its environment
+      ValUnappliedConstructor n -> pure (rawName (getOriginal n) `elem` [NormalName joinCheckpointName, NormalName joinFailpointName])
+      -- its own @HENCE@ and @LEST@ are armed by it, and not by the obligation that hands it on
+      ValObligation env party act opens due _ _ -> anyM id $
+        [ mayRead seen env e | e <- concat [ either pure (const []) party, children act, either children (const []) opens, either children (const []) due ] ]
+          <> [ pure (either (maybe False openingArms) (const False) opens || either (maybe False deadlineArms) (const False) due) ]
+      ValROp env _ l r    -> anyM (either (mayRead seen env) (worked seen)) [l, r]
+      ValQuantified env d -> mayRead seen env (Regulative emptyAnno d)
+      ValHeld answer v    -> anyM (worked seen) [answer, v]
+      ValGroup shown grp  -> anyM id [worked seen shown, mayRead seen grp.env (Regulative emptyAnno grp.rule)]
+      ValClosure _ body env -> mayRead seen env body
+      ValCons x xs          -> anyM (follow seen) [x, xs]
+      ValConstructor _ args -> anyM (follow seen) args
+      ValPartialTernary _ a    -> follow seen a
+      ValPartialTernary2 _ a b -> anyM (follow seen) [a, b]
+      ValEnvironment _      -> pure True
+      _                     -> pure False
+    deadlineArms = \ case
+      MkDeadline _ _ (Just a) -> isArming a
+      _                       -> False
+    openingArms = \ case
+      MkOpening _ _ (Just a) -> isArming a
+      _                      -> False
+    anyM f = foldr (\ x rest -> f x >>= \ b -> if b then pure True else rest) (pure False)
 
 -- | What an expression is cached under: its text, the numbers it holds as they are
 -- (the text writes one with no terminating decimal through a 'Double', so two
