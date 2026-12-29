@@ -58,9 +58,9 @@ IMPORT prelude
 #EVAL setSize (`with some` (setFromList (LIST 3)))
 #EVAL setSize (`without some` (setFromList (LIST 1, 3)))
 
-§§ `A later line says what the inputs are`
+§§ `A call above the rule types its inputs, pinned until issue 1653 is settled`
 
--- A call above the rule has said the inputs are sets before the rule is read.
+-- Today's behaviour, pinned until legalese/l4-ide#1653 is settled: the call above says the inputs are sets before the rule is read; below it, the same call is a type mismatch.
 #EVAL setSize (`joined` (setFromList (LIST 1)) (setFromList (LIST 2)))
 
 `joined` MEANS

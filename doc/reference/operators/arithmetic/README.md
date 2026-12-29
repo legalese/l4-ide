@@ -71,12 +71,13 @@ but is here of type
 ```
 
 Declare the inputs (`GIVEN x IS A TIME`, `y IS A TIME`) if the rule is about times.
-A call written above the rule does say what the inputs are, so the same call placed there makes `gap` a difference of two times.
+Today a call written above the rule can settle its inputs, so the same file may load in one order and not in the other.
+That is a fault ([#1653](https://github.com/legalese/l4-ide/issues/1653)), not a way to write the rule: declare the inputs.
 
 The same reading can settle which of your own definitions of another name applies.
 With `describe` defined both on a `NUMBER` and on a `SET OF NUMBER`, `describe (x + y)` is the one on numbers, and a call on two sets is a type error.
 
-`EQUALS` takes any type, so here the file has to say what at least one side is, for example through a call of the rule in another rule.
+`EQUALS` takes any type, so here the file has to say what at least one side is: declare the inputs.
 If nothing does, or what it says is a set, the `EQUALS` is reported as ambiguous.
 Some tools reprint a module without its `#EVAL` lines, so do not leave the type to a `#EVAL` alone.
 
