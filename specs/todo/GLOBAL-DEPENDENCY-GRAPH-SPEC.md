@@ -136,7 +136,9 @@ New module `L4.DependencyGraph` in `jl4-core`. Depends on the resolved AST (`Mod
 
 ## Cycles of rules: rulings L3, L4 and the scope ruling
 
-Status, 2026-11-23 (older): proposed, not landed.
+What is built, for a first reader: `specs/as-built/rules-that-start-again.md`. Where this section differs from it, that page is right.
+
+Status, 2026-11-23 (older; it is on `unstable` now): proposed, not landed.
 Ruling L3 ships only "after card L2’s run-time stop exists" (below), and that stop has been on `unstable` since 2026-11-23 (legalese/l4-ide#855, merged as b33800df7).
 It was built on `feat/cycle-report-1075`, and is on `unstable` now.
 This is not the computed-field pass sketched above.

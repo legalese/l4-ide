@@ -292,7 +292,7 @@ binder — not an error, because the ranking is deliberate and R5 rules it. The 
 supplying a value which is then shadowed should not be silent, since that is a caller-visible lie.
 
 **Related, and not the same.** This is distinct from `LET` shadowing a name in scope, which is
-already an error (R9, §11.13). The gap is specifically the 0-ary `WHERE` local.
+already an error (R9, §11.13) _(over another name of the same rule; over a section `GIVEN` a `LET` is accepted as silently as a `WHERE`)_. The gap is specifically the 0-ary `WHERE` local.
 
 ---
 

@@ -25,7 +25,7 @@ Excel-compatible date helpers: serial conversion (including Excel's 1900 leap-ye
 | `dateFromExcelSerial` serial     | `NUMBER → EITHER STRING DATE` | DATE from a 1900-system serial; serial 60 (the phantom 29 Feb 1900) is a LEFT  |
 | `dateFromExcelSerial1904` serial | `NUMBER → EITHER STRING DATE` | DATE from a 1904-system serial                                                 |
 
-In a file that also has `IMPORT periods`, `day`, `month` and `year` are read as that library's period words and fail the check; use the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR` there, which need no import (see [Calendar periods](../regulative/periods.md#the-limits) and [smucclaw/l4-ide#1137](https://github.com/smucclaw/l4-ide/issues/1137)).
+In a file that also has `IMPORT periods`, `day`, `month` and `year` of a date still work, except on a name that is defined further down the file with no `GIVETH`, where the checker cannot tell them from that library's period words; the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR` need no import and have no such limit (see [Calendar periods](../regulative/periods.md#the-limits) and [smucclaw/l4-ide#1137](https://github.com/smucclaw/l4-ide/issues/1137)).
 
 ## Clock and parsing
 

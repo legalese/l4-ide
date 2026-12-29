@@ -1,5 +1,79 @@
 # DEONTIC party / action-index agreement — design & roadmap
 
+## What is built
+
+Checked against `unstable` 3e958e4345 on 2026-12-29: that commit's code and fixtures, and runs of an `l4` built from it.
+`main` (run: release 1.7.126) has none of it: it accepts every file that is refused below.
+
+An act can carry the name of who does it.
+L4 refuses a duty that gives it to somebody else, when it can tell.
+
+```l4
+DECLARE Who IS ONE OF Alice, Bob
+DECLARE Act IS ONE OF pay HAS payer IS A Who, payee IS A Who
+`her payment` MEANS pay OF Alice, Bob
+
+GIVETH A DEONTIC Who Act
+good MEANS PARTY Alice MUST `her payment` WITHIN 5
+GIVETH A DEONTIC Who Act
+bad MEANS PARTY Bob MUST `her payment` WITHIN 5
+-- `her payment` is performed by `Alice`, not by `Bob`.
+```
+
+### The rules
+
+- B1. After `PARTY p`, the act must be one that `p` performs: with `MUST`, `MAY`, `SHANT` and `DO`, and in an event (`PARTY p DOES a`).
+  Otherwise: error `check/regulative-actor-mismatch`, at the party.
+- B2. The performer is the act's first field, in declared order, whose type is the party type (the first after `DEONTIC`), another name for it, or a type variable that stands for it.
+  Other fields are passed over; with no such field there is no check.
+- B3. An act that names only the person it is done to has that person as its performer: `PARTY Bob MUST hire Alice` is refused.
+  Write the performer first.
+- B4. L4 refuses only where the party and the performer are known and differ: two alternatives of an `IS ONE OF`, without fields.
+  It reads them written out, or through a name defined above the duty, or in its `WHERE` or `LET`.
+- B5. It reads an act written as an alternative with its fields, in any form, or through a name so defined; and a call to a rule defined above the duty whose body is such an act, or another such call.
+  With `swap a b MEANS pay OF b, a`, `swap Alice Bob` is Bob's act.
+- B6. In every other case L4 accepts the duty in silence:
+  - the party is an input or worked out;
+  - the performer field holds an input, a call, an `IF`, a name the duty introduces, or an alternative with fields (no later field is read instead);
+  - the act is an input, a field read, or an `IF` or `LET … IN` in the act's place, or comes from a rule with an `IF`, a `CONSIDER`, a `WHERE` or several clauses, or from a rule inside a `WHERE`;
+  - the event is built with `EVENT OF`;
+  - the name or rule is defined below the duty (a fault), or in another file;
+  - the party type is `STRING`, `NUMBER`, a record, or takes a type (`Party NUMBER`).
+- B7. Nothing checks it when the contract runs.
+  With `r p MEANS PARTY p MUST hers …`, `hers` being Alice's act, `r Bob` is accepted; the event that would meet it, `PARTY Bob DOES hers`, is refused.
+
+### Who decided, and what it needs
+
+Meng ruled B3 on 2026-12-14.
+Claude chose B4 that day, "pending Meng".
+It needs nothing that `main` lacks.
+
+When `main` has `UNTIL`, the act that ends one is checked too; when it has `EVERY` or a `GIVEN` under a heading, the member or that input is a party not known (B6).
+
+### What it touches: questions to ask
+
+- `explore` and `lts`: do they offer an act that L4 would refuse if written? Ours do (B7).
+- Does the message say to put the performer first? Ours does not.
+
+### Known faults
+
+- An act that is itself a `BUT WITH` is not checked (legalese/l4-ide#1566).
+- Moving a definition below the duty turns the refusal into silence (a comment on legalese/l4-ide#1568).
+- An older check compares the party's type with the type that the act's type takes, if it takes exactly one.
+  So it refuses a correct duty under `DEONTIC Who (Act STRING)` (`check/type-mismatch`, legalese/l4-ide#1582); do not build it.
+
+### Tests to take
+
+Self-contained, under `jl4/examples/`: the five `not-ok/tc/value-actor-*.l4`, `ok/regulative-value-actor.l4`, `-value-actor-decidable`, `-actor-duplex`.
+`ok/regulative-value-actor-constructor.l4` also uses `EVERY`.
+Leave `not-ok/tc/deontic-party-action-agreement.l4` (older check).
+
+---
+
+From here on: the design record. Where it differs from _What is built_, the first section is right.
+It is about the older check ("rung 2") and two plans for more ("rung 3", the two addenda) that were dropped.
+"Today" means June 2026; line numbers in the source are of that month.
+
 **Status:** ✅ **IMPLEMENTED** (rung 2). `checkPartyActionAgreement` in
 `TypeCheck.hs` + `ExpectPartyActionAgreementContext`. Suite green
 (jl4 899/0, core 46/0).
@@ -13,13 +87,13 @@
 > **values**, give the contract a **monomorphic** `DEONTIC Actor Action` head
 > (which drives mixed-actor events natively — no seam surgery, no subtyping, no
 > existentials), and add a **value-level performer check**
-> (`checkRegulativeActorAgreement` / `subjectOfActionExpr`, the SVO subject-first
+> (`checkRegulativeActorAgreement`, which reads the performer with `performerOfExpr`, `subjectOfActionExpr` until December 2026; the SVO subject-first
 > canon). This handles single-actor, duplex, parameterised (`EXACTLY`-applied),
 > and higher-order _procurement_ actions. Suite 919/0. Fixtures:
 > `ok/regulative-value-actor`, `ok/regulative-actor-duplex`,
 > `not-ok/tc/value-actor-{agreement,duplex,procure}`.
 > An action written out in an obligation as its own constructor applied to its fields is read too, on the pattern itself.
-> Only a bare member of the party type in the performer field is compared (`ok/regulative-value-actor-constructor`, `not-ok/tc/value-actor-constructor`).
+> Only a bare member of the party type in the performer field is compared (or, since 2026-12-14, a name that stands for one, see B4) (`ok/regulative-value-actor-constructor`, `not-ok/tc/value-actor-constructor`).
 > The check refuses only what it can decide when the file is checked, two different data constructors as party and performer (decided by Claude 2026-12-14, pending Meng), and reads a call to a rule through the rule's body.
 > **Ruled (Meng, 2026-12-14):** an obligation whose action is a constructor with arguments, and whose first actor field is its object (`hire Alice`), is refused, as the check already refuses the events with such actions ([#1033](https://github.com/legalese/l4-ide/pull/1033)).
 > Condition: a rule file that checked before can now fail; the workaround is to write the performer first.
@@ -52,6 +126,7 @@ mis-projected). Two accepted deviations, both documented below:
   by the same types that index actions (`AnEater : Eater`, `Eat : Action Eater`).
   This is the nominal-equality / no-width boundary (§2.3.2) made concrete; it is
   the central trade-off and the natural place a future opt-out would attach.
+  (Still so: it also refuses an action type whose one parameter has nothing to do with an actor, see _Known faults_.)
 
 ---
 
@@ -73,7 +148,7 @@ GIVETH A DEONTIC Eater (Action Drinker)        -- party type Eater …
 `bad` MEANS PARTY AnEater MUST Drink WITHIN 30  -- … action actor Drinker
 ```
 
-wrongly type-checks: the two `DEONTIC` type parameters are never related. We want
+wrongly type-checks (true before this was built, and of `main`): the two `DEONTIC` type parameters are never related. We want
 it rejected — **without** losing multi-agent residuation (a `DEONTIC Party Action`
 contract with _union_ party/action types must still pass the ball Renter →
 Landlord → Court; see `jl4/examples/ok/regulative-multiparty-residuation.l4`).
@@ -178,6 +253,7 @@ reference case, and the polymorphic `DEONTIC who (Action who)` self-action claus
    uncatchable because `payRent` has no actor in its type. Catching that needs a
    different encoding (party and action drawn from a shared actor _kind_) — out of
    scope.
+   (Since built another way: an action with a field of the party type is checked by its value, B2. One with no such field is still unprotected.)
 2. **Nominal equality, no subtyping/width.** `DEONTIC Actor (Action Renter)` with
    a broad-`Actor` party currently succeeds and would be **newly rejected**
    (L4 has no subtyping). Acceptable if "own action" is read literally; document
@@ -190,6 +266,7 @@ reference case, and the polymorphic `DEONTIC who (Action who)` self-action claus
    agreement is a happy no-op.
 4. **No value-level identity.** It cannot say "_this_ `AsRenter` token may only do
    _this_ renter's action" — that is a value-dependency (§5 ceiling).
+   (Since built, without dependent types, for values the checker can read: B4.)
 
 ### 2.4 Two implementation hazards to get right (both found by adversarial judges)
 
@@ -276,7 +353,7 @@ importing an SMT backend; D's singleton encoding both fails the matching case
    against the contract's declared action type. Elaboration fix, no new theory.
 2. **Rung 2 — party/action-index agreement** _(this spec, recommended now)._
    One nominal-equality constraint. Stays at HM. Cost S.
-3. **Rung 3 — GADT-style indexed actions** _(only if needed)._ Per-constructor
+3. **Rung 3 — GADT-style indexed actions** _(only if needed)._ (Not built; the check by value took its place.) Per-constructor
    result-type refinement (two constructors of one `DECLARE Action` fixing
    _different_ closed indices) + refinement-by-matching in `CONSIDER`. Needs:
    per-`ConDecl` result-type annotations (`Syntax.hs:188`), `inferConDecl` to
@@ -284,7 +361,7 @@ importing an SMT backend; D's singleton encoding both fails the matching case
    `GIVETH` signatures keep this out of the GADT inference swamp. Reach for it only
    when an action type must host distinct closed indices per constructor, or when
    matching must _learn_ the index.
-4. **Ceiling — value-level dependency** _(probably never in the core)._ "This
+4. **Ceiling — value-level dependency** _(probably never in the core)._ (The core now has a small form of it, B4 to B6, with no solver.) "This
    specific party value may only do this specific party's action." Singletons/Π or
    refinement+SMT. The literature says: expensive, brittle, and unreadable for
    lawyers. If ever needed, build it as a **separate opt-in verification phase**
@@ -294,6 +371,8 @@ importing an SMT backend; D's singleton encoding both fails the matching case
 ---
 
 ## 6. Concrete next actions
+
+(Items 1 to 3 are built, except that a double report is not suppressed. Item 5 holds: rungs 3 and 4 as described here are unbuilt.)
 
 1. Implement §2.1 (guard scoped to **arity-1** action heads; pick the `expect`
    direction; suppress on prior action-type failure to avoid double-report).
@@ -308,6 +387,8 @@ importing an SMT backend; D's singleton encoding both fails the matching case
 ---
 
 # Addendum — Rung 3: actor-correct _free_ residuation ("the ball in either court")
+
+Dropped: nothing in this addendum or in Addendum II was built. Acts that carry their performer as a value, and the check of _What is built_, took its place.
 
 > **Status: this addendum is the original hand-sketch (2026-06-24), now
 > superseded by a design-workflow run that pressure-tested it against the rung-3
@@ -435,10 +516,11 @@ Actor)` + a guard that the party and action denote the same actor) — **zero
   actor-correctness, but it's a runtime check, not a static guarantee, and is
   only expressible if the action value carries its actor as a field (needs
   verification). This is the pragmatic interim while rung 3 is unbuilt.
+  (No longer needed where the act has a field for its performer: B1 checks it.)
 
 ## Recommendation
 
-- **Interim (now):** runtime `PROVIDED` guard for actor-correctness on union
+- **Interim (June 2026; not the advice now):** runtime `PROVIDED` guard for actor-correctness on union
   contracts; accept that routing-correctness is dynamic.
 - **Rung 3 (when a concrete case needs _static_ actor-correct routing):**
   existential obligations per the mechanism above. Scope it against the rung-3
@@ -450,6 +532,8 @@ Actor)` + a guard that the party and action denote the same actor) — **zero
 ---
 
 # Addendum II — Rung 3 validated findings (design-workflow run #2, 2026-06-24)
+
+Dropped: neither the "patch" nor the "sequenced build plan" below was built.
 
 A 4-subsystem-map → 4-proposal → adversarial-verdict workflow was run against the
 exact rung-3 acceptance test, with every claim checked on a freshly built `l4`
@@ -574,7 +658,7 @@ keep its teeth, presumes per-actor party types (or an actor-indexed `Party who`)
   exits: live with it, or **bound the fresh actor to a declared union** (which
   partially re-introduces the union encoding rung 3 set out to retire). Pick when a
   concrete case forces it.
-- **Interim, available today:** runtime `PROVIDED` guard on the union encoding
+- **Interim, available today (June 2026; a contract over `DEONTIC Actor Action` with plain values now does this, and is checked):** runtime `PROVIDED` guard on the union encoding
   (`DEONTIC Actor (Action Actor)` + a guard that party and action denote the same
   actor). It is the **only multi-actor encoding that drives events end-to-end
   today** — but actor-correctness is _dynamic_, and the union footgun (vacuous
@@ -657,6 +741,8 @@ party and action (unsound); a single contract-level `GIVEN who … DEONTIC who
 routing); GADTs, singletons, dependent types, SMT.
 
 ### Open question that needs a human call
+
+(It fell away with the plan.)
 
 The legibility/documentation tradeoff is the one genuine design decision left: a
 concrete `DEONTIC Eater` head with relaxed seams **silently admits a `Robot`/`Drinker`

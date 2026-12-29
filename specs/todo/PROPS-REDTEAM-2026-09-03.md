@@ -2,7 +2,8 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: most of this is built: the input for a whole section (§2.1 to §2.4), the empty `DECLARE`, and `REFUSE`.
 Default values (`TYPICALLY`) were built and then removed, and `@reads` is not built.
-Read `IMPLICIT-PROPS-DESIGN.md` §11 for what was ruled and built; this file has the arguments.
+What is built is in [specs/as-built/section-given.md](../as-built/section-given.md) and [specs/as-built/types-with-only-a-name.md](../as-built/types-with-only-a-name.md); `IMPLICIT-PROPS-DESIGN.md` §11 has the rulings, and this file the arguments.
+"Today", and an instruction to build something, are of 2026-09-04.
 `main` has `REFUSE`, and refuses the empty `DECLARE`.
 It refuses the input for a whole section too, unless a definition follows the `GIVEN` directly: then it accepts the file and reads the `GIVEN` as that definition's own input.
 
@@ -192,7 +193,7 @@ R(LET x = v IN e)    = (R(e) \ {x}) ∪ R(v)                              -- con
 is elaborated to take those binders as parameters, **trailing** its positional ones (R10: leading
 implicits displace OpenFisca's subject entity, `mSubj = firstJust`, run-verified 2026-09-04); every
 reference passes them through unchanged; a `WITH` or `LET` binding a member of `R(f)` at a call
-site becomes application. After elaboration the program is plain L4 with `GIVEN`s: no environment,
+site becomes application _(as built, a `WITH` only: a `LET` never reaches the rules called)_. After elaboration the program is plain L4 with `GIVEN`s: no environment,
 no pin, no cache-fingerprint axis; "assumed term" survives only as "unsupplied at the root".
 Recursive groups are discharged as a block. Nothing implicit crosses `IMPORT`: discharge happens at
 the module boundary, and an importer sees ordinary parameters (this is also why `REFUSE` must land
@@ -275,7 +276,7 @@ GIVETH A BOOLEAN
   a different type, an error. Ground: drafting's consistent-expression presumption says a restated
   "the issuer" is the same issuer (Courtauld v Legh; Bennion s 21.3), and both beginner raters read
   it that way cold.
-- **The recommendation put to Meng on 2026-09-04, not yet marked:** a function `GIVEN` **never
+- **The recommendation put to Meng on 2026-09-04, not yet marked** _(taken that day, §11.3 of the design; the holding above was not)_**:** a function `GIVEN` **never
   flows** to a callee; only section `GIVEN`s and an explicit `WITH`/`LET` supply; and a function
   `GIVEN` that restates a visible section `GIVEN` is a **check error**, so a name has exactly one
   binder in a module. The `#EVAL` above is then an error at the definition, pointing at the
@@ -338,7 +339,7 @@ parameter: under R1 a `WITH` site **may omit** any parameter that is flowed from
 binder or has a `TYPICALLY` default, and a section `GIVEN` in the callee's read-set is a
 **suppliable name** at a `WITH` site. Implicits are keyword-only: at a positional site they must
 flow or default, and an implicit that does neither is an error at the root naming the binder and
-the chain of calls that needs it. On an `@export` nothing fails: an unsupplied binder becomes a
+the chain of calls that needs it _(as built: `l4 check` is silent, evaluation stops with `eval/stuck`, and the message names the input and no chain)_. On an `@export` nothing fails: an unsupplied binder becomes a
 request parameter (§2.10).
 
 ```l4
@@ -364,6 +365,8 @@ parses as `a IS (3 EQUALS 4)`. Tightening it would break two corpus sites (2026-
 with a check hint when a `WITH` value's outermost operator is a comparison.
 
 ### 2.5 Defaults (R8)
+
+_(`TYPICALLY` was built and has been removed; nothing in this subsection is in the build.)_
 
 `TYPICALLY` has **one behaviour**: a defaulted `GIVEN`, section or function, may be omitted at any
 supply site, and the evaluator honours the default. Today it has three images: the schema marks a
@@ -433,7 +436,7 @@ At a directive, supply is `WITH`. An in-body hypothetical ("under the strict rea
 `LET` keeps its present meaning and never reaches callees (ruled over the earlier candidate of a
 callee-reaching `LET`, on the grounds in `IMPLICIT-PROPS-DESIGN.md` §11.13). `WHERE` never supplies (19 `WHERE`-local names
 coincide with `GIVEN` names in the corpus, 2026-09-04); a `LET` binding a section-binder name that
-nothing under it reads is a warning; and the read-set subtraction rule of §2.2 applies. Today a
+nothing under it reads is a warning _(not built)_; and the read-set subtraction rule of §2.2 applies. Today a
 `LET` shadowing a same-named `GIVEN` in scope is a "multiple definitions" error (probe q13). For
 DMN, rebinding the rule date drops per ruling R-C of `DMN-EXPORT-PROGRAM-MODEL-SPEC.md` §15.12.1;
 any other binder is the exporter's existing tier-2 BKM case.
@@ -559,6 +562,8 @@ withdrawn (R6, §5).
 
 ### 2.9 What the reader sees (R11)
 
+_(Planned; `@reads` is not built.)_
+
 No sigil in source. Hover on a definition shows the inferred clause that the first sketch wanted
 authored:
 
@@ -591,7 +596,7 @@ The read-set pass lands first, replacing the two private copies and the shallow 
 Then: the export schema is keyed by (name, tier) with an `x-l4-tier` annotation; check rejects an
 explicit parameter sharing a name with a discharged implicit (today the two collapse to one
 property with the name listed twice in `required`, `FunctionSchema.hs:299-300`); defaulted
-implicits are not `required`; `BatchRequest` (`jl4-service/src/Types.hs:376-405`) gains a `world`
+implicits are not `required`; `BatchRequest` (`jl4-service/src/Types.hs:376-405`) gains a `world` _(not built, nor is `x-l4-tier`)_
 object so a batch supplies the world once and the subject per case, which nothing provides today
 (OpenFisca's entity-vs-`parameters(period)` split is the prior art); discharged implicits **trail**
 positional parameters; OpenFisca puts scalar implicits in `parameters(period)` and refuses record
@@ -787,7 +792,7 @@ Kept so that no later session re-proposes one without meeting its witness.
    `Parser.hs:502`; 0 legal-corpus uses, refused by Docassemble).
    **Status 2026-09-06:** the corpus and docs half is done — ruled by Meng that day and recorded,
    with the measurements and the keep-list, in `IMPLICIT-PROPS-DESIGN.md` §11.1.2; the warning is
-   being built separately; keyword removal is outstanding and is additionally blocked on the Blawx
+   being built separately _(built since, §11.1.3 of the design)_; keyword removal is outstanding and is additionally blocked on the Blawx
    and relational legs, which read their input predicates from the `ASSUME` node.
 8. **Temporal**, last (§2.11).
 
@@ -903,9 +908,9 @@ and the cross-`IMPORT` hole this section already carries (**OF-7**) — are in t
 - R7's consequence rider (design spec §11.9): a gate design for pre-commencement, and the
   amendment of `lexipedia-superset/CORPUS-TRACK.md` §8 R2 in the PR that lands `REFUSE`.
   here for argument.
-- Whether to push the four §7 branches and open PRs into `unstable`.
+- Whether to push the four §7 branches and open PRs into `unstable`. _(Done: #328 to #331.)_
 - Runtime shape (per-field vs one record per module) and its sharing cost; unmeasured.
-- Whether `ASSUME` visibility crosses `IMPORT` today; asserted by no team, verified by none. The
+- Whether `ASSUME` visibility crosses `IMPORT` today; asserted by no team, verified by none. _(It does, and a section `GIVEN`'s name too, 2026-12-29; a value for it does not.)_ The
   design says nothing implicit crosses `IMPORT` after discharge, which does not depend on the
   answer.
 - The rank-2 implicit the per-day iterators would need (§2.11).
