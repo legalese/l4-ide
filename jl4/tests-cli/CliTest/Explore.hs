@@ -911,8 +911,8 @@ spec bin = describe "l4 explore" $ do
             [r] -> r `shouldBe` run
             other -> expectationFailure ("expected one state first reached by " <> show history <> ", got " <> show (length other))
 
-    forM_ [ ("lost-alike.l4", "nested", "115 states, 397 transitions", True)
-          , ("lost-named.l4", "nested", "124 states, 424 transitions", True)
+    forM_ [ ("lost-alike.l4", "nested", "133 states, 451 transitions", True)
+          , ("lost-named.l4", "nested", "142 states, 478 transitions", True)
           , ("lost-distinct.l4", "distinct", "45 states, 141 transitions", False)
           , ("which-reason-name.l4", "by name", "45 states, 141 transitions", True) ] \ (file, contract, size, noted) ->
       it (file <> ": the graph has " <> size <> (if noted then ", and the note on sites that print alike (exit 2)" else " and nothing untried, with no note on sites that print alike")) $ do
@@ -941,9 +941,9 @@ spec bin = describe "l4 explore" $ do
       sout `shouldSatisfy` ("177 states, 689 transitions" `isInfixOf`)
       sout `shouldSatisfy` (printAlike `isInfixOf`)
 
-    it "lost-every.l4: one BREACH under EVERY ... UPON EACH, declared for each member, is as many failures as members (82 states)" $ do
+    it "lost-every.l4: one BREACH under EVERY ... UPON EACH, declared for each member, is as many failures as members (90 states)" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "lost-every.l4", "--contract", "two"]
-      sout `shouldSatisfy` ("two, explored from its outset at 0: 82 states, 271 transitions" `isInfixOf`)
+      sout `shouldSatisfy` ("two, explored from its outset at 0: 90 states, 279 transitions" `isInfixOf`)
       sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
 
     it "lost-field-literal.l4: an act with a field that violates a prohibition is keyed by the values the machine had forced, and nothing is said (legalese/l4-ide#1436)" $ do

@@ -1,7 +1,8 @@
 -- legalese/l4-ide#1377: the contract of lost-alike.l4 with the breach written once and named,
 -- `carol in breach of clause 3`, and used after both of carol's acts. One site, reached by two
 -- obligations: the graph named the wrong parties for 5 of the histories, with exit 0. The two
--- obligations are two lines of the key now (124 states in all), and nothing is untried.
+-- obligations are two lines of the key now (142 states in all). The note on sites
+-- that print alike is still given (exit 2).
 
 -- one BREACH, named once and used after two of carol's acts: the wrong-parties hazard of
 -- lost-alike.l4 with a single BREACH site

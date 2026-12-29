@@ -137,7 +137,13 @@ byGraph name mGoal g = MkByResult
     edgesOf ts = Map.fromListWith Set.union [ (t.tnFrom, Set.singleton t.tnTo) | t <- ts, t.tnFrom /= t.tnTo ]
     selfOf ts = Set.fromList [ t.tnFrom | t <- ts, t.tnFrom == t.tnTo ]
     othersActs = [ t | t <- acts, not (mine t) ]
-    moves = Set.fromList [ t.tnFrom | t <- acts <> [ t | t <- g.gTransitions, t.tnKind == EdgeTick ] ]
+    -- a state has a move when it has an act or a deadline's tick. The tick that settles a provisional breach
+    -- (legalese/l4-ide#1503) is neither: the game's clock moves are deadlines, so that edge is not one of them,
+    -- and a state is open as it was before the edge was drawn
+    moves = Set.fromList [ t.tnFrom | t <- acts <> [ t | t <- g.gTransitions, t.tnKind == EdgeTick, isDeadlineTick t ] ]
+    isDeadlineTick t = case Map.lookup (key t) g.gEdgeInfo of
+      Just TickInfo {} -> True
+      _ -> False
     game = MkGame
       { gmStates = [ s.snId | s <- g.gStates ]
       , gmMine = edgesOf myActs

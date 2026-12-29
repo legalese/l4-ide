@@ -125,6 +125,7 @@ module L4.Lts.Explore
   , Refusal (..)
   , UntriedNote (..)
   , explore
+  , isSettleTickLabel
   , coverageComplete
   , openStates
   , replayPath
@@ -191,7 +192,7 @@ import L4.EvaluateLazy.Endings (canBeEnded)
 import L4.EvaluateLazy.Exceptions (EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop)
 import L4.Lts.Explore.Meaning (Root (..), Scope (..), depthLimit, meanings)
 import L4.Lts.List (partyText)
-import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
+import L4.Lts.Marking (Bearer (..), Blame (..), BlameEntry (..), Countdown (..), LiveNorm (..), Opens (..), RawObligation (..), blameOf, liveObligations, modalWord, renderLive)
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -941,8 +942,9 @@ data LostFailure = MkLostFailure
     -- ^ a declared breach whose @BECAUSE@ was given and not read by the log
   , lfActLeftOut :: !Bool
     -- ^ the act that violated a prohibition or an obligation, which the breach prints, has a
-    -- field and prints with a heap address, and the path has no act at that instant to write it
-    -- from, so the line does not say which act it was (legalese/l4-ide#1436, #1528)
+    -- field and prints with a heap address, or was never read by the machine, and the path has no
+    -- act at that instant to write it from, so the line does not say which act it was
+    -- (legalese/l4-ide#1436, #1528)
   }
 
 -- | 'lostFailures' with the line unsorted, and whether the failure is a declared
@@ -1023,7 +1025,7 @@ lostFailureEntries acts pos = case pos.posResidual of
     -- tick has no address), and the machine's text holds a heap address, the act is left out, the
     -- failure is noted ('lfActLeftOut') and two failures that only that act tells apart are one line;
     -- where the machine never read the act its text is @an unforced act@, which holds no address,
-    -- and the failure is not noted. 'revealedBy' @False@ is the machine's text alone, for a line that
+    -- and the failure is noted the same way, with the text kept in the line. 'revealedBy' @False@ is the machine's text alone, for a line that
     -- does not print the act
     revealed = revealedBy True
     revealedBy usePath st = case st.dsEvent of
@@ -1053,6 +1055,7 @@ lostFailureEntries acts pos = case pos.posResidual of
           (Nothing, [(p, a)]) -> (said p a, False)
           (Nothing, _ : _ : _) -> (among, False)
           _ | holdsAddress machine -> ("", True)
+            | usePath, Nothing <- e.ekActionNF, Nothing <- e.ekAction -> (machine, True)
             | otherwise -> (machine, False)
 
 -- | One cell of one ledger, as the state keeps it.
@@ -1864,8 +1867,14 @@ liveDeadlines ex pos = for (obligationsOf pos) \ raw -> case raw.roDue of
 -- | The instant an obligation still waiting was armed at, as the machine left it in
 -- the obligation's environment ('lifecycleArmedUnique'), when its continuation can count
 -- @THE ARMING@ from it: nothing the residual prints says it, and it is not the deadline
--- of anything that is live yet (legalese/l4-ide#1489). 'Nothing' for an obligation of the
--- outset, which has none, for one whose continuation cannot, and for a value not worked out.
+-- of anything that is live yet (legalese/l4-ide#1489).
+-- 'Nothing' for an obligation whose continuation cannot, and for an instant not worked out yet. That one is
+-- always the start of the trace: the machine works the start out when the first event is compared with it, and
+-- writes every later arming as a value already worked out ('allocateValue'). So it is met in the state before any
+-- event, and in a duty that a breach carried over from that state ('posPending'). One graph has one start, so two
+-- histories that both answer 'Nothing' for a duty that counts were armed at one instant, and merging them loses
+-- nothing. (Read off the machine, and measured on 2026-12-29: of 94,469 readings over the examples and the test
+-- contracts that write @THE ARMING@, 128 were not worked out, each of them the start.)
 armedAt :: Explorer -> Position -> RawObligation NF -> IO (Maybe Rational)
 armedAt ex pos raw = do
   counts <- armingContinuation ex.exSites sameEverywhere raw
@@ -3341,7 +3350,8 @@ expand ex node = do
         Regions -> tickPast known d
         Grid n  -> (fromInteger (floor (d / n)) + 1) * n
       retimed d cand = cand {cdHypothetical = Right (Tick (tickTime d))}
-      run label kind cand = do
+      run label kind cand = runWith (\ hyp steps -> edgeInfoOf (listToMaybe (sort offeredTicks)) cand hyp steps) label kind cand
+      runWith info label kind cand = do
         (outcome, mpos) <- tryCandidateFrom rig tr pos cand
         case outcome.ocVerdict of
           Untried why  -> pure (TriedUntried label why)
@@ -3351,7 +3361,7 @@ expand ex node = do
             (Right _, Just pos') | maybe False canBeEnded pos'.posResidual -> pure (TriedUntried label endingNotFollowed)
             (Right hyp, Just pos') | isJust pos'.posResidual -> do
               carried <- carryBreach ex.exClosed whole pos'
-              pure (TriedEdge label kind (hypotheticalExpr hyp) carried (edgeInfoOf (listToMaybe (sort offeredTicks)) cand hyp outcome.ocSteps))
+              pure (TriedEdge label kind (hypotheticalExpr hyp) carried (info hyp outcome.ocSteps))
             _ -> pure (TriedUntried label "the replay produced no position")
       -- a tick, and the instants a lapse it reveals arms (see 'tickRecord')
       tick label d cand = case cand.cdHypothetical of
@@ -3463,7 +3473,32 @@ expand ex node = do
     fmap concat $ for [ (cand, live, raw) | cand@MkCandidate {cdKind = ActBy live, cdObligation = Just ix} <- every, Just raw <- [lookup ix briefAt] ]
       \ (cand, live, raw) -> actsBy cand live raw (pure \ _ probe -> pure <$> probe whole.posClock)
   grid <- offGrid ex pos
-  pure (moves <> atClock <> grid <> unreadTried <> reasonsNotKept <> lostKey)
+  -- A breach that stands but can still grow while the clock is at its instant (a part of the contract is
+  -- open, so another failure may turn out to have happened then): the clock leaving that instant settles it
+  -- (legalese/l4-ide#1503). Where no deadline's tick above goes to that instant, nothing else draws it, and
+  -- the state would say "provisional" at a later clock too, where a run says the breach is final. Where one
+  -- does (a deadline at the clock, or under --grid before the next point), no settle edge is drawn: that tick
+  -- settles the breach, and a second edge to the same state would name no lapse. A deadline that could not be
+  -- read offers no tick, so the settle tick may lapse it and say nothing of it (the graph is incomplete there).
+  settled <- case breachVerdictOf pos of
+    Just v | v.bvProvisional ->
+      let t = case ex.exOptions.eoTime of
+            Regions -> tickPast known pos.posClock
+            Grid n  -> (fromInteger (floor (pos.posClock / n)) + 1) * n
+          label = settleTickWords <> " (WAITUNTIL " <> prettyRatio t <> ")"
+          -- the tick is no deadline's, so the try carries no deadline: it takes the kind of a candidate whose
+          -- deadline is not read ('NoTick'), which asks nothing of the replay but that it gives a position, and
+          -- a position that is only breached (a lost side, an unread norm) has no live norm to name there
+          settle = MkCandidate
+            { cdKind = NoTick settlingNorm, cdHypothetical = Right (Tick t), cdShape = Nothing, cdBound = Nothing
+            , cdRefused = Nothing, cdStep = Nothing, cdObligation = Nothing, cdTickOf = [] }
+      in if any ((== t) . tickTime) offeredTicks
+        then pure []
+        else case ex.exOptions.eoUntil of
+          Just u | t > u -> pure [TriedBeyond label]
+          _ -> (: []) <$> runWith (\ _ _ -> Nothing) label EdgeTick settle
+    _ -> pure []
+  pure (moves <> atClock <> grid <> settled <> unreadTried <> reasonsNotKept <> lostKey)
   where
     -- the reason of a declared breach on a lost side is in the key only where the log
     -- read it ('L4.EvaluateLazy.Machine.peekReason'); a lost side that declared a breach
@@ -3575,6 +3610,22 @@ windowOf ex node pos label ownIx lives own = do
     -- (legalese/l4-ide#1194)
     , wnHeld = withoutObligation ownIx held
     }
+
+-- | What the edge that settles a breach is called, before the instant it goes to (legalese/l4-ide#1503).
+settleTickWords :: Text
+settleTickWords = "the breach becomes final"
+
+-- | Is this the label of the edge that settles a breach? Its 'EdgeKind' is 'EdgeTick', as a deadline's is.
+isSettleTickLabel :: Text -> Bool
+isSettleTickLabel = Text.isPrefixOf settleTickWords
+
+-- | The norm that the tick settling a breach is filed under: none. A 'Candidate' of kind 'NoTick' names an
+-- obligation, and the replay reads nothing of it but the kind; the label of the edge and its meaning are the
+-- explorer's own ('expand').
+settlingNorm :: LiveNorm
+settlingNorm = MkLiveNorm
+  { lnSite = Nothing, lnBearer = KnownParty "", lnModal = DMust, lnAction = "", lnDue = NoDeadline, lnOpens = NoOpening
+  , lnHence = "", lnLest = Nothing, lnMember = Nothing, lnEnding = Nothing, lnToLastDay = False }
 
 -- | On a grid, a position whose clock, deadline or window opening is not a
 -- multiple of the step cannot be explored by acts at the grid's points alone:

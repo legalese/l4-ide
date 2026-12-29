@@ -1,6 +1,7 @@
 -- legalese/l4-ide#1377: one BREACH site under EVERY ... UPON EACH runs once for each member, so the
 -- same site is declared once for alice's go and again for bob's: the log has a step for each. The
--- graph is the same 82 states before and after (a member's step is in each line), and it pins that
+-- graph was the same 82 states before and after that change (a member's step is in each line);
+-- the tick that settles a breach (legalese/l4-ide#1503) makes it 90. It pins that
 -- no note on sites that print alike is given. (The members' own duties are listed as unread, exit 2,
 -- as for any EVERY whose members the explorer cannot read back.)
 
