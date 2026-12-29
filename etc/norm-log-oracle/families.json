@@ -110,6 +110,27 @@
         ]
       }
     },
+    "records": {
+      "about": "the shapes of last-day with the parties records: a record with a name, each party a definition of that name (the answers are those for names)",
+      "base": 19100000,
+      "shapes": ["e1", "e2", "e3", "e4", "e5", "e6", "e7", "e8", "e9"],
+      "reads": 30,
+      "large": {
+        "first_seed": 19100000,
+        "contracts": 90,
+        "refused_when_measured": 0,
+        "refused_at_most": 13
+      },
+      "ci": {
+        "refused_when_measured": 0,
+        "refused_at_most": 13,
+        "seeds": [
+          19100000, 19100001, 19100002, 19100003, 19100004, 19100005, 19100006,
+          19100007, 19100008, 19100009, 19100010, 19100011, 19100012, 19100013,
+          19100014, 19100015, 19100016, 19100017
+        ]
+      }
+    },
     "dated": {
       "about": "six shapes of last-day on a trace that starts on a date",
       "base": 18100000,
