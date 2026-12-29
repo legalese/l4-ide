@@ -94,7 +94,14 @@ DECIDE `alice as JSON` IS JSONENCODE alice
 The error shows the value it refused as JSON, compactly: `Expected JSON number but got: "abc"`.
 A value longer than 200 characters is cut there, and the message ends by saying how much of it is shown, such as `... (the first 200 of 1834 characters)`.
 
-The type you expect guides the decoding, so say it, with `GIVETH` or by the way the result is used:
+The type you expect guides the decoding, so say it, with `GIVETH` or by the way the result is used.
+A `JSONDECODE` with no type to go by is an error in `l4 check`, `check/jsondecode-no-type`, and the message shows how to write the type (ruled by Meng 2026-12-29, old smucclaw/l4-ide#993).
+Before that it ran untyped and could build no record: a JSON object came back as `RIGHT OF NOTHING`, with no message and exit status 0.
+This is the error for `#EVAL JSONDECODE "{\"x\": 1}"` written on its own, and for a rule with no `GIVETH` that nothing else gives a type.
+The decoder reads the type the rest of the module settles, so a decode whose result a `CONSIDER` takes apart as a record, or that is handed to a rule whose type is written, is typed.
+What this no longer lets you write is a decode that asks only whether the text is JSON at all, without naming a shape: every decode names the type it reads, and JSON of another shape stops the evaluation with an error.
+
+How each kind of JSON decodes:
 
 - A JSON object decodes to a record whose field names match its keys. Keys the record does not declare are ignored.
 - An array decodes to a LIST, a number to a NUMBER, a string to a STRING, `true` and `false` to a BOOLEAN.

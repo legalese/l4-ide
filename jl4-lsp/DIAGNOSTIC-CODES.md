@@ -118,6 +118,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/implicit-crosses-import`             | An `@export` reaches an imported definition that takes section inputs.                   |
 | `check/join-without-every`                  | A join line (ONCE ...) under a single PARTY, not an EVERY.                               |
 | `check/jsondecode-at-type-parameter`        | A JSONDECODE applied where the type to decode into mentions a type parameter.            |
+| `check/jsondecode-no-type`                  | A JSONDECODE whose type to decode into nothing in the module fixes.                      |
 | `check/jsondecode-passed-at-type-parameter` | A bare JSONDECODE handed on as a function at a type that mentions a type parameter.      |
 | `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE with no such position; THE TIME OF THE ACTION outside a guard.  |
 | `check/means-on-alternative-field`          | A MEANS clause on a payload field of an enum constructor.                                |

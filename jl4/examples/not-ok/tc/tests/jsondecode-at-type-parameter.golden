@@ -3,7 +3,7 @@ Typechecking successful
 Info | [Import Resolution] Resolving import: prelude from jsondecode-at-type-parameter.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from jsondecode-at-type-parameter.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: jsondecode-at-type-parameter.l4
   Hidden: no
-  Range: 30:12-30:22
+  Range: 29:12-29:22
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/jsondecode-at-type-parameter
@@ -15,7 +15,7 @@ File: jsondecode-at-type-parameter.l4
 
     which is a type given with
 
-      GIVEN a IS A TYPE, on line 25
+      GIVEN a IS A TYPE, on line 24
 
     A type given that way can be a different type each time the rule it belongs
     to is used, and when the rules run nothing says which type it is. So this
@@ -31,7 +31,7 @@ File: jsondecode-at-type-parameter.l4
 
 File: jsondecode-at-type-parameter.l4
   Hidden: no
-  Range: 44:12-44:22
+  Range: 43:12-43:22
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/jsondecode-at-type-parameter
@@ -43,7 +43,7 @@ File: jsondecode-at-type-parameter.l4
 
     which is a type given with
 
-      GIVEN a IS A TYPE, on line 40
+      GIVEN a IS A TYPE, on line 39
 
     A type given that way can be a different type each time the rule it belongs
     to is used, and when the rules run nothing says which type it is. So this
@@ -59,7 +59,7 @@ File: jsondecode-at-type-parameter.l4
 
 File: jsondecode-at-type-parameter.l4
   Hidden: no
-  Range: 54:20-54:30
+  Range: 53:20-53:30
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/jsondecode-at-type-parameter
@@ -71,7 +71,7 @@ File: jsondecode-at-type-parameter.l4
 
     which is a type given with
 
-      GIVEN a IS A TYPE, on line 52
+      GIVEN a IS A TYPE, on line 51
 
     A type given that way can be a different type each time the rule it belongs
     to is used, and when the rules run nothing says which type it is. So this
@@ -87,7 +87,7 @@ File: jsondecode-at-type-parameter.l4
 
 File: jsondecode-at-type-parameter.l4
   Hidden: no
-  Range: 61:23-61:33
+  Range: 60:23-60:33
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/jsondecode-at-type-parameter
@@ -99,8 +99,8 @@ File: jsondecode-at-type-parameter.l4
 
     which mentions types given with
 
-      GIVEN a IS A TYPE, on line 57
-      GIVEN b IS A TYPE, on line 58
+      GIVEN a IS A TYPE, on line 56
+      GIVEN b IS A TYPE, on line 57
 
     A type given that way can be a different type each time the rule it belongs
     to is used, and when the rules run nothing says which type it is. So this
@@ -116,7 +116,7 @@ File: jsondecode-at-type-parameter.l4
 
 File: jsondecode-at-type-parameter.l4
   Hidden: no
-  Range: 65:24-65:34
+  Range: 64:24-64:34
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/jsondecode-at-type-parameter
@@ -128,7 +128,7 @@ File: jsondecode-at-type-parameter.l4
 
     which is a type given with
 
-      GIVEN a IS A TYPE, on line 67
+      GIVEN a IS A TYPE, on line 66
 
     A type given that way can be a different type each time the rule it belongs
     to is used, and when the rules run nothing says which type it is. So this

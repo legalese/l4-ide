@@ -182,13 +182,6 @@ DECIDE queryLLMWithDefaults prompt IS
       tryAnthropic prompt
   IN fromMaybe "ERROR: No LLM API keys configured" (firstJust attempts)
 
-§§ `Response Parsing Helpers`
-
--- Parse JSON response (returns EITHER STRING value)
-DECIDE parseResponse jsonString IS
-  @nlg the data decoded from the JSON text %jsonString%
-  JSONDECODE jsonString
-
 §§ `Response Parsing (Future Work)`
 
 -- TODO: Implement response parsing once list pattern matching syntax is clarified.
@@ -197,6 +190,14 @@ DECIDE parseResponse jsonString IS
 -- - Anthropic: {"content": [{"text": "..."}]}
 --
 -- For now, users should use JSONDECODE and manually extract fields.
+--
+-- There is no helper that decodes a reply for you. JSONDECODE decodes into
+-- the type its result is used as, and a helper that is written once for every
+-- reply has no such type to name: an earlier `parseResponse` decoded with no
+-- type, and gave RIGHT OF NOTHING for a JSON object (smucclaw/l4-ide#993),
+-- which every reply is. Declare a record for the fields you need and write
+-- GIVETH AN EITHER STRING <that record> where you decode; the example file
+-- does so.
 --
 -- Planned functions:
 --   extractOpenAIContent :: JSON -> EITHER STRING String

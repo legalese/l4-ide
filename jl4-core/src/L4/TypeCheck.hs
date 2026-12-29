@@ -34,6 +34,7 @@ module L4.TypeCheck
   -- The passes over JSONDECODE, run on every module checked; exported to be
   -- tested for what they cost a module that has none.
   , decodesAtTypeParameters
+  , decodesWithoutType
   , moduleTypeParameters
   , zonkDecodeTargets
   )
@@ -438,9 +439,9 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 isDeclared r = case Map.lookup (getUnique r) env.entityInfo of
                   Just (_, KnownTerm _ Constructor) -> True
                   _ -> False
-                -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
+                -- smucclaw/l4-ide#1078. Read by all three passes: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
-                -- or left as it was (its type is unsolved).
+                -- or refused for want of a type ('decodesWithoutType').
                 typeParams = moduleTypeParameters s'.substitution rprog
                 decodeErrs = decodesAtTypeParameters s'.substitution typeParams rprog
                 -- a rule with no deadline whose LEST an EXPIRES can reach, by a
@@ -454,7 +455,19 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- reads the norm log (a names-only question), because the
                 -- answer takes a walk over every expression.
                 readSiteErrs = readsMatchingNoSite checkEnv.moduleUri rprog
-                others = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
+                othersButNoType = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
+                -- smucclaw/l4-ide#993. Only on a module with no other error:
+                -- an error elsewhere in a rule leaves the type of a decode it
+                -- touches unsolved too (a misspelt field read from the
+                -- result, say), and the author should be told about that
+                -- error and not asked for a type they may have written. The
+                -- error can be in the rule that uses the decode and not the
+                -- rule that holds it, so a decode is not spared by the rule
+                -- it is in. Mended, the next run says what remains.
+                noTypeErrs
+                  | any ((== SError) . severity) othersButNoType = []
+                  | otherwise = decodesWithoutType s'.substitution typeParams rprog
+                others = othersButNoType ++ noTypeErrs
                 -- smucclaw/l4-ide#1075: the rules that start themselves again
                 -- ('L4.Cycles.cycleNotices'). Only on a module with no error:
                 -- the cycles of one that does not check are not worth a
@@ -549,7 +562,8 @@ readsMatchingNoSite uri m
 -- it the behaviour it had. Concrete means no inference variable is left, and
 -- no type parameter: a name some @GIVEN a IS A TYPE@ in this module binds
 -- ('moduleTypeParameters'). A decode at a type parameter is refused instead
--- ('decodesAtTypeParameters'); one at a type nothing fixes is left as it was.
+-- ('decodesAtTypeParameters'); one at a type nothing fixes is refused too
+-- ('decodesWithoutType').
 zonkDecodeTargets :: Substitution -> Set Unique -> Module Resolved -> Module Resolved
 zonkDecodeTargets subst typeParams m
   | mentionsJsonDecode m =
@@ -587,9 +601,9 @@ zonkDecodeTargets subst typeParams m
 -- The type parameters are 'moduleTypeParameters', the same set that keeps
 -- 'zonkDecodeTargets' from treating a type as concrete, so a decode it leaves
 -- alone because of a type parameter is refused here. One whose type is only
--- unsolved (nothing in the module says what it is, as for a signature-less
--- library wrapper that its importers use) is not: refusing that would refuse
--- every importer of it.
+-- unsolved (nothing in the module says what it is) is the business of
+-- 'decodesWithoutType', in the module that holds it; the importers of a
+-- module so refused are told it has errors.
 --
 -- A bare @JSONDECODE@, handed on as a function at a type that mentions a
 -- type parameter, is refused too, with its own message (decided by Claude
@@ -613,10 +627,6 @@ decodesAtTypeParameters subst typeParams m =
           | otherwise = JsonDecodeAtTypeParameter r target params
   ]
   where
-    -- The @T@ of the @EITHER STRING T@ an applied JSONDECODE gives.
-    decodedInto = \ case
-      TyApp _ e [_, t] | getUnique e == eitherUnique -> t
-      t -> t
     -- For a bare JSONDECODE refused here, the innermost definition around it
     -- whose GIVETH mentions one of the type parameters: writing the type
     -- there is the fix its message shows. Read only for such a JSONDECODE,
@@ -635,7 +645,51 @@ decodesAtTypeParameters subst typeParams m =
           [] -> Nothing
     everyDecide = Optics.toListOf (gplate @(Decide Resolved) Optics.% Optics.cosmosOf (gplate @(Decide Resolved))) m
 
--- | Does the module use JSONDECODE anywhere? The two passes
+-- | The @T@ of the @EITHER STRING T@ an applied JSONDECODE gives.
+decodedInto :: Type' Resolved -> Type' Resolved
+decodedInto = \ case
+  TyApp _ e [_, t] | getUnique e == eitherUnique -> t
+  t -> t
+
+-- | Refuse each JSONDECODE, applied or handed on, whose type to decode into
+-- nothing in the module fixes (smucclaw/l4-ide#993; ruled by Meng 2026-12-29:
+-- an error in @l4 check@).
+--
+-- Such a decode has no type to go by when the rules run: the type is the one
+-- the result is used as ('zonkDecodeTargets'), and where the checker's final
+-- substitution leaves an inference variable in it, nothing says what that is.
+-- It read the JSON untyped, and untyped it can build no record: a JSON object
+-- came back as @NOTHING@ inside a @RIGHT@, with no message, and exit 0. A
+-- number, a string, a boolean and a list of them read right, and are refused
+-- all the same, because the type to say is the same one line either way and
+-- the rule that works for them is the rule that works for the rest.
+--
+-- A type that mentions a type parameter is the business of
+-- 'decodesAtTypeParameters', which has its own message and runs first.
+--
+-- What is not refused is a decode with a type the module fixes, wherever the
+-- rest of the definition says it ('zonkDecodeTargets' resolves those).
+decodesWithoutType :: Substitution -> Set Unique -> Module Resolved -> [CheckErrorWithContext]
+decodesWithoutType subst typeParams m =
+  [ MkCheckErrorWithContext (JsonDecodeWithoutType r ty') None
+  | mentionsJsonDecode m
+  , App ann r es <- jsonDecodeNodes m
+  , Just (TypeInfo ty _) <- [ann ^. annInfo]
+  , let ty' = substituteInfVars subst ty
+  , let target = if null es then ty' else decodedInto ty'
+  , unsolved target
+  , not (any (\ n -> Set.member (getUnique n) typeParams) (typeHeads target))
+  ]
+  where
+    -- Does an inference variable remain anywhere in the type?
+    unsolved = \ case
+      InfVar {} -> True
+      TyApp _ _ ts -> any unsolved ts
+      Fun _ onts t -> any (unsolved . optionallyNamedTypeType) onts || unsolved t
+      Forall _ _ t -> unsolved t
+      Type _ -> False
+
+-- | Does the module use JSONDECODE anywhere? The passes
 -- above ask this first and do nothing more when the answer is no, as it is
 -- for nearly every module, the prelude included, because they run on every
 -- module checked.
@@ -737,7 +791,7 @@ isJsonDecode = \ case
 -- ('UntypedRuleBoundToTypeVariable') instead of as an internal fault.
 --
 -- Only those that the type of one of its JSONDECODEs mentions are collected,
--- because they are all that the two passes ask about. Such a name is made in
+-- because they are all that the passes ask about. Such a name is made in
 -- this module, so a name made elsewhere (a builtin or an import) is not one,
 -- and only the parts of the module that name one of the others are walked
 -- ('modulePieces'). On 400 rules with one JSONDECODE, at a type made of
@@ -10918,6 +10972,34 @@ prettyCheckError (JsonDecodeAtTypeParameter _ target params) =
   , ""
   , "and hand the decoded value on as an input."
   ]
+prettyCheckError (JsonDecodeWithoutType _ ty) = case ty of
+  Fun {} ->
+    [ "This hands JSONDECODE on, to be used on texts later, and nothing says which type it will decode into."
+    , ""
+    , "Write the type you expect where the decoded values end up. For a record called"
+    , "Point, in a rule that decodes a list of texts:"
+    , ""
+    , "  GIVETH A LIST OF EITHER STRING Point"
+    , "  `the points` MEANS map JSONDECODE `the texts`"
+    , ""
+    , "or, to give the decoder a name of its own:"
+    , ""
+    , "  GIVETH A FUNCTION FROM STRING TO EITHER STRING Point"
+    , "  `decode a point` MEANS JSONDECODE"
+    ]
+  _ ->
+    [ "JSONDECODE turns JSON text into a value of the type its result is used as, and nothing here says which type that is."
+    , ""
+    , "Write the type you expect, in the rule that holds the decode. For a record"
+    , "called Point:"
+    , ""
+    , "  GIVETH AN EITHER STRING Point"
+    , "  `the point` MEANS JSONDECODE \"{\\\"x\\\": 1, \\\"y\\\": 2}\""
+    , ""
+    , "A record cannot be built from a JSON object, nor one of the choices of an"
+    , "IS ONE OF type from a string, unless the type is known; the same line is"
+    , "asked for a number, a text or a list, so that every decode says what it reads."
+    ]
 prettyCheckError (JsonDecodePassedAtTypeParameter _ fnType params rewrite) =
   [ "This hands JSONDECODE on, to be used on a text later, at the type"
   , ""
