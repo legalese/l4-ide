@@ -400,15 +400,19 @@ calendar handles leap years; a magic `365` does not.
 
 ### ⚠️ The `daydate` month-subtraction FOOTGUN
 
-> **`Date day month year` does NOT roll a month `≤ 0` back into the previous year.** > `Date 1 (3 MINUS 6) 2025` clamps to **January 2025**, _not_ September 2024. Month **overflow** past 12 _does_
-> roll forward correctly (`month PLUS 6` on a December date lands in the next year).
+> **Whether `Date day month year` rolls a month `≤ 0` back into the previous year depends on the build.**
+> On a build with the change for issue 1625, `Date 1 (3 MINUS 6) 2025` is September 2024, and month 0 is December of the year before.
+> On an earlier build it **clamps** the month to **January 2025**, _not_ September 2024.
+> Month **overflow** past 12 rolls forward correctly on both (`month PLUS 6` on a December date lands in the next year).
+> To tell which kind of build you have, run `#EVAL Date 10 0 2026`: it gives 10 December 2025 on a build with this change and 10 January 2026 on one without.
 >
-> So to compute "**N months before** X", never subtract months from X. Instead:
+> So a rule that must give the same answer on both kinds of build never subtracts months from X inside `Date`. To compute "**N months before** X", instead:
 >
+> - use `` `add months` X (0 MINUS N) ``, which rolls the year back on both and caps the day at the last day of the month, or
 > - **ADD** N months to the _earlier_ date (`DATE_MONTH earlier PLUS N`) and compare, or
 > - go back a whole year via `DATE_YEAR … MINUS 1` (which can never produce `month ≤ 0`, so the clamp never fires).
 >
-> **`YMD year month day` does NOT inherit this — it refuses instead.** `YMD 2025 (3 MINUS 6) 1` stops on the refusal binding rather than clamping. So this footgun, and the ADD-to-the-earlier-date workaround below, are about `Date` — which remains the right constructor when you _want_ rolling month arithmetic. Use `YMD` for literals.
+> **`YMD year month day` does NOT inherit this on either build — it refuses instead.** `YMD 2025 (3 MINUS 6) 1` stops on the refusal binding rather than clamping or rolling. So this footgun, and the ADD-to-the-earlier-date workaround below, are about `Date` — which remains the right constructor when you _want_ rolling month arithmetic. Use `YMD` for literals.
 >
 > (Same footgun is catalogued in [gotchas.md](gotchas.md) under "The `daydate` month-subtraction footgun".)
 
@@ -416,8 +420,8 @@ calendar handles leap years; a magic `365` does not.
 
 ```l4
 -- proceedings <= became-landlord + 6 months. We ADD to the earlier date rather than
--- subtracting from the later one, because the Date constructor does not roll a
--- month <= 0 back into the previous year.
+-- subtracting from the later one, because an earlier build's Date constructor
+-- does not roll a month <= 0 back into the previous year.
 `became landlord no more than 6 months before proceedings` MEANS
         Day `proceedings commenced date`
     AT MOST Day `six months after became-landlord date`

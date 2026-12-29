@@ -66,7 +66,7 @@ numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFix
   datesDayNumbersFixture, datesDayNumbersEvaluatedFixture, datesDayArithmeticFixture, datesOwnSameFixture, datesOwnEditedFixture,
   datesDayNumbersCoverageFixture, datesOwnAssumedFixture, datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesOwnWordedFixture, datesOwnSpacedFixture,
   datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture,
-  datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
+  datesBigMonthFixture, datesMonthBelowOneFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture,
   refusePositionsFixture, refuseSortsFixture, refuseNumbersFixture, refuseCoverageFixture, refuseNoSortFixture,
   maybeFixture, maybeCoverageFixture, maybeSamplesFixture, parametricFixture, parametricCoverageFixture, parametricSamplesFixture,
   polymorphicFixture, polymorphicCoverageFixture, parametricRefusedFixture,
@@ -100,6 +100,7 @@ datesLibPathFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "libpat
 datesOwnWordedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "worded.l4"
 datesOwnSpacedFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "spaced.l4"
 datesBigMonthFixture = fixtureDir </> "prove" </> "dates-big-month.l4"
+datesMonthBelowOneFixture = fixtureDir </> "prove" </> "dates-month-below-one.l4"
 datesOwnDmyFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "dmy.l4"
 datesOwnThreeFixture = fixtureDir </> "prove" </> "dates-own-daydate" </> "own3.l4"
 datesCoverageFromSerialFixture = fixtureDir </> "prove" </> "dates-coverage-from-serial.l4"
@@ -228,7 +229,7 @@ fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture,
            , datesOwnBracketsFixture, datesOwnAnnoBracketFixture, datesCaptureFixture, datesCaptureFaithfulFixture, datesCaptureMonthsFixture, datesCaptureMonthsFaithfulFixture, datesLibPathFixture
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapture.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturefaithful.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonths.l4", fixtureDir </> "prove" </> "dates-own-daydate" </> "owncapturemonthsfaithful.l4"
-           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture
+           , datesOwnWordedFixture, datesOwnSpacedFixture, datesBigMonthFixture, datesMonthBelowOneFixture, refuseImportedFixture, refuseInFileFixture, datesOwnDmyFixture, datesOwnThreeFixture
            , datesCoverageFromSerialFixture, datesCoverageSerialFixture, datesCatalaGateFixture, datesCatalaGateSerialFixture, datesCatalaGateOrderFixture, datesManyCallsFixture, expectedOrderScript
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "owndmy.l4"
            , fixtureDir </> "prove" </> "dates-own-daydate" </> "ownannobracket.l4"
@@ -2887,6 +2888,28 @@ datesSpec bin = describe "dates" $ do
     -- it was an ENCODING DEFECT, as a raise at a point the solver said was FALSE)
     verdictOf 14 sout `shouldBe` "unknown"
     unwords (rowFor 14 sout) `shouldSatisfy` ("the evaluator stopped at a limit there before it could say: Stack overflow" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+  -- The library's `Date` rolls a month below 1 back into the year before (month 0 is December of the year
+  -- before, legalese/l4-ide#1625), and `l4 prove` reads `Date` in closed form, which must say the same: a
+  -- closed form that kept a month below 2 in January would disagree with the evaluator, whose replay of
+  -- a counterexample and whose samples of a proof would then show as an ENCODING DEFECT.
+  it "reads a month below 1 in `Date` as the evaluator does, back into the year before" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesMonthBelowOneFixture]
+    code `shouldBe` ExitFailure 2
+    -- month 0 of 2026, and three months before February: written out, so decided by evaluation
+    verdictOf 14 sout `shouldBe` "decided"
+    verdictOf 17 sout `shouldBe` "decided"
+    -- a variable month, a fraction from 0 to 1, the 12 months from -11 to 0, any month below 1: proved,
+    -- and each of them tried at sample points by the evaluator
+    verdictOf 20 sout `shouldBe` "proved"
+    verdictOf 23 sout `shouldBe` "proved"
+    verdictOf 29 sout `shouldBe` "proved"
+    unwords (rowFor 23 sout) `shouldSatisfy` ("the evaluator agreed at" `isInfixOf`)
+    -- the 24 months from -23 to 0 reach back two years: refuted, and the evaluator's replay agrees
+    verdictOf 26 sout `shouldBe` "refuted"
+    unwords (rowFor 26 sout) `shouldSatisfy` ("counterexample: m = -" `isInfixOf`)
+    unwords (rowFor 26 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
     sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
 
   -- A REFUSE of a DATE is not only the library's `YMD`: a rule of one's own in an imported file has one

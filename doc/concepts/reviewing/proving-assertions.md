@@ -521,7 +521,7 @@ So these are proved or refuted over every date:
 
 - `DATE_SERIAL` and `DATE_FROM_SERIAL`, which floors its number (`DATE_FROM_SERIAL 719527.5` is 1 January 1970);
 - the days between two dates (`a MINUS b`), the date some days after or before another (`a PLUS 3`, `a MINUS n`), `Day` and `the day after`;
-- `Date day month year`, which rolls forward as `l4 run` does (`Date 31 4 2023` is 1 May 2023, month 13 is January of the next year), and `YMD year month day`;
+- `Date day month year`, which rolls, forward and back, as `l4 run` does (`Date 31 4 2023` is 1 May 2023, month 13 is January of the next year, and month 0 is December of the year before), and `YMD year month day`;
 - a rule of your own around `DATE_FROM_SERIAL`, called at any number of different arguments in one assertion.
 
 ```l4

@@ -438,8 +438,8 @@ stated below as gaps.
 ### 3.1 What it does natively
 
 - **Month-granular calendar arithmetic**, with the end-of-month convention documented and
-  cross-validated. `jl4-core/libraries/daydate.l4:464` defines `add months`, `:480` `add years`
-  [**verified**], and the comment at `:382-401` records that the day-clamp is what Excel's EDATE
+  cross-validated. `jl4-core/libraries/daydate.l4:472` defines `add months`, `:488` `add years`
+  [**verified**], and the comment at `:447-466` records that the day-clamp is what Excel's EDATE
   does and what FEEL's `date + duration("P1Y")` does on Drools/KIE 8.44.0 and Camunda 8.7.6,
   measured 2026-08-05 [**sub-agent** for the cross-engine measurement; the comment itself is
   [**verified**]]. So "the 6th month anniversary" is a computation with a recorded convention, not a

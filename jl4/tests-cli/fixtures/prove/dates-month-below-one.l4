@@ -1,0 +1,29 @@
+-- `Date` rolls a month below 1 back into the year before: month 0 is December of the year before,
+-- month -11 is January of the year before, month -12 is December two years before. `l4 prove` reads
+-- the library's `Date` in closed form and agrees with `l4 run` on this (legalese/l4-ide#1625): the
+-- closed form takes the whole part of the month for every month, where it once took a month below 2
+-- for January. Each claim that is proved is also tried at sample points by the evaluator, and each
+-- counterexample is replayed through it, so a closed form that disagreed with `l4 run` would show
+-- as an ENCODING DEFECT and not as a verdict.
+IMPORT daydate
+
+§ `A month below 1`
+    GIVEN m IS A NUMBER
+
+-- decided: month 0 of 2026 is December of 2025 (both dates are written out, so the evaluator decides it)
+#ASSERT Date 10 0 2026 EQUALS Date 10 12 2025
+
+-- decided: three months before 10 February 2026 (both dates are written out, so the evaluator decides it)
+#ASSERT Date 10 (2 MINUS 3) 2026 EQUALS Date 10 11 2025
+
+-- proved: a month from 0 up to, not including, 1 is month 0, and its whole part is 0 (a variable month, a fraction)
+#ASSERT (m AT LEAST 0 AND m LESS THAN 1) IMPLIES Date 10 m 2026 EQUALS Date 10 12 2025
+
+-- proved: the 12 whole months from -11 to 0 are in the year before
+#ASSERT (ISINTEGER m AND m AT LEAST (0 MINUS 11) AND m AT MOST 0) IMPLIES DATE_YEAR (Date 10 m 2026) EQUALS 2025
+
+-- refuted: the 24 whole months from -23 to 0 are not all in the year before, month -12 is December two years before
+#ASSERT (ISINTEGER m AND m AT LEAST (0 MINUS 23) AND m AT MOST 0) IMPLIES DATE_YEAR (Date 10 m 2026) EQUALS 2025
+
+-- proved: a month below 1 gives a day before 1 January
+#ASSERT m LESS THAN 1 IMPLIES Date 1 m 2026 LESS THAN Date 1 1 2026

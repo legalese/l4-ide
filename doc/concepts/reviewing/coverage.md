@@ -238,7 +238,7 @@ These are stated here, and printed in `l4 coverage --help`, because you would ot
   A day number is read too: `DATE_SERIAL` and `DATE_FROM_SERIAL` wherever they stand, the library's `Date`, a date some days after another and the days between two dates.
   A day number is read as `l4 prove` reads it, so the solver is held to the calendar: a date that it chooses is a real one, and the day number of a date and the date of a day number agree with the evaluator's.
   A number that the solver chooses is shown as a number, and a date as `DATE_FROM_DMY`.
-  The library's `Date` rolls a day or a month outside the month on, as `l4 run` does: `Date 31 2 2023` is 3 March 2023, and a month below 2 is January.
+  The library's `Date` rolls a day or a month outside the month on, as `l4 run` does: `Date 31 2 2023` is 3 March 2023, and a month below 1 rolls back into the year before (month 0 is December of the year before).
   The library's `YMD` is not read, because it has a `REFUSE` for a month or a day that does not exist, and a rule with a condition that reaches a `REFUSE` is not covered: the report says `out of fragment: this kind of expression`.
   The clock (`TODAY`), text read as a date, and the sorts `TIME` and `DATETIME` are not read either, and other forms that read time are refused by name as well, for example `RULES EFFECTIVE DATE` and `EVER BETWEEN`.
   A rule that reaches one of these is not covered, and the report names it, for example ``NOT COVERED: out of fragment: a call to `TODAY`.``

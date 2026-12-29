@@ -34,7 +34,7 @@ IMPORT daydate
 --     (b). All three are conjuncts.
 --   * (b) "no more than 12 months after" the notification date is modelled
 --     footgun-safe: rather than subtracting 12 months from the relevant date
---     (which would clamp), we ADD 12 months to the earlier notification date by
+--     (which an older build of Date clamped to January; Date no longer does), we ADD 12 months to the earlier notification date by
 --     incrementing its year by 1 (12 months == +1 year, same day & month), then
 --     require the relevant date to be AT MOST that deadline. Inclusive of the
 --     boundary day ("no more than 12 months after" -> AT MOST).

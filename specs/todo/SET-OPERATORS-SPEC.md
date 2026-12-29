@@ -2670,7 +2670,7 @@ This repository, in detail:
 
   §18.1's hand count of 8 sites in 7 files turns out to have been complete for real sites. The census adds only the 3 pins written since (#356) and the `p4-design` copy.
 
-- **C = 34 sites in 16 files**, 28 of them in `jl4/experiments/`, and 3 in the standard libraries (`currency.l4:153`, `daydate.l4:624`, `legal-persons.l4:371`). One compares two `BOOLEAN`s: `experiments/jerseyCharities2.l4:229`, `… EQUALS TRUE`. That site is unchanged under this proposal, and would flip under C's rule.
+- **C = 34 sites in 16 files**, 28 of them in `jl4/experiments/`, and 3 in the standard libraries (`currency.l4:153`, `daydate.l4:632`, `legal-persons.l4:371`). One compares two `BOOLEAN`s: `experiments/jerseyCharities2.l4:229`, `… EQUALS TRUE`. That site is unchanged under this proposal, and would flip under C's rule.
 - **L = 7**, all in the canon mirror's `regcf-denovo.l4`. These are the same 7 lines as in commons.
 - 41 files do not lex or parse with prerelease `unstable-20261006-9c56c0e`: 17 `not-ok/tc` fixtures that fail on purpose, 15 `jl4/experiments/` files, and others. The parser census cannot see inside them; the text scan above found the 2 M sites there and no `NOT` ending a line.
 

@@ -1187,7 +1187,8 @@ dmyAxFn     = "|l4.dmyax|"
 --
 -- 'dmyFn' is the library's @Date day month year@ (see 'isLibraryDate'): the date
 -- whose day number is that of the first of the month the month number names (a
--- number past 12 counts on into the following years, one below 2 is January), plus
+-- number past 12 counts on into the following years, and one below 1 counts back
+-- into the years before: month 0 is December of the year before), plus
 -- the whole part of the day, less one. 'dmyAxFn' adds the fact that, where the day
 -- is one that month has, that date is the one written.
 -- (Decided by Claude 2026-12-18, pending Meng's review: this encoding, measured on
@@ -1205,7 +1206,7 @@ dayNumberDeclarations =
     , "(define-fun " <> sdefFn <> " ((x " <> dateSort <> ")) Bool (and (|l4.dfceq| x) (=> (" <> wfDateFn <> " x) (= (" <> civilFn <> " (" <> serialIntFn <> " x)) x))))"
     , "(define-fun " <> cdefFn <> " ((k Int)) Bool (and (" <> wfDateFn <> " (" <> civilFn <> " k)) (= (" <> serialIntFn <> " (" <> civilFn <> " k)) k) (|l4.dfceq| (" <> civilFn <> " k))))"
     , "(define-fun " <> olemmaFn <> " ((a " <> dateSort <> ") (b " <> dateSort <> ")) Bool (and (" <> sdefFn <> " a) (" <> sdefFn <> " b) (=> (and (" <> wfDateFn <> " a) (" <> wfDateFn <> " b)) (and (= (" <> dateLtFn <> " a b) (< (" <> serialIntFn <> " a) (" <> serialIntFn <> " b))) (= (" <> dateLtFn <> " b a) (< (" <> serialIntFn <> " b) (" <> serialIntFn <> " a)))))))"
-    , "(define-fun |l4.mrow| ((m Real)) Int (ite (< m 2.0) 1 (to_int m)))"
+    , "(define-fun |l4.mrow| ((m Real)) Int (to_int m))"
     , "(define-fun |l4.anchor| ((m Real) (y Real)) " <> dateSort <> " (" <> dateCtor <> " 1 (+ (mod (- (|l4.mrow| m) 1) 12) 1) (+ (to_int y) (div (- (|l4.mrow| m) 1) 12))))"
     , "(define-fun |l4.dmyk| ((d Real) (m Real) (y Real)) Int (+ (" <> serialIntFn <> " (|l4.anchor| m y)) (- (to_int d) 1)))"
     , "(define-fun " <> dmyFn <> " ((d Real) (m Real) (y Real)) " <> dateSort <> " (" <> civilFn <> " (|l4.dmyk| d m y)))"
@@ -1252,7 +1253,8 @@ dayFacts st = case reverse st.lsAxioms of
 -- itself once for each month before the one asked for, so a script cannot say it
 -- as it is written: it is recursion. What it computes is the day number of the
 -- first of the month the month number names (past 12 it counts on into the
--- following years, below 2 it stays in January) less the day number of the first
+-- following years, below 1 it counts back into the years before: month 0 is
+-- December of the year before) less the day number of the first
 -- of January of the year, and the lowering says that in closed form, so that a
 -- proof about @Date@ is a proof about the day number of a date
 -- ('dayNumberDeclarations'). That is the library's meaning only if the library's
@@ -1484,9 +1486,11 @@ libraryDateDefinitions =
       ]
   , Text.unwords
       [ "GIVEN month IS NUMBER year IS NUMBER GIVETH NUMBER DECIDE `Months since year start to"
-      , "days` month year IS IF (month LESS THAN 2) THEN 0 ELSE ((`Days in month` OF m, year)"
-      , "PLUS (`Months since year start to days` OF (month MINUS 1), year)) WHERE DECIDE m IS"
-      , "(FLOOR OF month) MINUS 1"
+      , "days` month year IS IF (month LESS THAN 2) THEN (IF (month LESS THAN 1) THEN"
+      , "((`Months since year start to days` OF (month PLUS 12), (year MINUS 1)) MINUS"
+      , "(`Months since year start to days` OF 13, (year MINUS 1))) ELSE 0) ELSE"
+      , "((`Days in month` OF m, year) PLUS (`Months since year start to days` OF"
+      , "(month MINUS 1), year)) WHERE DECIDE m IS (FLOOR OF month) MINUS 1"
       ]
   , Text.unwords
       [ "GIVEN month IS NUMBER year IS NUMBER GIVETH NUMBER DECIDE `Days in month` month year IS"
