@@ -123,6 +123,7 @@ If somebody has a right to claim for the failure, what they claim is owed too, w
 
 The answer carries a note that says which duties ended unfinished and what is kept, by whom and by when.
 A permission or a ban that is dropped is not named.
+Ruled 29 December 2026, not built: the note names a ban or a permission that ended, as it names a duty (UNTIL-SPEC §1.8, condition 3).
 A repair that is done after the end leads to nothing more, and a note names what would have come next.
 
 What follows the ending does not run if all that was in the part had been done before the act came: there was nothing left to end.
@@ -175,6 +176,7 @@ The first ending that comes ends the part, and only what follows that one runs.
 
 ## Ending on a day
 
+The part under `EXPIRES` is the **term**, and the last day belongs to it.
 The last day is the deadline of whatever has none.
 When it is over, the term ends as if it were cancelled then.
 
@@ -182,13 +184,19 @@ When it is over, the term ends as if it were cancelled then.
 - The last day counts: an act on it is in time.
 - A duty due on or before the last day lapses if it is not done. A duty with no date is due on the last day.
 - A duty due after the last day is dropped, with a note.
-- A duty with no date in an `ROR` is a breach only if no other side is left: "hand back the keys, or pay by next month" is not broken on the last day, because paying was still open.
+- A duty with no date in an `ROR` is a breach only if no other side is left.
+  With a side dated after the last day, the duty with no date is not broken on the last day, because that side was still open.
+  In "hand back the keys, or pay by next month", under a last day in the first week, not handing back the keys is no breach on the last day: paying was still open.
   The result says so.
+  L4 warns of this when the file is checked, because a side dated after the last day can be meant in two ways: either the date was meant to fall inside the term, or the duty survives the term and is to be written after it or beside it (see [Beside the term, or after it](#beside-the-term-or-after-it)).
   The [norm log](norm-log-read.md) does not yet say so in every shape: it can list such a duty as failed where it should say dropped (legalese/l4-ide#1481).
   When such a duty has a remedy of its own (`LEST`), the build lets it fail to the remedy, and the remedy runs; whether it should is open (UNTIL-SPEC §1.7).
+  Ruled 29 December 2026, not built: where another side of the `ROR` is let go, a late fee for a side that failed goes with the `ROR`, and the note says that it was dropped, and why (UNTIL-SPEC §1.8, condition 5).
   Beside a side that is due on the last day, or beside another duty with no date, the build fails the duty on the last day, and the `ROR` is a breach.
   Beside a side that is itself a `RAND`, an `EVERY` group or an `ROR`, its answer is in UNTIL-SPEC §1.7, Q4.
   Whether either is right is not decided (UNTIL-SPEC §1.7, Q2 to Q4).
+- Ruled 29 December 2026, not built: a last day on a whole `ROR` is the same last day on each side, and so is an act or a notice that ends the contract early, so each side ends separately.
+  The ending's own `HENCE` goes once, not onto each side (UNTIL-SPEC §1.8, condition 5).
 - A failure on the last day itself counts as an earlier failure, and what follows from it is kept.
   Whether it should is open (UNTIL-SPEC §1.7, Q1).
 - What follows from an earlier failure and has no date of its own stays owed with no end.
@@ -223,6 +231,85 @@ Until then, in the notice period, the contract goes on as it was: the services a
 - Several notices can be given. The earliest last day that has not been withdrawn ends the part, and a later one does not put it off. A notice given while an earlier one stands counts even when all in the part has been done, if something follows the earlier notice's last day. That is how the build reads it, and the specification leaves it open (UNTIL-SPEC §1.7). No note says which day stands.
 - A notice that names a day already past, or that does not meet its condition, ends nothing, and a note says so.
 - What the notice itself sets off, such as a handover plan, is a permission of its own, in the part: ``PARTY Customer MAY `give notice` end HENCE …``.
+
+## Beside the term, or after it
+
+A last day belongs to a term, the part under `EXPIRES`, and never to "the agreement".
+An agreement can have two phases: the term, and what survives it.
+What survives the term is written in one of two places: beside the term, joined with `RAND`, or after it, in its `HENCE`.
+A tail that is dated from the end, such as twelve months of non-solicitation or six years of secrecy, has a last day of its own.
+
+An NDA is the plainest example.
+Its term is a year in which the Discloser may share secrets.
+Secrecy, and the duty to return or destroy the papers when the Discloser asks, outlive the term, and so does a promise not to hire away the Discloser's workers for 100 days from the end of the term.
+
+```l4
+-- The term: for a year, the Discloser may share secrets.
+-- What is set off by the end itself goes after the term, in its HENCE.
+-- It is dated from the end, so it has a last day of its own: 100 days after the term.
+GIVETH A DEONTIC Party Act
+`the term` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+  HENCE PARTY Recipient SHANT `hire away a worker` WITHIN 100
+
+-- Secrecy outlives the term, so it stands beside it.
+GIVETH A DEONTIC Party Act
+secrecy MEANS
+  PARTY Recipient SHANT `tell an outsider`
+
+-- The request can come inside the term, so return or destroy stands beside it.
+GIVETH A DEONTIC Party Act
+`on request` MEANS
+  PARTY Discloser MAY `request the papers`
+    HENCE (PARTY Recipient MUST `return the papers` WITHIN 10)
+          ROR (PARTY Recipient MUST `destroy the papers` WITHIN 10)
+
+GIVETH A DEONTIC Party Act
+`the NDA` MEANS
+  `the term` RAND secrecy RAND `on request`
+```
+
+**Example file:** [until-nda-example.l4](until-nda-example.l4)
+
+Run with `l4 run`, it answers:
+
+| what happens                                                                   | answer                                                                              |
+| ------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
+| The Discloser asks for the papers on day 100, and nothing is done              | A breach by the Recipient: the return and the destruction were both due by day 110. |
+| The Discloser asks on day 100, and the Recipient returns the papers on day 105 | Nothing is breached. What stands is the ban on telling an outsider.                 |
+| The Discloser asks on day 400, after the term, and nothing is done             | A breach, due by day 410: the clause beside the term goes on after it.              |
+| The Recipient tells an outsider on day 500                                     | A breach on day 500: secrecy outlived the term.                                     |
+| The Recipient hires away a worker on day 400, 35 days after the term           | A breach on day 400.                                                                |
+| The Recipient hires away a worker on day 500, 135 days after the term          | Nothing is breached: the promise ran through day 465, a last day of its own.        |
+
+**Where a survivor goes.**
+
+- **Beside the term**, where the request that sets the clause off can come inside the term.
+  Here the Discloser can ask for the papers at any time, so `` `on request` `` stands beside the term.
+- **After the term, in its `HENCE`**, where the request can come only at or after the end, or where the end itself sets the clause off.
+  The promise not to hire away a worker is set off by the end, and is dated from it.
+  A customer's right, on expiry, to ask for its data back is a request that can come only after the end.
+  Written beside the term, the same clause would take a request made before the end too.
+  Written after it, the clause does not see a request made earlier:
+
+```l4
+-- Written in the HENCE of the term, the clause is armed only when the term ends.
+GIVETH A DEONTIC Party Act
+`the NDA with the request after` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+  HENCE `on request`
+```
+
+A request on day 100 finds nothing armed, and the answer is still the permission waiting for a request.
+A request on day 400 is a breach, due by day 410.
+
+- **After needs something to start from.**
+  The `HENCE` of a term with a fixed last day, as here, always runs on that day.
+  The `HENCE` of a part that an act ends does not run if all that was in the part had been done before the act came: see [What is kept, and what is dropped](#what-is-kept-and-what-is-dropped).
+  So a clause that must come after such a part needs a duty still pending in it, or a fixed last day as well as the act.
+- **An `or` of duties with no date inside the term** is due on the last day: if neither side is done by then, it is a breach on that day.
 
 ## An ending inside an ending
 
