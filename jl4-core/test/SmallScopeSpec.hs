@@ -142,7 +142,11 @@
 -- class, and at the end its totals. A file with no totals is a share that was
 -- stopped; the merge sums what is there, says @PARTIAL: shard i stopped after
 -- module m of M@, and does not check the pins.
-module SmallScopeSpec (spec) where
+module SmallScopeSpec
+  ( spec
+    -- * What ExploreAgainstRunSpec reuses: the same contracts, lists of events and instants
+  , Block (..), Scope (..), Job (..), Sym (..), Profile (..), blocksOf, jobsOf, singlesAll
+  ) where
 
 import Control.Exception (evaluate)
 import Control.Monad (forM, forM_, unless, when)
