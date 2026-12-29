@@ -305,7 +305,7 @@ def last_day_case(seed, shape, nprobe):
             ev_["jwithin"] = ri(1, w - 1)
         part = ev_
         extra = [w]
-    elif shape == "e8":        # the agreement may expire and be cancelled: whichever comes first
+    elif shape == "e8":        # the term may expire and be cancelled: whichever comes first
         x = k.N("MUST", B, "a0", wrel(k, L, undated=0.4), lest=k.N("MUST", A, "a1", ri(1, 3)) if k.pick(0.4) else None)
         y = k.N("SHANT", A, "a2", wrel(k, L, undated=0.5))
         part = k.R(*k.sw(x, y))

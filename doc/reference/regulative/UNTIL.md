@@ -176,7 +176,7 @@ The first ending that comes ends the part, and only what follows that one runs.
 ## Ending on a day
 
 The last day is the deadline of whatever has none.
-When it is over, the agreement ends as if it were cancelled then.
+When it is over, the term ends as if it were cancelled then.
 
 - `EXPIRES ON day` takes a DATE, or a NUMBER on a [clock that counts](dated-traces.md). L4's service counts seconds and refuses a DATE here. `EXPIRES AFTER length` counts from the start of the part, or, with a `WHEN`, from the notice.
 - The last day counts: an act on it is in time.
@@ -194,7 +194,7 @@ When it is over, the agreement ends as if it were cancelled then.
 - What follows from an earlier failure and has no date of its own stays owed with no end.
   Whether the last day should be its deadline, so that it is a breach if not done by then, is open (UNTIL-SPEC §1.7, Q12).
 - A remedy for an earlier failure is kept after the end.
-  The build loses one that a member of a `RAND` owes when another member of the `RAND` has no date or fails on the last day, in an `ROR` that has a side left: the agreement then ends `FULFILLED`, where the remedy, not done, should make it a breach (legalese/l4-ide#1509).
+  The build loses one that a member of a `RAND` owes when another member of the `RAND` has no date or fails on the last day, in an `ROR` that has a side left: the term then ends `FULFILLED`, where the remedy, not done, should make it a breach (legalese/l4-ide#1509).
   Where the other member failed before the last day, the build drops the remedy with the lost `RAND`, as the page on [`RAND` and `ROR`](consequences.md#rand-and-ror) says; whether it should be kept instead is open (UNTIL-SPEC §1.7, Q13).
 - If the last day was over before the part begins, nothing in it is owed and nothing follows.
 - If something follows the last day, it runs then, even if all in the part has been done before.
