@@ -525,7 +525,7 @@ sometimes skipped, and why that is right here), and the row-7 test in the closin
 **If the source says** a clause 1 that fixes the terms the rest of the instrument is written in. Both
 contracts in the corpus open exactly this way:
 
-> `` `Note Date` MEANS February 4 2024 ``; `` `Interest Rate Per Annum` MEANS 15% ``;
+> `` `Note Date` MEANS February 4 2025 ``; `` `Interest Rate Per Annum` MEANS 15% ``;
 > `` `Monthly Installments` MEANS 12 ``
 >
 > — `jl4/examples/legal/promissory-note.l4:9-19`, under the heading `` §§ `Basic Definitions` ``.

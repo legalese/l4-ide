@@ -208,7 +208,7 @@ GIVEN a IS A NUMBER                         -- At some point in the future, ther
         ELSE a
 ```
 
-— `jl4/examples/legal/promissory-note.l4:318-323`
+— `jl4/examples/legal/promissory-note.l4:338-343`
 
 **It is doing** exactly what it says. The interest is that "greater of" and "lesser of" are the two
 words most often swapped by an amendment: the 2021 amendment to the investor limit in Regulation

@@ -803,15 +803,16 @@ Every `LEST` under `jl4/examples/legal` that starts another duty was read:
 - `modal-words-chosen.l4:26` and `modal-words-default.l4:25`, `LEST FULFILLED` when the landlord does not use a permission to enter: harmless, since nothing is owed for an unused permission.
 - The other contracts there have no `LEST`.
 
-Outside that folder, `jl4/experiments/promissory-note-amount.l4:95` and `promissory-note-tracking.l4:90` are earlier drafts of this note and have the fault. They are not mended.
+Outside that folder, `jl4/experiments/promissory-note-amount.l4:95` and `promissory-note-tracking.l4:90` are earlier drafts of this note and have the fault. They are not mended, and say so in their first line.
 
 ---
 
 ## OF-21 — in the promissory note, the time allowed for each instalment grows, up to a year for the last
 
-**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. OPEN. Not filed; unowned.**
+**Severity: a wrong answer in a shipped example, `jl4/examples/legal/promissory-note.l4`. FIXED in the pull request that carries this line. Not filed.**
 
 Found on 2026-12-29, while fixing OF-20.
+Everything down to "How it was fixed" describes the note before the fix.
 `` `Next Payment Due Date` `` is a number of days from the date of the note: 41 for the first instalment, 71 for the second, 376 for the twelfth.
 It is used as the `WITHIN` (`:96`), and a `WITHIN` counts from the act before it.
 So a borrower who pays the first on day 28 has until day 99 for the second and not until day 71, and has 376 days after the eleventh payment to make the twelfth.
@@ -825,6 +826,13 @@ The delay adds up: twelve payments, each on its last allowed day, end on day 2,5
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT 28
     PARTY `The Borrower` DOES `pay monthly installment to` `The Lender` (USD 2256.46) AT 99
 ```
+
+**How it was fixed.** ANSWERED 2026-12-29, decided by Claude, pending Meng's review: the due dates run from the date of the note, `` WITHIN `Next Payment Due Date` OF `Note Date` ``, and so does the end of the second chance.
+So paying early or late does not move the next due date.
+The instalments are due by days 41, 71, 102 and so on to 376, and a late one can still be paid, with its penalty, until 30 days after its month ends: day 61 for the first and not day 102.
+An overpayment still moves the next due date, as a comment in the note intends, because the note works out how many instalments have been covered.
+For this the note needed one date: `` `Note Date` `` was 4 February 2024 and no rule used it, while every `#TRACE` started on 4 February 2025. It is now 4 February 2025, the traces start on it by name, and that settles the fourth point of OF-23.
+Two `#TRACE`s show it: twelve payments, each on its last allowed day, are `FULFILLED` on day 376; and a first payment on day 28 followed by a second on day 99 leaves the borrower in default.
 
 ---
 
@@ -848,7 +856,7 @@ Found on 2026-12-29 by an independent reader of the fix for OF-20.
 - **Part payments do not count.** Two halves of an instalment, both in time, leave the whole instalment owed, and the last demand cannot be paid in two parts.
 - **The last demand includes interest not yet earned**, 27,190.32 on day 103 if nothing was paid, and paying early earns no rebate. The course's loan does the opposite (OF-18).
 - **The 5-cent tolerance is not used to decide whether the note is paid** (`:88`). A payment of 27,077.46 on day 1 is accepted, leaves 3 cents owed, and the note is not `FULFILLED`.
-- **The dates disagree.** `` `Note Date` `` is 4 February 2024 (`:9`) and no rule uses it, while every `#TRACE` starts on 4 February 2025.
+- **The dates disagreed.** `` `Note Date` `` was 4 February 2024 (`:9`) and no rule used it, while every `#TRACE` started on 4 February 2025. FIXED with OF-21.
 
 ---
 
@@ -877,6 +885,6 @@ Filed by whoever holds GitHub write authority. **Nothing here has been posted ex
 | OF-18      | **FIXED** on the three copies, in the pull request that carries this line. Nothing to file.                                                                                                         |
 | OF-19      | **FIXED** in the same pull request. Nothing to file.                                                                                                                                                |
 | OF-20      | **FIXED** in the pull request that carries this line. Nothing to file.                                                                                                                              |
-| OF-21      | New issue, or straight to a PR. Nothing is posted.                                                                                                                                                  |
+| OF-21      | **FIXED** in the pull request that carries this line. Nothing to file.                                                                                                                              |
 | OF-22      | New issue, or straight to a PR once the number of days is decided. Nothing is posted.                                                                                                               |
-| OF-23      | New issue, or decided together with OF-21 and OF-22. Nothing is posted.                                                                                                                             |
+| OF-23      | Three of the four are left as they are: terms for a lender to choose. Nothing is posted.                                                                                                            |

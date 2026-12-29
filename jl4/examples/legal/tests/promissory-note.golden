@@ -33,13 +33,18 @@ promissory-note.l4:178:1-35:
 promissory-note.l4:183:1-195:111:
   FULFILLED
 promissory-note.l4:199:1-200:108:
-  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`) WITHIN 44 HENCE (`Payment Obligations` OF (Money WITH Currency IS (`Monthly Installment Amount` OF NaN)'s Currency, Value IS (`Outstanding Payment Amount`'s Value) MINUS ((`Amount Transferred`'s Value) MINUS ((`Next Payment Due Amount With Penalty`'s Value) MINUS ((`Next Payment Due`'s Amount)'s Value)))), NaN) LEST (PARTY `The Borrower` MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`))
+  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `Next Payment Due Amount With Penalty`) WITHIN 3 HENCE (`Payment Obligations` OF (Money WITH Currency IS (`Monthly Installment Amount` OF NaN)'s Currency, Value IS (`Outstanding Payment Amount`'s Value) MINUS ((`Amount Transferred`'s Value) MINUS ((`Next Payment Due Amount With Penalty`'s Value) MINUS ((`Next Payment Due`'s Amount)'s Value)))), NaN) LEST (PARTY `The Borrower` MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`))
   NOTE: the clock stands at 739708
-promissory-note.l4:226:1-238:111:
+promissory-note.l4:223:1-235:111:
   FULFILLED
-promissory-note.l4:243:1-245:35:
+promissory-note.l4:240:1-242:35:
   PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`) HENCE FULFILLED
   NOTE: the clock stands at 740074
-promissory-note.l4:251:1-254:109:
+promissory-note.l4:248:1-250:108:
   PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`) HENCE FULFILLED
-  NOTE: the clock stands at 740075
+  NOTE: the clock stands at 739750
+promissory-note.l4:255:1-267:112:
+  FULFILLED
+promissory-note.l4:271:1-273:107:
+  PARTY `Commercial Borrower` OF (Company OF "Jane Dough Pte Ltd", "42 Jane Doe Rd #04-20, Singapore 420000", "Singapore", "UEN 200424242N", (`Bank Account` OF "DBS Bank Ltd", "Jane Dough Pte Ltd", "242-242424-9", "DBSSSGSG")) MUST `pay monthly installment to` `The Lender` `Amount Transferred` PROVIDED (`is money at least equal within error` OF `Amount Transferred`, `All Outstanding Debts`) HENCE FULFILLED
+  NOTE: the clock stands at 739749
