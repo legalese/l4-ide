@@ -36,7 +36,7 @@ leaves = \case
   V.Or _ xs -> concatMap leaves xs
   V.Not _ x -> leaves x
   V.Implies _ p q _ -> leaves p <> leaves q
-  V.UBoolVar _ nm _ _ a _ _ -> [(nm.label, a)]
+  V.UBoolVar _ nm _ _ a _ _ _ -> [(nm.label, a)]
   V.App _ nm args a _ -> (nm.label, a) : concatMap leaves args
   _ -> []
 

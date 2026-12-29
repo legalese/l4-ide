@@ -95,7 +95,7 @@ directLeaves = \case
   V.Or _ xs -> concatMap directLeaves xs
   V.Not _ x -> directLeaves x
   V.Implies _ p q _ -> directLeaves p <> directLeaves q
-  V.UBoolVar _ nm _ _ a _ _ -> [(nm.label, a)]
+  V.UBoolVar _ nm _ _ a _ _ _ -> [(nm.label, a)]
   V.App _ nm args a _ -> (nm.label, a) : concatMap directLeaves args
   _ -> []
 
@@ -106,7 +106,7 @@ allLeaves = \case
   V.Or _ xs -> concatMap allLeaves xs
   V.Not _ x -> allLeaves x
   V.Implies _ p q _ -> allLeaves p <> allLeaves q
-  V.UBoolVar _ nm _ _ a _ x -> (nm.label, a) : foldMap allLeaves x
+  V.UBoolVar _ nm _ _ a _ x _ -> (nm.label, a) : foldMap allLeaves x
   V.App _ nm args a x -> (nm.label, a) : concatMap allLeaves args <> foldMap allLeaves x
   _ -> []
 
@@ -117,7 +117,7 @@ calls = \case
   V.Or _ xs -> concatMap calls xs
   V.Not _ x -> calls x
   V.Implies _ p q _ -> calls p <> calls q
-  V.UBoolVar _ nm _ True _ _ x -> [(nm.label, x)]
+  V.UBoolVar _ nm _ True _ _ x _ -> [(nm.label, x)]
   V.App _ nm args _ x -> (nm.label, x) : concatMap calls args
   _ -> []
 
@@ -133,7 +133,7 @@ expansionDepth = \case
   V.Or _ xs -> maximum (0 : map expansionDepth xs)
   V.Not _ x -> expansionDepth x
   V.Implies _ p q _ -> max (expansionDepth p) (expansionDepth q)
-  V.UBoolVar _ _ _ _ _ _ x -> maybe 0 ((+ 1) . expansionDepth) x
+  V.UBoolVar _ _ _ _ _ _ x _ -> maybe 0 ((+ 1) . expansionDepth) x
   V.App _ _ args _ x -> maximum (maybe 0 ((+ 1) . expansionDepth) x : map expansionDepth args)
   _ -> 0
 
@@ -205,7 +205,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
     it "(i) an argument inlined from `limb a b AND a` is the caller's own `a`" $ do
       r <- renderS ("pass-" <> n) (caller leading "pass through" ["a", "b"] ["      `limb` a b", "  AND a"]) "`pass through`"
       x <- expansionOf "limb OF a, b" r.funDecl
-      let direct = [a | (V.UBoolVar _ nm _ _ a _ _) <- topConjuncts r.funDecl.body, nm.label == "a"]
+      let direct = [a | (V.UBoolVar _ nm _ _ a _ _ _) <- topConjuncts r.funDecl.body, nm.label == "a"]
       direct `shouldSatisfy` ((== 1) . length)
       atomIdsOf "a" (allLeaves x) `shouldBe` direct
 
@@ -261,7 +261,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
 
   it "(vii) l4/inlineExprs keeps every atomId of the render path" $ do
     r <- render "joint" creditworthy "`may lend jointly`"
-    let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- universeIR r.funDecl.body, nm.label == "`is creditworthy` OF a"]
+    let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- universeIR r.funDecl.body, nm.label == "`is creditworthy` OF a"]
     u <- case callUniques of
       (u : _) -> pure u
       [] -> fail "no `is creditworthy` OF a call leaf"
@@ -294,7 +294,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
           , "DECIDE `x qualifies and y does not` x y IF `ok` x AND NOT `ok` y"
           ]
     r <- render "inline-where" src "`x qualifies and y does not`"
-    let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- universeIR r.funDecl.body]
+    let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- universeIR r.funDecl.body]
     callUniques `shouldSatisfy` (not . null)
     case renderAfterInlining r.vizState r.decide callUniques of
       Left e -> expectationFailure (show e)
@@ -339,10 +339,10 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
             [ "DECIDE `shadowing local` a IF contrary a OR a" ]
       r <- render "where-shadow" src "`shadowing local`"
       x <- expansionOf "contrary OF a" r.funDecl
-      let direct = [i | (V.UBoolVar _ nm _ _ i _ _) <- topDisjuncts r.funDecl.body, nm.label == "a"]
+      let direct = [i | (V.UBoolVar _ nm _ _ i _ _ _) <- topDisjuncts r.funDecl.body, nm.label == "a"]
       direct `shouldSatisfy` ((== 1) . length)
       case x of
-        V.Not _ (V.UBoolVar _ nm _ _ i _ _) -> (nm.label, [i]) `shouldBe` ("a", direct)
+        V.Not _ (V.UBoolVar _ nm _ _ i _ _ _) -> (nm.label, [i]) `shouldBe` ("a", direct)
         other -> expectationFailure ("expected NOT a, got " <> show other)
 
     it "caller and callee both define `both`, with different bodies: no expansion leaf is the caller's `both`" $ do
@@ -597,7 +597,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
     it "l4/inlineExprs unfolds a named call leaf" $ do
       r <- render "named-inline" big "`named alone`"
       x <- expansionOf "big WITH k IS n" r.funDecl
-      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- universeIR r.funDecl.body]
+      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- universeIR r.funDecl.body]
       callUniques `shouldSatisfy` ((== 1) . length)
       case renderAfterInlining r.vizState r.decide callUniques of
         Left e -> expectationFailure (show e)
@@ -630,7 +630,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
       -- every named call is drawn; only the last, which the checker accepted,
       -- is a call, and opens
       let drawn = flip concatMap (directUniverse r.funDecl.body) \case
-            V.UBoolVar _ nm _ ci _ _ x | "WITH" `T.isInfixOf` nm.label -> [(ci, isJust x)]
+            V.UBoolVar _ nm _ ci _ _ x _ | "WITH" `T.isInfixOf` nm.label -> [(ci, isJust x)]
             V.App _ _ _ _ x -> [(True, isJust x)]
             _ -> []
       drawn `shouldBe` [(False, False), (False, False), (False, False), (True, True)]
@@ -748,9 +748,9 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
             , "DECIDE `caller` IF `by colour` k p q"
             ]
       r <- render "poly-inline" colourSrc "caller"
-      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- universeIR r.funDecl.body]
+      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- universeIR r.funDecl.body]
       callUniques `shouldSatisfy` ((== 1) . length)
-      x <- case [x | V.UBoolVar _ _ _ True _ _ (Just x) <- universeIR r.funDecl.body] of
+      x <- case [x | V.UBoolVar _ _ _ True _ _ (Just x) _ <- universeIR r.funDecl.body] of
         [x] -> pure x
         other -> fail ("expected one expanded call, found " <> show (length other))
       length (allLeaves x) `shouldSatisfy` (> 1)
@@ -856,7 +856,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
                , "DECIDE caller p q f IS bigrule p q OR f" ]
       done <- timeout 60000000 $ do
         r <- render "too-long-callee" src "caller"
-        let callLeaves = [(nm.unique, offered) | V.UBoolVar _ nm _ offered _ _ _ <- universeIR r.funDecl.body, "bigrule" `T.isInfixOf` nm.label]
+        let callLeaves = [(nm.unique, offered) | V.UBoolVar _ nm _ offered _ _ _ _ <- universeIR r.funDecl.body, "bigrule" `T.isInfixOf` nm.label]
         _ <- evaluate (length callLeaves)
         let unfolded = case renderAfterInlining r.vizState r.decide (map fst callLeaves) of
               Left _ -> Nothing
@@ -880,7 +880,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
                , "GIVEN q IS A NUMBER", "      flag IS A BOOLEAN", "GIVETH A BOOLEAN"
                , "DECIDE caller q flag IS callee q OR flag" ]
       r <- render "inline-large-group" src "caller"
-      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- universeIR r.funDecl.body]
+      let callUniques = [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- universeIR r.funDecl.body]
       callUniques `shouldSatisfy` ((== 1) . length)
       case renderAfterInlining r.vizState r.decide callUniques of
         Left e -> expectationFailure ("the unfolded caller was refused: " <> show e)
@@ -888,7 +888,7 @@ spec = describe "call expansions on the ladder's render path (WHERE-INLINING-SPE
 
   it "the wire omits `expansion` when a leaf has none" $ do
     r <- render "wire" (caller [] "pass through" ["a", "b"] ["      `limb` a b", "  AND a"]) "`pass through`"
-    let direct = [e | e@(V.UBoolVar _ nm _ _ _ _ _) <- topConjuncts r.funDecl.body, nm.label == "a"]
+    let direct = [e | e@(V.UBoolVar _ nm _ _ _ _ _ _) <- topConjuncts r.funDecl.body, nm.label == "a"]
     map (T.isInfixOf "expansion" . T.pack . BL.unpack . Aeson.encode) direct `shouldBe` [False]
     -- and carries it when it has one
     [T.isInfixOf "\"expansion\"" (T.pack (BL.unpack (Aeson.encode e))) | e@(V.App _ nm _ _ _) <- topConjuncts r.funDecl.body, nm.label == "limb OF a, b"] `shouldBe` [True]
@@ -924,6 +924,6 @@ universeIR e = e : case e of
   V.Or _ xs -> concatMap universeIR xs
   V.Not _ x -> universeIR x
   V.Implies _ p q _ -> universeIR p <> universeIR q
-  V.UBoolVar _ _ _ _ _ _ x -> foldMap universeIR x
+  V.UBoolVar _ _ _ _ _ _ x _ -> foldMap universeIR x
   V.App _ _ args _ x -> concatMap universeIR args <> foldMap universeIR x
   _ -> []

@@ -666,7 +666,7 @@ analyseDecide opts callees cfg refusals decide0
     -- check, and "no findings" would read as a clean bill.
     Right (ladderInfo, vizState)
       | Transform.writtenAsClauses decide
-      , VizExpr.UBoolVar _ leaf _ _ _ _ _ <- ladderInfo.funDecl.body
+      , VizExpr.UBoolVar _ leaf _ _ _ _ _ _ <- ladderInfo.funDecl.body
       , Just (Consider leafAnn _ _) <- LadderViz.getLeafExpr vizState leaf.unique
       , Just PmConsider{} <- view annPmSynthetic leafAnn ->
           DecisionReport

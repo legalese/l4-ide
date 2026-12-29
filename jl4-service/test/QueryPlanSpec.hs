@@ -362,7 +362,7 @@ ladderAtomIdsOf info = go info.funDecl.body
     VizExpr.Or _ xs -> concatMap go xs
     VizExpr.Not _ x -> go x
     VizExpr.Implies _ scope requirement _ -> go scope <> go requirement
-    VizExpr.UBoolVar _ _ _ _ aid _ _ -> [aid]
+    VizExpr.UBoolVar _ _ _ _ aid _ _ _ -> [aid]
     VizExpr.App _ _ args aid _ -> aid : concatMap go args
     VizExpr.TrueE{} -> []
     VizExpr.FalseE{} -> []
@@ -378,7 +378,7 @@ ladderAtomsOf info = go info.funDecl.body
     VizExpr.Or _ xs -> concatMap go xs
     VizExpr.Not _ x -> go x
     VizExpr.Implies _ scope requirement _ -> go scope <> go requirement
-    VizExpr.UBoolVar _ nm _ _ aid _ _ -> [(aid, nm.unique)]
+    VizExpr.UBoolVar _ nm _ _ aid _ _ _ -> [(aid, nm.unique)]
     VizExpr.App _ nm args aid _ -> (aid, nm.unique) : concatMap go args
     VizExpr.TrueE{} -> []
     VizExpr.FalseE{} -> []
