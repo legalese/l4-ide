@@ -1,0 +1,138 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from window-offset-negative.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: periods from window-offset-negative.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: prelude from window-offset-negative.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: periods from window-offset-negative.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 15:28-15:30
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    AFTER counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 19:29-19:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    WITHIN counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 23:29-23:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    WITHIN counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 27:28-27:30
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    AFTER counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 33:26-33:28
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    WITHIN counts forward, so the count written after it cannot be negative: this one is -5.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 37:45-37:47
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    WITHIN counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 41:29-41:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    WITHIN counts forward, so the count written after it cannot be negative: this one is -0.03.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 48:17-48:19
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/negative-window-offset
+  Message:
+    AFTER counts forward, so the count written after it cannot be negative: this one is -3.
+
+    A window opens, and a deadline falls, a count after the day it is counted from.
+    If the minus sign is a slip, write the count without it. If the sign comes
+    from the facts of a case, give the count as a name, and the rule that works
+    it out says what it is, and the window then opens, or the deadline falls,
+    before the day it is counted from.
+
+File: window-offset-negative.l4
+  Hidden: no
+  Range: 49:5-49:34
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/duty-after-the-last-day
+  Message:
+    This duty is due after the last day of the term: WITHIN 100, against EXPIRES AFTER -3 (line 48):
+
+      PARTY Ann MUST pay WITHIN 100
+
+    When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+    If the duty is meant to be done inside the term, give it a time inside the term.
+    If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+    If it is meant to go with the term, nothing needs to be done.

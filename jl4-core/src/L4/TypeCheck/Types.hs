@@ -554,6 +554,20 @@ data CheckError =
     -- (§5.1.2.2, RULED 2026-09-16: the check applies only to the explicitly
     -- anchored form — bare @AFTER d1 WITHIN d2@ re-anchors and cannot be
     -- empty). Carries the closing edge, for its range, and the two offsets.
+  | NegativeWindowOffset EdgeWord (Expr Resolved) Rational
+    -- ^ A count written out as a negative number after @AFTER@ or @WITHIN@,
+    -- either bare (@AFTER -3@) or as the one count of a period word of the
+    -- periods library (@WITHIN -2 months@) (card A8, ruled 2026-09-21,
+    -- EVERY-EACH-QUANTIFIER-SPEC §2.6; legalese/l4-ide#1573). Carries the edge,
+    -- the written number, for its range, and its value. A negative count that
+    -- is worked out is not a check error.
+  | NonWholePeriodCount (Expr Resolved) Text Rational
+    -- ^ A period of months or years of the periods library whose count is
+    -- written out and is not a whole number (@WITHIN 1.5 months@) (card U5,
+    -- option A, ruled 2026-12-02, DATE-LIBRARY-SPEC R-D3; legalese/l4-ide#1573).
+    -- Carries the written number, for its range, the word, and its value. The
+    -- same refusal for a count that is worked out is the library's, when the
+    -- contract runs.
   | BeforeOnJoinLine (Deadline Name)
     -- ^ @BEFORE date@ on a join line (@ONCE … BEFORE@, @UPON EACH BEFORE@):
     -- not built there (2026-09-16); the act position takes it. Carries the
@@ -1478,6 +1492,8 @@ checkErrorCode = \ case
   LastDayNotADay {}               -> "check/last-day-not-a-day"
   AbsoluteEdgeAnchored {}         -> "check/absolute-edge-anchored"
   EmptyWindow {}                  -> "check/empty-window"
+  NegativeWindowOffset {}         -> "check/negative-window-offset"
+  NonWholePeriodCount {}          -> "check/period-count-not-whole"
   BeforeOnJoinLine {}             -> "check/before-on-join-line"
   RegulativeActorMismatch {}      -> "check/regulative-actor-mismatch"
   TypicallyValueNotALiteral {}    -> "check/typically-value-not-a-literal"
@@ -1674,6 +1690,8 @@ instance HasSrcRange CheckError where
   rangeOf (LastDayNotADay d _)              = rangeOf d
   rangeOf (AbsoluteEdgeAnchored a)          = rangeOf a
   rangeOf (EmptyWindow d _ _)               = rangeOf d
+  rangeOf (NegativeWindowOffset _ e _)      = rangeOf e
+  rangeOf (NonWholePeriodCount e _ _)       = rangeOf e
   rangeOf (BeforeOnJoinLine d)              = rangeOf d
   rangeOf (FixityAnnotationMalformed mr _)  = mr
   rangeOf (NonassertableOnNonDefinition _ _ mr) = mr

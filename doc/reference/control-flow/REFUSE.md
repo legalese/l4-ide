@@ -239,7 +239,7 @@ No query plan for eligible: it may refuse to answer, with the reason "the other 
 ```
 
 A rule may refuse when a `REFUSE` is written in it, or in a rule it uses, directly or through others, in its own file or in one it imports, whether or not the inputs given reach that `REFUSE`.
-A rule that refuses on only some paths, such as one ending `ELSE REFUSE "…"`, may refuse, and so does a rule that reaches the prelude's `TBD` or writes a date with `YMD` from the `daydate` library.
+A rule that refuses on only some paths, such as one ending `ELSE REFUSE "…"`, may refuse, and so does a rule that reaches the prelude's `TBD`, writes a date with `YMD` from the `daydate` library, or counts a deadline in `months` or `years` from the `periods` library.
 With two reasons the sentence joins them with "or", and with three it writes them as "a", "b" or "c".
 A decline claims nothing about any answer: it says that the rule may refuse, not that it does for any input.
 

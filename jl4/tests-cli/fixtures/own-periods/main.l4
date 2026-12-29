@@ -1,0 +1,8 @@
+IMPORT periods
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Action IS ONE OF pay
+
+GIVETH A DEONTIC Person Action
+r MEANS
+  PARTY Ann MUST pay WITHIN 1.5 months
