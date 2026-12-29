@@ -1,6 +1,14 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+origin-label-last-day-endings-with-dates.l4:33:5-25:
+  This ban ends when the term it is in ends (the ending on line 32):
+  
+    PARTY Bob SHANT a0
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
 origin-label-last-day-endings-with-dates.l4:42:1-43:27:
   DEONTIC BREACHED:
     party

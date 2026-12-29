@@ -91,6 +91,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [An ending line that names no act](#an-ending-line-that-names-no-act)
 - [A last day that is not a day](#a-last-day-that-is-not-a-day)
 - [A duty due after the last day](#a-duty-due-after-the-last-day)
+- [A ban that ends with its part](#a-ban-that-ends-with-its-part)
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
@@ -2386,7 +2387,7 @@ GIVETH A DEONTIC Party Action
 
 ### A duty due after the last day
 
-**Warning:** `This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, or `This side of an ROR is due after the last day of the term` for a side of an `ROR`.
+**Warning:** `This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, and `This duty is due after the last day of the term` for a duty on its own.
 
 ```l4
 DECLARE Party IS ONE OF Tenant, Landlord
@@ -2430,6 +2431,52 @@ It is silent:
 - where the duty starts after the term starts: it has an `AFTER`, it follows a `HENCE`, or it is under an ending of its own;
 - for a duty that is one of several joined with `RAND`, or chosen by an `IF`, and for a side of an `ROR` that is itself more than one duty;
 - for a duty due on the last day itself, which is inside the term.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+---
+
+<a id="lint-ban-ends-with-the-term"></a>
+
+### A ban that ends with its part
+
+**Note:** `This ban ends when the term it is in ends (the ending on line 6):`
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+```
+
+A ban ends with the part it is in, when an `EXPIRES` or an `UNTIL` ends that part.
+A ban on subletting should end with the lease, and a duty of secrecy should not.
+L4 cannot tell which this is, so it says so of each ban in such a part, once.
+It is information and not a warning: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+
+**How to fix it:** if the ban is meant to end with the part, nothing needs to be done.
+If it is meant to outlive the part, write it again after the part, in its `HENCE`, or beside the part, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+  HENCE PARTY Recipient SHANT `tell an outsider`
+```
+
+**When it is silent:**
+
+- for the shorthand `SHANT … UNTIL`, which is there to end a ban;
+- where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`;
+- for a ban whose own `WITHIN` is a plain number that is not after a fixed last day, because the ban is over by then;
+- for a permission, which is not named.
 
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 

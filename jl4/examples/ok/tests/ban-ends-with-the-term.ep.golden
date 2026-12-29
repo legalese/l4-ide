@@ -1,0 +1,89 @@
+-- A ban that goes with the part it is in: `l4 check` names each one, as information
+-- (lint/ban-ends-with-the-term; doc/reference/errors/README.md), and the file runs as before.
+--
+-- When an EXPIRES or an UNTIL ends a part, the bans in it end with it. A ban on
+-- subletting should end with the lease, and a duty of secrecy should not; the checker
+-- cannot tell which a ban is, so it names each one. If a ban is meant to outlive the
+-- part, it is written again after the part, in its HENCE, or beside the part, joined
+-- with RAND, and is not named.
+--
+-- A permission is not named. Nor is a ban written with its own UNTIL, which is there to
+-- end a ban, and nor is a ban whose own time is over before the last day.
+
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Act IS ONE OF
+    `share a secret`
+    `tell an outsider`
+    `sublet the flat`
+    `return the papers`
+    `end the lease`
+
+§ `Named`
+
+-- the ban ends on the 365th day, with the term
+GIVETH A DEONTIC Party Act
+`secrecy ends with the term` MEANS
+  EXPIRES ON 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+
+-- the ban ends when the lease is ended, which an act does and not a day
+GIVETH A DEONTIC Party Act
+`no subletting` MEANS
+  UNTIL PARTY Discloser DOES `end the lease`
+    PARTY Recipient SHANT `sublet the flat`
+
+-- a ban that has to be done within a time as long as the term, or longer, ends with it too
+GIVETH A DEONTIC Party Act
+`a long ban` MEANS
+  EXPIRES ON 365
+    PARTY Recipient SHANT `tell an outsider` WITHIN 1000
+
+-- breach at 50: the ban holds while the term runs
+#TRACE `secrecy ends with the term` AT 0 WITH
+  PARTY Recipient DOES `tell an outsider` AT 50
+  WAITUNTIL 400
+
+§ `Not named`
+
+-- the ban stands again after the term, in its HENCE
+GIVETH A DEONTIC Party Act
+`secrecy after the term` MEANS
+  EXPIRES ON 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+  HENCE PARTY Recipient SHANT `tell an outsider` WITHIN 1000
+
+-- or beside it, joined with RAND
+GIVETH A DEONTIC Party Act
+`the term` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+
+GIVETH A DEONTIC Party Act
+`secrecy` MEANS
+  PARTY Recipient SHANT `tell an outsider`
+
+GIVETH A DEONTIC Party Act
+`secrecy beside the term` MEANS
+  `the term` RAND `secrecy`
+
+-- a ban with its own UNTIL: the line is there to end the ban
+GIVETH A DEONTIC Party Act
+`a ban with its own end` MEANS
+  PARTY Recipient SHANT `sublet the flat` UNTIL PARTY Discloser DOES `end the lease`
+
+-- a ban that is over on the 100th day, before the term is
+GIVETH A DEONTIC Party Act
+`a short ban` MEANS
+  EXPIRES ON 365
+    PARTY Recipient SHANT `tell an outsider` WITHIN 100
+
+-- a permission
+GIVETH A DEONTIC Party Act
+`a permission only` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+
+-- breach at 500: the ban that is written again after the term still holds
+#TRACE `secrecy after the term` AT 0 WITH
+  PARTY Recipient DOES `tell an outsider` AT 500
+  WAITUNTIL 600

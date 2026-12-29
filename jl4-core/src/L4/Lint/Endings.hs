@@ -29,6 +29,11 @@
 --   matches.
 -- * 'ExitByRor': a contract that somebody may leave, written with @ROR@: leaving
 --   then counts as performing, and an earlier breach is forgotten.
+-- * 'BanEndsWithTerm': a ban in a part that an @EXPIRES@ or an @UNTIL@ ends goes with
+--   it. A ban on subletting should end with the lease and a duty of secrecy should
+--   not, and the checker cannot tell which this is. Not said of the shorthand
+--   @SHANT … UNTIL@, which is there to end a ban, nor of a ban that stands again after
+--   the part, in its @HENCE@ or beside it.
 -- * 'DutyAfterLastDay': a duty that is dated after the last day of its term, alone
 --   or as a side of an @ROR@: it is dropped when the term ends. Said only where
 --   the day and the date are plain numbers and the duty starts with the term.
@@ -117,6 +122,14 @@ data EndingNotice
     , heading :: Text
       -- ^ the ending line to write in its place
     }
+  | BanEndsWithTerm
+    { site    :: Maybe SrcRange
+      -- ^ the ban
+    , ban     :: Text
+    , term    :: Bool
+      -- ^ the part has a last day, and is a term; otherwise only an act ends it
+    , endedAt :: Maybe SrcRange
+    }
   | DutyAfterLastDay
     { site    :: Maybe SrcRange
       -- ^ the duty
@@ -167,17 +180,19 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
       ExitByRor {}         -> 5
       RoundKeptByLest {}   -> 7
       DutyAfterLastDay {}  -> 8
+      BanEndsWithTerm {}   -> 9
 
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
 
     ofExpr e = case endedPart e of
-      Ended ann ends part _ ->
+      Ended ann ends part next ->
         concatMap ofLine ends
           <> concat [ ofPart (rangeOf ann) ends (rangeOf x `elem` atTheStart) x | let atTheStart = map rangeOf (standing part), x <- reached defs part ]
           <> instalments (rangeOf ann) part
           <> restarts (rangeOf ann) part
           <> lateDuties ends part
+          <> (if isRegulative e then [] else bansEnded ann ends part next)
       ROr {} -> exits (sidesOf e)
       _ -> []
 
@@ -231,12 +246,7 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
     -- for an AFTER, whose WITHIN counts from there, or one that counts from an
     -- anchor. A side that is itself more than one duty is not read either. With
     -- more than one last day the earliest is the one that ends the part
-    lateDuties ends part = case sortOn fst
-        [ (n, (endedAt, kw <> " " <> render.expr x))
-        | EndsOnDay ann day Nothing Nothing _ <- ends
-        , let endedAt = rangeOf ann
-        , (kw, x) <- [case day of { OnDay _ x -> ("EXPIRES ON", x); AfterLength _ x -> ("EXPIRES AFTER", x) }]
-        , Just n <- [plainNumber x] ] of
+    lateDuties ends part = case fixedLastDays ends of
       [] -> []
       (lastN, (endedAt, lastDay)) : _ ->
         [ DutyAfterLastDay
@@ -250,9 +260,53 @@ endingNotices render m = nubOrdOn key (concatMap ofExpr everyExpr)
         , Just n <- [plainNumber w]
         , n > lastN ]
 
+    -- the last days of these ending lines that are plain numbers, the earliest first,
+    -- each with the line it is on and as it is written. Not one that a notice sets
+    fixedLastDays ends = sortOn fst
+      [ (n, (endedAt, kw <> " " <> render.expr x))
+      | EndsOnDay ann day Nothing Nothing _ <- ends
+      , let endedAt = rangeOf ann
+      , (kw, x) <- [case day of { OnDay _ x -> ("EXPIRES ON", x); AfterLength _ x -> ("EXPIRES AFTER", x) }]
+      , Just n <- [plainNumber x] ]
+
     plainNumber = \ case
       Lit _ (NumericLit _ n) -> Just n
       _                      -> Nothing
+
+    isRegulative = \ case { Regulative {} -> True; _ -> False }
+
+    -- a ban in the part, which goes with it. Not the ban that has its own UNTIL
+    -- (the ending is the line that ends it), nor one whose time is over by the last
+    -- day, nor one that stands again after the part: the same party and the same
+    -- act in the HENCE of the ending, or beside it joined with RAND
+    bansEnded ann ends part next =
+      [ BanEndsWithTerm {site = rangeOf bann, ban = "PARTY " <> render.expr p <> " SHANT " <> render.pat d.action.action, term = or [ True | EndsOnDay {} <- ends ], endedAt}
+      | Regulative bann d <- reached defs part
+      , d.action.modal == DMustNot
+      , isNothing d.until
+      , Party _ p <- [d.subject]
+      , not (overByTheLastDay d)
+      , not (or [ sameBan d x | Regulative _ x <- standsAfter ]) ]
+      where
+        overByTheLastDay d = case (fixedLastDays ends, d.due) of
+          ((lastN, _) : _, Just (MkDeadline _ w Nothing)) | Just n <- plainNumber w -> n <= lastN
+          _ -> False
+        endedAt = rangeOf ann
+        standsAfter = concatMap (reached defs) (mapMaybe endingHence ends <> toList next) <> fromMaybe [] (endedAt >>= (`Map.lookup` besides))
+
+    -- what stands beside each ending, joined with RAND, by the place of the ending
+    besides = Map.fromListWith (<>)
+      [ (r, [ x | (j, o) <- indexed, j /= i, x <- reached defs o ])
+      | RAnd _ a b <- everyExpr
+      , let indexed = zip [0 :: Int ..] (rands a <> rands b)
+      , (i, c) <- indexed
+      , Ended eann _ _ _ <- standing c
+      , Just r <- [rangeOf eann] ]
+    rands = \ case { RAnd _ a b -> rands a <> rands b; e -> [e] }
+
+    sameBan d x = x.action.modal == DMustNot && case (d.subject, x.subject) of
+      (Party _ p, Party _ q) -> render.expr p == render.expr q && (alike d.action.action x.action.action || render.pat d.action.action == render.pat x.action.action)
+      _                      -> False
 
     -- the duties that a part starts with and that stand alone: the part itself, or
     -- a side of an ROR, with the names it uses followed to what they stand for.

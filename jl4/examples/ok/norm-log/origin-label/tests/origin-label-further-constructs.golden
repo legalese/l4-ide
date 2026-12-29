@@ -1,6 +1,14 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+origin-label-further-constructs.l4:36:5-28:
+  This ban ends when the part it is in ends (the ending on line 35):
+  
+    PARTY lord SHANT Look
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
 origin-label-further-constructs.l4:37:34-39:
   I found a problem while checking the definition of `until_any`:
     In this action, `alice` refers to
@@ -27,6 +35,14 @@ origin-label-further-constructs.l4:40:1-42:15:
     FATE dropped SHANT Look   [bearer=lord (as written), effective=2, observed=2, activation=1]
     FATE armed MUST Repair (EXACTLY alice)   [bearer=alice (as written), effective=2, observed=2, origin=HENCE of activation 1 (line 35), activation=1]
     FATE failed (to breach) MUST Repair (EXACTLY alice)   [bearer=alice (as written), effective=5, observed=20, origin=HENCE of activation 1 (line 35), activation=1]
+origin-label-further-constructs.l4:50:5-28:
+  This ban ends when the term it is in ends (the ending on line 49):
+  
+    PARTY lord SHANT Quit
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
 origin-label-further-constructs.l4:54:1-55:15:
   DEONTIC BREACHED:
     BREACH
@@ -107,6 +123,14 @@ origin-label-further-constructs.l4:84:1-86:15:
     FATE performed MUST Sign (EXACTLY alice)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
     FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=1, observed=1, origin=HENCE of activation 1 (line 79), activation=1]
     FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=6, observed=20, origin=HENCE of activation 1 (line 79), activation=1]
+origin-label-further-constructs.l4:94:5-28:
+  This ban ends when the term it is in ends (the ending on line 93):
+  
+    PARTY lord SHANT Quit
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
 origin-label-further-constructs.l4:96:34-38:
   I found a problem while checking the definition of `record_after_last_day`:
     In this action, `lord` refers to

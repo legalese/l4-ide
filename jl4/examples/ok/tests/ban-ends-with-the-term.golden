@@ -1,0 +1,55 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ban-ends-with-the-term.l4:27:49-91:
+  This ban ends when the term it is in ends (the ending on line 26):
+  
+    PARTY Recipient SHANT `tell an outsider`
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ban-ends-with-the-term.l4:33:5-44:
+  This ban ends when the part it is in ends (the ending on line 32):
+  
+    PARTY Recipient SHANT `sublet the flat`
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ban-ends-with-the-term.l4:39:5-57:
+  This ban ends when the term it is in ends (the ending on line 38):
+  
+    PARTY Recipient SHANT `tell an outsider`
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ban-ends-with-the-term.l4:42:1-44:16:
+  DEONTIC BREACHED:
+    party
+      Recipient
+    who did action
+      `tell an outsider`
+    at
+      50
+    violated the prohibition binding party
+      Recipient
+    who must not do the action
+      `tell an outsider`
+    the violation was at
+      50
+ban-ends-with-the-term.l4:87:1-89:16:
+  DEONTIC BREACHED:
+    party
+      Recipient
+    who did action
+      `tell an outsider`
+    at
+      500
+    violated the prohibition binding party
+      Recipient
+    who must not do the action
+      `tell an outsider`
+    the violation was at
+      500

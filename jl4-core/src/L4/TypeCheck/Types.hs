@@ -1323,6 +1323,8 @@ severity (MkCheckErrorWithContext e _) =
     CheckInfo {}               -> SInfo
     -- a time on an ending line can be what was meant, and nothing would silence it
     CheckWarning (EndingRemark WindowOnPower {}) -> SInfo
+    -- a ban that ends with its part can be what was meant, and the checker cannot tell
+    CheckWarning (EndingRemark BanEndsWithTerm {}) -> SInfo
     CheckWarning {}            -> SWarn
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
@@ -1525,6 +1527,7 @@ checkWarningCode = \ case
     -- legalese/l4-ide#1469 (code decided by Claude 2026-12-27, pending Meng's review)
     RoundKeptByLest {}   -> "lint/ending-keeps-the-next-round"
     DutyAfterLastDay {}  -> "lint/duty-after-the-last-day"
+    BanEndsWithTerm {}   -> "lint/ban-ends-with-the-term"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"

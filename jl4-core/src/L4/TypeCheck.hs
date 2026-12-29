@@ -12392,6 +12392,16 @@ prettyCheckWarning = \ case
       , "If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND."
       , "If it is meant to go with the term, nothing needs to be done."
       ]
+    BanEndsWithTerm {} ->
+      let what = if n.term then "term" else "part" in
+      [ "This ban ends when the " <> what <> " it is in ends" <> upTo n.endedAt <> ":"
+      , ""
+      , "  " <> n.ban
+      , ""
+      , "A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is."
+      , "If the ban is meant to outlive the " <> what <> ", write it again after the " <> what <> ", in its HENCE, or beside the " <> what <> ", joined with RAND."
+      , "If it is meant to end with the " <> what <> ", nothing needs to be done."
+      ]
     WindowOnPower {} ->
       [ n.window <> " here says " <> (if n.opens then "from" else "until") <> " when this act can end the part. "
           <> (if n.opens then "The part does not end by itself then." else "The part does not end when that time is over.")

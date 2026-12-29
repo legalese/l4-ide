@@ -201,9 +201,9 @@ spec = do
     it "says nothing of the time to withdraw a notice in" $
       kinds ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "  UNLESS PARTY Buyer DOES `withdraw` end WITHIN 5", "    PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` []
     it "warns of a ban on the act that ends the part it is in" $
-      kinds ["UNTIL PARTY Seller DOES leak", "  PARTY Seller SHANT leak"] `shouldReturn` ["lint/ending-act-is-forbidden"]
+      kinds ["UNTIL PARTY Seller DOES leak", "  PARTY Seller SHANT leak"] `shouldReturn` ["lint/ending-act-is-forbidden", "lint/ban-ends-with-the-term"]
     it "says nothing of a ban on another act of the same name" $
-      kinds ["UNTIL PARTY Seller DOES `give notice` 6", "  PARTY Seller SHANT `give notice` 5"] `shouldReturn` []
+      kinds ["UNTIL PARTY Seller DOES `give notice` 6", "  PARTY Seller SHANT `give notice` 5"] `shouldReturn` ["lint/ban-ends-with-the-term"]
     it "says nothing of the recipe that keeps the ban" $
       kinds ["PARTY Seller SHANT act PROVIDED `is a leak` act", "  UNTIL PARTY Seller DOES act PROVIDED NOT `is a leak` act"] `shouldReturn` []
     it "warns of a misspelt act, which any act would match" $
@@ -272,11 +272,58 @@ spec = do
       kinds ["EXPIRES ON 10", "  (PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
       kinds ["EXPIRES ON 10", "  ((PARTY Seller MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"] `shouldReturn` []
     it "says nothing of a permission or a ban" $ do
-      kinds ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
-      kinds ["EXPIRES ON 10", "  PARTY Seller SHANT leak WITHIN 15"] `shouldReturn` []
+      let ofThis = fmap (filter (== late)) . kinds
+      ofThis ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
+      ofThis ["EXPIRES ON 10", "  PARTY Seller SHANT leak WITHIN 15"] `shouldReturn` []
     it "leaves what the file runs to as it was" $
       answers ["EXPIRES ON 10", "  PARTY Seller MUST deliver WITHIN 15"] ["(WAITUNTIL 40)"]
         `shouldReturn` ("FULFILLED", ["The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 15."])
+
+  describe "a ban that ends with its part" $ do
+    let named = "lint/ban-ends-with-the-term"
+    it "is named once, with the ban, and says whether the part has a last day" $ do
+      day <- noticesOf ["EXPIRES ON 90", "  PARTY Seller SHANT leak"]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- day ] `shouldBe` [("PARTY Seller SHANT leak", True)]
+      act <- noticesOf ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller SHANT leak"]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- act ] `shouldBe` [("PARTY Seller SHANT leak", False)]
+      notice' <- noticesOf ["EXPIRES ON end", "  WHEN PARTY Buyer DOES `give notice` end", "    PARTY Seller SHANT leak"]
+      [ (n.ban, n.term) | n@BanEndsWithTerm {} <- notice' ] `shouldBe` [("PARTY Seller SHANT leak", True)]
+    it "is information, and the file has no error" $ do
+      r <- withoutErrors ["EXPIRES ON 90", "  PARTY Seller SHANT leak"]
+      [ severity e | e <- r.tcdErrors, checkErrorCode e.kind == named ] `shouldBe` [SInfo]
+    it "follows the names a part uses, and is said once however many parts reach the ban" $ do
+      let banned = ["", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"]
+      kinds (["EXPIRES ON 90", "  banned"] <> banned) `shouldReturn` [named]
+      kinds (["EXPIRES ON 90", "  banned", "", "#GIVETH A DEONTIC Party Act", "#other MEANS", "#  UNTIL PARTY Buyer DOES terminate", "#    banned"] <> banned) `shouldReturn` [named]
+    it "names a ban that is in the HENCE of a duty of the part, and one of a part inside a part" $ do
+      kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver WITHIN 5 HENCE PARTY Seller SHANT leak"] `shouldReturn` [named]
+      kinds ["EXPIRES ON 90", "  UNTIL PARTY Buyer DOES terminate", "    PARTY Seller SHANT leak"] `shouldReturn` [named]
+    it "says nothing of the shorthand SHANT UNTIL, which is there to end a ban" $ do
+      kinds ["PARTY Seller SHANT leak UNTIL PARTY Buyer DOES terminate"] `shouldReturn` []
+      kinds ["PARTY Seller SHANT leak", "  UNTIL PARTY Buyer DOES terminate", "  LEST BREACH BY Seller"] `shouldReturn` []
+    it "says nothing of a ban that stands again after the part, in its HENCE or beside it" $ do
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak", "HENCE PARTY Seller SHANT leak WITHIN 1000"] `shouldReturn` []
+      kinds ["(EXPIRES ON 90", "   PARTY Seller SHANT leak)", "RAND PARTY Seller SHANT leak"] `shouldReturn` []
+      kinds ["(UNTIL PARTY Buyer DOES terminate", "   PARTY Seller SHANT leak)", "RAND banned", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
+      kinds ["`the term` RAND banned", "", "#GIVETH A DEONTIC Party Act", "#`the term` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
+    it "names a ban that another one stands beside, when the party or the act is not the same" $ do
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak", "HENCE PARTY Buyer SHANT leak WITHIN 1000"] `shouldReturn` [named]
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak", "HENCE PARTY Seller SHANT deliver WITHIN 1000"] `shouldReturn` [named]
+      kinds ["(EXPIRES ON 90", "   PARTY Seller SHANT leak)", "RAND PARTY Seller MUST deliver WITHIN 30"] `shouldReturn` [named]
+    it "says nothing of a ban whose own time is over by the last day, and names one whose time is not" $ do
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak WITHIN 5"] `shouldReturn` []
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak WITHIN 90"] `shouldReturn` []
+      kinds ["EXPIRES ON 90", "  PARTY Seller SHANT leak WITHIN 91"] `shouldReturn` [named]
+      kinds ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller SHANT leak WITHIN 5"] `shouldReturn` [named]
+    it "says nothing of a permission, or of a duty" $ do
+      kinds ["EXPIRES ON 90", "  PARTY Seller MAY leak"] `shouldReturn` []
+      kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver WITHIN 5"] `shouldReturn` []
+    it "says nothing of a ban that nothing ends" $
+      kinds ["PARTY Seller SHANT leak"] `shouldReturn` []
+    it "leaves what the file runs to as it was" $ do
+      (result, notes) <- answers ["EXPIRES ON 10", "  PARTY Seller SHANT leak"] ["PARTY Seller DOES leak AT 3"]
+      result `shouldSatisfy` ("DEONTIC BREACHED" `T.isPrefixOf`)
+      notes `shouldBe` []
 
   describe "whose a line is" $ do
     it "an UNTIL in line with the heading ends the part, and not a ban above it" $

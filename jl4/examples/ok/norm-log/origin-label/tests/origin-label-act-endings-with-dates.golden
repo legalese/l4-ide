@@ -1,6 +1,14 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+origin-label-act-endings-with-dates.l4:33:5-25:
+  This ban ends when the part it is in ends (the ending on line 32):
+  
+    PARTY Bob SHANT a0
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
 origin-label-act-endings-with-dates.l4:42:1-44:26:
   DEONTIC BREACHED:
     party
