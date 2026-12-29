@@ -3041,7 +3041,7 @@ one check; it is the placement question for a routine three parts of this spec n
 
 The only route L4 closes is a cross-**module** `IMPORT` cycle. The premise's second half is false for a
 reason the repo already knows: **[D]** `TypeCheck.hs:30-34` still says _"forward references are not
-possible"_ while `specs/done/SECTION-LEXICAL-SCOPING-SPEC.md:435` says _"L4 currently allows forward
+possible"_ while `specs/done/SECTION-LEXICAL-SCOPING-SPEC.md:538` says _"L4 currently allows forward
 references within a module (the three-phase pipeline scans all declarations before inferring
 bodies)."_ R5 was reasoned from a stale header comment instead of from a run.
 
@@ -3775,7 +3775,7 @@ tenancy to another person` — **2 of the 12 decision tables the entire 51-file 
 
 - **R5 — Acyclicity. ANSWERED 2026-07-27, see §6.4.** **The premise was false, not merely the
   leaning:** L4 **does** admit forward references among top-level `DECIDE`s
-  (`specs/done/SECTION-LEXICAL-SCOPING-SPEC.md:435` against a stale `TypeCheck.hs:30-34`), and **6 of 9
+  (`specs/done/SECTION-LEXICAL-SCOPING-SPEC.md:538` against a stale `TypeCheck.hs:30-34`), and **6 of 9
   one-line probes emit a cyclic DRG today** — mutual recursion, a `WHERE`-local cycle, one across two
   `§`s, one through a guard, a 3-cycle. The guard-position probe exports with **`(nothing lost)`** and
   is rejected by KIE 8.44, Camunda 7.23 and Camunda 8.7.6 alike. **Ruling: a well-formedness check on

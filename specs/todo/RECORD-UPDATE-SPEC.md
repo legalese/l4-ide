@@ -804,7 +804,7 @@ _(Not needed once R2 chose a keyword.)_
 
 ### 5.5 The ledger collides on the pun, not on the semantics
 
-`specs/done/STATE-AS-LEDGER-SPEC.md:52` says, verbatim:
+`specs/done/STATE-AS-LEDGER-SPEC.md:147` says, verbatim:
 
 > `RECORD`/`COMMIT` also name the append-only semantics honestly — you do not _update_ a record,
 > you add to it (D2).
@@ -839,7 +839,7 @@ slot" — is **false, and measured false**. The ledger write requires a _quoted 
 
 _(Under R2 the keyword adds no candidate anywhere, R3. `TYPICALLY` itself has since been removed from `unstable`, legalese/l4-ide#1448, and `main` has no such word.)_
 
-This is the risk with a track record. `specs/todo/TYPICALLY-DEFAULTS-SPEC.md:14-41`:
+This is the risk with a track record. `specs/todo/TYPICALLY-DEFAULTS-SPEC.md:18-45`:
 
 > An initial full implementation of TYPICALLY was attempted on branch `mengwong/635` but was
 > **reverted due to a critical heisenbug in the type checker's name disambiguation logic.** … The bug

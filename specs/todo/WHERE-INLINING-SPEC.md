@@ -396,7 +396,7 @@ How a panel and a NOT's bubble are drawn was ruled the same day and is recorded 
 
 Ruling, 2026-10-07, asked inline in session `ladder-ref-trans`: option "C1's term key", over "the printed label, as built" and "no sharing across copies"; condition: the key stays stable across recompiles and the ladder and the query plan agree on it (#935); Meng's note: "seems like we should be prioritizing correctness over ease of implementation".
 What prompted the rule is Meng's question of 2026-10-05, quoted above ("clicking in one term should toggle all instances to match"), and its basis is the evaluator's identity ruling, C1 of `UNKNOWN-EVALUATION-SPEC.md` (bench card C1, accepted by Meng 2026-10-01, recorded at `:1171`), of which R3 is the ladder's projection.
-C1 keys every term by its structure: "an input, a field path, a built-in operation over terms, a join, an assumed call, and a comparison over any of these" (`UNKNOWN-EVALUATION-SPEC.md:472`).
+C1 keys every term by its structure: "an input, a field path, a built-in operation over terms, a join, an assumed call, and a comparison over any of these" (`UNKNOWN-EVALUATION-SPEC.md:487`).
 A call to a rule the module defines is not an atom there; it is unfolded, so `older 18` leaves no trace of `older` (`:308-309`).
 The ladder keeps the call as a box, because that is what the reader wrote, but the call's expansion is that unfolding, and R3 gives each of its leaves the key it would have if the caller had written the argument in place.
 

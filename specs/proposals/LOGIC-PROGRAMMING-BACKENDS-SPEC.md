@@ -746,7 +746,7 @@ calculus. Nothing transfers but the lessons.
 1. **`jl4-proleg.cabal:4`** — synopsis reads "Two-way transpiler between
    canonical PROLEG and L4"; the package is a reader/printer plus burden
    monad. Fix the synopsis now; let R4 earn it back.
-2. **`specs/todo/TEMPORAL-MASTER.md:17`** — cites
+2. **`specs/todo/TEMPORAL-MASTER.md:23`** — cites
    `doc/tutorial-code/temporals-bna.pl` and `doc/multitemporals.md`;
    neither path exists. The live Prolog artefact is
    `jl4/experiments/bna.pl`.

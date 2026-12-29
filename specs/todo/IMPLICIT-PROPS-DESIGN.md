@@ -1141,7 +1141,7 @@ site omit it — same principle, one declaration, the default living where the n
 Ruled 2026-09-06, and **built 2026-11-17** with R8's named-site half (W4 and W5 of
 `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, §4.2; `feat/typically-in-file`, not yet merged), for a
 record's fields. The governing text for
-that ruling is `TYPICALLY-DEFAULTS-SPEC.md:420-428` and the record is
+that ruling is `TYPICALLY-DEFAULTS-SPEC.md:424-432` and the record is
 `SURFACE-SUGAR-CLUSTER-2026-09.md` §D7.3, which also rules the source/boundary asymmetry R8 does not
 reach: the JSON and service boundary keeps defaulting an absent `MAYBE` field to `NOTHING`
 (`Machine.hs:2282`, `Backend/Jl4.hs:436-441`, `JsonSchema.hs:264`), and `TYPICALLY NOTHING` does not

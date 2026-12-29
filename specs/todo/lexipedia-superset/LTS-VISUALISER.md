@@ -2224,7 +2224,7 @@ same way … in the web editor at jl4.legalese.com" in the present tense; the we
 built for wasm here (previous bullet), and that host is deployed by hand with `nixos-rebuild`
 from a checkout (`nix/README.md:22-29`) that cannot contain an unpushed branch. It now says the web editor gets it "from the release that carries this change" and names no URL.
 Same pass: the names of the two hand-over arms, the bare-MAY gap from the extractor's own note, and the web-host pane eviction above.
-Those two arms go through `wireTarget` since B2, and since 2026-09-21 they are named `HENCE of <obligation>` (`StateGraph.hs:1162`) and `LEST of <obligation>` (`:1191`) rather than `next` and `failure`; the page says so at `STATE-GRAPH.md:284-287`, and the bare-MAY note is now `StateGraph.hs:1196-1239`.
+Those two arms go through `wireTarget` since B2, and since 2026-09-21 they are named `HENCE of <obligation>` (`StateGraph.hs:1162`) and `LEST of <obligation>` (`:1191`) rather than `next` and `failure`; the page says so at `STATE-GRAPH.md:285-288`, and the bare-MAY note is now `StateGraph.hs:1196-1239`.
 Line numbers in this paragraph were re-measured 2026-09-23 on `ab6ecc4af` and will move again; the names and the function are what to search for.
 
 **Not built, and what would make it true** _(as of 2026-09-15; the first two items landed

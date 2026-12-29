@@ -127,7 +127,7 @@ inline table. Anyone weighing this feature should first price the much cheaper i
 **Corollary (the ribbon).** The visual motivation is measured, not asserted: **17 of the 22
 widest ladder diagrams in the corpus have exactly one leaf**, the widest 4372px holding 247
 characters of raw L4, because a whole decision table renders as one opaque box
-(GUARDED-ROWS.md:28-34). GuardedRows fixes that for the reader. Inline syntax fixes it for the
+(GUARDED-ROWS.md:32-38). GuardedRows fixes that for the reader. Inline syntax fixes it for the
 **author** — the thing already renders as a table downstream; let it be one upstream.
 
 ---

@@ -248,7 +248,7 @@ than writing a second one.
 ### R-V3 — No new directive. `l4 prove` discharges the `#ASSERT`s that already cannot be decided. ANSWERED 2026-09-07. **Diverges from the recommendation.**
 
 **SUPERSEDED IN PART 2026-10-30** by UNKNOWN-EVALUATION-SPEC U1b (ruled 2026-10-01), by Meng's firing of PECKINGORDER on 2026-10-30.
-An undetermined `#ASSERT` exits 1 (`specs/todo/UNKNOWN-EVALUATION-SPEC.md:589`), as implemented at `jl4/app/L4/Cli/Run.hs:164-168`.
+An undetermined `#ASSERT` exits 1 (`specs/todo/UNKNOWN-EVALUATION-SPEC.md:607`), as implemented at `jl4/app/L4/Cli/Run.hs:164-168`.
 The `deferred` outcome below, and its `l4 run` exit-code change, are withdrawn.
 R-V3's selection of obligations stands: `l4 prove` discharges the `#ASSERT`s the evaluator cannot decide, and there is no new directive.
 The CI coverage check below ("The safety net is CI, not the exit code") was justified by the `deferred` outcome; with that withdrawn its premise no longer holds, and whether it is still wanted is not ruled.

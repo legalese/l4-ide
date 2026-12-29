@@ -13,7 +13,7 @@ Where a sentence describes what the tree does today it says _today_ and cites a 
 
 **Who this is for.** Anyone implementing an evaluator that answers requests (jl4-core, jl4-service, `l4 batch`, jl4-mlir, the ladder) or an exporter that projects L4 into another system.
 The ladder diagram is the reference **model** for what an assertion and a presumption are: §2 maps every concept here onto the ladder's own, and says which parts of the ladder are semantics and which are only drawing.
-The ladder is not the authority on **values**: U10b (`UNKNOWN-EVALUATION-SPEC.md:1294`) holds the ladder's `nodeValue` to the Haskell evaluator and lists where they diverge, and this document keeps that.
+The ladder is not the authority on **values**: U10b (`UNKNOWN-EVALUATION-SPEC.md:1323`) holds the ladder's `nodeValue` to the Haskell evaluator and lists where they diverge, and this document keeps that.
 
 **Owning documents this touches.** `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (T1, T3, T4, T6, TU-wire-b), `IMPLICIT-PROPS-DESIGN.md` §11.5 (R8), `SURFACE-SUGAR-CLUSTER-2026-09.md` (D7.3), `UNKNOWN-EVALUATION-SPEC.md` (§5, U8, U9, U10), `UNKNOWNS-BACKEND-CONTRACT.md` (a description of the tree), `RUNTIME-INPUT-STATE-SPEC.md`, `ladder-diagrams-2026/DESIGN.md` (§19, §22, §26, §27), `WHERE-INLINING-SPEC.md` (§7, §10).
 §12 lists which of their sentences this document supersedes.
@@ -260,7 +260,7 @@ Refused by name, naming every offender in one message as `missingFieldsMessage` 
 - a key that is no published address and, parsed as an L4 expression in the exported rule's scope, does not parse, does not check, or keys to no atom of the unfolding; each is answered with the canonical label it most likely meant (§3.1);
 - an assertion sent as `null` on a node whose type is not a `MAYBE`.
 
-In the service these are **422**, as a missing, `null` or unknown input is today (`DataPlane.hs:764–776`; `UNKNOWNS-BACKEND-CONTRACT.md:108`, `:121`); in `l4 batch` they are row errors with `status: error`; `--validate-only` reports them without evaluating.
+In the service these are **422**, as a missing, `null` or unknown input is today (`DataPlane.hs:764–776`; `UNKNOWNS-BACKEND-CONTRACT.md:116`, `:121`); in `l4 batch` they are row errors with `status: error`; `--validate-only` reports them without evaluating.
 
 ### 5.4 A left-out input is an unknown, and what that stacks on
 
@@ -301,7 +301,7 @@ This document does not change that; it notes that a fill taken at a named site i
 
 ### 5.6 The ladder's evaluators and the query planner
 
-Neither evaluator over the ladder tree honours a value on a group today: `eval.ts` reads its assignment only at a `UBoolVar` (`l4-ladder-visualizer/src/lib/eval/eval.ts:99`) and evaluates every `And`/`Or` child (`:165`, `:190`), and the query planner's `BoolExpr` has only variable atoms (`UNKNOWN-EVALUATION-SPEC.md:205`).
+Neither evaluator over the ladder tree honours a value on a group today: `eval.ts` reads its assignment only at a `UBoolVar` (`l4-ladder-visualizer/src/lib/eval/eval.ts:99`) and evaluates every `And`/`Or` child (`:165`, `:190`), and the query planner's `BoolExpr` has only variable atoms (`UNKNOWN-EVALUATION-SPEC.md:215`).
 U10b replaces `eval.ts` with a call to the Haskell evaluator, so this document asks nothing of it.
 An assertion reaches the ladder as a `valuation` entry on the node, which `ladder-core`'s `nodeValue` already treats as an override (`layout.ts:244–249`), plus the `asserted` set of §2 for drawing.
 For the planner an asserted node is an atom with a fixed value; that is future work and not specified here.

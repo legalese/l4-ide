@@ -152,7 +152,7 @@ The matcher's party check calls `runBinOpEquals party val` with the event's part
 
 ### 2.5 The service: one silent path, and it is the investigator's
 
-This subsection is as measured at `f9a504b77`; W1 (#530, merged 2026-10-01) has since replaced `fromMaybe FALSE` with an assumed term (§6), and the `TYPICALLY` spec records the silent `FALSE` as fixed (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md:95`).
+This subsection is as measured at `f9a504b77`; W1 (#530, merged 2026-10-01) has since replaced `fromMaybe FALSE` with an assumed term (§6), and the `TYPICALLY` spec records the silent `FALSE` as fixed (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md:100`).
 
 The direct path refuses a missing or `null` value for a non-`MAYBE` parameter (`jl4-service/src/Backend/Jl4.hs:447-450`, read).
 `{}`, which the wire calls `FnUncertain` (`Backend/Api.hs:74`), cannot be expressed on that path, so it is sent to the generated-wrapper path (`Jl4.hs:527-535`).
@@ -332,7 +332,7 @@ So `b1 IMPLIES b2` is built whenever `b1` is a term, even when `b2` is a literal
 
 **The term language is kept close to SMT-LIB2.**
 That is the hedge D1 (§9) makes part of its ruling: the solver is bought for the planner and `l4 prove` (DU3b), and the lowering from this language to SMT-LIB2 is the one `l4 prove` already specified, so swapping z3 for cvc5 later, or adding a solver-aided tool, is a change to the lowering and not to the evaluator.
-The correspondence, with R-V7's encodings (`VERIFICATION-BACKEND-LOWERING-SPEC.md:410-449`, as numbered on this branch):
+The correspondence, with R-V7's encodings (`VERIFICATION-BACKEND-LOWERING-SPEC.md:414-453`, as numbered on this branch):
 
 | term                                         | SMT-LIB2                                                                                               |
 | -------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
@@ -552,7 +552,7 @@ Three counts are kept from build step 4 (U3b, DU3b): conditions whose residual i
 Beside them the same two measurements are kept over root residuals, the root finite-domain and root numeric measurements, which rows 15 and 43 exercise (§8 step 4).
 
 **3. The solver boundary (D1).**
-Build the evaluator, buy the solver: the symbolic evaluator is this section, native in `jl4-core`, and the solver is z3 as a subprocess driven by SMT-LIB2, as R-V6 already ruled for `l4 prove` (`specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:382`), with R-V7's encodings (`:410`) and R-V8's verdicts (`:450`), as numbered on this branch.
+Build the evaluator, buy the solver: the symbolic evaluator is this section, native in `jl4-core`, and the solver is z3 as a subprocess driven by SMT-LIB2, as R-V6 already ruled for `l4 prove` (`specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:386`), with R-V7's encodings (`:410`) and R-V8's verdicts (`:450`), as numbered on this branch.
 One lowering, from the term language of §4.2 to SMT-LIB2, serves two consumers: the query planner's arithmetic atoms, and `l4 prove` / `l4 verify`.
 z3 decides for those two consumers only; the boundary decision of every evaluation stays §4.7.2's propositional supervaluation, so an `#EVAL`, a golden, the language server and the browser build never depend on a solver being installed (DU3b).
 
@@ -1420,7 +1420,7 @@ Its evidence, each item re-read on `6ed297629` when this was recorded:
   A refusing `#EVAL` exits 0 with a JSON kind of its own (`:191-195`), and `l4 batch` gives a refused row a status of its own and does not stop (`jl4/app/L4/Cli/Batch.hs:364-370`).
 - The invariant at `jl4-core/src/L4/EvaluateLazy/Machine.hs:838-849`: `tryEval` is the only `try` over an `EvalException`, so "nothing between a 'Refuse' and the directive that demanded it can observe the refusal or turn it into a value: not a CONSIDER arm, not a boolean connective", and "THIS IS AN INVARIANT, not an accident of the current code: a static refusal analysis is only sound while it holds".
 - Beside the invariant, the docstring of `unwindFrame` that it says a second `try` "would also have to reckon with" (`:849`): its `RestoreCurrentParty` clause calls the unwind's restoring of the acting party "defense in depth" today, which "becomes load-bearing the moment anything catches an 'EvalException' and resumes evaluation mid-directive" (`:720-728`).
-- R7 (`specs/todo/PROPS-REDTEAM-2026-09-03.md:492-502`) specifies a refusal as "a throw at force, never a value", and records that "Refusal is order-dependent under lazy `AND`/`OR`" and "well-defined only if the verifier models left-to-right demand".
+- R7 (`specs/todo/PROPS-REDTEAM-2026-09-03.md:501-511`) specifies a refusal as "a throw at force, never a value", and records that "Refusal is order-dependent under lazy `AND`/`OR`" and "well-defined only if the verifier models left-to-right demand".
 - `TBD MEANS REFUSE "TBD: this rule has not been written yet"` (`jl4-core/libraries/prelude.l4:776`).
 - `YMD` (`jl4-core/libraries/daydate.l4:126-139`) refuses in its else arms (`:135-137`), which a join evaluates whenever the year is unknown.
   The corpus calls it with a function's own input, `y` at `jl4/examples/ok/closing-the-loop/feiertage.l4:133`, whose `GIVEN` is at `:130`, so the year is whatever that function's caller supplies, and an unknown one reaches the refusing arm of a shipped library.
@@ -1477,7 +1477,7 @@ The order now gives yes for a refused route with a met one, undetermined for a r
 **RULED 2026-10-01 (HOMEBREW, in chat, 11:42Z).** The ruling, as stated when the word was fired:
 
 1. The symbolic evaluator is built natively in `jl4-core`; it is the lift §4 defines.
-2. The solver is bought: z3 as a subprocess, driven by SMT-LIB2, as R-V6 already decided for `l4 prove` (`specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:382`, "Emit SMT-LIB2 text; shell to a `z3` subprocess; no Haskell solver dependency").
+2. The solver is bought: z3 as a subprocess, driven by SMT-LIB2, as R-V6 already decided for `l4 prove` (`specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:386`, "Emit SMT-LIB2 text; shell to a `z3` subprocess; no Haskell solver dependency").
 3. One lowering, from the residual term language (§4.2) to SMT-LIB2, serves two consumers: the query planner's arithmetic atoms, and `l4 prove` / `l4 verify`.
 4. Rosette is not a backend; it is at most an optional cross-check oracle in testing, as `catala proof` is planned to be for `l4 prove`.
 

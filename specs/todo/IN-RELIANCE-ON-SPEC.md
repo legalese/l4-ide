@@ -11,7 +11,7 @@
 >   tx/vt provenance stamps (`Ledger.hs:65-90`); per-party + official ledgers (`Ledger.hs:234-262`);
 >   and the temporal rule-version axis (`EVAL UNDER RULES EFFECTIVE AT`,
 >   `jl4-core/src/L4/EvaluateLazy/Machine.hs:189-190`, `:829-832`).
-> - `ATTEST` is today a pure synonym of `COMMIT` (`specs/done/STATE-AS-LEDGER-SPEC.md:50`); §4.2
+> - `ATTEST` is today a pure synonym of `COMMIT` (`specs/done/STATE-AS-LEDGER-SPEC.md:145`); §4.2
 >   argues reliance is the first job that would give it a semantics of its own.
 > - The Reg CF corpus models reliance as **uninterpreted party-supplied inputs** — fields whose
 >   names quote the phrase this spec is trying to define
@@ -250,7 +250,7 @@ No — three times no, in ascending order of importance:
    selectable after the fact. The ledger design already solved this shape of problem: private
    working state is `RECORD`ed on the party's own ledger; what counts institutionally is the
    explicit promotion to the official record (`COMMIT`/`ATTEST` — R1, per-party ledgers with
-   explicit commit points, `specs/done/STATE-AS-LEDGER-SPEC.md:166`; `Ledger.hs:234-247`). For
+   explicit commit points, `specs/done/STATE-AS-LEDGER-SPEC.md:261`; `Ledger.hs:234-247`). For
    4(a)(6) the official record has a name: EDGAR, written to by filing Form C (§2.5).
 
 What the trace IS good for: attached to an attestation, it upgrades quadrant `✓✗✓` to `✓✓✓`
@@ -269,7 +269,7 @@ Everything in this section is shipped and cited; nothing is proposed.
 
 - **Writes.** `RECORD <cell> IS <expr>` appends to the acting party's own ledger;
   `COMMIT`/`ATTEST` appends to the single shared official ledger
-  (`specs/done/STATE-AS-LEDGER-SPEC.md:47-52`; routing at `Ledger.hs:262-275`). Writes can stand
+  (`specs/done/STATE-AS-LEDGER-SPEC.md:142-147`; routing at `Ledger.hs:262-275`). Writes can stand
   as steps in a deontic chain via the optional `HENCE`
   (`STATE-AS-LEDGER-SPEC.md` M5, `:220`), so "on closing the sale, record the reliance" is
   expressible in sequence with the obligation it accompanies.
@@ -287,7 +287,7 @@ Everything in this section is shipped and cited; nothing is proposed.
   intervals and the same-vt correction rule: a later append at the same valid time is a
   correction and wins (`Ledger.hs:154-202`, esp. `:169-173`, `:195-198`).
 - **Survival across breach.** Pre-breach ledger entries survive a `ValBreached` (D5,
-  `STATE-AS-LEDGER-SPEC.md:153-155`) — a reliance recorded before a deal collapses remains on
+  `STATE-AS-LEDGER-SPEC.md:248-250`) — a reliance recorded before a deal collapses remains on
   the record, which is exactly what an auditor of a failed offering needs.
 - **A recipient-qualified `RECORD`** (printed `ADVISE`; first called NOTIFY v1). The acting party writes into a named recipient's own
   ledger (`RouteNotify`, `Ledger.hs:262`) — the shape of an issuer's notice _to the
@@ -295,7 +295,7 @@ Everything in this section is shipped and cited; nothing is proposed.
 
 ### 4.2 `ATTEST` is a synonym waiting for a semantics
 
-Today `ATTEST` is "an accepted synonym for `COMMIT`" (`STATE-AS-LEDGER-SPEC.md:50`); the two
+Today `ATTEST` is "an accepted synonym for `COMMIT`" (`STATE-AS-LEDGER-SPEC.md:145`); the two
 route identically. Reliance is the first construct that would give `ATTEST` a meaning of its
 own: a **speech-act-typed** official write — one whose entry is a declaration by its party,
 carrying a rule citation, presumptively self-attributing (the attester bears the consequences,
@@ -338,7 +338,7 @@ Three gaps, and only three, between the substrate and the design of §9:
    position that valid-time _point_ filtering of a whole history is a category error
    (`Ledger.hs:207-209`), so the right shape is an interval query, not a point query.
 2. **The flat-ledger typing gap.** `RECALL`/`RECALL ALL` are typed against a fresh type
-   variable, unlinked to what was written (`STATE-AS-LEDGER-SPEC.md:205`) — a reliance schema
+   variable, unlinked to what was written (`STATE-AS-LEDGER-SPEC.md:300`) — a reliance schema
    is a convention, not yet a checked contract. The typed-schema refinement (R2 of that spec)
    is the fix; this spec adds one more customer for it.
 3. **No applicability lint.** Nothing connects an attested reliance to the availability of the

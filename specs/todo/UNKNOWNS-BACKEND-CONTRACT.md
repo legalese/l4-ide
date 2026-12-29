@@ -344,7 +344,7 @@ Each bullet says which, as checked on `1a2e5e757` on 2026-10-09, except the W6 b
 - UES cites about a dozen ladder and planner lines that have moved since `f9a504b77`.
   **Fixed in part**, by #556, which replaced most with function names: `Ladder.hs` is no longer cited by line, but UES lines 205, 257, 514, 569, 572, 631 and 1195 still cite `BooleanDecisionQuery.hs`, `eval.ts` or `layout.ts` by line.
   Of those, `evalAndChain` is at `eval.ts:301`, `BoolExpr` at `BooleanDecisionQuery.hs:27` and `determinedFromRoot` at `:183`, as cited, and `layout.ts:241-254` is no longer `IMPLIES`, which `nodeValue` handles from line 265.
-- `specs/todo/ladder-diagrams-2026/DESIGN.md:3` said "no code yet", and its §25 heading "not built"; §25f's verdict table matched `verdictFor` and `verdictOf` when checked on 2026-10-08.
+- `specs/todo/ladder-diagrams-2026/DESIGN.md:8` said "no code yet", and its §25 heading "not built"; §25f's verdict table matched `verdictFor` and `verdictOf` when checked on 2026-10-08.
   **Fixed** in #594: the status line now says much of the document has been built, and the §25 heading says "partly built".
 - `ts-shared/ladder-core/src/layout.ts`'s comment above `effectiveValuation` said the adapter "supplies no default value at all"; `viz-adapter.ts` now does.
   **Fixed** in #594: the comment now says the adapter did so "at the time" and lifts the value into `defaults` now.
