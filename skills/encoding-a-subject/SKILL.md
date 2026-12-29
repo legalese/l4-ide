@@ -165,6 +165,7 @@ On Title 4 of the United States Code the joined list had 286 limits: the first l
 When the rules exist, put every story to them as a test (step 6).
 On Title 4 the list was made after the rules, and used to test and mend them; that it also helps to have it before the first rule is a judgment, not measured.
 Where the list says that the text is open or contradicts itself, the rule asks the person or refuses, as step 5 says for a case the sources do not answer.
+If you take one of the readings instead, enter the choice in the fork register (step 9) and tell the person that the answer rests on it.
 A test of such a story expects that refusal, or one answer for each reading.
 The list finds what tests miss: rules that had passed every test still answered 90 of the 286 stories wrongly.
 It does not replace a reader who tries to break the rules: it held only 18 of the 41 faults that readers had reported on Title 4.
