@@ -11,7 +11,7 @@ import {
   type Measure,
 } from '../lib/view/look.js'
 import { lampOf } from '../lib/view/verdict.js'
-import { nextBox } from '../lib/view/nav.js'
+import { endsDrag, nextBox } from '../lib/view/nav.js'
 import { deps, iid, nm, sickLeave, ubool } from './fixtures.js'
 
 /** Monospaced: 7px a character, 6px in the small faces. */
@@ -193,6 +193,20 @@ describe('lampOf', () => {
       tone: 'unk',
       label: 'no answer',
     })
+  })
+})
+
+describe('endsDrag', () => {
+  const down = { x: 100, y: 100 }
+  it('is a click that ends more than a few pixels from where the pointer went down', () => {
+    expect(endsDrag(down, { x: 101, y: 99, detail: 1 }, 3)).toBe(false)
+    expect(endsDrag(down, { x: 104, y: 100, detail: 1 }, 3)).toBe(true)
+    expect(endsDrag(down, { x: 100, y: 96, detail: 1 }, 3)).toBe(true)
+    expect(endsDrag(null, { x: 500, y: 500, detail: 1 }, 3)).toBe(false)
+  })
+  it('is never a click from the keyboard, which has no position', () => {
+    // Enter or Space on a button after any use of the pointer: its click is at (0, 0)
+    expect(endsDrag(down, { x: 0, y: 0, detail: 0 }, 3)).toBe(false)
   })
 })
 

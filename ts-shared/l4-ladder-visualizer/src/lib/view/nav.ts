@@ -46,3 +46,20 @@ export function nextBox(
   }
   return best?.id
 }
+
+/**
+ * Whether a click ends a drag: the pointer went down more than `slop` pixels away. A click
+ * that comes from the keyboard (Enter or Space on a button) has `detail` 0 and no position,
+ * so it is never one.
+ */
+export function endsDrag(
+  down: { readonly x: number; readonly y: number } | null,
+  click: { readonly x: number; readonly y: number; readonly detail: number },
+  slop: number
+): boolean {
+  if (click.detail === 0) return false
+  return (
+    !!down &&
+    (Math.abs(click.x - down.x) > slop || Math.abs(click.y - down.y) > slop)
+  )
+}
