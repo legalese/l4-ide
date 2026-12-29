@@ -79,6 +79,13 @@
     :new-connection (lsp-stdio-connection "jl4-lsp")
     :major-modes '(l4-mode)
     :language-id "l4"
+    ;; The server sends two notifications of its own that lsp-mode does not
+    ;; know, and would warn about on every check, so swallow both:
+    ;; the results of #EVAL and the like (the VS Code extension shows them
+    ;; inline), and "this file has been checked" (its diagnostics arrive the
+    ;; ordinary way as well, so Emacs loses nothing).
+    :notification-handlers (ht ("l4/directiveResultsUpdated" #'ignore)
+                               ("l4/fileChecked" #'ignore))
     :server-id 'jl4-lsp)))
 
 ;; Auto-start lsp-mode when opening L4 files

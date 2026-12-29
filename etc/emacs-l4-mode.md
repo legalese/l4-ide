@@ -80,8 +80,17 @@ If you need to specify a custom path to jl4-lsp, add to your personal config:
     :new-connection (lsp-stdio-connection "/custom/path/to/jl4-lsp")
     :major-modes '(l4-mode)
     :language-id "l4"
+    :notification-handlers (ht ("l4/directiveResultsUpdated" #'ignore)
+                               ("l4/fileChecked" #'ignore))
     :server-id 'jl4-lsp)))
 ```
+
+Keep the `:notification-handlers` lines when you copy this.
+Without them, lsp-mode warns `Unknown notification: l4/fileChecked` and `Unknown notification: l4/directiveResultsUpdated` after every check.
+The server sends both of its own accord.
+`l4/directiveResultsUpdated` carries the results of `#EVAL` and the like, which VS Code shows inline, and `l4/fileChecked` says that a file has been checked.
+Diagnostics reach Emacs the ordinary way, so ignoring both loses nothing.
+`etc/l4-mode.el` already has them.
 
 ### Viewing LSP logs
 
