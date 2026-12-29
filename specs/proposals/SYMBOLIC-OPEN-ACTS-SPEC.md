@@ -3,7 +3,7 @@
 **Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. A review the same day added three things, also assumed, not ruled: lines that close a part of a contract (§3), the cost (§4.1), and what must land first (§6.1). A later change the same day, also assumed, not ruled, added the check of each class against its own number (§4) and the twin with two numbers of each class (§7). The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
 **Author:** drafted by Claude for Meng Wong.
 **Scope:** acts whose open number is read only while the act is being taken (Stage 1). A number that lives on in the contract is registered as deferred (D-L11), not designed.
-**Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4. Line numbers are `unstable` at `d477316e9`.
+**Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4; the table of §2 and the split of §6.1 on `unstable` at `e82897a4c` with the mend of legalese/l4-ide#1503. Line numbers are `unstable` at `d477316e9`.
 **Order:** build after `main` is merged into `unstable`, because the prover's lowering has changed on both sides (§6), and after the explorer's known silent faults are mended or named on the coverage line (§6.1).
 
 ## 1. The gap
@@ -27,10 +27,12 @@ Replace the `amount` of `paper/icail/listings/lease.l4` by a finite choice, so t
 
 | amounts the explorer may try        | states | transitions |
 | ----------------------------------- | ------ | ----------- |
-| refused, as today                   | 45     | 99          |
-| one: 1000                           | 56     | 142         |
-| three: 999, 1000, 1100              | 65     | 209         |
-| six: 0, 999, 1000, 1050, 1100, 5000 | 65     | 281         |
+| refused, as today                   | 54     | 117         |
+| one: 1000                           | 65     | 166         |
+| three: 999, 1000, 1100              | 74     | 242         |
+| six: 0, 999, 1000, 1050, 1100, 5000 | 74     | 329         |
+
+Measured again on 2026-12-29 with the edge of legalese/l4-ide#1503, by which a breach becomes final; before it, each graph had nine states fewer.
 
 With one amount the graph lacks nine states, and nothing in the output would say so.
 Three amounts, one from each side of each comparison, find every state that six find.
@@ -197,7 +199,9 @@ A transition names the class, and the number that was tried:
 A refusal exits 2 today, and a complete split exits 0 (R-OA3).
 So a split can turn a run that warned into one that does not, and every silent fault the explorer has then goes unannounced.
 A measured case: `(ann SHANT tell WITHIN 4) RAND (ben MUST pay n PROVIDED n AT LEAST 100 WITHIN 7)` is refused for its number and exits 2.
-Split by hand into two finite amounts it explores to 17 states and exits 0 with nothing untried, although the graph has the fault of legalese/l4-ide#1503 (a breach shown as "may still grow" after it is settled).
+Split by hand into two finite amounts it explored to 17 states and exited 0 with nothing untried, although the graph had the fault of legalese/l4-ide#1503 (a breach shown as "may still grow" after it is settled).
+That fault is mended (2026-12-29): the same split now explores to 20 states and exits 0, and each breach that may still grow has an edge to the same breach made final.
+Other silent faults are still open, among them those of legalese/l4-ide#1457.
 
 1. The explorer's known silent faults are mended, or are named on the coverage line of a graph they can touch.
 2. The prover has passed its own regression cases on the merged build, because R-OA3 lets its word decide exit 0. `main`'s prover was corrected for false proofs as late as 2026-12-28 (legalese/l4-ide#1519).
@@ -207,7 +211,7 @@ That is the "raises an error" outcome of §3, and `unstable`'s has no such field
 
 ## 7. Landed when
 
-1. `lease.l4` explores to the 65 states of its finite twin, with the same arrows once arrows that differ only in the number are merged. Its `Landlord MAY` note stays `UNTRIED`, as it is now, so it still exits 2.
+1. `lease.l4` explores to the 74 states of its finite twin, with the same arrows once arrows that differ only in the number are merged. Its `Landlord MAY` note stays `UNTRIED`, as it is now, so it still exits 2.
 2. The contracts of §3 are fixtures. `pay 150` and `pay 250` lead to different positions, and the division by zero is named.
 3. A split made with one guard left out on purpose, and one made with `AT LEAST` lowered as `GREATER THAN`, are each caught by a test. A third test keeps a known miss: a solver that says "none left" while a class that no tried number and none of the 64 points falls in is missing.
 4. `jl4/examples/explore/brief/refused-number.l4` is still refused, because its number goes into a ledger. The reason changes and the exit status does not.
