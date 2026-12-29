@@ -12,7 +12,7 @@ Teaching a rule to decline — and telling a declined answer apart from the four
 l4 run when-a-rule-cannot-answer.l4
 ```
 
-Every screen quoted on this page came out of that command. Where a page below says "run the file", that is the line it means. If you have not yet installed the `l4` command-line interface (CLI), [Using the l4 CLI](../getting-started/l4-cli.md) says how to get it; in the editor extension you can instead hover over any `#EVAL` line and read the same answer where it sits.
+Every screen quoted on this page came out of that command. Where a page below says "run the file", that is the line it means. If you have not yet installed the `l4` command-line interface (CLI), [Using the l4 CLI](../getting-started/l4-cli/README.md) says how to get it; in the editor extension you can instead hover over any `#EVAL` line and read the same answer where it sits.
 
 ---
 

@@ -326,4 +326,4 @@ State plainly, because a reader will find them anyway:
 - **[EVERY](EVERY.md)** — groups, the barrier and the fork
 - **[EVENT](EVENT.md)** — the events a trace is made of
 - **[Every position a contract can reach: `l4 explore`](explore.md)** — the whole graph of positions and moves, with a coverage line, property checks and a picture
-- **[Using the l4 CLI](../../tutorials/getting-started/l4-cli.md)** — the other subcommands
+- **[Using the l4 CLI](../../tutorials/getting-started/l4-cli/README.md)** — the other subcommands

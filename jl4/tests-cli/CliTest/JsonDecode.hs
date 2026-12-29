@@ -11,9 +11,11 @@
 -- measured 2026-11-21).
 module CliTest.JsonDecode (spec, fixtures) where
 
+import Control.Monad (forM_)
 import Data.List (isInfixOf)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -35,7 +37,24 @@ results :: String -> [String]
 results out = [ l | (prev, l) <- zip ("" : lines out) (lines out), prev == "Result:" ]
 
 spec :: FilePath -> Spec
-spec bin = describe "JSONDECODE at a type fixed by how its result is used (smucclaw/l4-ide#1078)" $ do
+spec bin = tooLong bin >> decodeSpec bin
+
+-- | A batch case is decoded by JSONDECODE, so a number in it that is too long
+-- to write out in full is refused.
+tooLong :: FilePath -> Spec
+tooLong bin = it "l4 batch refuses a number too long to write out in full, from JSON and from CSV" $
+  withSystemTempDirectory "too-long" $ \tmp -> do
+    let rules = tmp </> "rules.l4"
+    writeFile rules "@export Is it positive\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\nbig n MEANS n GREATER THAN 0\n"
+    writeFile (tmp </> "cases.json") "[{\"n\": 1e999999999}]"
+    writeFile (tmp </> "cases.csv") "n\n1e999999999\n"
+    forM_ ["cases.json", "cases.csv"] $ \input -> do
+      Output code sout _ <- runL4 bin ["batch", rules, "--inputs", tmp </> input]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("at most 1024 zeros or decimal places" `isInfixOf`)
+
+decodeSpec :: FilePath -> Spec
+decodeSpec bin = describe "JSONDECODE at a type fixed by how its result is used (smucclaw/l4-ide#1078)" $ do
   it "l4 run decodes into a record in an imported module's CONSIDER, exit 0" $ do
     Output code sout serr <- runL4 bin ["run", importer]
     (code, serr) `shouldBe` (ExitSuccess, serr)

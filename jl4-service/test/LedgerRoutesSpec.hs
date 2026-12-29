@@ -83,6 +83,7 @@ spec = do
   dinner <- runIO loadDinnerBundle
   describe "the instance ledger's routes (WPO3)" do
     contractSpec dinner
+    requestNumberSpec dinner
     protocolSpec dinner
     guardSpec dinner
     restartSpec dinner
@@ -255,6 +256,19 @@ dinnersAtHead v = length (filter (Text.isPrefixOf "COMMIT `dinners bought`") (te
 -- | The status, and the result and seq of the body.
 outcome :: (Int, Aeson.Value) -> (Int, Maybe Text, Maybe Int)
 outcome (code, v) = (code, str "result" v, int "seq" v)
+
+-- | A number in a request that is too long to write out in full is refused.
+requestNumberSpec :: Map FilePath Text -> Spec
+requestNumberSpec dinner = it "refuses a number in a request that is too long to write out in full, and writes nothing" do
+  withStoreDir "ledger-long-number" \ store -> do
+    clock <- newIORef 64800
+    withService store clock [("dinner", dinner)] \ s -> do
+      _ <- at s 64800 (create s "dinner" "evening")
+      forM_ ["1e999999999", "1e-999999999", "1e1100"] \ n -> do
+        (code, _) <- at s 65100 (proposeWith s "dinner" "evening" [("claimedAt", Aeson.Number (read n))] "c1" check)
+        (n, code) `shouldBe` (n, 400)
+      (_, p) <- position s "dinner" "evening"
+      int "head" p `shouldBe` Just 1
 
 ----------------------------------------------------------------------------
 -- The contract a deployment runs

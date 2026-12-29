@@ -517,6 +517,10 @@ writeSpec dinner exchange = do
         (field "row" rQ >>= field "event" >>= str "action") `shouldBe` Just "(`Alice quotes` 12.5 \"hello\")"
         (eC, rC) <- at s 3000 (callAs s "Bob" "exchange" "e2" "act-Bob-accepts" [idemKey "c1", "agreed" Aeson..= True])
         (eC, str "result" rC, int "seq" rC) `shouldBe` (False, Just "appended", Just 3)
+        -- a number too long to write out in full is refused, and nothing is written
+        (eL, rL) <- at s 4000 (callAs s "Alice" "exchange" "e2" "act-Alice-quotes" [idemKey "q9", "price" Aeson..= Aeson.Number (read "1e999999999"), "note" Aeson..= ("x" :: Text)])
+        (eL, str "because" rL >>= \ b -> Just ("out of range" `Text.isInfixOf` b)) `shouldBe` (True, Just True)
+        headOf s "exchange" "e2" `shouldReturn` Just 3
 
     it "writes a negative number in parentheses, and refuses a string that holds a quote" do
       withWrites "ledger-mcp-w-neg" [("exchange", exchange)] \ s -> do

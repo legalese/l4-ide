@@ -144,7 +144,7 @@ Two things change loudly: L4 refuses the old call, and says what to change.
 - **A call in a file that names its inputs with `WITH` can no longer leave the input out.**
   `` `the rent is late` WITH `days since the rent was due` IS 7 `` is refused: ``you have not supplied these inputs: `grace period in the lease` of type MAYBE OF NUMBER``.
   Say `NOTHING`.
-  Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for `l4 batch`, see [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out); for the service, see [its documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs)).
+  Only a case sent to `l4 batch` or to the **decision service**, the program that publishes rules for applications and AI agents to call, treats a fact it leaves out as `NOTHING` (for `l4 batch`, see [Facts a case leaves out](../../tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out); for the service, see [its documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs)).
   The older file accepted that `WITH` call, and its `#EVAL` printed `NOTE: grace period in the lease took its default 5`.
 
 These change without an error, because the file still checks and still answers:
@@ -399,7 +399,7 @@ They are not softened here.
   `soft` is the default.
   `hard` refuses a case that leaves a fact out and names it, a `MAYBE` input included (recipe 1).
   At `l4 batch`, it does not refuse `null` or `{}` for a `MAYBE` input (see recipe 1).
-- **A left-out `MAYBE` is `NOTHING`**, at `l4 batch` and at the decision service, as [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out) and [the service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs) describe.
+- **A left-out `MAYBE` is `NOTHING`**, at `l4 batch` and at the decision service, as [Facts a case leaves out](../../tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out) and [the service documentation](../../../jl4-service/README.md#missing-and-uncertain-inputs) describe.
   That was never a `TYPICALLY`.
 
 ## See also
@@ -408,4 +408,4 @@ They are not softened here.
 - [`BUT WITH`](record-update.md): a copy of a record with some fields changed
 - [Types](README.md#lists-optional-values-and-choices): `MAYBE`
 - [`ASSUME` (deprecated)](ASSUME.md): the older spelling of an input, and where each of its jobs goes now
-- [`l4 batch`: facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)
+- [`l4 batch`: facts a case leaves out](../../tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out)

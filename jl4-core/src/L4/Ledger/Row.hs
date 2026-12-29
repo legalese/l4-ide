@@ -43,7 +43,8 @@ module L4.Ledger.Row
 import Base
 import qualified Base.Text as Text
 import Data.Char (isDigit, isSpace)
-import Data.Ratio (denominator, numerator, (%))
+import Data.Ratio (denominator, numerator)
+import L4.Utils.Ratio (fromDecimal, numberExpected)
 
 -- | A row's position in its instance: 1 is the opening.
 type SeqNo = Int
@@ -304,7 +305,8 @@ parseStamp :: Text -> Either Text Rational
 parseStamp t = case Text.splitOn "." t of
   [whole] | digitsOnly whole -> Right (fromInteger (read (Text.unpack whole)))
   [whole, frac] | digitsOnly whole, digitsOnly frac ->
-    Right (read (Text.unpack whole) % 1 + read (Text.unpack frac) % (10 ^ Text.length frac))
+    maybe (Left (numberExpected <> ", but got: " <> t)) Right $
+      fromDecimal (read (Text.unpack (whole <> frac))) (Text.length frac)
   _ -> Left ("the time " <> t <> " is not a numeric literal")
   where
     digitsOnly s = not (Text.null s) && Text.all isDigit s

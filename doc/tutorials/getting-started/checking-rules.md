@@ -10,7 +10,7 @@
 
 **Examples:** [checking-rules-example.l4](checking-rules-example.l4) and [tax-bounds.prove.l4](tax-bounds.prove.l4)
 
-**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver. The `l4` that the VS Code extension installs comes with it. Otherwise, `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path. Use z3 4.15.4 or newer: the z3 that Ubuntu 24.04's `apt` installs, 4.8.12, runs out of time on some claims a current z3 settles at once ([why](../../concepts/reviewing/proving-assertions.md#running-it)).
+**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli/README.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver. The `l4` that the VS Code extension installs comes with it. Otherwise, `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path. Use z3 4.15.4 or newer: the z3 that Ubuntu 24.04's `apt` installs, 4.8.12, runs out of time on some claims a current z3 settles at once ([why](../../concepts/reviewing/proving-assertions.md#running-it)).
 
 ---
 
@@ -139,5 +139,5 @@ A step limit (`--max-steps`) stops only the evaluation it is reached in: `l4 pro
 
 ## Next steps
 
-- [Using the l4 CLI](l4-cli.md): the other commands
+- [l4 verify](l4-cli/verify.md), [l4 coverage](l4-cli/coverage.md) and [l4 prove](l4-cli/prove.md): every option of the three commands
 - [Manage rules in git and CI](version-control-for-rules.md): run checks on every change

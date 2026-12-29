@@ -459,7 +459,7 @@ One line in it is one you did not write.
 - `l4 trace FILE` draws the same traces as diagrams instead of text.
   It prints a description of the diagram in GraphViz DOT: GraphViz is a free diagram-drawing program, and DOT is its text format.
   With `--format png` or `--format svg` and `-o DIR` it writes one picture per `#EVALTRACE` into the directory `DIR`; that needs GraphViz installed.
-  See [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md).
+  See [Using the l4 CLI](../../tutorials/getting-started/l4-cli/README.md).
 
 **What it does not do.**
 

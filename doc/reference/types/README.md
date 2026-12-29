@@ -41,7 +41,7 @@ These built-in types take another type as a parameter.
 | `EITHER a b` | `LEFT "error"` or `RIGHT 42`                                  | [either-example.l4](either-example.l4) |
 
 L4 has no null value inside a rule: a value that may be missing has a `MAYBE` type, and [CONSIDER](../control-flow/CONSIDER.md) handles both cases.
-A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)).
+A case sent to `l4 batch` or to the decision service may carry a `null`, which means "not known": it is refused for a fact that is not a `MAYBE`, and is `NOTHING` for one that is (see [Facts a case leaves out](../../tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out)).
 Functions on these types, and the `PAIR` and `Dictionary` types, are in the [prelude](../libraries/prelude.md).
 
 ## Events and regulative rules
