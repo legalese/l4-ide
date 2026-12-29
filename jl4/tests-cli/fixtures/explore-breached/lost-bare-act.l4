@@ -1,0 +1,18 @@
+-- legalese/l4-ide#1528: an act that no rule reads. Carol's and gus's prohibitions are written with a bare variable, which matches
+-- whatever they do and never looks at it, so the step log cannot say which act violated them and the breach prints the act
+-- afterwards. Carol pays seven or five, dave stops, gus pays five, all at day 0: l4 run names carol's own act in each case, and the
+-- graph has to hold the two histories as two states.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave, gus
+DECLARE Coin IS ONE OF five, seven
+DECLARE Step IS ONE OF
+  pay HAS amount IS A Coin
+  stop
+
+GIVETH A DEONTIC Person Step
+`bare` MEANS
+       (PARTY carol SHANT x WITHIN 2)
+  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE "y")
+  ROR  (PARTY gus SHANT x WITHIN 2)
