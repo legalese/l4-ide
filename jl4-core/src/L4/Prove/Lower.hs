@@ -1798,7 +1798,7 @@ finish penv depth st0 refusalAnswers goals = do
                , not (Set.member sel read') ]
       inputTypes = wholeTypes penv (Set.fromList (map (.fvSort) free))
       gaps = nubOrd $
-        [ g | (name, i) <- Map.toList st.lsGapOf, Set.member name wanted, Just g <- [IntMap.lookup i st.lsGaps], not g.gapDeep ]
+        [ g | (name, i) <- Map.toList st.lsGapOf, Set.member name wanted, Just g <- [IntMap.lookup i st.lsGaps] ]
         <> [ g | deep, g <- IntMap.elems st.lsGaps, g.gapDeep ]
   pure Obligation
     { obPreamble  = preamble

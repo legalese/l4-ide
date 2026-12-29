@@ -60,7 +60,7 @@ answersOf penv inputs e0
   bodies = e0 : [ b | u <- Set.toList (reachedFrom penv e0), Just (MkDecide _ _ _ b) <- [Map.lookup u penv.peDecides] ]
   nodes = scoped e0 <> concatMap everyExpr (drop 1 bodies)
   scoped = \case
-    LetIn _ ds e -> concatMap everyExpr (toListOf (gplate @(Expr Resolved)) ds) <> scoped e
+    e@(LetIn _ ds b) -> e : concatMap everyExpr (toListOf (gplate @(Expr Resolved)) ds) <> scoped b
     Consider _ scrut [MkBranch _ (When _ _) e] -> everyExpr scrut <> scoped e
     e -> everyExpr e
 

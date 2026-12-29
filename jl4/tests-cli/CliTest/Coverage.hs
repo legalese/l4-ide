@@ -22,7 +22,7 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 coverageNames :: [String]
 coverageNames =
   [ "apart", "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
-  , "long-list", "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
+  , "local-helper", "long-list", "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
   , "values", "varies" ]
 
 fixtures :: [FilePath]
@@ -243,9 +243,22 @@ spec bin = describe "l4 coverage" $ do
     code `shouldBe` ExitFailure 2
     forM_ ["a combination with – may be missing: ", "`go` calls itself more than 20 times", "1 with a combination that may be missing"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "long-list"]
-    [ stringAt "mayBeMissing" d /= Nothing | d <- decisionsIn env ] `shouldBe` [True, False]
+    [ stringAt "mayBeMissing" d /= Nothing | d <- decisionsIn env ] `shouldBe` [True, False, False]
     (_, deep, _) <- l4 ["coverage", "--depth", "30", coverageFixture "long-list"]
     any ((== ["–"]) . take 1 . words) (lines deep) `shouldBe` True
+    -- where only a longer list has a combination, that is what the row says
+    forM_ ["what is undecided depends on:", "1 undecided"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    sout `shouldNotSatisfy` ("please report it" `isInfixOf`)
+    deep `shouldNotSatisfy` ("undecided" `isInfixOf`)
+
+  -- A helper in the decision's own WHERE is looked at as one outside it is.
+  it "notices that a helper in the decision's own WHERE may never end" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "local-helper"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("a recursion with no end?" `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "local-helper"]
+    [ (stringAt "name" d, field "covered" d, stringAt "mayBeMissing" d) | d <- decisionsIn env ]
+      `shouldMatchList` [(Just "`the notice`", Just (Bool False), Nothing), (Just "`the stay`", Just (Bool True), Nothing)]
 
   it "covers conditions on dates, text, MAYBE and lists, under a WHERE and in a CONSIDER, and names a field it ignored" $ withZ3 $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "values"]

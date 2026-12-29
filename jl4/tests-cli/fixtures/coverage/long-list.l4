@@ -15,3 +15,9 @@ GIVETH A STRING
     IF any (GIVEN s YIELD s LESS THAN 0) `the scores` THEN "wrong"
     IF count (filter (GIVEN s YIELD s AT LEAST 5) `the scores`) AT LEAST 2 THEN "passed"
     OTHERWISE "failed"
+
+-- no list of 20 has 25 items
+GIVEN `the scores` IS A LIST OF NUMBER
+GIVETH A STRING
+`the size` `the scores` MEANS
+  IF count `the scores` AT LEAST 25 THEN "large" ELSE "small"
