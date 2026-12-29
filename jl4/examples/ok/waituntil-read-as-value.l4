@@ -11,6 +11,7 @@
 -- The ordinary event is read as it always was, and so is the WAITUNTIL's time.
 
 IMPORT prelude
+IMPORT daydate
 
 GIVEN e IS AN EVENT STRING NUMBER
 GIVETH A BOOLEAN
@@ -93,6 +94,80 @@ GIVETH A DEONTIC STRING STRING
 
 `duty from the action of a WAITUNTIL` MEANS `duty from the action` (WAITUNTIL 2)
 
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`rounded` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN ROUND action
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`the name's length` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN STRINGLENGTH party
+
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A STRING
+`the action as JSON` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN JSONENCODE action
+
+GIVEN e IS AN EVENT DATE NUMBER
+GIVETH A NUMBER
+`the party's year` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN DATE_YEAR party
+
+GIVEN e IS AN EVENT TIME DATETIME
+GIVETH A DATE
+`the action's day` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN DATETIME_DATE action
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF pay
+
+-- a duty whose deadline is the action of an event of an enumeration
+GIVEN e IS AN EVENT Person NUMBER
+GIVETH A DEONTIC Person Action
+`pay within the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    PARTY Buyer MUST pay WITHIN action
+
+GIVEN e IS AN EVENT Person BOOLEAN
+GIVETH A DEONTIC Person Action
+`pay if the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    PARTY Buyer MUST pay PROVIDED action WITHIN 5
+
+-- a use behind a test that a WAITUNTIL fails
+GIVEN e IS AN EVENT STRING NUMBER
+GIVETH A NUMBER
+`what the seller added` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN
+    IF party EQUALS "seller" THEN action PLUS 1 ELSE 0
+
+DECLARE Sum HAS amt IS A NUMBER
+
+-- a field of the action
+GIVEN e IS AN EVENT STRING Sum
+GIVETH A NUMBER
+`the amount of the action` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN action's amt
+
+-- an event built from the action: its time is then the action
+GIVEN e IS AN EVENT Person NUMBER
+GIVETH AN EVENT Person Action
+`pay at the time the action says` e MEANS
+  CONSIDER e
+  WHEN EVENT party action time THEN EVENT Buyer pay action
+
+`pay within 5` MEANS PARTY Buyer MUST pay WITHIN 5
+
 -- an event somebody acted in: read as before
 #EVAL `more than 3` (EVENT "ann" 4 1)
 #EVAL `one more` (EVENT "ann" 4 1)
@@ -102,6 +177,10 @@ GIVETH A DEONTIC STRING STRING
 #EVAL `if` (EVENT TRUE 4 1)
 #EVAL `and` (EVENT TRUE 4 1)
 #EVAL `not` (EVENT TRUE 4 1)
+
+#EVAL `what the seller added` (EVENT "seller" 5 1)
+#EVAL `rounded` (EVENT "ann" 4 1)
+#EVAL `the amount of the action` (EVENT "ann" (Sum 4) 1)
 
 -- a WAITUNTIL: equality says no, and the time is its time
 #EVAL `equals` (WAITUNTIL 2)
@@ -118,6 +197,21 @@ GIVETH A DEONTIC STRING STRING
 #EVAL `not` (WAITUNTIL 2)
 #EVAL `encoded` (WAITUNTIL 2)
 #EVAL `the hour` (WAITUNTIL 2)
+
+#EVAL `rounded` (WAITUNTIL 2)
+#EVAL `the name's length` (WAITUNTIL 2)
+#EVAL `the action as JSON` (WAITUNTIL 2)
+#EVAL `the party's year` (WAITUNTIL 2)
+#EVAL `the action's day` (WAITUNTIL 2)
+#EVAL `what the seller added` (WAITUNTIL 2)
+#EVAL `the amount of the action` (WAITUNTIL 2)
+#EVAL EVALTRACE `pay within 5` 0 (LIST `pay at the time the action says` (WAITUNTIL 2))
+
+#TRACE `pay within the action` (WAITUNTIL 2) AT 0 WITH
+  PARTY Buyer DOES pay AT 1
+
+#TRACE `pay if the action` (WAITUNTIL 2) AT 0 WITH
+  PARTY Buyer DOES pay AT 1
 
 #TRACE `duty from the action of a WAITUNTIL` AT 0 WITH
   PARTY "ann" DOES "pay" AT 1

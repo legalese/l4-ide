@@ -12,7 +12,7 @@ consider-numbers-and-text.l4:27:1-17:
     2
   reached a CONSIDER that has no branch for it.
   Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-  The typechecker's exhaustiveness warning lists all missing branches.
+  If the CONSIDER has a warning, it lists the branches still needed.
 consider-numbers-and-text.l4:42:3-44:24:
   I found a problem while checking the definition of `code`:
     The following branches still need to be considered:

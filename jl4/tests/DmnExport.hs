@@ -3704,7 +3704,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
 
     -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 13
     -- constructors, and every one is either foreclosed by a DMN-SAFE clause
-    -- or deliberately NOT foreclosed. A fourteenth constructor makes the case
+    -- or deliberately NOT foreclosed. A sixteenth constructor makes the case
     -- below incomplete — under -Wall -Werror the WARNING is the alarm — and
     -- the count assertion is the belt to those braces. When it fires: add the
     -- constructor to the coverage map AND to L4.Safety, or record why
@@ -3713,7 +3713,13 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       it "accounts for every UserEvalException constructor" $ do
         let coveredBy :: UserEvalException -> Text
             coveredBy = \case
-              NonExhaustivePatterns _ _   -> "L1, L2, L11"   -- L1+L2 alone do NOT cover it
+              NonExhaustivePatterns _ _   -> "L1, L2"
+              -- reading a field of a constructor that has none; no CONSIDER is
+              -- written, so L1 and L2 alone do not cover it
+              MissingField _ _ _          -> "L11"
+              -- the party or action of a WAITUNTIL: an EVENT value, which no
+              -- clause checks
+              WaitUntilPartUsed _ _       -> "no DMN-SAFE clause"
               EqualityOnUnsupportedType _ _ -> "L7, transitively stated"
               DivisionByZero _            -> "L3"
               NotAnInteger _ _            -> "L4"
@@ -3739,11 +3745,11 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               -- raised only inside the ledger display pass, after the
               -- directive's verdict, and caught per row there (LED)
               DisplayBudgetExhausted      -> "TERMINATES (a resource bound on showing a ledger row; never reaches a result)"
-            constructorCount = 13 :: Int
+            constructorCount = 15 :: Int
         -- the case above is TOTAL; -Werror's incomplete-pattern warning fires
-        -- on a fourteenth constructor before this assertion ever runs
+        -- on a sixteenth constructor before this assertion ever runs
         coveredBy (StackOverflow 0) `shouldSatisfy` (not . Text.null)
-        constructorCount `shouldBe` 13
+        constructorCount `shouldBe` 15
 
   -- smucclaw/l4-ide#936. Two gaps, one issue, and the tests are written in that
   -- order deliberately: the FEEL lowering alone would have removed a loud

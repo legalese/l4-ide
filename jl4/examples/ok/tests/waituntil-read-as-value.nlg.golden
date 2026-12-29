@@ -6,6 +6,9 @@
 `if` with `EVENT` with `TRUE`, 4 and 1
 `and` with `EVENT` with `TRUE`, 4 and 1
 `not` with `EVENT` with `TRUE`, 4 and 1
+`what the seller added` with `EVENT` with seller, 5 and 1
+`rounded` with `EVENT` with ann, 4 and 1
+`the amount of the action` with `EVENT` with ann, `Sum` with 4 and 1
 `equals` with `WAITUNTIL` with 2
 `the time` with `WAITUNTIL` with 2
 `more than 3` with `WAITUNTIL` with 2
@@ -18,4 +21,14 @@
 `not` with `WAITUNTIL` with 2
 `encoded` with `WAITUNTIL` with 2
 `the hour` with `WAITUNTIL` with 2
+`rounded` with `WAITUNTIL` with 2
+`the name's length` with `WAITUNTIL` with 2
+`the action as JSON` with `WAITUNTIL` with 2
+`the party's year` with `WAITUNTIL` with 2
+`the action's day` with `WAITUNTIL` with 2
+`what the seller added` with `WAITUNTIL` with 2
+`the amount of the action` with `WAITUNTIL` with 2
+`EVALTRACE` with `pay within 5`, 0 and list of `pay at the time the action says` with `WAITUNTIL` with 2
+executing contract `pay within the action` with `WAITUNTIL` with 2 at 0 with the following events: party `Buyer` did `pay` at 1
+executing contract `pay if the action` with `WAITUNTIL` with 2 at 0 with the following events: party `Buyer` did `pay` at 1
 executing contract `duty from the action of a WAITUNTIL` at 0 with the following events: party ann did pay at 1

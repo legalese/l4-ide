@@ -109,6 +109,13 @@ Each "unstable now" below was measured with `l4` built from this tree, on main's
 Ported on branch `feat/waituntil-1172-improvements` (not merged):
 
 - Row 1, the checker's warning about a `WAITUNTIL`: ported.
+- Row 2, `MissingField` and `eval/missing-field`: ported.
+- Row 3, a "no branch" message showing a value as it is written: ported (`writtenNF`).
+- Row 4, the message's last line: ported.
+- Row 5, a field read of a `WAITUNTIL`'s party or action: ported.
+- Row 6, `eval/waituntil-part-used`, and the internal error in `assertTime`: ported, with unstable's wording.
+- Row 7, the agreement suite: not ported.
+- Row 8, the extra fixture cases: added, with unstable's goldens.
 
 ## Step A4: main up to e6510822cd (legalese/l4-ide#1425, #1430, #1465 and #1487)
 
