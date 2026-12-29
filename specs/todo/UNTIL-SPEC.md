@@ -1,7 +1,7 @@
 # Ending a running part of a contract: `UNTIL` and `EXPIRES`
 
 **Status: ruled and built, but for what §8 lists as open.**
-At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): eleven questions are open (§1.7), and 254 of its cells are pending a repair of the build (legalese/l4-ide#1481; §6.4).
+At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): eleven questions are open (§1.7), and 254 of its cells are pending repairs of the build (legalese/l4-ide#1481, #1490 and #1509; §6.4).
 The rulings of 26 December 2026 fix what it is to mean and how it is written (§1).
 At 2026-12-29 Meng ruled on how an `or` ends (§1.8), to be built in two steps.
 Step one lands in the pull request that records §1.8: the words (a last day belongs to a term), the warning at check for a side of an `ROR` dated after the last day and for a lone duty dated after it, the information at check for a ban that ends with the term, and the page for authors.
@@ -83,6 +83,7 @@ Note: _"Does this give us parity with the equivalent operator from LTL/CTL or do
 
 When a contract is cancelled, damages for an earlier failure are carried over with their original deadline; a price or other follow-on duty is not.
 No note.
+Ruled 29 December 2026, not built: condition 5 of §1.8 narrows this to the parts in which no side of an `ROR` is let go.
 
 1. When a cancellation happens, a note names each duty that was kept and each that was dropped, who owed it and by when. The documentation shows how a repayment ends a duty to put something right.
 2. Where a cancellation could drop a payment, the checker says so when the file is checked, so that the drafter can keep it or let it go on purpose.
@@ -243,7 +244,7 @@ His rule, in his own earlier words of 29 December:
 
 1. **Words.** A last day belongs to a term, the part under `EXPIRES`, never to "the agreement".
    What survives the term is written after it (`HENCE`) or beside it (`RAND`).
-   The sentence of §0 (repeated in §6.1) and the three ruled lines of §1 that said "agreement" (the first line of §1.3, §1.3 condition 7 and §1.4 condition 1) say "term".
+   The sentence of §0 (repeated in §6.1) and the three ruled lines of §1 that said "agreement" (the first line of §1.3, §1.3 condition 7 and §1.4 condition 1) say "term"; so do the lines of §2.1, §6.2 and §6.5 that spoke of the last day or the ending of "the agreement".
 2. **The warning.** A side of an `ROR` dated after the last day, and a lone duty dated after it, are named at check as a warning, not a refusal, and the file goes on to run.
    The message gives both readings: a date inside the term, or a duty that survives the term and is written after it or beside it.
    It is silent where a notice, a count or a calendar date names the day, and where the part starts after the term starts; the page on errors says so.
@@ -265,7 +266,7 @@ His rule, in his own earlier words of 29 December:
 Built in two steps.
 Step one is the pull request that records this section: conditions 1 and 2, the check half of 3, and the teaching of 4 (the page for authors).
 Step two is ruled and not built: condition 5, and the note half of 3.
-Both change what the build answers.
+Step one adds to what a check prints and changes no answer of a run; step two changes what the build answers.
 
 ## 2. What it means
 
@@ -614,12 +615,12 @@ The code is not merged, and is not part of this change.
 
 Ruled on 26 December 2026 (§1.6).
 
-A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The larger agreement ends on day 100.
+A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The term of the larger agreement ends on day 100.
 By §2 the deposit is dropped, and a note names it.
 The other answer, that what follows an ending goes on whatever ends round it, was built and tried too, and does harm: what stands after an ending is sometimes the after-care of what ended, and sometimes the next stage of the same thing, such as a renewed lease.
 With it, the library rule for lasting duties gave a wrong answer in 72 of 500 random histories, and with the present rule in none.
 
-So the deposit is written beside the larger agreement, and the checker says so (`lint/ending-drops-what-follows`) where an ending with a `HENCE` stands inside a part that can itself be ended:
+So the deposit is written beside the term of the larger agreement, and the checker says so (`lint/ending-drops-what-follows`) where an ending with a `HENCE` stands inside a part that can itself be ended:
 
 ```
 (UNTIL PARTY Landlord DOES `everything ends`

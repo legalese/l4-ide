@@ -156,7 +156,7 @@ If the work comes in rounds, give the clause a name and start it again after its
 
 When a file is checked, L4 warns of a price, or of any other duty that comes after somebody else's performance, that an ending would drop, and shows the clause to write.
 A duty of confidence, a warranty, or anything else that is to outlast the part is written beside it in the same way.
-L4 does not warn of a ban, such as a duty of confidence, of a duty that comes after the same party's own performance, such as a seller's warranty after the seller has delivered, or of one that comes after an act that was only permitted, with `MAY`.
+This warning is not given for a ban, such as a duty of confidence (a ban that ends with the term is named separately, as information, when the file is checked, unless it is written again after the term), for a duty that comes after the same party's own performance, such as a seller's warranty after the seller has delivered, or for one that comes after an act that was only permitted, with `MAY`.
 
 ## Several endings
 
@@ -190,7 +190,7 @@ When it is over, the term ends as if it were cancelled then.
   The result says so.
   L4 warns of this when the file is checked, because a side dated after the last day can be meant in two ways: either the date was meant to fall inside the term, or the duty survives the term and is to be written after it or beside it (see [Beside the term, or after it](#beside-the-term-or-after-it)).
   The [norm log](norm-log-read.md) does not yet say so in every shape: it can list such a duty as failed where it should say dropped (legalese/l4-ide#1481).
-  When such a duty has a remedy of its own (`LEST`), the build lets it fail to the remedy, and the remedy runs; whether it should is open (UNTIL-SPEC §1.7).
+  When such a duty has a remedy of its own (`LEST`), the build lets it fail to the remedy, and the remedy runs; whether it should is open (UNTIL-SPEC §1.7), except where the ruling on the next line reaches it.
   Ruled 29 December 2026, not built: where another side of the `ROR` is let go, a late fee for a side that failed goes with the `ROR`, and the note says that it was dropped, and why (UNTIL-SPEC §1.8, condition 5).
   Beside a side that is due on the last day, or beside another duty with no date, the build fails the duty on the last day, and the `ROR` is a breach.
   Beside a side that is itself a `RAND`, an `EVERY` group or an `ROR`, its answer is in UNTIL-SPEC §1.7, Q4.
@@ -306,7 +306,7 @@ A request on day 100 finds nothing armed, and the answer is still the permission
 A request on day 400 is a breach, due by day 410.
 
 - **After needs something to start from.**
-  The `HENCE` of a term with a fixed last day, as here, always runs on that day.
+  The `HENCE` of a term with a fixed last day, as here, runs on that day, unless the last day was over before the term began.
   The `HENCE` of a part that an act ends does not run if all that was in the part had been done before the act came: see [What is kept, and what is dropped](#what-is-kept-and-what-is-dropped).
   So a clause that must come after such a part needs a duty still pending in it, or a fixed last day as well as the act.
 - **An `or` of duties with no date inside the term** is due on the last day: if neither side is done by then, it is a breach on that day.
@@ -328,8 +328,8 @@ GIVETH A DEONTIC Party Act
             LEST BREACH BY Provider BECAUSE "deposit not returned"
 ```
 
-If the larger agreement is ended on day 100, the deposit is dropped, and a note names it.
-L4 warns of this when the file is checked, and shows the clause that keeps it, to write beside the larger agreement:
+If the term of the larger agreement is ended on day 100, the deposit is dropped, and a note names it.
+L4 warns of this when the file is checked, and shows the clause that keeps it, to write beside the term of the larger agreement:
 
 ```l4
 GIVETH A DEONTIC Party Act
@@ -343,7 +343,7 @@ GIVETH A DEONTIC Party Act
                 LEST BREACH BY Provider BECAUSE "deposit not returned")
 ```
 
-Now the deposit is due by day 120 whether or not the larger agreement has ended.
+Now the deposit is due by day 120 whether or not the term of the larger agreement has ended.
 
 ## A duty that something is so
 
@@ -352,7 +352,7 @@ The library [lasting](../libraries/lasting.md) has a rule for it, written with `
 
 ## What this does not do yet
 
-- A notice cannot put the last day off. An agreement that can be extended by notice has to be written another way.
+- A notice cannot put the last day off. A term that can be extended by notice has to be written another way.
 - **A notice may count although all was done before it.** That can happen when a notice is given while an earlier notice stands and something follows the earlier notice's last day, and where an `ROR` in the part reads an input that nobody supplied: L4 then runs its sides one after the other, and has not looked at the second side when the notice comes. The run adds a note, "is taken to count, and that may be wrong". Supply the input to be sure.
 - [`l4 explore`](explore.md) does not follow a contract with an ending in it, and says so. [`l4 lts`](lts-list.md) lists what is owed at the end of a trace, the ending lines and the last day included. It does not read a file that asks [what became of a duty](norm-log-read.md), and says so.
 - `l4 export bpmn` refuses a contract with an ending in it.
