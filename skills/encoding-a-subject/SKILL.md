@@ -16,7 +16,7 @@ It sits between two other things:
 
 A copy of this skill is also kept in `legalese/commons`, at `.claude/skills/encoding-a-subject/`, and on 29 December 2026 the two differ.
 Only this copy has step 2a ("Read for trouble first"), the extra things a brief must get right (step 2), the finer coverage rows (step 3), several rules of step 5 (one rule for one duty, lasting duties, what the text takes for granted, where the text is silent), three kinds of test in step 6, the third session that settles disagreements (step 8), and `srcrefs.py` and `fetch-main-l4.sh` under `assets/`.
-Only the Commons copy has the check against the build that Commons pins, `newest-unstable.sh`, the schemas, `tests/run-tests.sh` with its fixtures, `references/splitting-lists.md`, the split of an encoding into law modules and one seat file for each seat (step 5), and the rule that every change to Commons goes through a pull request (step 10).
+Only the Commons copy has the check against the build that Commons pins, `newest-unstable.sh`, the schemas, `tests/run-tests.sh` with its fixtures, `references/splitting-lists.md`, the split of an encoding into law modules and one seat file for each seat (step 5), and the rule that every change to Commons goes through a pull request (step 10, where this copy says that members commit straight to `main`).
 Each copy has its own `check.sh`, and the two check different things.
 For an encoding that goes into Commons, the encoding guide decides where a copy disagrees with it.
 
@@ -160,22 +160,26 @@ The other words can be another section, another sentence of the same section, a 
 Make the list from the statute and all its notes, by somebody who has not seen the rules.
 For each limit write a short story, a yes-or-no question, the answer of the section read alone, and the right answer: yes, no, "open" where the words can be read both ways, or "conflict" where the text gives two answers and no order between them.
 Have two agents do it apart, and join the two lists.
-That is more than the one session and one independent pass that this skill asks for elsewhere.
+That is more than this skill asks for elsewhere.
 On Title 4 of the United States Code the joined list had 286 limits: the first list held 271 of them, the second 140, and 125 were on both.
 When the rules exist, put every story to them as a test (step 6).
-On Title 4 the list was made after the rules and used only to test them; that it also helps to have it before the first rule is a judgment, not measured.
+On Title 4 the list was made after the rules, and used to test and mend them; that it also helps to have it before the first rule is a judgment, not measured.
 Where the list says that the text is open or contradicts itself, the rule asks the person or refuses, as step 5 says for a case the sources do not answer.
+A test of such a story expects that refusal, or one answer for each reading.
 The list finds what tests miss: rules that had passed every test still answered 90 of the 286 stories wrongly.
 It does not replace a reader who tries to break the rules: it held only 18 of the 41 faults that readers had reported on Title 4.
+Keep the list beside `NOTES.md` and link it there.
 The Title 4 row keeps its list as [`limits.csv`](https://github.com/legalese/commons/blob/main/subjects/us/title-4-united-states-code-flag-and-seal-seat-of-government-and-the-states/encodings/legalese-sonnet-5.6-title4/limits.csv) and describes it in [section 4 of its `NOTES.md`](https://github.com/legalese/commons/blob/main/subjects/us/title-4-united-states-code-flag-and-seal-seat-of-government-and-the-states/encodings/legalese-sonnet-5.6-title4/NOTES.md#4-the-list-of-limits).
 Skip it only for a text without notes in which no provision changes the answer of another, such as one fee table; there a reader is enough (a judgment, not measured).
 
 <!-- Evidence for step 3a, 29 December 2026.
 One body of law (Title 4 of the United States Code, with all its notes); every agent a Claude model.
 Recounted from the joined list: 286 limits, 125 on both lists, 146 on the first only, 15 on the second only.
-Recounted from the answers of the rules before their last mending: 165 right, 90 wrong, 19 refused or left out, 12 with no rule.
+Recounted from the last column of the row's `limits.csv`, the answers of the rules before they were mended against the list: 165 right, 90 wrong, 19 refused or said that they leave the point out, 12 with no rule.
 Not recounted: "18 of the 41", the encoder's own count, where 41 is 17 faults that judges upheld and 24 that two later readers reported.
-The rules of Title 4 were written and mended once before the list was made, so nobody has yet encoded with the list in hand, and nothing here compares the two ways. -->
+The "41 faults" in section 2 of the row's `NOTES.md` are another count, of the first questions.
+The rules of Title 4 were written, and mended after a round of readers, before the list was made, so nobody has yet written a law's rules with the list in hand, and nothing here compares the two ways.
+Five questions for people were later written over the list, and judges still upheld 69 faults in them. -->
 
 ### 4. Nouns first: one shared domain module
 
@@ -413,7 +417,7 @@ Every assertion that fails, or that the encoding refuses (a warning, with exit c
 In the encodings that step 3 speaks of, encoders settled their own disagreements; in about a fifth of the cases where they gave way and a third session was sure of the answer (54 of 279), they had given up the right one (in most of the others giving way was right).
 Prompts for this, for an optional adversarial reviewer and for an optional critique pass that lists the source's silences as opportunities are in [`references/second-pass.md`](references/second-pass.md).
 
-Before you deposit a seat file, have a fresh reader go through its questions as the guide says under [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published), and name in `NOTES.md` any question you left out.
+If the encoding has a seat file, which the Commons guide asks for, have a fresh reader go through its questions before you deposit it, as the guide says under [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published), and name in `NOTES.md` any question you left out.
 
 ### 9. Write NOTES.md
 
