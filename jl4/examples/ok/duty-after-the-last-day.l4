@@ -6,9 +6,9 @@
 -- line, or beside the term, joined with RAND, is not part of it, and is not warned of.
 --
 -- The warning is said only where the last day and the time of the duty are plain
--- numbers and the duty starts with the term. It is silent for a day that a notice
--- names, for a duty with an AFTER, and for a duty that is one of several joined
--- with RAND.
+-- numbers and the duty starts with the term. An AFTER and a WITHIN add up. It is
+-- silent for a day that a notice names, for an AFTER with no WITHIN, and for a duty
+-- that is one of several joined with RAND.
 
 DECLARE Party IS ONE OF Tenant, Landlord
 DECLARE Act IS ONE OF
@@ -16,6 +16,7 @@ DECLARE Act IS ONE OF
     `pay the rent`
     `pay by next month`
     `repair the roof`
+    `end the lease`
     `give notice` HAS `last day` IS A NUMBER
 
 § `Warned of`
@@ -31,6 +32,19 @@ GIVETH A DEONTIC Party Act
 `keys or payment` MEANS
   EXPIRES ON 10
     (PARTY Tenant MUST `return the keys` WITHIN 8) ROR (PARTY Tenant MUST `pay by next month` WITHIN 15)
+
+-- AFTER and WITHIN add up: the window opens on the 6th, and the duty is due 5 days later, on the 11th
+GIVETH A DEONTIC Party Act
+`a late window` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `repair the roof` AFTER 6 WITHIN 5
+
+-- a part inside the term: its duty starts with the term as well, and the 10th cuts it off
+GIVETH A DEONTIC Party Act
+`a part inside the term` MEANS
+  EXPIRES ON 10
+    UNTIL PARTY Landlord DOES `end the lease`
+      PARTY Tenant MUST `pay by next month` WITHIN 15
 
 -- EXPIRES AFTER and WITHIN both count from the start of the term: the term is 10 days long, and the duty is due on the 20th day
 GIVETH A DEONTIC Party Act
@@ -83,11 +97,24 @@ GIVETH A DEONTIC Party Act
     WHEN PARTY Landlord DOES `give notice` end
       PARTY Tenant MUST `pay by next month` WITHIN 15
 
--- the window opens on the 3rd, and the time counts from there
+-- the window opens on the 3rd, and the duty is due 5 days later, on the 8th: inside the term
 GIVETH A DEONTIC Party Act
 `a window` MEANS
   EXPIRES ON 10
     PARTY Tenant MUST `repair the roof` AFTER 3 WITHIN 5
+
+-- a window that opens after the last day, with no time of its own, is not read here
+GIVETH A DEONTIC Party Act
+`a window after the last day` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `repair the roof` AFTER 12
+
+-- a part inside the term, whose duty is due inside it
+GIVETH A DEONTIC Party Act
+`a part inside, in time` MEANS
+  EXPIRES ON 10
+    UNTIL PARTY Landlord DOES `end the lease`
+      PARTY Tenant MUST `pay by next month` WITHIN 8
 
 -- one of several duties joined with RAND is not read
 GIVETH A DEONTIC Party Act

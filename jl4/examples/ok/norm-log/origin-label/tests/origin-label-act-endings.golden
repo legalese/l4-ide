@@ -363,7 +363,7 @@ origin-label-act-endings.l4:289:1-292:14:
 origin-label-act-endings.l4:300:5-25:
   This ban ends when the part it is in ends (the ending on line 299):
   
-    PARTY Bob SHANT a0
+    PARTY Bob MUST NOT a0
   
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
@@ -453,6 +453,14 @@ origin-label-act-endings.l4:349:1-351:28:
     FATE failed (to breach) MUST f1   [bearer=Carol, effective=5, observed=7, origin=HENCE of activation 1 (line 299), activation=1]
     FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=7, activation=1]
     FATE joined (AND, breached)   [bearer=nobody named, effective=5, observed=7, activation=1]
+origin-label-act-endings.l4:359:5-25:
+  This ban ends when the part it is in ends (the ending on line 358):
+  
+    PARTY Bob MUST NOT a0
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
 origin-label-act-endings.l4:368:1-371:14:
   DEONTIC BREACHED:
     party

@@ -38,6 +38,28 @@ GIVETH A DEONTIC Party Act
   EXPIRES ON 365
     PARTY Recipient SHANT `tell an outsider` WITHIN 1000
 
+-- a part inside the term: the ban ends with them, and is named once
+GIVETH A DEONTIC Party Act
+`a ban in a part inside` MEANS
+  EXPIRES ON 365
+    UNTIL PARTY Discloser DOES `end the lease`
+      PARTY Recipient SHANT `sublet the flat`
+
+-- two terms joined with RAND, each with a ban of its own: a term that ends does not keep the other's ban
+GIVETH A DEONTIC Party Act
+`the first term` MEANS
+  EXPIRES ON 365
+    PARTY Recipient SHANT `tell an outsider` WITHIN 500
+
+GIVETH A DEONTIC Party Act
+`the second term` MEANS
+  EXPIRES ON 180
+    PARTY Recipient SHANT `tell an outsider` WITHIN 500
+
+GIVETH A DEONTIC Party Act
+`two terms` MEANS
+  `the first term` RAND `the second term`
+
 -- breach at 50: the ban holds while the term runs
 #TRACE `secrecy ends with the term` AT 0 WITH
   PARTY Recipient DOES `tell an outsider` AT 50

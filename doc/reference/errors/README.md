@@ -2405,7 +2405,7 @@ The run says so in a note.
 Here the payment is due on the 15th, and the term ends on the 10th, so the payment is dropped before it falls due.
 
 This is a warning and not an error: `l4 check` succeeds, and `l4 run` runs the file as it did before.
-L4 cannot tell which of two things was meant.
+L4 cannot tell which of the ways out below was meant.
 
 **How to fix it:** if the duty is meant to be done inside the term, give it a time inside the term, here `WITHIN 10` or less.
 
@@ -2424,13 +2424,25 @@ GIVETH A DEONTIC Party Action
 
 If it is meant to go with the term, nothing needs to be done.
 
-**When it is silent:** the warning is said where the last day (`EXPIRES ON` or `EXPIRES AFTER`, with a plain number) and the time of the duty (`WITHIN`, with a plain number) can be compared when the file is checked, and the duty starts with the term.
+**When it is said:** where the last day (`EXPIRES ON n` or `EXPIRES AFTER n`, with a plain number) and the time of the duty can be compared when the file is checked, and the duty starts with the term.
+The time of the duty is `WITHIN b`, or `AFTER a WITHIN b`, which is due `a + b` days from the start of the term: `AFTER 6 WITHIN 5` against `EXPIRES ON 10` is due on the 11th, and is warned of.
+A duty inside a part that is itself inside the term, such as an `UNTIL` under an `EXPIRES`, starts with the term as well, and is read.
+When more than one last day reaches a duty, the warning names the earliest.
+
 It is silent:
 
-- where a notice, a count or a calendar date names the last day, as in `EXPIRES ON end WHEN …`, or where the time of the duty is a date, or a time counted from an anchor;
-- where the duty starts after the term starts: it has an `AFTER`, it follows a `HENCE`, or it is under an ending of its own;
+- where a notice, a count of something other than days, or a calendar date names the last day, as in `EXPIRES ON end WHEN …`, or where the time of the duty is a date, or a time counted from an anchor;
+- for an `AFTER` with no `WITHIN`, which opens a window and sets no time to do the duty;
+- where the duty starts after the term starts: it follows a `HENCE`, or it waits for an event, as under `WHEN … DOES …`;
 - for a duty that is one of several joined with `RAND`, or chosen by an `IF`, and for a side of an `ROR` that is itself more than one duty;
+- for a duty of `EVERY`, for a permission (`MAY`) and for a ban (`SHANT`), whether alone or as a side of an `ROR`;
 - for a duty due on the last day itself, which is inside the term.
+
+An `EXPIRES ON` names a day of the file's clock, and a `WITHIN` counts from where its term starts.
+The check reads both from the start of the trace.
+So a term that starts later, in the `HENCE` of another duty for instance, can have a duty that falls due after its last day and still be left without a warning: with `EXPIRES ON 10` in the `HENCE` of a duty that is done on day 7, a duty `WITHIN 5` is due on day 12.
+The warning is never said wrongly for that reason, only left unsaid.
+An `EXPIRES AFTER` counts from the start of its term as a `WITHIN` does, so there the two are compared exactly.
 
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
@@ -2454,7 +2466,7 @@ GIVETH A DEONTIC Party Action
 
 A ban ends with the part it is in, when an `EXPIRES` or an `UNTIL` ends that part.
 A ban on subletting should end with the lease, and a duty of secrecy should not.
-L4 cannot tell which this is, so it says so of each ban in such a part, once.
+L4 cannot tell which this is, so it says so of each ban in such a part, once, with the ban as it is written.
 It is information and not a warning: `l4 check` succeeds, and `l4 run` runs the file as it did before.
 
 **How to fix it:** if the ban is meant to end with the part, nothing needs to be done.
@@ -2476,7 +2488,8 @@ GIVETH A DEONTIC Party Action
 - for the shorthand `SHANT … UNTIL`, which is there to end a ban;
 - where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`;
 - for a ban whose own `WITHIN` is a plain number that is not after a fixed last day, because the ban is over by then;
-- for a permission, which is not named.
+- for a permission, which is not named;
+- for a ban in the `LEST` of a duty in the part, which is not read, and for a ban written after the ending, in its `HENCE`, which is not in the part.
 
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 

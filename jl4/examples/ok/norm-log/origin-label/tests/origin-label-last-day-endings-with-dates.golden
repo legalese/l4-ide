@@ -4,7 +4,7 @@ Evaluation successful
 origin-label-last-day-endings-with-dates.l4:33:5-25:
   This ban ends when the term it is in ends (the ending on line 32):
   
-    PARTY Bob SHANT a0
+    PARTY Bob MUST NOT a0
   
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
@@ -28,6 +28,14 @@ origin-label-last-day-endings-with-dates.l4:42:1-43:27:
     FATE dropped SHANT a0   [bearer=Bob, effective=740135, observed=740143, activation=1]
     FATE armed MUST f1   [bearer=Carol, effective=740135, observed=740143, origin=HENCE of activation 1 (line 32), activation=1]
     FATE failed (to breach) MUST f1   [bearer=Carol, effective=740138, observed=740143, origin=HENCE of activation 1 (line 32), activation=1]
+origin-label-last-day-endings-with-dates.l4:51:5-25:
+  This ban ends when the term it is in ends (the ending on line 50):
+  
+    PARTY Bob MUST NOT a0
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
 origin-label-last-day-endings-with-dates.l4:60:1-62:27:
   DEONTIC BREACHED:
     party

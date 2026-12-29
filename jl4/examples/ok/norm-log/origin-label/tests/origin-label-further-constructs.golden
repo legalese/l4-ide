@@ -4,7 +4,7 @@ Evaluation successful
 origin-label-further-constructs.l4:36:5-28:
   This ban ends when the part it is in ends (the ending on line 35):
   
-    PARTY lord SHANT Look
+    PARTY lord MUST NOT Look
   
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
@@ -38,7 +38,7 @@ origin-label-further-constructs.l4:40:1-42:15:
 origin-label-further-constructs.l4:50:5-28:
   This ban ends when the term it is in ends (the ending on line 49):
   
-    PARTY lord SHANT Quit
+    PARTY lord MUST NOT Quit
   
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
@@ -126,7 +126,7 @@ origin-label-further-constructs.l4:84:1-86:15:
 origin-label-further-constructs.l4:94:5-28:
   This ban ends when the term it is in ends (the ending on line 93):
   
-    PARTY lord SHANT Quit
+    PARTY lord MUST NOT Quit
   
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
