@@ -1,4 +1,9 @@
-> **Status (re-audited 2026-09-08 on `lang/every-runtime`, cut from `unstable` `6e9b57bb`):**
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: one duty for each member of a group (`EVERY Tenant t IN tenants`), narrowed by `WHO` or `WHOSE`, with a joint continuation (`ONCE ALL HAVE`) or a separate one (`UPON EACH`); windows with two edges and an anchor (`AFTER`, `BEFORE`, `WITHIN … OF`); traces that start on a date; and periods (`WITHIN 2 months`).
+Not built: a count of the group (`ONCE SOME m OF`, §2.2.7.4), and `NO` as a word for a group.
+Read §2.4 and §2.5 for the words, §3 for their meaning, §5.1.1 to §5.2 for time, and §11.0 to §11.0.2 for what the build does.
+`main` has none of this.
+
+> **Status (older; re-audited 2026-09-08 on `lang/every-runtime`, cut from `unstable` `6e9b57bb`):**
 > the **FRONT END IS MERGED** — `every/build-1` landed on `unstable` as PR #360 (merge `734b8015`,
 > 2026-09-07), so the lexer, parser, name resolution, type checker, printers, NLG, document export
 > and state graph all carry `EVERY` and the join line on `unstable` today. **EVALUATION IS BUILT**
@@ -20,8 +25,8 @@
 >
 > - **FALSE since #360 (2026-09-07).** `EVERY`, `WHO`, `ONCE`, `HAVE`, `SOME`, `ALL` and `UPON`
 >   are lexer keywords on `unstable` — `SOME` included (`Lexer.hs:350`), even though §2.2.7.4's
->   count join is not built. `EACH` is matched by spelling and is still not a keyword; `NO` and
->   `WHOSE` are still not keywords. The bullet as written described `unstable` before the merge:
+>   count join is not built. `EACH` is matched by spelling and is still not a keyword; nor is `NO`. (`WHOSE`
+>   has become one since: §13.6.) The bullet as written described `unstable` before the merge:
 >   `EVERY`, `EACH`, `NO`, `ONCE`, `HAVE`, `WHO`, `WHOSE` and `SOME` are not lexer keywords (the keyword
 >   table in `jl4-core/src/L4/Lexer.hs`; `identifierOrKeyword` at `Lexer.hs:670-675` (since #360; `:654-659` before it) is an exact map
 >   lookup, so there are no soft keywords). `ALL` is `TKAll` (`Lexer.hs:317`), consumed by `FOR ALL`
@@ -52,7 +57,7 @@
 >   the anchor slot ruled to become a trace expression (§5.1.3, direction only, not built)**, and
 >   **the roll call, how a run gets its cast (§11.0, ANSWERED and BUILT)**, and
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
->   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
+>   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1 (U1, U2 and U4 are built since; U3, a module of holidays for each jurisdiction, is not in this repository), and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
 >   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, and so is the other operand's obligations running on, in one run and across calls (2026-12-23); an error or refusal beside the breach is not.
 >   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` names only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, built by the S2 build's S4 change (status in §2.2.7.8).
 >   Under R-Q1 there is
@@ -64,7 +69,7 @@
 
 # EVERY/EACH Quantifier Specification
 
-**Status:** Draft
+**Status (older):** Draft
 **Authors:** Meng Wong, with analysis from concurrency-legal-modeling agent
 **Date:** 2025-01-26
 **Branch:** mengwong/every-each
@@ -2704,6 +2709,8 @@ the scratch `FINDINGS-round2.md`). In past tense, one line each:
   observation stood with both).
 
 ##### 5.1.2.1 The absolute forms need an origin, and now have one — RULED 2026-09-09 (T1); Time Units bench U1–U4 RULED 2026-12-02, not built
+
+(Built since that heading was written: U1, periods, `WITHIN 2 months`; U2, the calendar library; and U4, a trace that starts on a date.)
 
 **The mark.** Bench card `T1`, collection `time-rulings`, artifact "Contract Time Model". Meng's
 words: _"I prefer a and b."_ Recorded as **b**, because b's text is "**Also** make date, duration and

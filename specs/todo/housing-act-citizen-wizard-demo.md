@@ -1,5 +1,8 @@
 # Demo Build Plan — Citizen-Facing Web Wizard over the Housing Act Schedule 2 corpus
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the site exists, in `ts-apps/housing-wizard`; this is the plan that came before it, and §1 lists what was there before it was built.
+`main` does not have it.
+
 **Audience:** the Lawmaker product owner (UK legislative drafting community, hosted at
 The National Archives).
 **Goal of the demo:** show that the _same_ L4 encoding a drafter would author also
@@ -20,7 +23,7 @@ The downstream backend is **wiring**; the wizard UI is a **genuine build**.
 | `@export`/`@desc` annotations → deployable functions | EXISTS (`jl4-core/src/L4/Export.hs`)                                                     | corpus has **none yet** — we author a façade             |
 | Deploy `.l4` bundle → REST + schema + MCP            | EXISTS (`jl4-service`; `POST /deployments`, `GET …/functions/{fn}`, `POST …/evaluation`) | local stack via `./dev-start.sh service-only`            |
 | Decision + trace + query-plan endpoints              | EXISTS (`jl4-service` data plane)                                                        | powers "why" / progressive disclosure                    |
-| **Schema → interactive form generator**              | **DOES NOT EXIST**                                                                       | **this is the core build**                               |
+| **Schema → interactive form generator**              | **DID NOT EXIST** when this was written                                                  | **this is the core build**                               |
 | Citizen _chat_ UI (`ts-apps/webchat`)                | EXISTS                                                                                   | that is the MCP-chatbot path — **not** what we picked    |
 | Query-plan elicitation ("ask only what matters")     | EXISTS but **IDE-only** (ladder sidebar)                                                 | reusable brain for Phase 3 progressive disclosure        |
 | Citations from inert statute prose at runtime        | **NOT surfaced** (visible only in IDE ladder)                                            | façade carries citations explicitly (faithful, authored) |

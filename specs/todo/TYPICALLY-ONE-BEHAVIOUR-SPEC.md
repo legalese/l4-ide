@@ -1,8 +1,12 @@
 # `TYPICALLY`: one behaviour
 
-> Ruled for removal on 2026-12-10, and not yet removed.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: removed, and nothing here is to be built.
+Since legalese/l4-ide#1448 was merged on 2026-12-26 the checker refuses every `TYPICALLY` (`check/typically-removed`) and every `WITHAL` (`check/withal-removed`), and says what to write instead; the replacements are on the page `doc/reference/types/defaults-without-typically.md`.
+`main` has neither word.
+
+> (Older, from here to the end of this block.) Ruled for removal on 2026-12-10, and not yet removed.
 > Meng later called this decision a deprecation (2026-12-11).
-> `TYPICALLY` is still in `unstable` and in its prereleases.
+> `TYPICALLY` was still in `unstable` and in its prereleases on 2026-12-20.
 > `main` and the stable releases have no keyword and no type checking for it; `main` carries only TypeScript that reads a `typically` field of the ladder data, and comments and specs that name it (checked 2026-12-20 on `unstable` at `ee213e656` and `main` at `632d1af83`).
 > GM proposed on 2026-12-10 to record that `TYPICALLY` is to be removed, and Meng approved it, adding:
 > "Let's tag the branches so that we can come back to resume work on TYPICALLY if we ever change our mind.

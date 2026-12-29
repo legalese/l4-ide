@@ -1,6 +1,10 @@
 # `l4 explore`: stop finding things by how they print
 
-**Status:** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built in part: items 1 to 3 of §7, as they say there; the structural key for a state (§3, first row) is not built, and the other rows of §3 were not checked again.
+Of the faults it names, #1180, #1181, #1193 and #1194 are closed, and #1191 and #1192 are open.
+`main` has no `l4 explore`.
+
+**Status (older):** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
 Accepted: items 1 to 5 of "What remains to land" below, in that order.
 Not accepted, kept as a later option: the structural state key (row 1 of the table in §3).
 Nothing in §2 or §3 is built except the rows marked **fixed**; the first item (the rule-use test family, `jl4-core/test/RuleUseSpec.hs` and `jl4/examples/explore/rule-use/`) landed with this file, in #1213.

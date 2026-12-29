@@ -1,6 +1,8 @@
 # GHC 9.10 Upgrade Specification
 
-## Status: TODO
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done, on `unstable` and on `main`: CI builds with GHC 9.10.2, and no Haskell file has code that depends on the version of the compiler or of `text`.
+
+## Status (older): TODO
 
 ## Overview
 
@@ -8,7 +10,7 @@ Upgrade the project from GHC 9.6.6 to GHC 9.10.x to unify the native and WASM to
 
 ## Motivation
 
-1. **Unified toolchain**: WASM builds require GHC 9.10+; native builds currently use 9.6.6
+1. **Unified toolchain**: WASM builds require GHC 9.10+; native builds then used 9.6.6
 2. **Eliminate CPP hacks**: Version-specific code paths (e.g., `MIN_VERSION_text(2,1,2)` in `Base/Text.hs`) add complexity
 3. **Access to newer features**: GHC 9.10 includes performance improvements and new language features
 4. **Simplified CI**: One GHC version to test against

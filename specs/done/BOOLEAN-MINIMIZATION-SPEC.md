@@ -1,6 +1,9 @@
 # Specification: Interactive Boolean Minimization for Query Relevance
 
-**Status:** 📋 Draft
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, on `unstable` and on `main`: `POST …/functions/{name}/query-plan` of `jl4-service` answers which inputs still matter and in what order to ask for them, from a decision diagram (`jl4-query-plan`).
+The section on defaults with `TYPICALLY` will not be built: the word has been removed from the language.
+
+**Status (older):** 📋 Draft
 **Issue:** #638
 
 ## Executive Summary

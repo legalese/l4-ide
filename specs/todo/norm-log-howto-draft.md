@@ -1,12 +1,16 @@
 # How to read a contract's own history — DRAFT
 
-> **Status (2026-09-28): a draft, written before anything exists.**
-> Nothing on this page parses today.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: replaced: the feature is built with other words, and the page to read is `doc/reference/regulative/norm-log-read.md`.
+The spellings in capitals below are not L4, except `THE INSTANT`, whose name is now `THE TIME OF THE ACTION`: a rule that asks `FAILED (…) AND NOT CURED` does not check.
+`main` has nothing of the feature.
+
+> **Status (older, 2026-09-28): a draft, written before anything exists.**
+> Nothing on this page parsed when it was written.
 > It was asked for in Meng's note on ruling N5 of `NORM-LOG-SPEC.md` (§6.1): _"with an L4 deontic chain of some form, how do we get out the information we need; if we have ledgers written in both red and black ink, how does the reader access both sides?"_
 > It is written as the `doc/` how-to page would be, so that the design can be judged by how it reads to a drafter before it is built.
 > **Every spelling in capitals below that is not already L4 is a placeholder**, because ruling N4 deliberately left the surface unchosen; `THE INSTANT` follows Meng's suggestion on N4 (_eo instante_).
 > Where the page depends on a ruling that is still open, it says so in a box.
-> When the feature ships, this becomes a page under `doc/` and this file is deleted.
+> When the feature ships, this becomes a page under `doc/` and this file is deleted (it shipped on 2026-12-26 as the page named above, and this file was kept).
 
 ---
 

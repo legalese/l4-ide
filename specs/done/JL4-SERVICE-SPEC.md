@@ -1,7 +1,9 @@
 # jl4-service — New Multi-Tenant Decision Service
 
-**Status:** Proposal
-**Supersedes:** `jl4-decision-service` (kept as-is; this is a parallel new package)
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, on `unstable` and on `main`: `jl4-service` is the service, and `jl4-decision-service`, which the text below calls current, has been removed.
+
+**Status (older):** Proposal
+**Supersedes:** `jl4-decision-service` (kept as it was when this was written; removed since)
 
 ---
 
@@ -9,7 +11,7 @@
 
 ### Context
 
-The current `jl4-decision-service` is a single-tenant, ephemeral-state service: it loads L4 files
+The `jl4-decision-service` of that time is a single-tenant, ephemeral-state service: it loads L4 files
 from disk at startup, holds compiled functions in an in-memory TVar, and loses all state on restart.
 It has no notion of isolated deployments and no persistence.
 

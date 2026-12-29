@@ -1,18 +1,22 @@
 # jl4-mlir parity & correctness fixes
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the "quick wins" are merged, and the lowering on `unstable` has them.
+The boxes of the later sections were not checked again: an open one may be done.
+`main` has an earlier state of `jl4-mlir`.
+
 Tracking doc for the action items surfaced by the adversarial review
 (`jl4-mlir/MLIR-REVIEW.md`, branch `mlir-review`). We're tackling these directly
 rather than via GitHub issues.
 
 **Status legend:** ⬜ todo · 🔄 in progress (background agent) · ✅ done · ⏸ deferred (needs decision)
 
-Working branch for fixes: `mlir-review` (warm cabal cache). File ownership is
+The working branch for these fixes was `mlir-review` (warm cabal cache). File ownership is
 partitioned so the quick-win agents never edit the same file concurrently:
 Haskell → QW1, JS runtime → QW2, docs → QW3.
 
 ---
 
-## Quick wins (DONE — uncommitted on `mlir-review`)
+## Quick wins (DONE, and merged)
 
 Combined verification on the merged working tree: `cabal build jl4-mlir` clean
 under `-Wall -Werror -Wunused-packages`; **22/22 Haskell tests pass**; all 3 JS

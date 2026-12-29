@@ -1,3 +1,7 @@
+Status, checked 2026-12-29 against `unstable` 3e958e4345: not built, and dropped: there is no `temporal-prelude` library, and none of the phrases below is defined.
+What runs on `unstable` instead are built-ins such as `` `EVER BETWEEN` ``; read `TEMPORAL-RULE-VERSION-DESIGN.md` §1.
+`main` has removed the built-ins that were built (`../done/BUILTIN-NAMING-SPEC.md`; legalese/l4-ide#1564).
+
 > **Status (audited 2026-07-03):** PARTIAL / SUPERSEDED — the interval primitives shipped as builtins, but this spec's macro module and monad plan were abandoned.
 >
 > **See [`TEMPORAL-RULE-VERSION-DESIGN.md`](TEMPORAL-RULE-VERSION-DESIGN.md) (2026-07-08)** for the current direction. The `MonadTemporal` layer and `temporal-prelude.l4` mixfix macros here were never adopted; `temporal-prelude.l4` was deleted, not refactored. Rule versioning is now expressed as ordinary L4 dispatching on the `RULES EFFECTIVE DATE` builtin, with `@effective`/`@repealed` decorators as the eventual authoring surface (not a prelude macro module).
@@ -7,9 +11,9 @@
 
 # Temporal Prelude Macros (Draft)
 
-This note implements the "next step" from the temporal monad spec: give L4
+This note (not built) implements the "next step" from the temporal monad spec: give L4
 authors concrete combinators that sit between the runtime builtins and domain
-libraries. These macros live in a dedicated `temporal-prelude.l4` module that
+libraries. These macros were to live in a dedicated `temporal-prelude.l4` module that
 is meant to be imported after the stock `prelude` + `daydate` bundles.
 
 The intent is that the macros **desugar** to the Haskell monad operators

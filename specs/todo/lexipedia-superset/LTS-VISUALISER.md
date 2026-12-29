@@ -1,8 +1,12 @@
 # P2 — the process/LTS visualiser
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: a list, `l4 lts FILE`, of who owes what now, by when, what would meet it and what would breach it (§7.6), with the steps so far (`--steps`, §4.3), and the acts that every path must pass through, `l4 state-graph FILE --dominators` (P2f, §7.2).
+Not built, and ruled out on 2026-09-21: the picture and its animation (P2d and P2e, §7.3).
+`main` has a later `l4 lts` of its own, and no `--dominators`.
+
 ## Revision 2: what adversarial review changed, and why the picture is now gated
 
-_Scoped 2026-07-26. Revised 2026-07-27 after a three-lens adversarial review (premise, accuracy,
+_(Older; the picture was ruled out on 2026-09-21, §7.3.) Scoped 2026-07-26. Revised 2026-07-27 after a three-lens adversarial review (premise, accuracy,
 buildability). Track P of [SPEC.md](./SPEC.md), spun out of
 [PROCESS-TRACK.md](./PROCESS-TRACK.md) §7 under K5. **Own timeline.** It must not gate M4._
 

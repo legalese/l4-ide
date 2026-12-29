@@ -1,8 +1,13 @@
 # Props: the proposal, as it stands on 2026-09-04
 
-_Status: **a proposal, not implemented.** R0 is ruled (2026-09-04, `IMPLICIT-PROPS-DESIGN.md`
+Status, checked 2026-12-29 against `unstable` 3e958e4345: most of this is built: the input for a whole section (§2.1 to §2.4), the empty `DECLARE`, and `REFUSE`.
+Default values (`TYPICALLY`) were built and then removed, and `@reads` is not built.
+Read `IMPLICIT-PROPS-DESIGN.md` §11 for what was ruled and built; this file has the arguments.
+`main` has `REFUSE`, and refuses the other two.
+
+_Status (older): **a proposal, not implemented.** R0 is ruled (2026-09-04, `IMPLICIT-PROPS-DESIGN.md`
 §11.1). R1–R12 were all ruled on 2026-09-04 and are recorded in `IMPLICIT-PROPS-DESIGN.md`
-§11.2–§11.13; the four R12 fixes are PRs #328–#331. What remains is implementation in the order of
+§11.2–§11.13; the four R12 fixes are PRs #328–#331. What remained was implementation in the order of
 §6. This revision replaces every earlier
 stratum of the file: the 2026-09-03 reduced position, the 2026-09-03/04 refinement minutes, the
 second red team's verified findings and the four verbatim red-team reports are all in git history

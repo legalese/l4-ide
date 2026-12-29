@@ -1,5 +1,9 @@
 # Specification: Global Dependency Graph
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: only the last section, "Cycles of rules", is built: a warning for a rule that starts itself again (`lint/starts-copies-at-once`, `lint/not-shown-to-end`).
+The dependency graph of the rest was never built, nor were its check for cycles across records, its warning for unused definitions and its pruning: a cycle through two record types is found only when it runs (`eval/infinite-loop`).
+`main` has none of it.
+
 ## Motivation
 
 The computed fields implementation (see `COMPUTED-FIELDS-SPEC.md`, "Cross-Record Cycles") revealed that L4 lacks a global dependency graph. Intra-record cycles between computed fields are caught at compile time, but cross-record cycles through top-level bindings are only caught at runtime by the lazy evaluator's blackhole detection. A global dependency graph would close this gap and enable several other analyses.
@@ -130,9 +134,9 @@ New module `L4.DependencyGraph` in `jl4-core`. Depends on the resolved AST (`Mod
 
 ## Cycles of rules: rulings L3, L4 and the scope ruling
 
-Status, 2026-11-23: proposed, not landed.
+Status, 2026-11-23 (older): proposed, not landed.
 Ruling L3 ships only "after card L2’s run-time stop exists" (below), and that stop has been on `unstable` since 2026-11-23 (legalese/l4-ide#855, merged as b33800df7).
-It is built on `feat/cycle-report-1075`, which is not merged.
+It was built on `feat/cycle-report-1075`, and is on `unstable` now.
 This is not the computed-field pass sketched above.
 `L4.Cycles` (`jl4-core/src/L4/Cycles.hs`) finds the cycles among one module's definitions, top level and `WHERE`/`LET` alike, and asks of each whether it comes to an end, not only whether it exists (smucclaw/l4-ide#1075).
 Its warnings are raised in `doCheckProgramWithDependencies` (`jl4-core/src/L4/TypeCheck.hs`), only on a module with no error; their text is in `jl4-core/src/L4/Cycles/Warning.hs`.

@@ -1,6 +1,11 @@
 # Design Handoff: Implicit Environment (`props`) for L4
 
-**Status:** Design exploration / pre-implementation
+Status, checked 2026-12-29 against `unstable` 3e958e4345: what is built is in §11: an input for a whole section (a `GIVEN` indented under the heading, supplied with `WITH`), `DECLARE Vessel` with no body, a record's fields read by their bare names (§11.7.1), and a warning that `ASSUME` is being retired.
+§1 to §10 are the design before it, and their own proposals were not built: there is no implicit `props` environment and no word `TAKING`; the default values of §11.5 (`TYPICALLY`) were built and then removed, and `@reads` (§11.11) is not built.
+`main` refuses the empty `DECLARE` and the bare field names.
+A `GIVEN` indented under a heading it refuses too, unless a definition follows directly: then `main` accepts the file and reads the `GIVEN` as that definition's own input, and not as the section's.
+
+**Status (older):** Design exploration / pre-implementation
 **Audience:** A Claude Code agent (or human contributor) who will turn this into a formal specification and, eventually, an implementation plan.
 **Timing note:** L4 has effectively zero production users in the wild today. This is the moment to make breaking changes to the core calling convention. The bias should be toward getting the model _right_ now rather than toward backward compatibility.
 
@@ -14,7 +19,7 @@ This is a record of a design conversation, reorganized for a downstream agent. I
 2. Reconstruct the reasoning from first principles so you can defend or revise individual decisions.
 3. Identify the open questions that still need resolution before a real spec is frozen.
 
-Where syntax is shown for _existing_ L4, it follows the current language (`GIVEN` / `GIVETH` / `MEANS`, `DECIDE ... IF`, `'s` field access, `§` sectioning, `WHERE` blocks). Where syntax is shown for the _proposed_ feature (notably `TAKING`), it is clearly marked as a proposal and is open to bikeshedding.
+Where syntax is shown for _existing_ L4, it follows the current language (`GIVEN` / `GIVETH` / `MEANS`, `DECIDE ... IF`, `'s` field access, `§` sectioning, `WHERE` blocks). Where syntax is shown for the _proposed_ feature (notably `TAKING`), it is clearly marked as a proposal; `TAKING` was not built, and §11 replaced it.
 
 ---
 
@@ -465,7 +470,7 @@ section-level `GIVEN` that the compiler discharges into ordinary parameters of e
 that transitively reads it; supply is the existing named-argument `WITH`.** §4.2's section-scoped
 establishment is withdrawn there (visibility already ships; `§` placement is a tiebreak), and
 §5.1's structural subtyping is found unnecessary. R0–R12 are all recorded below, each with the mark Meng gave it on 2026-09-04. The red team's
-rulings are closed; what remains is implementation in the order of `PROPS-REDTEAM-2026-09-03.md` §6.
+rulings are closed; what remained on 2026-09-04 was implementation in the order of `PROPS-REDTEAM-2026-09-03.md` §6 (built since, except as the line at the head of this file says).
 
 **Added 2026-09-05, from a second rulings sheet Meng marked that day.** Four further rulings sit
 below and are **not** part of the 2026-09-04 red team: **R7 is amended** by §11.9.1 (the DMN image
@@ -1092,6 +1097,8 @@ the supplied `Unique` matches **none**. A site is reported at most once.
 read-set holds both `foo`s. `not-ok/tc/section-given-root-ambiguous.l4` pins it.
 
 ### 11.5 R8 — `TYPICALLY` has one behaviour, filled in once at the root. RULED 2026-09-04.
+
+(Built, and then removed: the checker has refused every `TYPICALLY` since legalese/l4-ide#1448 was merged on 2026-12-26, with `check/typically-removed`. Write the value in the rule instead: `doc/reference/types/defaults-without-typically.md`.)
 
 **Ruling (Meng, 2026-09-04: "Agree with these three rules, please add"; on a definition as a
 default, "Yes please").** A defaulted `GIVEN`, section or function, may be omitted at a supply site

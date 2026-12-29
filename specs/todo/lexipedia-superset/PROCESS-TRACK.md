@@ -1,5 +1,9 @@
 # The process track — `StateGraph` and BPMN export
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export bpmn FILE --rule NAME` (§3, §5), with its decisions handed to `l4 export dmn` (§8.3).
+P2, the process visualiser, became the list of `l4 lts`; its picture was ruled out ([LTS-VISUALISER.md](./LTS-VISUALISER.md) §7.3).
+`main` has the state graph (`l4 state-graph`) and no BPMN.
+
 _Scoped 2026-07-25. Track P of [SPEC.md](./SPEC.md). **Deliberately independent**: this track
 shares nothing with the decision-side track ([GUARDED-ROWS.md](./GUARDED-ROWS.md)) except the
 CLI and service surface, and can be built in parallel by someone else._
@@ -42,7 +46,7 @@ data TransitionType = HenceTransition | LestTransition | DefaultTransition
 data StateType = InitialState | IntermediateState | TerminalFulfilled | TerminalBreach
 ```
 
-Today it has one renderer, `stateGraphToDot`. P1 adds a second.
+In July 2026 it had one renderer, `stateGraphToDot`; P1 added a second, `l4 export bpmn`.
 
 ---
 
@@ -167,7 +171,7 @@ What this track may **not** depend on, so it can proceed in parallel:
 
 Shared surfaces, agreed in advance so they do not collide:
 
-- `l4 export --to=bpmn` alongside `--to=dmn`, sharing only the `--fidelity-report` flag and its
+- `l4 export bpmn` alongside `l4 export dmn` (first written here as `--to=bpmn` and `--to=dmn`), sharing only the `--fidelity-report` flag and its
   output shape;
 - one `jl4-service` export endpoint family, parameterised by target.
 

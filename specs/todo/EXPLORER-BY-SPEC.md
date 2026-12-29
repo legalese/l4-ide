@@ -1,6 +1,10 @@
 # `l4 explore --by NAME`: what a party can bring about
 
-**Status:** written 2026-12-23, with the pull request that adds the flag; it is not on `unstable` until that merges.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built and on `unstable`: `l4 explore FILE --by NAME`.
+Only the printing of the route by which the party gets there (§6) is not built.
+`main` has no `l4 explore`.
+
+**Status (older):** written 2026-12-23, with the pull request that adds the flag (since merged into `unstable`).
 Checked against the code at the head of that pull request by function name and file, and against the tests it adds (34 examples in the CLI block `l4 explore --by says what a party can bring about`, 20 in `LtsCureSpec`).
 What is built is marked **built**, what is written down and not built is marked **not built**.
 The rulings in §2 are Meng's, relayed by GM (a Claude session) on 2026-12-22; the default goal (§2, "The default goal") is not one of them.

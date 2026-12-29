@@ -1,9 +1,14 @@
 # L4 → Catala: expressive-domain overlap and transpiler spec
 
-_Status: **partly implemented.** Written 2026-08-16 on branch `mengwong/catala-bridge`; implementation
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export catala FILE` (§4, §6, §8); the text below calls the command by its first name, `l4 catala`.
+Not built: sets (`SET OF`), and rules named in a `WHERE` as rules of their own in Catala (they come out as a `let`).
+The Catala tools were not run again for this check.
+`main` has no `l4 export`.
+
+_Status (older): **partly implemented.** Written 2026-08-16 on branch `mengwong/catala-bridge`; implementation
 proceeds on `mengwong/catala-backend`. What exists as of 2026-08-16 (read out of the tree, not planned):
 `jl4-core/src/L4/Catala/{IR,Lower,Emit,Equivalence}.hs` and the
-`l4 catala FILE [-o FILE] [--boolean-only]` subcommand in `jl4/app/L4/Cli/Catala.hs`, wired in
+`l4 catala FILE [-o FILE] [--boolean-only]` subcommand (now `l4 export catala`) in `jl4/app/L4/Cli/Catala.hs`, wired in
 `jl4/app/Main.hs`. Lowering covers the §6 fragment (records, enums, `MAYBE`, lists,
 `CONSIDER`/`BRANCH`/`IF`/`WHERE`, prelude combinators, R10 `TYPICALLY`, R11 elision, R3's `YMD`
 subset) and rejects the rest with batched `LowerError`s. **R4 is live:** the exception ladder is the

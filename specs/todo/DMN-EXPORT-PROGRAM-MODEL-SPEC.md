@@ -1,10 +1,14 @@
 # DMN Export — Program Model
 
-_Status: **design, not yet implemented.** Supersedes the program model currently in
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, and it runs: `l4 export dmn FILE`, with `--flavor camunda` or `--flavor kie` (§13), and `l4 export dmn-md` for tables in Markdown (§8).
+The passages that say "not built" in their place were not all checked again.
+`main` has no `l4 export`.
+
+_Status (older, July 2026): **design, not yet implemented.** Supersedes the program model then in
 `jl4-core/src/L4/Dmn/{IR,Lower,Emit,Markdown}.hs`. Written 2026-07-26 on branch
 `mengwong/dmn-export`._
 
-**One-line summary.** The exporter today models an L4 module as _global scalars plus decisions
+**One-line summary.** The exporter of July 2026 modelled an L4 module as _global scalars plus decisions
 over them_ — the shape a module written with top-level `ASSUME` has. Idiomatic L4 is _functions
 over threaded records_. This spec replaces the program model rather than patching the symptoms,
 and does so from a single analysis: **un-lambda-lifting**.
