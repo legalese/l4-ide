@@ -421,6 +421,7 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         atomId: e.atomId,
         unique: e.name.unique,
         canInline: e.canInline,
+        ...(e.phrase ? { phrase: e.phrase } : {}),
       };
       return leaf;
     }
