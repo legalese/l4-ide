@@ -123,6 +123,30 @@ spec = describe "a call of the prelude's elem" $ do
       p.member `shouldBe` "n"
       p.items `shouldBe` Just ["1", "2", "3"]
 
+  for_ commentForms \ (form, stem, source) ->
+    it ("leaves a " <> form <> " out of an item of two lines, and out of the one that follows") $ do
+      phrases <- phrasesIn "r" False stem source
+      length phrases `shouldBe` 2
+      for_ phrases \ (_, p) -> do
+        p.member `shouldBe` "n"
+        -- as the printer says the items: nothing of the comment, and not an item
+        -- joined onto one line with half of it commented out
+        p.items `shouldBe` Just ["1", "n PLUS 2", "3"]
+
+  it "leaves a comment out of a member of two lines" $ do
+    phrases <- phrasesIn "r" False "slash-comment-member" kSlashCommentMember
+    length phrases `shouldBe` 2
+    for_ phrases \ (_, p) -> do
+      p.member `shouldBe` "n PLUS 1"
+      p.items `shouldBe` Just ["1", "2"]
+
+  it "says a string with two slashes in it as it is written" $ do
+    phrases <- phrasesIn "r" False "url-string" kUrlString
+    length phrases `shouldBe` 2
+    for_ phrases \ (_, p) -> do
+      p.member `shouldBe` "s"
+      p.items `shouldBe` Just ["\"http://x\"", "\"b\""]
+
   it "leaves an annotation out of what it says" $ do
     phrases <- phrasesIn "r" False "description" kDescription
     length phrases `shouldBe` 2
@@ -506,6 +530,50 @@ kDitto = T.unlines
   , "r t MEANS"
   , "     elem (t's a) (LIST 1, 2)"
   , "  OR ^    ^^  ^ ^ ^^    3, 4)"
+  ]
+
+-- | A list whose second item is of two lines with a comment in it, and whose
+-- first has one after it, in each form the lexer reads: @//@ and @--@ to the end
+-- of the line, @{- -}@ and @/* */@ round some lines. Each is named by its form,
+-- and by the stem of its file.
+commentForms :: [(String, String, T.Text)]
+commentForms =
+  [ ("// comment", "slash-comment", comment "// the first" "// the second" "// the third")
+  , ("-- comment", "dash-comment", comment "-- the first" "-- the second" "-- the third")
+  , ("{- -} comment", "brace-comment", comment "{- the first -}" "{- the second\n                 line -}" "{- the third -}")
+  , ("/* */ comment", "star-comment", comment "/* the first */" "/* the second\n                 line */" "/* the third */")
+  ]
+  where
+    comment first second third = T.unlines
+      [ "IMPORT prelude"
+      , ""
+      , "GIVEN n IS A NUMBER"
+      , "GIVETH A BOOLEAN"
+      , "r n MEANS"
+      , "  elem n (LIST 1, " <> first
+      , "              (n PLUS " <> second
+      , "                 2), " <> third
+      , "              3)"
+      ]
+
+kSlashCommentMember :: T.Text
+kSlashCommentMember = T.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "r n MEANS"
+  , "  elem (n // the member"
+  , "          PLUS 1) (LIST 1, 2)"
+  ]
+
+kUrlString :: T.Text
+kUrlString = T.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVEN s IS A STRING"
+  , "GIVETH A BOOLEAN"
+  , "r s MEANS elem s (LIST \"http://x\", \"b\")"
   ]
 
 kWorkedOut :: T.Text
