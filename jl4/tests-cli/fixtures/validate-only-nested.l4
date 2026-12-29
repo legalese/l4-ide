@@ -20,6 +20,20 @@ GIVETH A BOOLEAN
     WHEN EMPTY THEN FALSE
     WHEN first FOLLOWED BY rest THEN TRUE
 
+DECLARE Folder HAS
+  label IS A STRING
+  plans IS A LIST OF Plan
+
+-- the rule reads no cell of the list: what refuses a bad cell of a long list is
+-- the decoder, which reads every cell whether or not the rule does
+@export Whether a folder has plans
+GIVEN folder IS A Folder
+GIVETH A BOOLEAN
+`folder has plans` MEANS
+  CONSIDER folder's plans
+    WHEN EMPTY THEN FALSE
+    WHEN first FOLLOWED BY rest THEN TRUE
+
 ASSUME rate IS A NUMBER
 
 @export Scale a number

@@ -130,21 +130,55 @@ spec bin = describe "l4 batch --validate-only calls a row valid exactly when the
 
   forM_ cases \ (Case entry row accepted sameWords) ->
     it ((if accepted then "accepts " else if sameWords then "refuses, with the run's own words, " else "refuses ") <> row <> " for " <> entry) $
-      withSystemTempDirectory "l4-validate-only" \ work -> do
-        let rows = work </> "rows.json"
-        writeFile rows ("[" <> row <> "]")
-        run <- runL4 bin ["batch", fixture, "-e", entry, "-i", rows, "-c"]
-        val <- runL4 bin ["batch", fixture, "-e", entry, "-i", rows, "-c", "--validate-only"]
-        case (rowsOf run.outStdout, rowsOf val.outStdout) of
-          ([ran], [checked]) -> do
-            -- the run itself decides what the row should be called
-            (field "status" ran == Just (String "error")) `shouldBe` not accepted
-            field "status" checked `shouldBe` Just (String (if accepted then "valid" else "invalid"))
-            val.outExit `shouldBe` (if accepted then ExitSuccess else ExitFailure 1)
-            -- the same reasons: what the run says went wrong is among what
-            -- validation says
-            if sameWords
-              then forM_ (texts (field "diagnostics" ran)) \ why ->
-                texts (field "errors" checked) `shouldSatisfy` (any (why `isInfixOf`))
-              else pure ()
-          (r, v) -> expectationFailure ("expected one row from each, got " <> show (length r) <> " and " <> show (length v))
+      checkRow bin entry row accepted sameWords
+
+  -- an answer is shown to a person as far as 201 cells of a list, but the decoder
+  -- reads a value whole: a bad cell of a longer list, past what the evaluator
+  -- shows, is refused as it is in the run, for a list and for a list in a record
+  forM_ longCases \ (name, entry, row, accepted) ->
+    it name (checkRow bin entry row accepted True)
+
+-- | Run a row through the export and through @--validate-only@: the verdicts
+-- agree, and so do the reasons.
+checkRow :: FilePath -> String -> String -> Bool -> Bool -> IO ()
+checkRow bin entry row accepted sameWords =
+  withSystemTempDirectory "l4-validate-only" \ work -> do
+    let rows = work </> "rows.json"
+    writeFile rows ("[" <> row <> "]")
+    run <- runL4 bin ["batch", fixture, "-e", entry, "-i", rows, "-c"]
+    val <- runL4 bin ["batch", fixture, "-e", entry, "-i", rows, "-c", "--validate-only"]
+    case (rowsOf run.outStdout, rowsOf val.outStdout) of
+      ([ran], [checked]) -> do
+        -- the run itself decides what the row should be called
+        (field "status" ran == Just (String "error")) `shouldBe` not accepted
+        field "status" checked `shouldBe` Just (String (if accepted then "valid" else "invalid"))
+        val.outExit `shouldBe` (if accepted then ExitSuccess else ExitFailure 1)
+        -- the same reasons: what the run says went wrong is among what
+        -- validation says
+        if sameWords
+          then forM_ (texts (field "diagnostics" ran)) \ why ->
+            texts (field "errors" checked) `shouldSatisfy` (any (why `isInfixOf`))
+          else pure ()
+      (r, v) -> expectationFailure ("expected one row from each, got " <> show (length r) <> " and " <> show (length v))
+
+-- | A list of 250 plans, the one at the given place (counting from 1) with
+-- a field of the wrong kind, as JSON text.
+longPlans :: Maybe Int -> String
+longPlans bad = "[" <> intercalate "," (map plan [1 .. 250 :: Int]) <> "]"
+  where
+    plan i
+      | Just i == bad = "{\"amount\":\"four\",\"flag\":true}"
+      | otherwise = "{\"amount\":" <> show i <> ",\"flag\":true}"
+
+-- | Rows with a long list: the list is an input itself, or a field of a record.
+-- A bad cell comes at 250, past the 201 cells that the evaluator shows.
+longCases :: [(String, String, String, Bool)]
+longCases =
+  [ ("accepts a list of 250 plans", "there are plans", "{\"plans\":" <> longPlans Nothing <> "}", True)
+  , ("refuses a list of 250 plans whose 250th is wrong", "there are plans", "{\"plans\":" <> longPlans (Just 250) <> "}", False)
+  , ("refuses a list of 250 plans whose 202nd is wrong", "there are plans", "{\"plans\":" <> longPlans (Just 202) <> "}", False)
+  , ("accepts a record with a list of 250 plans", "folder has plans", record Nothing, True)
+  , ("refuses a record with a list of 250 plans whose 250th is wrong", "folder has plans", record (Just 250), False)
+  ]
+  where
+    record bad = "{\"folder\":{\"label\":\"f\",\"plans\":" <> longPlans bad <> "}}"
