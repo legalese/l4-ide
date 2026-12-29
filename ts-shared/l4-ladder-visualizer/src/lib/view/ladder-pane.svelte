@@ -35,7 +35,7 @@
   import './pane.css'
   import { setLadderActions } from './ladder-context.js'
   import { lampOf } from './verdict.js'
-  import { nextBox, type NavDirection } from './nav.js'
+  import { endsDrag, nextBox, type NavDirection } from './nav.js'
 
   interface Props {
     model: LadderModel
@@ -400,10 +400,10 @@
     down = { x: e.clientX, y: e.clientY }
   }
   function wasDrag(e: MouseEvent): boolean {
-    return (
-      !!down &&
-      (Math.abs(e.clientX - down.x) > SLOP ||
-        Math.abs(e.clientY - down.y) > SLOP)
+    return endsDrag(
+      down,
+      { x: e.clientX, y: e.clientY, detail: e.detail },
+      SLOP
     )
   }
   function onclickcapture(e: MouseEvent) {
