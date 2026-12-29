@@ -1,0 +1,432 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ending-order-of-events.l4:26:5-29:
+  This ban ends when the part it is in ends (the ending on line 25):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-order-of-events.l4:31:5-29:
+  The act that ends this part (the ending on line 30) is one that this ban in it forbids:
+  
+    PARTY Buyer SHANT cancel
+  
+  The act that ends a promise is not judged by it, so doing it is no breach.
+  To make it one, write the ban beside the part, with an ending of its own that this act does not match.
+ending-order-of-events.l4:31:5-29:
+  This ban ends when the part it is in ends (the ending on line 30):
+  
+    PARTY Buyer MUST NOT cancel
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-order-of-events.l4:40:1-43:16:
+  FULFILLED
+  NOTE: All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start.
+ending-order-of-events.l4:46:1-49:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      15
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 10.
+ending-order-of-events.l4:52:1-54:16:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      cancel
+    at
+      11
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+    and the breach names, in order
+      Seller
+        who had to do obligatory action
+          MUST `return the deposit`
+        before their deadline, which was at
+          16
+      Seller
+        who had to do obligatory action
+          MUST deliver
+        before their deadline, which was at
+          10
+ending-order-of-events.l4:57:1-60:16:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      cancel
+    at
+      11
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+ending-order-of-events.l4:63:1-66:16:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      claim
+    at
+      10
+    violated the prohibition binding party
+      Seller
+    who must not do the action
+      claim
+    the violation was at
+      10
+ending-order-of-events.l4:69:1-72:16:
+  FULFILLED
+ending-order-of-events.l4:75:1-77:16:
+  FULFILLED
+ending-order-of-events.l4:80:1-82:16:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      cancel
+    at
+      10
+    violated the prohibition binding party
+      Buyer
+    who must not do the action
+      cancel
+    the violation was at
+      10
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 10.
+ending-order-of-events.l4:89:16-48:
+  WITHIN 5 here says until when this act can end the part. The part does not end when that time is over.
+  To end it on a day, use EXPIRES ON or EXPIRES AFTER.
+ending-order-of-events.l4:90:12-36:
+  This ban ends when the part it is in ends (the ending on line 89):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-order-of-events.l4:94:1-96:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+ending-order-of-events.l4:99:1-103:16:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      claim
+    at
+      6
+    violated the prohibition binding party
+      Seller
+    who must not do the action
+      claim
+    the violation was at
+      6
+ending-order-of-events.l4:106:1-109:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      14
+ending-order-of-events.l4:112:1-116:16:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      claim
+    at
+      11
+    violated the prohibition binding party
+      Seller
+    who must not do the action
+      claim
+    the violation was at
+      11
+ending-order-of-events.l4:123:5-29:
+  This ban ends when the term it is in ends (the ending on line 122):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ending-order-of-events.l4:151:1-154:16:
+  DEONTIC BREACHED:
+    party
+      Seller
+    who did action
+      claim
+    at
+      10
+    violated the prohibition binding party
+      Seller
+    who must not do the action
+      claim
+    the violation was at
+      10
+ending-order-of-events.l4:157:1-160:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      15
+ending-order-of-events.l4:163:1-165:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      15
+ending-order-of-events.l4:168:1-170:14:
+  FULFILLED
+ending-order-of-events.l4:173:1-175:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+    and the breach names, in order
+      Seller
+        who had to do obligatory action
+          MUST `return the deposit`
+        before their deadline, which was at
+          15
+      Seller
+        who had to do obligatory action
+          MUST deliver
+        before their deadline, which was at
+          10
+ending-order-of-events.l4:178:1-180:16:
+  FULFILLED
+  NOTE: The last day, 10, was over before this part began at 11: nothing in it is owed.
+ending-order-of-events.l4:183:1-185:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      14
+ending-order-of-events.l4:194:5-29:
+  This ban ends when the term it is in ends (the ending on line 191):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ending-order-of-events.l4:197:1-200:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      9
+ending-order-of-events.l4:203:1-206:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      9
+ending-order-of-events.l4:209:1-211:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      15
+ending-order-of-events.l4:214:1-216:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      15
+ending-order-of-events.l4:224:7-31:
+  This ban ends when the part it is in ends (the ending on line 222):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-order-of-events.l4:225:11-58:
+  This follows an ending that is itself in a part that can be ended (the ending on line 222).
+  If that comes first, or before this is done, this is dropped:
+  
+    PARTY Seller MUST `return the deposit` WITHIN 5
+  
+  To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:
+  
+    PARTY Seller MAY cancel HENCE (PARTY Seller MUST `return the deposit` WITHIN 5)
+  
+  It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that.
+ending-order-of-events.l4:232:7-31:
+  This ban ends when the part it is in ends (the ending on line 230):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-order-of-events.l4:233:11-58:
+  This follows an ending that is itself in a part that can be ended (the ending on line 230).
+  If that comes first, or before this is done, this is dropped:
+  
+    PARTY Seller MUST `return the deposit` WITHIN 5
+  
+  To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own that waits for the same ending and leads to this.
+ending-order-of-events.l4:243:1-246:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      15
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST `return the deposit`, due by 13.
+ending-order-of-events.l4:249:1-252:16:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      cancel
+    at
+      10
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST `return the deposit`
+    before their deadline, which was at
+      9
+    and the breach names, in order
+      Buyer
+        who had to do obligatory action
+          MUST pay
+        before their deadline, which was at
+          15
+      Seller
+        who had to do obligatory action
+          MUST `return the deposit`
+        before their deadline, which was at
+          9
+ending-order-of-events.l4:255:1-257:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      15
+ending-order-of-events.l4:260:1-262:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 20.

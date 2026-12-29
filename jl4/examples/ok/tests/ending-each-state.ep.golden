@@ -1,0 +1,617 @@
+-- What becomes of each duty, permission and ban of a part when the part is ended on day 10,
+-- by an act (UNTIL) and by a last day (EXPIRES). specs/as-built/until-and-expires.md, B4, B5
+-- and B7.
+--
+-- The comment above each trace says what it is to give, "let go" with a note that names the
+-- duty. Beside UNTIL, EXPIRES, ANY PARTY and what they mean, nothing here is new to an L4
+-- that has duties, RAND and ROR.
+--
+-- Four of the answers are marked TODAY: they are what `unstable` gave on 2026-12-29, and not
+-- something to build towards. Two are to change, by a ruling (UNTIL-SPEC §1.8, condition 5):
+-- take the ruled answer, which stands beside them. Two wait for a ruling (UNTIL-SPEC §1.7).
+
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF
+    deliver
+    pay
+    repair
+    claim
+    cancel
+    `return the deposit`
+
+§ `due later`
+
+GIVETH A DEONTIC Party Act
+`due later` MEANS
+  PARTY Seller MUST deliver WITHIN 20
+
+GIVETH A DEONTIC Party Act
+`due later, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `due later`
+
+GIVETH A DEONTIC Party Act
+`due later, by a day` MEANS
+  EXPIRES ON 10
+    `due later`
+
+-- FULFILLED: let go
+#TRACE `due later, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: let go
+#TRACE `due later, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `due that day`
+
+GIVETH A DEONTIC Party Act
+`due that day` MEANS
+  PARTY Seller MUST deliver WITHIN 10
+
+GIVETH A DEONTIC Party Act
+`due that day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `due that day`
+
+GIVETH A DEONTIC Party Act
+`due that day, by a day` MEANS
+  EXPIRES ON 10
+    `due that day`
+
+-- FULFILLED: let go
+#TRACE `due that day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE `due that day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `due that day, with a remedy`
+
+GIVETH A DEONTIC Party Act
+`due that day, with a remedy` MEANS
+  PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`due that day, with a remedy, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `due that day, with a remedy`
+
+GIVETH A DEONTIC Party Act
+`due that day, with a remedy, by a day` MEANS
+  EXPIRES ON 10
+    `due that day, with a remedy`
+
+-- FULFILLED: let go, and the remedy never begins
+#TRACE `due that day, with a remedy, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 15: the remedy begins on day 10 and is kept.
+-- TODAY: whether a miss on the last day itself leaves its remedy is open (UNTIL-SPEC §1.7, Q1)
+#TRACE `due that day, with a remedy, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `no last day`
+
+GIVETH A DEONTIC Party Act
+`no last day` MEANS
+  PARTY Seller MUST deliver
+
+GIVETH A DEONTIC Party Act
+`no last day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `no last day`
+
+GIVETH A DEONTIC Party Act
+`no last day, by a day` MEANS
+  EXPIRES ON 10
+    `no last day`
+
+-- FULFILLED: let go
+#TRACE `no last day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE `no last day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `missed`
+
+GIVETH A DEONTIC Party Act
+`missed` MEANS
+  PARTY Seller MUST deliver WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`missed, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed`
+
+GIVETH A DEONTIC Party Act
+`missed, by a day` MEANS
+  EXPIRES ON 10
+    `missed`
+
+-- breach, day 5
+#TRACE `missed, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 5
+#TRACE `missed, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `missed, remedy open`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy open` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20
+
+GIVETH A DEONTIC Party Act
+`missed, remedy open, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, remedy open`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy open, by a day` MEANS
+  EXPIRES ON 10
+    `missed, remedy open`
+
+-- breach, day 25: the remedy is kept
+#TRACE `missed, remedy open, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 25: the remedy is kept
+#TRACE `missed, remedy open, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `missed, remedy due that day`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy due that day` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`missed, remedy due that day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, remedy due that day`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy due that day, by a day` MEANS
+  EXPIRES ON 10
+    `missed, remedy due that day`
+
+-- breach, day 10: kept, though a duty of the contract itself would be let go
+#TRACE `missed, remedy due that day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE `missed, remedy due that day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `missed, remedy with no last day`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy with no last day` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay
+
+GIVETH A DEONTIC Party Act
+`missed, remedy with no last day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, remedy with no last day`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy with no last day, by a day` MEANS
+  EXPIRES ON 10
+    `missed, remedy with no last day`
+
+-- still open: kept
+#TRACE `missed, remedy with no last day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- still open: kept.
+-- TODAY: whether a remedy with no last day falls due on day 10 is open (UNTIL-SPEC §1.7, Q12)
+#TRACE `missed, remedy with no last day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `missed, a right to claim`
+
+GIVETH A DEONTIC Party Act
+`missed, a right to claim` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Buyer MAY claim HENCE PARTY Seller MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`missed, a right to claim, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, a right to claim`
+
+GIVETH A DEONTIC Party Act
+`missed, a right to claim, by a day` MEANS
+  EXPIRES ON 10
+    `missed, a right to claim`
+
+-- breach, day 17: claimed after the end, and owed
+#TRACE `missed, a right to claim, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  PARTY Buyer DOES claim AT 12
+  WAITUNTIL 100
+
+-- breach, day 17: claimed after the end, and owed
+#TRACE `missed, a right to claim, by a day` AT 0 WITH
+  PARTY Buyer DOES claim AT 12
+  WAITUNTIL 100
+
+§ `missed, remedy done`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST repair WITHIN 20 HENCE PARTY Seller MUST deliver WITHIN 30
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, remedy done`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done, by a day` MEANS
+  EXPIRES ON 10
+    `missed, remedy done`
+
+-- FULFILLED: what comes after the remedy is let go
+#TRACE `missed, remedy done, by an act` AT 0 WITH
+  PARTY Seller DOES repair AT 7
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: what comes after the remedy is let go
+#TRACE `missed, remedy done, by a day` AT 0 WITH
+  PARTY Seller DOES repair AT 7
+  WAITUNTIL 100
+
+§ `missed, remedy done after the end`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done after the end` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST repair WITHIN 20 HENCE PARTY Seller MUST deliver WITHIN 30
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done after the end, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `missed, remedy done after the end`
+
+GIVETH A DEONTIC Party Act
+`missed, remedy done after the end, by a day` MEANS
+  EXPIRES ON 10
+    `missed, remedy done after the end`
+
+-- FULFILLED: what comes after the remedy does not begin
+#TRACE `missed, remedy done after the end, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  PARTY Seller DOES repair AT 12
+  WAITUNTIL 100
+
+-- FULFILLED: what comes after the remedy does not begin
+#TRACE `missed, remedy done after the end, by a day` AT 0 WITH
+  PARTY Seller DOES repair AT 12
+  WAITUNTIL 100
+
+§ `a price`
+
+GIVETH A DEONTIC Party Act
+`a price` MEANS
+  PARTY Seller MUST deliver WITHIN 20 HENCE PARTY Buyer MUST pay WITHIN 20
+
+GIVETH A DEONTIC Party Act
+`a price, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a price`
+
+GIVETH A DEONTIC Party Act
+`a price, by a day` MEANS
+  EXPIRES ON 10
+    `a price`
+
+-- FULFILLED: the price is let go
+#TRACE `a price, by an act` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: the price is let go
+#TRACE `a price, by a day` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  WAITUNTIL 100
+
+§ `a price with no last day`
+
+GIVETH A DEONTIC Party Act
+`a price with no last day` MEANS
+  PARTY Seller MUST deliver WITHIN 20 HENCE PARTY Buyer MUST pay
+
+GIVETH A DEONTIC Party Act
+`a price with no last day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a price with no last day`
+
+GIVETH A DEONTIC Party Act
+`a price with no last day, by a day` MEANS
+  EXPIRES ON 10
+    `a price with no last day`
+
+-- FULFILLED: the price is let go
+#TRACE `a price with no last day, by an act` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE `a price with no last day, by a day` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  WAITUNTIL 100
+
+§ `a permission`
+
+GIVETH A DEONTIC Party Act
+`a permission` MEANS
+  PARTY Buyer MAY claim LEST PARTY Seller MUST pay
+
+GIVETH A DEONTIC Party Act
+`a permission, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a permission`
+
+GIVETH A DEONTIC Party Act
+`a permission, by a day` MEANS
+  EXPIRES ON 10
+    `a permission`
+
+-- FULFILLED: it ends
+#TRACE `a permission, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: it ends
+#TRACE `a permission, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `a permission that lapsed`
+
+GIVETH A DEONTIC Party Act
+`a permission that lapsed` MEANS
+  PARTY Buyer MAY claim WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20
+
+GIVETH A DEONTIC Party Act
+`a permission that lapsed, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a permission that lapsed`
+
+GIVETH A DEONTIC Party Act
+`a permission that lapsed, by a day` MEANS
+  EXPIRES ON 10
+    `a permission that lapsed`
+
+-- FULFILLED: what follows a lapse is let go
+#TRACE `a permission that lapsed, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: what follows a lapse is let go
+#TRACE `a permission that lapsed, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `a ban`
+
+GIVETH A DEONTIC Party Act
+`a ban` MEANS
+  PARTY Seller SHANT claim
+
+GIVETH A DEONTIC Party Act
+`a ban, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a ban`
+
+GIVETH A DEONTIC Party Act
+`a ban, by a day` MEANS
+  EXPIRES ON 10
+    `a ban`
+
+-- FULFILLED: it ends
+#TRACE `a ban, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  PARTY Seller DOES claim AT 12
+  WAITUNTIL 100
+
+-- FULFILLED: it ends
+#TRACE `a ban, by a day` AT 0 WITH
+  PARTY Seller DOES claim AT 12
+  WAITUNTIL 100
+
+§ `a ban that was broken`
+
+GIVETH A DEONTIC Party Act
+`a ban that was broken` MEANS
+  PARTY Seller SHANT claim LEST PARTY Seller MUST pay WITHIN 20
+
+GIVETH A DEONTIC Party Act
+`a ban that was broken, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a ban that was broken`
+
+GIVETH A DEONTIC Party Act
+`a ban that was broken, by a day` MEANS
+  EXPIRES ON 10
+    `a ban that was broken`
+
+-- breach, day 24: the remedy is kept
+#TRACE `a ban that was broken, by an act` AT 0 WITH
+  PARTY Seller DOES claim AT 4
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 24: the remedy is kept
+#TRACE `a ban that was broken, by a day` AT 0 WITH
+  PARTY Seller DOES claim AT 4
+  WAITUNTIL 100
+
+§ `a RAND`
+
+GIVETH A DEONTIC Party Act
+`a RAND` MEANS
+  (PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20) RAND (PARTY Buyer MUST pay WITHIN 20)
+
+GIVETH A DEONTIC Party Act
+`a RAND, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a RAND`
+
+GIVETH A DEONTIC Party Act
+`a RAND, by a day` MEANS
+  EXPIRES ON 10
+    `a RAND`
+
+-- breach by the seller, day 25: each side for itself
+#TRACE `a RAND, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach by the seller, day 25: each side for itself
+#TRACE `a RAND, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `an ROR, one side missed, one due later`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one due later` MEANS
+  (PARTY Seller MUST deliver WITHIN 5) ROR (PARTY Seller MUST pay WITHIN 20)
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one due later, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `an ROR, one side missed, one due later`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one due later, by a day` MEANS
+  EXPIRES ON 10
+    `an ROR, one side missed, one due later`
+
+-- FULFILLED
+#TRACE `an ROR, one side missed, one due later, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED
+#TRACE `an ROR, one side missed, one due later, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `an ROR, one side missed, one with no last day`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one with no last day` MEANS
+  (PARTY Seller MUST deliver WITHIN 5) ROR (PARTY Seller MUST pay)
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one with no last day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `an ROR, one side missed, one with no last day`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side missed, one with no last day, by a day` MEANS
+  EXPIRES ON 10
+    `an ROR, one side missed, one with no last day`
+
+-- FULFILLED
+#TRACE `an ROR, one side missed, one with no last day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE `an ROR, one side missed, one with no last day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `an ROR, one side due later, one with no last day`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side due later, one with no last day` MEANS
+  (PARTY Seller MUST deliver WITHIN 20) ROR (PARTY Seller MUST pay)
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side due later, one with no last day, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `an ROR, one side due later, one with no last day`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side due later, one with no last day, by a day` MEANS
+  EXPIRES ON 10
+    `an ROR, one side due later, one with no last day`
+
+-- FULFILLED
+#TRACE `an ROR, one side due later, one with no last day, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED
+#TRACE `an ROR, one side due later, one with no last day, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `an ROR, one side with its remedy open`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side with its remedy open` MEANS
+  (PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20) ROR (PARTY Seller MUST repair WITHIN 20)
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side with its remedy open, by an act` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `an ROR, one side with its remedy open`
+
+GIVETH A DEONTIC Party Act
+`an ROR, one side with its remedy open, by a day` MEANS
+  EXPIRES ON 10
+    `an ROR, one side with its remedy open`
+
+-- TODAY breach, day 25: the remedy is kept, the other side let go.
+-- Ruled on 2026-12-29 and not built: FULFILLED. The ending ends each side by itself, the side
+-- let go fulfils the ROR, and the remedy goes with it, with a note that says why
+#TRACE `an ROR, one side with its remedy open, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- TODAY breach, day 25: the remedy is kept, the other side let go.
+-- Ruled on 2026-12-29 and not built: FULFILLED. The ending ends each side by itself, the side
+-- let go fulfils the ROR, and the remedy goes with it, with a note that says why
+#TRACE `an ROR, one side with its remedy open, by a day` AT 0 WITH
+  WAITUNTIL 100
+
+§ `an ROR, one side with its remedy open, the line over each side`
+
+-- The ruled answer, which `unstable` gives already when the line is written over each side.
+
+GIVETH A DEONTIC Party Act
+`the line over each side, by an act` MEANS
+  (UNTIL PARTY Buyer DOES cancel
+     PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20)
+  ROR (UNTIL PARTY Buyer DOES cancel
+         PARTY Seller MUST repair WITHIN 20)
+
+GIVETH A DEONTIC Party Act
+`the line over each side, by a day` MEANS
+  (EXPIRES ON 10
+     PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay WITHIN 20)
+  ROR (EXPIRES ON 10
+         PARTY Seller MUST repair WITHIN 20)
+
+-- FULFILLED: one side is let go
+#TRACE `the line over each side, by an act` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: one side is let go
+#TRACE `the line over each side, by a day` AT 0 WITH
+  WAITUNTIL 100
