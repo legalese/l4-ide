@@ -257,6 +257,7 @@ test-suite l4-cli-test
     CliTest.MissingImport
     CliTest.StampOrder
     CliTest.TraceOrder
+    CliTest.ValidateOnly
     CliTest.OpenFisca
     CliTest.OutputBytes
     CliTest.Prove

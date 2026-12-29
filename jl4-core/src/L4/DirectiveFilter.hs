@@ -1,6 +1,7 @@
 {-# LANGUAGE LambdaCase #-}
 module L4.DirectiveFilter
   ( filterIdeDirectives
+  , filterEveryDirective
   ) where
 
 import Base
@@ -40,3 +41,21 @@ isIdeDirective = \case
   Assert{}        -> True   -- #ASSERT
   AssertRefused{} -> True   -- #ASSERT REFUSED
   Contract{}      -> False  -- Keep #CONTRACT
+
+-- | Remove every directive from a module AST, @#CONTRACT@ and @#TRACE@
+-- included, which 'filterIdeDirectives' keeps. For a check that must evaluate
+-- nothing of the file's own, whatever it holds: those directives are evaluated
+-- by any evaluation of the module, and may fetch, post or fail.
+filterEveryDirective :: Module n -> Module n
+filterEveryDirective (MkModule anno imports section) =
+  MkModule anno imports (dropSection section)
+
+dropSection :: Section n -> Section n
+dropSection (MkSection anno lvl heading mgiven decls) =
+  MkSection anno lvl heading mgiven (mapMaybe dropTopDecl decls)
+
+dropTopDecl :: TopDecl n -> Maybe (TopDecl n)
+dropTopDecl = \case
+  Directive{} -> Nothing
+  Section anno s -> Just $ Section anno (dropSection s)
+  other -> Just other

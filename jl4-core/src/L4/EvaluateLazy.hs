@@ -277,6 +277,16 @@ data EvalConfig = EvalConfig
     -- build, which it logs a warning for instead, and when it evaluates a
     -- deployment it has compiled; a new deploy is checked without it, and is
     -- refused.
+  , directivesOnlyIn :: !(Maybe NormalizedUri)
+    -- ^ 'Nothing', the default, evaluates the directives of every module of an
+    -- import closure. @Just uri@ evaluates those of the module at @uri@ alone:
+    -- every other module is evaluated for its declarations, and its @#EVAL@,
+    -- @#ASSERT@, @#TRACE@ and the other directives are left out, so that
+    -- nothing a library does when it is loaded (a @FETCH@, say) is done. A
+    -- caller that wants an answer about its entry module and none about what
+    -- an import prints sets it (@l4 batch --validate-only@). Read, as
+    -- 'traceOnlyIn' is, where a module is evaluated, 'LSP.L4.Rules'
+    -- ('GetLazyEvaluationDependenciesFile'), and nowhere else.
   , readWholeAnswer :: !Bool
     -- ^ 'False', the default: an answer is read as far as it is shown, a list
     -- to 'displayListCells' elements. 'True' is for a caller that hands the
@@ -323,7 +333,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False False)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
