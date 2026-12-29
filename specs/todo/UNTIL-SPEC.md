@@ -664,8 +664,10 @@ Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; th
 - **How an `or` ends (§1.8), step one.**
   It lands in the pull request that records §1.8.
   The words: a last day belongs to a term, in §0, §1 and §6 and on the page for authors.
-  The warning at check for a side of an `ROR` dated after the last day and for a lone duty dated after it, which names both readings and is silent where a notice, a count or a calendar date names the day, and where the part starts after the term starts.
-  The information at check for a ban that ends with the term, which is not given for the `SHANT … UNTIL` shorthand or for a ban that stands again after the term.
+  The warning at check for a side of an `ROR` dated after the last day and for a lone duty dated after it (`lint/duty-after-the-last-day`), which names both readings and is silent where a notice, a count or a calendar date names the day, and where the part starts after the term starts.
+  It reads `WITHIN`, and `AFTER` with `WITHIN` as their sum; a bare `AFTER` that opens after the last day is not read, which is issue #1537.
+  It counts from the start of the trace, so a term that starts later can have a late duty that it does not name; it is never said wrongly for that reason.
+  The information at check for a ban that ends with the term (`lint/ban-ends-with-the-term`), which is not given for the `SHANT … UNTIL` shorthand or for a ban that stands again after the term.
   The teaching of what stands beside the term and what after it, with one worked NDA, on the page for authors.
 
 - **How the run is held to the rules.** A second program, written from §2 and §6 and knowing nothing of the evaluator, makes random contracts and says what each comes to.
