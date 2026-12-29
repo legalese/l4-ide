@@ -167,7 +167,7 @@ for the case where the limbs are rows rather than fields.
 > `DECLARE Borrower IS ONE OF`, then `` `Individual Borrower` HAS Individual IS A `Natural Person` ``
 > and `` `Commercial Borrower` HAS Entity IS A Company ``
 >
-> — `jl4/examples/legal/promissory-note.l4:248-252`, with the comment "IS ONE OF can be useful to
+> — `jl4/examples/legal/promissory-note.l4:286-290`, with the comment "IS ONE OF can be useful to
 > define types that are alike sometimes, but differ in some detailed terms later".
 
 **It is doing** dividing the persons the provision reaches into kinds that carry **different facts**.

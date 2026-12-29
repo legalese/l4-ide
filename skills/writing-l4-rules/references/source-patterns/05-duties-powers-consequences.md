@@ -460,7 +460,7 @@ trace of the first rule stops at `BREACH` without ever reaching it.
 
 **See** [regulative.md](../regulative.md), "`HENCE` and `LEST` — the success and failure paths" (its
 table gives the defaults per modal, which is where the polarity actually lives), and "Recursive
-obligations" for a chain that re-emits itself — `jl4/examples/legal/promissory-note.l4:88-118` is
+obligations" for a chain that re-emits itself — `jl4/examples/legal/promissory-note.l4:88-125` is
 that shape, three rungs deep: pay, then pay with penalty, then pay everything outstanding.
 
 ---
@@ -761,7 +761,7 @@ fact handed in: the ending line can ask what became of the duty, `PROVIDED EVER 
 
 **Escalating remedies** — grace period, then penalty, then acceleration of the whole debt — are the
 `LEST` chain of entry [5.6](#e5-6), not three separate rules;
-`jl4/examples/legal/promissory-note.l4:88-118` is the worked instance, ending at
+`jl4/examples/legal/promissory-note.l4:88-125` is the worked instance, ending at
 `` `All Outstanding Debts` ``.
 
 **See** [drafting-patterns.md](../drafting-patterns.md), "Mandatory vs discretionary" and "Exercising

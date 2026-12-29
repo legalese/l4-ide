@@ -3159,6 +3159,9 @@ plus, for B and C, the position in plain words, and a `truth.json` per contract:
   re-cut `B.dot`, checked 2026-09-23, on which that timeout edge now also names its deadline), and
   paying the penalty amount in time ends the **whole twelve-installment note** FULFILLED, because
   the reparation arm has no `HENCE` (`probes.out`, the trace on `probes.l4:294`).
+  That is the note as `etc/lts-reader-proxy/promissory-note/source.l4` keeps it: the file in
+  `jl4/examples/legal` was corrected on 2026-12-29 and now goes on after a late payment (OF-20 in
+  `specs/todo/OPEN-FINDINGS-2026-09-05.md`), and its second `#TRACE` is no longer on line 192.
 - **What this proxy cannot measure, stated in the README so the result is not over-read**: it is
   not the gate (§7.3 is about people); §7.4's warrant is about novice modellers' cognitive load,
   which an LLM reader cannot stand in for; B and C readers get DOT and XML **as text**, so the
