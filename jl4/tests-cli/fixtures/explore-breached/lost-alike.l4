@@ -3,9 +3,10 @@
 --   carol stop AT 0, carol go AT 1, dave go AT 1, erin go AT 1   `l4 run` names carol, dave and erin.
 -- The state keyed a lost side's failure by the line it printed, so which of the two carol
 -- sites declared it was not in the key. The key holds where the BREACH was written and the
--- obligation that reached it now. This contract's graph is the same 115 states before and
--- after (the two carol sites are the breaches of two obligations whose acts differ), and
--- nothing is untried (exit 0); it pins that the note #1407 gave for it is gone.
+-- obligation that reached it now. This contract's graph was the same 115 states before and
+-- after that change (the two carol sites are the breaches of two obligations whose acts differ);
+-- the tick that settles a breach (legalese/l4-ide#1503) makes it 133. The note #1407 gave on
+-- sites that print alike is still given (exit 2).
 
 IMPORT prelude
 

@@ -328,7 +328,7 @@ The options are:
   `__LEQ__` (predefined) of type FUNCTION FROM STRING AND STRING TO BOOLEAN
   `__LEQ__` (predefined) of type FUNCTION FROM BOOLEAN AND BOOLEAN TO BOOLEAN
   `__LEQ__` (defined at prelude.l4:796:1-10) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO BOOLEAN
-  `__LEQ__` (defined at daydate.l4:704:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Native overloads`.`__LEQ__` (defined at daydate.l4:790:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
 ```
 
 _(Probe `q10b-date-number.l4`, exit 1.)_
@@ -727,7 +727,7 @@ Rolling is right when you \_want_ rolling month arithmetic and wrong for an anni
 
 **Not** "N months before X" computed by subtracting from the month component. `Date` does not roll a
 month of zero or less back into the previous year — it clamps it to January of the **same** year —
-and `YMD`, the bounds-checked constructor, refuses it outright:
+and `YMD`, the constructor that checks the date, refuses it outright:
 
 ```l4
 #EVAL Date 1 (3 MINUS 6) 2025
@@ -737,12 +737,11 @@ and `YMD`, the bounds-checked constructor, refuses it outright:
 ```text
 DATE OF 1, 1, 2025
 The model refuses to answer:
-  YMD refused an out-of-range month or day
+  YMD: the month is not a whole number from 1 to 12
 ```
 
 _(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_
-The refusal text above is the `dev` build's, measured 2026-11-28.
-`main` builds 109 and 112 refuse too, with `YMD: the month is not a whole number from 1 to 12` for this case, and build 98 has no `YMD`.
+An older `dev` build refuses with `YMD refused an out-of-range month or day` instead, and `main` build 98 has no `YMD`.
 Go backwards by adding to
 the **earlier** date and comparing, or by decrementing the year, which can never produce a month of
 zero.
@@ -910,7 +909,7 @@ no penalty.)_
 
 The corpus's own note beside this arithmetic is worth reading as a warning rather than as a model —
 `-- It's curious that the ACTUAL due date is the due date + grace period.`
-(`jl4/examples/legal/promissory-note.l4:136`). The curiosity is the collapse this entry is about.
+(`jl4/examples/legal/promissory-note.l4:144`). The curiosity is the collapse this entry is about.
 
 **Not** the grace period folded into the due date:
 
@@ -959,7 +958,7 @@ resolution rather than about dates.
 
 | name                                  | signature                       | note                                                         |
 | ------------------------------------- | ------------------------------- | ------------------------------------------------------------ |
-| `YMD year month day`                  | `NUMBER NUMBER NUMBER → DATE`   | big-endian and bounds-checked; the one to write literals in  |
+| `YMD year month day`                  | `NUMBER NUMBER NUMBER → DATE`   | big-endian and checked; the one to write literals in         |
 | `Date day month year`                 | `NUMBER NUMBER NUMBER → DATE`   | little-endian and **lenient** — it rolls, see [4.9](#e4-9)   |
 | `Date days`                           | `NUMBER → DATE`                 | a day count back to a date                                   |
 | `Day date`                            | `DATE → NUMBER`                 | a date to its day count                                      |
@@ -995,8 +994,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `is weekday` (defined at daydate.l4:550:1-13) of type FUNCTION FROM DATE TO BOOLEAN
-  `is weekday` (defined at daydate.l4:545:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:615:1-13) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:609:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK` — it is a one-line way to answer

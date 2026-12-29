@@ -9,7 +9,7 @@ import { deps, sickLeave } from './fixtures.js'
 
 /** What the query planner says: core's sentence, as the decline carries it. */
 const sentence =
-  'No query plan for `has served 3 months`: it may refuse to answer, with the reason "YMD refused an out-of-range month or day".'
+  'No query plan for `has served 3 months`: it may refuse to answer, with the reason "YMD: that month has no such day in that year".'
 
 /** The words a reader sees in the markup: what is left when the tags and their attributes
  *  (a hover title among them) are gone. */

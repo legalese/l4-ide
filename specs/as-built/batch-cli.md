@@ -100,8 +100,9 @@ Validation messages (`:387-415`): `Missing required field: '<p>'`, `Field '<p>' 
 - A CSV cell in a column that no input declares, or for an input whose type the export does not give, is typed by its content (`inferCsvCell`); the undeclared-column case is pinned by `:712-726`.
 - A CSV file cannot carry empty text, or text of only spaces, as a value, because a blank cell is absent (ruled 2026-10-12); to give an input that value, use a JSON or YAML file.
 - A CSV file must be UTF-8. In the default streaming output, rows before the first bad byte still run and print; then a Latin-1 file stops the command with the runtime's `Cannot decode byte` message and a backtrace, exit 1, and no `Error:` line (`main` too).
-- A synonym that takes a type parameter (`DECLARE Optional OF a IS A MAYBE a`, used as `GIVEN y IS AN Optional OF NUMBER`) is expanded by the JSON decoder only, not by the CSV cell reader or by `--validate-only`, so the three can disagree.
-  Measured at this head: in a run, the CSV cell `2020` and the JSON text `"2020"` are refused (`Expected JSON number but got: String "2020"`), where a plain `MAYBE NUMBER` reads both as 2020; `--validate-only` calls `"abc"` and `true` valid, which a run refuses, and calls `{}` invalid (`Missing required field: 'y'`), which a run answers with 0.
+- A synonym that takes a type parameter (`DECLARE Optional OF a IS A MAYBE a`, used as `GIVEN y IS AN Optional OF NUMBER`) is expanded by the JSON decoder, and not by the CSV cell reader or by the checks `--validate-only` makes itself, so the CSV reader can disagree with the other two.
+  Measured at this head: in a run, the CSV cell `2020` and the JSON text `"2020"` are refused (`Expected JSON number but got: String "2020"`), where a plain `MAYBE NUMBER` reads both as 2020; `--validate-only` used to call `"abc"` and `true` valid, which a run refuses, and `{}` invalid (`Missing required field: 'y'`), which a run answers with 0.
+  Since legalese/l4-ide#1485 a row that passes its own checks is also decoded by the run's decoder, and on `"abc"`, `true`, `{}`, `2020` and `"2020"` it agrees with the run (measured 2026-12-29).
   The JSON number 2020, `"abc"`, `true` and `{}` give the right answers in a run.
   A synonym without a type parameter is right throughout.
   Expanding such a synonym in those two places is for unstable first; it is not done here.
@@ -109,8 +110,9 @@ Validation messages (`:387-415`): `Missing required field: '<p>'`, `Field '<p>' 
 - The message that refuses a record of the wrong length says what the reader would otherwise have done: "a cell missing from a short row would otherwise be read as left out (NOTHING for a `MAYBE` input, a missing field for any other), and a long row's extra cells would be dropped".
   Unstable's message says "would otherwise take its default" instead, because unstable has `TYPICALLY` defaults and `main` has none; the wording is changed here because the unstable sentence would be false on `main`, and the rest of the message ("Line 3 has 2 cells, but the header has 3, so the row is refused") is the same.
   Pinned in `describe "the CSV reader"`.
-- `--validate-only` judges NUMBER, BOOLEAN and STRING inputs (and a `MAYBE` of one) only.
-  For any other type, such as a DATE, a list or a record, whatever is given passes: with an `@export` taking a DATE, the cases `2024-01-15` and `not a date` are both `valid`, and the second fails when run (`Could not parse date string 'not a date'`).
+- `--validate-only`'s own checks judge NUMBER, BOOLEAN and STRING inputs (and a `MAYBE` of one), `EITHER` inputs and choice types only; a row that passes them is then decoded as the run decodes it, so it is `valid` only when the run would get past its inputs (legalese/l4-ide#1485).
+  For any other type, such as a DATE, a list or a record, those checks let whatever is given pass and the decoder judges it: with an `@export` taking a DATE, the case `2024-01-15` is `valid` and `not a date` is `invalid` (`Could not parse date string 'not a date'`, the run's own sentence).
+  Validation evaluates none of the file's own directives and none of its imports'; a directive that fails fails the run and not the validation, so a case can be `valid` where the run says `error` for that reason alone.
 - An `@export` whose input is an enum, a record or a list of one may fail to batch when the file declares another type of the same name in a different section, depending on where the sections fall.
   The wrapper is appended after the printed module (`filteredSource <> wrapperCode`, `processRow`), so it is written inside the file's last section, and the input type's name is looked up from there (the same placement as L6 in `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`).
   The failure is loud: the exit status is 1, and without `--continue-on-error` the run stops at the first row, so two cases give one line.
@@ -206,14 +208,14 @@ With `batch-declared-text.l4`: the cells `True` and `False` for a choice input a
     With `DECLARE Year IS A NUMBER`, text that is no number for a `Year` is refused as for a NUMBER (`Expected JSON number but got: "abc"`, which the message wrote `String "abc"` until legalese/l4-ide#779); `main` answered `Internal error: I encountered …` under `success`, and `--validate-only` called it `valid`.
     A synonym for a `MAYBE NUMBER` given 25 is accepted; `main` refused it (`The value 25 reached a CONSIDER that has no branch for it`).
     This changes the JSON decoder in `jl4-core` (`Machine.hs`), which `main` shares with the service and with a program's own `JSONDECODE`: a type is expanded at its head, and so is a record field's before it is judged a `MAYBE`.
-    A synonym that takes a type parameter is read by this decoder, but not by the CSV cell reader or `--validate-only`: see Limits.
+    A synonym that takes a type parameter is read by this decoder, and so by `--validate-only` after its own checks, but not by the CSV cell reader: see Limits.
     `batch-synonym.l4` with plain controls, in JSON and in CSV, run and validated.
 13. **A row is quoted exactly when it is put into the generated wrapper (#51, #632).**
     `main` escaped only the double quote, so a value with a backslash, a tab, a line break or a carriage return came back as `null`, or as a different string, under `success`, and a value with a double quote failed to lex.
     Now the rule is handed the text that was sent, for JSON, YAML and CSV alike: `cli-quoting.md` has the measurements, and the tests are listed there.
 
 The command, the options it had, the output keys and `main`'s backtick-quoting of natural-language export and parameter names (`quoteIdent`, also from `f6ebc282e`) are otherwise as on `main`.
-`doc/tutorials/getting-started/l4-cli.md` (under `l4 batch`) is rewritten to describe reading by declared type, blank cells, `--format` and `--output`, what each line says, stop-at-first-failure with `--continue-on-error`, `--validate-only` and its limits, and where fatal errors go.
+`doc/tutorials/getting-started/l4-cli.md` (under `l4 batch`; since split up, now `l4-cli/batch.md`) is rewritten to describe reading by declared type, blank cells, `--format` and `--output`, what each line says, stop-at-first-failure with `--continue-on-error`, `--validate-only` and its limits, and where fatal errors go.
 
 ## Later changes on unstable that `main` does not have
 

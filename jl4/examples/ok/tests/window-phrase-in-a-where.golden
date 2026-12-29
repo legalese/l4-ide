@@ -1,0 +1,110 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+window-phrase-in-a-where.l4:19:1-22:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-phrase-in-a-where.l4:32:1-35:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      9
+    but was only entered at, and so failed at
+      10
+  NOTE: An obligation, MUST ship, was entered at 10, after its own deadline of 9, so it could never be met in time: it fails at 10, when it was entered. Its WITHIN counts from t, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-phrase-in-a-where.l4:49:1-52:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      9
+    but was only entered at, and so failed at
+      10
+  NOTE: An obligation, MUST ship, was entered at 10, after its own deadline of 9, so it could never be met in time: it fails at 10, when it was entered. Its WITHIN counts from t, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-phrase-in-a-where.l4:65:1-68:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-phrase-in-a-where.l4:83:1-86:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      12
+window-phrase-in-a-where.l4:106:1-109:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-phrase-in-a-where.l4:116:1-119:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      9
+    but was only entered at, and so failed at
+      10
+  NOTE: An obligation, MUST ship, was entered at 10, after its own deadline of 9, so it could never be met in time: it fails at 10, when it was entered. Its WITHIN counts from day, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)

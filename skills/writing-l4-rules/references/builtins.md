@@ -60,13 +60,13 @@ Reference: <https://legalese.com/l4/reference/types/coercions.md>
 
 The bridge from L4 rules to real-world data. No `IMPORT` required.
 
-| Function     | Signature                           | Purpose                                                                                                                                                                                                                            |
-| ------------ | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `FETCH`      | `STRING → STRING`                   | HTTP GET to an `https://` address, sent only when its result is needed; returns the response body as STRING. **No cache:** it sends a request each time it is evaluated, so two calls can give two different bodies.               |
-| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST to an `https://` address: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`; a request each time it is evaluated, as `FETCH`                                                       |
-| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.                                                                                                          |
-| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                                                                                                                                 |
-| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON; valid JSON that does not fit the type, such as a string where a number belongs, stops the evaluation (`eval/user-error`) |
+| Function     | Signature                           | Purpose                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------ | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FETCH`      | `STRING → STRING`                   | HTTP GET to an `https://` address, sent only when its result is needed; returns the response body as STRING. **No cache:** it sends a request each time it is evaluated, so two calls can give two different bodies.                                                                                                                                                     |
+| `POST`       | `STRING → STRING → STRING → STRING` | HTTP POST to an `https://` address: `POST url headers body`; `headers` is one `Name: value` line per header, joined by `\n`; a request each time it is evaluated, as `FETCH`                                                                                                                                                                                             |
+| `ENV`        | `STRING → MAYBE STRING`             | Read environment variable: `JUST` the value, or `NOTHING` if unset. Use for application programming interface (API) keys.                                                                                                                                                                                                                                                |
+| `JSONENCODE` | `a → STRING`                        | Serialize a value to a JSON string                                                                                                                                                                                                                                                                                                                                       |
+| `JSONDECODE` | `STRING → EITHER STRING a`          | Parse a JSON string into a typed value: `RIGHT value`, or `LEFT message` when the text is not valid JSON; valid JSON that does not fit the type, such as a string where a number belongs, stops the evaluation (`eval/user-error`). Write the type you expect (`GIVETH AN EITHER STRING Point`): a decode with no type to go by is an error (`check/jsondecode-no-type`) |
 
 ```l4
 DECIDE uuid     IS FETCH "https://www.uuidtools.com/api/generate/v4"
@@ -269,8 +269,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `is leap year` (defined at daydate.l4:564:1-15) of type FUNCTION FROM DATE TO BOOLEAN
-  `is leap year` (defined at daydate.l4:555:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:631:1-15) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:621:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK`.

@@ -231,7 +231,7 @@ propositionalBound =
     , "  --fail-on-may-refuse makes it fail, as a finding does."
     , "  A rule that writes a date with YMD from the daydate library may refuse,"
     , "  even where the date is valid, as `YMD 2026 5 1' is, because YMD refuses"
-    , "  an out-of-range month or day and this reads what is written. It is"
+    , "  a date that does not exist and this reads what is written. It is"
     , "  analysed and marked like any other."
     , "  The prelude's TBD, a placeholder for a rule not yet written, is set"
     , "  apart (ruling R7): a rule whose only refusal in reach is TBD is not"
@@ -666,7 +666,7 @@ analyseDecide opts callees cfg refusals decide0
     -- check, and "no findings" would read as a clean bill.
     Right (ladderInfo, vizState)
       | Transform.writtenAsClauses decide
-      , VizExpr.UBoolVar _ leaf _ _ _ _ _ <- ladderInfo.funDecl.body
+      , VizExpr.UBoolVar _ leaf _ _ _ _ _ _ <- ladderInfo.funDecl.body
       , Just (Consider leafAnn _ _) <- LadderViz.getLeafExpr vizState leaf.unique
       , Just PmConsider{} <- view annPmSynthetic leafAnn ->
           DecisionReport

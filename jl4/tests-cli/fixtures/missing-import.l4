@@ -1,0 +1,24 @@
+-- This file would check, but for the module it imports: no module of that name
+-- exists, so `l4 check` refuses it. It has a decision with an @export, a rule
+-- with a #TRACE and an #EVALTRACE, so that each command that reads a file has
+-- something to work out of it; every one of them must refuse the file, as it
+-- refuses a file with a type error (legalese/l4-ide#1485).
+IMPORT prelude
+IMPORT nosuchmodule
+
+DECLARE Party IS ONE OF Tenant
+DECLARE Act IS ONE OF sublet
+
+GIVETH A DEONTIC Party Act
+`no subletting` MEANS PARTY Tenant SHANT sublet WITHIN 30
+
+@export a number plus one
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`plus one` x MEANS x PLUS 1
+
+#TRACE `no subletting` AT 0 WITH
+    PARTY Tenant DOES sublet AT 3
+
+#EVAL `plus one` 1
+#EVALTRACE `plus one` 2

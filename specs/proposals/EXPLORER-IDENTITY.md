@@ -1,6 +1,10 @@
 # `l4 explore`: stop finding things by how they print
 
-**Status:** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built in part: items 1 to 3 of §7, as they say there; the structural key for a state (§3, first row) is not built, and the other rows of §3 were not checked again.
+Of the faults it names, #1180, #1181, #1193 and #1194 are closed, and #1191 and #1192 are open.
+`main` has no `l4 explore`.
+
+**Status (older):** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
 Accepted: items 1 to 5 of "What remains to land" below, in that order.
 Not accepted, kept as a later option: the structural state key (row 1 of the table in §3).
 Nothing in §2 or §3 is built except the rows marked **fixed**; the first item (the rule-use test family, `jl4-core/test/RuleUseSpec.hs` and `jl4/examples/explore/rule-use/`) landed with this file, in #1213.
@@ -69,7 +73,17 @@ Files are under `jl4-core/src/L4/Lts/`.
 
 - **States and time.** Changes to the lookups (the rows above that name an index) add no state to a contract that was right, and add the positions that a wrong lookup lost to one that was wrong: 7 to 11 states for the issue's contract of #1170, 26 to 32 for the tie contract; for #1194 the target is the 37 states of the contract written out, against 34 today (not built). The changes to the key cost what was measured: two files of 301 change; the reviewer's corpus sweeps took 630 s with the branch against 671 s without (first pass) and 936 s against 977 s (second), on a loaded machine; and the largest memory ratio the first sweep showed did not reproduce when run alone.
 - **Work.** The index rows are small, local changes with a differential test. The structural key is a rewrite and should not be started before the index rows are done and the measurements are in.
-- **Risk.** Each earlier change to the key found a regression of its own in review (the join line, the name set that took every definition, the alias, the guard text that read back a local). A change that removes a printed form from a decision needs a reviewer who is not told the conclusion, as these did.
+- **Risk.** Of the eight earlier changes to the key (#1171, #1198, #1226, #1329, #1382, #1392, #1452 and #1466), the bodies of five name an earlier version of the change in which review (or a reader) found a fault.
+  #1198: its second review found "two regressions of the first round's fixes (an alias, and a split of states that mean the same)", and its first review found that the name set took every definition, so that 11 states became 13.
+  #1226: review found an over-split from keying failures before the clock, in the first version of the key (10 graphs in 6 files, then 2 in 2).
+  #1382: "A first version wrote such a field by its expression and the values of its names", and review showed that it "could say that a property holds that a run breaks"; its second review also found "a regression of it" (the body does not say of what).
+  #1392: review found that a first version took a contract holding a recorded `JUST (Date 1 1 2026)` from exit 0 to exit 2.
+  #1452: an earlier version deleted the note of #1407, and a reader found that this made silent some kinds of position that the note had named.
+  The other three name none: #1171's body says an earlier head deleted a ledger item of the reference page by mistake (it does not say who found it) and that its second review "found that a long finite list was cut off as if it were growing", which is fixed; #1329's own body names none (its first two commits are #1327 and #1328, and the review of #1328 "found two steps that got the wrong mark"); #1466's body gives the cost of its walk without the limit (4.9 s and 2.7 GB at n = 22, against 0.23 s before) and says that a reviewer's question about cost led to the limit.
+  The later issues read for this section say that a fault was there before the change whose review found it: #1217, #1375 and #1377 each say so, and #1436 says it of #1377's change.
+  #1457 says two of its four classes are silent on `unstable` too and two are loud there because of #1407's note, which #1452 keeps; #1489 and #1503 say neither older nor newer (all read 2026-12-29).
+  This section said before 2026-12-28 that each earlier change found a regression of its own in review; the bodies show a fault in an earlier version for five of the eight, and a regression of earlier behaviour for some of those five and not for each.
+  The author's recommendation, not a finding of the sources: a change that removes a printed form from a decision should be reviewed by someone who is not told the conclusion, as #1171 and #1198 did ("an agent that was not told the conclusions").
 
 ## 5. A test that would have caught most of them
 
@@ -94,6 +108,8 @@ In this order (accepted in part 2026-12-22 by GM, pending Meng's review):
 2. #1180, the one wrong verdict that is known and open (closed by legalese/l4-ide#1200: the graph was right, and `l4 run` now agrees with it);
 3. the index rows (done in #1213, except as the table says): `sameNorm` and `sameHeld` (#1194 and G2) fixed; `rawFor` fixed; `carryBreach` and `keysFor` (#1191) fixed for a use armed by an act, and still open for a prohibition (`shant`), a use beside a plain obligation (`mixed`), a permission (`may`) and one rule used twice for the same party (`same-bearer`), which stay pending and loud;
 4. probe the rows marked "not probed", the checker's decision names first, because a shared label there could give a wrong verdict; fix the ones that confuse something, and mark the rest "probed, sound" in the table;
-5. then #1192, the cause of #1181, and #1193.
+5. then #1192, the cause of #1181, and #1193;
+6. #1503, a breach that may still grow is final in `l4 run` once the clock leaves its instant, and the graph had no edge for that: ruled 2026-12-29 ("Yes to all ten", typed by Meng in the GM session; item 9 of the list GM relayed: "Settled breaches in `l4 explore`: add the new point to the map"), built as a tick edge from a state whose breach is provisional (not drawn where a deadline's tick goes to the same instant), drawn by `expand` in `jl4-core/src/L4/Lts/Explore.hs`, and held by the explore-against-run table, which lost the rows "the breach is the same, final in the run and provisional in the state": two in the table of the CI scope and four in that of the full scope.
+   The row "one state, two futures: … the breach is the same, final in the run and provisional in the state" stays; it is a case of class 2 of #1457.
 
 This table is kept current as rows close.

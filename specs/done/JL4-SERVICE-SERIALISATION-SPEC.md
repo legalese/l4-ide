@@ -1,6 +1,9 @@
 # jl4-service — Serialisation Upgrade (Option A → B)
 
-**Status:** Proposal (implement after `JL4-SERVICE-SPEC.md` is shipped)
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built in February 2026 and taken out again in October 2026: a restart compiles the stored sources afresh, and a `bundle.cbor` that an older build left is not read.
+The same holds on `main`.
+
+**Status (older):** Proposal (implement after `JL4-SERVICE-SPEC.md` is shipped)
 **Depends on:** `JL4-SERVICE-SPEC.md`
 
 ---

@@ -118,6 +118,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/implicit-crosses-import`             | An `@export` reaches an imported definition that takes section inputs.                   |
 | `check/join-without-every`                  | A join line (ONCE ...) under a single PARTY, not an EVERY.                               |
 | `check/jsondecode-at-type-parameter`        | A JSONDECODE applied where the type to decode into mentions a type parameter.            |
+| `check/jsondecode-no-type`                  | A JSONDECODE whose type to decode into nothing in the module fixes.                      |
 | `check/jsondecode-passed-at-type-parameter` | A bare JSONDECODE handed on as a function at a type that mentions a type parameter.      |
 | `check/lifecycle-unavailable`               | THE JOIN or THE DEADLINE with no such position; THE TIME OF THE ACTION outside a guard.  |
 | `check/means-on-alternative-field`          | A MEANS clause on a payload field of an enum constructor.                                |
@@ -163,7 +164,9 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/annotation-not-attached`         | `parser` | An `@nlg` attached to nothing.                                                               |
 | `lint/annotation-without-location`     | `parser` | An annotation with no source location: a bug.                                                |
 | `lint/arithmetic-layout-changed`       | `parser` | Arithmetic over several lines that its layout groups otherwise than on one line.             |
+| `lint/ban-ends-with-the-term`          | `check`  | A ban in a part that an EXPIRES or an UNTIL ends goes with it. Severity Information.         |
 | `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                       |
+| `lint/duty-after-the-last-day`         | `check`  | A duty due after the fixed last day of its term, alone or among others in it, is dropped.    |
 | `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                      |
 | `lint/ending-act-is-forbidden`         | `check`  | The act that ends a part is one that a ban in the part forbids, and is then no breach.       |
 | `lint/ending-drops-a-duty`             | `check`  | A duty that follows from somebody else's performance is dropped when the part it is in ends. |
@@ -211,7 +214,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/ends-because-off-cycle`          | `check`  | An `@ends-because` above a rule L4 finds no way back to itself from.                         |
 | `lint/ends-because-same-line`          | `parser` | `@ends-because` on the line of the definition it marks.                                      |
 | `lint/ends-because-superseded`         | `parser` | An `@ends-because` that a later one supersedes.                                              |
-| `lint/exit-by-ror`                     | `check`  | A contract that somebody can leave by an ROR forgets an earlier breach.                      |
+| `lint/exit-by-ror`                     | `check`  | A permission beside a duty in an ROR fulfils the ROR when used, or when its date is over.    |
 | `lint/not-shown-to-end`                | `check`  | A rule whose HENCE or LEST leads back to it, not shown to come to an end.                    |
 | `lint/starts-again-with-no-time`       | `check`  | A rule that starts itself again with no time passing.                                        |
 | `lint/starts-copies-at-once`           | `check`  | A rule that starts two or more copies of itself at once.                                     |
@@ -235,6 +238,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/division-by-zero`          | A division by zero.                                                                                                                      |
 | `eval/infinite-loop`             | A value defined in terms of itself.                                                                                                      |
 | `eval/internal-error`            | A bug in the evaluator.                                                                                                                  |
+| `eval/missing-field`             | A field is read of a value that does not have it.                                                                                        |
 | `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                                                                         |
 | `eval/not-an-integer`            | An operation that needs integers got something else.                                                                                     |
 | `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run.                                               |
@@ -251,6 +255,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/unsupported-equality`      | Equality on values that do not support it.                                                                                               |
 | `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                                                              |
 | `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                                                                    |
+| `eval/waituntil-part-used`       | A WAITUNTIL's party or action is used as a value.                                                                                        |
 
 ## import/
 

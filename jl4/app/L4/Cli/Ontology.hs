@@ -36,7 +36,7 @@ ontologyCmd opts = do
   (errs, mTc) <- runOneshot evalConfig opts.ontologyFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
+    Rules.useCheckedTypeCheck uri
   case mTc of
     Just tcRes | tcRes.success ->
       BSL.putStrLn (Aeson.encodePretty (Ontology.extractOntology (Rules.ontologyModules tcRes)))

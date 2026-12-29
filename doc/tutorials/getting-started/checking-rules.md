@@ -10,7 +10,7 @@
 
 **Examples:** [checking-rules-example.l4](checking-rules-example.l4) and [tax-bounds.prove.l4](tax-bounds.prove.l4)
 
-**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver. The `l4` that the VS Code extension installs comes with it. Otherwise, `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path. Use z3 4.15.4 or newer: the z3 that Ubuntu 24.04's `apt` installs, 4.8.12, runs out of time on some claims a current z3 settles at once ([why](../../concepts/reviewing/proving-assertions.md#running-it)).
+**Prerequisites:** [Test your rules](testing-your-rules.md), and the [l4 CLI](l4-cli/README.md). `l4 coverage` and `l4 prove` need the [z3](https://github.com/Z3Prover/z3) solver. The `l4` that the VS Code extension installs comes with it. Otherwise, `brew install z3`, `apt install z3`, or set `Z3_EXE` to its path. Use z3 4.15.4 or newer: the z3 that Ubuntu 24.04's `apt` installs, 4.8.12, runs out of time on some claims a current z3 settles at once ([why](../../concepts/reviewing/proving-assertions.md#running-it)).
 
 ---
 
@@ -47,7 +47,7 @@ The report goes on to say what a clean run proves and what it does not; it is cu
 
 `l4 verify` reads only the AND / OR / NOT shape of a rule. It does not know that `age > 18` and `age < 16` cannot both hold, so no finding is not a proof.
 
-A rule that may refuse is checked like any other, and marked. If a `REFUSE` is written in a rule, or in a rule it calls, the rule can end in a refusal instead of an answer, and "no findings" would say nothing of that. So its line says `MAY REFUSE`, lists each reason, and reads "no propositional findings where it answers". A rule that `l4 verify` skips, such as one that does not return TRUE or FALSE, is marked too if it may refuse. A rule that writes a date with `YMD` may refuse too, because `YMD` refuses an out-of-range month or day. By default a marked rule does not change the exit status; `l4 verify --fail-on-may-refuse` makes it exit 1, as a finding does. The prelude's `TBD`, the placeholder for a rule not yet written, is warned of and does not mark the rule. [`REFUSE`](../../reference/control-flow/REFUSE.md) has the details.
+A rule that may refuse is checked like any other, and marked. If a `REFUSE` is written in a rule, or in a rule it calls, the rule can end in a refusal instead of an answer, and "no findings" would say nothing of that. So its line says `MAY REFUSE`, lists each reason, and reads "no propositional findings where it answers". A rule that `l4 verify` skips, such as one that does not return TRUE or FALSE, is marked too if it may refuse. A rule that writes a date with `YMD` may refuse too, because `YMD` refuses a month or a day that does not exist, and a year that is not a whole number. By default a marked rule does not change the exit status; `l4 verify --fail-on-may-refuse` makes it exit 1, as a finding does. The prelude's `TBD`, the placeholder for a rule not yet written, is warned of and does not mark the rule. [`REFUSE`](../../reference/control-flow/REFUSE.md) has the details.
 
 ## `l4 coverage`: every case, with an example
 
@@ -139,5 +139,5 @@ A step limit (`--max-steps`) stops only the evaluation it is reached in: `l4 pro
 
 ## Next steps
 
-- [Using the l4 CLI](l4-cli.md): the other commands
+- [l4 verify](l4-cli/verify.md), [l4 coverage](l4-cli/coverage.md) and [l4 prove](l4-cli/prove.md): every option of the three commands
 - [Manage rules in git and CI](version-control-for-rules.md): run checks on every change

@@ -1,5 +1,9 @@
 # The Lexipedia Superset — a soup-to-nuts programme spec
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: this is a programme of July 2026, and parts of it are built: decision tables and process models out of L4 (D1, P1 and S0, now `l4 export dmn` and `l4 export bpmn`), the ladder of a rule as data from the service (S1), the site for Regulation CF (C2, `ts-apps/regcf-wizard`), and a list in place of the process visualiser (P2, `l4 lts`).
+Not built: the `<l4-ladder>` element (E1 onwards), exports from the service (S2), and the picture of P2.
+The other rows were not checked; of those named here `main` has only an `l4 lts` of its own.
+
 _Scoped 2026-07-25. Companion to [`doc/concepts/language-design/logic-not-flowcharts.md`](../../../doc/concepts/language-design/logic-not-flowcharts.md)
 (which carries the critique), [`../ladder-diagrams-2026/E1-IDE-INTEGRATION.md`](../ladder-diagrams-2026/E1-IDE-INTEGRATION.md)
 (the ladder plan, single-sourced there — this document does not restate it),
@@ -241,7 +245,7 @@ Both are load-bearing for M5 and were established by adversarial review; see its
 
 | ID     | Work                                                                            | Depends on |
 | ------ | ------------------------------------------------------------------------------- | ---------- |
-| **S0** | `l4 export --to=dmn\|bpmn`, with `--fidelity-report`                            | D1, P1     |
+| **S0** | `l4 export dmn` and `l4 export bpmn`, with `--fidelity-report`                  | D1, P1     |
 | **S1** | **BUILT** — `jl4-service`: `GET /functions/:name/ladder` → `RenderAsLadderInfo` | —          |
 | **S2** | `jl4-service`: the export endpoints                                             | D1, P1     |
 | **S3** | Deployment-engine wiring                                                        | S1, S2     |

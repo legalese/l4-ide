@@ -425,6 +425,18 @@ data CheckError =
     -- Arguments: the @JSONDECODE@ itself, the type it would decode into, and
     -- the type parameters that type mentions. Not raised for a type that is
     -- only unsolved. See 'L4.TypeCheck.decodesAtTypeParameters'.
+  | JsonDecodeWithoutType Resolved (Type' Resolved)
+    -- ^ A @JSONDECODE@, applied to its text or handed on as a function, whose
+    -- type to decode into nothing in the module fixes: the type it would
+    -- decode into still holds an inference variable when the module has been
+    -- checked (smucclaw/l4-ide#993; ruled by Meng 2026-12-29: an error in
+    -- @l4 check@). Run, such a decode had nothing to go by and read the text
+    -- untyped, so a JSON object came back as @NOTHING@ inside a @RIGHT@, with
+    -- no message. Arguments: the @JSONDECODE@, and the type it was left with
+    -- (the @EITHER STRING t@ an applied one gives, the function type of a bare
+    -- one). Not raised for a type that mentions a type parameter, which
+    -- 'JsonDecodeAtTypeParameter' and 'JsonDecodePassedAtTypeParameter'
+    -- refuse. See 'L4.TypeCheck.decodesWithoutType'.
   | JsonDecodePassedAtTypeParameter Resolved (Type' Resolved) [Resolved] (Maybe (Resolved, Maybe SrcRange, Type' Resolved))
     -- ^ A bare @JSONDECODE@, handed on as a function, at a function type that
     -- mentions a type parameter (smucclaw/l4-ide#1078, option C extended to
@@ -1425,6 +1437,8 @@ severity (MkCheckErrorWithContext e _) =
     CheckInfo {}               -> SInfo
     -- a time on an ending line can be what was meant, and nothing would silence it
     CheckWarning (EndingRemark WindowOnPower {}) -> SInfo
+    -- a ban that ends with its part can be what was meant, and the checker cannot tell
+    CheckWarning (EndingRemark BanEndsWithTerm {}) -> SInfo
     CheckWarning {}            -> SWarn
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
@@ -1597,6 +1611,8 @@ checkErrorCode = \ case
   -- smucclaw/l4-ide#1078 (codes decided by Claude 2026-11-22, pending Meng's review)
   JsonDecodeAtTypeParameter {}       -> "check/jsondecode-at-type-parameter"
   JsonDecodePassedAtTypeParameter {} -> "check/jsondecode-passed-at-type-parameter"
+  -- smucclaw/l4-ide#993 (ruled by Meng 2026-12-29)
+  JsonDecodeWithoutType {}           -> "check/jsondecode-no-type"
 
 -- | The code of a checker warning. See 'checkErrorCode'.
 checkWarningCode :: CheckWarning -> Text
@@ -1627,6 +1643,8 @@ checkWarningCode = \ case
     ExitByRor {}         -> "lint/exit-by-ror"
     -- legalese/l4-ide#1469 (code decided by Claude 2026-12-27, pending Meng's review)
     RoundKeptByLest {}   -> "lint/ending-keeps-the-next-round"
+    DutyAfterLastDay {}  -> "lint/duty-after-the-last-day"
+    BanEndsWithTerm {}   -> "lint/ban-ends-with-the-term"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
@@ -1802,6 +1820,7 @@ instance HasSrcRange CheckError where
   rangeOf (RestatedSectionBinder n)         = rangeOf n
   rangeOf (JsonDecodeAtTypeParameter r _ _) = rangeOf r
   rangeOf (JsonDecodePassedAtTypeParameter r _ _ _) = rangeOf r
+  rangeOf (JsonDecodeWithoutType r _)       = rangeOf r
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead

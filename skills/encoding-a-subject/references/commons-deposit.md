@@ -5,17 +5,17 @@ It was called `canon` until October 2026.
 
 ## What the contribution must look like
 
-Read the commons [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md) before you create a file there.
+Read the commons [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md) before you create a file there.
 It is the one home for these rules, so this page does not repeat them; where the two disagree, follow the guide.
 
-| for                                                                       | read, in the guide                                                                                                                                                                                                                   |
-| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| where a subject and an encoding go, and which files each holds            | [The folder tree](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-folder-tree)                                                                                                                              |
-| the fields of `subject.json` and `encoding.json`                          | [`subject.json`](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-fields-in-subjectjson), [`encoding.json`](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-fields-in-encodingjson) |
-| what `NOTES.md` says, and how to commit                                   | [Files, notes and commits](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#9-files-notes-and-commits)                                                                                                           |
-| whose seat the encoding is written from                                   | [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat)                                                                                                                                      |
-| the source text, deposited in `registers/source-bundle/`, and its licence | [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources)                                                                                                                                            |
-| contributing from outside Legalese                                        | [Fork and pull request](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                               |
+| for                                                                       | read, in the guide                                                                                                                                                                                                         |
+| ------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| where a subject and an encoding go, and which files each holds            | [The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)                                                                                                                         |
+| the fields of `subject.json` and `encoding.json`                          | [`subject.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-subjectjson), [`encoding.json`](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-fields-in-encodingjson) |
+| what `NOTES.md` says, and how to commit                                   | [Files, notes and commits](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#9-files-notes-and-commits)                                                                                                      |
+| whose seat the encoding is written from                                   | [Whose seat](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#2-whose-seat)                                                                                                                                 |
+| the source text, deposited in `registers/source-bundle/`, and its licence | [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources)                                                                                                                                       |
+| contributing from outside Legalese                                        | [Fork and pull request](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                          |
 
 Three things the guide does not say:
 
@@ -41,13 +41,13 @@ The older `l4_version` field is a coarse label (usually an extension release) an
 ## The commands
 
 Before you push, check the source's licence, because what you push to Commons, or to a fork of it, is public.
-The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says which terms are fine and which need a decision first.
-If you cannot find out what the terms are, ask Michael before you include the text ([The folder tree](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#the-folder-tree)).
+The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says which terms are fine and which need a decision first.
+If you cannot find out what the terms are, ask Michael before you include the text ([The folder tree](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#the-folder-tree)).
 
 These go in the same commit as the encoding:
 
 - for a new subject, its row in `subjects/README.md` and its attribution in `NOTICE`; they drift silently if you leave them for later;
-- if the encoding closes an entry in a requirement ledger, that ledger ([guide, section 7](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#7-the-requirement-ledgers-and-running-scenarios)): remove the `# ` from the ledger line below.
+- if the encoding closes an entry in a requirement ledger, that ledger ([guide, section 7](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#7-the-requirement-ledgers-and-running-scenarios)): remove the `# ` from the ledger line below.
 
 Members of the `legalese` GitHub organisation commit straight to `main`:
 

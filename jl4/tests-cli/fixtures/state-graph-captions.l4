@@ -71,8 +71,8 @@ GIVETH A DEONTIC Actor Act
 
 -- 5. Two obligations over ONE act pattern, told apart only by their windows.
 -- The node has to carry the WITHIN or the two draw as the same string, which
--- is the promissory note's shape (jl4/examples/legal/promissory-note.l4:87,
--- :101, :111) in four lines.
+-- is the promissory note's shape (jl4/examples/legal/promissory-note.l4:90,
+-- :103, :118) in four lines.
 GIVETH A DEONTIC Actor Act
 `one act two windows` MEANS
     PARTY theChair

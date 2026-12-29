@@ -1,0 +1,5 @@
+executing contract `sale` at 1 June 2026 with the following events: `EVENT` with `Bob`, `ship` and 740146
+executing contract `sale` at 1 June 2026 with the following events: `EVENT` with `Bob`, `ship` and `DATE_SERIAL` with 15 June 2026
+executing contract `sale` at 1 June 2026 with the following events: `EVENT` with `Bob`, `ship` and 740146.5
+executing contract `sale` at 1 June 2026 with the following events: `shipment`
+executing contract `sale` at 1 June 2026 with the following events: `EVENT` with `Bob`, `ship` and 5

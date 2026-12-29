@@ -762,6 +762,10 @@ DECLARE Pair HAS
 DECLARE Solo HAS
   only IS A NUMBER
 
+DECLARE Roll HAS
+  entries IS A LIST OF NUMBER
+  size    IS A NUMBER
+
 DECLARE Penalty IS ONE OF Nothing, Fine
 
 DECLARE Verdict IS ONE OF
@@ -844,6 +848,29 @@ GIVEN n IS A NUMBER
       pad IS A MAYBE NUMBER
 GIVETH A Verdict
 DECIDE `verdict` IS IF n > 10 THEN Unjust ELSE Just "lawful"
+
+GIVEN n IS A NUMBER
+GIVETH A LIST OF NUMBER
+`count down` n MEANS
+  IF n EQUALS 0 THEN EMPTY ELSE n FOLLOWED BY `count down` (n MINUS 1)
+
+@export the numbers from n down to 1
+GIVEN n IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A LIST OF NUMBER
+DECIDE `long list` IS `count down` n
+
+@export the same numbers in a record
+GIVEN n IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A Roll
+DECIDE `long record` IS Roll WITH entries IS `count down` n, size IS n
+
+@export the same numbers in a MAYBE
+GIVEN n IS A NUMBER
+      pad IS A MAYBE NUMBER
+GIVETH A MAYBE (LIST OF NUMBER)
+DECIDE `long maybe` IS JUST (`count down` n)
 |]
 
 -- | A DATE as a written ASSUME and as a section GIVEN, with no default, read

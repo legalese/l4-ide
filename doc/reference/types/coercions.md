@@ -39,6 +39,9 @@ Parses a string to a number.
 - Supports decimal point
 - Supports scientific notation (e.g., `1.2E3`)
 - Returns `NOTHING` on parse failure
+- Returns `NOTHING` for a number with a power of ten above 1024 or below -1024.
+  The power is the number after `e`, less one for each digit after the decimal point, so `"1e1025"` is refused and `"1.0e1025"` is not.
+  Nought is taken, unless its power has more than nine digits
 
 **Accepted formats:**
 
@@ -46,6 +49,7 @@ Parses a string to a number.
 - `"-12.50"` → `JUST -12.5`
 - `"  3.14  "` → `JUST 3.14` (whitespace trimmed)
 - `"1.2E3"` → `JUST 1200`
+- `"1E5000"` → `NOTHING`
 - `"oops"` → `NOTHING`
 
 ---

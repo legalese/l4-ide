@@ -1,0 +1,18 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+period-needs-a-date.l4:13:1-42:
+  PARTY Bob MUST ship BEFORE 2026-06-15, Monday HENCE FULFILLED
+period-needs-a-date.l4:15:1-16:27:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 0 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-needs-a-date.l4:18:1-19:54:
+  WITHIN takes a calendar period here, which counts calendar days, but this trace does not start at a date: this obligation's clock read 740132 when it was entered. Start the trace at a DATE (#TRACE … AT (YMD …)), with its events stamped with dates, or write the edge as a number of the trace's units.
+period-needs-a-date.l4:27:1-28:16:
+  PARTY Ann MUST pay WITHIN 7 HENCE `two weeks`
+  NOTE: the clock stands at 3
+period-needs-a-date.l4:34:1-35:29:
+  BEFORE names the date 2026-06-30, but this obligation's clock read 364 when it was entered, which is not a date serial (DATE_SERIAL (YMD 1 1 1) is 365): the trace counts in floating units from an origin such as 0, and a date has no place on that scale. Start the trace at a date serial — #TRACE … AT (DATE_SERIAL (YMD …)) with the events stamped the same way — or write the edge as a duration. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2.1.)
+period-needs-a-date.l4:37:1-38:29:
+  FULFILLED
+period-needs-a-date.l4:46:1-48:29:
+  FULFILLED

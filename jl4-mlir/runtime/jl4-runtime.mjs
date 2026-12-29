@@ -40,11 +40,17 @@ export function makeRat(num, den) {
 
 export const fromInt = (i) => ({ num: BigInt(i), den: 1n });
 
+// A rational is held written out in full, and `1e999999999` would be a thousand
+// million digits. jl4-core has the same limit (`fromScientific` in
+// L4.Utils.Ratio).
+const LARGEST_POWER = 1024;
+
 // Parse a numeric literal exactly into a rational. Accepts:
 //   * decimal text ("123", "1.5", "-0.001", "2.5e-3")
 //   * arbitrary-precision "<num>/<den>" form (used by the MLIR lowering for
 //     numeric literals, which preserves jl4-core's full Rational precision).
 // No Double round-trip — `ratFromDecimalString("0.1") === {num:1n, den:10n}`.
+// Throws for a power of ten past LARGEST_POWER, either way.
 export function ratFromDecimalString(s) {
   const str = String(s).trim();
   const slash = str.indexOf("/");
@@ -65,6 +71,10 @@ export function ratFromDecimalString(s) {
   const frac = m[3] || "";
   const exp = m[4] ? parseInt(m[4], 10) : 0;
   let num = BigInt(intPart + frac);
+  if (num === 0n) return fromInt(0);
+  if (Math.abs(exp - frac.length) > LARGEST_POWER) {
+    throw new Error("rational: too long to write out in full");
+  }
   let den = 10n ** BigInt(frac.length);
   if (exp >= 0) num *= 10n ** BigInt(exp);
   else den *= 10n ** BigInt(-exp);

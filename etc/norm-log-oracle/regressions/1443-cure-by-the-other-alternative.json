@@ -1,0 +1,148 @@
+{
+  "issue": 1443,
+  "about": "A failure was repaired by one alternative of an ROR while the other alternative was lost. REPAIRED said no, quietly. Since pull request 1455 it is refused by name, which is assumed and not ruled; the right answer is yes.",
+  "cases": [
+    {
+      "name": "a-lost-alternative-of-two-duties",
+      "about": "The issue's own example: nobody pays, so the RAND is lost at 12; the other alternative is done at 15.",
+      "contract": {
+        "t": "comp",
+        "op": "RAND",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a0",
+          "within": 10,
+          "lest": {
+            "t": "comp",
+            "op": "ROR",
+            "l": {
+              "t": "comp",
+              "op": "RAND",
+              "l": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a1",
+                "within": 2
+              },
+              "r": {
+                "t": "norm",
+                "modal": "MUST",
+                "party": "Bob",
+                "act": "a2",
+                "within": 40
+              }
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a3",
+              "within": 30
+            }
+          }
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "pay",
+          "arg": 5,
+          "within": 90
+        }
+      },
+      "events": ["WAITUNTIL 14", "PARTY Bob DOES a3 AT 15"],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY Bob MUST a0)",
+          "answer": true,
+          "l4": "refuses"
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a0)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "a-literal-breach-beside-the-cure",
+      "about": "One alternative is the word BREACH.",
+      "contract": {
+        "t": "norm",
+        "modal": "MUST",
+        "party": "Bob",
+        "act": "a0",
+        "within": 1,
+        "lest": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "term",
+            "kind": "BREACH"
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Bob",
+            "act": "a2"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a2 AT 3"],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY _ MUST a0)",
+          "answer": true,
+          "l4": "refuses"
+        },
+        {
+          "read": "UNCURED (PARTY _ MUST a0)",
+          "answer": false,
+          "l4": "refuses"
+        }
+      ]
+    },
+    {
+      "name": "control-a-duty-that-failed",
+      "about": "The other alternative is a duty that fails: answered.",
+      "contract": {
+        "t": "norm",
+        "modal": "MUST",
+        "party": "Bob",
+        "act": "a0",
+        "within": 1,
+        "lest": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a3",
+            "within": 1
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MAY",
+            "party": "Bob",
+            "act": "a2"
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES a2 AT 3"],
+      "reads": [
+        {
+          "read": "REPAIRED (PARTY _ MUST a0)",
+          "answer": true
+        },
+        {
+          "read": "UNCURED (PARTY _ MUST a0)",
+          "answer": false
+        }
+      ]
+    }
+  ]
+}

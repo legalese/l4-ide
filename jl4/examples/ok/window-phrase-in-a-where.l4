@@ -1,0 +1,119 @@
+-- A duty and a number defined in a WHERE read THE JOIN differently
+-- (windows-and-dated-traces.md, B5). In a duty's own lines a phrase is a day of
+-- the duty that this one comes after when it runs. A number with a name is
+-- worked out where it is written, and stays that day wherever the name is used.
+-- Below, Ann pays on 4 and Cat calls on 10, and each comment gives Bob's last
+-- day: 15 counts from Cat's act, 9 from Ann's.
+
+DECLARE Person IS ONE OF Ann, Bob, Cat
+DECLARE Act IS ONE OF pay, ship, call
+
+GIVETH A DEONTIC Person Act
+`the duty has a name` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (    PARTY Cat MUST call WITHIN 30
+             HENCE shipping
+         WHERE
+             shipping MEANS PARTY Bob MUST ship WITHIN 0 OF (THE JOIN PLUS 5))
+
+#TRACE `the duty has a name` AT 0 WITH                -- BREACHED, 15
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`the number has a name` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (    PARTY Cat MUST call WITHIN 30
+             HENCE PARTY Bob MUST ship WITHIN 0 OF t
+         WHERE
+             t MEANS THE JOIN PLUS 5)
+
+#TRACE `the number has a name` AT 0 WITH              -- BREACHED, 9; begun on 10, so failed on 10
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+-- Both have a name. This WHERE is on a line of its own, no further in than
+-- PARTY, and so belongs to the definition of the duty: t is worked out there.
+GIVETH A DEONTIC Person Act
+`both have a name` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (    PARTY Cat MUST call WITHIN 30
+             HENCE shipping
+         WHERE
+             shipping MEANS
+               PARTY Bob MUST ship WITHIN 0 OF t
+               WHERE t MEANS THE JOIN PLUS 5)
+
+#TRACE `both have a name` AT 0 WITH                   -- BREACHED, 9
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+-- The same words, with the WHERE on the line of the WITHIN: it belongs to the
+-- WITHIN, which is one of the duty's own lines.
+GIVETH A DEONTIC Person Act
+`both, on one line` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (    PARTY Cat MUST call WITHIN 30
+             HENCE shipping
+         WHERE
+             shipping MEANS
+               PARTY Bob MUST ship WITHIN 0 OF t WHERE t MEANS THE JOIN PLUS 5)
+
+#TRACE `both, on one line` AT 0 WITH                  -- BREACHED, 15
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+-- The condition of an IF that chooses the duty is worked out where it is
+-- written: THE JOIN there is Ann's 4, so the second duty is chosen.
+GIVETH A DEONTIC Person Act
+`an IF chooses` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (    PARTY Cat MUST call WITHIN 30
+             HENCE shipping
+         WHERE
+             shipping MEANS
+               IF THE JOIN GREATER THAN 5
+               THEN PARTY Bob MUST ship WITHIN 1
+               ELSE PARTY Bob MUST ship WITHIN 2)
+
+#TRACE `an IF chooses` AT 0 WITH                      -- BREACHED, 12
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+-- Given to a function: a duty is read where it ends up, a number where it is written.
+GIVEN next IS A DEONTIC Person Act
+GIVETH A DEONTIC Person Act
+`Cat calls, then` next MEANS
+  PARTY Cat MUST call WITHIN 30
+  HENCE next
+
+GIVEN day IS A NUMBER
+GIVETH A DEONTIC Person Act
+`Cat calls, then Bob ships by` day MEANS
+  PARTY Cat MUST call WITHIN 30
+  HENCE PARTY Bob MUST ship WITHIN 0 OF day
+
+GIVETH A DEONTIC Person Act
+`a duty is given` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE `Cat calls, then` (PARTY Bob MUST ship WITHIN 5 OF THE JOIN)
+
+#TRACE `a duty is given` AT 0 WITH                    -- BREACHED, 15
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`a number is given` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE `Cat calls, then Bob ships by` (THE JOIN PLUS 5)
+
+#TRACE `a number is given` AT 0 WITH                  -- BREACHED, 9; begun on 10, so failed on 10
+  PARTY Ann DOES pay AT 4
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)

@@ -1,0 +1,17 @@
+What this check does not cover:
+- Only `l4 run` is asked. `l4 batch`, `l4 explore`, `l4 lts`, the REPL, the service, the language server and the WASM build are not.
+- Only the nine words that read the norm log are compared: not the verdict of the contract, who is blamed, the residual that is printed, the entries of the log, the text or presence of a note, or what `l4 check` says.
+- A read that l4 refuses is counted and named, not judged: the check does not say whether the refusal was needed. A read as of an instant after the clock has to be refused, and that is all that is checked of it.
+- A read that carries a flag tells less than one that does not: the documents do not decide its point, and the flagged column of the table counts how many there are.
+- Every random contract has an ending (UNTIL, EXPIRES or a notice). Contracts without one are only in the hand-written cases of regressions/.
+- A read in the PROVIDED of an ordinary act is in one shape (a permission beside an UNTIL) and in the hand-written cases.
+- Times are whole days, and reads are put at an event or half a day or a day after it. A last day with a fraction of a day is not tested.
+- Traces that start on a date: whole days only, six shapes of EXPIRES, no notices. BEFORE and a deadline written as a date are not covered.
+- Windows on an ending line: AFTER and WITHIN on an UNTIL line, in one shape. A PROVIDED that reads the log on an ending line: on UNTIL lines, and never in a heading that also has an EXPIRES.
+- An EVERY group under an ending: one shape with EXPIRES and one with UNTIL, two members, a duty; much of it is flagged.
+- A rule that starts itself again: only under notices, and in one hand-written case.
+- No RECORD, COMMIT or RECALL, no BECAUSE, no rule input, no party or act that is worked out, no act whose argument matters but the day of a notice.
+- An ROR that is not run in step (a side that can refuse, or that reads an input nobody supplied) is not generated.
+- An ROR inside a part that ends: two sides in the families, up to three in the hand-written cases. An ROR round a part that can end is in neither. An ROR that is settled after the ending, by a remedy that was kept, is only in the hand-written cases, and so is a remedy that is owed in a RAND when that RAND is a side of an ROR.
+- One history per read, given in one call: no EVALTRACE that goes on from an earlier one, and no event dated before the one it follows.
+- The oracle is one reading of the specification. Where that reading is wrong and l4 has the same one, nothing here shows it.

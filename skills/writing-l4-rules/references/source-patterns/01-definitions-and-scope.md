@@ -525,7 +525,7 @@ sometimes skipped, and why that is right here), and the row-7 test in the closin
 **If the source says** a clause 1 that fixes the terms the rest of the instrument is written in. Both
 contracts in the corpus open exactly this way:
 
-> `` `Note Date` MEANS February 4 2024 ``; `` `Interest Rate Per Annum` MEANS 15% ``;
+> `` `Note Date` MEANS February 4 2025 ``; `` `Interest Rate Per Annum` MEANS 15% ``;
 > `` `Monthly Installments` MEANS 12 ``
 >
 > — `jl4/examples/legal/promissory-note.l4:9-19`, under the heading `` §§ `Basic Definitions` ``.
@@ -598,8 +598,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  Date (defined at daydate.l4:81:12-26) of type FUNCTION FROM DATETIME TO DATE
-  Date (defined at daydate.l4:70:12-26) of type FUNCTION FROM STRING TO MAYBE OF DATE
+  `Day & Date Definitions and Helpers`.`Date Constructors`.Date (defined at daydate.l4:109:12-26) of type FUNCTION FROM DATETIME TO DATE
+  `Day & Date Definitions and Helpers`.`Date Constructors`.Date (defined at daydate.l4:97:12-26) of type FUNCTION FROM STRING TO MAYBE OF DATE
   …
 ```
 

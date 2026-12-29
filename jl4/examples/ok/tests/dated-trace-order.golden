@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-trace-order.l4:14:1-16:40:
+  FULFILLED
+dated-trace-order.l4:18:1-20:39:
+  PARTY Bob MUST ship BEFORE 2026-06-09, Tuesday HENCE FULFILLED
+dated-trace-order.l4:22:1-24:39:
+  This #TRACE's events must be written in date order: an event at 2026-06-04, Thursday is written after 2026-06-05, Friday, the trace's start or an event before it.
+dated-trace-order.l4:26:1-27:40:
+  This #TRACE's events must be written in date order: an event at 2026-05-31, Sunday is written after 2026-06-01, Monday, the trace's start or an event before it.
+dated-trace-order.l4:29:1-32:29:
+  This #TRACE's events must be written in date order: an event at 2026-06-03, Wednesday is written after 2026-06-05, Friday, the trace's start or an event before it.

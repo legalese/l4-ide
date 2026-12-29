@@ -1,45 +1,61 @@
 -- Test JSONDECODE operator (JSON string to L4 values wrapped in EITHER)
 
+-- Each decode says which type it expects: a JSONDECODE with no type to go by
+-- is refused (smucclaw/l4-ide#993, ruled by Meng 2026-12-29).
+
 -- Test 1: Decode JSON primitives
-DECIDE decodeString IS
+GIVETH AN EITHER STRING STRING
+decodeString MEANS
   JSONDECODE "\"hello\""
 
-DECIDE decodeNumber IS
+GIVETH AN EITHER STRING NUMBER
+decodeNumber MEANS
   JSONDECODE "42"
 
-DECIDE decodeDecimal IS
+GIVETH AN EITHER STRING NUMBER
+decodeDecimal MEANS
   JSONDECODE "3.14"
 
-DECIDE decodeTrue IS
+GIVETH AN EITHER STRING BOOLEAN
+decodeTrue MEANS
   JSONDECODE "true"
 
-DECIDE decodeFalse IS
+GIVETH AN EITHER STRING BOOLEAN
+decodeFalse MEANS
   JSONDECODE "false"
 
-DECIDE decodeNull IS
+GIVETH AN EITHER STRING (MAYBE NUMBER)
+decodeNull MEANS
   JSONDECODE "null"
 
 -- Test 2: Decode JSON arrays to L4 lists
-DECIDE decodeEmptyArray IS
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+decodeEmptyArray MEANS
   JSONDECODE "[]"
 
-DECIDE decodeNumberArray IS
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+decodeNumberArray MEANS
   JSONDECODE "[1, 2, 3, 4, 5]"
 
-DECIDE decodeStringArray IS
+GIVETH AN EITHER STRING (LIST OF STRING)
+decodeStringArray MEANS
   JSONDECODE "[\"apple\", \"banana\", \"cherry\"]"
 
-DECIDE decodeBooleanArray IS
+GIVETH AN EITHER STRING (LIST OF BOOLEAN)
+decodeBooleanArray MEANS
   JSONDECODE "[true, false, true]"
 
-DECIDE decodeNestedArray IS
+GIVETH AN EITHER STRING (LIST OF (LIST OF NUMBER))
+decodeNestedArray MEANS
   JSONDECODE "[[1, 2], [3, 4], [5, 6]]"
 
 -- Test 3: Parse errors return LEFT with error message
-DECIDE decodeInvalidJson IS
+GIVETH AN EITHER STRING NUMBER
+decodeInvalidJson MEANS
   JSONDECODE "{not valid json"
 
-DECIDE decodeMalformed IS
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+decodeMalformed MEANS
   JSONDECODE "[1, 2, "
 
 -- Test 4: Extract values from EITHER using CONSIDER

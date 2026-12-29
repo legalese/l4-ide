@@ -79,6 +79,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Non-exhaustive pattern match](#non-exhaustive-pattern-match)
 - [Redundant pattern match branch](#redundant-pattern-match-branch)
 - [Non-exhaustive patterns at runtime](#non-exhaustive-patterns-at-runtime)
+- [A field the value does not have](#a-field-the-value-does-not-have)
 
 **Regulative rules**
 
@@ -90,9 +91,12 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A ban on the act that ends the part](#a-ban-on-the-act-that-ends-the-part)
 - [An ending line that names no act](#an-ending-line-that-names-no-act)
 - [A last day that is not a day](#a-last-day-that-is-not-a-day)
+- [A duty due after the last day](#a-duty-due-after-the-last-day)
+- [A ban that ends with its part](#a-ban-that-ends-with-its-part)
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -1087,7 +1091,7 @@ DECIDE `is ready` IS TRUE
 
 **Error:** `I could not find a module with this name: helpers`, then `Nothing it defines is in scope here; names you expected from it are reported as undefined.`, then `I have tried the following locations:` and the places that were tried, once each, in the order L4 looks. The standard library built into `l4` is listed at its own place, for example `the stdlib embedded in this binary (22 modules, not among them)`, or `the stdlib embedded in this binary (skipped: JL4_LIBRARY_PATH is set)` when that variable is set. On the command line, `l4` also prints `Warning | [Import Resolution] Module not found: helpers`.
 
-This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. Other commands, `l4 render`, `l4 nlg` and the transpilers among them, print the same error and still exit 0; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the measured list.
+This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. So does every other command that reads the file, `l4 render`, `l4 nlg` and the transpilers among them; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the list.
 
 An `IMPORT` names a module that is neither a standard library nor a file `helpers.l4` in your project's root folder or beside the importing file.
 This stops `l4 check`, `l4 run` and deploying, even if nothing from the module is used.
@@ -1281,20 +1285,21 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 
 What this does not cover:
 
-- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
-  The rest of that file is still evaluated.
+- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation by `l4 run`, the editor or the REPL.
+  The rest of that file is still evaluated there.
   So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
   What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
-- `l4 export`, in every format, `l4 verify` and `l4 state-graph` still write their output over a module whose import has errors.
-  The error does not make them fail: each exits with status 0 on a file it can convert, as it does when the import is clean.
-  `l4 export` and `l4 verify` print the error, and `l4 state-graph` does not.
-  The test that comes from each `#EVAL` or `#ASSERT` in the Catala output then has no expected value, and `l4 export catala` says that L4 produced no value for it.
+- A command that writes something made from the file, and not only a verdict on it, refuses a file with an `IMPORT` that finds no module, or whose imports do not all check, as it refuses a file that does not type-check.
+  These are `l4 export` in every format, `l4 nlg`, `l4 ontology`, `l4 state-graph`, `l4 trace`, `l4 lts`, `l4 explore` and `l4 batch` (with `--validate-only` too).
+  Each prints the errors, writes nothing, and exits with status 1.
+  `l4 verify`, `l4 prove`, `l4 coverage`, `l4 lint`, `l4 list-exports`, `l4 render`, `l4 deploy` and `l4 redeploy` also exit with status 1 on such a file, as they did before; `l4 render` still writes its document first.
+  Only `l4 run`, the editor and the REPL go on evaluating the rest of the file; `l4 run` then exits with status 1.
 - A bundle sent as a zip of files straight to the `/deployments` endpoint of jl4-service is still evaluated in one case.
   This holds for a service you run yourself and for Legalese Cloud, which accepts such a zip from a signed-in caller and passes it to the service as it is.
   When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions.
   A function that reads nothing from that module answers as usual.
   A function that reads a name from it gets an error that names the module and what is wrong with it: `` `the answer` is defined in lib.l4, which is not evaluated, because it reads `flag` and never declares it. Declare it in lib.l4 and deploy again. ``
-  `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [Using the l4 CLI](../../tutorials/getting-started/l4-cli.md#deploy-update-list-remove) says of `l4 deploy`, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
+  `l4 deploy` and `l4 redeploy` refuse such a file before they upload anything, as [l4 deploy](../../tutorials/getting-started/l4-cli/deploy.md#what-happens) says, and the editor's **Deploy** stays off for it, as [Deploy your rules](../../tutorials/deploying-rules/exporting-rules-for-deployment.md#step-3-deploy) says.
 
 **How to fix it:** fix the error in the imported module.
 The file's `#EVAL` lines run again once every module it imports, directly or not, checks.
@@ -1783,7 +1788,7 @@ The count is of steps, not of time, so the same file stops at the same place on 
 
 Working out a recorded value for the `Ledger:` block, after the line has its answer, is not counted: it has a limit of its own, and a value that goes past it shows `<could not be evaluated: showing this value took more than … steps>` in its place.
 
-The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. `l4 prove`, `l4 lts` and `l4 explore` stop such a line when it uses more than 2048 MB of memory, and their `--max-memory-mb` changes that. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
+The count limits how long a line runs, not how much memory it uses. A function that passes along a value it never looks at, such as `countUp n MEANS countUp (n + 1)`, where nothing reads `n`, keeps every one of those values, and can run out of memory long before it reaches the limit. `l4 prove`, `l4 lts` and `l4 explore` stop such a line when it uses more than 2048 MB of memory, and their `--max-memory-mb` changes that. The `--max-eval-memory-mb` option of `l4 run` stops it sooner: see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli/run.md#stopping-a-line-that-runs-too-long).
 
 An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a record of every step for its trace, so it may take at most 100,000 steps: `#EVALTRACE countDown 5` stops at `more than 100000 steps`, and its message adds `This one collects a trace, which keeps a record of every step, so it has a lower limit than the 10000000 steps of one that collects none.` `--max-steps N` sets both limits to N.
 
@@ -1801,7 +1806,7 @@ An `#EVALTRACE`, and a `:trace` or `:traceascii` line in the REPL, keeps a recor
 
 You asked `l4 run` or `l4 batch` for a time or memory limit, and an earlier `#EVAL`, `#ASSERT` or `#TRACE` went over it. That line says `I stopped the run`, and every line after it carries this message instead of an answer: none of them was worked out, so none of them is wrong. The earlier line can be in a file this one imports: L4 works out an imported file's lines too, though `l4 run` prints only this file's. When no line of this file says so, `l4 run` says on its error output where the run stopped. `l4 batch` stops at that row, even with `--continue-on-error`, and says on its error output which row it was and where the run stopped; an imported file's own line is worked out with every row, so it stops the batch at row 1.
 
-**How to fix it:** Fix the line that stopped the run, or give it a larger limit; see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli.md#stopping-a-line-that-runs-too-long).
+**How to fix it:** Fix the line that stopped the run, or give it a larger limit; see [Stopping a line that runs too long](../../tutorials/getting-started/l4-cli/run.md#stopping-a-line-that-runs-too-long).
 
 ---
 
@@ -2050,6 +2055,7 @@ What the check covers:
 - A NUMBER, a STRING or a DATE has no end of values, so a CONSIDER over one is complete only with an OTHERWISE, and the warning suggests it. A WHEN with a number or a piece of text, and an `EXACTLY` of one or of a value of an enumeration, matches that value, as in a [rule written as clauses](#multi-clause-decide-does-not-cover-all-cases). A CONSIDER written by hand reads numbers, pieces of text and `EXACTLY` exactly as the clauses do, so the two spellings of one rule warn alike. A keyed gap inside a pattern is suggested as a WHEN, with the key as the branches spell it, and a number repeated in another spelling is a redundant branch.
 - The builtin container types MAYBE, EITHER and LIST are checked, constructors and contents alike: a CONSIDER over a `MAYBE` with no `WHEN NOTHING` branch is warned about, and so is one over a `LIST` with no `WHEN EMPTY`. `WHEN JUST Red` over a `MAYBE Colour` asks for `WHEN JUST Green` and `WHEN JUST Blue`. A number or a piece of text nested in a pattern (`WHEN JUST 1`, `WHEN "a" FOLLOWED BY rest`) is read the same way.
 - A CONSIDER over an enumeration declared in an imported file gives no missing-case warning at all.
+- Branches for every party, or for every action, of an EVENT leave out a `WAITUNTIL`, which nobody acted in. The warning then asks for ``WHEN EVENT `_` `_` `_` THEN``; an OTHERWISE does as well. This is found even for parties of a type declared in an imported file. It is not added to a list that says it shows only the first of more. See [EVENT](../regulative/EVENT.md#event-as-a-type).
 - Past 64 missing branches to list, a CONSIDER with a number or a piece of text in a branch, written out or as the value of an `EXACTLY`, is told only what the branches without one leave open, as clauses are, and gets no warning when that list is too long as well.
   A CONSIDER with no such branch lists its first 128 missing branches instead, each a case that really is missing, where the check can read all its branches.
   The warning says when it lists only the first of more, and that adding them may not be enough: the check follows at most 128 cases still uncovered and gives up without a warning past that, which many added branches, or a CONSIDER of branches that each test several fields, can reach.
@@ -2098,11 +2104,13 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing value of an enumeration declared in another file gets no warning. A directive that stops this way makes `l4 run` exit with an error.
 The last line of the message is quoted as the program prints it; for a CONSIDER with more than 128 missing branches the warning lists only the first 128, and says so.
+
+When the event is a `WAITUNTIL`, which matches no branch that names a party or an action, the message says so; see [EVENT](../regulative/EVENT.md#event-as-a-type).
 
 **How to fix it:** Add branches for the missing cases, or an OTHERWISE branch for everything else. A CONSIDER over a NUMBER, a STRING or a DATE always needs an OTHERWISE.
 
@@ -2118,6 +2126,38 @@ Add a clause for this case, or end the clauses with one that matches every input
 Here `label` has a clause for `Active` and one for `Closed`, and was asked about `Suspended`. Add a clause for the missing case (the warning [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases) lists the clauses still needed), or end the list with a clause whose pattern matches anything. A rule with only one clause says "The only clause of `label` does not match these inputs." instead.
 
 A value that nobody supplied never produces this message: a `CONSIDER` on it stops with [Needed the value of an assumed term](#needed-the-value-of-an-assumed-term) instead, `OTHERWISE` or not.
+
+---
+
+<a id="eval-missing-field"></a>
+
+### A field the value does not have
+
+**Error:**
+
+```text
+`delivery` has no field `amount`: only `payment` has.
+Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+```
+
+A value of an enumeration can have fields that the others do not. `l4 check` lets you read such a field of any of them, and reading it stops with this error when the value turns out to be another one.
+
+**How to fix it:** Take the field in a CONSIDER, and give an answer for the rest:
+
+```l4
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount THEN amount
+  OTHERWISE 0
+
+#EVAL `the amount paid` delivery
+```
 
 ---
 
@@ -2223,6 +2263,17 @@ The warning prints the clause to write beside the part, so that the price outlas
      PARTY Seller MUST deliver WITHIN 10)
   RAND PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)
 ```
+
+The clause is a `MAY`, and not the `MUST` of the duty it waits for.
+The duty itself stays in the part, as the example shows.
+A `MUST` beside the part would still be owed when the part has ended, and breached when its time was over, so that the buyer's terminating before delivery would be a breach of the seller's duty.
+The warning says so under the clause.
+
+An ending before the duty is done drops the duty, with the clause as without it, as long as the duty is not then done afterwards.
+The clause is not ended with the part, so a duty done after the end, inside the clause's own time, makes the price owed: the buyer ends the contract on day 3, the seller delivers on day 5, and the price is owed and breached.
+
+Where the duty it waits for is a side of an `ROR` in the part, the warning adds that the clause is not a side of it: when the other side of the `ROR` is done as well, the `ROR` is fulfilled and the duty the warning shows goes with it, but beside the part that duty is owed after the performance, whatever the other side does.
+The warning says this only where the duty it waits for starts a side of the `ROR`; where that duty is deeper in a side, in a `HENCE`, the clause differs in the same way and the warning does not say so.
 
 Under the clause the warning says what it does not do by itself:
 
@@ -2381,11 +2432,162 @@ GIVETH A DEONTIC Party Action
 
 ---
 
+<a id="lint-duty-after-the-last-day"></a>
+
+### A duty due after the last day
+
+**Warning:** `This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, and `This duty is due after the last day of the term` for any other duty: one on its own, one of several joined with `RAND`, one branch of an `IF`, one arm of a `CONSIDER`, one in a rule with a `WHERE` or a `LET`, or one of several in a side of an `ROR`.
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) ROR (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
+
+A last day belongs to a term, the part under `EXPIRES`.
+When the last day is over the term ends, and a duty that is still pending is dropped.
+The run says so in a note.
+Here the payment is due on the 15th, and the term ends on the 10th, so the payment is dropped before it falls due.
+
+Most terms are written with `RAND`, and a member of a `RAND` starts with the term as a duty on its own does.
+Only the late member is named, and in the words for a duty on its own:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease with two duties` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
+
+This is a warning and not an error: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+L4 cannot tell which of the ways out below was meant.
+
+**How to fix it:** if the duty is meant to be done inside the term, give it a time inside the term, here `WITHIN 10` or less.
+
+If it is meant to survive the term, take it out and write it after the term, in its `HENCE`, or beside the term, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `return the keys` WITHIN 8
+  HENCE PARTY Tenant MUST `pay by next month` WITHIN 30
+```
+
+If it is meant to go with the term, nothing needs to be done.
+
+**When it is said:** where the last day (`EXPIRES ON n` or `EXPIRES AFTER n`) and the time of the duty can be compared when the file is checked, and the duty starts with the term.
+A number can be compared when it is written out, or when it is the name of a rule in the same file that has no inputs and is a plain number, as in `` `rent days` MEANS 15 ``; a name imported from another file, or a body that is itself a `WHERE` or `LET` that works out a number, is not followed.
+The warning shows a time as the author wrote it, `WITHIN` `` `rent days` ``.
+The duties that start with the term are the ones directly in it: a duty on its own, each member of a `RAND`, each side of an `ROR`, each branch of an `IF`, each arm of a `CONSIDER`, the body of a `WHERE` or a `LET`, the rule that a name calls (also when its inputs are given by name), what follows a `RECORD` with a `HENCE`, to any depth, and a duty of `EVERY` that has no `ONCE` or `UPON EACH` line.
+A duty in a rule with a `WHERE` or a `LET` is read as it is without them:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the rent` MEANS
+  PARTY who MUST `pay by next month` WITHIN 15
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Action
+`the lease with a where` MEANS
+  EXPIRES ON 10
+    `the rent`
+```
+
+A side of an `ROR` that is one duty is named as `This side of an ROR`, and so is one that is a rule with a `WHERE` or a `LET` over one duty.
+A side that is several duties is read duty by duty, and each is named as `This duty`.
+The time of the duty is `WITHIN b`, or `AFTER a WITHIN b`, which is due `a + b` days from the start of the term: `AFTER 6 WITHIN 5` against `EXPIRES ON 10` is due on the 11th, and is warned of.
+A duty inside a part that is itself inside the term, such as an `UNTIL` under an `EXPIRES`, starts with the term as well, and is read.
+When more than one last day reaches a duty, the warning names the earliest.
+A duty that two terms reach through one rule is named once, with the earlier last day.
+
+It is silent:
+
+- where a notice sets the last day, as in `EXPIRES ON end WHEN …`, or where the last day or the time of the duty is not a plain number (a sum such as `10 + 5`, a name that takes an input, a calendar date), or the time is counted from an anchor;
+- for an `AFTER` with no `WITHIN`, which opens a window and sets no time to do the duty;
+- where the duty starts after the term starts: it follows a `HENCE`, or stands in a `LEST`, however many duties are joined there;
+- for a `RAND` beside the term, joined to it and not inside it;
+- for a duty of `EVERY` that has a `ONCE` or `UPON EACH` line;
+- for a duty that is handed to a rule as an input, as in `` `pass it on` (PARTY Tenant MUST … WITHIN 15) ``: it starts where the rule uses it, which is not followed;
+- for a duty written as a lambda inside a `LET`, which starts where the lambda is applied, which is not followed;
+- for a permission (`MAY`) and for a ban (`SHANT`), wherever they stand;
+- for a duty due on the last day itself, which is inside the term.
+
+An `EXPIRES ON` names a day of the file's clock, and a `WITHIN` counts from where its term starts.
+The check reads both from the start of the trace.
+So a term that starts later, in the `HENCE` of another duty for instance, can have a duty that falls due after its last day and still be left without a warning: with `EXPIRES ON 10` in the `HENCE` of a duty that is done on day 7, a duty `WITHIN 5` is due on day 12.
+The warning is never said wrongly for that reason, only left unsaid.
+An `EXPIRES AFTER` counts from the start of its term as a `WITHIN` does, so there the two are compared exactly.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+---
+
+<a id="lint-ban-ends-with-the-term"></a>
+
+### A ban that ends with its part
+
+**Note:** `This ban ends when the term it is in ends (the ending on line 6):`
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+```
+
+A ban ends with the part it is in, when an `EXPIRES` or an `UNTIL` ends that part.
+A ban on subletting should end with the lease, and a duty of secrecy should not.
+L4 cannot tell which this is, so it says so of each ban in such a part, once, with the ban as the printer writes it: `SHANT` shows as `MUST NOT`, and a `PROVIDED` condition and the ban's own `WITHIN` are kept.
+It is information and not a warning: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+
+**How to fix it:** if the ban is meant to end with the part, nothing needs to be done.
+If it is meant to outlive the part, write it again after the part, in its `HENCE`, or beside the part, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+  HENCE PARTY Recipient SHANT `tell an outsider`
+```
+
+**When it is silent:**
+
+- for the shorthand `SHANT … UNTIL`, which is there to end a ban;
+- where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`; a neighbour joined with `RAND` that has an ending of its own does not count, because what is in its part ends with it, and only what follows its ending stands beside this one;
+- for a ban whose own `WITHIN` is a plain number that is not after a fixed last day, because the ban is over by then;
+- for a permission, which is not named, and for a ban of `EVERY`, which is not read;
+- for a ban in the `LEST` of a duty in the part, which is not read, and for a ban written after the ending, in its `HENCE`, which is not in the part.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+---
+
 <a id="lint-exit-by-ror"></a>
 
 ### A contract that is left by an ROR
 
-**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`
+**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`, or, for a permission that has a time, `This permission is one side of an ROR, and it has a time.`
 
 ```l4
 DECLARE Party IS ONE OF Buyer, Seller
@@ -2400,6 +2602,74 @@ An `ROR` is fulfilled as soon as one side is, so when the buyer terminates, the 
 
 **How to fix it:** if the permission is meant to end the contract, write it as a heading over the other side: `UNTIL PARTY Buyer DOES terminate`.
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+#### A permission with a time
+
+A permission that has a `WITHIN` or a `BEFORE`, with no `HENCE` or `LEST` of its own, does more than count as performing when it is used.
+If nobody uses it by then, it lapses, and a permission that lapses is fulfilled.
+An `ROR` is fulfilled as soon as one side is, so the lapse fulfils the whole `ROR`, and the duty on the other side goes with it, even a duty that falls due before the permission's time is over:
+
+```l4
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF terminate, repair
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)
+```
+
+With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused, and the repair that was due on day 60 is never owed.
+The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
+A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
+
+**How to fix it:** the ways differ in when the duty begins.
+
+If the duty begins only when the permission has lapsed (the landlord may terminate within 20 days, and otherwise must repair within 60), write the duty as the `LEST` of the permission, and count its time from the start with `OF THE ARMING`:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  PARTY Landlord MAY terminate WITHIN 20 HENCE FULFILLED
+    LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 gives `FULFILLED`.
+A repair done after day 20 and by day 60 is taken, and one done before day 20 is not: the duty has not begun, so it is breached on day 60.
+The warning offers this form only where the other side is one duty with `WITHIN` and a plain number of days, and nothing else: no `AFTER`, no `BEFORE`, no `HENCE`, no `LEST` of its own, and a time.
+Where the permission's time is a plain number smaller than the duty's, it prints the form.
+Where the permission's time is not a plain number, it says the form in words, and adds that the permission has to lapse before the duty's last day.
+For any other duty it prints the heading below alone.
+
+If the duty runs from the start, and using the permission ends it, so that doing the duty early counts, write the permission as a heading over the duty, with the same time, and the duty indented under it:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES terminate WITHIN 20
+    PARTY Landlord MUST repair WITHIN 60
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 ends the duty, and terminating after day 20 ends nothing.
+A repair done at any time by day 60 is taken, before day 20 as well.
+The duty goes indented under the heading: written at the same column, it does not parse (`parse/indentation`).
+`l4 check` notes that a time on an ending line does not end the part by itself ([A time on an ending line](#lint-time-on-an-ending-line)); here the time is the time to do the act in, which is what is meant, and the note can be left.
+
+For a duty that the `LEST` suits, where the permission lasts as long as the duty, or longer, the warning prints only the heading, and says why it does not offer the `LEST`: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+Both times have to be plain numbers for this, with an `AFTER` on the permission counted into its time.
+With the permission to day 80 and the repair due on day 60, a `LEST` written by hand begins the repair on day 80, with its day long past, so that nobody can perform it: nobody acting is a breach, and so is a repair on day 50, 80 or 85.
+A termination in time, which uses the permission, is the only run that is not a breach.
+The heading breaches on day 60 whatever is done after it, so that a termination on day 70 is too late, and a repair on day 50 is taken.
+The file [exit-by-ror-with-a-date.l4](../../../jl4/examples/ok/exit-by-ror-with-a-date.l4) runs both forms, with `WITHIN` and with `BEFORE`.
+
+Not said of these, which lapse in the same way and give `FULFILLED` when nobody acts:
+
+- a permission with a `HENCE` that is a duty, or a name that means `FULFILLED`;
+- a permission with a `LEST` of its own: a `LEST FULFILLED` fulfils the `ROR` all the same, but a `LEST` that is a duty starts that duty at the lapse, so that nobody acting is a breach;
+- a permission called by name, in an `EVERY`, under an `IF`, in a `RAND` with another permission, or under its own `UNTIL`;
+- a duty that exists only in the `LEST` of the other side;
+- an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
 
 ---
 
@@ -2455,6 +2725,22 @@ A breach names every failure that caused it, and a breach of a `RAND`, or of an 
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="eval-waituntil-part-used"></a>
+
+### The party or action of a WAITUNTIL
+
+**Error:**
+
+```text
+The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS. Only a comparison with EQUALS, or a pattern, can read the action of a WAITUNTIL, and it is equal to no action of yours.
+```
+
+A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted.
+
+**How to fix it:** Use the party or action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a `WAITUNTIL`. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
 
 ---
 

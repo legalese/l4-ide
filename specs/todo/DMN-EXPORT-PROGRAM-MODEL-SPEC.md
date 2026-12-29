@@ -1,10 +1,14 @@
 # DMN Export — Program Model
 
-_Status: **design, not yet implemented.** Supersedes the program model currently in
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, and it runs: `l4 export dmn FILE`, with `--flavor camunda` or `--flavor kie` (§13), and `l4 export dmn-md` for tables in Markdown (§8).
+The passages that say "not built" in their place were not all checked again.
+`main` has no `l4 export`.
+
+_Status (older, July 2026): **design, not yet implemented.** Supersedes the program model then in
 `jl4-core/src/L4/Dmn/{IR,Lower,Emit,Markdown}.hs`. Written 2026-07-26 on branch
 `mengwong/dmn-export`._
 
-**One-line summary.** The exporter today models an L4 module as _global scalars plus decisions
+**One-line summary.** The exporter of July 2026 modelled an L4 module as _global scalars plus decisions
 over them_ — the shape a module written with top-level `ASSUME` has. Idiomatic L4 is _functions
 over threaded records_. This spec replaces the program model rather than patching the symptoms,
 and does so from a single analysis: **un-lambda-lifting**.
@@ -5488,7 +5492,7 @@ not conflated:
 - **in a table cell**, a nullary reference to a date constant _does_ fold to a `VDate` endpoint,
   because inlining is what an endpoint means.
 
-`Date` is **lenient** (`daydate.l4:52-56` rolls `Date 32 1 2024` forward to 2024-02-01), so the fold
+`Date` is **lenient** (`daydate.l4:71-80` rolls `Date 32 1 2024` forward to 2024-02-01), so the fold
 **refuses** an out-of-range component rather than replicating the roll: putting a date in the
 artifact that the source does not obviously say would be worse than falling through. `YMD` is not
 folded at all — its body is an `IF … THEN candidate ELSE <ASSUME bottom>`, so a structural match
@@ -5513,12 +5517,12 @@ check and the same `oracleType … == DmnDate` guard the `Date d m y` arm alread
 
 **Why the old refusal was wrong, and not merely conservative.** §15.4 refused `YMD` on the ground
 that its body is an `IF … THEN candidate ELSE <ASSUME bottom>` and a structural match "would
-silently drop the refusal arm". Reading `daydate.l4:79-118`: `YMD`'s refusal arm fires exactly when
+silently drop the refusal arm". Reading `daydate.l4:111-139`: `YMD`'s refusal arm fires exactly when
 the component round-trip through the lenient `Date` fails — i.e. exactly when `(y, m, d)` is not a
 real calendar day — which is exactly when `fromGregorianValid` returns `Nothing` and the fold
 already declines. **The refusal and the fold have the same domain**, so folding cannot drop it.
 
-**What it cost.** `daydate.l4:79-100` documents `YMD` as the recommended constructor for new code
+**What it cost.** The `writing-l4-rules` skill recommends `YMD` as the constructor for new code
 (ISO order makes a day/month transposition harder to write; it refuses out-of-range components where
 `Date` silently rolls them). So the exporter penalised precisely the modules that took that advice:
 the recommended spelling emitted raw L4 (`YMD OF 1983, 1, 1`), which is a **Blocking**
@@ -6430,7 +6434,7 @@ No ruling in this spec covers imported values; the issue offered two options, an
   Every such module probed is one `l4 check` refuses too (a type mismatch, `check/implicit-crosses-import`), but the two tests are not the same, and they differ on one case found by the review of this branch (2026-11-26): an `IMPORT` that resolves to nothing is dropped before `Rules.evaluable` sees it, so in the review's probe a module `mid.l4` holding `` IMPORT `no-such-module` `` and `` `clean` MEANS 5 ``, imported by a `hop.l4` whose `pay2 h` is `h TIMES clean`, has `clean` copied as `5`, which is the value `l4 run` prints for `pay2 2` (10, while exiting 1), although `l4 check` refuses `mid.l4` (`import/module-not-found`); measured 2026-11-26.
   Following `l4 run`'s test rather than `l4 check`'s is decided by Claude 2026-11-26, pending Meng's review; `l4 check`'s would also require no blocking diagnostic in the import's closure.
   The refusal is of the whole module, so one unrelated error costs every constant in it, even one that reads nothing from the module with the error; that is the rule `l4 check` and `l4 run` already apply, and following it is decided by Claude 2026-11-26, pending Meng's review.
-  The export's exit code on such an importer is a separate gap, smucclaw/l4-ide#1110, which this branch does not fix: `l4 export dmn` exits 0 on a file `l4 check` refuses, as it does on `jl4/examples/not-ok/import/unresolved-unreferenced.l4`.
+  The export's exit code on such an importer was a separate gap, smucclaw/l4-ide#1110, which this branch did not fix: `l4 export dmn` exited 0 on a file `l4 check` refuses, as it did on `jl4/examples/not-ok/import/unresolved-unreferenced.l4`. It is mended since legalese/l4-ide#1485: the export is refused with `l4 check`'s test on the file's whole closure of imports, so it exits 1 and writes no model on such a file (checked 2026-12-29 on `jl4/examples/not-ok/import/unresolved-unreferenced.l4`), and the case of the preceding paragraph no longer reaches this rule from the command line.
   The copies a kept local decide reaches, directly or through another copy, join the emitted population after the module's own decides, with their requirement edges, and each carries an `Advisory` `D-IMPORTED` note (the model holds a copy of the value, not a link to it).
   `Advisory` rather than `Lossy`, because the copy answers what the imported module answers and what it loses is only the link, which no engine reads, is decided by Claude 2026-11-25, pending Meng's review.
   So is emitting the copies after the module's own decides, rather than before them or in the imported module's order: a reader of the DMN meets the module's own decisions first.

@@ -1,0 +1,25 @@
+-- A JSONDECODE with no type is reported only on a module with no other error.
+--
+-- An error in the rule that reads the decoded value leaves the decode's type
+-- unsolved too. Here `the z of a point` reads a field, `z`, that Point does not
+-- have, and that is the fault to report: the decode in the same rule has no type
+-- to go by only because the field read does not say one.
+-- The decode in `decode whatever` has no type either, and is not reported until
+-- the field is mended; the next run then says what remains.
+--
+-- Pinned for smucclaw/l4-ide#993 (ruled by Meng 2026-12-29).
+
+IMPORT prelude
+
+DECLARE Point HAS
+  x IS A NUMBER
+  y IS A NUMBER
+
+GIVEN s IS A STRING
+GIVETH A NUMBER
+`the z of a point` MEANS
+  CONSIDER JSONDECODE s
+    WHEN RIGHT p THEN p's z
+    WHEN LEFT message THEN 0
+
+DECIDE `decode whatever` s IS JSONDECODE s

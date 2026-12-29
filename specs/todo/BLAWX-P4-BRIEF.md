@@ -1,5 +1,9 @@
 # L4.Blawx P4 — implementation brief (the showcase ladder)
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done: this was the order for work that was finished in August 2026, and nothing in it is waiting to be built.
+The command is now `l4 export blawx FILE`, the code is in `jl4-core/src/L4/Blawx/`, and what was built is described in `BLAWX-EXPORT-SPEC.md` §10.
+`main` has none of it.
+
 _Working brief for Blawx phase P4, 2026-08-19. Authority chain:
 `specs/todo/BLAWX-EXPORT-SPEC.md` (§10 P4) and the P1/P3 briefs beside this one. Where this
 brief conflicts with the ruled spec, the spec wins and the conflict is a finding to report.

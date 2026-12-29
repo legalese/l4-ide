@@ -87,7 +87,6 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import Data.Maybe (fromMaybe)
 import Data.Ratio (denominator, numerator)
-import Data.Scientific (Scientific)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -102,6 +101,7 @@ import L4.Ledger.Row
 import L4.Ledger.Store (LedgerStore (..))
 import L4.Lts.List (TraceReport (..), reportJson)
 import L4.Parser (execProgramParser)
+import L4.Utils.Ratio (fromScientific, numberExpected)
 
 -- | The three routes, mounted under @\/deployments\/{id}@ beside the
 -- decision routes ("DataPlane").
@@ -143,7 +143,7 @@ data ProposeEvent = MkProposeEvent
   , decidedAgainst :: !(Maybe Int)
   , strict         :: !Bool
   , cells          :: ![Text]
-  , claimedAt      :: !(Maybe Scientific)
+  , claimedAt      :: !(Maybe Rational)
   }
 
 instance Aeson.FromJSON ProposeEvent where
@@ -155,7 +155,9 @@ instance Aeson.FromJSON ProposeEvent where
       <*> o Aeson..:? "decidedAgainst"
       <*> o Aeson..:? "strict" Aeson..!= False
       <*> o Aeson..:? "cells" Aeson..!= []
-      <*> o Aeson..:? "claimedAt"
+      <*> (o Aeson..:? "claimedAt" >>= traverse writtenOut)
+    where
+      writtenOut n = maybe (fail (Text.unpack numberExpected)) pure (fromScientific n)
 
 ----------------------------------------------------------------------------
 -- Handlers
@@ -197,7 +199,7 @@ proposeEventHandler deployIdText instanceIdText req = do
   let proposal = MkProposed
         { party = req.party
         , action = req.action
-        , claimedAt = toRational <$> req.claimedAt
+        , claimedAt = req.claimedAt
         , decidedAgainst = req.decidedAgainst
         , idempotencyKey = req.idempotencyKey
         , strict = req.strict

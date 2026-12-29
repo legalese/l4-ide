@@ -66,9 +66,11 @@ import L4.Evaluate.ValueLazy (Value (ValBreached))
 import L4.EvaluateLazy (EvalDirectiveResult (..), execEvalModuleWithDeonticLog, resolveEvalConfig)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
 import L4.EvaluateLazy.Machine (emptyEnvironment)
+import System.Timeout (timeout)
 import L4.Lts.Explore
 import L4.Lts.Marking (BlameEntry (..))
 import L4.Lts.Explore.Check
+import L4.Lts.Explore.By (ByResult (..), byGraph)
 import L4.EvaluateLazy.DeonticStep (NormKey (..))
 import L4.Syntax (DeonticModal (..))
 import L4.Lts.WhatIf
@@ -3371,8 +3373,10 @@ spec = describe "l4 explore" do
       -- side's own running duty was carried too); `l4 run` carries it. The count is this suite's own, and it moves when
       -- the key does: it explores with the default options and no library.
       g <- exploreSrc src "stale" json []
-      -- (142 became 132 when a lost side's duties were let go as soon as time went on, legalese/l4-ide#1200)
-      length g.gStates `shouldBe` 132
+      -- (142 became 132 when a lost side's duties were let go as soon as time went on, legalese/l4-ide#1200;
+      -- 132 became 148 when a provisional breach got its tick, legalese/l4-ide#1503: the clock leaving the instant
+      -- of the provisional states reaches 16 states that were not in the graph)
+      length g.gStates `shouldBe` 148
       [ v | s <- g.gStates, Just v <- [s.snVerdict], map (.beParty) v.bvFailures == [Just "erin", Just "alice"] ] `shouldSatisfy` (not . null)
     it "over the corpus files where a merge could have lost the order: every breached state has the evaluator's verdict on its path" do
       listing <- Text.readFile (root </> "jl4/examples/explore/breach-order/corpus-files.txt")
@@ -3592,6 +3596,408 @@ spec = describe "l4 explore" do
       it ("does not draw the act of the party the GIVEN names where a WITH supplies another: " <> Text.unpack name) do
         (_, _, acts) <- exploreReads name
         filter ("DOES pay" `Text.isInfixOf`) acts `shouldBe` []
+  describe "18. a deadline counted from THE ARMING is in the state under --grid (legalese/l4-ide#1489)" do
+    -- P may counter-sign (z) within 4 days; then P must pay (x) on day 6; then Q must deliver (y)
+    -- within 5 days of the counter-signing. Counter-signed on day 0, delivery is due on day 5;
+    -- counter-signed on day 4, it is due on day 9. Both histories are at clock 6 after the
+    -- payment, and the text of what they wait on is the same.
+    let armedSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q"
+          , "DECLARE Step IS ONE OF x, y, z"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS"
+          , "  PARTY P MAY z WITHIN 4"
+          , "    HENCE (PARTY P MUST x WITHIN 0 OF 6 HENCE (PARTY Q MUST y WITHIN 5 OF THE ARMING))" ]
+        -- a state is named by the history that first reached it: two histories with one key are one state, named by the first
+        paidAfter zAt = [ "PARTY P DOES z AT " <> zAt, "PARTY P DOES x AT 6" ]
+        statesAfter g evs = [ st | st <- g.gStates, st.snEvents == evs ]
+        gridOf = exploreSrc armedSrc "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 12} []
+        edgesAfter g evs = [ (t, st') | st <- statesAfter g evs, t <- g.gTransitions, t.tnFrom == st.snId, st' <- g.gStates, st'.snId == t.tnTo ]
+    -- (the control: the first history to reach this state is this one, so the state is there with or without the fix)
+    it "after the counter-signing on day 0 and the payment on day 6 the delivery is due on day 5, and a delivery then breaches, as l4 run says" do
+      g <- gridOf
+      [ t.tnLabel | (t, _) <- edgesAfter g (paidAfter "0"), t.tnKind == EdgeTick ] `shouldBe` ["time passes the deadline 5 (WAITUNTIL 6)"]
+      let deliveries = [ st' | (t, st') <- edgesAfter g (paidAfter "0"), t.tnKind == EdgeAct ]
+      (not (null deliveries), all (isJust . (.snVerdict)) deliveries) `shouldBe` (True, True)
+    it "after the counter-signing on day 4 and the payment on day 6 the delivery is due on day 9, and a delivery then fulfils, as l4 run says: the day it counts from is in the state" do
+      g <- gridOf
+      [ t.tnLabel | (t, _) <- edgesAfter g (paidAfter "4"), t.tnKind == EdgeTick ] `shouldBe` ["time passes the deadline 9 (WAITUNTIL 10)"]
+      let deliveries = [ st' | (t, st') <- edgesAfter g (paidAfter "4"), t.tnKind == EdgeAct ]
+      (not (null deliveries), any (isJust . (.snVerdict)) deliveries) `shouldBe` (True, False)
+    -- the same, with the duty that arms the delivery still waiting when the clock reaches it, beside another duty
+    -- that R meets on day 1: at clock 1 both histories wait on P's payment, due on day 8 in both, and print alike
+    -- (after R's act the duty has looked at an event, and its residual counts its deadline from the clock);
+    -- only the day on which the payment duty was entered tells them apart, and the delivery counts 5 days
+    -- from it (legalese/l4-ide#1489, the review of the first mend)
+    let parallelSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q, R"
+          , "DECLARE Step IS ONE OF x, y, z, w"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS"
+          , "  (PARTY P MAY z WITHIN 4"
+          , "    HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE (PARTY Q MUST y WITHIN 5 OF THE ARMING)))"
+          , "  RAND (PARTY R MAY w WITHIN 4)" ]
+        gridParallel = exploreSrc parallelSrc "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 10} []
+        parallelAfter zAt = [ "PARTY P DOES z AT " <> zAt, "PARTY R DOES w AT 1", "PARTY P DOES x AT 2" ]
+        -- a history is followed along the edges of the graph, not looked up by the first path to a state: that path may be another
+        followIn g = foldl step (Just 0)
+          where
+            step (Just i) e = case
+              [ t.tnTo | t <- g.gTransitions, t.tnFrom == i
+                       , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+                       , Text.unwords (Text.words (prettyLayout ev)) == e ] of
+                next : _ -> Just next
+                [] -> Nothing
+            step Nothing _ = Nothing
+        ticksAfter g walk = [ t.tnLabel | Just i <- [followIn g walk], t <- g.gTransitions, t.tnFrom == i, t.tnKind == EdgeTick ]
+        -- the two histories are both in the graph, in two states, and the delivery is due on the day each one's run says
+        twoStates g walkA walkB ticksA ticksB = do
+          (isJust (followIn g walkA), isJust (followIn g walkB)) `shouldBe` (True, True)
+          followIn g walkA `shouldNotBe` followIn g walkB
+          (ticksAfter g walkA, ticksAfter g walkB) `shouldBe` (ticksA, ticksB)
+    it "when the duty that arms the delivery was entered on day 0 or on day 1, and waited beside another until day 1, the delivery is due on day 5 or on day 6, in two states" do
+      g <- gridParallel
+      twoStates g (parallelAfter "0") (parallelAfter "1") ["time passes the deadline 5 (WAITUNTIL 6)"] ["time passes the deadline 6 (WAITUNTIL 7)"]
+    -- a barrier hands on its HENCE through its members, which hold a sentinel and not the HENCE itself: the delivery
+    -- after ONCE ALL HAVE counts from when the barrier was armed, on day 0 or on day 1
+    let barrierSrc = Text.unlines
+          [ "DECLARE Actor IS ONE OF"
+          , "    Landlord HAS name IS A STRING"
+          , "    Tenant   HAS name IS A STRING"
+          , "DECLARE Action IS ONE OF"
+          , "    Sign    HAS signer IS AN Actor"
+          , "    Deliver HAS who    IS AN Actor"
+          , "    Start   HAS who    IS AN Actor"
+          , "    Wave    HAS who    IS AN Actor"
+          , "theLandlord MEANS Landlord OF \"Ms Ng\""
+          , "alice       MEANS Tenant OF \"Alice\""
+          , "bob         MEANS Tenant OF \"Bob\""
+          , "tenants     MEANS LIST alice, bob"
+          , "GIVETH A DEONTIC Actor Action"
+          , "fe MEANS"
+          , "  (PARTY alice MAY Start alice WITHIN 4"
+          , "    HENCE (EVERY Tenant t IN tenants MUST Sign t WITHIN 0 OF 12"
+          , "             ONCE ALL HAVE"
+          , "             HENCE (PARTY theLandlord MUST Deliver theLandlord WITHIN 5 OF THE ARMING)))"
+          , "  RAND (PARTY bob MAY Wave bob WITHIN 4)" ]
+        barrierAfter startAt =
+          [ "PARTY alice DOES Start OF alice AT " <> startAt, "PARTY Tenant OF \"Bob\" DOES Wave OF (Tenant OF \"Bob\") AT 1"
+          , "PARTY Tenant OF \"Alice\" DOES Sign OF (Tenant OF \"Alice\") AT 2", "PARTY Tenant OF \"Bob\" DOES Sign OF (Tenant OF \"Bob\") AT 2" ]
+    it "when the barrier was armed on day 0 or on day 1, and waited beside another duty until day 1, the delivery after it is due on day 5 or on day 6, in two states" do
+      g <- exploreSrc barrierSrc "fe" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 8} []
+      twoStates g (barrierAfter "0") (barrierAfter "1") ["time passes the deadline 5 (WAITUNTIL 6)"] ["time passes the deadline 6 (WAITUNTIL 7)"]
+    -- one continuation handed to two branches: once the first is worked out it is an obligation, and the second is armed
+    -- at another instant than the first
+    let sharedSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q, R"
+          , "DECLARE Step IS ONE OF x, y, z, w, v"
+          , "GIVEN k IS A DEONTIC Who Step"
+          , "GIVETH A DEONTIC Who Step"
+          , "both k MEANS"
+          , "  (PARTY P MAY z WITHIN 4"
+          , "     HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE k))"
+          , "  RAND"
+          , "  (PARTY R MAY w WITHIN 4"
+          , "     HENCE (PARTY R MUST v WITHIN 0 OF 8 HENCE k))"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS both (PARTY Q MUST y WITHIN 5 OF THE ARMING)" ]
+        sharedAfter = [ "PARTY R DOES w AT 0", "PARTY P DOES z AT 1", "PARTY P DOES x AT 2", "PARTY Q DOES y AT 3", "PARTY R DOES v AT 4" ]
+        sharedLate = [ "PARTY P DOES z AT 1", "PARTY R DOES w AT 1", "PARTY P DOES x AT 2", "PARTY Q DOES y AT 3", "PARTY R DOES v AT 4" ]
+    it "when R's duty was entered on day 0 or on day 1, the delivery after it is due on day 5 or on day 6, in two states, though the continuation was worked out once for P's" do
+      g <- exploreSrc sharedSrc "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 8} []
+      twoStates g sharedAfter sharedLate ["time passes the deadline 5 (WAITUNTIL 6)"] ["time passes the deadline 6 (WAITUNTIL 7)"]
+    -- THE ARMING two duties down is that duty's own: the state does not keep when the first was armed for it
+    -- (305 states at --grid 1 --until 12, where a key that kept it drew 319, measured on the build before 2026-12-29).
+    -- The count is this contract's, and it moves with anything that changes what the explorer draws; the 319 is what
+    -- fails it when the pruning is taken out
+    let deepSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q, R, S"
+          , "DECLARE Step IS ONE OF x, y, z, w, s"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS"
+          , "  (PARTY P MAY z WITHIN 4"
+          , "    HENCE (PARTY P MUST x WITHIN 0 OF 8"
+          , "      HENCE (PARTY S MUST s WITHIN 20"
+          , "        HENCE (PARTY Q MUST y WITHIN 5 OF THE ARMING))))"
+          , "  RAND (PARTY R MAY w WITHIN 4)" ]
+    it "does not keep when a duty was armed for a continuation that reads only the arming of a duty after it" do
+      g <- exploreSrc deepSrc "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 12} []
+      length g.gStates `shouldBe` 305
+    -- a rule that comes round (a rent that is owed again) names itself: the test of what it hands on followed the name for ever
+    -- when the module wrote THE ARMING anywhere (22 states at --grid 1 --until 12; before 2026-12-29 the exploration did not end)
+    let rentSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q"
+          , "DECLARE Step IS ONE OF x, y"
+          , "GIVETH A DEONTIC Who Step"
+          , "unused MEANS PARTY Q MUST y WITHIN 5 OF THE ARMING"
+          , "GIVETH A DEONTIC Who Step"
+          , "rent MEANS PARTY Q MUST y WITHIN 5 HENCE rent"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS PARTY P MUST x WITHIN 5 HENCE rent" ]
+    it "ends on a rule that names itself, in a module that writes THE ARMING elsewhere" do
+      r <- timeout 120000000 (exploreSrc rentSrc "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 12} [])
+      fmap (length . (.gStates)) r `shouldBe` Just 22
+    -- a continuation worked out once, and handed to two branches, that is a compound: its operands are read for what counts
+    -- from the arming, as a lone obligation is
+    let compoundSrc = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q, R, S"
+          , "DECLARE Step IS ONE OF x, y, z, w, v, s"
+          , "GIVEN k IS A DEONTIC Who Step"
+          , "GIVETH A DEONTIC Who Step"
+          , "both k MEANS"
+          , "  (PARTY P MAY z WITHIN 4"
+          , "     HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE k))"
+          , "  RAND"
+          , "  (PARTY R MAY w WITHIN 4"
+          , "     HENCE (PARTY R MUST v WITHIN 0 OF 8 HENCE k))"
+          , "GIVETH A DEONTIC Who Step"
+          , "e2 MEANS both ((PARTY Q MUST y WITHIN 5 OF THE ARMING) RAND (PARTY S MUST s WITHIN 20))" ]
+        compoundA = [ "PARTY R DOES w AT 0", "PARTY P DOES z AT 1", "PARTY P DOES x AT 2" ]
+        compoundB = [ "PARTY P DOES z AT 1", "PARTY R DOES w AT 1", "PARTY P DOES x AT 2" ]
+    it "when a RAND handed to two branches was armed on day 0 or on day 1, the histories are two states" do
+      g <- exploreSrc compoundSrc "e2" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 3} []
+      (isJust (followIn g compoundA), isJust (followIn g compoundB)) `shouldBe` (True, True)
+      followIn g compoundA `shouldNotBe` followIn g compoundB
+    -- the same, for every other form in which a continuation already worked out can be handed on: an EVERY, a field of
+    -- a record, a cell of a list, a function that is called where it is handed on, a duty whose guard reads THE ARMING,
+    -- and a rule that a RECALL works out again (what it first answered does not count from the arming, what it answers
+    -- after the record does)
+    let who = "DECLARE Who IS ONE OF P, Q, R, S"
+        step = "DECLARE Step IS ONE OF x, y, z, w, v, s"
+        delivery = "PARTY Q MAY y WITHIN 5 OF THE ARMING HENCE (PARTY S MAY s WITHIN 3)"
+        contract = "GIVETH A DEONTIC Who Step"
+        handing decls givenK next k = Text.unlines $ [who, step] <> decls <>
+          [ "GIVEN k IS " <> givenK
+          , contract
+          , "both k MEANS"
+          , "  (PARTY P MAY z WITHIN 4 HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE (" <> next <> ")))"
+          , "  RAND (PARTY R MAY w WITHIN 4 HENCE (PARTY R MUST v WITHIN 0 OF 8 HENCE (" <> next <> ")))"
+          , contract
+          , "e MEANS both (" <> k <> ")" ]
+        plainly = handing [] "A DEONTIC Who Step" "k"
+        handedOn =
+          [ ("an EVERY ... ONCE ALL HAVE", plainly "EVERY t IN (LIST Q) MAY y WITHIN 5 OF THE ARMING ONCE ALL HAVE HENCE (PARTY S MAY s WITHIN 3)", [])
+          , ("an EVERY ... UPON EACH", plainly "EVERY t IN (LIST Q) MAY y WITHIN 5 OF THE ARMING UPON EACH HENCE (PARTY S MAY s WITHIN 3)", [])
+          , ("a field of a record", handing ["DECLARE Terms HAS next IS A DEONTIC Who Step"] "A Terms" "k's next" ("Terms WITH next IS (" <> delivery <> ")"), [])
+          , ("a cell of a list", handing ["GIVEN l IS A LIST OF DEONTIC Who Step", contract, "one l MEANS", "  CONSIDER l", "    WHEN EMPTY THEN FULFILLED", "    WHEN a FOLLOWED BY more THEN a"]
+              "A LIST OF DEONTIC Who Step" "one k" ("LIST (" <> delivery <> ")"), [])
+          , ("a function", handing [] "A FUNCTION FROM NUMBER TO DEONTIC Who Step" "k 1" ("GIVEN n YIELD (" <> delivery <> ")"), [])
+          , ("a duty whose guard reads THE ARMING", plainly "PARTY Q MAY y PROVIDED THE TIME OF THE ACTION AT LEAST (THE ARMING PLUS 5) WITHIN 0 OF 8 HENCE (PARTY S MAY s WITHIN 3)", [])
+          , ("a rule that a RECALL works out again", handing ["GIVEN m IS A MAYBE BOOLEAN", "GIVETH A BOOLEAN", "`is set` m MEANS", "  CONSIDER m", "    WHEN NOTHING THEN FALSE", "    WHEN JUST b THEN b"] "A DEONTIC Who Step" "k"
+              ("IF `is set` (RECALL Q's `flag`) THEN (" <> delivery <> ") ELSE (PARTY Q MAY y WITHIN 0 OF 3 HENCE (RECORD `flag` IS TRUE HENCE FULFILLED))"), ["PARTY Q DOES y AT 3"]) ]
+    forM_ handedOn \ (form, src, further) ->
+      it ("when " <> form <> " was handed to two branches and one was armed on day 0 or on day 1, the histories are two states") do
+        g <- exploreSrc src "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 4} []
+        let (a, b) = (compoundA <> further, compoundB <> further)
+        (isJust (followIn g a), isJust (followIn g b)) `shouldBe` (True, True)
+        followIn g a `shouldNotBe` followIn g b
+    -- an instant that the guard of a live duty reads is in no deadline: Q may claim (y) up to day 5 and from 5 days
+    -- after the counter-signing, so on day 5 only the history that signed on day 0 can
+    let guarded k decls = Text.unlines $ [who, step] <> decls <>
+          [ contract
+          , "e MEANS"
+          , "  (PARTY P MAY z WITHIN 4 HENCE (PARTY P MUST x WITHIN 0 OF 8 HENCE (" <> k <> ")))"
+          , "  RAND (PARTY R MAY w WITHIN 4)" ]
+        claim t = "PARTY Q MAY y PROVIDED THE TIME OF THE ACTION AT LEAST (" <> t <> " PLUS 5) WITHIN 0 OF 5 HENCE (PARTY S MAY s WITHIN 3)"
+        guards =
+          [ ("in the guard", guarded (claim "THE ARMING") [])
+          , ("under a WHERE name", guarded ("(" <> claim "t" <> ") WHERE t MEANS THE ARMING") [])
+          , ("as an argument", guarded "mk THE ARMING" ["GIVEN a IS A NUMBER", contract, "mk a MEANS " <> claim "a"]) ]
+        claimsOnDay5 g walk = or [ "PARTY S MAY s" `Text.isInfixOf` st.snResidual | Just i <- [followIn g (walk <> ["PARTY Q DOES y AT 5"])], st <- g.gStates, st.snId == i ]
+    forM_ guards \ (form, src) ->
+      it ("when the guard of a live duty reads THE ARMING, written " <> form <> ", the histories are two states, and only one can claim") do
+        g <- exploreSrc src "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 6} []
+        (isJust (followIn g (parallelAfter "0")), isJust (followIn g (parallelAfter "1"))) `shouldBe` (True, True)
+        followIn g (parallelAfter "0") `shouldNotBe` followIn g (parallelAfter "1")
+        (claimsOnDay5 g (parallelAfter "0"), claimsOnDay5 g (parallelAfter "1")) `shouldBe` (True, False)
+    -- the text of the key writes a name that two parts share once. Here the first to write `t` is a duty already worked
+    -- out that has it in its HENCE, and the second is the guard of a live duty, through an argument: the instant is
+    -- said where the name is first written, or it is said nowhere
+    let sharedName = Text.unlines
+          [ who, step
+          , "GIVEN k IS A DEONTIC Who Step, a IS A NUMBER"
+          , contract
+          , "three k a MEANS (PARTY R MAY w WITHIN 0 OF 9 HENCE k) RAND (PARTY S MAY s PROVIDED a AT LEAST 1 WITHIN 0 OF 9 HENCE (PARTY P MAY v WITHIN 1)) RAND k"
+          , contract
+          , "e MEANS"
+          , "  PARTY P MAY z WITHIN 1"
+          , "    HENCE (PARTY P MUST x WITHIN 0 OF 8"
+          , "      HENCE (three (PARTY Q MAY y WITHIN 3 HENCE (PARTY S MAY s PROVIDED t AT LEAST 1 WITHIN 2)) t WHERE t MEANS THE ARMING))" ]
+        sharedNameAfter zAt = [ "PARTY P DOES z AT " <> zAt, "PARTY P DOES x AT 2" ]
+        servedOn3 g walk = or [ "PARTY P MAY v" `Text.isInfixOf` st.snResidual | Just i <- [followIn g (walk <> ["PARTY S DOES s AT 3"])], st <- g.gStates, st.snId == i ]
+    it "when a duty already worked out and the guard of a live duty share the name of an instant, the histories are two states, and only one can serve" do
+      g <- exploreSrc sharedName "e" defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 4} []
+      (isJust (followIn g (sharedNameAfter "0")), isJust (followIn g (sharedNameAfter "1"))) `shouldBe` (True, True)
+      followIn g (sharedNameAfter "0") `shouldNotBe` followIn g (sharedNameAfter "1")
+      (servedOn3 g (sharedNameAfter "0"), servedOn3 g (sharedNameAfter "1")) `shouldBe` (False, True)
+    -- the instants in the state are read off the machine, and the start of the trace is the one instant it may
+    -- not have worked out yet: a contract started on a date draws as many states as it draws from 0
+    let handOnSrc at = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q"
+          , "DECLARE Step IS ONE OF x, y, z, w"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS"
+          , "  PARTY P MAY z WITHIN 3"
+          , "    HENCE (PARTY P MUST x WITHIN 4 HENCE (PARTY Q MUST y WITHIN 6 OF THE ARMING))"
+          , "    LEST (PARTY Q MAY w WITHIN 4)"
+          , "#TRACE e AT " <> at <> " WITH"
+          , "  WAITUNTIL " <> at ]
+    it "draws as many states from a trace started on a date as from one started at 0" do
+      zero <- exploreTraced (handOnSrc "0") defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 20}
+      dated <- exploreTraced (handOnSrc "(DATE_FROM_DMY 1 1 2026)") defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 740000}
+      (length zero.gStates, length dated.gStates) `shouldBe` (44, 44)
+  describe "19. an act that no rule reads is told apart by its field (legalese/l4-ide#1528)" do
+    -- carol may not do any act (a bare variable matches whatever she does) within 2 days, nor may
+    -- gus; dave may stop. Carol pays 7 or 5, dave stops, gus pays 5, all on day 0: every side is lost,
+    -- and the breach names the act of the first failure, which is carol's, so it differs between the
+    -- two histories. The machine never reads the act that a bare variable matches, so its log can
+    -- not say which act it was and the state's key has to take it from the path.
+    let bareActsSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave, gus"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`bare` MEANS"
+          , "       (PARTY carol SHANT x WITHIN 2)"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")"
+          , "  ROR  (PARTY gus SHANT x WITHIN 2)" ]
+        coinPath coin = [ "PARTY carol DOES pay OF " <> coin <> " AT 0", "PARTY dave DOES stop AT 0", "PARTY gus DOES pay OF five AT 0" ]
+        statesAt g evs = [ st | st <- g.gStates, st.snEvents == evs ]
+    it "draws the histories that differ only in carol's coin as two states, each naming its own act" do
+      g <- exploreSrc bareActsSrc "bare" defaultExploreOptions []
+      let five = statesAt g (coinPath "five")
+          seven = statesAt g (coinPath "seven")
+      (length five, length seven, map (.snId) five == map (.snId) seven) `shouldBe` (1, 1, False)
+      let named coin = Text.isInfixOf ("who did action pay OF " <> coin <> " at 0") . Text.unwords . Text.words . (.snResidual)
+      (map (named "five") five, map (named "seven") seven) `shouldBe` ([True], [True])
+    it "says nothing untried: the exploration is complete" do
+      g <- exploreSrc bareActsSrc "bare" defaultExploreOptions []
+      coverageComplete g.gCoverage `shouldBe` True
+    -- carol holds two norms at once, so she can do two acts at day 0, and the log (a bare variable never reads
+    -- the act) does not say which of them showed a failure of a lost side: the line holds both, in the order they came
+    let twoActsSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`par` MEANS"
+          , "       ((PARTY carol SHANT x WITHIN 2) RAND (PARTY carol MUST stop WITHIN 2))"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")" ]
+    it "keeps the acts of one party at one instant in the line: 64 states, where a line that names none of them gives 61" do
+      g <- exploreSrc twoActsSrc "par" defaultExploreOptions []
+      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (64, True)
+    -- carol holds a prohibition with a bare variable, which any act of hers violates, and two duties that stay live
+    -- after it. She pays seven (which violates the prohibition and is no duty of hers), and then does the other two
+    -- acts at day 0 in either order. The log does not say which of the three showed the failure of a lost side, and the
+    -- act that did is the first in both, so only the order of the other two tells the histories apart: each order is a
+    -- state of its own, though the order cannot matter to the run (more states than a contract written out, never fewer)
+    let orderSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`ban3` MEANS"
+          , "       ((PARTY carol SHANT x WITHIN 2) RAND (PARTY carol MUST stop WITHIN 2) RAND (PARTY carol MUST pay OF five WITHIN 2))"
+          , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")" ]
+        threeActs second third = [ "PARTY carol DOES pay OF seven AT 0", "PARTY carol DOES " <> second <> " AT 0", "PARTY carol DOES " <> third <> " AT 0" ]
+        -- a history is followed along the edges of the graph, not looked up by the first path to a state: that path may be another
+        followIn g = foldl step (Just 0)
+          where
+            step (Just i) e = case
+              [ t.tnTo | t <- g.gTransitions, t.tnFrom == i
+                       , Just ev <- [Map.lookup (t.tnFrom, t.tnLabel, t.tnTo) g.gEdgeEvents]
+                       , Text.unwords (Text.words (prettyLayout ev)) == e ] of
+                next : _ -> Just next
+                [] -> Nothing
+            step Nothing _ = Nothing
+    it "tells two acts of one party at one instant apart by their order: each order is a state of its own" do
+      g <- exploreSrc orderSrc "ban3" defaultExploreOptions []
+      let stopFirst = followIn g (threeActs "stop" "pay OF five")
+          payFirst = followIn g (threeActs "pay OF five" "stop")
+      (isJust stopFirst, isJust payFirst, stopFirst /= payFirst) `shouldBe` (True, True, True)
+    -- a declared breach prints a party and a reason and not the act that led to it: two acts that differ only in
+    -- the coin, which no rule reads here, are one state there, as they were before the act was taken from the path
+    let declaredSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Coin IS ONE OF five, seven"
+          , "DECLARE Step IS ONE OF"
+          , "  pay HAS amount IS A Coin"
+          , "  stop"
+          , "GIVETH A DEONTIC Person Step"
+          , "`via` MEANS"
+          , "       (PARTY carol MUST x WITHIN 2 HENCE BREACH BY carol BECAUSE \"r\")"
+          , "  ROR  (PARTY dave SHANT stop WITHIN 2)" ]
+    it "does not tell two acts apart by a coin that the breach after them never prints: 19 states" do
+      g <- exploreSrc declaredSrc "via" defaultExploreOptions []
+      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (19, True)
+  describe "20. a breach that may still grow is settled by the clock leaving its instant (legalese/l4-ide#1503)" do
+    -- ann may not tell for 4 days and ben must pay within 7. Ann tells on day 0: the contract is breached, and
+    -- ben's duty is still open, so another failure may turn out to have happened at that same instant and the
+    -- breach is provisional. A run says the breach is final once an event is at a later instant, though no
+    -- deadline is crossed; the graph draws that as one more tick.
+    let dealSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF ann, ben"
+          , "DECLARE Act IS ONE OF tell, pay"
+          , "GIVETH A DEONTIC Person Act"
+          , "`deal` MEANS"
+          , "  (PARTY ann SHANT tell WITHIN 4)"
+          , "  RAND"
+          , "  (PARTY ben MUST pay WITHIN 7)" ]
+        provisionalOf st = maybe False (.bvProvisional) st.snVerdict
+        settleEdges g = [ (t, from, to) | t <- g.gTransitions, isSettleTickLabel t.tnLabel
+                                         , from <- g.gStates, from.snId == t.tnFrom, to <- g.gStates, to.snId == t.tnTo ]
+    it "draws one tick from a provisional breach to the same breach, final, and from no other state" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions []
+      let edges = settleEdges g
+          provisional = [ st | st <- g.gStates, provisionalOf st ]
+      (length edges, length provisional) `shouldBe` (3, 3)
+      -- each provisional breach has its tick, which leads to the breach it was, no longer provisional, one instant on
+      sort [ from.snId | (_, from, _) <- edges ] `shouldBe` sort [ st.snId | st <- provisional ]
+      [ (provisionalOf to, fmap (.bvDecisive) to.snVerdict == fmap (.bvDecisive) from.snVerdict, to.snClock > from.snClock, t.tnKind == EdgeTick) | (t, from, to) <- edges ]
+        `shouldBe` replicate 3 (False, True, True, True)
+    it "draws it a point of the grid on, with the clock in the state" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions {eoTime = Grid 2, eoUntil = Just 12} []
+      [ (from.snClock, to.snClock, provisionalOf to) | (_, from, to) <- settleEdges g, from.snClock == 0 ] `shouldBe` [(0, 2, False)]
+    it "is no move of `--by`: its answer on a graph is the same with the settle edges taken out, even where one is a state's only edge" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions []
+      let isSettle t = isSettleTickLabel t.tnLabel
+          without gr = gr {gTransitions = filter (not . isSettle) gr.gTransitions}
+          -- the first provisional state with nothing else to do: it has no act and no deadline
+          stuck = case [ st.snId | st <- g.gStates, provisionalOf st ] of
+            i : _ -> g {gTransitions = [ t | t <- g.gTransitions, t.tnFrom /= i || isSettle t ]}
+            [] -> g
+          answer gr = let r = byGraph "ann" Nothing gr in (r.brClass, r.brOpen, r.brRests, r.brWhy)
+      answer g `shouldBe` answer (without g)
+      answer stuck `shouldBe` answer (without stuck)
+    it "does not draw it past the clock bound, and says so" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions {eoUntil = Just 0} []
+      length (settleEdges g) `shouldBe` 0
+      -- 4 of these are deadlines' ticks, and the fifth is the settle tick that was not taken
+      (g.gCoverage.cvBeyondClock, coverageComplete g.gCoverage) `shouldBe` (5, True)
+    -- both deadlines are 4, so where ann tells at 4 the tick past ben's deadline goes to the instant that
+    -- settles the breach: it is the one edge, and it says whose duty lapsed
+    it "does not draw it where a deadline's tick goes to the same instant: that tick settles the breach and names the lapse" do
+      let onDeadline = Text.replace "WITHIN 7" "WITHIN 4" dealSrc
+      g <- exploreSrc onDeadline "deal" defaultExploreOptions []
+      let atFour = [ st | st <- g.gStates, provisionalOf st, st.snClock == 4 ]
+      null atFour `shouldBe` False
+      forM_ atFour \ st ->
+        [ (t.tnLabel, provisionalOf to) | t <- g.gTransitions, t.tnFrom == st.snId, t.tnKind == EdgeTick, to <- g.gStates, to.snId == t.tnTo ]
+          `shouldBe` [("time passes the deadline 4 (WAITUNTIL 5)", False)]
+      -- and it is still drawn from the breach that no deadline's tick settles
+      null (settleEdges g) `shouldBe` False
+    -- ann tells at 3, her last instant, and ben's deadline is half a unit on: the edge goes half way to it
+    it "draws it half way to a deadline that is less than a unit away" do
+      let halfAway = Text.replace "tell WITHIN 4" "tell WITHIN 3" (Text.replace "WITHIN 7" "WITHIN 3.5" dealSrc)
+      g <- exploreSrc halfAway "deal" defaultExploreOptions []
+      [ (t.tnLabel, to.snClock, provisionalOf to) | (t, from, to) <- settleEdges g, from.snClock == 3 ]
+        `shouldBe` [("the breach becomes final (WAITUNTIL 3.25)", 13 / 4, False)]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

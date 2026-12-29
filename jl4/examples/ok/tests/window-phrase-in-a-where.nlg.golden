@@ -1,0 +1,7 @@
+executing contract `the duty has a name` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `the number has a name` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `both have a name` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `both, on one line` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `an IF chooses` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `a duty is given` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `a number is given` at 0 with the following events: party `Ann` did `pay` at 4 party `Cat` did `call` at 10 `WAITUNTIL` with 100

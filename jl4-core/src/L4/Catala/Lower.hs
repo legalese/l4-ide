@@ -51,6 +51,7 @@ module L4.Catala.Lower
 
 import Base
 import Control.Applicative ((<|>))
+import Data.Either (isLeft)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
@@ -654,6 +655,14 @@ buildModule opts imports mod' efs =
     , App _ r args <- toListOf (cosmosOf (gplate @(Expr Resolved))) di.diBody
     ]
 
+  -- R3's `YMD` with a part that is not a literal: emitted, once, as a helper
+  -- that refuses with the evaluator's three reasons.
+  needsStrictDate = or
+    [ isComputedYMD r args
+    | u <- reach, di <- maybeToList (Map.lookup u decides)
+    , App _ r args <- toListOf (cosmosOf (gplate @(Expr Resolved))) di.diBody
+    ]
+
   assemble enums =
     let ctx = Ctx
           { cxVars     = Map.empty
@@ -685,7 +694,8 @@ buildModule opts imports mod' efs =
           let (tests, testNotes) = collectTests ctx decides mod'
               eqvs               = concatMap eqvUnitsOf lowered
               wits               = concatMap (witnessBlockOf ctx) lowered
-              tops'              = [ lenientDateTopdef | needsLenientDate ] <> tops
+              tops'              = [ lenientDateTopdef | needsLenientDate || needsStrictDate ]
+                                <> [ strictDateTopdef | needsStrictDate ] <> tops
               notes = nub (  fieldNotes
                           <> Map.elems elided
                           <> concatMap (.lsNotes) lowered
@@ -918,6 +928,71 @@ lenientDateTopdef = CatTopdef
         <> "rather than refused (§8.2)."
       ]
   }
+
+strictDateName :: Text
+strictDateName = "l4_ymd"
+
+-- | The three reasons daydate's @YMD@ refuses with, word for word.
+ymdBadMonth, ymdBadYear, ymdBadDay :: Text
+ymdBadMonth = "YMD: the month is not a whole number from 1 to 12"
+ymdBadYear  = "YMD: the year is not a whole number"
+ymdBadDay   = "YMD: that month has no such day in that year"
+
+-- | A @YMD@ whose parts are not all numeric literals, so whether it names a
+-- date is only known when it runs.
+isComputedYMD :: Resolved -> [Expr Resolved] -> Bool
+isComputedYMD r args =
+  length args == 3
+  && isYMD r
+  && any (isNothing . litNumber) args
+
+-- | daydate declares @\`YMD\` AKA \`Year month day\`@: two names, one function.
+ymdNames :: [Text]
+ymdNames = ["YMD", "Year month day"]
+
+isYMD :: Resolved -> Bool
+isYMD r = any (`elem` ymdNames) [ plainName r, unqualifiedRawNameToText (rawName (getActual r)) ]
+
+litNumber :: Expr Resolved -> Maybe Rational
+litNumber = \case
+  Lit _ (NumericLit _ v) -> Just v
+  _ -> Nothing
+
+-- | daydate's @YMD@ on parts that are computed: the same checks in the same
+-- order (the month, the year, the day), then 'lenientDateTopdef' for the date.
+-- Catala's own @Date.of_year_month_day@ is not used directly, because
+-- @integer of@ would round a fractional part into a different date.
+strictDateTopdef :: CatTopdef
+strictDateTopdef = CatTopdef
+  { tdName   = strictDateName
+  , tdL4     = "YMD"
+  , tdDesc   = Just "daydate's `YMD year month day`, which refuses a date that does not \
+                    \exist, in Catala (R3, §8.3)."
+  , tdParams = [ (year, TDecimal), (month, TDecimal), (day, TDecimal) ]
+  , tdReturn = TDate
+  , tdBody   =
+      EIf (catAnd (between month 1 12) (whole (EVar month)))
+        (EIf (whole (EVar year))
+          (EIf (between day 1 31)
+            (ELet candidate (ECall lenientDateName [EVar day, EVar month, EVar year])
+              (EIf (EBin BEq (ECoerce TDecimal (EStdCall "Date.get_day" [EVar candidate]))
+                             (EVar day))
+                (EVar candidate)
+                (refuse ymdBadDay)))
+            (refuse ymdBadDay))
+          (refuse ymdBadYear))
+        (refuse ymdBadMonth)
+  , tdNotes  = []
+  }
+ where
+  year      = catIdent "year"
+  month     = catIdent "month"
+  day       = catIdent "day"
+  candidate = catIdent "candidate"
+  between v lo hi =
+    catAnd (EBin BGeq (EVar v) (ELit (LDec lo))) (EBin BLeq (EVar v) (ELit (LDec hi)))
+  whole x = EBin BEq (ECoerce TDecimal (ECoerce TInteger x)) x
+  refuse = EImpossible . Just
 
 -- | The suffix of the extra R7 scope that pins a @TYPICALLY@ default (R10).
 defaultTestSuffix :: Text
@@ -1459,7 +1534,8 @@ collisionCheck structs enums sigs hsigs generated = case clashes of
          [ (c.caName, e.enL4 <> "." <> c.caL4) | e <- enums, c <- e.enCases ]
     <> report "toplevel helper"
          (  [ (h.hsName, h.hsL4) | h <- Map.elems hsigs ]
-         <> [ (lenientDateName, "<generated day-granular `Date` helper>") ] )
+         <> [ (lenientDateName, "<generated day-granular `Date` helper>")
+            , (strictDateName, "<generated `YMD` helper>") ] )
     <> concat [ report ("field of structure `" <> s.stName <> "`")
                   [ (f.fdName, f.fdL4) | f <- s.stFields ]
               | s <- structs ]
@@ -1809,15 +1885,21 @@ strictnessVeto body
     <> "source returns a value; the short-circuiting reference rendering is emitted instead."
 
 -- | Can evaluating this expression stop the run rather than produce a value?
--- Over the §6 fragment that is division, modulo, and @YMD@\/@Date@ construction
--- (which refuse out-of-range components).
+-- Over the §6 fragment that is division, modulo, and a @YMD@ that can refuse.
+-- daydate's @Date day month year@ is not one: it rolls an out-of-range day or
+-- month forward.
 mayRaiseL4 :: Expr Resolved -> Bool
 mayRaiseL4 e = any risky (toListOf (cosmosOf (gplate @(Expr Resolved))) e)
  where
   risky = \case
     DividedBy {} -> True
     Modulo {}    -> True
-    App _ r _    -> plainName r `elem` ["__DIVIDE__", "__MODULO__", "YMD", "Date"]
+    App _ r args
+      -- A `YMD` of literals that name a date cannot refuse; any other can.
+      | isYMD r, [y, m, d] <- args ->
+          maybe True (isLeft . \(yv, mv, dv) -> literalYMD yv mv dv)
+            ((,,) <$> litNumber y <*> litNumber m <*> litNumber d)
+      | otherwise -> plainName r `elem` ["__DIVIDE__", "__MODULO__"]
     _            -> False
 
 -- | R2's promised per-coercion note (§8.2). @CatExpr@ has no comment slot and
@@ -2397,11 +2479,10 @@ fnRef1 ctx = \case
 -- Dates (R3, §4.6)
 -- ---------------------------------------------------------------------------
 
--- | The date fragment R3 admits: @YMD@'s bounds-checked construction maps onto
--- native Catala date construction (a date literal when the components are
--- literal, an @impossible@ when they are literal and out of range — which is
--- exactly what @YMD@'s refusal value denotes, §8.3), and the component getters
--- map onto the implicitly-imported @Date@ stdlib module.
+-- | The date fragment R3 admits. A @YMD@ of literals is a date literal, or an
+-- @impossible@ carrying the reason @YMD@ refuses them with (§8.3); any other
+-- @YMD@ calls the emitted 'strictDateTopdef'. The component getters map onto
+-- the implicitly-imported @Date@ stdlib module.
 --
 -- The /lenient/ @Date day month year@ constructor goes through the emitted
 -- day-granular helper R3 calls for ('lenientDateTopdef'): its roll-forward
@@ -2412,16 +2493,22 @@ fnRef1 ctx = \case
 -- are still rejected.
 dateBuiltin :: Ctx -> Expr Resolved -> Text -> [Expr Resolved] -> Maybe (V CatExpr)
 dateBuiltin ctx e nm args = case (nm, args) of
-  ("YMD", [y, m, d])
-    | Just (yi, mi, di) <- (,,) <$> litInt y <*> litInt m <*> litInt d ->
-        Just . pure $
-          if validYMD yi mi di
-            then ELit (LDate yi (fromInteger mi) (fromInteger di))
-            else EImpossible (Just ("YMD refused an out-of-range date: " <> tshow yi <> "-"
-                                    <> tshow mi <> "-" <> tshow di))
-    | otherwise -> Just
-        ( (\y' m' d' -> EStdCall "Date.of_year_month_day"
-                          [ECoerce TInteger y', ECoerce TInteger m', ECoerce TInteger d'])
+  (_, [y, m, d])
+    | nm `elem` ymdNames
+    , Just (yv, mv, dv) <- (,,) <$> litNumber y <*> litNumber m <*> litNumber d ->
+        Just . pure $ case literalYMD yv mv dv of
+          Right (yi, mi, di)
+            -- Catala's date literal holds a four-digit year and no sign; any
+            -- other year is built by the standard library.
+            | yi >= 0, yi <= 9999 -> ELit (LDate yi mi di)
+            | otherwise ->
+                EStdCall "Date.of_year_month_day"
+                  (map (ELit . LInt) [yi, toInteger mi, toInteger di])
+          Left reason ->
+            EImpossible (Just (reason <> " (" <> showPart yv <> "-"
+                               <> showPart mv <> "-" <> showPart dv <> ")"))
+    | nm `elem` ymdNames -> Just
+        ( (\y' m' d' -> ECall strictDateName [y', m', d'])
           <$> lowerExpr ctx y <*> lowerExpr ctx m <*> lowerExpr ctx d )
   ("DATE_YEAR",  [d]) -> Just (getter "Date.get_year" d)
   ("DATE_MONTH", [d]) -> Just (getter "Date.get_month" d)
@@ -2436,19 +2523,27 @@ dateBuiltin ctx e nm args = case (nm, args) of
   _ -> Nothing
  where
   getter f d = ECoerce TDecimal . EStdCall f . (: []) <$> lowerExpr ctx d
-  litInt = \case
-    Lit _ (NumericLit _ v) | denominator v == 1 -> Just (numerator v)
-    _ -> Nothing
+  showPart v
+    | denominator v == 1 = tshow (numerator v)
+    | otherwise          = tshow (fromRational v :: Double)
 
--- | A year, month and day that make a date. The month and the day are Integers
--- here, and become the Ints of 'LDate' only once this has said yes: 'fromInteger'
--- to an Int wraps modulo 2^64, so a month of 2^64 + 3 narrowed first was March.
-validYMD :: Integer -> Integer -> Integer -> Bool
-validYMD y m d = m >= 1 && m <= 12 && d >= 1 && d <= daysIn m
+-- | The date a literal year, month and day name, or the reason @YMD@ refuses
+-- them. The parts are checked in daydate's order. The month and the day become
+-- the Ints of 'LDate' only once checked: 'fromInteger' to an Int wraps modulo
+-- 2^64, so a month of 2^64 + 3 narrowed first was March.
+literalYMD :: Rational -> Rational -> Rational -> Either Text (Integer, Int, Int)
+literalYMD y m d
+  | not (whole m && m >= 1 && m <= 12) = Left ymdBadMonth
+  | not (whole y)                      = Left ymdBadYear
+  | not (whole d && d >= 1 && numerator d <= daysIn (numerator m)) = Left ymdBadDay
+  | otherwise =
+      Right (numerator y, fromInteger (numerator m), fromInteger (numerator d))
  where
-  leap = (y `mod` 4 == 0 && y `mod` 100 /= 0) || y `mod` 400 == 0
+  whole v = denominator v == 1
+  yi = numerator y
+  leap = (yi `mod` 4 == 0 && yi `mod` 100 /= 0) || yi `mod` 400 == 0
   daysIn k
-    | k == 2                = if leap then 29 else 28
+    | k == 2                 = if leap then 29 else 28
     | k `elem` [4, 6, 9, 11] = 30
     | otherwise              = 31
 

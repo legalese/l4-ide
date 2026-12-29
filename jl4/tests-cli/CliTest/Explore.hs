@@ -120,7 +120,7 @@ fixtures =
   [ endings ]
   <> [ brief </> f | f <- ["d1-naive.l4", "d2-reread.l4", "d3-atomic.l4", "refused-number.l4", "properties.l4"] ]
   <> [ instants </> f | f <- ["clocks.l4", "window.l4", "half.l4", "adjacent.l4", "open.l4", "flip3.l4", "room.l4", "lapse.l4", "merged.l4", "lapse-fixed.l4", "cap-re.l4", "own-lapse.l4", "frac-re.l4", "fx-fork.l4", "fx-barrier.l4", "succ2.l4", "hidden.l4", "succ4.l4", "cap-shift.l4", "frac-start.l4", "frac-wait.l4", "frac-stamp.l4"] ]
-  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4", "lost-field-literal.l4", "lost-either.l4", "lost-either-ban.l4", "lost-nested.l4", "pending-connective.l4", "barrier-breach.l4", "lost-twice-field.l4", "lost-where-field.l4", "lost-passed-field.l4", "lost-fold-field.l4", "lost-must-hence-field.l4", "lost-must-lest-field.l4", "lost-shant-field.l4", "lost-field-shared.l4"] ]
+  <> [ breached </> f | f <- ["sale.l4", "resell.l4", "continuation.l4", "which-reason.l4", "which-reason-computed.l4", "which-reason-party.l4", "which-reason-unrelated.l4", "which-reason-name.l4", "lost-alike.l4", "lost-alike-order.l4", "lost-distinct.l4", "lost-twice.l4", "lost-named.l4", "lost-where.l4", "lost-passed.l4", "lost-fold.l4", "lost-inline.l4", "lost-shant.l4", "lost-every.l4", "group.l4", "group-ends.l4", "group-window.l4", "barrier.l4", "earlier-call.l4", "resumed-late.l4", "lost-field-literal.l4", "lost-either.l4", "lost-either-ban.l4", "lost-nested.l4", "pending-connective.l4", "barrier-breach.l4", "lost-twice-field.l4", "lost-where-field.l4", "lost-passed-field.l4", "lost-fold-field.l4", "lost-must-hence-field.l4", "lost-must-lest-field.l4", "lost-shant-field.l4", "lost-field-shared.l4", "lost-field-two-acts.l4", "lost-bare-act.l4"] ]
   <> [ heldApart </> "late-signer.l4" ]
   <> [ fromTrace </> f | f <- ["sale.l4", "carry.l4", "dated.l4", "expression.l4", "ended.l4"] ]
   <> [ sections </> f | f <- ["sectioned.l4", "two-sections.l4", "root-and-section.l4", "same-heading.l4", "nested-ambiguous.l4", "different-types.l4", "two-at-top.l4", "two-unnamed.l4", "root-and-two.l4", "unnamed-and-named.l4", "number-first-sections.l4", "number-first-top.l4", "top-number-section-contract.l4", "top-contract-section-number.l4", "top-and-section-deontic-types.l4", "two-sections-deontic-types.l4", "inner-inner.l4", "single-number-top.l4", "single-number-section.l4", "root-and-unnamed.l4", "root-unnamed-and-named.l4", "root-unnamed-number.l4", "two-top-same-type.l4", "mixed-spellings.l4", "two-top-deontic-types.l4", "local-imported.l4", "local-imported-lib.l4", "aka-heading.l4", "synonym-single.l4", "synonym-root-and-section.l4", "number-no-giveth-section.l4", "no-giveth-top-and-section.l4", "two-non-contracts.l4"] ]
@@ -300,6 +300,12 @@ statePath phrases out = do
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 explore" $ do
+  it "refuses a --at, --now, --until or --grid too long to write out in full" $
+    forM_ ["--at", "--now", "--until", "--grid"] $ \flag -> do
+      Output code _ serr <- runL4 bin ["explore", instants </> "half.l4", flag, "0." <> replicate 1025 '1']
+      (flag, code) `shouldBe` (flag, ExitFailure 1)
+      serr `shouldSatisfy` ("at most 1024 zeros or decimal places" `isInfixOf`)
+
   -- a time stamp that is not a whole number is used as written; the note says
   -- what `l4 explore` will not do with it
   describe "a time stamp in a #TRACE that is not a whole number" $ do
@@ -905,8 +911,8 @@ spec bin = describe "l4 explore" $ do
             [r] -> r `shouldBe` run
             other -> expectationFailure ("expected one state first reached by " <> show history <> ", got " <> show (length other))
 
-    forM_ [ ("lost-alike.l4", "nested", "115 states, 397 transitions", True)
-          , ("lost-named.l4", "nested", "124 states, 424 transitions", True)
+    forM_ [ ("lost-alike.l4", "nested", "133 states, 451 transitions", True)
+          , ("lost-named.l4", "nested", "142 states, 478 transitions", True)
           , ("lost-distinct.l4", "distinct", "45 states, 141 transitions", False)
           , ("which-reason-name.l4", "by name", "45 states, 141 transitions", True) ] \ (file, contract, size, noted) ->
       it (file <> ": the graph has " <> size <> (if noted then ", and the note on sites that print alike (exit 2)" else " and nothing untried, with no note on sites that print alike")) $ do
@@ -935,9 +941,9 @@ spec bin = describe "l4 explore" $ do
       sout `shouldSatisfy` ("177 states, 689 transitions" `isInfixOf`)
       sout `shouldSatisfy` (printAlike `isInfixOf`)
 
-    it "lost-every.l4: one BREACH under EVERY ... UPON EACH, declared for each member, is as many failures as members (82 states)" $ do
+    it "lost-every.l4: one BREACH under EVERY ... UPON EACH, declared for each member, is as many failures as members (90 states)" $ do
       Output _ sout _ <- runL4 bin ["explore", breached </> "lost-every.l4", "--contract", "two"]
-      sout `shouldSatisfy` ("two, explored from its outset at 0: 82 states, 271 transitions" `isInfixOf`)
+      sout `shouldSatisfy` ("two, explored from its outset at 0: 90 states, 279 transitions" `isInfixOf`)
       sout `shouldNotSatisfy` ("print alike" `isInfixOf`)
 
     it "lost-field-literal.l4: an act with a field that violates a prohibition is keyed by the values the machine had forced, and nothing is said (legalese/l4-ide#1436)" $ do
@@ -946,10 +952,21 @@ spec bin = describe "l4 explore" $ do
       sout `shouldSatisfy` ("two sides, explored from its outset at 0: 15 states, 33 transitions" `isInfixOf`)
       lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
 
-    it "lost-field-shared.l4: an act that is too large to write by its values (a value that shares itself) is left out of the line, and the graph says so (exit 2)" $ do
+    it "lost-field-shared.l4: an act that is too large to write by its values (a value that shares itself) is written as the #TRACE wrote it, and nothing is said (legalese/l4-ide#1528)" $ do
       Output code sout _ <- runL4 bin ["explore", breached </> "lost-field-shared.l4", "--from-trace"]
-      code `shouldBe` ExitFailure 2
-      lastLine sout `shouldSatisfy` ("UNTRIED 1: a failure of a lost side that an act with a field revealed" `isInfixOf`)
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "lost-field-two-acts.l4: two acts of one party at one instant, one too large to write by its values, are held in the order they came, and nothing is said (legalese/l4-ide#1528)" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "lost-field-two-acts.l4", "--from-trace"]
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
+
+    it "lost-bare-act.l4: acts that no rule reads, which differ in a field, are told apart (legalese/l4-ide#1528)" $ do
+      Output code sout _ <- runL4 bin ["explore", breached </> "lost-bare-act.l4", "--contract", "bare"]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("bare, explored from its outset at 0: 136 states, 580 transitions" `isInfixOf`)
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
 
     -- legalese/l4-ide#1436: acts that have a field (`pay five`, `pay seven`) on the two sides of an ROR. The key line held
     -- the act as it printed, with a heap address for a field, and left it out; it holds the values where the machine had

@@ -1,5 +1,9 @@
 # L4 → Docassemble: interview export and transpiler spec
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export docassemble FILE`, with `--package DIR` for a package that docassemble can install (§6, §8, §10); the text below calls the command by its first name, `l4 docassemble`.
+M3, an interview that plans its own questions, was measured and declined (§8.5).
+`main` has no `l4 export`.
+
 _**DISCHARGED 2026-08-20, and moved to `specs/done/` on 2026-08-27.** Every milestone this spec
 defines has been resolved and merged into `unstable`: M1 = #264 + #265, M2 = #267, M4 = #268
 (`2ac68a15`), M3 = #269 (`825dd7cf`). M3 merged a **decision not to build it** — the milestone was
@@ -17,7 +21,7 @@ _Status: **M1, M2 and M4 implemented; M1 review-repaired. M3 (the embedded plan)
 measurement, not deferred — see §8.5.** Designed 2026-08-16 on branch
 `mengwong/docassemble-bridge`; M1 (the static core, §10) landed the same day on branch
 `mengwong/docassemble-backend`: the `L4.Docassemble.{IR,Lower,Emit}` module triple in jl4-core
-plus the `l4 docassemble` CLI verb in jl4, mirroring the shipped OpenFisca backend. A same-day
+plus the `l4 docassemble` CLI verb (now `l4 export docassemble`) in jl4, mirroring the shipped OpenFisca backend. A same-day
 review pass repaired five executed-and-confirmed defects (DAObject-namespace attribute
 shadowing; ASSUME/seam-guard reference collection missing inlined-function bodies; the dead
 computed-field pathway; `WHEN JUST TRUE` mis-read as a binder; non-self-triggering Mako

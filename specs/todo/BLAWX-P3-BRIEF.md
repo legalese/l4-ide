@@ -1,5 +1,9 @@
 # L4.Blawx P3 — implementation brief (renderXml + the re-save fixpoint)
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done: this was the order for work that was finished in August 2026, and nothing in it is waiting to be built.
+The command is now `l4 export blawx FILE`, the code is in `jl4-core/src/L4/Blawx/`, and what was built is described in `BLAWX-EXPORT-SPEC.md` §10.
+`main` has none of it.
+
 _Working brief for Blawx phase P3, 2026-08-19. Authority chain:
 `specs/todo/BLAWX-EXPORT-SPEC.md` (in-tree copy on this branch is current: R1–R14 ANSWERED,
 §10 P1/P2 marked EXECUTED) and `specs/todo/BLAWX-P1-BRIEF.md` (the shipped emitter this

@@ -1,0 +1,333 @@
+{
+  "issue": 1482,
+  "about": "A notice names day 8, the only duty is done, and a second notice then names day 5. The specification did not say whether that second notice counts. UNTIL-SPEC section 6.3, rule 11, now says that it does, if something follows the day of the first: that day keeps the part open. Section 1.7 (Q7) leaves it open whether that is to stay so, and the reads that turn on it carry a flag.",
+  "cases": [
+    {
+      "name": "the-second-notice",
+      "about": "The part ends on 5, so Carol's duty runs from 5 to 7.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 2
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 8 AT 1",
+        "PARTY Alice DOES a0 AT 2",
+        "PARTY Bob DOES notice 5 AT 3",
+        "WAITUNTIL 6",
+        "WAITUNTIL 9"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a2)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 4
+        },
+        {
+          "read": "EVER FAILED (PARTY Carol MUST a2)",
+          "answer": true,
+          "later": 0.5,
+          "after_event": 5
+        }
+      ]
+    },
+    {
+      "name": "the-second-notice-names-a-later-day",
+      "about": "The first names 5 and the second 8: the earlier last day counts (rule 5).",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 2
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 5 AT 1",
+        "PARTY Alice DOES a0 AT 2",
+        "PARTY Bob DOES notice 8 AT 3",
+        "WAITUNTIL 6"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a2)",
+          "answer": true,
+          "later": 0.5
+        }
+      ]
+    },
+    {
+      "name": "control-the-first-notice-only",
+      "about": "The second notice is not given, so the part ends on 8.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 2
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 8 AT 1",
+        "PARTY Alice DOES a0 AT 2",
+        "WAITUNTIL 6"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a2)",
+          "answer": false,
+          "later": 0.5
+        }
+      ]
+    },
+    {
+      "name": "control-a-notice-when-all-is-done",
+      "about": "Rule 11 by itself: the only notice comes when everything is done, and ends nothing.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a2",
+          "within": 2
+        }
+      },
+      "events": [
+        "PARTY Alice DOES a0 AT 2",
+        "PARTY Bob DOES notice 5 AT 3",
+        "WAITUNTIL 6"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a2)",
+          "answer": false,
+          "later": 0.5
+        }
+      ]
+    },
+    {
+      "name": "control-nothing-follows-the-first-notice",
+      "about": "Two lines, and only Carol's is followed by something: nothing follows the day that Bob names, so the part was over when Alice's duty was done, and Carol's notice ends nothing.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          },
+          {
+            "kind": "notice",
+            "party": "Carol",
+            "act": "notice",
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3",
+              "within": 2
+            }
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 8 AT 1",
+        "PARTY Alice DOES a0 AT 2",
+        "PARTY Carol DOES notice 5 AT 3",
+        "WAITUNTIL 6",
+        "WAITUNTIL 9"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Alice MUST a3)",
+          "answer": false,
+          "later": 0.5,
+          "after_event": 4
+        },
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a3)",
+          "answer": false,
+          "later": 0.5,
+          "after_event": 5
+        }
+      ]
+    },
+    {
+      "name": "control-nothing-follows-the-first-notice-and-two-duties-are-done",
+      "about": "The same with two duties, done one after the other.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          },
+          {
+            "kind": "notice",
+            "party": "Carol",
+            "act": "notice",
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3",
+              "within": 2
+            }
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a0",
+            "within": 12
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a1",
+            "within": 12
+          }
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 8 AT 1",
+        "PARTY Alice DOES a0 AT 2",
+        "PARTY Bob DOES a1 AT 3",
+        "PARTY Carol DOES notice 5 AT 4",
+        "WAITUNTIL 6"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Alice MUST a3)",
+          "answer": false,
+          "later": 0.5
+        }
+      ]
+    },
+    {
+      "name": "control-the-second-notice-before-all-is-done",
+      "about": "The same two lines, with Carol's notice given while Alice's duty is still open: the part ends on 5, and what follows Carol's line runs.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "notice",
+            "party": "Bob",
+            "act": "notice"
+          },
+          {
+            "kind": "notice",
+            "party": "Carol",
+            "act": "notice",
+            "hence": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3",
+              "within": 2
+            }
+          }
+        ],
+        "part": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Alice",
+          "act": "a0",
+          "within": 12
+        }
+      },
+      "events": [
+        "PARTY Bob DOES notice 8 AT 1",
+        "PARTY Carol DOES notice 5 AT 3",
+        "WAITUNTIL 6"
+      ],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Alice MUST a3)",
+          "answer": true,
+          "later": 0.5
+        }
+      ]
+    }
+  ]
+}

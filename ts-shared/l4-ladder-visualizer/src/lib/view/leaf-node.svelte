@@ -2,7 +2,8 @@
   A box: whose it is on a small line, then what it says. Green with a tick when it holds,
   red with a cross when it does not, plain while unknown; faded when its answer no longer
   matters. Its size comes from the layout, which measured the same type faces. A call folded
-  to one box is drawn as a stack, with a + that opens it again.
+  to one box is drawn as a stack, with a + that opens it again. A call of `elem` with its list
+  written out is one box with the list to its right as words on wires; it is still one leaf.
 -->
 <script lang="ts" module>
   import type { LookBox } from './look.js'
@@ -25,17 +26,11 @@
   const tone = $derived(
     data.value === 'TrueV' ? 'yes' : data.value === 'FalseV' ? 'no' : 'unk'
   )
+  /** Its answer no longer matters. */
+  const dim = $derived(data.moot && data.answer === 'UnknownV')
 </script>
 
-<div
-  class="leaf {tone}"
-  class:moot={data.moot && data.answer === 'UnknownV'}
-  class:fixed={!data.canAnswer && !data.folded}
-  class:folded={data.folded}
-  title={data.label}
-  onclick={() => actions.activate(data.id)}
-  role="presentation"
->
+{#snippet inside()}
   {#if data.pre}<div class="pre">{data.pre}</div>{/if}
   {#each data.lines as line, i (i)}<div class="line">{line}</div>{/each}
   {#if data.answer !== 'UnknownV'}
@@ -66,7 +61,76 @@
       </svg>
     </button>
   {/if}
-</div>
+{/snippet}
+
+{#if data.group}
+  <!-- An `elem` call: the box says "member is one of", the words to its right are its list.
+       The whole group is the one leaf, so a click anywhere in it is a click on the box. -->
+  <div
+    class="elem"
+    style:top="{-data.group.cell.y}px"
+    style:width="{data.w}px"
+    style:height="{data.h}px"
+    class:fixed={!data.canAnswer}
+    title={data.label}
+    onclick={() => actions.activate(data.id)}
+    role="presentation"
+  >
+    <div
+      class="leaf cell {tone}"
+      class:moot={dim}
+      style:top="{data.group.cell.y}px"
+      style:width="{data.group.cell.w}px"
+      style:height="{data.group.cell.h}px"
+    >
+      {@render inside()}
+    </div>
+    {#each data.group.rows as row, i (i)}
+      {#if row.hidden || row.fewer}
+        <button
+          type="button"
+          class="more"
+          class:moot={dim}
+          style:left="{row.x}px"
+          style:top="{row.y}px"
+          style:width="{row.w}px"
+          aria-label={row.fewer
+            ? 'show fewer: shut the list'
+            : `${row.text}: show them all`}
+          aria-expanded={row.fewer ? 'true' : 'false'}
+          onclick={(e) => {
+            e.stopPropagation()
+            actions.toggleList(data.id)
+          }}
+          onkeydown={(e) => e.stopPropagation()}
+        >
+          {row.text}
+        </button>
+      {:else}
+        <div
+          class="word"
+          class:moot={dim}
+          style:left="{row.x}px"
+          style:top="{row.y}px"
+        >
+          {row.text}
+        </div>
+      {/if}
+    {/each}
+  </div>
+{:else}
+  <div
+    class="leaf {tone}"
+    class:moot={dim}
+    class:fixed={!data.canAnswer && !data.folded}
+    class:folded={data.folded}
+    title={data.label}
+    onclick={() => actions.activate(data.id)}
+    role="presentation"
+  >
+    {@render inside()}
+  </div>
+{/if}
 
 <style>
   .leaf {
@@ -88,9 +152,55 @@
       background-color 200ms ease,
       border-color 200ms ease;
   }
-  .leaf:hover {
+  .leaf:hover,
+  .elem:hover > .leaf {
     border-width: 2.5px;
     padding: 6.5px;
+  }
+  /* an elem call: the box, then its words on the wires to its right */
+  .elem {
+    /* the whole group, drawn from the node's corner and out past the node, which is the box */
+    position: absolute;
+    left: 0;
+    font-family: var(--ladder-font);
+    color: var(--eink);
+    cursor: pointer;
+    user-select: none;
+  }
+  .cell {
+    position: absolute;
+    left: 0;
+    width: auto;
+    height: auto;
+  }
+  .word {
+    position: absolute;
+    height: 24px;
+    line-height: 24px;
+    font-size: 13px;
+    white-space: nowrap;
+    transition: opacity 200ms ease;
+  }
+  .more {
+    all: unset;
+    position: absolute;
+    height: 24px;
+    line-height: 24px;
+    font-family: var(--ladder-font);
+    font-size: 11px;
+    color: var(--emut);
+    text-decoration: underline dotted;
+    text-underline-offset: 3px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .more:hover {
+    color: var(--eink);
+  }
+  .more:focus-visible {
+    outline: 2px solid var(--case);
+    outline-offset: 1px;
+    border-radius: 4px;
   }
   .pre {
     font-size: 11px;

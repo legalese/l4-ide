@@ -1,0 +1,348 @@
+{
+  "issue": 1508,
+  "about": "A known difference (known.json). An ROR in a part that has ended is settled later, when a remedy that was kept is done. NORM-LOG-SPEC N18 says that plain reads then skip the side that lost; l4 still counts it, where something follows the ending, and where that side had failed for good.",
+  "cases": [
+    {
+      "name": "something-follows-the-ending",
+      "about": "Both sides failed on 5 and left a remedy; the part ends on 7; Alice does hers on 8, so Carol's is not owed any more.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 7
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a1",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a0",
+              "within": 9
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a3",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a2",
+              "within": 9
+            }
+          }
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 15
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 8"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a0)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        },
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "control-nothing-follows-the-ending",
+      "about": "The same with nothing after the ending.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 7
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a1",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a0",
+              "within": 9
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a3",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a2",
+              "within": 9
+            }
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 8"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a0)",
+          "answer": false,
+          "later": 1
+        },
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": false,
+          "later": 1
+        }
+      ]
+    },
+    {
+      "name": "an-act-ends-the-part-and-something-follows",
+      "about": "The same with an act that ends the part on 7.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "act",
+            "party": "Bob",
+            "act": "warn"
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a1",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Carol",
+              "act": "a0",
+              "within": 9
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a3",
+            "within": 5,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a2",
+              "within": 9
+            }
+          }
+        },
+        "hence": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a1",
+          "within": 15
+        }
+      },
+      "events": ["PARTY Bob DOES warn AT 7", "PARTY Alice DOES a2 AT 8"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY Carol MUST a0)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        },
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "a-side-that-failed-for-good",
+      "about": "Bob's side failed on 2 with no remedy, and Carol's left one, which is done on 5, after the last day.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 4
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a3",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a1",
+            "within": 2,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a2",
+              "within": 5
+            }
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 5"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "control-no-ending",
+      "about": "The same contract with no ending.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Bob",
+          "act": "a3",
+          "within": 2
+        },
+        "r": {
+          "t": "norm",
+          "modal": "MUST",
+          "party": "Carol",
+          "act": "a1",
+          "within": 2,
+          "lest": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a2",
+            "within": 5
+          }
+        }
+      },
+      "events": ["PARTY Alice DOES a2 AT 5"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1
+        }
+      ]
+    },
+    {
+      "name": "an-act-ends-the-part-after-a-side-failed-for-good",
+      "about": "The same with an act that ends the part on 4.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "act",
+            "party": "Bob",
+            "act": "warn"
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Bob",
+            "act": "a3",
+            "within": 2
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a1",
+            "within": 2,
+            "lest": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a2",
+              "within": 5
+            }
+          }
+        }
+      },
+      "events": ["PARTY Bob DOES warn AT 4", "PARTY Alice DOES a2 AT 5"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        },
+        {
+          "read": "UNCURED (PARTY Bob MUST a3)",
+          "answer": false,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    }
+  ]
+}

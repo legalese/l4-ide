@@ -1,0 +1,48 @@
+{
+  "issue": 1445,
+  "about": "What the LEST of an EVERY ... ONCE ALL HAVE arms at the group's own deadline is logged at that deadline and not at the event that showed it. A read as of an instant between the two answered wrongly; since pull request 1455 it is refused by name.",
+  "cases": [
+    {
+      "name": "a-breach-under-a-choice",
+      "about": "The group's deadline is 1 and the first event is at 2; asked as of 1, the duties of the group are still outstanding.",
+      "contract": {
+        "t": "comp",
+        "op": "ROR",
+        "l": {
+          "t": "every",
+          "kind": "barrier",
+          "modal": "DO",
+          "act": "a1",
+          "within": 4,
+          "members": ["Bob", "Alice"],
+          "jwithin": 1,
+          "lest": {
+            "t": "term",
+            "kind": "BREACH",
+            "by": "Bob"
+          }
+        },
+        "r": {
+          "t": "every",
+          "kind": "barrier",
+          "modal": "DO",
+          "act": "a0",
+          "within": 1,
+          "members": ["Alice", "Bob"],
+          "lest": {
+            "t": "term",
+            "kind": "BREACH"
+          }
+        }
+      },
+      "events": ["WAITUNTIL 2"],
+      "reads": [
+        {
+          "read": "OUTSTANDING (PARTY _ MUST a1) AS OF 1",
+          "answer": true,
+          "l4": "refuses"
+        }
+      ]
+    }
+  ]
+}

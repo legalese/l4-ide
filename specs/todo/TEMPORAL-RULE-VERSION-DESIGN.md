@@ -1,6 +1,12 @@
 # TEMPORAL-RULE-VERSION-DESIGN — reconciled decision doc
 
-- **Status**: DECIDED (design) / Phase 0 spike specified below
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built on `unstable`: `` `RULES EFFECTIVE DATE` ``, the date on which the rules are read, set with `` `EVAL UNDER RULES EFFECTIVE AT` `` (§5; `jl4/examples/ok/temporal-rule-version-spike.l4`).
+Not built: `@effective` (Phase 2; it is ignored, with a warning), `EVAL RETROACTIVE TO` (§4, Phase 1, item 3) and `l4 diff-eval` (Phase 3).
+`EVAL UNDER COMMIT` is rejected here (§2.1, §4, Phase 4).
+Item 1 of Phase 1 is built: with no date set, `` `RULES EFFECTIVE DATE` `` is the date of `` `EVAL UNDER VALID TIME` ``, and without that today's; items 2, 4 and 5 were not checked.
+`main` has removed these built-ins on purpose (`../done/BUILTIN-NAMING-SPEC.md`), and which way to go is discussed in legalese/l4-ide#1564.
+
+- **Status (older)**: DECIDED (design) / Phase 0 spike specified below
 - **Date**: 2026-07-08
 - **Base**: `origin/unstable` @ `55bd0452` (includes PR#58 thunk-leak fix, PR#80
   deontic/temporal unwind hardening, and the T6 context-fingerprint cache)
@@ -169,8 +175,10 @@ cache and re-forces under the ambient context. T6 is doing exactly its job.
 So the pin runs two passes, both under the pinned context:
 
 1. **Force** every reachable child — an explicit worklist over the frame
-   stack, de-duplicated by `Address`, to the same `maximumStackSize` (200)
-   depth budget the printer uses.
+   stack, de-duplicated by `Address`, to the whole-answer budget
+   (`L4.Evaluate.ReadBudget`: 200 levels, each list to its own limit of
+   100,000 cells, and all the lists together to a million; legalese/l4-ide#1485).
+   A list longer than that is pinned as far as that, and a read past it fails, naming the limit.
 2. **Snapshot** — rebuild the result with every reachable reference replaced
    by a _fresh_ reference holding a plain `WHNF`: a context-independent,
    final cache that nothing will ever re-derive. Originals are never mutated,
@@ -366,7 +374,7 @@ the corrected form:
   snapshot **and** to report its own unfrozen arms.
 
 **Status: ruled 2026-09-05; NOT BUILT.** No warning arm exists in `snapshotRef` today, and the pin
-still borrows `maximumStackSize`. What would make this ruling true: four warning arms in
+borrows the budget of the answer (`L4.Evaluate.ReadBudget.wholeReadBudget`; legalese/l4-ide#1485), which is not a pin-specific constant. A list longer than its limit is pinned as far as that, and a read past it fails. What would make this ruling true: four warning arms in
 `snapshotRef`/`snapshotVal`, a pin-specific budget constant, three moved fixture goldens in
 `jl4/examples/ok/temporal-pin-deep.l4` (cases I, J, K), and **a fourth fixture the card's own
 analysis did not budget for** — a pinned structure past the budget, asserting the warning rather

@@ -99,8 +99,8 @@ annotateLadderWithAtomIdsUsing atomIds ladderInfo =
       VizExpr.FalseE uid nm ->
         VizExpr.FalseE uid nm
       -- Into expansions too: an inlined leaf is a leaf on the wire like any other.
-      VizExpr.UBoolVar uid nm val canInline oldAtomId typically expansion ->
-        VizExpr.UBoolVar uid nm val canInline (reAtom nm.unique oldAtomId) typically (fmap annotateExpr expansion)
+      VizExpr.UBoolVar uid nm val canInline oldAtomId typically expansion phrase ->
+        VizExpr.UBoolVar uid nm val canInline (reAtom nm.unique oldAtomId) typically (fmap annotateExpr expansion) phrase
       VizExpr.App uid nm args oldAtomId expansion ->
         VizExpr.App uid nm (map annotateExpr args) (reAtom nm.unique oldAtomId) (fmap annotateExpr expansion)
       VizExpr.InertE uid txt ctx ->
@@ -179,7 +179,7 @@ vizExprToBoolExpr expr =
   go = \case
     VizExpr.TrueE _ _ -> (BDQ.BTrue, mempty, [])
     VizExpr.FalseE _ _ -> (BDQ.BFalse, mempty, [])
-    VizExpr.UBoolVar _ nm _ _ _ _ _ ->
+    VizExpr.UBoolVar _ nm _ _ _ _ _ _ ->
       let u = nm.unique
        in (BDQ.BVar u, Map.singleton u nm.label, [u])
     -- A call is ONE variable to the planner; its expansion is a picture of what

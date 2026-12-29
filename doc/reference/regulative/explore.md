@@ -151,7 +151,7 @@ Two positions are **the same state** when six things agree:
    A rule that records as well is worked out once, because working it out again would record twice, so its first answer stays and two positions that differ only in it are two states.
    A rule counts wherever it is defined, in the file or in a file it imports, however many imports away, and however it reaches the `RECALL` and the record: itself, or by calling a rule that does, of the file or of a file it imports, with its inputs in order, with `WITH`, as a genitive (``Bob's `taken by` ``), or through another rule that does any of these.
    Each path asks such a rule afresh, an imported one too, as a run of that path alone asks it.
-4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below), and a clock at a deadline is the same state as one before it.
+4. **Which of the live deadlines the clock has already passed, and which of the live deadlines and window openings comes first.** The clock itself is not kept (unless you ask for `--grid`, below, which keeps it together with the instant each live deadline falls at and each window opening opens at, and when a duty was armed where its continuation can count from it), and a clock at a deadline is the same state as one before it.
    The order of the deadlines and openings is kept because the printed contract does not always say it: a deadline anchored to another (`WITHIN 3 OF THE DEADLINE`) prints the same wherever it falls.
    A prohibition in a group with a deadline of its own is due by the earlier of the two, and only one that is over by the group's deadline is kept, so the state also says which are not: `[not over at the group's deadline: Alice SHANT smoke]`.
 5. **Which failure decides a breach, in a state that is in breach, and who lost a side of an `ROR` that was lost.**
@@ -392,6 +392,7 @@ The three flag names, the naming of an event no obligation took and the refusals
 Each obligation, permission or prohibition in force offers its own act, done by the party it names, and for each distinct deadline there is one move to just past it, which this page calls a _tick_.
 These are the same candidates `l4 lts` tries, and [that page](lts-list.md#the-sections-and-when-each-appears) says which.
 An event that no obligation in force offers is never tried: the graph is the graph of what the contract's own rules allow.
+There is one move that no obligation offers and that `l4 lts` does not list: the tick that settles a breach that may still grow ([below](#a-breached-state-says-which-failure-decides-it)).
 
 **Acts the rule leaves open.**
 When a rule leaves part of the act open, as in `MAY act` or `MUST payment amount`, `l4 lts` runs one example act and says so ([Acts the rule leaves open](lts-list.md#acts-the-rule-leaves-open)).
@@ -469,7 +470,17 @@ What `nothing untried` promises is narrower than that: every move the contract o
 It does not promise that the graph holds every position the evaluator can reach: the scheme tries a sample of the instants and its state does not hold the clock, and the cases it is known to miss without saying so are listed under "Where the region scheme stops being exact".
 `--grid 1 --until N` is the graph of every whole instant up to a deadline or `N`, for a contract small enough.
 
-`--grid N` is the alternative, for a rule whose guard reads the clock arithmetically: it tries every multiple of N from the first instant the act's window is open up to the next deadline, and keeps the clock in the state.
+`--grid N` is the alternative, for a rule whose guard reads the clock arithmetically: it tries every multiple of N from the first instant the act's window is open up to the next deadline, and keeps the clock in the state, with the instant each live deadline falls at and each window opening opens at: two histories that reach one clock and entered a duty at different instants are two states when a later deadline is written `WITHIN 5 OF THE ARMING`, because that deadline falls on different days in them (legalese/l4-ide#1489).
+The same holds while the duty that arms the later deadline is still waiting, even beside another duty: the state keeps the instant that duty was armed at.
+It does so for a duty whose `HENCE` or `LEST` writes `THE ARMING` itself (not inside the `HENCE` or `LEST` of a duty written within it, where `THE ARMING` is that duty's own), names a rule that does, or hands on a value that does: one passed in as an argument, one already worked out to a contract, a record, a list or a function that holds it, or the continuation of a barrier (`ONCE ALL HAVE`), which the barrier holds and not its members.
+A guard can read such an instant and leave it in no deadline, as `PROVIDED (THE JOIN MINUS THE ARMING) AT MOST 3` does, so the state also keeps the instant that `THE ARMING`, `THE JOIN` or `THE DEADLINE` stands for where the guard of a live duty reads it, itself or through a `WHERE` name or an argument.
+The test is written on the text, and answers yes where it cannot tell, which costs states.
+It answers yes for every member of a barrier as soon as the module, or a file it imports, writes `THE ARMING` anywhere, whether or not the barrier's own continuation does, because the member holds a placeholder and not the barrier's text: on a two-tenant barrier whose `HENCE` is a plain deadline, with an unrelated rule that writes `THE ARMING`, `--grid 1 --until 10` draws 194 states where it draws 92 if no rule writes it (measured 2026-12-29).
+A barrier written in a duty's `HENCE`, whose join deadline is `WITHIN n OF THE ARMING`, makes the duty above it keep its instant too, though on a join line `THE ARMING` is the barrier's own: `--grid 1 --until 9` on such a contract draws 237 states where the key before this change drew 223 (measured 2026-12-29).
+A duty that has a `WHERE` name and reads `THE ARMING` costs states too, because the state keeps the instant that stood where the name was defined as well as the one the duty counts from: on one such contract the states went from 110 to 342 to 702 as its window went from 8 to 16 to 24 days, where the key without that instant drew 38, 70 and 102 (measured 2026-12-29).
+A contract that writes none of `THE ARMING`, `THE JOIN` and `THE DEADLINE` as a value, and `THE ARMING` nowhere, keeps none of these instants.
+Two reviews tried a rule named by the `HENCE`, a continuation passed in as an argument, a rule written in a `WHERE`, a rule imported from another file, a `LEST`, an `AFTER … OF THE ARMING`, an `UPON EACH` fork, and one continuation handed to two branches as an `EVERY`, a record field, a list, a function or a rule that reads the ledger (2026-12-29), and the key holds the instant for each; a trace with dates was not tried.
+That faults of this kind are mended one at a time and the key is not redesigned was ruled by Meng on 2026-12-29.
 It explores the model in which every event happens at a multiple of N, so an act at any other instant is outside it, and the explorer cannot say what it did not try: `--grid 2` on a contract whose numbers are all even does not hold the position an act at 1 reaches (a review found one, 2026-11-23); use `--grid 1` to hold every whole instant.
 N must be above 0: `--grid 0` is refused with `N must be a positive number` and exit 1, and a negative one is refused as not a number (measured 2026-11-24).
 The step need not be a whole number: `--grid 0.5` on `half.l4`, whose deadline is 2.5, tried acts at 0, 0.5, 1, 1.5, 2 and 2.5 and exited 0 (measured 2026-11-24).
@@ -482,6 +493,7 @@ The cost is the whole window: `--grid 1` on an obligation that is `WITHIN 365` t
 Exploration is breadth first and every move is a full re-run of the contract, so a large contract takes time in proportion to its states.
 `--until T` bounds the clock: no event later than T, and a tick past T is not taken.
 `--max-depth N` (default 100) stops expanding states reached by more than N events, and `--max-states N` (default 10000) stops adding states.
+The edge by which a breach becomes final is a step too, so a low `--max-depth` set by hand can be reached sooner because of it.
 
 ### A deadline written as a name
 
@@ -657,6 +669,15 @@ A breached state in `--json` says which failures decide it, in three keys that c
   The breach stands: what may still change is which failures decide it.
   A part of the contract is still open, so another failure may turn out to have happened at that same instant and join the deciding ones.
   An event at a later instant settles it, or the open part coming to an end; another event at the same instant does not.
+  The graph draws that: a state whose breach is provisional has an edge `the breach becomes final (WAITUNTIL n)` to the state where the clock has left that instant and the breach is final (`provisional` is gone) (legalese/l4-ide#1503, ruled 2026-12-29).
+  `n` is one unit later, or the next point of a `--grid`, or half way to a deadline less than a unit away.
+  The edge is not drawn where a deadline's tick goes to that same instant, because that tick settles the breach and says whose duty lapsed.
+  A deadline that the explorer could not read has no tick, so this edge can pass it without saying so.
+  Where the graph says a duty is `(unread)`, the state this edge leads to can therefore name fewer parties than a run does.
+  On `(BREACH BY ann) RAND (PARTY ben MUST pay WITHIN 3)` the graph ends with a final breach that names ann alone, says that ben's duty is unread, and exits 2; `l4 run` with `WAITUNTIL 4` names ann and ben.
+  The edge has none of the keys a tick past a deadline has, and under `--until` it is counted among the ticks past the clock bound that were not taken.
+  A state can have two of these edges with different `n`, because histories with different clocks can reach one state.
+  To replay the state's `first reached by` history with `l4 run`, use an `n` later than the last instant in it: with an `n` equal to it, the run still says `BREACHED, PROVISIONALLY`.
 
 On the contract above (`sold2`, written seller first, with the buyer's deadline on day 2 and the seller's on day 5), the state that blames both says:
 
@@ -677,6 +698,41 @@ Had both deadlines been day 5 it would be `[0, 1]`.
 Where which duty lapses first depends on when the acts that armed them were done, the three orders (alice's first, bob's first, both together) print the same breach and are three states, not one: `two clocks` in `jl4/examples/explore/breach-order/breach-order.l4`, which also has an `ROR`, a barrier and a breach that is still provisional.
 The text output and `--dot` mark it too: a state whose breach names several parties but is decided by fewer has a line `breach decided by …` under its number in the text output, and `decided by …` in its label in `--dot`; a failure that names nobody is written `(nobody named)`; and a provisional state says `may still grow`.
 A state where every failure decides, and nothing is open, says nothing.
+
+Here is part of what `l4 explore` prints for `fidelity clause` in [the wedding vows](../../courses/foundation/wedding-vows-example.l4); the output is cut.
+
+```
+s1  depth 1, residual r1
+    breach may still grow
+    first reached by:
+      PARTY Spouse1 DOES `be unfaithful` AT 0
+    ledgers: nothing kept
+s5  depth 2, residual r4
+    first reached by:
+      PARTY Spouse1 DOES `be unfaithful` AT 0
+      WAITUNTIL OF 1
+    ledgers: nothing kept
+
+  s1 -> s3  PARTY Spouse2 DOES `be unfaithful`
+  s1 -> s4  PARTY Spouse2 DOES `be unfaithful`
+  s1 -> s5  the breach becomes final (WAITUNTIL 1)
+  s5 -> s4  PARTY Spouse2 DOES `be unfaithful`
+
+  r1  DEONTIC BREACHED, PROVISIONALLY:
+        BREACH
+        BY Spouse1
+        BECAUSE "was unfaithful"
+        [still waiting on: Spouse2 SHANT `be unfaithful`]
+  r4  DEONTIC BREACHED:
+        BREACH
+        BY Spouse1
+        BECAUSE "was unfaithful"
+        [still waiting on: Spouse2 SHANT `be unfaithful`]
+```
+
+A state in breach that says `breach may still grow` is provisional.
+A state in breach that does not say so is final.
+In `s1`, Spouse1 has broken the vow and Spouse2 may yet break it on the same day; in `s5` that day is over.
 
 A contract that is not in breach can hold failures too.
 When one side of an `ROR` is lost, the evaluator takes it out of the contract it prints, and keeps who lost it, and the duties of that side that are still running, because what the `ROR`'s breach names depends on them.
@@ -728,6 +784,7 @@ Then the others move again.
 NAME is sure of the goal only if it can get there however the others play.
 The others going round in circles for ever, switching a porch light on and off, do not stop NAME: NAME can act at any point on the circle.
 Waiting is NAME's own choice, so a party can always let a deadline pass.
+The tick that settles a breach (`the breach becomes final`) is no deadline's, so the game does not take it for a move of the clock, and a graph that draws it gives the same answer as one that does not.
 
 ### Choosing the goal
 
@@ -816,7 +873,7 @@ One act can match a `MUST` and a `SHANT` at once, so read the whole list.
 An act before a window opens does not match that window's obligation, and an act that comes after the deadline of the obligation it names no longer matches that obligation (it can still match what the lapse leads to, such as a cure on the same act, so `modals` can be non-empty beside a `whose` that names the same act).
 Such a late act lapses the duty, as a tick does, and its edge then carries `whose` too.
 An act edge has no `known`: its `party` is spelled as its label spells it, which for a party the evaluator had not evaluated is the expression as written.
-A tick edge carries `deadline` (the number its label prints), `first` and `whose`.
+A tick edge carries `deadline` (the number its label prints), `first` and `whose`; the tick that settles a breach (`the breach becomes final`) carries none of them, because it is no deadline's.
 `first` is true on the tick with the earliest deadline among those the explorer offered at the state, in the visit that took it.
 `whose` lists every duty of a party that the evaluator lapsed at the tick, earliest deadline first.
 It is read from the evaluator's own record of the event, so a tick lists the duties its stamp passes, not only those of the deadline it is named for, and a cure that a lapse arms and that itself lapses within the same tick is listed too.
@@ -1121,9 +1178,14 @@ These are all in the output, on the coverage line or the property's own line, an
   A side is told by where its operand is written (module, line and column), innermost compound first, and not by its index, which a side that is lost changes for the others, and not by the act, which one act can reveal on either side: with a rule called from both sides, or a rule whose body is an `ROR` used on both sides of another, the operands of the inner one are written once and the outer side is what tells them apart (`lost-either.l4`, `lost-either-ban.l4`, `lost-nested.l4`).
   A lost obligation or prohibition is keyed the same way, by its module, place and side and the act that showed it missed; it was keyed by a line and column with no file name.
   An act that has a field is written in the line by its values where the machine had forced every field of it, which comparing it with the pattern of an obligation or a prohibition does (`lost-shant-field.l4`, `lost-field-literal.l4`, legalese/l4-ide#1436).
-  Where it had not, or where the act is larger than twenty thousand parts or shares itself (a pair of two equal references nested 25 deep is 2^25 parts to a walk that keeps no memory of what it has seen), the act prints with a heap address, which says nothing across two positions, and is left out of the line.
-  Where the breach prints that act (a prohibition that it violated, or an obligation that it missed), the graph then says so with `UNTRIED` and `a failure of a lost side that an act with a field revealed` (exit 2, `lost-field-shared.l4` with `--from-trace`); no contract of the generated set below reaches that case.
-  Where it does not (a declared `BREACH` prints a party and a reason), the side tells the failures apart without it, and nothing is said.
+  Where it had not (a prohibition written with a bare variable never reads the act, `lost-bare-act.l4`), or where the act is larger than twenty thousand parts or shares itself (a pair of two equal references nested 25 deep is 2^25 parts to a walk that keeps no memory of what it has seen, `lost-field-shared.l4`), the machine cannot say which act it was: an act whose fields are still thunks prints with a heap address, which says nothing across two positions.
+  The line then takes the act as the explorer wrote it into the path, when the path gave that party exactly one distinct act at that instant (or, where the party's text is not the one the machine wrote, exactly one distinct act at that instant), legalese/l4-ide#1528.
+  Where the path gave several acts at that instant and nothing says which of them showed the failure (the step log does not carry the place of an event among those at one instant), the line holds all the acts of that instant, in the order they came (`lost-field-two-acts.l4`).
+  Two histories with the same acts at that instant in the same order show the failure by the same act, and two with other acts or another order are two states, even where the order cannot matter: the graph can have more states than a contract that was written out, never fewer.
+  A declared `BREACH` prints a party and a reason and not the act that led to it, so the line of a failure that led to one holds the machine's text of the act, as it did before, and not the path's: where the machine had read the act, two acts that differ in a value are two states, and where it had not (a bare variable matched it), two histories that differ only in which act it was are one state there, and the side tells the failures apart.
+  Where the path has no act at that instant to go by and the machine's text of the act holds a heap address, the act is left out of the line, and where it is one that the breach prints the graph says so with `UNTRIED` and `a failure of a lost side that an act with a field revealed` (exit 2).
+  Where the machine never read the act either, its text is `an unforced act`, which the line keeps; two such failures are one line, and where the act is one that the breach prints the graph says so with the same `UNTRIED`.
+  No contract that the author or the reviewer tried reaches either case (a history's times are made numbers before the path is read, and a tick has no address); the code stays for one that does.
   Where the contract reaches two `BREACH` sites that may print the same party and reason, or one site that runs twice, and a position holds a declared failure of a lost side, the graph still says so, with `UNTRIED` and `lost-side failures whose BREACH sites print alike` (exit 2, `lost-alike.l4`), as it did before the key held the side: the lines do not yet tell everything apart (below), and a contract of that kind is where a reader found that they do not.
   A site runs twice when the rule that holds it is called from two places (`lost-twice.l4`, `lost-named.l4`), or sits in a local rule (`lost-where.l4`), or is called in a lambda (`lost-fold.l4`), or is passed as a value (`lost-passed.l4`).
   The sites of a contract written inline in a `#TRACE` count too (`lost-inline.l4`).
@@ -1138,9 +1200,10 @@ These are all in the output, on the coverage line or the property's own line, an
   The cost is states: a failure of a lost side that fell at the clock splits a state by the side that lost it (`lost-alike-order.l4` has 177 states where it had 160, `lost-shant.l4` 212 where it had 195, and `lost-either.l4` 59 where a key that did not hold the side had 56).
   A key that counted the entries into a place would grow without bound in a contract that recurs, which is why it does not.
   A `BREACH` that runs for each member of an `EVERY … UPON EACH` is declared once for each, and the log has one step for each (`lost-every.l4`).
-  What the key still cannot tell is a `BECAUSE` that was not read, above, which is the same side lost for two reasons, and a violation by an act whose fields the machine had not forced.
-  A prohibition `SHANT go w` that `go ta` violates in one history and `go tb` in another is told apart (`lost-shant-field.l4`), since comparing the act has forced its fields; the graph says so, with `UNTRIED` and the note above, where it has not or where the act is too large to read (`lost-field-shared.l4`).
-  Before legalese/l4-ide#1436 such a graph had exit 0 and nothing untried, and the breach after it could show the other's act, here and on `unstable`.
+  What the key still cannot tell is a `BECAUSE` that was not read, above, which is the same side lost for two reasons, and a violation by an act that the path does not date by a number.
+  A prohibition `SHANT go w` that `go ta` violates in one history and `go tb` in another is told apart (`lost-shant-field.l4`), since comparing the act has forced its fields; where it has not, or where the act is too large to read, the line takes the act from the path (`lost-field-shared.l4`, `lost-bare-act.l4`, legalese/l4-ide#1528).
+  Before legalese/l4-ide#1436 such a graph had exit 0 and nothing untried, and the breach after it could show the other's act, here and on `unstable`; before legalese/l4-ide#1528 an act that a bare variable matched was still one state whatever its field.
+  That faults of this kind are small fixes and not a redesign was ruled on 2026-12-29 (item 4 of the list that GM relayed from Meng, who typed "Yes to all ten" in the GM session).
 - **Two rules of one name (exit 1).** When two sections each define a rule called `NAME` that takes no inputs, `--contract NAME` refuses the bare name and exits 1, as does `l4 lts --contract` (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings).
   The language itself calls a mention of `NAME` outside both sections ambiguous (`check/ambiguous-identifier`) when the rules are of one type, and takes the contract beside a number declared with `GIVETH` (`different-types.l4`, below); with the `#TRACE` before the first section, as this page tests it, a number written with no `GIVETH` after it makes the name ambiguous (`number-no-giveth-section.l4`); `--contract` refuses the name either way (measured 2026-11-30).
   Where some rule of the name may be a contract, it lists each candidate by the name the language prints for it, with its section, and the line it is defined on, and says how to pick one (ruled by Meng 2026-11-29, card S2 of Explore Deadline Rulings):

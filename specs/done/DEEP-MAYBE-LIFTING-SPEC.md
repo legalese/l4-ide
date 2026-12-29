@@ -1,6 +1,10 @@
 # Deep Maybe Lifting for Partial Evaluation
 
-## Status: Proposed
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built only at the surface: `jl4-service` reads each input of a request as a `MAYBE`, so that one left out is `NOTHING` (`jl4-service/src/Backend/MaybeLift.hs`, on `main` too).
+Not built: the lifting inside records and lists that this proposes, and the lifted `AND` and `OR`.
+On `unstable` a fact that is not yet known is handled in the evaluator instead: `../todo/UNKNOWN-EVALUATION-SPEC.md`.
+
+## Status (older): Proposed
 
 ## Problem
 

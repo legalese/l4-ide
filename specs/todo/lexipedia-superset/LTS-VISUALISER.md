@@ -1,8 +1,12 @@
 # P2 — the process/LTS visualiser
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: a list, `l4 lts FILE`, of who owes what now, by when, what would meet it and what would breach it (§7.6), with the steps so far (`--steps`, §4.3), and the acts that every path must pass through, `l4 state-graph FILE --dominators` (P2f, §7.2).
+Not built, and ruled out on 2026-09-21: the picture and its animation (P2d and P2e, §7.3).
+`main` has a later `l4 lts` of its own, and no `--dominators`.
+
 ## Revision 2: what adversarial review changed, and why the picture is now gated
 
-_Scoped 2026-07-26. Revised 2026-07-27 after a three-lens adversarial review (premise, accuracy,
+_(Older; the picture was ruled out on 2026-09-21, §7.3.) Scoped 2026-07-26. Revised 2026-07-27 after a three-lens adversarial review (premise, accuracy,
 buildability). Track P of [SPEC.md](./SPEC.md), spun out of
 [PROCESS-TRACK.md](./PROCESS-TRACK.md) §7 under K5. **Own timeline.** It must not gate M4._
 
@@ -3159,6 +3163,9 @@ plus, for B and C, the position in plain words, and a `truth.json` per contract:
   re-cut `B.dot`, checked 2026-09-23, on which that timeout edge now also names its deadline), and
   paying the penalty amount in time ends the **whole twelve-installment note** FULFILLED, because
   the reparation arm has no `HENCE` (`probes.out`, the trace on `probes.l4:294`).
+  That is the note as `etc/lts-reader-proxy/promissory-note/source.l4` keeps it: the file in
+  `jl4/examples/legal` was corrected on 2026-12-29 and now goes on after a late payment (OF-20 in
+  `specs/todo/OPEN-FINDINGS-2026-09-05.md`), and its second `#TRACE` is no longer on line 192.
 - **What this proxy cannot measure, stated in the README so the result is not over-read**: it is
   not the gate (§7.3 is about people); §7.4's warrant is about novice modellers' cognitive load,
   which an LLM reader cannot stand in for; B and C readers get DOT and XML **as text**, so the

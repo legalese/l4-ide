@@ -21,30 +21,30 @@ ymd-constructor.l4:54:1-42:
   FALSE
 ymd-constructor.l4:57:1-35:
   740808
-ymd-constructor.l4:64:1-20:
+ymd-constructor.l4:62:1-20:
   The model refuses to answer:
-    YMD refused an out-of-range month or day
-ymd-constructor.l4:70:1-21:
+    YMD: the month is not a whole number from 1 to 12
+ymd-constructor.l4:68:1-21:
   DATE OF 31, 12, 2026
-ymd-constructor.l4:73:1-20:
+ymd-constructor.l4:71:1-20:
   DATE OF 29, 2, 2024
-ymd-constructor.l4:76:1-20:
+ymd-constructor.l4:74:1-20:
   The model refuses to answer:
-    YMD refused an out-of-range month or day
-ymd-constructor.l4:81:1-21:
+    YMD: that month has no such day in that year
+ymd-constructor.l4:79:1-21:
   DATE OF 1, 3, 2023
-ymd-constructor.l4:84:1-20:
+ymd-constructor.l4:82:1-20:
   The model refuses to answer:
-    YMD refused an out-of-range month or day
-ymd-constructor.l4:87:1-20:
+    YMD: the month is not a whole number from 1 to 12
+ymd-constructor.l4:85:1-20:
   The model refuses to answer:
-    YMD refused an out-of-range month or day
-ymd-constructor.l4:93:1-34:
+    YMD: that month has no such day in that year
+ymd-constructor.l4:90:1-34:
   The model refuses to answer:
-    YMD refused an out-of-range month or day
-ymd-constructor.l4:106:1-64:
+    YMD: that month has no such day in that year
+ymd-constructor.l4:103:1-64:
   7
-ymd-constructor.l4:109:1-64:
+ymd-constructor.l4:106:1-64:
   9
-ymd-constructor.l4:112:1-17:
+ymd-constructor.l4:109:1-17:
   9

@@ -48,10 +48,16 @@ DECIDE nothingValue IS JSONENCODE NOTHING
 -- JSONDECODE Examples
 --------------------------------------------------------------------------------
 
--- Decode JSON primitives - returns EITHER STRING value
-DECIDE decodeString IS JSONDECODE "\"hello\""
-DECIDE decodeNumber IS JSONDECODE "42"
-DECIDE decodeArray IS JSONDECODE "[1, 2, 3]"
+-- Decode JSON primitives - returns EITHER STRING value. Say which type you
+-- expect: a JSONDECODE with no type is refused.
+GIVETH AN EITHER STRING STRING
+decodeString MEANS JSONDECODE "\"hello\""
+
+GIVETH AN EITHER STRING NUMBER
+decodeNumber MEANS JSONDECODE "42"
+
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+decodeArray MEANS JSONDECODE "[1, 2, 3]"
 
 #EVAL decodeString   -- RIGHT "hello"
 #EVAL decodeNumber   -- RIGHT 42
@@ -72,7 +78,8 @@ DECIDE extractedValue IS
 
 -- Handle decode errors gracefully
 
-DECIDE badDecodeResult IS JSONDECODE "not valid json"
+GIVETH AN EITHER STRING STRING
+badDecodeResult MEANS JSONDECODE "not valid json"
 
 DECIDE handleError IS
   CONSIDER badDecodeResult
@@ -112,11 +119,17 @@ DECIDE `the API key is set` IS
 --------------------------------------------------------------------------------
 
 GIVEN jsonStr IS A STRING
+GIVETH AN EITHER STRING Person
+`decoded person` jsonStr MEANS JSONDECODE jsonStr
+
+GIVEN jsonStr IS A STRING
 GIVETH A BOOLEAN
-`can decode` jsonStr MEANS
-  CONSIDER JSONDECODE jsonStr
+`reads as a person` jsonStr MEANS
+  CONSIDER `decoded person` jsonStr
   WHEN RIGHT val THEN TRUE
   WHEN LEFT err THEN FALSE
 
-#EVAL `can decode` "{\"name\":\"Test\",\"age\":99}"  -- TRUE
-#EVAL `can decode` "not valid json"                   -- FALSE
+-- This asks about one shape: text that is not JSON gives FALSE, and JSON that
+-- is not a person, such as "42", stops the evaluation with an error.
+#EVAL `reads as a person` "{\"name\":\"Test\",\"age\":99}"  -- TRUE
+#EVAL `reads as a person` "not valid json"                   -- FALSE

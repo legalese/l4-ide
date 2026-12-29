@@ -1,0 +1,134 @@
+-- Where the warning that a WAITUNTIL is left out says less (Refs #1172).
+-- A WAITUNTIL is an event that nobody acted in: a branch or a clause that
+-- names a party or an action does not match it.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF Seller, Buyer
+DECLARE Action IS ONE OF pay
+DECLARE Pair HAS ev IS AN EVENT Person Action, n IS A NUMBER
+
+-- 1. The buyer's first instalment is special.
+-- The warning asks for one branch for a WAITUNTIL, `Pair (EVENT _ _ _) _`,
+-- and not also for `Pair (EVENT _ _ _) 1`, which that one covers.
+GIVEN x IS A Pair
+GIVETH A NUMBER
+`instalment` x MEANS
+  CONSIDER x
+  WHEN Pair (EVENT Seller a t) n THEN 1
+  WHEN Pair (EVENT Buyer a t) 1 THEN 2
+  WHEN Pair (EVENT Buyer a t) n THEN 3
+
+-- The same as clauses: one clause is asked for, not two.
+GIVEN e IS AN EVENT Person Action
+      n IS A NUMBER
+GIVETH A NUMBER
+`instalment as clauses` (EVENT Seller a t) n MEANS 1
+`instalment as clauses` (EVENT Buyer a t) 1 MEANS 2
+`instalment as clauses` (EVENT Buyer a t) n MEANS 3
+
+-- 2. Too many cases missing to list.
+-- The check says nothing here, as it does for any group of clauses or CONSIDER
+-- whose missing cases are too many to list, and a list of the WAITUNTILs alone
+-- would read as all that is missing.
+DECLARE Big IS ONE OF
+  c0
+  c1
+  c2
+  c3
+  c4
+  c5
+  c6
+  c7
+  c8
+  c9
+  c10
+  c11
+  c12
+  c13
+  c14
+  c15
+  c16
+  c17
+  c18
+  c19
+  c20
+  c21
+  c22
+  c23
+  c24
+  c25
+  c26
+  c27
+  c28
+  c29
+  c30
+  c31
+  c32
+  c33
+  c34
+  c35
+  c36
+  c37
+  c38
+  c39
+  c40
+  c41
+  c42
+  c43
+  c44
+  c45
+  c46
+  c47
+  c48
+  c49
+  c50
+  c51
+  c52
+  c53
+  c54
+  c55
+  c56
+  c57
+  c58
+  c59
+  c60
+  c61
+  c62
+  c63
+  c64
+  c65
+  c66
+  c67
+  c68
+  c69
+
+GIVEN e IS AN EVENT Person Action
+      b IS A Big
+GIVETH A NUMBER
+`many missing` (EVENT Seller a t) c0 MEANS 1
+`many missing` (EVENT Buyer a t) c0 MEANS 2
+`many missing` (EVENT Seller a t) c1 MEANS 3
+
+DECLARE Triple HAS ev IS AN EVENT Person Action, n IS A NUMBER, big IS A Big
+
+GIVEN x IS A Triple
+GIVETH A NUMBER
+`many missing, with a number` x MEANS
+  CONSIDER x
+  WHEN Triple (EVENT Seller a t) n c0 THEN 1
+  WHEN Triple (EVENT Buyer a t) 1 c0 THEN 2
+
+-- 3. A list that holds itself.
+-- The message of a CONSIDER with no branch for it shows about 200 of its
+-- elements, and then stops.
+GIVETH A LIST OF NUMBER
+ones MEANS 1 FOLLOWED BY ones
+
+GIVEN xs IS A LIST OF NUMBER
+GIVETH A NUMBER
+`only empty` xs MEANS
+  CONSIDER xs
+  WHEN EMPTY THEN 0
+
+#EVAL `only empty` ones

@@ -1,6 +1,10 @@
 # Deontic Evaluation via the Existing `/evaluation` Endpoint
 
-**Status:** Proposal
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, and then removed, on `unstable` (2026-12-05) and on `main`: a request no longer takes `startTime` and `events`, and a contract rule marked `@export` is refused (`check/export-deontic-type`).
+In a file `#TRACE` runs a contract against events, on both.
+On `unstable` the service can keep a running contract instead: `../proposals/OPERATIONAL-LOWERING-SPEC.md` §3.
+
+**Status (older):** Proposal
 **Date:** 2026-02-22
 **Related:** [JL4-SERVICE-SPEC](../done/JL4-SERVICE-SPEC.md), [STATE-GRAPH-REST-API-IMPLEMENTATION](../done/STATE-GRAPH-REST-API-IMPLEMENTATION.md), [BOUNDED-DEONTICS-SPEC](../todo/BOUNDED-DEONTICS-SPEC.md)
 
@@ -12,7 +16,7 @@
 
 The jl4-service exposes L4 functions as REST APIs. For constitutive rules (`DECIDE`), the `/evaluation` endpoint works well: pass arguments in, get a result out.
 
-For **regulative rules** (deontic — `PARTY x MUST/MAY/SHANT/DO y`), the service currently offers:
+For **regulative rules** (deontic — `PARTY x MUST/MAY/SHANT/DO y`), the service offered in February 2026:
 
 - **State graphs** (`GET .../state-graphs`) — static GraphViz visualization of the contract automaton
 - **Evaluation** (`POST .../evaluation`) — but this **rejects** deontic return values with `"#EVAL produced obligation."` ([jl4-service/src/Backend/Jl4.hs:623](../../jl4-service/src/Backend/Jl4.hs))

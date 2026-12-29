@@ -1,0 +1,10 @@
+-- A library whose own directive fetches over the network when it is loaded.
+-- The address is in the range reserved for documentation (RFC 5737): nothing
+-- routes to it, so a request waits for a connection that never comes.
+-- `l4 batch --validate-only` of a file that imports this must not make it
+-- (legalese/l4-ide#1485, old smucclaw/l4-ide#1009).
+IMPORT prelude
+
+DECIDE `the library's number` IS 41
+
+#EVAL FETCH "https://192.0.2.1/validate-only-lib"

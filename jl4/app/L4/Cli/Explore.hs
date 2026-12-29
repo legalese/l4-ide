@@ -111,6 +111,7 @@ import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), skipLedgerDis
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Lts.WhatIf (Rig (..))
 import L4.Syntax (Module, Resolved)
+import L4.Utils.Ratio (fromDecimal, numberExpected)
 
 import L4.Cli.Common
 import L4.Cli.Extensions (EmitTarget (..), TargetOptions, emitNameProblem)
@@ -314,12 +315,18 @@ targetOptReader s = case break (== '=') s of
     Right (Text.pack name, Text.pack key, Text.pack val)
   _ -> Left ("expected NAME.KEY=VALUE, got " <> s)
 
+-- | The number with these digits on either side of its point, unless it is too
+-- long to write out in full ('fromDecimal'). @given@ is what was typed.
+decimalNumber :: String -> String -> String -> Either String Rational
+decimalNumber given whole frac =
+  maybe (Left (Text.unpack numberExpected <> ", but got: " <> given)) Right $
+    fromDecimal (read (whole <> frac)) (length frac)
+
 -- | A number as a @#TRACE@ writes one: digits, an optional fraction.
 rationalReader :: ReadM Rational
 rationalReader = eitherReader \ s -> case break (== '.') s of
   (whole, "") | ok whole -> Right (fromInteger (read whole))
-  (whole, '.' : frac) | ok whole, ok frac ->
-    Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
+  (whole, '.' : frac) | ok whole, ok frac -> decimalNumber s whole frac
   _ -> Left ("not a number: " <> s)
   where
     ok t = not (null t) && all isDigit t
@@ -333,8 +340,7 @@ signedRationalReader = eitherReader \ input -> case input of
   where
     readRational input s = case break (== '.') s of
       (whole, "") | ok whole -> Right (fromInteger (read whole))
-      (whole, '.' : frac) | ok whole, ok frac ->
-        Right (fromInteger (read whole) + fromInteger (read frac) / (10 ^ length frac))
+      (whole, '.' : frac) | ok whole, ok frac -> decimalNumber input whole frac
       _ -> Left ("not a number: " <> input)
     ok t = not (null t) && all isDigit t
 
@@ -373,7 +379,7 @@ exploreWith selected opts evalConfig = do
   (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.exFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Rules.useEvaluableTypeCheck uri
+    mTc <- Rules.useCheckedTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
       Just tcRes -> Just <$> loadRig evalConfig uri tcRes

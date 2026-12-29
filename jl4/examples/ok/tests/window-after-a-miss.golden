@@ -1,0 +1,132 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+window-after-a-miss.l4:17:1-18:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-after-a-miss.l4:25:1-26:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      12
+window-after-a-miss.l4:33:1-34:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      25
+window-after-a-miss.l4:41:1-43:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      18
+  NOTE: PARTY Bob did ship at 12, before the window opened at 13: the act does not count as performance. The obligation stays live, with its deadline untouched (the window closes at 18), and may be performed once the window is open. (EVERY-EACH-QUANTIFIER-SPEC section 5.1.2, R-X6.)
+window-after-a-miss.l4:45:1-46:28:
+  FULFILLED
+window-after-a-miss.l4:55:1-57:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      9
+window-after-a-miss.l4:64:1-66:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-after-a-miss.l4:73:1-75:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      9
+window-after-a-miss.l4:84:1-85:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-after-a-miss.l4:92:1-93:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      18

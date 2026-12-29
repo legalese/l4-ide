@@ -16,7 +16,7 @@ import Test.Hspec
 import L4.API.VirtualFS (checkWithImports, emptyVFS)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Syntax (Expr, Module, Resolved, cosmosExpr)
-import L4.TypeCheck (decodesAtTypeParameters, moduleTypeParameters, zonkDecodeTargets)
+import L4.TypeCheck (decodesAtTypeParameters, decodesWithoutType, moduleTypeParameters, zonkDecodeTargets)
 
 spec :: Spec
 spec = describe "the passes over JSONDECODE" $ do
@@ -105,14 +105,17 @@ spec = describe "the passes over JSONDECODE" $ do
 passLimit :: Double
 passLimit = 0.005
 
--- | Both passes over a checked module: the zonked module forced in full, and
--- the errors counted.
+-- | The passes over a checked module: the zonked module forced in full, and
+-- the errors of the two that refuse a decode counted.
 passes :: TypeCheckWithDepsResult -> Module Resolved -> IO Int
 passes r m = do
   let subst = r.tcdSubstitution
       typeParams = moduleTypeParameters subst m
   _ <- evaluate (force (zonkDecodeTargets subst typeParams m))
-  evaluate (length (decodesAtTypeParameters subst typeParams m))
+  evaluate
+    ( length (decodesAtTypeParameters subst typeParams m)
+        + length (decodesWithoutType subst typeParams m)
+    )
 
 -- | What checking a module allocates, and the module it gives, forced
 -- in full so that measuring a pass over it counts only the pass.

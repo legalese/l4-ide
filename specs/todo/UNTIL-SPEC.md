@@ -1,8 +1,13 @@
 # Ending a running part of a contract: `UNTIL` and `EXPIRES`
 
 **Status: ruled and built, but for what §8 lists as open.**
-At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): ten questions are open (§1.7), and 255 of its cells are pending a repair of the build (legalese/l4-ide#1481; §6.4).
+At 2026-12-28 the table of §6.1 runs as a test (`jl4/tests-cli/fixtures/endings-by-place/`): eleven questions are open (§1.7), and 254 of its cells are pending repairs of the build (legalese/l4-ide#1481, #1490 and #1509; §6.4).
 The rulings of 26 December 2026 fix what it is to mean and how it is written (§1).
+At 2026-12-29 Meng ruled on how an `or` ends (§1.8), to be built in two steps.
+Step one lands in the pull request that records §1.8: the words (a last day belongs to a term), the warning at check for a side of an `ROR` dated after the last day and for a lone duty dated after it, the information at check for a ban that ends with the term, and the page for authors.
+Step two is ruled and not built: the equation (a last day on a whole `ROR` is that day on each side) and the note that names a ban or a permission that ended.
+Only step two changes what the build answers (§1.8).
+The counts above were counted again on 2026-12-29 at `0cbab64917`, before step one: 11 open questions; 254 `-- PENDING #` cells, 241 on #1481, 12 on #1490 and 1 on #1509; 79 files.
 The cases of §4, §5 and §6 were first run on a trial build, which was not merged, and run again on the build: the answers are the same.
 The page for authors is `doc/reference/regulative/UNTIL.md`; the examples are `jl4/examples/ok/until-and-expires.l4` and, for `l4 lts`, `jl4/examples/lts/endings.l4`.
 The "today" results in §4 and §5 are from before the build: they were run on 26 December 2026 with `l4` built from `unstable` at `9cae13652` with #1395 merged into it; #1395 landed the same day as `3ace4c6e3`.
@@ -41,7 +46,7 @@ HENCE PARTY Seller MUST `return the deposit` WITHIN 30
 
 `EXPIRES` ends a part when a day is over, whether the day is fixed at the start or named in a notice (§6):
 
-> The last day is the deadline of whatever has none. When it is over, the agreement ends as if it were cancelled then.
+> The last day is the deadline of whatever has none. When it is over, the term ends as if it were cancelled then.
 
 ```
 EXPIRES ON end
@@ -53,7 +58,7 @@ HENCE PARTY Recipient MUST `pay the termination charges` WITHIN 30
 
 ## 1. The rulings
 
-All are Meng's, of 26 December 2026.
+§1.1 to §1.6 are Meng's, of 26 December 2026, and §1.8 is his, of 29 December 2026; §1.7 is what is not ruled.
 §1.1 to §1.4 are marks on the "Open Rulings" bench (claude.ai artifact `H5KduqPLFBoPaZtsB8pQGc`, collection `gm-openrulings-1226`), read from the store.
 The conditions are the cards' own words, except that "you" is written "Meng"; the notes are Meng's, word for word.
 §1.5 and §1.6 are answers given after the trial, at 05:29:07Z (_"Yes to all; with your updates on questions 2 and 4"_), 05:32:56Z and 05:33:27Z.
@@ -78,6 +83,7 @@ Note: _"Does this give us parity with the equivalent operator from LTL/CTL or do
 
 When a contract is cancelled, damages for an earlier failure are carried over with their original deadline; a price or other follow-on duty is not.
 No note.
+Ruled 29 December 2026, not built: condition 5 of §1.8 narrows this to the parts in which no side of an `ROR` is let go.
 
 1. When a cancellation happens, a note names each duty that was kept and each that was dropped, who owed it and by when. The documentation shows how a repayment ends a duty to put something right.
 2. Where a cancellation could drop a payment, the checker says so when the file is checked, so that the drafter can keep it or let it go on purpose.
@@ -88,7 +94,7 @@ No note.
 
 ### 1.3 EXPIRES: accept, option B
 
-A whole agreement can end on a date or after a length of time, spelled `EXPIRES ON` a date and `EXPIRES AFTER` a length of time.
+A term can end on a date or after a length of time, spelled `EXPIRES ON` a date and `EXPIRES AFTER` a length of time.
 Note: _"Ok but seems a bit hard to teach given the long list of rules explaining its behaviour. And how is this different from using the keyword UNTIL in place of the EXPIRES?"_ (§6.)
 
 1. The last day is inside: an act on 31 December counts.
@@ -98,14 +104,14 @@ Note: _"Ok but seems a bit hard to teach given the long list of rules explaining
 4. Bans, permissions and anything not yet triggered end. A note names what ended unfinished.
 5. This differs from a cancellation on the same day (card CLOSING, condition 1). Running out lets the whole last day pass; a cancellation comes while there was still time.
 6. Dates and "2 years" work where the trace starts on a date, and are refused with a reason where it does not. The service refuses an end date until it is decided what a contract's day means there.
-7. An agreement may both expire and be cancelled; whichever comes first ends it.
+7. A term may both expire and be cancelled; whichever comes first ends it.
 
 ### 1.4 CLOSING: accept, option A
 
 An act that both breaks a promise and ends it is not a breach: the act that ends the promise is not judged by it.
 Note: _"This is an acceptable default but let’s not foreclose the other design — if the drafter intends a B interpretation can we still give a cookbook way of doing it?"_ (Case 13 in §4 is that recipe.)
 
-1. Under A and under B: a duty whose last day is the day of the cancellation is dropped, not breached. A cancellation one day later leaves the breach standing. This differs from an agreement that runs out (card EXPIRES), which lets the whole last day pass.
+1. Under A and under B: a duty whose last day is the day of the cancellation is dropped, not breached. A cancellation one day later leaves the breach standing. This differs from a term that runs out (card EXPIRES), which lets the whole last day pass.
 2. L4 prints a note when an act ends a promise that would also have forbidden it: "discharged by the act it forbids".
 3. The documentation shows how to keep the claim: a separate ban beside the promise. It also says that a right that arises on lateness opens the day after the deadline, and that B was considered.
 
@@ -150,9 +156,9 @@ Assumed:
 Open questions, as at 2026-12-28.
 The table of §6.1 runs every cell against the build.
 These are the answers that this document does not give.
-The cells that depend on Q1, Q2, Q3, Q10 and Q12 are marked `OPEN Qn` in the table, which holds what the build does today, so that a ruling changes those cells (20 cells that also rest on Q12 carry the label of Q1, Q3 or PENDING instead); Q4's example is among Q2's cells.
+The cells that depend on Q1, Q2, Q3, Q10, Q12 and Q13 are marked `OPEN Qn` in the table, which holds what the build does today, so that a ruling changes those cells (20 cells that also rest on Q12 carry the label of Q1, Q3 or PENDING instead); Q4's example is among Q2's cells.
 The cells of Q5, Q6 and #1501 are counted and not judged; Q7 and Q11 have no cell.
-Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the last day is the only thing that happens.
+Every example but Q13's is under `EXPIRES ON 10`, with nobody doing anything, so that the last day is the only thing that happens.
 
 - **Q1. Is a failure on the last day itself an earlier failure, so that its remedy is kept after the end?** (§2 rule 4 and §6.1; 8 cells)
   `PARTY Alice MUST a1 WITHIN 10 LEST (PARTY Bob MUST a2)`.
@@ -176,6 +182,8 @@ Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the 
   Today: the `ROR` is `FULFILLED`, because the permission only lapses, and Alice's failure is logged, as the failure of any side of an `ROR` that is not broken is (§2).
   Reading 1: the failure counts, and the result is `BREACH`, as it is when the permission is a duty.
   Reading 2: the lapse of the permission counts as a side that was not failed, and the `ROR` is `FULFILLED`, as it is today.
+  Answered where §1.8 reaches (condition 5; ruled 29 December 2026, not built): the shapes of this question that have a remedy.
+  The shape above has none, and the other direction of the equation, reading 1, was not ruled (§1.8 condition 6), so the question stays open for what the equation does not reach.
 - **Q6. Does an `EXPIRES` with a later day, inside a side, give a duty with no date its own day?** (§6.5; 8 cells, counted and not judged)
   A side `EXPIRES ON 20 (PARTY Bob MUST a2)` beside `PARTY Alice MUST a1`, in an `ROR`.
   Today: `a2` has the outer last day, 10, and fails on it with `a1`.
@@ -191,6 +199,8 @@ Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the 
   Today: `a1` fails to its `LEST`, `a8` falls due on day 13, and the result is open until then; if `a8` is not done the result is a breach by Bob.
   The other answer: §6.1 says that such a duty is dropped, so nothing follows from it and the result is `FULFILLED`.
   The sentence speaks of a breach, and failing to a remedy is not yet one.
+  Answered where §1.8 reaches (condition 5; ruled 29 December 2026, not built): a late fee for a side that failed goes with the `ROR` once another side is let go, as `a8` goes in the example above when `a2` is let go.
+  What the equation does not reach stays open.
 - **Q11. Which of two endings that fall on the same day comes first?** (no cell in the table)
   An ending inside a side whose `HENCE` is a breach by Alice, in a part that itself ends on the same day, beside a duty of Bob's with no date.
   Today: the `HENCE` runs, and the result is a breach on that day, by Alice and by Bob.
@@ -205,8 +215,58 @@ Every example is under `EXPIRES ON 10`, with nobody doing anything, so that the 
   Three language models, shown only the plain meanings of the words and the sentence of §0, each called the kept answer wrong, at 80 to 85%; the same three called the dated remedy, which is ruled, wrong at 55 to 60%, so their answer does not tell the two apart.
   Under `UNTIL` with no `EXPIRES` there is no last day to give, and the question is not asked there (6 cells keep such a remedy armed).
 
+- **Q13. A remedy for an earlier failure that stands in a `RAND` which was lost before the last day, in an `ROR` that has a side left: is it kept after the end, or dropped with the `RAND`?** (§6.1; 1 cell)
+  `(((PARTY Alice MUST a0 WITHIN 2 LEST (PARTY Bob MUST a1 WITHIN 9)) RAND (PARTY Carol MUST a2 WITHIN 3)) ROR (PARTY Alice MUST a3 WITHIN 8))` under `EXPIRES ON 4`, nobody doing anything, and the trace running to day 20.
+  Today: `a0` fails on day 2 and arms its remedy `a1`, which is owed to day 11; `a2` fails on day 3, so the `RAND` is lost; `a1` is left `armed` in the log with no fate, and nobody is blamed for it.
+  `a3` is dropped with a note, and the result is `FULFILLED`.
+  With no ending at all the build does the same: after day 3 only `a3` is left of what remains, and the result is a breach of `a3` on day 8.
+  One answer: the page on `RAND` and `ROR` (`consequences.md`) says that a lost `RAND` is dropped with what is open in it once an event later than its failure has passed, if the other side is still open, so the ending finds no remedy to keep.
+  The other answer: §2 rule 4 keeps a remedy for an earlier failure, with its own deadline, so `a1` is kept to day 11 and, not done, is a breach by Bob.
+  `a1` is not named in the note, which is the shape of #1490 (a duty due after the last day, in a `RAND` side that failed, left `armed`), so a repair of #1490 changes this cell's line whichever way Q13 is ruled.
+  The same remedy in a `RAND` that has a member with no date, or a member that fails on the last day itself, is read as not in question: the ending falls at the instant of that failure, so no later event has passed and the rule of the page has dropped nothing yet, and §2 rule 4 gives the breach, which the build misses (legalese/l4-ide#1509).
+  If "later" in the page does not mean that, the cell of #1509 in which the other member fails on the last day belongs under Q13 as well.
+
 Known differences with issues of their own: a duty due after the last day, or a member, that a lost `RAND` or `EVERY` side leaves behind in an `ROR` that goes on, is left `armed` and no note names it (legalese/l4-ide#1490; 72 cells, in which that duty alone is left out of the answer and the rest is judged or pending); a member of an `EVERY` group dropped in a breach is not named in the note (legalese/l4-ide#1501; 16 cells, counted and not judged); an `ROR` that runs its sides one after the other (§8 item 5) still fails a duty with no date on the last day (legalese/l4-ide#1500; no cell in the table).
 Q2 to Q6, #1490 and #1500 all turn on how an `ROR` reads its sides when time runs out, and a repair of #1481 that settled some of them case by case was tried and withdrawn (§6.4).
+
+### 1.8 How an `or` ends: option B, built in two steps
+
+**Ruled 29 December 2026; the equation (condition 5) and the note of a ban or a permission (the second half of condition 3) are ruled and not built.**
+
+Meng ruled on 29 December 2026 (00:34:53Z), in chat: _"Yes to all ten"_.
+The item he answered was about an `or` at the end of a term: his each-side rule, late fee included, built in two steps.
+What he ruled is option B of the options put to him, with every condition below.
+His rule, in his own earlier words of 29 December:
+
+- A last day on the whole `or` is the same as that last day on each side: `D1 BEFORE t ROR D2` is equivalent to `(D1 BEFORE t) ROR (D2 BEFORE t)`.
+- _"If an undeadlined ROR is a drafting error we should just call it out as such rather than trying to guess at how to repair it"_.
+- Of an agreement's last day: _"An NDA is the clearest example of a two-phase agreement -- the main body plus surviving obligations. Aren't we conflating the two"_.
+
+1. **Words.** A last day belongs to a term, the part under `EXPIRES`, never to "the agreement".
+   What survives the term is written after it (`HENCE`) or beside it (`RAND`).
+   The sentence of §0 (repeated in §6.1) and the three ruled lines of §1 that said "agreement" (the first line of §1.3, §1.3 condition 7 and §1.4 condition 1) say "term"; so do the lines of §2.1, §6.2 and §6.5 that spoke of the last day or the ending of "the agreement".
+2. **The warning.** A side of an `ROR` dated after the last day, and a lone duty dated after it, are named at check as a warning, not a refusal, and the file goes on to run.
+   The message gives both readings: a date inside the term, or a duty that survives the term and is written after it or beside it.
+   It is silent where a notice, a count or a calendar date names the day, and where the part starts after the term starts; the page on errors says so.
+   §1.3 condition 3 already rules "the note and the warning" for a duty due later; the build gave the note and not the warning.
+   Whether to harden the warning into a refusal is a separate question, for after it has run on real files.
+3. **The ban.** A ban that ends with the term is named at check as information (a ban on subletting should end with the lease; a duty of secrecy should not; L4 cannot tell), except the `SHANT … UNTIL` shorthand, which exists to end a ban, and a ban that stands again after the term.
+   The note of the result names a ban or a permission that ended, as it names a duty (§1.3 condition 4 on its plain reading); `doc/reference/regulative/UNTIL.md` says the opposite and is corrected when the note is built.
+4. **Return or destroy, and the other survivors.** The clause stands beside the term where the request that sets it off can come inside the term; after the term, in its `HENCE`, where the request can come only at or after the end, or the end itself sets it off.
+   An "after" also needs something still pending in the term, or a fixed last day as well as the act, because when everything in the term was done before an act ended it, what follows does not start.
+   A tail dated from the end (twelve months of non-solicitation, six years of secrecy) has a last day of its own.
+   An `or` of undated duties inside the term is due on the last day, as today.
+5. **The equation.** A last day on a whole `ROR` is the same last day on each side, and so is an act or a notice that ends the contract early: each side ends separately, and a late fee for a side that failed goes with the `ROR` once another side is let go.
+   It applies at the fixed last day as well as to an early end.
+   The ending's own `HENCE` goes once, not onto each side.
+   The note says that the fee was dropped, and why.
+   Where it reaches it answers Q10 and the shapes of Q5 that have a remedy, and it narrows §1.2 to the parts in which no side of an `ROR` is let go.
+6. **Not ruled by this.** The other direction of the equation (a lapsed permission or ban does not fulfil an `ROR` while a kept remedy is pending, Q5 reading 1), so Q5 stays open for what the equation does not reach; Q4; Q6.
+
+Built in two steps.
+Step one is the pull request that records this section: conditions 1 and 2, the check half of 3, and the teaching of 4 (the page for authors).
+Step two is ruled and not built: condition 5, and the note half of 3.
+Step one adds to what a check prints and changes no answer of a run; step two changes what the build answers.
 
 ## 2. What it means
 
@@ -278,7 +338,7 @@ UNTIL PARTY Provider DOES terminate HENCE `the balance`
 - The lines stand in one column, with the part further right.
 - What follows a line stands on that line; anything longer gets a name, or brackets.
 - With one line, the `HENCE` may stand after the part, as in §0.
-- `UNTIL` and `EXPIRES` lines may be mixed, as for an agreement that either party may end on 45 days' notice, and at once for insolvency.
+- `UNTIL` and `EXPIRES` lines may be mixed, as for a term that either party may end on 45 days' notice, and at once for insolvency.
 - Of two endings on one date, the one written first counts; a last day is over only after everything dated that day.
 
 Assumed, not ruled.
@@ -410,7 +470,7 @@ A fact recorded by a deadline that the event shows to have passed is there alrea
 
 ### 6.1 The rule
 
-> The last day is the deadline of whatever has none. When it is over, the agreement ends as if it were cancelled then.
+> The last day is the deadline of whatever has none. When it is over, the term ends as if it were cancelled then.
 
 One exception stands beside it: what follows from an earlier failure is kept, with its own deadline.
 Whether a remedy with no deadline of its own is kept with no end, or falls due on the last day, is open (§1.7, Q12); today it is kept with no end.
@@ -432,9 +492,9 @@ Each answer that is not open was worked out by a second program written from thi
 The eight cells of the `*-undated-remedy.l4` files were written by hand afterwards, when a review found their shape, and the five of `expires-remedy-in-rand-side.l4`, when a check on random contracts found the shape and a probe found its dated forms.
 The test reads the result, the fate of each duty and the note; it does not read the day or the party of a breach.
 In the 72 cells of #1490 the program's answer stands for every duty but the one that is left out.
-Of the 1,103 cells, 792 are judged: 530 on the answer of that program, which the build gives, and 262 on the build's own answer, because §1.7 leaves the question open (the `OPEN Qn` cells).
-255 cells are PENDING: in 252 the build's result is the one §6.1 gives and its norm log or its note is not; in the other 3 the result is not, and the line says what the build answers today (`build-result=`; on those cells the test reads only that result).
-Of the 255, 241 are on #1481, 12 on #1490 (the note should name a duty that #1490 leaves `armed`), and 2 on #1509.
+Of the 1,103 cells, 793 are judged: 530 on the answer of that program, which the build gives, and 263 on the build's own answer, because §1.7 leaves the question open (the `OPEN Qn` cells).
+254 cells are PENDING: in 252 the build's result is the one §6.1 gives and its norm log or its note is not; in the other 2 the result is not, and the line says what the build answers today (`build-result=`; on those cells the test reads only that result).
+Of the 254, 241 are on #1481, 12 on #1490 (the note should name a duty that #1490 leaves `armed`), and 1 on #1509.
 The test fails when one starts to agree, or when its result stops being what the line says, so that the mark goes in the change that mends the build.
 In 149 of them the line cites Q4's reading of a side that is itself a compound; which of those would change with another ruling is open.
 56 are counted and not judged (§1.7: Q5, 32 cells; Q6, 8 cells; legalese/l4-ide#1501, 16 cells).
@@ -453,7 +513,8 @@ A duty that a lost `RAND` or `EVERY` side leaves `armed` (legalese/l4-ide#1490) 
   Whether the sentence also drops the remedy of such a duty is open (§1.7, Q10).
   What the build does beside a side due on the last day, or beside another duty with no date, and beside a side that is itself a compound, is open (§1.7, Q2 to Q4).
 - A remedy for an earlier failure is kept (§2 rule 4).
-  The build loses a remedy that a member of a `RAND` owes when another member of the `RAND` has failed, or has no date, in an `ROR` that has a side left: the remedy stays `armed` with no fate and no note, and the result is `FULFILLED` where the rule gives a breach by Bob (legalese/l4-ide#1509; 3 cells of `expires-remedy-in-rand-side.l4`, marked PENDING with the result the build gives today).
+  The build loses a remedy that a member of a `RAND` owes when another member of the `RAND` has no date, or fails on the last day, in an `ROR` that has a side left: the remedy stays `armed` with no fate and no note, and the result is `FULFILLED` where the rule gives a breach by Bob (legalese/l4-ide#1509; 2 cells of `expires-remedy-in-rand-side.l4`, marked PENDING with the result the build gives today).
+  Where the other member failed before the last day, the build drops the remedy with the lost `RAND`, as the page on `RAND` and `ROR` says; whether §2 rule 4 keeps it instead is open (§1.7, Q13).
 
 **Why a duty due later is dropped.** Two agreements, each right under one rule and wrong under the other:
 
@@ -473,7 +534,7 @@ So the warning has to name the duty and show the clause to write beside the part
 
 ### 6.2 Notice
 
-An agreement that ends "on 45 days' notice" goes on for 45 days with all its deadlines, and then ends on a day, with no act on that day.
+A term that ends "on 45 days' notice" goes on for 45 days with all its deadlines, and then ends on a day, with no act on that day.
 The notice names the last day, and the 45 days are a test of whether it is good.
 
 ```
@@ -544,7 +605,7 @@ Where the five days count from the provider's answer, given on day 48, a withdra
 
 A repair of the log for the `ROR` bullet of §6.1 was written on 2026-12-28 and withdrawn the same day.
 Each side of an `ROR` was told, before any side was told, whether another side was open after the last day, and a side was read by what is in it.
-It mended 237 of the 255 cells marked PENDING, and the only other cells it changed were the 8 of Q10, to the other answer.
+It mended 237 of the 255 cells then marked PENDING, and the only other cells it changed were the 8 of Q10, to the other answer.
 Reviews then found results that it changed against this section, in shapes the table did not hold: a breach by an `ROR` beside an `EVERY` group with its own deadline on the last day became `FULFILLED`, because the group was read by its members' deadlines; and so did a breach beside an inner ending on the last day whose `HENCE` fails that day, while the build's own log recorded the breach.
 They found also that a duty with no date in a lost `RAND` side, which the log used to call failed, was left `armed`.
 Q2 to Q6, #1490 and #1500 all turn on how an `ROR` reads its sides when time runs out, and a repair that settles some of them case by case is not proposed here.
@@ -554,12 +615,12 @@ The code is not merged, and is not part of this change.
 
 Ruled on 26 December 2026 (§1.6).
 
-A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The larger agreement ends on day 100.
+A lease inside a larger agreement ends on day 90, and the deposit is due by 120. The term of the larger agreement ends on day 100.
 By §2 the deposit is dropped, and a note names it.
 The other answer, that what follows an ending goes on whatever ends round it, was built and tried too, and does harm: what stands after an ending is sometimes the after-care of what ended, and sometimes the next stage of the same thing, such as a renewed lease.
 With it, the library rule for lasting duties gave a wrong answer in 72 of 500 random histories, and with the present rule in none.
 
-So the deposit is written beside the larger agreement, and the checker says so (`lint/ending-drops-what-follows`) where an ending with a `HENCE` stands inside a part that can itself be ended:
+So the deposit is written beside the term of the larger agreement, and the checker says so (`lint/ending-drops-what-follows`) where an ending with a `HENCE` stands inside a part that can itself be ended:
 
 ```
 (UNTIL PARTY Landlord DOES `everything ends`
@@ -600,6 +661,15 @@ Three of the four keep fees that the default drops, so the warning at check (OWE
 
 Built: the language, with each ending line's own `HENCE` and `EXPIRES AFTER`; the run; the checker's warnings; the state graph; the document; `l4 lts`; the service's answers; the documentation page.
 
+- **How an `or` ends (§1.8), step one.**
+  It lands in the pull request that records §1.8.
+  The words: a last day belongs to a term, in §0, §1 and §6 and on the page for authors.
+  The warning at check for a duty dated after the last day (`lint/duty-after-the-last-day`), which names both readings and is silent where a notice, a count or a calendar date names the day, and where the part starts after the term starts.
+  It reads `WITHIN`, and `AFTER` with `WITHIN` as their sum, for a duty on its own, a member of a `RAND`, a side of an `ROR` (each duty of a side that is several), a branch of an `IF`, an arm of a `CONSIDER`, the body of a `WHERE` or a `LET`, a rule called with its inputs named, what follows a `RECORD` with a `HENCE`, and a duty of `EVERY` with no `ONCE` or `UPON EACH` line, to any depth inside the term, and a time or a last day that is the name of a rule with no inputs that is a plain number; a bare `AFTER` that opens after the last day is not read, which is issue #1537, and nor is a duty handed to a rule as an input.
+  It counts from the start of the trace, so a term that starts later can have a late duty that it does not name; it is never said wrongly for that reason.
+  The information at check for a ban that ends with the term (`lint/ban-ends-with-the-term`), which is not given for the `SHANT … UNTIL` shorthand or for a ban that stands again after the term.
+  The teaching of what stands beside the term and what after it, with one worked NDA, on the page for authors.
+
 - **How the run is held to the rules.** A second program, written from §2 and §6 and knowing nothing of the evaluator, makes random contracts and says what each comes to.
   On the final build it was asked about 11,040 random runs, in one call, in one call with each day passing on its own, and cut into two calls.
   One answer differs, and it is the case of item 5 below.
@@ -637,3 +707,6 @@ Open:
    Then L4 looks at the second side only when the first is over.
    If the second side was done before a notice came, and the first was still open, the part was over and the notice should end nothing (§1.7); the run counts the notice, and a note says that it may be wrong.
    Supplying the input mends it.
+6. How an `or` ends, step two (§1.8; ruled 29 December 2026, not built): the equation, and the note that names a ban or a permission that ended.
+   Until it is built the answers of §1.7 Q5 and Q10 stay as the table of §6.1 has them, and `doc/reference/regulative/UNTIL.md` still says that a permission or a ban that is dropped is not named.
+7. Whether to harden the warning of §1.8 condition 2 into a refusal: a separate question, for after the warning has run on real files.

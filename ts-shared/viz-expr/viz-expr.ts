@@ -280,6 +280,25 @@ export interface UBoolVar extends IRNode {
    *  body with the actual arguments substituted, in the caller's context. Same contract as
    *  `App.expansion`. Absent on every other leaf. */
   readonly expansion?: IRExpr
+  /** See `MemberPhrase`. Absent on every leaf but a call of the prelude's `elem`. */
+  readonly phrase?: MemberPhrase
+}
+
+/**
+ * A NOTE on a leaf that is a call of the prelude's `elem` (`elem member list`): what to say
+ * about it, in words taken from the source as written, never evaluated. The leaf's value, its
+ * name and its `atomId` are those of the call; the note changes only how it is drawn.
+ * `items` is present when the list is written out (in the call, or in the DECIDE of a name);
+ * `list` when it is a name or an expression, as written.
+ */
+export interface MemberPhrase {
+  /** The first argument, as written, on one line. */
+  readonly member: string
+  /** What the prelude says between them: `is one of`. */
+  readonly words: string
+  readonly list?: string
+  /** The source text of each item as written (a string keeps its quotes). */
+  readonly items?: readonly string[]
 }
 
 /** Inert elements are grammatical scaffolding that always evaluate to True */
@@ -429,6 +448,15 @@ export const UBoolVar: Schema.Schema<UBoolVar> = Schema.Struct({
   /** See `UBoolVar.expansion` (the interface). Optional, so a reply without it decodes as before. */
   expansion: Schema.optional(
     Schema.suspend((): Schema.Schema<IRExpr> => IRExpr)
+  ),
+  /** See `MemberPhrase`. Optional, so a reply without it decodes as before. */
+  phrase: Schema.optional(
+    Schema.Struct({
+      member: Schema.String,
+      words: Schema.String,
+      list: Schema.optional(Schema.String),
+      items: Schema.optional(Schema.Array(Schema.String)),
+    })
   ),
 }).annotations({ identifier: 'UBoolVar' })
 

@@ -57,6 +57,7 @@ module L4.EvaluateLazy.Machine
 , getSafeMode
 , formatUTCTimeIso
 , getAnswerInJust
+, getReadBudget
 -- * The string parsers TODATE and TOTIME use, and the reader of a DATETIME from
 -- text that TODATETIME, JSONDECODE and DATETIME_FROM_TEXT use, for callers that
 -- must agree with them (jl4-service names the input one of them refused, and
@@ -217,6 +218,7 @@ import L4.Evaluate.Ledger
   , Path
   )
 import L4.Evaluate.Operators
+import L4.Evaluate.ReadBudget
 import L4.Evaluate.ValueLazy
 import L4.TemporalContext (CtxReads (..), EvalClause (..), LedgerNow (..), LedgerReadKey, ReadObs (..), TemporalContext (..), applyEvalClauses, hasReads, noReads, validFor)
 import Control.Applicative ((<|>))
@@ -249,7 +251,6 @@ import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
 import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
-import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
 import Control.Exception (SomeException, catch, fromException, throwIO, uninterruptibleMask_)
 import Data.Int (Int64)
@@ -384,7 +385,7 @@ data Frame =
     -- (UNKNOWN-EVALUATION-SPEC §4.3): combined with it by the connective's
     -- table, and the frame through which an error, a refusal or running out
     -- of steps in the right operand unwinds as 'Stuck' (§8 step 3)
-  | ConsiderWhen1 (Maybe PmGroup) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
+  | ConsiderWhen1 (Maybe PmSynthetic) Reference {- -} (Expr Resolved) [Branch Resolved] Environment
   | PatNil0
   | PatCons0 (Pattern Resolved) Environment (Pattern Resolved)
   | PatCons1 {- -} Reference Environment (Pattern Resolved)
@@ -436,7 +437,7 @@ data Frame =
   | ValueAtFrame TemporalContext
   -- Deep pinning (smucclaw/l4-ide#934): see 'startDeepPin'
   | DeepPinRestore TemporalContext
-  | DeepPinStep !Int !(Set Address) [(Int, Reference)] WHNF
+  | DeepPinStep !ReadBudget !(Set Address) [(ReadBudget, Reference)] WHNF
   | UpdateThunk Reference !CtxReads !(Maybe (CtxReads, WHNF))
     -- ^ write-back frame for a thunk force; carries the ENCLOSING span's
     -- saved read accumulator, merged back in 'backward' (T6), plus the
@@ -957,6 +958,7 @@ data EvalState =
       -- they were forced: W8's \"took its default\" event. Per directive,
       -- like 'notes' (swapped fresh by 'L4.EvaluateLazy.withFreshLedger').
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
+    , readWholeAnswer :: !Bool     -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     }
@@ -3461,6 +3463,15 @@ getSafeMode = asks (.safeMode)
 getAnswerInJust :: Eval Bool
 getAnswerInJust = asks (.answerInJust)
 
+-- | The budget an answer is read with: the whole list length limit for a
+-- caller that hands the answer on, the shown one for every other
+-- ('L4.EvaluateLazy.EvalConfig.readWholeAnswer'). The deep pin does not use it:
+-- it reads to 'wholeReadBudget' ('pinKids').
+getReadBudget :: Eval ReadBudget
+getReadBudget = do
+  whole <- asks (.readWholeAnswer)
+  pure (if whole then wholeReadBudget else displayReadBudget)
+
 getEntityInfo :: Eval EntityInfo
 getEntityInfo = asks (.entityInfo)
 
@@ -5889,9 +5900,9 @@ preAllocateRef r = do
 
 data Config
   = ForwardMachine Environment (Expr Resolved)
-  | MatchBranchesMachine (Maybe PmGroup) Reference Environment [Branch Resolved]
+  | MatchBranchesMachine (Maybe PmSynthetic) Reference Environment [Branch Resolved]
     -- ^ the group, when the CONSIDER was generated from a multi-clause
-    -- definition's clauses (see 'NonExhaustivePatterns')
+    -- definition's clauses, or the reading of a field (see 'noBranchFor')
   | MatchPatternMachine Reference Environment (Pattern Resolved)
   | BackwardMachine WHNF
   | EvalRefMachine Reference
@@ -5904,15 +5915,9 @@ continueExpr :: Environment -> Expr Resolved -> Machine Config
 continueExpr env e = pure (ForwardMachine env e)
 {-# INLINE continueExpr #-}
 
-continueBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+continueBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
 continueBranches g r env e = pure (MatchBranchesMachine g r env e)
 {-# INLINE continueBranches #-}
-
--- | The multi-clause group a CONSIDER was generated from, if it was.
-consideredClauses :: Anno -> Maybe PmGroup
-consideredClauses ann = case view annPmSynthetic ann of
-  Just (PmConsider g _ _) -> Just g
-  _ -> Nothing
 
 continuePattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
 continuePattern r env pat = pure (MatchPatternMachine r env pat)
@@ -6121,7 +6126,7 @@ forwardExpr env = \ case
     desugarMultiWayIf (MkGuardedExpr _ann c f : es') o = IfThenElse emptyAnno c f $ desugarMultiWayIf es' o
   Consider ann e branches -> do
     rf <- allocate_ e env
-    continueBranches (consideredClauses ann) rf env branches
+    continueBranches (view annPmSynthetic ann) rf env branches
   Lit _ann lit -> do
     rval <- runLit lit
     continueBackward rval
@@ -6559,7 +6564,7 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
     connectiveLeft conn right val
   Just (ConnectiveRight conn p) ->
     connectiveRight conn p val
-  Just (ConsiderWhen1 _clauses _scrutinee e _branches env) -> do
+  Just (ConsiderWhen1 _generated _scrutinee e _branches env) -> do
     case val of
       ValEnvironment env' ->
         continueExpr (Map.union env' env) e
@@ -6718,8 +6723,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
   Just (DeepPinRestore originalCtx) -> do
     putTemporalContext originalCtx
     continueBackward val
-  Just (DeepPinStep d seen pending result) ->
-    driveDeepPin (toList val) d seen pending result
+  Just (DeepPinStep d seen pending result) -> do
+    kids <- pinKids d val
+    driveDeepPin kids seen pending result
   Just (EverBetweenFrame originalCtx predicate endDay currentDay step) -> do
     putTemporalContext originalCtx
     case boolView val of
@@ -8265,9 +8271,11 @@ backwardContractFrame val = \ case
         Just <$> allocateValue (ValNumber (t + remaining))
       _ -> pure Nothing
 
+    -- an event's time can be the action of a WAITUNTIL, where the event was
+    -- built from one
     assertTime = \ case
       ValNumber i -> pure i
-      v -> internalException $ RuntimeTypeError $
+      v -> typeMismatch [v] "a NUMBER" $
         "expected a NUMBER but got: " <> prettyLayout v
 
 maybeEvaluate :: Environment -> MaybeEvaluated -> Machine Config
@@ -10254,6 +10262,17 @@ matchGivens' closureEnv ns f rs = do
         internalException $
           RuntimeTypeError "given signatures' values' lengths do not match"
 
+-- | Stops the run on a value that no branch of a CONSIDER matches, in terms of
+-- what the drafter wrote: the CONSIDER, the clauses or the reading of a field.
+noBranchFor :: Maybe PmSynthetic -> WHNF -> Machine a
+noBranchFor generated val = case generated of
+  Just (PmFieldRead field con)
+    | Just part <- waitUntilPart val ->
+        waitUntilRead part ("a value with the field " <> quotedName (MkName emptyAnno field))
+    | otherwise -> userException . MissingField field con =<< writtenNF val
+  Just (PmConsider g _ _) -> userException . NonExhaustivePatterns (Just g) =<< unmatchedValue val
+  _                       -> userException . NonExhaustivePatterns Nothing =<< unmatchedValue val
+
 -- | What a CONSIDER that has no branch for a value shows of it. The party or the
 -- action of a WAITUNTIL, and an event that is one, are shown as what they are
 -- and not as a constructor or the heap references of one: no branch that names
@@ -10268,8 +10287,8 @@ unmatchedValue val = case waitUntilPart val of
       clock <- (\ pw aw -> isJust (pw >>= waitUntilPart) && isJust (aw >>= waitUntilPart)) <$> peekWHNF p <*> peekWHNF a
       if clock
         then UnmatchedWaitUntil <$> (timeAsWritten t)
-        else pure (UnmatchedValue val)
-    _ -> pure (UnmatchedValue val)
+        else UnmatchedValue <$> writtenNF val
+    _ -> UnmatchedValue <$> writtenNF val
  where
   -- the time of the event as it is written, where it is a number or a date
   -- already, or a literal that has not been looked at
@@ -10283,23 +10302,22 @@ unmatchedValue val = case waitUntilPart val of
     w@(ValDate _)   -> Just (prettyLayout w)
     _               -> Nothing
 
-matchBranches :: Maybe PmGroup -> Reference -> Environment -> [Branch Resolved] -> Machine Config
-matchBranches clauses scrutinee _env [] = do
+matchBranches :: Maybe PmSynthetic -> Reference -> Environment -> [Branch Resolved] -> Machine Config
+matchBranches generated scrutinee _env [] =
   -- The scrutinee has been forced by the failed branch matches, so we can
   -- usually show the actual value in the error instead of a heap reference.
-  thunk <- readThunk scrutinee
-  shown <- case thunk of
-    WHNF val          -> unmatchedValue val
+  readThunk scrutinee >>= \ case
+    WHNF val          -> noBranchFor generated val
     -- A context-dependent cache still holds the value the branches were
     -- matched against, so it names the scrutinee just as well as a plain
     -- 'WHNF'; we are inside that very force, so it cannot be stale here.
-    WHNFWhen _ val _ _ -> unmatchedValue val
-    Unevaluated{}     -> pure (UnmatchedUnforced scrutinee)
-  userException $ NonExhaustivePatterns clauses shown
-matchBranches _clauses _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
+    WHNFWhen _ val _ _ -> noBranchFor generated val
+    -- a CONSIDER with no branches at all has not looked at its scrutinee
+    Unevaluated{}     -> userException (NonExhaustivePatterns Nothing (UnmatchedUnforced scrutinee))
+matchBranches _generated _scrutinee env (MkBranch _ann (Otherwise _ann') e : _) =
   continueExpr env e
-matchBranches clauses scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
-  pushFrame (ConsiderWhen1 clauses scrutinee e branches env)
+matchBranches generated scrutinee env (MkBranch _ann (When _ann' pat) e : branches) = do
+  pushFrame (ConsiderWhen1 generated scrutinee e branches env)
   continuePattern scrutinee env pat
 
 matchPattern :: Reference -> Environment -> Pattern Resolved -> Machine Config
@@ -10329,8 +10347,8 @@ patternMatchFailure :: Machine Config
 patternMatchFailure = withPoppedFrame $ \ case
   Nothing ->
     internalException UnhandledPatternMatch
-  Just (ConsiderWhen1 clauses scrutinee _ branches env) ->
-    continueBranches clauses scrutinee env branches
+  Just (ConsiderWhen1 generated scrutinee _ branches env) ->
+    continueBranches generated scrutinee env branches
   -- we have unwound the frame that would reenter when scrutinizing the event
   Just (ContractFrame (Contract11 ActionDoesn'tmatch {..})) -> do
     -- P2b: the action pattern did not match; next event.
@@ -10535,9 +10553,7 @@ waitUntilPart = \ case
 -- | What a rule that uses the party or the action of a WAITUNTIL is told:
 -- the part, and what it was used as.
 waitUntilRead :: Text -> Text -> Machine a
-waitUntilRead part need = userException $ UserError $
-  "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to use as " <> need
-    <> ". Only a comparison with EQUALS, or a pattern, can read the " <> part <> " of a WAITUNTIL, and it is equal to no " <> part <> " of yours."
+waitUntilRead part need = userException (WaitUntilPartUsed part need)
 
 -- | An internal type error for a value that is not of the type the machine
 -- needed, unless a value that is not is the party or the action of a WAITUNTIL,
@@ -10850,7 +10866,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                   "Expected JSON string" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "NUMBER" -> do
           case jsonValue of
-            Aeson.Number n -> pure $ ValNumber (toRational n)
+            Aeson.Number _ -> jsonNumberToWHNF jsonValue
             _ -> userException $ UserError $
                   "Expected JSON number" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "BOOLEAN" -> do
@@ -11308,10 +11324,10 @@ decodeJsonToValue jsonStr = do
 
 -- | Convert Aeson Value to L4 WHNF
 jsonValueToWHNF :: Aeson.Value -> Machine WHNF
-jsonValueToWHNF = \case
+jsonValueToWHNF jsonValue = case jsonValue of
   Aeson.Null -> pure $ ValConstructor TypeCheck.nothingRef []
   Aeson.Bool b -> pure $ if b then ValBool True else ValBool False
-  Aeson.Number n -> pure $ ValNumber (toRational n)
+  Aeson.Number _ -> jsonNumberToWHNF jsonValue
   Aeson.String s -> pure $ ValString s
   Aeson.Array vec -> do
     -- Convert array to L4 list (cons cells)
@@ -11322,6 +11338,12 @@ jsonValueToWHNF = \case
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | A JSON number, unless it is too long to write out ('fromScientific').
+jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
+jsonNumberToWHNF jsonValue = case jsonValue of
+  Aeson.Number n | Just r <- fromScientific n -> pure $ ValNumber r
+  _ -> userException $ UserError $ numberExpected <> ", but got: " <> jsonForMessage jsonValue
 
 -- | Convert list of JSON values to L4 list (ValCons/ValNil)
 jsonListToWHNF :: [Aeson.Value] -> Machine WHNF
@@ -12517,8 +12539,12 @@ startValueAt dateVal attrVal = do
 -- So the pin runs in two passes, both while the pinned context is installed:
 --
 --   1. FORCE every reachable child ('driveDeepPin', an explicit worklist over
---      the frame stack, de-duplicated by 'Address'), to the same
---      'maximumStackSize' depth budget the printer uses.
+--      the frame stack, de-duplicated by 'Address'), to 'wholeReadBudget':
+--      200 levels of nesting, each list as far as its list length limit, a
+--      cell taking no level of the cells after it, and all the lists together
+--      as far as 'totalListCells' (legalese/l4-ide#1485). That is whatever
+--      asks, so that a pinned list that a rule computes with is pinned to the
+--      same cell for 'l4 run' as for 'l4 batch'.
 --   2. SNAPSHOT ('snapshotRef'): rebuild the result with every reachable
 --      reference replaced by a FRESH reference holding a plain 'WHNF' — a
 --      context-independent, final cache that nothing will ever re-derive. The
@@ -12540,8 +12566,11 @@ startValueAt dateVal attrVal = do
 --   * A BACK-EDGE into a force we are still inside ('blackholedHere') is
 --     skipped rather than forced, so a self-referential value whose recursion
 --     runs through the pin keeps printing instead of raising "Infinite loop".
---   * Beyond the depth budget the original reference is kept, exactly where
---     the printer would have printed @…@ anyway.
+--   * Beyond the depth budget the original reference is kept: what is read
+--     there is read under the ambient context, and nothing says so
+--     (legalese/l4-ide#1491 asks the pin to warn). A list past its limit, or
+--     past the total of cells, is pinned as far as that, and what lies past it
+--     fails, naming the limit, if something reads it ('pinKids').
 --
 -- The cost is strictness: a field the consumer never demands is now forced,
 -- so an error or a divergence hiding in an undemanded field of a pinned
@@ -12554,19 +12583,44 @@ startValueAt dateVal attrVal = do
 startDeepPin :: TemporalContext -> WHNF -> Machine Config
 startDeepPin originalCtx val = do
   pushFrame (DeepPinRestore originalCtx)
-  driveDeepPin (toList val) maximumStackSize Set.empty [] val
+  count <- liftIO (newIORef 0)
+  kids <- pinKids wholeReadBudget { tally = Just count } val
+  driveDeepPin kids Set.empty [] val
+
+-- | The children of a value that the pin has forced, with the budget each is
+-- read with ('readChildren'). A cell of a list is counted against the total of
+-- all the lists of the pinned value ('totalListCells'), as 'L4.EvaluateLazy.nf'
+-- counts the cells of an answer. A list that goes on past its limit, or past
+-- the total, cannot be pinned whole: pass 1 does not force the rest of it, and
+-- pass 2 ('snapshotVal', 'snapshotRef') puts a reference there that fails and
+-- names the limit when it is read, since the rest would otherwise be read under
+-- the ambient context and give a wrong answer with nothing to show it
+-- (legalese/l4-ide#1485). So a rule that reads only the start of a long list
+-- answers, and one that reads past the limit fails. The pin reads to
+-- 'wholeReadBudget' whoever asks: the value it pins is not the answer that is
+-- shown, and a rule may compute with all of it.
+pinKids :: ReadBudget -> WHNF -> Machine [(ReadBudget, Reference)]
+pinKids d val = case val of
+  ValCons {}
+    | not (consRead d) -> pure (readChildren d val)
+    | otherwise -> do
+        tooMany <- liftIO (countCell d)
+        pure (if tooMany then [] else readChildren d val)
+  _ -> pure (readChildren d val)
 
 -- | One step of pass 1. @kids@ are the children of the value just forced,
--- which sat at depth @d@; @seen@ are the addresses already scheduled;
+-- each with the budget it is read with ('readChildren', the one rule
+-- 'L4.EvaluateLazy.nf' reads by); @seen@ are the addresses already scheduled;
 -- @pending@ is the rest of the worklist; @result@ is the pinned value, handed
--- to pass 2 once the worklist drains.
-driveDeepPin :: [Reference] -> Int -> Set Address -> [(Int, Reference)] -> WHNF -> Machine Config
-driveDeepPin kids d seen pending result =
-  step seen ([ (d - 1, r) | d > 0, r <- kids ] <> pending)
+-- to pass 2 once the worklist drains. A child whose budget is spent is not
+-- forced: 'L4.EvaluateLazy.nf' does not read it either.
+driveDeepPin :: [(ReadBudget, Reference)] -> Set Address -> [(ReadBudget, Reference)] -> WHNF -> Machine Config
+driveDeepPin kids seen pending result =
+  step seen ([ kid | kid@(d, _) <- kids, not (exhausted d) ] <> pending)
   where
-    step :: Set Address -> [(Int, Reference)] -> Machine Config
+    step :: Set Address -> [(ReadBudget, Reference)] -> Machine Config
     step _seen [] = do
-      (_memo, snapshot) <- snapshotVal maximumStackSize Map.empty result
+      (_memo, snapshot) <- snapshotVal wholeReadBudget Map.empty result
       continueBackward snapshot
     step seen' ((d', r) : rest)
       | r.address `Set.member` seen' = step seen' rest
@@ -12581,11 +12635,20 @@ driveDeepPin kids d seen pending result =
 
 -- | Pass 2 on a value: replace each child reference by its snapshot,
 -- threading the memo left to right. Forces nothing.
-snapshotVal :: Int -> Map Address Reference -> WHNF -> Machine (Map Address Reference, WHNF)
-snapshotVal d memo0 val = do
-  (memo', rs) <- mapAccumLM (snapshotRef d) memo0 (toList val)
-  pure (memo', refill rs val)
+snapshotVal :: ReadBudget -> Map Address Reference -> WHNF -> Machine (Map Address Reference, WHNF)
+snapshotVal d memo0 val = case val of
+  -- the cell after the last one that may be read: the pin did not force its
+  -- element or its rest, and they are not left to be read under the ambient
+  -- context, but fail, naming the limit, if anything reads them
+  ValCons {} | not (consRead d) -> do
+    failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails (pinCutMessage d.limit)))
+    pure (memo0, ValCons failing failing)
+  _ -> snapshotKids
   where
+    snapshotKids = do
+      (memo', rs) <- mapAccumLM snapshotKid memo0 (readChildren d val)
+      pure (memo', refill rs val)
+    snapshotKid memo (d', r) = snapshotRef d' memo r
     -- 'Traversable' and 'Foldable' agree on order, so refilling in list order
     -- is the exact inverse of 'toList'.
     refill :: [Reference] -> WHNF -> WHNF
@@ -12609,19 +12672,28 @@ snapshotVal d memo0 val = do
 -- under a later context. The original reference is left untouched.
 --
 -- Three cases keep the original reference instead: the depth budget is spent;
--- the thunk is still 'Unevaluated' (pass 1 skipped it as a back-edge); or the
+-- the thunk is still 'Unevaluated' and is being forced (pass 1 skipped it as a
+-- back-edge; one that no thread entered, because the total of cells was
+-- spent, gets a reference that fails when it is read); or the
 -- address is already in the memo, in which case its snapshot is reused so
 -- sharing and cycles in the pinned value survive as sharing and cycles in the
 -- snapshot. The memo is seeded with a placeholder BEFORE recursing, which is
 -- what makes a cycle terminate.
-snapshotRef :: Int -> Map Address Reference -> Reference -> Machine (Map Address Reference, Reference)
+snapshotRef :: ReadBudget -> Map Address Reference -> Reference -> Machine (Map Address Reference, Reference)
 snapshotRef d memo r
   | Just r' <- Map.lookup r.address memo = pure (memo, r')
-  | d <= 0 = pure (memo, r)
+  | exhausted d = pure (memo, r)
   | otherwise = do
       thunk <- readThunk r
       case thunk of
-        Unevaluated {}   -> pure (memo, r)
+        -- never entered by a thread: pass 1 did not force it, because the lists
+        -- of the pinned value hold more cells together than the total allows
+        -- ('pinKids'); one that is being forced (a back-edge) keeps its reference
+        Unevaluated tids _ _
+          | Set.null tids -> do
+              failing <- allocateValue (ValNullaryBuiltinFun (NullaryFails pinTallyMessage))
+              pure (memo, failing)
+          | otherwise -> pure (memo, r)
         WHNF v           -> freeze Nothing v
         WHNFWhen fp v _ _ -> freeze (Just fp.crLedgerReads) v
   where
@@ -12633,7 +12705,7 @@ snapshotRef d memo r
       -- (a pinned copy of a ledger read is still that read: legalese/l4-ide#1264)
       maybe (lookupRead r) (pure . Just) held >>= traverse_ (registerRead r')
       let memo' = Map.insert r.address r' memo
-      (memo'', v') <- snapshotVal (d - 1) memo' v
+      (memo'', v') <- snapshotVal d memo' v
       liftIO (writeIORef r'.pointer (WHNF v'))
       pure (memo'', r')
 
@@ -13513,7 +13585,7 @@ evalConDecl env (MkConDecl _ann n tns) = do
       sel =
         ValClosure
           (MkGivenSig emptyAnno [MkOptionallyTypedName emptyAnno arg Nothing Nothing])      -- \ x ->
-          (Consider emptyAnno (App emptyAnno argRef [])                             -- case x of
+          (Consider (setPmSynthetic (PmFieldRead (rawName (TypeCheck.getName sn)) (rawName (TypeCheck.getName n))) emptyAnno) (App emptyAnno argRef []) -- case x of
             [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno conRef (PatVar emptyAnno <$> args)))  --   Con y_1 ... y_n ->
                 (App emptyAnno body [])                                             --     y_i
             ]
@@ -13850,6 +13922,7 @@ builtinBinOps =
 -- moot but harmless.
 evalNullaryBuiltin :: NullaryBuiltinFun -> Machine WHNF
 evalNullaryBuiltin = \case
+  NullaryFails message -> userException (UserError message)
   NullaryTodaySerial -> do
     sysTime <- readTcSystemTime
     mTzName <- readTcDocumentTimezone
@@ -14239,6 +14312,39 @@ peekNF = go (8 :: Int)
       WHNFWhen _ w _ _ -> go d w
       Unevaluated{}    -> pure Omitted
 
+-- | A value as it is written, for the message of a run that has stopped: the
+-- parts that have been evaluated, and a number or a piece of text written in
+-- place; anything else is 'Omitted' (@…@). Forces nothing. Not 'peekNF', which
+-- a note's wording and the norm log read, and which stops after 8 levels.
+--
+-- Only data is followed (a constructor, a list, an event): a function's
+-- environment can hold the function itself. At most 'writtenNodes' parts are
+-- shown, so a value that holds itself still ends, and a long list stops near
+-- where main's 'peekNF' stops, at about 200 elements (assumed, not ruled:
+-- decided by Claude 2026-12-29, pending Meng's review).
+writtenNF :: WHNF -> Machine NF
+writtenNF = \ val -> evalStateT (go val) writtenNodes
+  where
+    go :: WHNF -> StateT Int Machine NF
+    go v = MkNF <$> case v of
+      ValConstructor{} -> traverse part v
+      ValCons{}        -> traverse part v
+      ValEvent{}       -> traverse part v
+      _                -> traverse (const (pure Omitted)) v
+    part :: Reference -> StateT Int Machine NF
+    part rf = do
+      left <- get
+      if left <= 0 then pure Omitted else do
+        put (left - 1)
+        lift (readThunk rf) >>= \ case
+          WHNF w                      -> go w
+          WHNFWhen _ w _ _            -> go w
+          Unevaluated _ (Lit _ lit) _ -> go =<< lift (runLit lit)
+          Unevaluated{}               -> pure Omitted
+    -- A list element is two parts: the element and the rest.
+    writtenNodes :: Int
+    writtenNodes = 400
+
 -- The serial helpers ('dayNumberFromDay', 'l4EpochDay', 'secondsPerDay',
 -- 'serialToUTCTime') are in "L4.Instant", which the printers can import.
 
@@ -14269,13 +14375,15 @@ toDateFormats =
   ]
 
 parseNumberText :: Text -> Maybe Rational
-parseNumberText raw =
-  let trimmed = Text.strip raw
-  in if Text.null trimmed
-       then Nothing
-       else do
-         sci :: Sci.Scientific <- readMaybe (Text.unpack trimmed)
-         pure (toRational sci)
+parseNumberText raw
+  | powerOverflows = Nothing
+  | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
+ where
+  trimmed = Text.strip raw
+  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
+  -- that holds comes out as another: @5e18446744073709551617@ was 50
+  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =

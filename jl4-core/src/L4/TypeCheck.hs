@@ -34,6 +34,7 @@ module L4.TypeCheck
   -- The passes over JSONDECODE, run on every module checked; exported to be
   -- tested for what they cost a module that has none.
   , decodesAtTypeParameters
+  , decodesWithoutType
   , moduleTypeParameters
   , zonkDecodeTargets
   )
@@ -147,7 +148,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
-import L4.Lint.Endings (ActRole (..), EndingNotice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
+import L4.Lint.Endings (ActRole (..), EndingNotice (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -452,9 +453,9 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 isDeclared r = case Map.lookup (getUnique r) env.entityInfo of
                   Just (_, KnownTerm _ Constructor) -> True
                   _ -> False
-                -- smucclaw/l4-ide#1078. Read by both: a decode is either typed
+                -- smucclaw/l4-ide#1078. Read by all three passes: a decode is either typed
                 -- (its type is concrete), refused (it mentions one of these),
-                -- or left as it was (its type is unsolved).
+                -- or refused for want of a type ('decodesWithoutType').
                 typeParams = moduleTypeParameters s'.substitution rprog
                 decodeErrs = decodesAtTypeParameters s'.substitution typeParams rprog
                 -- a rule with no deadline whose LEST an EXPIRES can reach, by a
@@ -468,7 +469,19 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- reads the norm log (a names-only question), because the
                 -- answer takes a walk over every expression.
                 readSiteErrs = readsMatchingNoSite checkEnv.moduleUri rprog
-                others = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
+                othersButNoType = filter outOfReach substErrs ++ moreErrs ++ exportErrs ++ implicitErrs ++ siblingWarns ++ decodeErrs ++ readSiteErrs
+                -- smucclaw/l4-ide#993. Only on a module with no other error:
+                -- an error elsewhere in a rule leaves the type of a decode it
+                -- touches unsolved too (a misspelt field read from the
+                -- result, say), and the author should be told about that
+                -- error and not asked for a type they may have written. The
+                -- error can be in the rule that uses the decode and not the
+                -- rule that holds it, so a decode is not spared by the rule
+                -- it is in. Mended, the next run says what remains.
+                noTypeErrs
+                  | any ((== SError) . severity) othersButNoType = []
+                  | otherwise = decodesWithoutType s'.substitution typeParams rprog
+                others = othersButNoType ++ noTypeErrs
                 -- smucclaw/l4-ide#1075: the rules that start themselves again
                 -- ('L4.Cycles.cycleNotices'). Only on a module with no error:
                 -- the cycles of one that does not check are not worth a
@@ -564,7 +577,8 @@ readsMatchingNoSite uri m
 -- it the behaviour it had. Concrete means no inference variable is left, and
 -- no type parameter: a name some @GIVEN a IS A TYPE@ in this module binds
 -- ('moduleTypeParameters'). A decode at a type parameter is refused instead
--- ('decodesAtTypeParameters'); one at a type nothing fixes is left as it was.
+-- ('decodesAtTypeParameters'); one at a type nothing fixes is refused too
+-- ('decodesWithoutType').
 zonkDecodeTargets :: Substitution -> Set Unique -> Module Resolved -> Module Resolved
 zonkDecodeTargets subst typeParams m
   | mentionsJsonDecode m =
@@ -602,9 +616,9 @@ zonkDecodeTargets subst typeParams m
 -- The type parameters are 'moduleTypeParameters', the same set that keeps
 -- 'zonkDecodeTargets' from treating a type as concrete, so a decode it leaves
 -- alone because of a type parameter is refused here. One whose type is only
--- unsolved (nothing in the module says what it is, as for a signature-less
--- library wrapper that its importers use) is not: refusing that would refuse
--- every importer of it.
+-- unsolved (nothing in the module says what it is) is the business of
+-- 'decodesWithoutType', in the module that holds it; the importers of a
+-- module so refused are told it has errors.
 --
 -- A bare @JSONDECODE@, handed on as a function at a type that mentions a
 -- type parameter, is refused too, with its own message (decided by Claude
@@ -628,10 +642,6 @@ decodesAtTypeParameters subst typeParams m =
           | otherwise = JsonDecodeAtTypeParameter r target params
   ]
   where
-    -- The @T@ of the @EITHER STRING T@ an applied JSONDECODE gives.
-    decodedInto = \ case
-      TyApp _ e [_, t] | getUnique e == eitherUnique -> t
-      t -> t
     -- For a bare JSONDECODE refused here, the innermost definition around it
     -- whose GIVETH mentions one of the type parameters: writing the type
     -- there is the fix its message shows. Read only for such a JSONDECODE,
@@ -650,7 +660,51 @@ decodesAtTypeParameters subst typeParams m =
           [] -> Nothing
     everyDecide = Optics.toListOf (gplate @(Decide Resolved) Optics.% Optics.cosmosOf (gplate @(Decide Resolved))) m
 
--- | Does the module use JSONDECODE anywhere? The two passes
+-- | The @T@ of the @EITHER STRING T@ an applied JSONDECODE gives.
+decodedInto :: Type' Resolved -> Type' Resolved
+decodedInto = \ case
+  TyApp _ e [_, t] | getUnique e == eitherUnique -> t
+  t -> t
+
+-- | Refuse each JSONDECODE, applied or handed on, whose type to decode into
+-- nothing in the module fixes (smucclaw/l4-ide#993; ruled by Meng 2026-12-29:
+-- an error in @l4 check@).
+--
+-- Such a decode has no type to go by when the rules run: the type is the one
+-- the result is used as ('zonkDecodeTargets'), and where the checker's final
+-- substitution leaves an inference variable in it, nothing says what that is.
+-- It read the JSON untyped, and untyped it can build no record: a JSON object
+-- came back as @NOTHING@ inside a @RIGHT@, with no message, and exit 0. A
+-- number, a string, a boolean and a list of them read right, and are refused
+-- all the same, because the type to say is the same one line either way and
+-- the rule that works for them is the rule that works for the rest.
+--
+-- A type that mentions a type parameter is the business of
+-- 'decodesAtTypeParameters', which has its own message and runs first.
+--
+-- What is not refused is a decode with a type the module fixes, wherever the
+-- rest of the definition says it ('zonkDecodeTargets' resolves those).
+decodesWithoutType :: Substitution -> Set Unique -> Module Resolved -> [CheckErrorWithContext]
+decodesWithoutType subst typeParams m =
+  [ MkCheckErrorWithContext (JsonDecodeWithoutType r ty') None
+  | mentionsJsonDecode m
+  , App ann r es <- jsonDecodeNodes m
+  , Just (TypeInfo ty _) <- [ann ^. annInfo]
+  , let ty' = substituteInfVars subst ty
+  , let target = if null es then ty' else decodedInto ty'
+  , unsolved target
+  , not (any (\ n -> Set.member (getUnique n) typeParams) (typeHeads target))
+  ]
+  where
+    -- Does an inference variable remain anywhere in the type?
+    unsolved = \ case
+      InfVar {} -> True
+      TyApp _ _ ts -> any unsolved ts
+      Fun _ onts t -> any (unsolved . optionallyNamedTypeType) onts || unsolved t
+      Forall _ _ t -> unsolved t
+      Type _ -> False
+
+-- | Does the module use JSONDECODE anywhere? The passes
 -- above ask this first and do nothing more when the answer is no, as it is
 -- for nearly every module, the prelude included, because they run on every
 -- module checked.
@@ -752,7 +806,7 @@ isJsonDecode = \ case
 -- ('UntypedRuleBoundToTypeVariable') instead of as an internal fault.
 --
 -- Only those that the type of one of its JSONDECODEs mentions are collected,
--- because they are all that the two passes ask about. Such a name is made in
+-- because they are all that the passes ask about. Such a name is made in
 -- this module, so a name made elsewhere (a builtin or an import) is not one,
 -- and only the parts of the module that name one of the others are walked
 -- ('modulePieces'). On 400 rules with one JSONDECODE, at a type made of
@@ -3019,13 +3073,42 @@ checkClauseMatrix dec dHead =
                         [ (cl, rpats)
                         | (cl, rpats, ClauseCounts) <- List.zip3 clauseRows rpatss verdicts
                         ]
-                  (answered, redundant) <-
+                  (answered, overCap, redundant) <-
                     if BailGroup `elem` verdicts
-                      then pure (False, [])
-                      else analyseResolvedRows matrix ei (ClauseCoversNothing `elem` verdicts) counted
+                      then pure (False, False, [])
+                      else analyseResolvedRows matrix ei (ClauseCoversNothing `elem` verdicts) rpatss counted
+                  -- Where there is no verdict, a one-clause group's CONSIDERs
+                  -- report a WAITUNTIL themselves, as they do the rest. Past
+                  -- the cap the group stays silent ('literalTiers'): a list of
+                  -- the WAITUNTILs alone would read as every clause still
+                  -- needed.
+                  unless (answered || overCap || length matrix.clauses < 2) do
+                    reportMissing matrix (withWaitUntils rpatss [])
                   pure (answered, redundant, newNameCatchAll matrix rpatss)
-            _ -> pure (False, [], Nothing)
+            resolved -> do
+              -- A WAITUNTIL is found from the rows alone, so it is reported
+              -- where the analysis stands down too.
+              for_ resolved \ rpatss ->
+                unless (length matrix.clauses < 2) do
+                  reportMissing matrix (withWaitUntils rpatss [])
+              pure (False, [], Nothing)
         _ -> pure (False, [], Nothing)
+
+    -- | These missing rows, and one for each WAITUNTIL that neither they nor
+    -- the clauses match ('missingWaitUntils').
+    withWaitUntils :: [[Pattern Resolved]] -> [[Pattern Resolved]] -> [[Pattern Resolved]]
+    withWaitUntils rpatss rows =
+      rows <> map (zipWith renderColumnWildcard colScruts) (missingWaitUntils rpatss rows)
+
+    reportMissing :: PmMatrix -> [[Pattern Resolved]] -> Check ()
+    reportMissing matrix rows =
+      unless (null rows || not warnMissing) do
+        case hullRange matrix of
+          -- R2: the warning must anchor at a real source range; if none
+          -- can be produced at all, do not emit.
+          Nothing -> pure ()
+          Just hull ->
+            addWarning (PatternClausesMissing hull (getName dHead.rappForm) (length matrix.clauses) rows)
 
     -- | The first clause whose every pattern matches anything, when at least
     -- one of them does so because it is a new name rather than its input's
@@ -3075,9 +3158,10 @@ checkClauseMatrix dec dHead =
 
     -- | The clauses that count ('clauseVerdict'), with their resolved
     -- patterns, analysed in two tiers ('literalTiers'); a column the missing
-    -- values leave open renders as its input's name.
-    analyseResolvedRows :: PmMatrix -> EntityInfo -> Bool -> [(PmMatrixClause, [Pattern Resolved])] -> Check (Bool, [Int])
-    analyseResolvedRows matrix ei leftOut counted = do
+    -- values leave open renders as its input's name. Says whether it reported,
+    -- and whether no tier's list fitted under the cap.
+    analyseResolvedRows :: PmMatrix -> EntityInfo -> Bool -> [[Pattern Resolved]] -> [(PmMatrixClause, [Pattern Resolved])] -> Check (Bool, Bool, [Int])
+    analyseResolvedRows matrix ei leftOut rpatss counted = do
       -- ONE 'VarEnv' spans all rows and columns: the map is keyed by
       -- (scrutinee, constructor), so cross-clause payload variables are
       -- shared (which the nabla reasoning needs) and columns cannot
@@ -3111,16 +3195,10 @@ checkClauseMatrix dec dHead =
             , any (\ b -> rangeOf b == cl.headRange) redundant
             ]
       case verdict of
-        Nothing -> pure (False, redundantIndices redundantAnyway)
+        Nothing -> pure (False, True, redundantIndices redundantAnyway)
         Just (missingRows, _, redundant) -> do
-          unless (null missingRows || not warnMissing) do
-            case hullRange matrix of
-              -- R2: the warning must anchor at a real source range; if none
-              -- can be produced at all, do not emit.
-              Nothing -> pure ()
-              Just hull ->
-                addWarning (PatternClausesMissing hull (getName dHead.rappForm) (length matrix.clauses) missingRows)
-          pure (True, redundantIndices redundant)
+          reportMissing matrix (withWaitUntils rpatss missingRows)
+          pure (True, False, redundantIndices redundant)
 
     -- | A synthesized leaf whose only consumed parts are its identity and
     -- its anno (the clause-head range).
@@ -5907,6 +5985,168 @@ leaveActionPattern = local (\ env -> env { actionPatternPos = NotInActionPattern
 inActionPattern :: Check Bool
 inActionPattern = (/= NotInActionPattern) <$> asks (.actionPatternPos)
 
+-- | The WAITUNTILs that no row of patterns matches, as rows of patterns, less
+-- those that a row already reported as missing would match.
+--
+-- A WAITUNTIL is an event that nobody acted in: its party and its action are
+-- none of the values of the event's party and action types. So a pattern
+-- @EVENT party action time@ matches one only where it takes both as names, and
+-- rows with an EVENT for every party, or for every action, leave it out. No
+-- type lists it, so neither analysis of missing branches can.
+--
+-- Each EVENT that names a party or an action, at any depth of a row, gives one
+-- candidate: the row with a WAITUNTIL there and every name in it open. It is
+-- missing when no row can match it ('canMatch'). That reads only the rows, so
+-- it answers where both analyses stand down: parties of a type declared in
+-- another module, or written with EXACTLY.
+--
+-- In the rows returned, a WAITUNTIL is an application of 'waitUntilRef' to its
+-- time, which is no pattern of the language: 'prettyMissingPattern' writes it
+-- as one that is.
+missingWaitUntils :: [[Pattern Resolved]] -> [[Pattern Resolved]] -> [[Pattern Resolved]]
+missingWaitUntils rows reported =
+  mostGeneral
+    [ candidate
+    | candidate <- nubOrdOn (map (prettyMissingPattern True)) (concatMap withWaitUntil rows)
+    , not (any (and . zipWith canMatch candidate) (rows <> reported))
+    ]
+  where
+    withWaitUntil = putWaitUntil \ party action _ ->
+      if isOpen party && isOpen action then Nothing else Just (PatVar emptyAnno underscoreRef)
+
+-- | The candidates that no other candidate covers, and of two that cover each
+-- other the first, so that a warning does not ask for @1@ beside @_@ in the
+-- same place: the second branch would then be redundant.
+mostGeneral :: [[Pattern Resolved]] -> [[Pattern Resolved]]
+mostGeneral candidates =
+  [ c
+  | (i, c) <- indexed
+  , not (or [ coversRow c' c && (j < i || not (coversRow c c')) | (j, c') <- indexed, j /= i ])
+  ]
+  where
+    indexed = zip [0 :: Int ..] candidates
+    coversRow general specific =
+      length general == length specific && and (zipWith covers general specific)
+
+-- | Whether every value the second pattern matches is matched by the first.
+-- 'False' where that is not plain from the two, so that both are kept.
+covers :: Pattern Resolved -> Pattern Resolved -> Bool
+covers general specific = case (general, specific) of
+  (PatVar {}, _) -> True
+  (PatApp _ c ps, PatApp _ c' ps') ->
+    c `sameResolved` c' && length ps == length ps' && and (zipWith covers ps ps')
+  (PatCons _ p ps, PatCons _ p' ps') -> covers p p' && covers ps ps'
+  (PatLit _ l, PatLit _ l') -> litKey l == litKey l'
+  _ -> False
+
+-- | The branches of a CONSIDER that match a WAITUNTIL no branch above them
+-- matches, so that they are of use whatever else is above them: after a branch
+-- for every party, @WHEN EVENT party action 5@ is what @WAITUNTIL 5@ gets.
+takingWaitUntil :: [Branch Resolved] -> [Branch Resolved]
+takingWaitUntil rbranches =
+  [ b
+  | (b, above) <- zip rbranches (List.inits [ branchRow lhs | MkBranch _ lhs _ <- rbranches ])
+  , let MkBranch _ lhs _ = b
+  , candidate <- taken (branchRow lhs)
+  , not (any (and . zipWith canMatch candidate) above)
+  ]
+  where
+    taken = putWaitUntil \ party action at ->
+      if isOpen party && isOpen action then Just at else Nothing
+
+-- | Every way to put a WAITUNTIL in the place of one EVENT of these patterns,
+-- with every name in them open. The function has the EVENT's party, action and
+-- time, and gives the time of the WAITUNTIL, or 'Nothing' to leave it alone.
+putWaitUntil :: (Pattern Resolved -> Pattern Resolved -> Pattern Resolved -> Maybe (Pattern Resolved)) -> [Pattern Resolved] -> [[Pattern Resolved]]
+putWaitUntil timeFor = inRow
+  where
+    inRow ps =
+      [ map open before <> [p'] <> map open after
+      | (before, p : after) <- zip (List.inits ps) (List.tails ps)
+      , p' <- inPlace p
+      ]
+
+    inPlace = \ case
+      PatApp _ c [party, action, at]
+        | c `sameResolved` eventCRef
+        , Just at' <- timeFor party action at -> [PatApp emptyAnno waitUntilRef [open at']]
+      PatApp _ c ps  -> PatApp emptyAnno c <$> inRow ps
+      PatCons _ p ps -> [ PatCons emptyAnno p' ps' | [p', ps'] <- inRow [p, ps] ]
+      _              -> []
+
+    open = \ case
+      PatVar {}      -> wildcard
+      PatApp _ c ps  -> PatApp emptyAnno c (map open ps)
+      PatCons _ p ps -> PatCons emptyAnno (open p) (open ps)
+      p              -> p
+
+    wildcard = PatVar emptyAnno underscoreRef
+
+-- | Whether a pattern may match a candidate of 'putWaitUntil', which comes
+-- first. A name in the candidate stands for one value that no row spells out,
+-- so a number or a piece of text does not match it. Where the pattern names a
+-- constructor or has an EXACTLY and the candidate a name, it may: a WAITUNTIL
+-- that is missing only for some values of another input is not reported, since
+-- no warning is better than a wrong one.
+canMatch :: Pattern Resolved -> Pattern Resolved -> Bool
+canMatch candidate pat = case (candidate, pat) of
+  (_, PatVar {}) -> True
+  (PatApp _ w [at], PatApp _ c [party, action, at'])
+    | w `sameResolved` waitUntilRef, c `sameResolved` eventCRef
+    -> isOpen party && isOpen action && canMatch at at'
+  (PatApp _ c ps, PatApp _ c' ps')
+    -> c `sameResolved` c' && length ps == length ps' && and (zipWith canMatch ps ps')
+  (PatCons _ p ps, PatCons _ p' ps') -> canMatch p p' && canMatch ps ps'
+  (PatCons {}, PatApp a c [p', ps']) | getUnique c == consUnique -> canMatch candidate (PatCons a p' ps')
+  (PatLit _ l, PatLit _ l') -> litKey l == litKey l'
+  (PatVar {}, PatLit {}) -> False
+  (PatVar {}, _) -> True
+  (PatExpr {}, _) -> True
+  (_, PatExpr {}) -> True
+  _ -> False
+
+-- | Whether a pattern is a name, which matches anything.
+isOpen :: Pattern Resolved -> Bool
+isOpen = \ case
+  PatVar {} -> True
+  _ -> False
+
+-- | The branches of a CONSIDER as rows of 'missingWaitUntils'.
+branchRow :: BranchLhs Resolved -> [Pattern Resolved]
+branchRow = \ case
+  When _ p     -> [p]
+  Otherwise {} -> [PatVar emptyAnno underscoreRef]
+
+-- | Missing branches of a CONSIDER, with one for a WAITUNTIL that neither the
+-- branches nor these match ('missingWaitUntils').
+andWaitUntil :: [Branch Resolved] -> [BranchLhs Resolved] -> [BranchLhs Resolved]
+andWaitUntil rbranches missing =
+  missing <> [ When emptyAnno p | [p] <- missingWaitUntils [ branchRow lhs | MkBranch _ lhs _ <- rbranches ] (map branchRow missing) ]
+
+-- | Warns about a CONSIDER of an event's party, or of its action, that is the
+-- whole body of the branch that names them, @WHEN EVENT party action time THEN
+-- CONSIDER party …@, and has no branch that matches anything. That branch
+-- matches a WAITUNTIL, whose party and action no other pattern matches
+-- ('missingWaitUntils'). Anywhere else in the body a test may have ruled a
+-- WAITUNTIL out first, so nothing is said there. A number or a piece of text
+-- among the branches already asks for an OTHERWISE.
+warnWaitUntilPart :: Branch Name -> Branch Resolved -> Check ()
+warnWaitUntilPart (MkBranch _ _ written) = \ case
+  MkBranch _ (When _ (PatApp _ c [PatVar _ party, PatVar _ action, _])) (Consider _ (Var _ r) inner)
+    | c `sameResolved` eventCRef
+    , Just part <- List.lookup (getUnique r) [(getUnique party, neverMatchesPartyRef), (getUnique action, neverMatchesActRef)]
+    , not (any (any matchesPart . branchRow) [ lhs | MkBranch _ lhs _ <- inner ])
+    -> errorContext (WhileCheckingExpression written) do
+         inNonexhaustive <- asks (.inNonexhaustiveDecide)
+         unless inNonexhaustive do
+           addWarning (PatternMatchesMissing [When emptyAnno (PatApp emptyAnno part [])] False)
+  _ -> pure ()
+  where
+    matchesPart = \ case
+      PatVar {} -> True
+      PatLit {} -> True
+      _ -> False
+
 -- | Build the exhaustiveness oracle: a map from a type's 'Unique' to the list
 -- of its data constructors.
 --
@@ -6085,28 +6325,39 @@ checkConsider ec ann e branches t = do
         -- a group of clauses compiled to leaves a missing case to the group.
         let overflow = maxOverflowSuggestions <$ guard (isNothing generated)
         pure (literalTiers cl (ClauseCoversNothing `elem` verdicts) overflow render rankArm rows)
-      (missing, onlyFirst, redundant) = case analysis of
-        Just (Just (missingArms, more, redundantArms), _) -> (missingArms, more, redundantArms)
-        Just (Nothing, redundantArms) -> ([], False, redundantArms)
-        Nothing -> ([], False, [])
+      (missing, onlyFirst, overCap, redundant) = case analysis of
+        Just (Just (missingArms, more, redundantArms), _) -> (missingArms, more, False, redundantArms)
+        Just (Nothing, redundantArms) -> ([], False, True, redundantArms)
+        Nothing -> ([], False, False, [])
+      -- A WAITUNTIL is found from the branches alone, so it is added where
+      -- the analysis stands down too; not to a list cut at the first few,
+      -- which says how many of the listed are first, and not where no list
+      -- fitted under the cap, where alone it would read as every branch
+      -- still needed.
+      missingAll
+        | onlyFirst || overCap = missing
+        | otherwise = andWaitUntil rbranches missing
+      -- A branch that only a WAITUNTIL reaches is of use.
+      redundantAll = filter (`notElem` takingWaitUntil rbranches) redundant
 
   inNonexhaustive <- asks (.inNonexhaustiveDecide)
   -- Inside an @nonexhaustive-decorated definition only the MISSING-branch warning
   -- is silenced; redundancy is a bug regardless of intended partiality.
-  unless (inNonexhaustive || leftToClauseMatrix || null missing) do
-    addWarning $ PatternMatchesMissing missing onlyFirst
+  unless (inNonexhaustive || leftToClauseMatrix || null missingAll) do
+    addWarning $ PatternMatchesMissing missingAll onlyFirst
   -- A CONSIDER the clauses compiled to is @WHEN p@ and an OTHERWISE for the
   -- clauses after it, which nobody wrote, and which nothing reaches when @p@
   -- is a new name. That finding is about the clauses, and
   -- 'warnUnreachableClauses' makes it in their terms.
-  unless (null redundant || isJust generated) do
-    addWarning $ PatternMatchRedundant redundant
+  unless (null redundantAll || isJust generated) do
+    addWarning $ PatternMatchRedundant redundantAll
 
   -- A CONSIDER a multi-clause group compiles to sees only its own clause, so
   -- it leaves this hint to the group ('checkClauseMatrix').
   unless (isJust generated) $
     hintSuspiciousBinders cl resolvedTe rbranches
 
+  zipWithM_ warnWaitUntilPart branches rbranches
   pure (Consider ann re rbranches)
 
 -- | Infer an application. A type error in an argument names the argument by
@@ -11048,6 +11299,34 @@ prettyCheckError (JsonDecodeAtTypeParameter _ target params) =
   , ""
   , "and hand the decoded value on as an input."
   ]
+prettyCheckError (JsonDecodeWithoutType _ ty) = case ty of
+  Fun {} ->
+    [ "This hands JSONDECODE on, to be used on texts later, and nothing says which type it will decode into."
+    , ""
+    , "Write the type you expect where the decoded values end up. For a record called"
+    , "Point, in a rule that decodes a list of texts:"
+    , ""
+    , "  GIVETH A LIST OF EITHER STRING Point"
+    , "  `the points` MEANS map JSONDECODE `the texts`"
+    , ""
+    , "or, to give the decoder a name of its own:"
+    , ""
+    , "  GIVETH A FUNCTION FROM STRING TO EITHER STRING Point"
+    , "  `decode a point` MEANS JSONDECODE"
+    ]
+  _ ->
+    [ "JSONDECODE turns JSON text into a value of the type its result is used as, and nothing here says which type that is."
+    , ""
+    , "Write the type you expect, in the rule that holds the decode. For a record"
+    , "called Point:"
+    , ""
+    , "  GIVETH AN EITHER STRING Point"
+    , "  `the point` MEANS JSONDECODE \"{\\\"x\\\": 1, \\\"y\\\": 2}\""
+    , ""
+    , "A record cannot be built from a JSON object, nor one of the choices of an"
+    , "IS ONE OF type from a string, unless the type is known; the same line is"
+    , "asked for a number, a text or a list, so that every decode says what it reads."
+    ]
 prettyCheckError (JsonDecodePassedAtTypeParameter _ fnType params rewrite) =
   [ "This hands JSONDECODE on, to be used on a text later, at the type"
   , ""
@@ -12202,6 +12481,7 @@ prettyCheckWarning = \ case
            , "Adding them may not be enough: the check can go silent while cases are still missing."
            , "" ]
          | onlyFirst ]
+    <> waitUntilNote "branch" [ p | When _ p <- b ]
   PatternClausesMissing _ headName clauseCount rows ->
     [ (if clauseCount == 1 then "This clause does not cover all cases." else "This multi-clause definition does not cover all cases.")
         <> " The following clauses are still needed:"
@@ -12209,6 +12489,7 @@ prettyCheckWarning = \ case
     <>
     map (("  " <>) . prettyMissingClauseLhs headName) rows
     <> [ "" ]
+    <> waitUntilNote "clause" (concat rows)
   PatternClauseUnreachable _ headName (AfterClauseMatchingAnything 0) ->
     [ "This clause of " <> quotedName headName <> " is never used."
     , "The clause above it matches every input, so " <> quotedName headName <> " never gets this far."
@@ -12485,7 +12766,13 @@ prettyCheckWarning = \ case
       , "To keep it, take it out of the part that ends, and write beside that part, joined with RAND:"
       , ""
       , "  " <> n.beside
-      ] <> minding n.mind
+      , ""
+      , "The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over."
+      ] <> (if n.ofAnOr
+              then [ "The duty it waits for is a side of an ROR, and the clause is not a side of it:"
+                   , "when the other side of the ROR is done as well, the ROR is fulfilled and the duty shown above goes with it, but beside the part it is owed after the performance, whatever the other side does." ]
+              else [])
+        <> minding n.mind
     InstalmentDropped {} ->
       [ "This is part of what follows from a failure. If the contract is ended" <> upTo n.endedAt <> " and this is not done, it is dropped:"
       , ""
@@ -12517,6 +12804,27 @@ prettyCheckWarning = \ case
       , ""
       , "This LEST is in the rule " <> quotedText n.rule <> maybe "" (\ r -> ", on line " <> Text.pack (show r.start.line)) n.site <> ", and leads back to it."
       ]
+    DutyAfterLastDay {} ->
+      [ (if n.ofAnOr then "This side of an ROR is due after the last day of the term: " else "This duty is due after the last day of the term: ")
+          <> n.due <> ", against " <> n.lastDay <> upToLine n.endedAt <> ":"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note."
+      , "If the duty is meant to be done inside the term, give it a time inside the term."
+      , "If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND."
+      , "If it is meant to go with the term, nothing needs to be done."
+      ]
+    BanEndsWithTerm {} ->
+      let what = if n.term then "term" else "part" in
+      [ "This ban ends when the " <> what <> " it is in ends" <> upTo n.endedAt <> ":"
+      , ""
+      , "  " <> n.ban
+      , ""
+      , "A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is."
+      , "If the ban is meant to outlive the " <> what <> ", write it again after the " <> what <> ", in its HENCE, or beside the " <> what <> ", joined with RAND."
+      , "If it is meant to end with the " <> what <> ", nothing needs to be done."
+      ]
     WindowOnPower {} ->
       [ n.window <> " here says " <> (if n.opens then "from" else "until") <> " when this act can end the part. "
           <> (if n.opens then "The part does not end by itself then." else "The part does not end when that time is over.")
@@ -12535,15 +12843,50 @@ prettyCheckWarning = \ case
           <> (case n.role of { EndsThePart -> "ends the part."; SetsTheLastDay -> "sets the last day."; TakesItBack -> "takes the notice back." })
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
+    ExitByRor {} | n.dated ->
+      let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
+      in
+      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
+      , ""
+      , "  " <> n.exit
+      , ""
+      , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
+      , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
+      , ""
+      ] <> (case n.lestAdvice of
+              LestPrinted ls ->
+                [ "If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:", "" ]
+                  <> map ("  " <>) ls <> [ "" ]
+              LestInWords ->
+                [ "If the duty is to begin only when the permission has lapsed, write the duty as the LEST of the permission, with its time counted from the start by OF THE ARMING; the permission has to lapse before the duty's last day.", "" ]
+              LestTooLate ->
+                [ "The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.", "" ]
+              NoLest -> [])
+        <> (case n.heading of
+              Just h ->
+                [ "If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:"
+                , ""
+                , "  " <> h
+                ]
+              Nothing ->
+                [ "If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write the permission as a heading over the other side, with the same time, and the other side indented under it." ])
+        <> [ ""
+           , "The time there is the time to do the act in: an act after it ends nothing."
+           , "L4 notes that a time on an ending line does not end the part by itself, and that is meant here."
+           ]
     ExitByRor {} ->
       [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:"
       , ""
       , "  " <> n.exit
       , ""
-      , "If it is meant to end the contract, write this over the other side, as a heading:"
-      , ""
-      , "  " <> n.heading
-      ]
+      ] <> (case n.heading of
+              Just h ->
+                [ "If it is meant to end the contract, write this over the other side, as a heading, with the other side indented under it:"
+                , ""
+                , "  " <> h
+                ]
+              Nothing ->
+                [ "If it is meant to end the contract, write the permission as a heading over the other side, and indent the other side under it." ])
     where
       -- what the clause does not do by itself
       minding = \ case
@@ -12554,6 +12897,7 @@ prettyCheckWarning = \ case
         OnlyOnce -> "It is for one performance. If the act can be done again, give the clause a name, and start it again after its HENCE: HENCE (… RAND that name)."
         NoTimeLimit -> "It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that."
       upTo = maybe "" (\ r -> " (the ending on line " <> Text.pack (show r.start.line) <> ")")
+      upToLine = maybe "" (\ r -> " (line " <> Text.pack (show r.start.line) <> ")")
       quotedText t = "`" <> Text.dropAround (== '`') t <> "`"
   SameRuleOnBothSides c ->
     [ "This " <> c.op <> " has the same rule " <> times <> ", " <> quoted <> ":"
@@ -12689,6 +13033,28 @@ prettyCheckWarning = \ case
           , "  REFUSE \"<the reason>\""
           ] <> manual "doc/reference/control-flow/REFUSE.md."
 
+-- | Why a branch or a clause is still needed after one for every party, or for
+-- every action, where one of these patterns stands for a WAITUNTIL
+-- ('missingWaitUntils', 'warnWaitUntilPart').
+waitUntilNote :: Text -> [Pattern Resolved] -> [Text]
+waitUntilNote kind ps
+  | part : _ <- mapMaybe waitUntilPartNamed ps =
+      [ "The event may be a WAITUNTIL, which nobody acted in: its " <> part <> " is none that a " <> kind <> " can name." ]
+  | any holdsWaitUntil ps =
+      [ "A WAITUNTIL is an event too. Nobody acted in it, so a " <> kind <> " that names a party or an action does not match it." ]
+  | otherwise = []
+  where
+    holdsWaitUntil = any (`sameResolved` waitUntilRef) . toList
+
+-- | The word for a WAITUNTIL's party or action, if this pattern stands for one
+-- ('warnWaitUntilPart').
+waitUntilPartNamed :: Pattern Resolved -> Maybe Text
+waitUntilPartNamed = \ case
+  PatApp _ r []
+    | r `sameResolved` neverMatchesPartyRef -> Just "party"
+    | r `sameResolved` neverMatchesActRef   -> Just "action"
+  _ -> Nothing
+
 -- | A branch the drafter wrote, for a warning about it: the pattern through
 -- 'prettyMissingPattern', so that a number prints as the branch spells it,
 -- and the body through the generic printer. The generic printer would write
@@ -12701,6 +13067,7 @@ prettyBranchAsWritten (MkBranch _ lhs body) = prettyMissingBranchLhs lhs <> " " 
 -- pattern rendering itself is 'prettyMissingPattern').
 prettyMissingBranchLhs :: BranchLhs Resolved -> Text
 prettyMissingBranchLhs = \ case
+  When _ p | Just _ <- waitUntilPartNamed p -> prettyMissingPattern False p
   When _ p    -> "WHEN " <> prettyMissingPattern False p <> " THEN"
   o@Otherwise {} -> prettyLayout o
 
@@ -12722,11 +13089,23 @@ prettyMissingClauseLhs headName row =
 -- layout printer is not suitable here: it does not parenthesize nested
 -- non-nullary constructor patterns (@wa JUST `_`@ instead of
 -- @wa (JUST `_`)@), and it prints cons patterns by the internal constructor
--- name instead of the FOLLOWED BY surface syntax.
+-- name instead of the FOLLOWED BY surface syntax. A WAITUNTIL of
+-- 'missingWaitUntils' is written as the pattern that matches it, an EVENT with
+-- its party and action open.
 prettyMissingPattern :: Bool -> Pattern Resolved -> Text
-prettyMissingPattern = go
+prettyMissingPattern nested0 = go nested0 . writable
   where
+    writable = \ case
+      PatApp a c [at] | c `sameResolved` waitUntilRef -> PatApp a eventCRef [wildcard, wildcard, at]
+      -- a list, which the analysis lists by its constructor's internal name
+      PatApp a c [p, ps] | getUnique c == consUnique -> PatCons a (writable p) (writable ps)
+      PatApp a c ps  -> PatApp a c (map writable ps)
+      PatCons a p ps -> PatCons a (writable p) (writable ps)
+      p              -> p
+    wildcard = PatVar emptyAnno underscoreRef
+
     go :: Bool -> Pattern Resolved -> Text
+    go _ p | Just _ <- waitUntilPartNamed p = "OTHERWISE"
     go _ p@PatVar {} = prettyLayout p
     go _ p@(PatApp _ _ []) = prettyLayout p
     go nested (PatApp a c ps) =
@@ -12734,9 +13113,7 @@ prettyMissingPattern = go
     go nested (PatCons _ ph pt) =
       parensIf nested (go True ph <> " FOLLOWED BY " <> go True pt)
     go _ (PatLit _ lit) = literalAsWritten lit
-    -- an expression pattern is never synthesized as missing, so the generic
-    -- printer is a fallback only
-    go _ p = prettyLayout p
+    go nested p@PatExpr {} = parensIf nested (prettyLayout p)
 
     parensIf b txt = if b then "(" <> txt <> ")" else txt
 

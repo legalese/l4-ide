@@ -26,8 +26,8 @@ elapsed between two dates"_) is not needed in L4, and it costs something real (s
 
 ### Evidence
 
-`jl4-core/libraries/daydate.l4:406` defines `add months`, and `:421` defines `add years` on top of
-it. The 20-line comment at `daydate.l4:382-401` is worth quoting because it is exactly the
+`jl4-core/libraries/daydate.l4:464` defines `add months`, and `:480` defines `add years` on top of
+it. The 20-line comment at `daydate.l4:439-458` is worth quoting because it is exactly the
 question clause 1.3 raises:
 
 > Add a whole number of months or years to a date, **CLAMPING** the day to the last day of the
@@ -84,9 +84,9 @@ Three things fall out:
   on 31 July 2025 is timely on one reading and out of time on another. A day-granular encoding has
   to pick one and does not tell you it picked.
 - **DATE is an ordered type.** `is before` / `is after` / `__LT__` are overloaded on DATE at
-  `daydate.l4:707,713,718`, so clause 1.3's "no later than" is a direct comparison, not a serial
+  `daydate.l4:811,817,804`, so clause 1.3's "no later than" is a direct comparison, not a serial
   subtraction.
-- **`YMD y m d` is the strict constructor** (`daydate.l4:104-117`): it bounds-checks and refuses a
+- **`YMD y m d` is the strict constructor** (`daydate.l4:111-139`): it bounds-checks and refuses a
   rolled component, so `YMD 2023 2 29` and a day/month transposition stop evaluation loudly.
   `Date d m y` is the lenient, rolling sibling. That distinction is itself a fidelity tool — an
   effective date read off a signature block goes through the strict one.

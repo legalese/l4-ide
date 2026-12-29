@@ -1489,6 +1489,18 @@ spec = describe "integration" do
           Map.lookup "value" r.fnResult `shouldBe` Just (FnLitBool False)
 
   describe "answers on the direct and wrapper paths (smucclaw/l4-ide#1003)" do
+    -- The list length limit (100,000 cells; JL4_MAX_LIST_CELLS) is the
+    -- service's as well. The service's own memory limit would stop a list
+    -- this long first at its default, so these run with that limit lifted.
+    -- A list of exactly the limit is answered whole, and one cell more is
+    -- refused with the limit's name, on the direct path and on the wrapper's
+    -- (smucclaw/l4-ide#1005).
+    aroundAll (\k -> withServiceFromSourcesOpts (testOptions { maxEvalMemoryMb = 100_000, evalTimeout = 120 }) "wire-long" [("probe.l4", wireProbeJL4)] (curry k)) do
+      forM_ wireLongCases \(caseId, args, expected) ->
+        it (Text.unpack (caseId <> " long list " <> Text.Encoding.decodeUtf8 (LBS.toStrict (Aeson.encode args)))) \(baseUrl, mgr) -> do
+          resp <- evalFunction baseUrl mgr "wire-long" "long%20list" (Aeson.object ["arguments" Aeson..= args])
+          resp `shouldCarry` expected
+
     -- The wrapper answers JUST (f args). Its JUST used to be dissolved with
     -- every other JUST before anything looked at it, so a NOTHING answer came
     -- back as an error and a one-element list as its element.
@@ -4256,10 +4268,14 @@ spec = describe "integration" do
             planOf qpC `shouldBe` planOf qpH
             lookupArrayLength "inputs" (decodeObject (responseBody qpC)) `shouldSatisfy` maybe False (> 0)
       it "catch-all: answers such a group whose result is more than 20000 parts long, as it answers the rule written without clauses" do
-        withServiceFromSources "catchall-huge" [("rule.l4", catchAllHugeJL4)] \baseUrl mgr -> do
-          withServiceFromSources "hand-catchall-huge" [("rule.l4", handCatchAllHugeJL4)] \baseUrl' mgr' -> do
-            qpC <- queryPlan' baseUrl mgr "catchall-huge" "rule" noArguments
-            qpH <- queryPlan' baseUrl' mgr' "hand-catchall-huge" "rule" noArguments
+        -- The slower plan takes 3 to 5 s here. On a loaded host the client gave up
+        -- at its 30 s (legalese/l4-ide#1556), and the service's own 60 s a stage
+        -- would come next, so both are set from how slow the machine is now.
+        (opts, patient) <- patientService
+        withServiceFromSourcesOpts opts "catchall-huge" [("rule.l4", catchAllHugeJL4)] \baseUrl _ -> do
+          withServiceFromSourcesOpts opts "hand-catchall-huge" [("rule.l4", handCatchAllHugeJL4)] \baseUrl' _ -> do
+            qpC <- queryPlan' baseUrl patient "catchall-huge" "rule" noArguments
+            qpH <- queryPlan' baseUrl' patient "hand-catchall-huge" "rule" noArguments
             statusCode' qpC `shouldBe` 200
             statusCode' qpH `shouldBe` 200
             let planOf r = withoutNodeIds <$> (Aeson.decode (responseBody r) :: Maybe Aeson.Value)
@@ -7889,6 +7905,10 @@ data WireOutcome
     -- ^ 422, with an error message that contains this text
   | RefusedWith Text
     -- ^ 200, tagged Refused, with the refusal of this reason in place of an answer
+  | CountDownOf Int
+    -- ^ 200, with the whole list n, n - 1 .. 1 as the answer. Checked by its
+    -- length, its ends and its order, so that a failure shows the status and
+    -- the start of the body and not a diff of two lists of 100000.
 
 -- | How the service writes a refusal wherever it answers one: in the
 -- @contents@ of an evaluation tagged Refused and in an MCP tool result, with
@@ -7907,6 +7927,16 @@ shouldCarry resp = \case
   RefusedWith reason ->
     (statusCode' resp, wireAt resp ["tag"], wireAt resp ["contents"])
       `shouldBe` (200, Right (Aeson.String "Refused"), Right (refusalOf reason []))
+  CountDownOf k -> do
+    let body = LBS.take 300 (responseBody resp)
+        ok = case wireAt resp ["contents", "result", "value"] of
+          Right (Aeson.Array xs) ->
+            let ns = [ x | Aeson.Number x <- toList xs ]
+            in length ns == length xs && ns == map fromIntegral [k, k - 1 .. 1]
+          _ -> False
+    unless (statusCode' resp == 200 && ok) $
+      expectationFailure ("expected status 200 and the list " <> show k <> " down to 1; got status "
+        <> show (statusCode' resp) <> ", body begins " <> show body)
   Refuses t -> do
     statusCode' resp `shouldBe` 422
     wireAt resp ["contents", "contents"] `shouldSatisfy` \case
@@ -7927,8 +7957,24 @@ caseKeys resp keys = case wireAt resp ["cases"] of
   Right (Aeson.Array cs) -> Just [ [ Aeson.KeyMap.lookup k c | k <- keys ] | Aeson.Object c <- toList cs ]
   _ -> Nothing
 
+-- | The long-list cases that need the memory limit lifted (the comment at
+-- "answers on the direct and wrapper paths" says why): the case id, the
+-- arguments and the outcome.
+wireLongCases :: [(Text, Aeson.Value, WireOutcome)]
+wireLongCases =
+  [ ("F7", args [n 100000, direct], CountDownOf 100000)
+  , ("F8", args [n 100001, direct], Refuses "the list length limit")
+  , ("F9", args [n 100001, wrapper], Refuses "the list length limit")
+  ]
+ where
+  args = Aeson.object
+  n :: Int -> (Aeson.Key, Aeson.Value)
+  n v = "n" Aeson..= v
+  direct = "pad" Aeson..= (1 :: Int)
+  wrapper = "pad" Aeson..= Aeson.object []
+
 -- | Requests against 'wireProbeJL4': the 28 measured for smucclaw/l4-ide#1003,
--- then B7, B8, D3d and E1-E4. A pad of 1 keeps a request on the direct path
+-- then B7, B8, D3d, E1-E4 and F1-F9. A pad of 1 keeps a request on the direct path
 -- and a pad of {} sends it through the wrapper; on this endpoint a JSON null
 -- is a missing input, and stays direct. Every 200 answer on the wrapper path
 -- is the direct path's. Against main, A1-A7, B7, B8, C1 and C2 differ only by
@@ -7979,8 +8025,21 @@ wireCases =
   , ("E2", "penalty", args [n 5, wrapper], Answers (Aeson.String "Nothing"))
   , ("E3", "verdict", args [n 5, direct], Answers verdict)
   , ("E4", "verdict", args [n 5, wrapper], Answers verdict)
+    -- A list answer is given whole, however many elements it has up to the
+    -- list length limit, bare or inside another value, on both paths
+    -- (legalese/l4-ide#1485; before it, one of more than 200 elements came
+    -- back ending in two nulls, with status 200). Past the limit the call
+    -- fails with the limit's name.
+  , ("F1", "long list", args [n 250, direct], Answers (countDown 250))
+  , ("F2", "long list", args [n 250, wrapper], Answers (countDown 250))
+  , ("F3", "long maybe", args [n 250, direct], Answers (countDown 250))
+  , ("F4", "long maybe", args [n 250, wrapper], Answers (countDown 250))
+  , ("F5", "long record", args [n 250, direct], Answers (Aeson.object ["Roll" Aeson..= Aeson.object ["entries" Aeson..= countDown 250, "size" Aeson..= (250 :: Int)]]))
+  , ("F6", "long record", args [n 250, wrapper], Answers (Aeson.object ["Roll" Aeson..= Aeson.object ["entries" Aeson..= countDown 250, "size" Aeson..= (250 :: Int)]]))
   ]
  where
+  countDown :: Int -> Aeson.Value
+  countDown k = Aeson.toJSON [k, k - 1 .. 1]
   args = Aeson.object
   n :: Int -> (Aeson.Key, Aeson.Value)
   n v = "n" Aeson..= v
@@ -8106,6 +8165,62 @@ fastCaseSeconds =
 managerWaiting :: Int -> IO Manager
 managerWaiting seconds =
   newManager defaultManagerSettings {managerResponseTimeout = responseTimeoutMicro (seconds * 1_000_000)}
+
+-- | The most 'fastCaseSeconds' may read for 'machineSlowdown' to take the machine
+-- as quiet: 0.3 s. On nye on 2026-12-29, at a host load of 4 to 6, it read 0.20 s
+-- in all four runs. At loads of 36 to 40 it read about 0.30 and 0.33 s, with ten
+-- CPU hogs added to that about 0.5 s, and with thirty about 1.2 s (worked out from
+-- the factors those runs printed). 0.3 is a bound over the quiet readings with
+-- room for jitter, not a measured limit. ('spinFast' took 0.19 s on its own on the
+-- M-series Mac it was set on, 2026-10-02: the evaluation alone, not the round trip
+-- that this reads.) A machine that reads 0.3 s or less keeps the limits it has;
+-- one that reads more gets larger ones.
+quietCaseSeconds :: Double
+quietCaseSeconds = 0.3
+
+-- | The most 'machineSlowdown' will say, so that every limit set from it is
+-- reachable and a service that has stopped answering fails an example in a
+-- bounded time: 'patientService' gives the service 480 s a stage and the client
+-- 990 s at this factor.
+slowdownCap :: Double
+slowdownCap = 8
+
+-- | How many times slower than a quiet machine this one is now: what a fast
+-- case takes ('fastCaseSeconds') over 'quietCaseSeconds', the reading that is
+-- assumed for a quiet machine. Never under 1, so that a quiet machine keeps the
+-- limits it has, and never over 'slowdownCap'.
+machineSlowdown :: IO Double
+machineSlowdown = do
+  caseSeconds <- fastCaseSeconds
+  let slowdown = min slowdownCap (max 1 (caseSeconds / quietCaseSeconds))
+  -- so that a failure in the log says what the limits were and why
+  hPutStrLn stderr $
+    "a fast case's round trip takes " <> show (fromIntegral (round (caseSeconds * 100) :: Int) / 100 :: Double)
+      <> " s here now, so this machine is " <> show (fromIntegral (round (slowdown * 100) :: Int) / 100 :: Double)
+      <> " times slower than a quiet one"
+  pure slowdown
+
+-- | The options and the client for an example that the service's own time-out
+-- limits, as a query plan is: 'testOptions' with its time-out ('evalTimeout',
+-- 60 s) times 'machineSlowdown', and a client that waits twice that, since the
+-- plan is built in two stages that each get the time-out (the decision structure
+-- and then the plan), and 30 s more, so that a response that is late is the
+-- service's own 500 and the example's assertion says so, not a time-out in the
+-- client. 30 s is http-client's default response time-out.
+--
+-- The machine is read once, here, before any service starts. The services then
+-- compile their rules, which takes a while, so the reading can be out of date
+-- by the first request. That is accepted: a second reading would cost another
+-- calibration, and the client already waits for twice the service's time-out.
+patientService :: IO (Options, Manager)
+patientService = do
+  slowdown <- machineSlowdown
+  let opts = testOptions { evalTimeout = ceiling (fromIntegral testOptions.evalTimeout * slowdown) }
+      waited = 2 * opts.evalTimeout + 30
+  hPutStrLn stderr $
+    "the service's time-out is " <> show opts.evalTimeout <> " s and the client waits " <> show waited <> " s"
+  mgr <- managerWaiting waited
+  pure (opts, mgr)
 
 -- | 'withServiceFromSourcesOpts' for the spin tests, with the time limit and
 -- the client's patience set from this machine instead of fixed.

@@ -44,10 +44,12 @@ import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
 import qualified Data.Scientific as Scientific
 import Data.Text (Text)
+import qualified Data.Text as Text
 import qualified Data.Vector as V
 
 import L4.FunctionSchema (Parameter(..), Parameters(..))
 import L4.MLIR.Schema (FunctionExport(..), sanitizePropertyName)
+import L4.Utils.Ratio (fromScientific, numberExpected, numerator)
 
 -- ---------------------------------------------------------------------------
 -- FnLiteral — runtime values (matches Backend.Api.FnLiteral)
@@ -81,7 +83,9 @@ instance Aeson.FromJSON FnLiteral where
     Aeson.String v -> pure $ FnLitString v
     Aeson.Bool v   -> pure $ FnLitBool v
     Aeson.Number v
-      | Scientific.isInteger v -> pure $ FnLitInt (Scientific.coefficient v * (10 ^ Scientific.base10Exponent v))
+      | Scientific.isInteger v -> case fromScientific v of
+          Just r -> pure $ FnLitInt (numerator r)
+          Nothing -> fail (Text.unpack numberExpected)
       | Right d <- Scientific.toBoundedRealFloat v -> pure $ FnLitDouble d
       | otherwise -> fail "Unrepresentable number"
     Aeson.Null     -> pure FnUnknown

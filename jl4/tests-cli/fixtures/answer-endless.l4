@@ -1,0 +1,18 @@
+-- Typechecks cleanly. A list whose elements are endless lists. Each of them is
+-- read to the list length limit, and all of them together to a hundred times
+-- that, and no more than a million (`totalListCells`), so that the answer is
+-- refused where it would otherwise never be read: `l4 batch` fails the row in
+-- a second or two. `l4 run` reads 201 cells of each list and shows 200, and
+-- prints that table (about 40,000 cells), with the ceiling of a million for
+-- its total whatever JL4_MAX_LIST_CELLS says.
+IMPORT prelude
+
+`endless ones` MEANS 1 FOLLOWED BY `endless ones`
+
+`endless lists` MEANS `endless ones` FOLLOWED BY `endless lists`
+
+@export a list of endless lists
+GIVETH A LIST OF (LIST OF NUMBER)
+`lists without end` MEANS `endless lists`
+
+#EVAL `lists without end`

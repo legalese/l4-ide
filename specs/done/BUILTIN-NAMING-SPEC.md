@@ -1,11 +1,15 @@
 # Built-in names without spaces
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: this describes `main`, where it is done, and not `unstable`.
+On `unstable` the nine built-ins below still work, and so do the old names `IS INTEGER` and `WAIT UNTIL`, with the warning `lint/renamed-builtin`; the new names `ISINTEGER` and `WAITUNTIL` work on both.
+Which way `unstable` is to go is discussed in legalese/l4-ide#1564.
+
 ## Summary
 
 - `IS INTEGER` is renamed `ISINTEGER`, and `WAIT UNTIL` is renamed `WAITUNTIL`.
-- These built-ins are removed: `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, `EVAL AS OF SYSTEM TIME`, `EVAL UNDER VALID TIME`, `EVAL UNDER RULES EFFECTIVE AT` and `EVAL UNDER RULES ENCODED AT`.
+- These built-ins are removed (from `main`): `EVER BETWEEN`, `ALWAYS BETWEEN`, `WHEN LAST`, `WHEN NEXT`, `VALUE AT`, `EVAL AS OF SYSTEM TIME`, `EVAL UNDER VALID TIME`, `EVAL UNDER RULES EFFECTIVE AT` and `EVAL UNDER RULES ENCODED AT`.
 
-The old names are not kept as aliases. A file that uses one gets "I could not find a definition for the identifier".
+On `main` the old names are not kept as aliases. A file that uses one gets "I could not find a definition for the identifier".
 
 ## Why
 
@@ -25,7 +29,7 @@ No standard library used any of them; only the built-ins page, its example file 
 - **Temporal context** (`L4.TemporalContext`): reduced to what is read, the system time behind `TODAY`, `NOW` and `CURRENTTIME`, and the time zone set by `TIMEZONE IS`. `EvalClause`, `applyEvalClauses` and `withEvalClauses` are gone, with `TemporalContextSpec`.
 - **MLIR lowering** (`jl4-mlir`): matches `ISINTEGER`.
 - **Docs, examples and the `writing-l4-rules` skill** use the new names. The "Looking across days" section of the built-ins page and its example file are gone.
-- **Specs:** `specs/todo/TEMPORAL-MASTER.md`, `TEMPORAL_EVAL_SPEC.md` and `TEMPORAL_PRELUDE_MACROS.md`, which planned these built-ins, are removed.
+- **Specs:** `specs/todo/TEMPORAL-MASTER.md`, `TEMPORAL_EVAL_SPEC.md` and `TEMPORAL_PRELUDE_MACROS.md`, which planned these built-ins, are removed (from `main`; they are still in this tree).
 
 ## Migration
 

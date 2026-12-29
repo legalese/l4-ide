@@ -24,6 +24,7 @@ import qualified L4.Parser as Parser
 import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMessage, annotationWarningSpan)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
+import L4.DirectiveFilter (filterEveryDirective)
 import L4.Syntax
 import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
@@ -1487,8 +1488,11 @@ copyInWords modName = \ case
 -- one answered with an internal error that buried the error in the import
 -- (smucclaw/l4-ide#1025). So such a module is not evaluated, as a module with
 -- errors of its own is not: 'EvaluateLazy' has no result for it, and the
--- commands that evaluate on top of its imports' heaps refuse it
--- ('useEvaluableTypeCheck') as they refuse a module that does not typecheck.
+-- commands that evaluate on top of its imports' heaps (@prove@, @coverage@ and
+-- @list-exports@) refuse it ('useEvaluableTypeCheck') as they refuse a module
+-- that does not typecheck. The commands that only read what the module means
+-- ask for more, 'useCheckedTypeCheck': they refuse a module with an import that
+-- finds no module too.
 --
 -- 'GetLazyEvaluationDependenciesFile' is left as it was, and still builds such
 -- a module's heap without the import: jl4-service builds a deployed file's
@@ -1501,6 +1505,32 @@ evaluable tc = tc.success && tc.importsEvaluable
 -- for any other.
 useEvaluableTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
 useEvaluableTypeCheck uri = (>>= \ tc -> if evaluable tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
+
+-- | Whether a command may work from what a module means: it is 'evaluable',
+-- and every module it imports, transitively, was found and typechecks
+-- ('importsOk').
+--
+-- 'evaluable' is the editor's and the REPL's test, and it lets an @IMPORT@ that
+-- finds no module pass: 'GetImports' leaves such an import out, so a module that
+-- names nothing from it checks, and the import has its own error
+-- (@import/module-not-found@). A command that reads a file and hands on what it
+-- made of it (a document, a graph, an answer) would then do so for a file that
+-- @l4 check@ refuses, and exit 0 (legalese/l4-ide#1485, old smucclaw/l4-ide#974).
+-- So the commands refuse a module by this, as they refuse one that does not
+-- typecheck.
+passesCheck :: TypeCheckResult -> Bool
+passesCheck tc = tc.success && importsPass tc
+
+-- | The half of 'passesCheck' that is about the imports: they were all found and
+-- check, and leave the module evaluable. For a command that accepts a module's
+-- export publication refusals, which make 'success' false.
+importsPass :: TypeCheckResult -> Bool
+importsPass tc = tc.importsEvaluable && tc.importsOk
+
+-- | The 'SuccessfulTypeCheck' of a module that 'passesCheck', and 'Nothing' for
+-- any other.
+useCheckedTypeCheck :: NormalizedUri -> Action (Maybe TypeCheckResult)
+useCheckedTypeCheck uri = (>>= \ tc -> if passesCheck tc then Just tc else Nothing) <$> use SuccessfulTypeCheck uri
 
 -- | A type-checked module evaluated on top of its imports' heaps, under the
 -- configuration given: the work of 'GetLazyEvaluationDependenciesFile', which
@@ -2081,7 +2111,14 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
     let moduleConfig = case evalConfig.traceOnlyIn of
           Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
           _                       -> evalConfig
-    ([],) . Just <$> evaluateOn moduleConfig imports tcRes
+        -- A caller that wants the directives of its entry module and no
+        -- other's has the others evaluated for their declarations alone
+        -- ('EvaluateLazy.directivesOnlyIn'), so that nothing a library does
+        -- when it is loaded is done.
+        tcRes' = case evalConfig.directivesOnlyIn of
+          Just entry | entry /= f -> tcRes { module' = filterEveryDirective tcRes.module' }
+          _                       -> tcRes
+    ([],) . Just <$> evaluateOn moduleConfig imports tcRes'
 
   -- A module whose imports did not all typecheck is not evaluated, as a module
   -- with errors of its own is not ('evaluable').

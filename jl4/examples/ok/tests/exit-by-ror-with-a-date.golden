@@ -1,0 +1,262 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+exit-by-ror-with-a-date.l4:21:3-43:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 20
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Landlord MAY terminate WITHIN 20 HENCE FULFILLED
+      LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 20
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+exit-by-ror-with-a-date.l4:30:9-48:
+  WITHIN 20 here says until when this act can end the part. The part does not end when that time is over.
+  To end it on a day, use EXPIRES ON or EXPIRES AFTER.
+exit-by-ror-with-a-date.l4:34:1-35:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:38:1-39:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:42:1-44:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:47:1-49:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:52:1-54:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:57:1-59:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:62:1-63:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:66:1-68:18:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Landlord MUST repair, due by 60.
+exit-by-ror-with-a-date.l4:71:1-73:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:76:1-78:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:81:1-83:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:93:3-43:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 80
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 80
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+exit-by-ror-with-a-date.l4:102:9-48:
+  WITHIN 80 here says until when this act can end the part. The part does not end when that time is over.
+  To end it on a day, use EXPIRES ON or EXPIRES AFTER.
+exit-by-ror-with-a-date.l4:105:1-106:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:109:1-110:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+    but was only entered at, and so failed at
+      80
+  NOTE: An obligation, MUST repair, was entered at 80, after its own deadline of 60, so it could never be met in time: it fails at 80, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+exit-by-ror-with-a-date.l4:113:1-115:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:118:1-120:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+    but was only entered at, and so failed at
+      80
+  NOTE: An obligation, MUST repair, was entered at 80, after its own deadline of 60, so it could never be met in time: it fails at 80, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+exit-by-ror-with-a-date.l4:123:1-125:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+    but was only entered at, and so failed at
+      80
+  NOTE: An obligation, MUST repair, was entered at 80, after its own deadline of 60, so it could never be met in time: it fails at 80, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+exit-by-ror-with-a-date.l4:128:1-130:18:
+  DEONTIC BREACHED:
+    party
+      Landlord
+    who did action
+      repair
+    at
+      85
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+    but was only entered at, and so failed at
+      80
+  NOTE: An obligation, MUST repair, was entered at 80, after its own deadline of 60, so it could never be met in time: it fails at 80, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+exit-by-ror-with-a-date.l4:133:1-134:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:137:1-139:18:
+  DEONTIC BREACHED:
+    party
+      Landlord
+    who did action
+      terminate
+    at
+      70
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      60
+exit-by-ror-with-a-date.l4:142:1-144:18:
+  FULFILLED
+exit-by-ror-with-a-date.l4:149:3-56:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate BEFORE (YMD OF 2027, 1, 21)
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate BEFORE (YMD OF 2027, 1, 21)
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+exit-by-ror-with-a-date.l4:153:9-61:
+  BEFORE YMD OF 2027, 1, 21 here says until when this act can end the part. The part does not end when that time is over.
+  To end it on a day, use EXPIRES ON or EXPIRES AFTER.
+exit-by-ror-with-a-date.l4:156:1-157:29:
+  FULFILLED
+exit-by-ror-with-a-date.l4:159:1-160:29:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      2027-06-01, Tuesday
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      2027-03-01, Monday

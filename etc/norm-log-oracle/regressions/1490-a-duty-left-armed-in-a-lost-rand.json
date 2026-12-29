@@ -1,0 +1,242 @@
+{
+  "issue": 1490,
+  "about": "A known difference (known.json). Alice's a1 is due on 3, the last day itself, and is not done, so it has failed (UNTIL-SPEC section 6.1, the table). It stands in a RAND beside a duty with no date, as a side of an ROR whose other side is due on 3 too, and l4 leaves it armed. The issue is about a duty due after the last day in such a RAND; there the reads agree, and only the log and the note differ.",
+  "cases": [
+    {
+      "name": "due-on-the-last-day-itself",
+      "about": "The other side, Carol's a0, is due on 3.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3"
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a1",
+              "within": 3
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a0",
+            "within": 3
+          }
+        }
+      },
+      "events": ["WAITUNTIL 4"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": true,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "due-on-the-last-day-itself-sides-swapped",
+      "about": "The same with the sides the other way round.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a0",
+            "within": 3
+          },
+          "r": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3"
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a1",
+              "within": 3
+            }
+          }
+        }
+      },
+      "events": ["WAITUNTIL 4"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": true,
+          "later": 1,
+          "l4": "differs"
+        }
+      ]
+    },
+    {
+      "name": "control-no-choice",
+      "about": "The RAND by itself.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "RAND",
+          "l": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a3"
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a1",
+            "within": 3
+          }
+        }
+      },
+      "events": ["WAITUNTIL 4"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": true,
+          "later": 1
+        }
+      ]
+    },
+    {
+      "name": "control-the-other-side-failed-earlier",
+      "about": "Carol's a0 was due on 2.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 3
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a3"
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a1",
+              "within": 3
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Carol",
+            "act": "a0",
+            "within": 2
+          }
+        }
+      },
+      "events": ["WAITUNTIL 4"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": true,
+          "later": 1
+        }
+      ]
+    },
+    {
+      "name": "control-due-after-the-last-day",
+      "about": "The shape of the issue: a1 is due on 14, the RAND was lost on 6, and the last day is 10.",
+      "contract": {
+        "t": "until",
+        "lines": [
+          {
+            "kind": "exp_on",
+            "on": 10
+          }
+        ],
+        "part": {
+          "t": "comp",
+          "op": "ROR",
+          "l": {
+            "t": "comp",
+            "op": "RAND",
+            "l": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Alice",
+              "act": "a1",
+              "within": 14
+            },
+            "r": {
+              "t": "norm",
+              "modal": "MUST",
+              "party": "Bob",
+              "act": "a3",
+              "within": 6
+            }
+          },
+          "r": {
+            "t": "norm",
+            "modal": "MUST",
+            "party": "Alice",
+            "act": "a2"
+          }
+        }
+      },
+      "events": ["WAITUNTIL 11"],
+      "reads": [
+        {
+          "read": "EVER FAILED (PARTY Alice MUST a1)",
+          "answer": false,
+          "later": 1
+        }
+      ]
+    }
+  ]
+}

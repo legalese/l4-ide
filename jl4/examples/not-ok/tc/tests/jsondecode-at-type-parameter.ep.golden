@@ -9,10 +9,9 @@
 -- It gave the right answer only when the JSON happened to be of the type the
 -- rule was used at, as in `decoded passes`, which answered TRUE.
 --
--- Not refused, and so not here: a decode whose type nothing fixes at all (a
--- definition with no signature that nothing uses), in
--- ok/jsondecode-inferred-target.l4. JSONDECODE handed on bare is refused too,
--- in not-ok/tc/jsondecode-passed-at-type-parameter.l4.
+-- A decode whose type nothing fixes at all is refused too, with its own
+-- message, in not-ok/tc/jsondecode-no-type.l4. JSONDECODE handed on bare is
+-- refused at a type parameter in not-ok/tc/jsondecode-passed-at-type-parameter.l4.
 
 IMPORT prelude
 

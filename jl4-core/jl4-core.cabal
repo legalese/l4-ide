@@ -147,6 +147,7 @@ library
     L4.Docassemble.Lower
     L4.Docassemble.Emit
     L4.Evaluate.Operators
+    L4.Evaluate.ReadBudget
     L4.Evaluate.ValueLazy
     L4.Evaluate.ValueLazyJSON
     L4.Evaluate.Ledger
@@ -380,6 +381,8 @@ test-suite jl4-core-test
     BreachClocksSpec
     GeneratorCoverageSpec
     SmallScopeSpec
+    ExploreAgainstRunSpec
+    ExploreAgainstRunShapes
     DatedTraceSpec
     NumberTraceClockSpec
     SiblingReadsSpec
@@ -419,6 +422,7 @@ test-suite jl4-core-test
     ImportErrorRangeSpec
     SchemaBuiltinNameSpec
     MaxFrameDepthSpec
+    ReadBudgetSpec
     HoverApiSpec
     BudgetSpec
     JsonDecodeCostSpec

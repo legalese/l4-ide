@@ -299,7 +299,7 @@ Then, at a command prompt in that folder, type:
 l4 batch encoding-legislation-section-given-example.l4 --inputs cases.json
 ```
 
-`batch` is the `l4` command for running one `@export`ed rule over a whole file of cases, and `--inputs` says which file the cases are in. If you have never used a command prompt, [Using the l4 CLI](l4-cli.md) installs the tool and walks through it one command at a time.
+`batch` is the `l4` command for running one `@export`ed rule over a whole file of cases, and `--inputs` says which file the cases are in. If you have never used a command prompt, [Using the l4 CLI](l4-cli/README.md) installs the tool and walks through it one command at a time.
 
 You get one line of output for each case in the file. It repeats the case it was given, under `input`, and gives the answer it worked out, under `output`. `diagnostics` lists any complaints L4 has about the file, `status` says whether the run got through, and `trace` is always empty here: `l4 batch` does not carry the reasoning. `presumed` would list any fact the answer took a default for because the case left it out; these rules have no defaults, so it is empty. The seven facts echoed back are elided here as `{…}` to keep the line readable:
 

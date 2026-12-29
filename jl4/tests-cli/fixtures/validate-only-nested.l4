@@ -1,0 +1,42 @@
+-- Two exports whose inputs are records: `l4 batch --validate-only` must call a
+-- row valid exactly when the run's own decoder accepts it
+-- (legalese/l4-ide#1485, old smucclaw/l4-ide#1009).
+IMPORT prelude
+
+DECLARE Plan HAS
+  amount IS A NUMBER
+  flag IS A BOOLEAN
+
+@export default Is the plan big
+GIVEN plan IS A Plan
+GIVETH A BOOLEAN
+`is big` MEANS plan's amount AT LEAST 100
+
+@export Whether there are any plans
+GIVEN plans IS A LIST OF Plan
+GIVETH A BOOLEAN
+`there are plans` MEANS
+  CONSIDER plans
+    WHEN EMPTY THEN FALSE
+    WHEN first FOLLOWED BY rest THEN TRUE
+
+DECLARE Folder HAS
+  label IS A STRING
+  plans IS A LIST OF Plan
+
+-- the rule reads no cell of the list: what refuses a bad cell of a long list is
+-- the decoder, which reads every cell whether or not the rule does
+@export Whether a folder has plans
+GIVEN folder IS A Folder
+GIVETH A BOOLEAN
+`folder has plans` MEANS
+  CONSIDER folder's plans
+    WHEN EMPTY THEN FALSE
+    WHEN first FOLLOWED BY rest THEN TRUE
+
+ASSUME rate IS A NUMBER
+
+@export Scale a number
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scale` n MEANS n TIMES rate

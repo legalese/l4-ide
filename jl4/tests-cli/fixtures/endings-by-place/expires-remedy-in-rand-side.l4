@@ -64,7 +64,7 @@ cell_remedy_in_rand_side_4 MEANS
   EXPIRES ON 4
     (((PARTY Alice MUST a0 WITHIN 2 LEST (PARTY Bob MUST a1 WITHIN 9)) RAND (PARTY Carol MUST a2 WITHIN 3)) ROR (PARTY Alice MUST a3 WITHIN 8))
 -- expires / remedy-in-rand-side / fails-before__remedy-after__rand-member-due-before-the-last-day
--- DECIDED BY: a0 failed on day 2 and its remedy a1 is owed to day 11: kept, with its own deadline, and not done, so a breach by Bob (section 2 rule 4; 1.6). a2 failed on day 3, and a3 is due after the last day: dropped, with a note (6.1). The build leaves a1 armed with no fate and no note, and answers FULFILLED (legalese/l4-ide#1509)
--- PENDING #1509 build-result=FULFILLED a0=failed(LEST) a1=failed(breach) a3=dropped result=BREACH note=yes
+-- DECIDED BY: a0 failed on day 2 and its remedy a1 is owed to day 11. a2 failed on day 3, so the RAND is lost, and a3 is due after the last day: dropped, with a note (6.1). Whether a1 is kept to day 11 (section 2 rule 4, which would make it a breach by Bob) or dropped with the lost RAND (consequences.md, RAND and ROR: it is, once an event later than a2's failure has passed, as the build also does with no ending) is open, Q13
+-- OPEN Q13 a0=failed(LEST) a1=armed a2=failed(breach) a3=dropped result=FULFILLED note=yes
 #TRACE cell_remedy_in_rand_side_4 AT 0 WITH
   WAITUNTIL 20

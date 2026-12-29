@@ -1,10 +1,11 @@
 # L4.Blawx P1 — implementation brief (PR B)
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done: this was the order for work that was finished in August 2026, and nothing in it is waiting to be built.
+The command is now `l4 export blawx FILE`, the code is in `jl4-core/src/L4/Blawx/`, and what was built is described in `BLAWX-EXPORT-SPEC.md` §10.
+`main` has none of it.
+
 _Working brief for the Blawx emitter, 2026-08-18. Authority chain:
-`specs/todo/BLAWX-EXPORT-SPEC.md` — **read the RULED copy at
-`/Users/mengwong/src/legalese/l4wt/blawx-bridge/specs/todo/BLAWX-EXPORT-SPEC.md`** (R1–R14
-ANSWERED; the in-tree copy on this branch predates the rulings and the Appendix A
-correction) — and `specs/todo/RELATIONAL-M1-BRIEF.md` (the middle-end this consumes, shipped
+`specs/todo/BLAWX-EXPORT-SPEC.md` — the copy in this folder (R1–R14 ANSWERED) — and `specs/todo/RELATIONAL-M1-BRIEF.md` (the middle-end this consumes, shipped
 as PR #272 on this very branch). Where this brief conflicts with the ruled spec, the spec
 wins and the conflict is a finding to report._
 
