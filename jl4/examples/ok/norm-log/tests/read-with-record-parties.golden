@@ -1,0 +1,146 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-with-record-parties.l4:20:1-22:29:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST pay   [bearer=Person OF "Alice", effective=3, observed=3, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=4, observed=4, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:27:1-29:29:
+  FULFILLED RAND (PARTY Person OF "Dan" MUST pay WITHIN 6 HENCE FULFILLED) RAND PARTY Person OF "Clerk" MUST look PROVIDED (PERFORMED (PARTY dan MUST pay)) HENCE FULFILLED
+  NOTE: the clock stands at 4
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST pay   [bearer=Person OF "Dan", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST pay   [bearer=Person OF "Alice", effective=3, observed=3, activation=1]
+read-with-record-parties.l4:34:1-36:29:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST pay   [bearer=Person OF "Alice", effective=3, observed=3, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=4, observed=4, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:43:1-45:30:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Person OF "Alice", effective=10, observed=13, activation=1]
+    FATE armed MUST fine   [bearer=Person OF "Alice", effective=10, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST fine   [bearer=Person OF "Alice", effective=13, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=14, observed=14, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:50:1-52:30:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Person OF "Alice", effective=10, observed=13, activation=1]
+    FATE armed MUST fine   [bearer=Person OF "Alice", effective=10, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST fine   [bearer=Person OF "Alice", effective=13, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=14, observed=14, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:57:1-59:30:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Person OF "Alice", effective=10, observed=13, activation=1]
+    FATE armed MUST fine   [bearer=Person OF "Alice", effective=10, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST fine   [bearer=Person OF "Alice", effective=13, observed=13, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=14, observed=14, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:64:1-66:30:
+  (PARTY Person OF "Alice" MUST fine WITHIN 3 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 12
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Person OF "Alice", effective=10, observed=11, activation=1]
+    FATE armed MUST fine   [bearer=Person OF "Alice", effective=10, observed=11, origin=LEST of activation 1 (line 40), activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=12, observed=12, activation=1]
+read-with-record-parties.l4:71:1-72:29:
+  (PARTY Person OF "Alice" MUST pay WITHIN 7 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=3, observed=3, activation=1]
+read-with-record-parties.l4:77:1-79:29:
+  FULFILLED
+  Norm log:
+    FATE armed MAY use   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE exercised MAY use   [bearer=Person OF "Alice", effective=2, observed=2, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=3, observed=3, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:84:1-85:30:
+  FULFILLED
+  Norm log:
+    FATE armed MAY use   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE lapsed MAY use   [bearer=Person OF "Alice", effective=10, observed=11, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=11, observed=11, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:90:1-92:29:
+  (PARTY Person OF "Alice" MUST fine WITHIN 4 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 4
+  Norm log:
+    FATE armed SHANT use   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE violated SHANT use   [bearer=Person OF "Alice", effective=3, observed=3, activation=1]
+    FATE armed MUST fine   [bearer=Person OF "Alice", effective=3, observed=3, origin=LEST of activation 1 (line 89), activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=4, observed=4, activation=1]
+read-with-record-parties.l4:97:1-98:30:
+  FULFILLED
+  Norm log:
+    FATE armed SHANT use   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE kept SHANT use   [bearer=Person OF "Alice", effective=10, observed=11, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=11, observed=11, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:103:1-106:29:
+  FULFILLED
+  Norm log:
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=1]
+    FATE armed MUST sign   [bearer=Person OF "Bob", effective=0, observed=0, activation=2]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Bob", effective=2, observed=2, activation=2]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=3, observed=3, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:111:1-113:29:
+  (FULFILLED RAND PARTY Person OF "Bob" MUST sign WITHIN 7 HENCE FULFILLED) RAND PARTY Person OF "Clerk" MUST look PROVIDED (PERFORMED (PARTY bob MUST sign)) HENCE FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=1]
+    FATE armed MUST sign   [bearer=Person OF "Bob", effective=0, observed=0, activation=2]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=1]
+read-with-record-parties.l4:120:1-122:29:
+  FULFILLED
+  Norm log:
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=1]
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=2]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=2]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=2, observed=2, activation=1]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-with-record-parties.l4:127:1-129:29:
+  FULFILLED RAND PARTY Person OF "Clerk" MUST look PROVIDED (OUTSTANDING (PARTY ann MUST sign) AS OF 2) HENCE FULFILLED
+  NOTE: the clock stands at 2
+  Norm log:
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=1]
+    FATE armed MUST sign   [bearer=Person OF "Ann", effective=0, observed=0, activation=2]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=1]
+    FATE performed MUST sign   [bearer=Person OF "Ann", effective=1, observed=1, activation=2]
+    FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]

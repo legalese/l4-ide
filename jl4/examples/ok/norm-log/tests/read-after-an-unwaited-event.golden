@@ -1,0 +1,12 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-after-an-unwaited-event.l4:19:1-48:
+  PARTY Alice MUST pay WITHIN 8 HENCE FULFILLED
+  NOTE: the clock stands at 2
+  Norm log:
+    FATE armed MUST pay   [bearer=Alice, effective=0, observed=0, activation=1]
+read-after-an-unwaited-event.l4:21:1-101:
+  TRUE
+  Norm log:
+    FATE armed MUST pay   [bearer=Alice, effective=0, observed=0, activation=1]

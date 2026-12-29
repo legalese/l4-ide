@@ -2658,6 +2658,30 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
             normCount = length (uniq (map fst norms))
         armedCount `shouldBe` normCount
 
+  -- A party that is a record is named in the log by its whole value, however far the machine had
+  -- worked it out when the entry was written (legalese/l4-ide#1594): a field not yet worked out
+  -- once printed as a heap address, `Person OF &137@file.l4`, which changes with the file and is
+  -- no reader's to see, and the same party had another text once it was met.
+  describe "the parties are records (legalese/l4-ide#1594)" do
+    for_ recordPartySources \ (name, src) -> do
+      it (name <> ": no FATE row holds a heap address, and every bearer is the whole party") do
+        rs <- run True src
+        let rows = [ e | d <- [0 .. length rs - 1], e <- fatesOf d rs ]
+        rows `shouldSatisfy` (not . null)
+        for_ rows \ e -> do
+          prettyNormEntry e `shouldSatisfy` (not . holdsAddress)
+          case e.neBearer of
+            KnownBearer t   -> t `shouldSatisfy` ("Person OF \"" `Text.isPrefixOf`)
+            NobodyBearer    -> pure ()
+            WrittenBearer w -> expectationFailure ("a party that was worked out is shown as written: " <> Text.unpack w)
+            UnknownBearer   -> expectationFailure "a party that was worked out is shown as not known"
+
+    it "an EVERY over two equal records, one act of theirs: both members perform, and the read agrees" do
+      rs <- run True equalMembersSrc
+      let performed = [ e | e <- fatesOf 0 rs, e.neFate == FatePerformed, e.neAction == Just "sign" ]
+      map (.neBearer) performed `shouldBe` replicate 2 (KnownBearer "Person OF \"Ann\"")
+      [ r | r <- fatesOf 0 rs, r.neFate == FatePerformed, r.neAction == Just "look" ] `shouldSatisfy` ((== 1) . length)
+
   describe "the writer is an observer (N6) and the log is separate (N5)" do
     for_ allSources \ (name, src) -> do
       it (name <> ": the writer changes no answer") do
@@ -2767,3 +2791,49 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
 
   where
     uniq = foldr (\ x acc -> if x `elem` acc then acc else x : acc) []
+
+-- | Programs whose parties are records, as the issue gives them (legalese/l4-ide#1594): a duty
+-- paid, a default put right, and a group.
+recordPartySources :: [(String, Text.Text)]
+recordPartySources =
+  [ ("receipt", Text.unlines (recordPrologue <>
+      [ "receipt MEANS debt RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY alice MUST pay))"
+      , "#TRACE receipt AT 0 WITH"
+      , "  PARTY alice DOES pay AT 3"
+      , "  PARTY clerk DOES look AT 4" ]))
+  , ("cured", Text.unlines (recordPrologue <>
+      [ "cured MEANS debt RAND (PARTY clerk MUST look PROVIDED REPAIRED (PARTY _ MUST pay))"
+      , "#TRACE cured AT 0 WITH"
+      , "  PARTY alice DOES fine AT 13"
+      , "  PARTY clerk DOES look AT 14" ]))
+  , ("group", Text.unlines (recordPrologue <>
+      [ "g MEANS EVERY Person t IN LIST ann, bob MUST sign WITHIN 10"
+      , "#TRACE g AT 0 WITH"
+      , "  PARTY ann DOES sign AT 1"
+      , "  PARTY bob DOES sign AT 2" ]))
+  ]
+
+recordPrologue :: [Text.Text]
+recordPrologue =
+  [ "DECLARE Person HAS name IS A STRING"
+  , "DECLARE Act IS ONE OF pay, fine, look, sign"
+  , "alice MEANS Person \"Alice\""
+  , "clerk MEANS Person \"Clerk\""
+  , "ann MEANS Person \"Ann\""
+  , "bob MEANS Person \"Bob\""
+  , "debt MEANS PARTY alice MUST pay WITHIN 10 LEST (PARTY alice MUST fine WITHIN 5)"
+  ]
+
+-- | A group over two equal records written apart: which member this is is the register's, and
+-- whose act it was is the log's.
+equalMembersSrc :: Text.Text
+equalMembersSrc = Text.unlines
+  [ "DECLARE Person HAS name IS A STRING"
+  , "DECLARE Act IS ONE OF sign, look"
+  , "ann MEANS Person \"Ann\""
+  , "clerk MEANS Person \"Clerk\""
+  , "apart MEANS (EVERY Person t IN LIST (Person \"Ann\"), (Person \"Ann\") MUST sign WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY ann MUST sign))"
+  , "#TRACE apart AT 0 WITH"
+  , "  PARTY ann DOES sign AT 1"
+  , "  PARTY clerk DOES look AT 2"
+  ]

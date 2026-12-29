@@ -88,7 +88,7 @@ import Data.Unique (hashUnique, newUnique)
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import L4.Evaluate.NormLog (NormOrigin, NormRef)
-import L4.Evaluate.ValueLazy (Address, RBinOp (..), Reference)
+import L4.Evaluate.ValueLazy (Address, RBinOp (..), Reference, WHNF)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax (DeonticModal (..), Resolved, Threshold (..))
 
@@ -167,24 +167,20 @@ data NormKey = MkNormKey
     -- Under an @EVERY@, each member's obligation is its own entry, in roll
     -- order. Always @0@ when the log is off.
   , nkBearer     :: !(Maybe Text)
-    -- ^ the party, as 'L4.EvaluateLazy.Machine.partyKeyWHNF' prints it: a
-    -- party with fields holds their heap addresses, so this is the key of its
-    -- ledger only for one without. 'Nothing' when the
-    -- machine has not forced the party expression yet: a @PARTY p@
-    -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
-    -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
-    -- so a 'Waiting' step before any event, or an expiry that goes straight
-    -- to a breach with a computed party, may not know its bearer. A party
-    -- written as a constructor that takes nothing (@PARTY Buyer@) is the
-    -- exception: the environment holds it evaluated, so arming reads it off
-    -- ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
-    -- Under an @EVERY@ the roll call forces every member, so members always
-    -- know theirs.
+    -- ^ the party as 'L4.EvaluateLazy.PartyKey.partyKey' writes the whole value, the same
+    -- text a read of the log asks about ('L4.EvaluateLazy.Machine.peekBearer'). 'Nothing'
+    -- until the machine has worked out ALL of the party: a party with fields that are
+    -- still thunks has no text yet, and is never given one that holds their heap
+    -- addresses. The machine works a party out when it meets an event ('Contract8'), so a
+    -- @PARTY p@ obligation has no text at arming, and a 'Waiting' step before any event
+    -- may not know its bearer. A party written as a constructor that takes nothing
+    -- (@PARTY Buyer@) is the exception: the environment holds it evaluated, so arming
+    -- reads it off ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
+    -- An @EVERY@ member's text is known at arming if its fields have been worked out then.
     --
-    -- This is the key the cast register ('DeonticLog.dlMembers') is looked
-    -- up by, which is why it stays beside 'nkBearerName' rather than being
-    -- replaced by it: the register is written at the roll call, before any
-    -- field has been forced, and only this key exists then.
+    -- The cast register ('DeonticLog.dlMembers') is not looked up by this: it is filed
+    -- by the member as a value ('L4.EvaluateLazy.Machine.memberKey'), before any field
+    -- has been forced.
   , nkBearerName :: !(Maybe Text)
     -- ^ the party as the list writes it: the forced value rendered through
     -- the same printer "L4.Lts.Marking" renders 'lnBearer' with
@@ -673,6 +669,12 @@ data DeonticLog = MkDeonticLog
     -- stream at them) that it was matched at: a stamp with two events is shared by them, and a read at the
     -- second cannot tell a decision of the first from one of its own ('finishNormRead';
     -- legalese/l4-ide#1456). Written only when 'dlWriteFates' is on
+  , dlParties     :: !(IORef (Map (Maybe SrcRange, Int) WHNF))
+    -- ^ the party of each norm the machine has forced, as a value, by the norm's site and
+    -- activation (its 'NormRef'), kept when the party is forced and not yet worked out
+    -- whole. The log never forces a party; a read may, and so works out what is left, and
+    -- gives every entry of a norm the party's text ('L4.EvaluateLazy.Machine.completeBearers').
+    -- Written only when 'dlWriteFates' is on
   }
 
 -- | Whether a run goes on from an earlier one ('dlResumedRun').
@@ -698,3 +700,4 @@ newDeonticLogWith keep write =
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
     <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty
+    <*> newIORef Map.empty

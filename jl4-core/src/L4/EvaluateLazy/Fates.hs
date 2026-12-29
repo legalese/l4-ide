@@ -26,22 +26,21 @@ module L4.EvaluateLazy.Fates
   ) where
 
 import Control.Monad (mplus)
-import qualified Base.Text as Text
 import L4.Evaluate.NormLog
 import L4.Evaluate.ValueLazy (RBinOp (..))
 import L4.EvaluateLazy.DeonticStep
 import L4.Syntax (DeonticModal (..))
 
--- | The party a norm key knows, as far as the machine has forced it: by its whole
--- value once that has been evaluated, as its ledger is keyed. A text is its own key,
--- and its name is quoted.
+-- | The party a norm key knows: its 'L4.EvaluateLazy.PartyKey.partyKey', the text of the
+-- whole value, once the machine has worked all of it out ('nkBearer'). A party the machine
+-- has not worked out is known as it was written, or not at all: never by a text that holds
+-- the addresses of its fields, which would be one text now and another when the party is
+-- worked out.
 normBearerOf :: NormKey -> NormBearer
 normBearerOf k = case (k.nkBearer, k.nkBearerSource) of
-  (Just b, _)        -> KnownBearer case k.nkBearerName of
-    Just name | not ("\"" `Text.isPrefixOf` name) -> name
-    _                                             -> b
+  (Just b, _)         -> KnownBearer b
   (Nothing, Just src) -> WrittenBearer src
-  (Nothing, Nothing) -> UnknownBearer
+  (Nothing, Nothing)  -> UnknownBearer
 
 normRefOf :: NormKey -> NormRef
 normRefOf k = MkNormRef {nrSite = k.nkSite, nrActivation = k.nkActivation}
