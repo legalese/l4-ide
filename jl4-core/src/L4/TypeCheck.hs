@@ -148,7 +148,7 @@ import Control.Exception (assert)
 import Data.Char (isAlpha, isPrint)
 import Text.Read (readMaybe)
 import L4.Desugar (collectSectionBinderDecls, collectSectionBinderNames, desugarComputedFields, desugarSectionGivens, detectComputedFieldCycles, detectUnbracketedUpdates, detectMeansOnAlternativeFields, detectTypicallyOnComputedFields, detectMisattachedSectionGivens, detectRestatedSectionBinders, extractComputedFieldNames, openFields, openedFieldProjection, recordFieldTable, shadowCandidates)
-import L4.Lint.Endings (ActRole (..), EndingNotice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
+import L4.Lint.Endings (ActRole (..), EndingNotice (..), LestAdvice (..), Mind (..), Render (..), dueOnALastDay, endingNotices)
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingOperand (..), SiblingRead (..), copiesOfARule, siblingReads)
 import L4.Lint.NotReach (bracketed)
 import L4.Cycles (cycleNotices, libraryFile)
@@ -12431,7 +12431,13 @@ prettyCheckWarning = \ case
       , "To keep it, take it out of the part that ends, and write beside that part, joined with RAND:"
       , ""
       , "  " <> n.beside
-      ] <> minding n.mind
+      , ""
+      , "The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over."
+      ] <> (if n.ofAnOr
+              then [ "The duty it waits for is a side of an ROR, and the clause is not a side of it:"
+                   , "when the other side of the ROR is done as well, the ROR is fulfilled and the duty shown above goes with it, but beside the part it is owed after the performance, whatever the other side does." ]
+              else [])
+        <> minding n.mind
     InstalmentDropped {} ->
       [ "This is part of what follows from a failure. If the contract is ended" <> upTo n.endedAt <> " and this is not done, it is dropped:"
       , ""
@@ -12502,15 +12508,50 @@ prettyCheckWarning = \ case
           <> (case n.role of { EndsThePart -> "ends the part."; SetsTheLastDay -> "sets the last day."; TakesItBack -> "takes the notice back." })
       , "If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE."
       ]
+    ExitByRor {} | n.dated ->
+      let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }
+      in
+      [ "This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:"
+      , ""
+      , "  " <> n.exit
+      , ""
+      , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
+      , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
+      , ""
+      ] <> (case n.lestAdvice of
+              LestPrinted ls ->
+                [ "If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:", "" ]
+                  <> map ("  " <>) ls <> [ "" ]
+              LestInWords ->
+                [ "If the duty is to begin only when the permission has lapsed, write the duty as the LEST of the permission, with its time counted from the start by OF THE ARMING; the permission has to lapse before the duty's last day.", "" ]
+              LestTooLate ->
+                [ "The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.", "" ]
+              NoLest -> [])
+        <> (case n.heading of
+              Just h ->
+                [ "If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:"
+                , ""
+                , "  " <> h
+                ]
+              Nothing ->
+                [ "If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write the permission as a heading over the other side, with the same time, and the other side indented under it." ])
+        <> [ ""
+           , "The time there is the time to do the act in: an act after it ends nothing."
+           , "L4 notes that a time on an ending line does not end the part by itself, and that is meant here."
+           ]
     ExitByRor {} ->
       [ "This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:"
       , ""
       , "  " <> n.exit
       , ""
-      , "If it is meant to end the contract, write this over the other side, as a heading:"
-      , ""
-      , "  " <> n.heading
-      ]
+      ] <> (case n.heading of
+              Just h ->
+                [ "If it is meant to end the contract, write this over the other side, as a heading, with the other side indented under it:"
+                , ""
+                , "  " <> h
+                ]
+              Nothing ->
+                [ "If it is meant to end the contract, write the permission as a heading over the other side, and indent the other side under it." ])
     where
       -- what the clause does not do by itself
       minding = \ case

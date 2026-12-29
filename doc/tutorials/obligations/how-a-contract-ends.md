@@ -416,6 +416,8 @@ What follows from a failure is kept, and what follows from a performance is not 
 To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
 
   PARTY Alice MAY Pay Alice `Ms Ng` 1500 WITHIN 30 HENCE (PARTY `Ms Ng` MUST Receipt `Ms Ng` Alice 1500 WITHIN 5 LEST (BREACH BY `Ms Ng` BECAUSE "no receipt was issued"))
+
+The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over.
 ```
 
 (The line number is that of the `UNTIL` in the companion file.)

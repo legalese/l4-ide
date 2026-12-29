@@ -1,6 +1,22 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
+read-after-a-choice-settled.l4:11:3-32:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:18:1-20:28:
   FULFILLED
   Norm log:
@@ -21,6 +37,22 @@ read-after-a-choice-settled.l4:27:1-29:27:
     FATE exercised MAY a0   [bearer=Alice, effective=2, observed=2, activation=1]
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=2, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-after-a-choice-settled.l4:35:4-34:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:38:1-40:28:
   (PARTY Alice MAY a0 WITHIN 6 HENCE FULFILLED) RAND FULFILLED
   NOTE: the clock stands at 4
@@ -30,6 +62,22 @@ read-after-a-choice-settled.l4:38:1-40:28:
     FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
     FATE failed (to breach) MUST a1   [bearer=Bob, effective=3, observed=4, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
+read-after-a-choice-settled.l4:44:4-34:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:47:1-50:28:
   FULFILLED
   Norm log:
@@ -53,6 +101,20 @@ read-after-a-choice-settled.l4:60:1-62:28:
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=4, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=5, observed=5, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-after-a-choice-settled.l4:68:4-34:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:71:1-74:28:
   FULFILLED
   Norm log:
@@ -65,6 +127,20 @@ read-after-a-choice-settled.l4:71:1-74:28:
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=2, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=3, observed=3, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-after-a-choice-settled.l4:80:4-34:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:83:1-86:28:
   a norm-log read (VIOLATED) cannot be answered: the norm at line 80, activation 1 failed, or was violated, on a side of the choice at line 80, activation 1 that was dropped when the other side was fulfilled, and L4 does not yet say whether this word counts such a norm; ask as at an instant before the choice was settled, or name the norm more narrowly
   
@@ -75,6 +151,44 @@ read-after-a-choice-settled.l4:83:1-86:28:
     FATE violated SHANT a1   [bearer=Bob, effective=1, observed=1, activation=1]
     FATE exercised MAY a0   [bearer=Alice, effective=2, observed=2, activation=1]
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=2, activation=1]
+read-after-a-choice-settled.l4:95:4-33:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
+      LEST PARTY Bob MUST a1 WITHIN 10 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+read-after-a-choice-settled.l4:101:9-38:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
+      LEST PARTY Bob MUST a1 WITHIN 10 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:103:1-104:28:
   FULFILLED
   Norm log:
@@ -95,6 +209,38 @@ read-after-a-choice-settled.l4:106:1-107:28:
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=4, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-after-a-choice-settled.l4:112:4-33:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+read-after-a-choice-settled.l4:118:9-38:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  The duty is not offered as the LEST of the permission: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:120:1-121:28:
   FULFILLED
   Norm log:
@@ -117,6 +263,44 @@ read-after-a-choice-settled.l4:123:1-124:28:
     FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=4, activation=1]
     FATE exercised MAY look1   [bearer=Obs, effective=4, observed=4, activation=1]
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
+read-after-a-choice-settled.l4:130:4-33:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
+      LEST PARTY Bob MUST a1 WITHIN 10 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+read-after-a-choice-settled.l4:136:9-38:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Alice MAY a0 WITHIN 3
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Alice MAY a0 WITHIN 3 HENCE FULFILLED
+      LEST PARTY Bob MUST a1 WITHIN 10 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Alice DOES a0 WITHIN 3
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:138:1-140:28:
   FULFILLED RAND PARTY Obs MAY look1 PROVIDED (OUTSTANDING (PARTY Bob MUST a1)) HENCE FULFILLED
   NOTE: the clock stands at 2

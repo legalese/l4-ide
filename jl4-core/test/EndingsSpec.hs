@@ -21,7 +21,7 @@ import L4.EvaluateLazy.Machine (emptyEnvironment)
 import L4.ExactPrint (exactprint)
 import L4.Export.Document (buildDocument, defaultExportConfig)
 import L4.Import.Resolution (TypeCheckWithDepsResult (..))
-import L4.Lint.Endings (EndingNotice (..), Mind (..))
+import L4.Lint.Endings (EndingNotice (..), LestAdvice (..), Mind (..))
 import L4.Parser (PError (..), execProgramParser)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), SrcSpan (..))
 import L4.Print (prettyLayout, prettyNFText)
@@ -214,12 +214,238 @@ spec = do
       kinds ["UNTIL PARTY Buyer DOES act PROVIDED `is a leak` act", "  PARTY Seller MUST deliver WITHIN 60"] `shouldReturn` []
     it "names UNTIL where a contract is left by an ROR" $ do
       ns <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
-      [ n.heading | n@ExitByRor {} <- ns ] `shouldBe` ["UNTIL PARTY Buyer DOES terminate"]
+      [ n.heading | n@ExitByRor {} <- ns ] `shouldBe` [Just "UNTIL PARTY Buyer DOES terminate"]
       guarded <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY `give notice` n PROVIDED n AT LEAST 30 AFTER 3"]
-      [ n.heading | n@ExitByRor {} <- guarded ] `shouldBe` ["UNTIL PARTY Buyer DOES `give notice` n PROVIDED (n AT LEAST 30) AFTER 3"]
+      [ n.heading | n@ExitByRor {} <- guarded ] `shouldBe` [Just "UNTIL PARTY Buyer DOES `give notice` n PROVIDED (n AT LEAST 30) AFTER 3"]
     it "says nothing of an ROR of two duties, or of a permission that leads on" $ do
       kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Seller MUST pay WITHIN 10"] `shouldReturn` []
       kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate HENCE deposit"] `shouldReturn` []
+
+  describe "an ROR with a permission that has a date" $ do
+    let ror c = ["(PARTY Buyer MAY terminate " <> c <> ") ROR (PARTY Seller MUST deliver WITHIN 60)"]
+        nobody = ["(WAITUNTIL 100)"]
+        answerOf body events = fst <$> answers body events
+        isBreach = ("DEONTIC BREACHED" `T.isPrefixOf`)
+        -- the LEST form and the heading that the one notice of this ROR prints
+        formsOf body = do
+          ns <- noticesOf body
+          case [ (n.lestAdvice, n.heading) | n@ExitByRor {} <- ns ] of
+            [(advice, Just heading)] -> pure (case advice of { LestPrinted ls -> Just ls; _ -> Nothing }, heading)
+            other -> fail ("expected one notice, got " <> show other)
+        -- whether each of these runs ends in a breach, to day 100
+        verdicts body eventss = for eventss \ events -> isBreach <$> answerOf body (events <> nobody)
+    it "is told of, with the time on the heading to write in its place" $ do
+      ns <- noticesOf (ror "WITHIN 20")
+      [ (n.dated, n.exit, n.heading) | n@ExitByRor {} <- ns ] `shouldBe`
+        [(True, "PARTY Buyer MAY terminate WITHIN 20", Just "UNTIL PARTY Buyer DOES terminate WITHIN 20")]
+      opened <- noticesOf (ror "AFTER 5 WITHIN 20")
+      [ (n.dated, n.heading) | n@ExitByRor {} <- opened ] `shouldBe` [(True, Just "UNTIL PARTY Buyer DOES terminate AFTER 5 WITHIN 20")]
+    it "is not said of a permission with no date as dated" $ do
+      ns <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
+      [ n.dated | n@ExitByRor {} <- ns ] `shouldBe` [False]
+    it "says that the lapse of the permission fulfils the ROR, as the run does when nobody acts" $ do
+      -- the sentence is of this run: the permission lapses on day 20, and the duty due on day 60 is never breached
+      answerOf (ror "WITHIN 20") nobody `shouldReturn` "FULFILLED"
+      -- and a duty that fell due first goes with it
+      answerOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN 10)"] nobody `shouldReturn` "FULFILLED"
+      ms <- messagesOf "lint/exit-by-ror" (ror "WITHIN 20")
+      [ ("a permission that lapses is fulfilled" `T.isInfixOf` m, "the duty on the other side goes with it" `T.isInfixOf` m, "UNTIL PARTY Buyer DOES terminate WITHIN 20" `T.isInfixOf` m) | m <- ms ]
+        `shouldBe` [(True, True, True)]
+    it "says nothing more of a permission with no date than it did" $ do
+      ms <- messagesOf "lint/exit-by-ror" ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate"]
+      [ ("using it counts as performing" `T.isInfixOf` m, "lapses" `T.isInfixOf` m) | m <- ms ] `shouldBe` [(True, False)]
+    it "gives a heading that breaches when nobody acts, and that the act ends in time and not after it" $ do
+      (_, heading) <- formsOf (ror "WITHIN 20")
+      let body = [heading, "  PARTY Seller MUST deliver WITHIN 60"]
+      -- nobody acts; used in time; the duty done late, after the lapse; the duty done early, before it
+      verdicts body [[], ["PARTY Buyer DOES terminate AT 10"], ["PARTY Seller DOES deliver AT 30"], ["PARTY Seller DOES deliver AT 10"]]
+        `shouldReturn` [True, False, False, False]
+      -- the act after the time ends nothing
+      verdicts body [["PARTY Buyer DOES terminate AT 30"]] `shouldReturn` [True]
+    it "gives a heading, with its opening, that breaches when nobody acts" $ do
+      (_, heading) <- formsOf (ror "AFTER 5 WITHIN 20")
+      let body = [heading, "  PARTY Seller MUST deliver WITHIN 60"]
+      answerOf (ror "AFTER 5 WITHIN 20") nobody `shouldReturn` "FULFILLED"
+      verdicts body [[], ["PARTY Buyer DOES terminate AT 10"]] `shouldReturn` [True, False]
+    it "gives the duty as the LEST of the permission, which begins only when the permission has lapsed" $ do
+      (Just lestLines, _) <- formsOf (ror "WITHIN 20")
+      lestLines `shouldBe` ["PARTY Buyer MAY terminate WITHIN 20 HENCE FULFILLED", "  LEST PARTY Seller MUST deliver WITHIN 60 OF THE ARMING"]
+      -- nobody acts; used in time; the duty done late; the duty done early, which is not taken
+      verdicts lestLines [[], ["PARTY Buyer DOES terminate AT 10"], ["PARTY Seller DOES deliver AT 30"], ["PARTY Seller DOES deliver AT 10"]]
+        `shouldReturn` [True, False, False, True]
+      (Just opened, _) <- formsOf (ror "AFTER 5 WITHIN 20")
+      verdicts opened [[], ["PARTY Buyer DOES terminate AT 10"]] `shouldReturn` [True, False]
+    it "offers the LEST only where the permission lapses before the duty's last day" $ do
+      let noticeOf t = do
+            ns <- noticesOf (ror t)
+            ms <- messagesOf "lint/exit-by-ror" (ror t)
+            case ([ (n.lestAdvice, n.heading) | n@ExitByRor {} <- ns ], ms) of
+              ([(advice, Just heading)], [m]) -> pure (advice, heading, "so the duty would begin after its own last day" `T.isInfixOf` m)
+              other -> fail ("expected one notice, got " <> show other)
+          byHand t = ["PARTY Buyer MAY terminate WITHIN " <> t <> " HENCE FULFILLED", "  LEST PARTY Seller MUST deliver WITHIN 60 OF THE ARMING"]
+          repairs = [[], ["PARTY Seller DOES deliver AT 50"], ["PARTY Seller DOES deliver AT 59"], ["PARTY Seller DOES deliver AT 60"], ["PARTY Seller DOES deliver AT 61"], ["PARTY Seller DOES deliver AT 80"], ["PARTY Seller DOES deliver AT 85"]]
+      -- 59: both forms, and the repair on day 60, the duty's last day, is the one that is in time
+      (advice59, _, says59) <- noticeOf "WITHIN 59"
+      (advice59, says59) `shouldBe` (LestPrinted (byHand "59"), False)
+      verdicts (byHand "59") repairs `shouldReturn` [True, True, True, False, True, True, True]
+      -- 60 and 80: only the heading, and the LEST written by hand there is a duty nobody can perform
+      for_ ["60", "80"] \ t -> do
+        (advice, heading, says) <- noticeOf ("WITHIN " <> t)
+        (advice, says) `shouldBe` (LestTooLate, True)
+        verdicts (byHand t) repairs `shouldReturn` replicate 7 True
+        -- the heading is what is offered: breached when nobody acts, and the repair by day 60 is taken
+        verdicts [heading, "  PARTY Seller MUST deliver WITHIN 60"] (take 4 repairs) `shouldReturn` [True, False, False, False]
+      -- AFTER counts into the time: 30 and 30 is 60
+      (adviceAfter, _, saysAfter) <- noticeOf "AFTER 30 WITHIN 30"
+      (adviceAfter, saysAfter) `shouldBe` (LestTooLate, True)
+    it "says a LEST only of one duty with a plain WITHIN and nothing else, and then in words where the time of the permission is not a plain number" $ do
+      let adviceOf body = do
+            ns <- noticesOf body
+            ms <- messagesOf "lint/exit-by-ror" body
+            pure ([ n.lestAdvice | n@ExitByRor {} <- ns ], [ ("write the duty as" `T.isInfixOf` m, "OF THE ARMING" `T.isInfixOf` m) | m <- ms ])
+          silent = ([NoLest], [(False, False)])
+      -- a duty with a HENCE, an AFTER, a time that is worked out, no time, beside another side, or a permission as the other side
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN 60 HENCE PARTY Buyer MUST pay WITHIN 5)"] `shouldReturn` silent
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver AFTER 3 WITHIN 60)"] `shouldReturn` silent
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN (30 PLUS 30))"] `shouldReturn` silent
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver)"] `shouldReturn` silent
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN 60) ROR (PARTY Seller MUST pay WITHIN 60)"] `shouldReturn` silent
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MAY pay WITHIN 20 HENCE PARTY Seller MUST deliver WITHIN 60)"] `shouldReturn` silent
+      -- a time of the permission that is not a plain number is not compared: the words add that the permission has to lapse first
+      adviceOf ["(PARTY Buyer MAY terminate WITHIN (10 PLUS 10)) ROR (PARTY Seller MUST deliver WITHIN 60)"] `shouldReturn` ([LestInWords], [(True, True)])
+      ms <- messagesOf "lint/exit-by-ror" ["(PARTY Buyer MAY terminate WITHIN (10 PLUS 10)) ROR (PARTY Seller MUST deliver WITHIN 60)"]
+      [ "the permission has to lapse before the duty's last day" `T.isInfixOf` m | m <- ms ] `shouldBe` [True]
+    it "does not join what the printer put over several lines where joining would change it, and says in words what to write" $ do
+      let noticeOf body = do
+            ns <- noticesOf body
+            ms <- messagesOf "lint/exit-by-ror" body
+            pure ([ (n.lestAdvice, n.heading) | n@ExitByRor {} <- ns ], ms)
+      -- two spaces in a string of the duty: the LEST printed would hold another string
+      (ns, ms) <- noticeOf ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MUST deliver PROVIDED \"a  b\" EQUALS \"a  b\" WITHIN 60)"]
+      ns `shouldBe` [(LestInWords, Just "UNTIL PARTY Buyer DOES terminate WITHIN 20")]
+      [ "write the duty as the LEST of the permission" `T.isInfixOf` m | m <- ms ] `shouldBe` [True]
+      -- two spaces in a string of the permission, or a LET with two bindings in its time: no heading printed
+      -- the notice quotes the permission with its string as it is written
+      quoted <- noticesOf ["(PARTY Buyer MAY terminate PROVIDED \"a  b\" EQUALS \"a  b\" WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN 60)"]
+      [ "\"a  b\"" `T.isInfixOf` n.exit | n@ExitByRor {} <- quoted ] `shouldBe` [True]
+      let lead = "(PARTY Buyer MAY terminate WITHIN (LET "
+          pad = T.replicate (T.length lead - 4) " "
+      for_ [ ["(PARTY Buyer MAY terminate PROVIDED \"a  b\" EQUALS \"a  b\" WITHIN 20) ROR (PARTY Seller MUST deliver WITHIN 60)"]
+           , [lead <> "x MEANS 10", pad <> "    y MEANS 5", pad <> "IN x + y)) ROR (PARTY Seller MUST deliver WITHIN 60)"] ] \ body -> do
+        (ns', ms') <- noticeOf body
+        [ h | (_, h) <- ns' ] `shouldBe` [Nothing]
+        [ ("write the permission as a heading over the other side" `T.isInfixOf` m, "UNTIL PARTY" `T.isInfixOf` m) | m <- ms' ] `shouldBe` [(True, False)]
+    it "says that the other side goes indented under the heading, and that only the ways printed are the ways" $ do
+      ms <- messagesOf "lint/exit-by-ror" (ror "WITHIN 20")
+      [ ("with the other side indented under it" `T.isInfixOf` m, "in one of the ways below" `T.isInfixOf` m) | m <- ms ] `shouldBe` [(True, True)]
+      alone <- messagesOf "lint/exit-by-ror" (ror "WITHIN 60")
+      [ ("write each of them this way" `T.isInfixOf` m, "one of the ways" `T.isInfixOf` m) | m <- alone ] `shouldBe` [(True, False)]
+    it "prints a heading on one line, whatever the time is written over" $ do
+      let timed t = ["(PARTY Buyer MAY terminate WITHIN " <> t <> ") ROR (PARTY Seller MUST deliver WITHIN 60)"]
+      for_ [ "(LET z BE 20 IN z)", "(BRANCH IF 1 > 2 THEN 5 OTHERWISE 20)", "(z WHERE z MEANS 20)" ] \ t -> do
+        (_, heading) <- formsOf (timed t)
+        T.any (== '\n') heading `shouldBe` False
+        -- pasted over the duty it runs: breached when nobody acts, and ended by the act in time
+        verdicts [heading, "  PARTY Seller MUST deliver WITHIN 60"] [[], ["PARTY Buyer DOES terminate AT 10"]] `shouldReturn` [True, False]
+    it "says that every permission in the ROR that can lapse has the effect, and that the heading is not the only way" $ do
+      ms <- messagesOf "lint/exit-by-ror" (ror "WITHIN 20")
+      [ ( "A permission with a time and no LEST of its own that is another side of this ROR has this effect too" `T.isInfixOf` m
+        , "begin only when the permission has lapsed" `T.isInfixOf` m
+        , "doing the duty early counts" `T.isInfixOf` m
+        , "a duty that nobody ends" `T.isInfixOf` m )
+        | m <- ms ] `shouldBe` [(True, True, True, False)]
+    it "says nothing where the permission has a LEST, which a lapse starts, or sits beside no duty" $ do
+      kinds ["(PARTY Buyer MAY terminate WITHIN 20 LEST PARTY Seller MUST pay WITHIN 5) ROR (PARTY Seller MUST deliver WITHIN 60)"] `shouldReturn` []
+      kinds ["(PARTY Buyer MAY terminate WITHIN 20) ROR (PARTY Seller MAY deliver WITHIN 60)"] `shouldReturn` []
+
+  describe "the forms that the notice of an ROR left by a permission prints, pasted back" $ do
+    -- the LEST form replaces the whole ROR, and the heading replaces it too, with the other side
+    -- indented under it: the module must then check with no error
+    for_ [ "jl4/examples/ok/exit-by-ror-with-a-date.l4", "jl4/examples/ok/norm-log/read-after-a-choice-settled.l4", "jl4-core/test/golden/endings-cases.l4" ] \ path ->
+      it ("leave " <> path <> " with no error") $ do
+        src <- repoFile path
+        r <- checkedText src
+        let ns = [ n | MkCheckErrorWithContext {kind = CheckWarning (EndingRemark n@ExitByRor {})} <- r.tcdErrors ]
+        failures <- for (concatMap (pastes src) ns) \ (what, new) -> do
+          errs <- errorsOfText new
+          pure [ what <> ": " <> e | e <- take 1 errs ]
+        concat failures `shouldBe` []
+        -- the check is not vacuous
+        length (concatMap (pastes src) ns) `shouldSatisfy` (> 0)
+    it "agrees with the README, whose examples check with no error" $ do
+      readme <- repoFile "doc/reference/errors/README.md"
+      let section = takeWhile (not . ("#### " `T.isPrefixOf`)) (drop 1 (dropWhile (/= "#### A permission with a time") (T.lines readme)))
+          blocks = fencedBlocks section
+          declares = filter ("DECLARE " `T.isPrefixOf`) (concat (take 1 blocks))
+          whole b = T.unlines (if any ("DECLARE " `T.isPrefixOf`) b then b else declares <> [""] <> b)
+          bodyOf b = map (T.drop 2) (drop 1 (dropWhile (not . ("MEANS" `T.isSuffixOf`)) b))
+      length blocks `shouldSatisfy` (>= 3)
+      for_ (take 3 blocks) \ b -> errorsOfText (whole b) `shouldReturn` []
+      case blocks of
+        original : lestBlock : headingBlock : _ -> do
+          r <- checkedText (whole original)
+          case [ n | MkCheckErrorWithContext {kind = CheckWarning (EndingRemark n@ExitByRor {})} <- r.tcdErrors ] of
+            [n] -> do
+              (case n.lestAdvice of { LestPrinted ls -> Just ls; _ -> Nothing }) `shouldBe` Just (bodyOf lestBlock)
+              fmap (: []) n.heading `shouldBe` Just (take 1 (bodyOf headingBlock))
+            other -> expectationFailure ("expected one notice, got " <> show (length other))
+        _ -> expectationFailure "expected the three examples"
+
+  describe "the clause that is to stand beside a part that can be ended" $ do
+    let sale = ["UNTIL PARTY Buyer DOES terminate", "  PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30"]
+        plain = ["PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30"]
+        pasted clause = ["(UNTIL PARTY Buyer DOES terminate", "   PARTY Seller MUST deliver WITHIN 10)", "RAND " <> clause]
+        besideOf body = do
+          ns <- noticesOf body
+          case [ n.beside | n@PerformanceUnpaid {} <- ns ] of
+            [b] -> pure b
+            other -> fail ("expected one clause, got " <> show other)
+        answerOf body events = fst <$> answers body (events <> ["(WAITUNTIL 100)"])
+        isBreach = ("DEONTIC BREACHED" `T.isPrefixOf`)
+    it "gives the same answer for the duty when it is not done as the duty gives without the part" $ do
+      clause <- besideOf sale
+      answerOf plain [] >>= (`shouldSatisfy` isBreach)
+      answerOf (pasted clause) [] >>= (`shouldSatisfy` isBreach)
+      -- the duty was done and the price was not: a breach, here and there
+      answerOf plain ["PARTY Seller DOES deliver AT 5"] >>= (`shouldSatisfy` isBreach)
+      answerOf (pasted clause) ["PARTY Seller DOES deliver AT 5"] >>= (`shouldSatisfy` isBreach)
+      answerOf (pasted clause) ["PARTY Seller DOES deliver AT 5", "PARTY Buyer DOES pay AT 20"] `shouldReturn` "FULFILLED"
+    it "keeps the price when the part is ended after the duty is done, and drops the duty when it is ended before and not done after" $ do
+      clause <- besideOf sale
+      -- without the clause, the ending drops the price
+      answerOf sale ["PARTY Seller DOES deliver AT 5", "PARTY Buyer DOES terminate AT 8"] `shouldReturn` "FULFILLED"
+      answerOf (pasted clause) ["PARTY Seller DOES deliver AT 5", "PARTY Buyer DOES terminate AT 8"] >>= (`shouldSatisfy` isBreach)
+      -- an ending before the duty is done drops the duty, with the clause as without it, if the duty is not then done
+      answerOf sale ["PARTY Buyer DOES terminate AT 3"] `shouldReturn` "FULFILLED"
+      answerOf (pasted clause) ["PARTY Buyer DOES terminate AT 3"] `shouldReturn` "FULFILLED"
+      -- the clause is not ended with the part: the duty done after the ending, inside the clause's own time, makes the price owed
+      answerOf sale ["PARTY Buyer DOES terminate AT 3", "PARTY Seller DOES deliver AT 5"] `shouldReturn` "FULFILLED"
+      answerOf (pasted clause) ["PARTY Buyer DOES terminate AT 3", "PARTY Seller DOES deliver AT 5"] >>= (`shouldSatisfy` isBreach)
+    it "waits with a MAY, because a MUST beside the part is owed after the part has ended" $ do
+      clause <- besideOf sale
+      T.isPrefixOf "PARTY Seller MAY deliver" clause `shouldBe` True
+      let must = "PARTY Seller MUST" <> T.drop (T.length "PARTY Seller MAY") clause
+      answerOf (pasted must) ["PARTY Buyer DOES terminate AT 3"] >>= (`shouldSatisfy` isBreach)
+      ms <- messagesOf "lint/ending-drops-a-duty" sale
+      [ "a MUST beside the part would still be owed when the part has ended" `T.isInfixOf` m | m <- ms ] `shouldBe` [True]
+    it "says of a duty that is a side of an ROR that the clause is not, and what that changes" $ do
+      let viaRor = ["UNTIL PARTY Buyer DOES terminate", "  (PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30) ROR (PARTY Seller MUST pay WITHIN 20)"]
+          ror = ["(PARTY Seller MUST deliver WITHIN 10 HENCE PARTY Buyer MUST pay WITHIN 30) ROR (PARTY Seller MUST pay WITHIN 20)"]
+          pastedRor clause = ["(UNTIL PARTY Buyer DOES terminate", "   (PARTY Seller MUST deliver WITHIN 10) ROR (PARTY Seller MUST pay WITHIN 20))", "RAND " <> clause]
+          events = ["PARTY Seller DOES deliver AT 5", "PARTY Seller DOES pay AT 8"]
+      ns <- noticesOf viaRor
+      [ n.ofAnOr | n@PerformanceUnpaid {} <- ns ] `shouldBe` [True]
+      plainNs <- noticesOf sale
+      [ n.ofAnOr | n@PerformanceUnpaid {} <- plainNs ] `shouldBe` [False]
+      clause <- besideOf viaRor
+      -- the other side done after the duty settles the ROR, and the price goes with it; beside the part, it does not
+      answerOf ror events `shouldReturn` "FULFILLED"
+      answerOf (pastedRor clause) events >>= (`shouldSatisfy` isBreach)
+      ms <- messagesOf "lint/ending-drops-a-duty" viaRor
+      [ ("is a side of an ROR, and the clause is not" `T.isInfixOf` m, "the duty shown above goes with it" `T.isInfixOf` m, "whatever the other side does" `T.isInfixOf` m, "the price" `T.isInfixOf` m) | m <- ms ]
+        `shouldBe` [(True, True, True, False)]
+      plainMs <- messagesOf "lint/ending-drops-a-duty" sale
+      [ "side of an ROR" `T.isInfixOf` m | m <- plainMs ] `shouldBe` [False]
 
   describe "a LEST with no WITHIN" $ do
     it "is out of reach under UNTIL" $
@@ -1042,6 +1268,12 @@ kinds body = do
       CheckWarning (LestWithoutDeadline {}) -> any ("undated" `T.isInfixOf`) body
       _ -> False
 
+-- | The message of each notice with this code, as the checker prints it.
+messagesOf :: Text -> [Text] -> IO [Text]
+messagesOf code body = do
+  r <- withoutErrors body
+  pure [ T.unlines (prettyCheckErrorWithContext e) | e <- r.tcdErrors, checkErrorCode e.kind == code ]
+
 noticesOf :: [Text] -> IO [EndingNotice]
 noticesOf body = do
   r <- withoutErrors body
@@ -1117,3 +1349,63 @@ refuses what body (line, column) code says = it what $ case execProgramParser ur
 
 uri :: NormalizedUri
 uri = toNormalizedUri (Uri "file:///endings.l4")
+
+-- | A file of the repository, whether the suite runs from the root or from @jl4-core@.
+repoFile :: FilePath -> IO Text
+repoFile path = do
+  here <- doesFileExist path
+  decodeUtf8 <$> BS.readFile (if here then path else "../" <> path)
+
+-- | The error messages of a module, or of its failure to check.
+errorsOfText :: Text -> IO [Text]
+errorsOfText src = pure case checkWithImports (vfsFromList []) src of
+  Left errs -> errs
+  Right r   -> [ T.unlines (prettyCheckErrorWithContext e) | e <- r.tcdErrors, severity e == SError ]
+
+-- | The lines of each @```l4@ block.
+fencedBlocks :: [Text] -> [[Text]]
+fencedBlocks = \ case
+  []                       -> []
+  l : ls | "```l4" `T.isPrefixOf` l -> let (b, rest) = break ("```" `T.isPrefixOf`) ls in b : fencedBlocks (drop 1 rest)
+         | otherwise       -> fencedBlocks ls
+
+-- | The module with the ROR of a notice replaced by what the notice prints, by what it is.
+-- The range of an ROR in brackets includes them, and they stay: they are what keeps a
+-- @RAND@ or a @LEST@ after it beside it.
+pastes :: Text -> EndingNotice -> [(Text, Text)]
+pastes src n = case (n.ror, n.others) of
+  (Just whole, others') ->
+    let inBrackets = wrapped (slice whole)
+        (open, close) = if inBrackets then ("(", ")") else ("", "")
+        col = whole.start.column + T.length open
+        pasteIn new = replaced whole (open <> new <> close)
+    in [ ("the LEST form at line " <> lineOf whole, pasteIn (block col ls)) | LestPrinted ls <- [n.lestAdvice] ]
+       <> [ ("the heading at line " <> lineOf whole, pasteIn (h <> "\n" <> underIt col other))
+          | Just h <- [n.heading], [Just other] <- [others'] ]
+  _ -> []
+  where
+    lineOf r = T.pack (show r.start.line)
+    -- the text of a range: lines and columns count from 1, and the end is the place after the last character
+    offsetOf p = sum [ T.length l + 1 | l <- take (p.line - 1) (T.splitOn "\n" src) ] + p.column - 1
+    slice r = T.take (offsetOf r.end - offsetOf r.start) (T.drop (offsetOf r.start) src)
+    replaced r new = T.take (offsetOf r.start) src <> new <> T.drop (offsetOf r.end) src
+    -- one pair of brackets round the whole of it, and not two round its parts
+    wrapped t = "(" `T.isPrefixOf` t && ")" `T.isSuffixOf` t && closes (T.unpack t) (0 :: Int) (0 :: Int) == Just (T.length t - 1)
+    closes str depth at = case str of
+      []         -> Nothing
+      '(' : rest -> closes rest (depth + 1) (at + 1)
+      ')' : rest | depth == 1 -> Just at
+                 | otherwise  -> closes rest (depth - 1) (at + 1)
+      _ : rest   -> closes rest depth (at + 1)
+    -- the first line is at the column of what it replaces, and the others keep their indentation from it
+    block col = \ case
+      []         -> ""
+      l : rest   -> T.intercalate "\n" (l : map (T.replicate (col - 1) " " <>) rest)
+    -- the other side, with its first line two columns right of the heading, and its later lines
+    -- moved by as much as the first: the lines of a layout keep their place against it
+    underIt col other = case T.lines (slice other) of
+      []         -> ""
+      l : rest   -> T.intercalate "\n" ((T.replicate (col + 1) " " <> l) : map (moveBy (col + 2 - other.start.column)) rest)
+    moveBy k l
+      | k >= 0    = T.replicate k " " <> l
+      | otherwise = T.drop (min (negate k) (T.length (T.takeWhile (== ' ') l))) l

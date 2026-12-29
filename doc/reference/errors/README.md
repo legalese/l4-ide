@@ -2229,6 +2229,17 @@ The warning prints the clause to write beside the part, so that the price outlas
   RAND PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)
 ```
 
+The clause is a `MAY`, and not the `MUST` of the duty it waits for.
+The duty itself stays in the part, as the example shows.
+A `MUST` beside the part would still be owed when the part has ended, and breached when its time was over, so that the buyer's terminating before delivery would be a breach of the seller's duty.
+The warning says so under the clause.
+
+An ending before the duty is done drops the duty, with the clause as without it, as long as the duty is not then done afterwards.
+The clause is not ended with the part, so a duty done after the end, inside the clause's own time, makes the price owed: the buyer ends the contract on day 3, the seller delivers on day 5, and the price is owed and breached.
+
+Where the duty it waits for is a side of an `ROR` in the part, the warning adds that the clause is not a side of it: when the other side of the `ROR` is done as well, the `ROR` is fulfilled and the duty the warning shows goes with it, but beside the part that duty is owed after the performance, whatever the other side does.
+The warning says this only where the duty it waits for starts a side of the `ROR`; where that duty is deeper in a side, in a `HENCE`, the clause differs in the same way and the warning does not say so.
+
 Under the clause the warning says what it does not do by itself:
 
 - that a name in it means nothing outside the rule it was taken from. Make the clause a rule of its own, with that name as an input;
@@ -2541,7 +2552,7 @@ See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ### A contract that is left by an ROR
 
-**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`
+**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`, or, for a permission that has a time, `This permission is one side of an ROR, and it has a time.`
 
 ```l4
 DECLARE Party IS ONE OF Buyer, Seller
@@ -2556,6 +2567,74 @@ An `ROR` is fulfilled as soon as one side is, so when the buyer terminates, the 
 
 **How to fix it:** if the permission is meant to end the contract, write it as a heading over the other side: `UNTIL PARTY Buyer DOES terminate`.
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+#### A permission with a time
+
+A permission that has a `WITHIN` or a `BEFORE`, with no `HENCE` or `LEST` of its own, does more than count as performing when it is used.
+If nobody uses it by then, it lapses, and a permission that lapses is fulfilled.
+An `ROR` is fulfilled as soon as one side is, so the lapse fulfils the whole `ROR`, and the duty on the other side goes with it, even a duty that falls due before the permission's time is over:
+
+```l4
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF terminate, repair
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)
+```
+
+With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused, and the repair that was due on day 60 is never owed.
+The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
+A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
+
+**How to fix it:** the ways differ in when the duty begins.
+
+If the duty begins only when the permission has lapsed (the landlord may terminate within 20 days, and otherwise must repair within 60), write the duty as the `LEST` of the permission, and count its time from the start with `OF THE ARMING`:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  PARTY Landlord MAY terminate WITHIN 20 HENCE FULFILLED
+    LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 gives `FULFILLED`.
+A repair done after day 20 and by day 60 is taken, and one done before day 20 is not: the duty has not begun, so it is breached on day 60.
+The warning offers this form only where the other side is one duty with `WITHIN` and a plain number of days, and nothing else: no `AFTER`, no `BEFORE`, no `HENCE`, no `LEST` of its own, and a time.
+Where the permission's time is a plain number smaller than the duty's, it prints the form.
+Where the permission's time is not a plain number, it says the form in words, and adds that the permission has to lapse before the duty's last day.
+For any other duty it prints the heading below alone.
+
+If the duty runs from the start, and using the permission ends it, so that doing the duty early counts, write the permission as a heading over the duty, with the same time, and the duty indented under it:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES terminate WITHIN 20
+    PARTY Landlord MUST repair WITHIN 60
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 ends the duty, and terminating after day 20 ends nothing.
+A repair done at any time by day 60 is taken, before day 20 as well.
+The duty goes indented under the heading: written at the same column, it does not parse (`parse/indentation`).
+`l4 check` notes that a time on an ending line does not end the part by itself ([A time on an ending line](#lint-time-on-an-ending-line)); here the time is the time to do the act in, which is what is meant, and the note can be left.
+
+For a duty that the `LEST` suits, where the permission lasts as long as the duty, or longer, the warning prints only the heading, and says why it does not offer the `LEST`: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+Both times have to be plain numbers for this, with an `AFTER` on the permission counted into its time.
+With the permission to day 80 and the repair due on day 60, a `LEST` written by hand begins the repair on day 80, with its day long past, so that nobody can perform it: nobody acting is a breach, and so is a repair on day 50, 80 or 85.
+A termination in time, which uses the permission, is the only run that is not a breach.
+The heading breaches on day 60 whatever is done after it, so that a termination on day 70 is too late, and a repair on day 50 is taken.
+The file [exit-by-ror-with-a-date.l4](../../../jl4/examples/ok/exit-by-ror-with-a-date.l4) runs both forms, with `WITHIN` and with `BEFORE`.
+
+Not said of these, which lapse in the same way and give `FULFILLED` when nobody acts:
+
+- a permission with a `HENCE` that is a duty, or a name that means `FULFILLED`;
+- a permission with a `LEST` of its own: a `LEST FULFILLED` fulfils the `ROR` all the same, but a `LEST` that is a duty starts that duty at the lapse, so that nobody acting is a breach;
+- a permission called by name, in an `EVERY`, under an `IF`, in a `RAND` with another permission, or under its own `UNTIL`;
+- a duty that exists only in the `LEST` of the other side;
+- an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
 
 ---
 

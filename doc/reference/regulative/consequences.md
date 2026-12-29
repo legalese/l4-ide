@@ -878,6 +878,10 @@ So which failures the breach names depends on when the failures took effect, not
 Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time.
 Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
 
+A `MAY` with a `WITHIN` or a `BEFORE` that nobody uses is fulfilled when its time is over, so as a side of an `ROR` beside a duty it fulfils the `ROR`, and the duty goes with it: `(PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)` is `FULFILLED` when nobody acts, though the repair was due on day 60.
+`l4 check` says so ([A contract that is left by an ROR](../errors/README.md#lint-exit-by-ror)), and prints ways to write it instead, according to whether the duty begins only when the permission has lapsed or runs from the start.
+Where the duty is not one plain `WITHIN`, or the permission lasts as long as the duty, or longer, it prints only the second; in the second case the duty as the `LEST` of the permission would begin after its own last day.
+
 A side of an `ROR` that refuses does not end the run when it is reached (card S1 of the Semantics Rulings bench, NORM-LOG-SPEC §6.1).
 The side that refused takes no more events, and the others go on.
 A side that is fulfilled outweighs the refusal, at any event and whichever side is written first: ``(REFUSE "not modelled") ROR `pay` `` is fulfilled when `pay` is, and so is `` `pay` ROR (REFUSE "not modelled") ``, where the first used to refuse and the second was fulfilled.
