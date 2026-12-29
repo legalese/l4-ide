@@ -1,0 +1,160 @@
+-- A permission with a date, written as one side of an ROR beside a duty.
+-- If nobody uses the permission by its date, it lapses, and a permission that
+-- lapses is fulfilled, so the whole ROR is fulfilled and the duty goes with it:
+-- `l4 check` says so (lint/exit-by-ror).
+-- Where the duty is one plain WITHIN and the permission lapses before it is due,
+-- it offers two ways to write it instead, and each breaches when nobody acts.
+-- The LEST begins the duty when the permission has lapsed, and takes a duty
+-- done before that for nothing. The heading over the duty runs it from the
+-- start, so that doing it early counts, and an act after its time ends nothing.
+-- Where the permission lasts as long as the duty, or longer, it offers only the
+-- heading: the duty would begin after its own last day, and nobody could perform it.
+-- For a duty with a BEFORE, an AFTER or a HENCE it offers the heading alone too.
+IMPORT prelude
+IMPORT daydate
+
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF terminate, repair
+
+GIVETH A DEONTIC Party Action
+`lapse fulfils the ROR` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)
+
+GIVETH A DEONTIC Party Action
+`duty begins at the lapse` MEANS
+  PARTY Landlord MAY terminate WITHIN 20 HENCE FULFILLED
+    LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+
+GIVETH A DEONTIC Party Action
+`duty runs from the start` MEANS
+  UNTIL PARTY Landlord DOES terminate WITHIN 20
+    PARTY Landlord MUST repair WITHIN 60
+
+-- nobody acts: FULFILLED, though the repair was due on day 60
+#TRACE `lapse fulfils the ROR` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse: nobody acts: breached on day 60
+#TRACE `duty begins at the lapse` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse: the permission used in time ends the duty
+#TRACE `duty begins at the lapse` AT 0 WITH
+  PARTY Landlord DOES terminate AT 10
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse: the duty done late, after the lapse, is taken
+#TRACE `duty begins at the lapse` AT 0 WITH
+  PARTY Landlord DOES repair AT 30
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse: the duty done early, before the lapse: the LEST has not begun, the heading counts it
+#TRACE `duty begins at the lapse` AT 0 WITH
+  PARTY Landlord DOES repair AT 10
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse: the permission used after day 20: the LEST has lapsed, and the heading is not ended by it
+#TRACE `duty begins at the lapse` AT 0 WITH
+  PARTY Landlord DOES terminate AT 30
+  (WAITUNTIL 100)
+
+-- duty runs from the start: nobody acts: breached on day 60
+#TRACE `duty runs from the start` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty runs from the start: the permission used in time ends the duty
+#TRACE `duty runs from the start` AT 0 WITH
+  PARTY Landlord DOES terminate AT 10
+  (WAITUNTIL 100)
+
+-- duty runs from the start: the duty done late, after the lapse, is taken
+#TRACE `duty runs from the start` AT 0 WITH
+  PARTY Landlord DOES repair AT 30
+  (WAITUNTIL 100)
+
+-- duty runs from the start: the duty done early, before the lapse: the LEST has not begun, the heading counts it
+#TRACE `duty runs from the start` AT 0 WITH
+  PARTY Landlord DOES repair AT 10
+  (WAITUNTIL 100)
+
+-- duty runs from the start: the permission used after day 20: the LEST has lapsed, and the heading is not ended by it
+#TRACE `duty runs from the start` AT 0 WITH
+  PARTY Landlord DOES terminate AT 30
+  (WAITUNTIL 100)
+
+-- the permission lasts to day 80, the repair is due on day 60.
+-- `l4 check` offers only the heading here, because the duty as the LEST of the
+-- permission would begin after its own last day. The LEST below is written by hand
+-- to show it: the repair is due on day 60 and the duty begins on day 80, so that
+-- nobody can perform it: nobody acting breaches, and so does a repair on day 50, 80
+-- or 85. Only terminating in time, which uses the permission, is not a breach.
+GIVETH A DEONTIC Party Action
+`lapse fulfils the ROR, permission longer` MEANS
+  (PARTY Landlord MAY terminate WITHIN 80) ROR (PARTY Landlord MUST repair WITHIN 60)
+
+GIVETH A DEONTIC Party Action
+`duty begins at the lapse, permission longer` MEANS
+  PARTY Landlord MAY terminate WITHIN 80 HENCE FULFILLED
+    LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+
+GIVETH A DEONTIC Party Action
+`duty runs from the start, permission longer` MEANS
+  UNTIL PARTY Landlord DOES terminate WITHIN 80
+    PARTY Landlord MUST repair WITHIN 60
+
+#TRACE `lapse fulfils the ROR, permission longer` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse, permission longer (by hand): nobody acts
+#TRACE `duty begins at the lapse, permission longer` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse, permission longer (by hand): terminated on day 70: the permission is used in time, which ends the duty before it has begun
+#TRACE `duty begins at the lapse, permission longer` AT 0 WITH
+  PARTY Landlord DOES terminate AT 70
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse, permission longer (by hand): repair on day 50: not taken, the LEST has not begun
+#TRACE `duty begins at the lapse, permission longer` AT 0 WITH
+  PARTY Landlord DOES repair AT 50
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse, permission longer (by hand): repair on day 80: the LEST has begun, and its day, 60, is long past
+#TRACE `duty begins at the lapse, permission longer` AT 0 WITH
+  PARTY Landlord DOES repair AT 80
+  (WAITUNTIL 100)
+
+-- duty begins at the lapse, permission longer (by hand): repair on day 85: the same
+#TRACE `duty begins at the lapse, permission longer` AT 0 WITH
+  PARTY Landlord DOES repair AT 85
+  (WAITUNTIL 100)
+
+-- duty runs from the start, permission longer: nobody acts
+#TRACE `duty runs from the start, permission longer` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- duty runs from the start, permission longer: terminated on day 70: too late, the duty was due on day 60
+#TRACE `duty runs from the start, permission longer` AT 0 WITH
+  PARTY Landlord DOES terminate AT 70
+  (WAITUNTIL 100)
+
+-- duty runs from the start, permission longer: repair on day 50: taken, the duty runs from the start
+#TRACE `duty runs from the start, permission longer` AT 0 WITH
+  PARTY Landlord DOES repair AT 50
+  (WAITUNTIL 100)
+
+-- the same with a date: BEFORE
+GIVETH A DEONTIC Party Action
+`dated lapse` MEANS
+  (PARTY Landlord MAY terminate BEFORE (YMD 2027 1 21)) ROR (PARTY Landlord MUST repair BEFORE (YMD 2027 3 1))
+
+GIVETH A DEONTIC Party Action
+`dated heading` MEANS
+  UNTIL PARTY Landlord DOES terminate BEFORE (YMD 2027 1 21)
+    PARTY Landlord MUST repair BEFORE (YMD 2027 3 1)
+
+#TRACE `dated lapse` AT (YMD 2027 1 1) WITH
+  (WAITUNTIL (YMD 2027 6 1))
+
+#TRACE `dated heading` AT (YMD 2027 1 1) WITH
+  (WAITUNTIL (YMD 2027 6 1))
