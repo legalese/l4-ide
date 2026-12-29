@@ -169,9 +169,11 @@ alternatives have been lost, so both deadlines are on every path to breach. (A s
 deadline under `ROR` leaves the other alternative open, and the contract as a whole is not
 breached. `l4 run` on a `#TRACE` at that moment prints the remaining obligation alone, because the
 lost alternative is dropped; `l4 lts` says `Standing: in progress`. An `ROR` with an alternative
-that can make a record, refuse, read an unknown input or hold an `EVERY … ONCE ALL HAVE` still
-prints the lost alternative's breach `OR` the remaining obligation, and `l4 lts` marks the lost
-alternative as no longer available; see [RAND and ROR](consequences.md#rand-and-ror).)
+that reads an input that is not known still prints the lost alternative's breach `OR` the remaining
+obligation, and `l4 lts` marks the lost alternative as no longer available. One whose lost
+alternative ended in a `REFUSE` prints that refusal `OR` the remaining obligation, and `l4 lts`
+lists it as `not yet started`. One with a record or an `EVERY … ONCE ALL HAVE` drops the lost
+alternative like any other; see [RAND and ROR](consequences.md#rand-and-ror).)
 
 ### Every state, not only the ends
 

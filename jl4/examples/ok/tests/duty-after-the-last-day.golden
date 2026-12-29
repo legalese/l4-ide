@@ -1,0 +1,163 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+duty-after-the-last-day.l4:32:5-52:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 31):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:38:56-105:
+  This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 37):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:44:5-57:
+  This duty is due after the last day of the term: AFTER 6 WITHIN 5, against EXPIRES ON 10 (line 43):
+  
+    PARTY Tenant MUST `repair the roof` AFTER 6 WITHIN 5
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:51:7-54:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 49):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:57:5-50:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES AFTER 10 (line 56):
+  
+    PARTY Tenant MUST `repair the roof` WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:60:1-61:15:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Tenant MUST `pay by next month`, due by 15.
+duty-after-the-last-day.l4:64:1-66:15:
+  FULFILLED
+duty-after-the-last-day.l4:72:54-103:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 71):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:80:12-59:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 77):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:89:41-88:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 86):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:95:58-107:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 94):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:102:3-47:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 107):
+  
+    PARTY who MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:113:27-71:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 117):
+  
+    PARTY who MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:123:3-45:
+  This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 128):
+  
+    PARTY who MUST `repair the roof` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:134:27-69:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 138):
+  
+    PARTY who MUST `return the keys` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:144:18-62:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 148):
+  
+    PARTY who MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:156:11-58:
+  This duty is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 154):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN 15
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:164:5-61:
+  This duty is due after the last day of the term: WITHIN `rent days`, against EXPIRES ON 10 (line 163):
+  
+    PARTY Tenant MUST `pay by next month` WITHIN `rent days`
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+duty-after-the-last-day.l4:256:3-47:
+  If this contract is ended after PARTY Tenant DOES `pay the rent` and before this is done, it is dropped:
+  
+    PARTY who MUST `pay by next month` WITHIN 15
+  
+  What follows from a failure is kept, and what follows from a performance is not (the ending on line 261).
+  To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
+  
+    PARTY Tenant MAY `pay the rent` WITHIN 5 HENCE (PARTY who MUST `pay by next month` WITHIN 15)
+duty-after-the-last-day.l4:283:1-286:15:
+  FULFILLED

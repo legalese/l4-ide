@@ -90,6 +90,8 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A ban on the act that ends the part](#a-ban-on-the-act-that-ends-the-part)
 - [An ending line that names no act](#an-ending-line-that-names-no-act)
 - [A last day that is not a day](#a-last-day-that-is-not-a-day)
+- [A duty due after the last day](#a-duty-due-after-the-last-day)
+- [A ban that ends with its part](#a-ban-that-ends-with-its-part)
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
@@ -2379,6 +2381,157 @@ GIVETH A DEONTIC Party Action
 
 **How to fix it:** write the day as a DATE, `EXPIRES ON (YMD 2026 12 31)`, or as a NUMBER.
 `EXPIRES AFTER` takes a length of time instead: a NUMBER of days, or a [period](../regulative/periods.md).
+
+---
+
+<a id="lint-duty-after-the-last-day"></a>
+
+### A duty due after the last day
+
+**Warning:** `This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, and `This duty is due after the last day of the term` for any other duty: one on its own, one of several joined with `RAND`, one branch of an `IF`, one arm of a `CONSIDER`, one in a rule with a `WHERE` or a `LET`, or one of several in a side of an `ROR`.
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) ROR (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
+
+A last day belongs to a term, the part under `EXPIRES`.
+When the last day is over the term ends, and a duty that is still pending is dropped.
+The run says so in a note.
+Here the payment is due on the 15th, and the term ends on the 10th, so the payment is dropped before it falls due.
+
+Most terms are written with `RAND`, and a member of a `RAND` starts with the term as a duty on its own does.
+Only the late member is named, and in the words for a duty on its own:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease with two duties` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
+
+This is a warning and not an error: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+L4 cannot tell which of the ways out below was meant.
+
+**How to fix it:** if the duty is meant to be done inside the term, give it a time inside the term, here `WITHIN 10` or less.
+
+If it is meant to survive the term, take it out and write it after the term, in its `HENCE`, or beside the term, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `return the keys` WITHIN 8
+  HENCE PARTY Tenant MUST `pay by next month` WITHIN 30
+```
+
+If it is meant to go with the term, nothing needs to be done.
+
+**When it is said:** where the last day (`EXPIRES ON n` or `EXPIRES AFTER n`) and the time of the duty can be compared when the file is checked, and the duty starts with the term.
+A number can be compared when it is written out, or when it is the name of a rule in the same file that has no inputs and is a plain number, as in `` `rent days` MEANS 15 ``; a name imported from another file, or a body that is itself a `WHERE` or `LET` that works out a number, is not followed.
+The warning shows a time as the author wrote it, `WITHIN` `` `rent days` ``.
+The duties that start with the term are the ones directly in it: a duty on its own, each member of a `RAND`, each side of an `ROR`, each branch of an `IF`, each arm of a `CONSIDER`, the body of a `WHERE` or a `LET`, the rule that a name calls (also when its inputs are given by name), what follows a `RECORD` with a `HENCE`, to any depth, and a duty of `EVERY` that has no `ONCE` or `UPON EACH` line.
+A duty in a rule with a `WHERE` or a `LET` is read as it is without them:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the rent` MEANS
+  PARTY who MUST `pay by next month` WITHIN 15
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Action
+`the lease with a where` MEANS
+  EXPIRES ON 10
+    `the rent`
+```
+
+A side of an `ROR` that is one duty is named as `This side of an ROR`, and so is one that is a rule with a `WHERE` or a `LET` over one duty.
+A side that is several duties is read duty by duty, and each is named as `This duty`.
+The time of the duty is `WITHIN b`, or `AFTER a WITHIN b`, which is due `a + b` days from the start of the term: `AFTER 6 WITHIN 5` against `EXPIRES ON 10` is due on the 11th, and is warned of.
+A duty inside a part that is itself inside the term, such as an `UNTIL` under an `EXPIRES`, starts with the term as well, and is read.
+When more than one last day reaches a duty, the warning names the earliest.
+A duty that two terms reach through one rule is named once, with the earlier last day.
+
+It is silent:
+
+- where a notice sets the last day, as in `EXPIRES ON end WHEN …`, or where the last day or the time of the duty is not a plain number (a sum such as `10 + 5`, a name that takes an input, a calendar date), or the time is counted from an anchor;
+- for an `AFTER` with no `WITHIN`, which opens a window and sets no time to do the duty;
+- where the duty starts after the term starts: it follows a `HENCE`, or stands in a `LEST`, however many duties are joined there;
+- for a `RAND` beside the term, joined to it and not inside it;
+- for a duty of `EVERY` that has a `ONCE` or `UPON EACH` line;
+- for a duty that is handed to a rule as an input, as in `` `pass it on` (PARTY Tenant MUST … WITHIN 15) ``: it starts where the rule uses it, which is not followed;
+- for a duty written as a lambda inside a `LET`, which starts where the lambda is applied, which is not followed;
+- for a permission (`MAY`) and for a ban (`SHANT`), wherever they stand;
+- for a duty due on the last day itself, which is inside the term.
+
+An `EXPIRES ON` names a day of the file's clock, and a `WITHIN` counts from where its term starts.
+The check reads both from the start of the trace.
+So a term that starts later, in the `HENCE` of another duty for instance, can have a duty that falls due after its last day and still be left without a warning: with `EXPIRES ON 10` in the `HENCE` of a duty that is done on day 7, a duty `WITHIN 5` is due on day 12.
+The warning is never said wrongly for that reason, only left unsaid.
+An `EXPIRES AFTER` counts from the start of its term as a `WITHIN` does, so there the two are compared exactly.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+---
+
+<a id="lint-ban-ends-with-the-term"></a>
+
+### A ban that ends with its part
+
+**Note:** `This ban ends when the term it is in ends (the ending on line 6):`
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+```
+
+A ban ends with the part it is in, when an `EXPIRES` or an `UNTIL` ends that part.
+A ban on subletting should end with the lease, and a duty of secrecy should not.
+L4 cannot tell which this is, so it says so of each ban in such a part, once, with the ban as the printer writes it: `SHANT` shows as `MUST NOT`, and a `PROVIDED` condition and the ban's own `WITHIN` are kept.
+It is information and not a warning: `l4 check` succeeds, and `l4 run` runs the file as it did before.
+
+**How to fix it:** if the ban is meant to end with the part, nothing needs to be done.
+If it is meant to outlive the part, write it again after the part, in its `HENCE`, or beside the part, joined with `RAND`:
+
+```l4
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Action IS ONE OF `share a secret`, `tell an outsider`
+
+GIVETH A DEONTIC Party Action
+`the nondisclosure agreement` MEANS
+  EXPIRES AFTER 365
+    (PARTY Discloser MAY `share a secret`) RAND (PARTY Recipient SHANT `tell an outsider`)
+  HENCE PARTY Recipient SHANT `tell an outsider`
+```
+
+**When it is silent:**
+
+- for the shorthand `SHANT … UNTIL`, which is there to end a ban;
+- where the same party and the same act stand again in the `HENCE` of the ending, or beside the part, joined with `RAND`; a neighbour joined with `RAND` that has an ending of its own does not count, because what is in its part ends with it, and only what follows its ending stands beside this one;
+- for a ban whose own `WITHIN` is a plain number that is not after a fixed last day, because the ban is over by then;
+- for a permission, which is not named, and for a ban of `EVERY`, which is not read;
+- for a ban in the `LEST` of a duty in the part, which is not read, and for a ban written after the ending, in its `HENCE`, which is not in the part.
+
+See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ---
 

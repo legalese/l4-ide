@@ -1,0 +1,2 @@
+executing contract `secrecy ends with the term` at 0 with the following events: party `Recipient` did `tell an outsider` at 50 `WAITUNTIL` with 400
+executing contract `secrecy after the term` at 0 with the following events: party `Recipient` did `tell an outsider` at 500 `WAITUNTIL` with 600

@@ -12381,6 +12381,27 @@ prettyCheckWarning = \ case
       , ""
       , "This LEST is in the rule " <> quotedText n.rule <> maybe "" (\ r -> ", on line " <> Text.pack (show r.start.line)) n.site <> ", and leads back to it."
       ]
+    DutyAfterLastDay {} ->
+      [ (if n.ofAnOr then "This side of an ROR is due after the last day of the term: " else "This duty is due after the last day of the term: ")
+          <> n.due <> ", against " <> n.lastDay <> upToLine n.endedAt <> ":"
+      , ""
+      , "  " <> n.duty
+      , ""
+      , "When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note."
+      , "If the duty is meant to be done inside the term, give it a time inside the term."
+      , "If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND."
+      , "If it is meant to go with the term, nothing needs to be done."
+      ]
+    BanEndsWithTerm {} ->
+      let what = if n.term then "term" else "part" in
+      [ "This ban ends when the " <> what <> " it is in ends" <> upTo n.endedAt <> ":"
+      , ""
+      , "  " <> n.ban
+      , ""
+      , "A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is."
+      , "If the ban is meant to outlive the " <> what <> ", write it again after the " <> what <> ", in its HENCE, or beside the " <> what <> ", joined with RAND."
+      , "If it is meant to end with the " <> what <> ", nothing needs to be done."
+      ]
     WindowOnPower {} ->
       [ n.window <> " here says " <> (if n.opens then "from" else "until") <> " when this act can end the part. "
           <> (if n.opens then "The part does not end by itself then." else "The part does not end when that time is over.")
@@ -12418,6 +12439,7 @@ prettyCheckWarning = \ case
         OnlyOnce -> "It is for one performance. If the act can be done again, give the clause a name, and start it again after its HENCE: HENCE (… RAND that name)."
         NoTimeLimit -> "It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that."
       upTo = maybe "" (\ r -> " (the ending on line " <> Text.pack (show r.start.line) <> ")")
+      upToLine = maybe "" (\ r -> " (line " <> Text.pack (show r.start.line) <> ")")
       quotedText t = "`" <> Text.dropAround (== '`') t <> "`"
   SameRuleOnBothSides c ->
     [ "This " <> c.op <> " has the same rule " <> times <> ", " <> quoted <> ":"

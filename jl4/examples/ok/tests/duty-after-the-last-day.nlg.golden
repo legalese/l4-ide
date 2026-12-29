@@ -1,0 +1,3 @@
+executing contract `a lone duty` at 0 with the following events: `WAITUNTIL` with 40
+executing contract `keys or payment` at 0 with the following events: party `Tenant` did `return the keys` at 5 `WAITUNTIL` with 40
+executing contract `after the term` at 0 with the following events: party `Tenant` did `pay the rent` at 4 party `Tenant` did `pay by next month` at 20 `WAITUNTIL` with 40

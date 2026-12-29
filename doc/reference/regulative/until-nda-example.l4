@@ -1,0 +1,88 @@
+-- What belongs beside the term, and what after it: an NDA.
+-- The page is UNTIL.md beside this file.
+
+DECLARE Party IS ONE OF Discloser, Recipient
+DECLARE Act IS ONE OF
+    `share a secret`
+    `tell an outsider`
+    `request the papers`
+    `return the papers`
+    `destroy the papers`
+    `hire away a worker`
+
+§ `The NDA, with the survivors beside the term`
+
+-- The term: for a year, the Discloser may share secrets.
+-- What is set off by the end itself goes after the term, in its HENCE.
+-- It is dated from the end, so it has a last day of its own: 100 days after the term.
+GIVETH A DEONTIC Party Act
+`the term` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+  HENCE PARTY Recipient SHANT `hire away a worker` WITHIN 100
+
+-- Secrecy outlives the term, so it stands beside it.
+GIVETH A DEONTIC Party Act
+secrecy MEANS
+  PARTY Recipient SHANT `tell an outsider`
+
+-- The request can come inside the term, so return or destroy stands beside it.
+GIVETH A DEONTIC Party Act
+`on request` MEANS
+  PARTY Discloser MAY `request the papers`
+    HENCE (PARTY Recipient MUST `return the papers` WITHIN 10)
+          ROR (PARTY Recipient MUST `destroy the papers` WITHIN 10)
+
+GIVETH A DEONTIC Party Act
+`the NDA` MEANS
+  `the term` RAND secrecy RAND `on request`
+
+-- a request on day 100, nothing done: breach, the papers were due by day 110
+#TRACE `the NDA` AT 0 WITH
+  PARTY Discloser DOES `request the papers` AT 100
+  WAITUNTIL 600
+
+-- a request on day 100, the papers returned on day 105
+#TRACE `the NDA` AT 0 WITH
+  PARTY Discloser DOES `request the papers` AT 100
+  PARTY Recipient DOES `return the papers` AT 105
+  WAITUNTIL 600
+
+-- a request on day 400, after the term, nothing done: breach, due by day 410
+#TRACE `the NDA` AT 0 WITH
+  PARTY Discloser DOES `request the papers` AT 400
+  WAITUNTIL 600
+
+-- an outsider is told on day 500: secrecy outlived the term
+#TRACE `the NDA` AT 0 WITH
+  PARTY Recipient DOES `tell an outsider` AT 500
+  WAITUNTIL 600
+
+-- a worker hired away on day 400, 35 days after the term: breach
+#TRACE `the NDA` AT 0 WITH
+  PARTY Recipient DOES `hire away a worker` AT 400
+  WAITUNTIL 600
+
+-- a worker hired away on day 500, 135 days after the term: the promise ran through day 465
+#TRACE `the NDA` AT 0 WITH
+  PARTY Recipient DOES `hire away a worker` AT 500
+  WAITUNTIL 600
+
+§ `The same request clause written after the term`
+
+-- Written in the HENCE of the term, the clause is armed only when the term ends.
+GIVETH A DEONTIC Party Act
+`the NDA with the request after` MEANS
+  EXPIRES ON 365
+    PARTY Discloser MAY `share a secret`
+  HENCE `on request`
+
+-- a request on day 100: the clause is not armed yet, so nothing sees it
+#TRACE `the NDA with the request after` AT 0 WITH
+  PARTY Discloser DOES `request the papers` AT 100
+  WAITUNTIL 600
+
+-- a request on day 400: armed, so a breach, due by day 410
+#TRACE `the NDA with the request after` AT 0 WITH
+  PARTY Discloser DOES `request the papers` AT 400
+  WAITUNTIL 600
