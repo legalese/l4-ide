@@ -143,7 +143,7 @@ jobs:
           exit $status
 ```
 
-To pin a version, replace the `tag=$(...)` line with `tag=` and a tag from the [releases page](https://github.com/legalese/l4-ide/releases). To build `l4` from source instead, see [Using the l4 CLI](l4-cli.md).
+To pin a version, replace the `tag=$(...)` line with `tag=` and a tag from the [releases page](https://github.com/legalese/l4-ide/releases). To build `l4` from source instead, see [Build from source](l4-cli/README.md#build-from-source).
 
 Three details worth knowing:
 
@@ -208,4 +208,4 @@ Practical workflow:
 
 - [Test your rules](testing-your-rules.md): the assertions your CI runs.
 - [Deploy your rules](../deploying-rules/exporting-rules-for-deployment.md): the deployment this page protects.
-- [Using the l4 CLI](l4-cli.md): every command used in the workflow.
+- [Using the l4 CLI](l4-cli/README.md): every command used in the workflow.

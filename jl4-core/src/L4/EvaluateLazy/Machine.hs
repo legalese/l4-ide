@@ -251,7 +251,6 @@ import qualified L4.TracePolicy as TracePolicy
 import L4.Utils.Ratio
 import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
-import qualified Data.Scientific as Sci
 import System.IO.Unsafe (unsafePerformIO)
 import Control.Exception (SomeException, catch, fromException, throwIO, uninterruptibleMask_)
 import Data.Int (Int64)
@@ -10863,7 +10862,7 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                   "Expected JSON string" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "NUMBER" -> do
           case jsonValue of
-            Aeson.Number n -> pure $ ValNumber (toRational n)
+            Aeson.Number _ -> jsonNumberToWHNF jsonValue
             _ -> userException $ UserError $
                   "Expected JSON number" <> atField at <> " but got: " <> jsonForMessage jsonValue
         "BOOLEAN" -> do
@@ -11321,10 +11320,10 @@ decodeJsonToValue jsonStr = do
 
 -- | Convert Aeson Value to L4 WHNF
 jsonValueToWHNF :: Aeson.Value -> Machine WHNF
-jsonValueToWHNF = \case
+jsonValueToWHNF jsonValue = case jsonValue of
   Aeson.Null -> pure $ ValConstructor TypeCheck.nothingRef []
   Aeson.Bool b -> pure $ if b then ValBool True else ValBool False
-  Aeson.Number n -> pure $ ValNumber (toRational n)
+  Aeson.Number _ -> jsonNumberToWHNF jsonValue
   Aeson.String s -> pure $ ValString s
   Aeson.Array vec -> do
     -- Convert array to L4 list (cons cells)
@@ -11335,6 +11334,12 @@ jsonValueToWHNF = \case
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | A JSON number, unless it is too long to write out ('fromScientific').
+jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
+jsonNumberToWHNF jsonValue = case jsonValue of
+  Aeson.Number n | Just r <- fromScientific n -> pure $ ValNumber r
+  _ -> userException $ UserError $ numberExpected <> ", but got: " <> jsonForMessage jsonValue
 
 -- | Convert list of JSON values to L4 list (ValCons/ValNil)
 jsonListToWHNF :: [Aeson.Value] -> Machine WHNF
@@ -14333,13 +14338,15 @@ toDateFormats =
   ]
 
 parseNumberText :: Text -> Maybe Rational
-parseNumberText raw =
-  let trimmed = Text.strip raw
-  in if Text.null trimmed
-       then Nothing
-       else do
-         sci :: Sci.Scientific <- readMaybe (Text.unpack trimmed)
-         pure (toRational sci)
+parseNumberText raw
+  | powerOverflows = Nothing
+  | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
+ where
+  trimmed = Text.strip raw
+  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
+  -- that holds comes out as another: @5e18446744073709551617@ was 50
+  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =

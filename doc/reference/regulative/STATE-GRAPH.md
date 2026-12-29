@@ -353,5 +353,5 @@ shown above); a reader of the picture alone has to supply it.
 - [What is owed now: `l4 lts`](lts-list.md) — what a `#TRACE` leaves outstanding, as a list, and
   what would discharge or breach it: the position this map does not mark (it is not drawn onto the
   map; see that page's Limits)
-- [`l4` command line](../../tutorials/getting-started/l4-cli.md) — the `state-graph` verb among
+- [`l4` command line](../../tutorials/getting-started/l4-cli/README.md) — the `state-graph` verb among
   the others

@@ -324,14 +324,14 @@ What else works:
   `required`.
 - **`l4 batch` and `jl4-service`**, which supply the names a rule reads from the
   request the same way they supply a read `ASSUME` (see
-  [Facts a case leaves out](../../tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out)).
+  [Facts a case leaves out](../../tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out)).
   `l4 batch` hands the name to the rules by name, as `#EVAL` does, so an inner
   `WITH` that overrides it works. Two limits: a name
   whose every read is overridden is still read from the case, which has to give
   it a value of the right kind, and two section `GIVEN`s of one
   name, one in a section and one in a section inside it, that a single rule
   reaches are refused by `l4 batch` where `#EVAL` answers. Both are described on
-  [the `l4` command-line page](../../tutorials/getting-started/l4-cli.md).
+  [the `l4` command-line page](../../tutorials/getting-started/l4-cli/README.md).
 - **Every export backend** — Decision Model and Notation (DMN), Business Process
   Model and Notation (BPMN), docassemble, Catala, OpenFisca, Blawx and the
   Multi-Level Intermediate Representation (MLIR) — treats a section `GIVEN` as

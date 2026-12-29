@@ -324,7 +324,7 @@ A `MAYBE` input left out is `NOTHING` while presumption is soft, and is listed t
 An entry that begins `WITH`, which listed a default taken at a call inside the rules, no longer occurs.
 A record the rules decode with `JSONDECODE` leaves a `MAYBE` field out as `NOTHING` whether `presumption` is `soft` or `hard`, whether the JSON is written in the rules or is text the request sent in an argument, and `presumed` lists it, written `JSONDECODE`, the type, a colon and the path (`JSONDECODE Pricing.Settings: limit`); the presumption switch reaches neither kind of decode.
 One service-side detail: a record declared under a heading in an imported file is named without the heading (``JSONDECODE `Paint Order`: coats``), because the headings of an imported file are not carried to the evaluator (carrying them would change the format of `bundle.cbor`).
-The command-line guide, under [Facts a case leaves out](../doc/tutorials/getting-started/l4-cli.md#facts-a-case-leaves-out), covers `l4 batch`.
+The command-line guide, under [Facts a case leaves out](../doc/tutorials/getting-started/l4-cli/batch.md#facts-a-case-leaves-out), covers `l4 batch`.
 A refusal (`EvaluatorRefused`, from a `REFUSE` the rule reached) is an answer too, and carries the left-out inputs it rests on in its own `presumed`, beside the reason: `{"contents":{"contents":"cannot decide for a non-resident","presumed":["is resident"],"tag":"EvaluatorRefused"},"tag":"Refused"}`.
 Any other error response has no `presumed`, since it carries no answer.
 An answer also has `warnings`, a list of text, when `arguments` (or an MCP call's arguments) held a name that matches no input of the rule.

@@ -213,7 +213,7 @@ With `batch-declared-text.l4`: the cells `True` and `False` for a choice input a
     Now the rule is handed the text that was sent, for JSON, YAML and CSV alike: `cli-quoting.md` has the measurements, and the tests are listed there.
 
 The command, the options it had, the output keys and `main`'s backtick-quoting of natural-language export and parameter names (`quoteIdent`, also from `f6ebc282e`) are otherwise as on `main`.
-`doc/tutorials/getting-started/l4-cli.md` (under `l4 batch`) is rewritten to describe reading by declared type, blank cells, `--format` and `--output`, what each line says, stop-at-first-failure with `--continue-on-error`, `--validate-only` and its limits, and where fatal errors go.
+`doc/tutorials/getting-started/l4-cli.md` (under `l4 batch`; since split up, now `l4-cli/batch.md`) is rewritten to describe reading by declared type, blank cells, `--format` and `--output`, what each line says, stop-at-first-failure with `--continue-on-error`, `--validate-only` and its limits, and where fatal errors go.
 
 ## Later changes on unstable that `main` does not have
 

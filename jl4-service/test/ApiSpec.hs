@@ -111,6 +111,16 @@ spec = do
               let literal = Aeson.parseMaybe Aeson.parseJSON val :: Maybe FnLiteral
               literal `shouldBe` Just (FnLitInt largeInt)
 
+    -- eleven characters that would be a thousand million digits
+    it "refuses a number too long to write out in full, and says so" $ do
+      let literal t = Aeson.eitherDecode t :: Either String FnLiteral
+          refused = either (`shouldContain` "at most 1024 zeros or decimal places") (expectationFailure . take 200 . show)
+      refused (literal "1e999999999")
+      refused (literal "-15e1025")
+      literal "1e1024" `shouldBe` Right (FnLitInt (10 ^ (1024 :: Int)))
+      literal "0e999999999" `shouldBe` Right (FnLitInt 0)
+      either length (length . show) (literal "1.5e-999999999") `shouldSatisfy` (< 200)
+
   describe "FnLiteral FromHttpApiData (query parameters)" $ do
     it "should infer type from query parameter string" $ do
       parseTextAsFnLiteral "5" `shouldBe` FnLitInt 5

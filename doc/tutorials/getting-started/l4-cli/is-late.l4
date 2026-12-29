@@ -1,0 +1,7 @@
+GIVEN `days overdue` IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is late` @nlg the invoice is late
+  IF `days overdue` GREATER THAN 30
+
+#EVAL `is late` 45
+#EVAL NOT `is late` 5
