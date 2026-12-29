@@ -79,6 +79,15 @@ spec = describe "a call of the prelude's elem" $ do
     -- touch
     atoms `shouldBe` concat [ [(stem, atom), (stem, atom)] | (stem, _, _, atom) <- elemFixtures ]
 
+  it "of a set (the prelude's is in) has the set as written and no items, with the same words" $ do
+    phrases <- phrasesOf "set-member" kSetMember
+    length phrases `shouldBe` 2
+    for_ phrases \ (_, p) -> do
+      p.member `shouldBe` "applicant's nationality"
+      p.words `shouldBe` "is one of"
+      p.list `shouldBe` Just "setFromList (LIST Singapore, Malaysia)"
+      p.items `shouldBe` Nothing
+
   it "is the same in both editor ladders" $
     for_ fixtures \ (name, source) -> do
       phrases <- phrasesOf name source
@@ -316,6 +325,15 @@ kNamedList = T.unlines $ travellers <>
   , "            OR applicant's `holds a long-term pass` )"
   , "    AND applicant's `holds a return ticket`"
   , "    AND applicant's `days of stay planned` AT MOST 30"
+  ]
+
+kSetMember :: T.Text
+kSetMember = T.unlines $ travellers <>
+  [ "GIVEN applicant IS A Traveller"
+  , "GIVETH A BOOLEAN"
+  , "`may enter without a visa` applicant MEANS"
+  , "        applicant's nationality `is in` (setFromList (LIST Singapore, Malaysia))"
+  , "    AND applicant's `holds a long-term pass`"
   ]
 
 kInputList :: T.Text

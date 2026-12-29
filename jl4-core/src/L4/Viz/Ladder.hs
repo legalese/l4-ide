@@ -632,7 +632,8 @@ writtenAt x = do
   guard (not (null ws))
   pure (range.start, Text.unwords ws)
 
--- | A call of the prelude's @elem@ as the phrase it reads, for the box that
+-- | A call of the prelude's @elem@ (or @is in@, for a set: its list is then
+-- the set as written, never items) as the phrase it reads, for the box that
 -- stands for the call ('VizExpr.MemberPhrase'): its first argument as
 -- written, the prelude's words for it, and its second argument as written: a
 -- list written out in the call, or in the definition of the name it is given,
@@ -656,9 +657,11 @@ memberPhrase definition = \case
     in Just (VizExpr.MkMemberPhrase {member = asWritten x, words = elemWords, list, items})
   _ -> Nothing
   where
+    -- @elem@ and the prelude's @is in@ (set membership) carry the same @\@nlg@,
+    -- @%x% is one of %list%@ (prelude.l4, the lines of @elem@ and @is in@).
     preludeElem f =
       "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique f).moduleUri).getUri
-        && unqualifiedRawNameToText (rawName (getActual f)) == "elem"
+        && unqualifiedRawNameToText (rawName (getActual f)) `elem` ["elem", "_ is in _"]
     -- On one line: as the source has it, or, where it cannot be read back (a
     -- comment in it), as it prints. Without the brackets that enclose all of
     -- it, and without the comma that follows an item of a list.

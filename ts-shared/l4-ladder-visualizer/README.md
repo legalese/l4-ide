@@ -41,6 +41,7 @@ They have no answers of their own: a click anywhere on the group answers the box
 The wires among the items stay grey whatever the answer, because a lit wire means its branch holds and the answer says only that the member is one of the items.
 The wire after the group is lit when the box holds, as after any other box.
 A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
+A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
 A list of more than six items shows its first five and _and N more_.
 Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.
 The picture is not fitted again when a list opens or shuts: it is moved to keep the list where it was on the screen.
