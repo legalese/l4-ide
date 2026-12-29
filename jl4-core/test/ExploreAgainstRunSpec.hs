@@ -13,7 +13,8 @@
 --   1. /Every run is in the graph./
 --      For each history, the walk of the graph with the same labels exists: from the states the history without its last event can be in, there is an edge for that act (or a tick, for a wait).
 --      A tick, or several, may stand for an act or a wait only where the run's log records a deadline missed at that event (a duty's own or a group's), because an act after a deadline is a tick and the act passed over; an act that the log does not record as matched may stay where it is.
---      A deadline that the run's log records as missed at an event must have some tick drawn from one of the states the history can be in, even one that leads back to a state that prints alike ("the run misses a deadline and the graph draws no tick"); not the tick of that deadline.
+--      The one tick that needs no missed deadline is the one that settles a provisional breach (legalese/l4-ide#1503): it may be taken where the event is at a later instant than the history was at.
+--      A deadline that the run's log records as missed at an event must have some tick drawn from one of the states the history can be in, even one that leads back to a state that prints alike ("the run misses a deadline and the graph draws no tick"); not the tick of that deadline, and the tick that settles a breach does not count.
 --      An act that the run's log records as matched to a duty, a permission or a prohibition must have an edge of its own.
 --      Every prefix of a history is a history, so each step is checked, except the steps after one that has no state at all: those are not walked, and the table counts them.
 --   2. /It ends in the right place./
@@ -62,7 +63,7 @@
 --   * What a breached state prints as its position (which act broke a prohibition, what still waits behind the breach) is not compared with the run's print; its verdict is, and the act that violated a prohibition is.
 --   * The bisimulation of the twins tells a state by who is blamed, not by which act the breach was of, so it cannot see @#1192@, which only the counts see; the ledgers of the two are not compared with each other.
 --   * A waiting position is compared by the duties it prints (the modal, the act, who must act left out because a run prints a party it has not worked out by the name of its parameter) and by the connectives; not by the order or the brackets of the duties, nor by how much time is left.
---   * An edge is replayed as the path that first reached its source and then the edge's event, and not for an event earlier than that source's clock or a tick that crosses no deadline on that path (the table counts them); the explorer visits a state again at an earlier clock, and the edge of that visit is not checked as its own.
+--   * An edge is replayed as the path that first reached its source and then the edge's event, and not for an event earlier than that source's clock, or a tick that crosses no deadline on that path (the one that settles a breach excepted, which is replayed only when it is later than that clock) (the table counts them); the explorer visits a state again at an earlier clock, and the edge of that visit is not checked as its own.
 --   * An edge carries the instant that first took it, and the walk checks labels and answers, not the instants at which an act is offered, except with a whole instant at a time, where an act's edge must end at the act's instant.
 --   * What a state says is held to the run of the path that first reached it, and of the histories the walk puts into it, one act on; not to every path.
 --   * The counts are histories (edges in the "an edge" rows, pairs of contracts in the twin rows), not faults: one fault can fill many rows of a kind, and two faults can share a row, and two changes of equal size in one row cancel out.
@@ -866,6 +867,8 @@ checkSubject edgesToo modeName time s
           said = saidOf g
           outs = Map.fromListWith (<>) [ (t.tnFrom, [t]) | t <- g.gTransitions, t.tnKind /= EdgeTerminal ]
           ticksFrom i = [ t.tnTo | t <- Map.findWithDefault [] i outs, t.tnKind == EdgeTick ]
+          -- the ticks that can stand for a deadline: the one that settles a breach is no deadline's
+          deadlineTicksFrom i = [ t.tnTo | t <- Map.findWithDefault [] i outs, t.tnKind == EdgeTick, not (isSettleTickLabel t.tnLabel) ]
           tickClosure is = go (Set.fromList is) is
             where
               go seen [] = Set.toList seen
@@ -891,7 +894,14 @@ checkSubject edgesToo modeName time s
                     -- a tick is a deadline passing: the walk may take one only when the run's log records a deadline
                     -- missed at this event
                     crossed = expiredOf0 h > expiredOf0 (init h)
-                    tc = if crossed then tickClosure parents else nub parents
+                    -- a breach that may still grow is settled by the clock leaving its instant, which no deadline need
+                    -- cross: the graph draws that tick from the state (legalese/l4-ide#1503), and the walk takes it
+                    -- when the event is at a later instant than the history was at
+                    settled = if eventAt e > clockOfHistory (init h)
+                      then [ t.tnTo | p <- parents, t <- Map.findWithDefault [] p outs, t.tnKind == EdgeTick, isSettleTickLabel t.tnLabel ]
+                      else []
+                    reached = nub (parents <> settled)
+                    tc = if crossed then tickClosure reached else reached
                     -- with a whole instant at a time the clock is part of a state: an act's edge ends at the act's own
                     -- instant, and no state the walk is in stands later than the event
                     gridded = case time of
@@ -910,7 +920,7 @@ checkSubject edgesToo modeName time s
                     checkReveal = matchedNow && not (null ans.anReveal) && expiredOf0 h == expiredOf0 (init h)
                     ok = if checkReveal then [ i | i <- okSig, revealOf i == ans.anReveal ] else okSig
                     -- a deadline missed at this event is a tick of the graph, from a state the history can be in
-                    noTick = [ Finding "the run misses a deadline and the graph draws no tick" (map eventText h) (render1 ans) | crossed, all (null . ticksFrom) parents ]
+                    noTick = [ Finding "the run misses a deadline and the graph draws no tick" (map eventText h) (render1 ans) | crossed, all (null . deadlineTicksFrom) parents ]
                 in if not (null ok)
                      then (Map.insert h ok cands, found <> noTick)
                      else if not (null okSig)
@@ -998,7 +1008,7 @@ checkSubject edgesToo modeName time s
           instantOfEvent t = case reverse (Text.words t) of
             (w : _) -> (readMaybe (Text.unpack w) :: Maybe Integer)
             [] -> Nothing
-          isTickLabel l = "time passes" `Text.isPrefixOf` l
+          isTickLabel l = "time passes" `Text.isPrefixOf` l || isSettleTickLabel l
           edgeCandidates =
             [ (key, fromSt, fromSt.snEvents <> [edgeEvent ev])
             | edgesToo
@@ -1009,8 +1019,12 @@ checkSubject edgesToo modeName time s
           -- an edge is drawn from the visit of its source that first took it, and a state is visited again at an
           -- earlier clock: an event earlier than the clock of the path that first reached the source is not a history
           -- that path can be followed by
-          edgeRequests = [ (key, fromSt, path) | (key, fromSt, path) <- edgeCandidates
-                         , maybe True (\ i -> fromIntegral i >= fromSt.snClock) (instantOfEvent (last path)) ]
+          -- the tick that settles a breach is a history only after the source's clock: a state is visited at more than
+          -- one clock and each visit draws its own, so one of them can be at the clock of the first path, where it
+          -- settles nothing
+          laterThan l = if isSettleTickLabel l then (>) else (>=)
+          edgeRequests = [ (key, fromSt, path) | (key@(_, l, _), fromSt, path) <- edgeCandidates
+                         , maybe True (\ i -> laterThan l (fromIntegral i) fromSt.snClock) (instantOfEvent (last path)) ]
           edgePaths = nub [ path | (_, _, path) <- edgeRequests ]
           targetsOf = Map.fromListWith (<>) [ ((f, l), [t]) | (f, l, t) <- Map.keys g.gEdgeEvents ]
       edgePathAnswers <- runMemo edgePaths
@@ -1018,14 +1032,14 @@ checkSubject edgesToo modeName time s
       maybe (pure ()) (\ f -> appendFile f ("  walk " <> show (fromIntegral (tE - tD) / (1e12 :: Double)) <> " replays " <> show (fromIntegral (tF - tE) / (1e12 :: Double)) <> " " <> show (length requests) <> " edges " <> show (fromIntegral (tG - tF) / (1e12 :: Double)) <> " " <> show (length edgePaths) <> "\n")) lapFile
       let edgeAnswer = Map.fromList (zip edgePaths edgePathAnswers)
           edgeRefused = length [ () | (_, _, path) <- edgeRequests, Just ra <- [Map.lookup path edgeAnswer], ra.anClass == CErrored ]
-          -- a tick is a history of the graph only if the event crosses a deadline on this path
+          -- a tick is a history of the graph only if the event crosses a deadline on this path, or settles a breach (legalese/l4-ide#1503)
           edgeReplayed =
             [ (key, path, ra, fromAns)
             | (key@(f, l, _), _, path) <- edgeRequests
             , Just ra <- [Map.lookup path edgeAnswer]
             , ra.anClass /= CErrored
             , Just fromAns <- [Map.lookup f stateAnswer]
-            , not (isTickLabel l) || ra.anExpired > fromAns.anExpired ]
+            , not (isTickLabel l) || isSettleTickLabel l || ra.anExpired > fromAns.anExpired ]
           -- an edge whose own target is not what the run says
           edgeWrong =
             [ (path, ra, ta, kind, passesBySibling)
@@ -1167,7 +1181,7 @@ tableOf scopeLines results =
   readme <> scopeLines <>
   [ "explore against run: " <> tshow (length results) <> " explorations of " <> tshow (Set.size (Set.fromList (map (.rLabel) results))) <> " contracts"
   , "histories (every prefix counted once): " <> tshow (sum (map (.rNodes) results)) <> ", walked to a state: " <> tshow (sum (map (.rWalked) results)) <> ", refused by the evaluator: " <> tshow (sum (map (.rErrored) results)) <> ", not walked because the history before them had no state: " <> tshow (sum (map (.rSkipped) results))
-  , "edges drawn: " <> tshow (sum (map (.rEdges) results)) <> ", replayed against the run (those that are not the first path to their state): " <> tshow (sum (map (.rEdgesReplayed) results)) <> ", refused by the evaluator: " <> tshow (sum (map (.rEdgesRefused) results)) <> ", not replayed because the event is not a history of the graph (earlier than the clock of its source, or a tick that crosses no deadline on that path): " <> tshow (sum (map (.rEdgesSkipped) results))
+  , "edges drawn: " <> tshow (sum (map (.rEdges) results)) <> ", replayed against the run (those that are not the first path to their state): " <> tshow (sum (map (.rEdgesReplayed) results)) <> ", refused by the evaluator: " <> tshow (sum (map (.rEdgesRefused) results)) <> ", not replayed because the event is not a history of the graph (earlier than the clock of its source, or at it for the tick that settles a breach, or a tick that crosses no deadline on that path): " <> tshow (sum (map (.rEdgesSkipped) results))
   , "edges that disagree with their own target and pass only because another target of their label agrees: " <> tshow (sum (map (.rEdgesBySibling) results)) <> " (a state is visited again at an earlier clock, so a label can have several targets; a rise is an edge to a wrong state or a second visit of a state: look at the edges before updating the file)"
   , "states drawn: " <> tshow (sum (map (.rStates) results)) <> ", of them waiting and compared with the run's print of the waiting position: " <> tshow (sum (map (.rWaitingCompared) results)) <> "; ledger cells they keep, compared with the run's: " <> tshow (sum (map (.rCellsCompared) results))
   , "with a missed deadline: " <> tshow (sum (map (.rMissed) results)) <> ", with a late act: " <> tshow (sum (map (.rLate) results)) <> ", with two events at one instant: " <> tshow (sum (map (.rTied) results))
@@ -1217,19 +1231,12 @@ noteFor kind label
   | "bisimilar" `Text.isInfixOf` kind = Nothing
   | "the same contract written out" `Text.isInfixOf` kind = listToMaybe [ (prefix, n) | (prefix, n) <- twinNotes, prefix `Text.isPrefixOf` label ]
   | Just n <- byLabel = Just n
-  | "final in the run and provisional in the state" `Text.isInfixOf` kind = Just ("the provisional breach (#1503)", provisionalNote)
   | otherwise = Nothing
   where
     -- the longest name that starts the label (a name that starts another is the shorter, so the longer is taken first), and only if its kind is this one
     byLabel = case sortOn (\ (prefix, _, _) -> negate (Text.length prefix)) [ e | e@(prefix, _, _) <- silentNotes, prefix `Text.isPrefixOf` label ] of
       ((prefix, kinds, n) : _) | any (`Text.isInfixOf` kind) kinds -> Just (prefix, n)
       _ -> Nothing
-
--- | What the key leaves out of the one kind that many contracts of the generator show (legalese/l4-ide#1503).
--- Read, not built: no mend was tried.
-provisionalNote :: Text
-provisionalNote =
-  "whether the clock has left the instant at which the breach became final (legalese/l4-ide#1503): a wait that crosses no deadline draws no edge, so no state says it; the position has the clock (posClock) and the run's verdict has the flag (bvProvisional)"
 
 twinNotes :: [(Text, Text)]
 twinNotes =
