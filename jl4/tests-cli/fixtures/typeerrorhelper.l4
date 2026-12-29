@@ -1,0 +1,6 @@
+-- Imported by missing-import-via-type-error.l4. It does not typecheck.
+IMPORT prelude
+
+DECLARE Quux IS ONE OF Q
+
+`a sum of unlike things` MEANS 1 PLUS "a"

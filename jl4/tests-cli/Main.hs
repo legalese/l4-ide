@@ -87,6 +87,7 @@ import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.NumberTraceClock as NumberTraceClock
 import qualified CliTest.AnswerWhole as AnswerWhole
+import qualified CliTest.MissingImport as MissingImport
 import qualified CliTest.StampOrder as StampOrder
 import qualified CliTest.TraceOrder as TraceOrder
 import qualified CliTest.DmnBpmn as DmnBpmn
@@ -1321,6 +1322,7 @@ runSuite = do
          , DatedTrace.fixtures
          , NumberTraceClock.fixtures
          , AnswerWhole.fixtures
+         , MissingImport.fixtures
          , StampOrder.fixtures
          , TraceOrder.fixtures
          , WithOverride.fixtures
@@ -3495,6 +3497,7 @@ spec bin = do
       map batchVerdict rows `shouldBe` ["refuses"]
 
   AnswerWhole.spec bin
+  MissingImport.spec bin
 
   -- The warnings main added beside the redundant-`@lang en` hint (558e019a8,
   -- 7cafe2435, bb907feab); the hint's own cases are in "l4 check: a redundant
@@ -6727,10 +6730,17 @@ spec bin = do
       noInternalError (both o)
       both o `shouldSatisfy` isInfixOf "Result:\n  43\n"
 
-    it "l4 batch still evaluates a row of a file whose import has an IMPORT that finds no module" $ do
+    -- `l4 batch` is not one of the commands that go on: it hands on what it
+    -- made of the file, row by row, and so refuses a file `l4 check` refuses,
+    -- as it refuses one that does not type-check (legalese/l4-ide#1485; the
+    -- table of every command is in "CliTest.MissingImport"). It used to give
+    -- `"result":43` here.
+    it "l4 batch refuses a file whose import has an IMPORT that finds no module, and gives no row" $ do
       o <- runL4 bin ["batch", belowDir </> "export.l4", "--inputs", belowDir </> "inputs.json"]
-      o.outStdout `shouldNotSatisfy` isInfixOf "type checking failed"
-      o.outStdout `shouldSatisfy` isInfixOf "\"result\":43"
+      o.outExit `shouldBe` ExitFailure 1
+      o.outStdout `shouldSatisfy` isInfixOf "type checking failed"
+      o.outStdout `shouldNotSatisfy` isInfixOf "\"result\""
+      o.outStderr `shouldSatisfy` isInfixOf "I could not find a module with this name: nosuchmodule"
 
     it "the language server's l4/evalApp still evaluates a call over a module with an IMPORT that finds no module" $ do
       answer <- evalAppIn belowDir

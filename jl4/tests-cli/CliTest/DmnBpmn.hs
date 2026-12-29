@@ -1063,25 +1063,20 @@ spec bin = do
             (file, (dir <> "/periods.l4, which was not taken") `isInfixOf` serr) `shouldBe` (file, True)
             (file, "[P-DEADLINE] blocking" `isInfixOf` serr) `shouldBe` (file, False)
 
-        -- The compiled-in copy is the library only when it type-checks.
-        -- The export still exits 0 on a file `l4 check` refuses; that is
-        -- smucclaw/l4-ide#1110, not fixed here.
-        it "lowers no Date or YMD from the compiled-in daydate when the date-compat.l4 beside the file breaks it" $ do
+        -- The compiled-in copy is the library only when it type-checks. When
+        -- the date-compat.l4 beside the file breaks it, the file does not check
+        -- (`l4 check` refuses it), and the export refuses it too: it writes no
+        -- model, so nothing is lowered from a library that does not check. It
+        -- used to exit 0 and write the model with a Blocking note on each date
+        -- (legalese/l4-ide#1485, old smucclaw/l4-ide#1110).
+        it "writes no model, and lowers no Date or YMD, when the date-compat.l4 beside the file breaks the compiled-in daydate" $ do
           env <- envWithout
           Output code sout serr <- runL4WithEnv (Just env) bin
             ["export", "dmn", exportBrokenDateCompatFixture, "--fidelity-report"]
-          code `shouldBe` ExitSuccess
-          -- the author's date-compat.l4 won resolution
-          serr `shouldSatisfy` ("[chosen]   project root:" `isInfixOf`)
-          sout `shouldNotSatisfy` ("date(" `isInfixOf`)
-          forM_ ["the_day", "the_ymd"] \d ->
-            serr `shouldSatisfy` (("[D-LITERALEXPR] blocking — decision_" <> d) `isInfixOf`)
-          -- in a table, too: the guard and both output entries
-          serr `shouldSatisfy` ("[D-NONFEELINPUT] blocking — decision_the_deadline" `isInfixOf`)
-          length (filter ("[D-NONFEELOUTPUT] blocking — decision_the_deadline" `isInfixOf`) (lines serr))
-            `shouldBe` 2
-          serr `shouldSatisfy` (notLibrary `isInfixOf`)
-          serr `shouldSatisfy` ("`daydate.l4`, a library file, does not type-check here with the modules it imports, among them `date-compat.l4`" `isInfixOf`)
+          code `shouldBe` ExitFailure 1
+          sout `shouldBe` ""
+          serr `shouldSatisfy` ("date-compat" `isInfixOf`)
+          serr `shouldSatisfy` ("Type checking failed" `isInfixOf`)
 
       it "renames an input spelled like a FEEL function the export calls" $ do
         Output code sout _ <- runL4 bin ["export", "dmn", exportShadowedBuiltinsFixture]
@@ -1100,23 +1095,25 @@ spec bin = do
         serr `shouldSatisfy` ("`floor` is emitted as the FEEL name `floor_`, because `floor` is the name of a FEEL function this export calls" `isInfixOf`)
 
       -- `l4 check` refuses the importer of a module with errors, so a constant
-      -- from one is no value L4 has: it is refused, not copied. The export
-      -- still exits 0 on it; that is smucclaw/l4-ide#1110, not fixed here.
-      it "refuses a constant from an imported module that does not type-check, rather than copying it" $ do
+      -- from one is no value L4 has: the export refuses the file, writes no
+      -- model and exits 1, so the constant is not copied (legalese/l4-ide#1102).
+      -- It used to exit 0 and write the model with the constant refused as
+      -- Blocking (legalese/l4-ide#1485, old smucclaw/l4-ide#1110).
+      it "writes no model, and does not copy a constant, from an imported module that does not type-check" $ do
         Output code sout serr <- runL4 bin ["export", "dmn", exportImportedUncheckedFixture]
-        code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` ("1 blocking" `isInfixOf`)
-        sout `shouldSatisfy` (not . ("id=\"decision_the_rate\"" `isInfixOf`))
-        sout `shouldSatisfy` (not . ("\"three\"" `isInfixOf`))
+        code `shouldBe` ExitFailure 1
+        sout `shouldBe` ""
+        serr `shouldSatisfy` ("check/type-mismatch" `isInfixOf`)
+        serr `shouldSatisfy` ("import/module-has-errors" `isInfixOf`)
 
       -- One import further on, the module `l4 check` refuses has no error of
-      -- its own. The exit code (0) is smucclaw/l4-ide#1110, not fixed here.
-      it "refuses a constant from an imported module whose own import does not type-check" $ do
+      -- its own.
+      it "writes no model from an imported module whose own import does not type-check" $ do
         Output code sout serr <- runL4 bin ["export", "dmn", exportImportedHopFixture, "--fidelity-report"]
-        code `shouldBe` ExitSuccess
-        serr `shouldSatisfy` ("[D-LITERALEXPR] blocking — decision_pay2" `isInfixOf`)
+        code `shouldBe` ExitFailure 1
+        sout `shouldBe` ""
+        serr `shouldSatisfy` ("import/module-has-errors" `isInfixOf`)
         serr `shouldSatisfy` (not . ("D-IMPORTED" `isInfixOf`))
-        sout `shouldSatisfy` (not . ("id=\"decision_clean\"" `isInfixOf`))
 
     -- FIXTURE(d)'s importer view must see a BACKTICKED import. A hyphenated
     -- module name can only be imported as IMPORT `interp-common`, and the

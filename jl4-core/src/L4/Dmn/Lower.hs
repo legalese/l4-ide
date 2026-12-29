@@ -585,8 +585,9 @@ data ImportedModule = MkImportedModule
     -- of them, even one that reads nothing from the module with the error:
     -- refusing the whole module is decided by Claude 2026-11-26, pending
     -- Meng's review, because it is the rule @l4 check@ and @l4 run@ apply.
-    -- The export still exits 0 on an importer that @l4 check@ refuses; that
-    -- is smucclaw/l4-ide#1110, which this does not fix.
+    -- The export refuses an importer that @l4 check@ refuses, before this
+    -- is reached: it writes no model and exits 1 (legalese/l4-ide#1485, old
+    -- smucclaw/l4-ide#1110).
   }
 
 -- | The source ranges of the checker's @PatternMatchesMissing@ warnings, for
