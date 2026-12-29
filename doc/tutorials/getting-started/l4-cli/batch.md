@@ -331,7 +331,7 @@ If `l4 batch` cannot read the cases or the rules, it prints no line for any case
 
 - `Error: failed to parse inputs: …` for a cases file that is not valid JSON, YAML or CSV; for a CSV file it names the line, as in `` line 2 of the CSV file is not valid CSV, near `"c` ``, an empty CSV file is said to be empty, and a quote that opens a cell and is never closed is refused at the line where it opens;
 - `Error: --input-format is required when the extension can't be inferred (e.g. reading from stdin)`;
-- `Error: type checking failed` for rules that do not type-check, with the type errors themselves on standard error;
+- `Error: type checking failed` for rules that do not type-check, or that import a file that cannot be used, with the type errors themselves on standard error;
 - `Error: no @export functions found in module`, or `Error: no @export function named 'name' found` when `--entrypoint` names one that is not there.
 
 A cases file or a rules file that does not exist ends the command with the operating system's message on standard error instead.

@@ -48,10 +48,10 @@ Items refer to each other by `id`: an actor's `type` is the `id` of a type.
 
 ## Exit status
 
-| Status | Meaning               |
-| ------ | --------------------- |
-| 0      | the JSON is written   |
-| 1      | the file has an error |
+| Status | Meaning                                                    |
+| ------ | ---------------------------------------------------------- |
+| 0      | the JSON is written                                        |
+| 1      | the file has an error, or a file it imports cannot be used |
 
 ## Related pages
 

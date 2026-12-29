@@ -44,10 +44,10 @@ See [State graph and `--dominators`](../../../reference/regulative/STATE-GRAPH.m
 
 ## Exit status
 
-| Status | Meaning                                                                       |
-| ------ | ----------------------------------------------------------------------------- |
-| 0      | the drawing is written                                                        |
-| 1      | the file has an error, or no contract (`No regulative rules found in module`) |
+| Status | Meaning                                                                                                                      |
+| ------ | ---------------------------------------------------------------------------------------------------------------------------- |
+| 0      | the drawing is written                                                                                                       |
+| 1      | the file has an error, a file it imports cannot be used, or the file has no contract (`No regulative rules found in module`) |
 
 ## Related pages
 

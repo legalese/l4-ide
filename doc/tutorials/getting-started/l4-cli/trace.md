@@ -36,10 +36,10 @@ It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memo
 
 ## Exit status
 
-| Status | Meaning                                                               |
-| ------ | --------------------------------------------------------------------- |
-| 0      | done; without an `#EVALTRACE` in the file, there is nothing to draw   |
-| 1      | the file has an error, or Graphviz is missing (`could not run 'dot'`) |
+| Status | Meaning                                                                                                 |
+| ------ | ------------------------------------------------------------------------------------------------------- |
+| 0      | done; without an `#EVALTRACE` in the file, there is nothing to draw                                     |
+| 1      | the file has an error, a file it imports cannot be used, or Graphviz is missing (`could not run 'dot'`) |
 
 If a trace cannot be built (an internal error), its graph says `trace unavailable` and the command exits with status 1.
 
