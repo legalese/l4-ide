@@ -236,7 +236,8 @@ loadBlawxDoc file = do
   -- @tc.success@ with the publication refusals subtracted.
   case mTc of
     Just tc
-      | all (TypeCheck.isExportPublicationRefusal . (.kind)) tc.errors -> do
+      | Rules.importsPass tc
+      , all (TypeCheck.isExportPublicationRefusal . (.kind)) tc.errors -> do
           -- Surface non-fatal diagnostics, but proceed: a clean type-check is
           -- the precondition that matters for lowering (`l4 export openfisca` posture).
           putDiagnostics errs

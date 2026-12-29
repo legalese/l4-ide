@@ -1,0 +1,68 @@
+How to read this file (it is the output of ExploreAgainstRunSpec, pinned: the test fails when it changes).
+A kind is a way the graph of `l4 explore` differs from what `l4 run` says of a history; the counts are histories (edges in the `an edge` rows, pairs of contracts in the twin rows).
+loud: `l4 explore` exits other than 0 on that contract (it says it left something undrawn).
+said: exit 0, and its coverage line or a state names something dropped, merged by name or not read.
+silent: exit 0, nothing said: the dangerous column.
+mode `grid 1` is a whole instant at a time, `regions` the default.
+`no step`: the run takes an event that no edge of the graph offers.
+`one state, two futures`: two histories the graph puts in one state, which `l4 run` tells apart one act on.
+`an edge`: the edge to a state, replayed as its own history, is not what its target says; an edge for an act that the run passes over is one too.
+`the state's claim`: what a state says of itself (breached, by whom; fulfilled; what it waits on; the ledger cells it keeps) is not what `l4 run` says of the path that first reached it.
+`the run misses a deadline and the graph draws no tick`: a deadline lapses in the run and no state the history can be in has a tick.
+On a failure, read the contracts and the examples that the run prints under the table before judging: a count up, a new kind, a kind turned quieter or silent is likely a regression;
+a count down or a kind gone is a fix only if the examples show why (a change that makes the walk or the reader of breaches see less moves the table the same way); take the row out, and say which fix;
+a silent contract needs its note in `silentNotes` (named here, its text printed by a run): which fact the key leaves out, and whether the evaluator hands it over.
+
+scope: CI: a quarter of the contracts of the generator's lists, by a hash of the label, and all those with an anchor (164 of 224 left out); of the lost-side lists, the MUST HENCE and SHANT ones, joined flat, by RAND or nested, with the repeating and folded forms of one of them (60 of 90 left out); every shape of the past (#1165 to #1457, with a fifth shape of its class 1), at the instants 0 0 0, 0 1 1, 0 2 2 and 0 0 3, and the hand-written anchors are in, always, two variants of #1457 (a pending side, a fold) on the one history of five events that shows each; the full scope is run on a build host by hand before any change to L4/Lts/Explore.hs or its key
+contracts of this run with an anchor, by anchor: THE ARMING 9, THE JOIN 0, THE DEADLINE 0
+explore against run: 137 explorations of 128 contracts
+histories (every prefix counted once): 32672, walked to a state: 32378, refused by the evaluator: 10, not walked because the history before them had no state: 36
+edges drawn: 16942, replayed against the run (those that are not the first path to their state): 9556, refused by the evaluator: 0, not replayed because the event is not a history of the graph (earlier than the clock of its source, or a tick that crosses no deadline on that path): 2
+edges that disagree with their own target and pass only because another target of their label agrees: 1 (a state is visited again at an earlier clock, so a label can have several targets; a rise is an edge to a wrong state or a second visit of a state: look at the edges before updating the file)
+states drawn: 5769, of them waiting and compared with the run's print of the waiting position: 3305; ledger cells they keep, compared with the run's: 90
+with a missed deadline: 10521, with a late act: 6602, with two events at one instant: 23157
+runs by verdict: fulfilled 5978, breached 6900, waiting 19784, error 10
+contracts with a history that ends: fulfilled 90, breached 95, waiting 123
+the explorer refused aloud: 2
+repeating contracts: must-hence-fld-shared-recur DOES NOT CLOSE; a duty that comes round after its lapse as well as after its act (the tick leads back to its own state) closes in 2 states; #1358: a record party nothing has evaluated, in a rule that comes round closes in 5 states; lap: a rent that comes round closes in 2 states
+
+mode	kind	loud	said	silent	contracts	smallest silent contract, after	smallest said contract, after	smallest loud contract, after
+grid 1	no step: the run is breached	4	0	0	2	-	-	DO repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES awrong AT 3
+grid 1	no step: the run is fulfilled	2	0	3	3	armed: an anchor, entered at 0 or at 4 after PARTY P DOES z AT 4 PARTY P DOES x AT 5 PARTY Q DOES y AT 14	-	MAY repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES awrong AT 3
+grid 1	one state, two futures: after the same act the run is waiting and the state's own path is breached	0	0	12	2	armed: an anchor, entered at 0 or at 4 after PARTY P DOES z AT 4 PARTY P DOES x AT 5 PARTY P DOES x AT 14	-	-
+grid 1	the run is breached, the state is waiting	4	0	0	2	-	-	DO repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 WAITUNTIL 3
+grid 1	the run is fulfilled, the state is breached	0	0	1	1	armex: an anchor, entered at 0 or at 1 after PARTY P DOES z AT 4 PARTY P DOES x AT 6 PARTY Q DOES y AT 8	-	-
+grid 1	the run is fulfilled, the state is waiting	2	0	0	1	-	-	MAY repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 WAITUNTIL 3
+grid 1	the run misses a deadline and the graph draws no tick	12	0	0	4	-	-	DO repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES a0 AT 3
+regions	no step: the run is breached	20	0	0	3	-	-	DO repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES awrong AT 3
+regions	no step: the run is fulfilled	4	0	0	2	-	-	MAY repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES awrong AT 3
+regions	no step: the run is waiting	26	0	0	4	-	-	MAY ROR EVERY SHANT ONCE ALL HAVE (2) after PARTY P2 DOES a2 AT 5 PARTY P3 DOES a2 AT 5
+regions	one state, two futures: after the same act the run is breached and the state's own path is breached, the breach is the same, final in the run and provisional in the state	0	0	2	1	#1457 class 2: the same, when the two duties lapse and no BREACH is declared after PARTY gus DOES lenient AT 0 PARTY carol DOES a AT 0 PARTY dave DOES r AT 0	-	-
+regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	0	0	2	2	#1457 class 3: a live side of an ROR is not kept after PARTY carol DOES pay AT 0 PARTY dave DOES withdraw AT 2 PARTY carol DOES resell AT 2	-	-
+regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides	18	0	4	8	#1457 class 1: a breached position forgets a side lost inside what still runs after PARTY dave DOES r AT 0 PARTY carol DOES a AT 1 PARTY erin DOES z AT 1	-	#1457 class 4: a barrier that breaches by its HENCE, in an ROR after PARTY alice DOES stopB AT 0 PARTY alice DOES go AT 1 PARTY erin DOES quit AT 1
+regions	the breach is the same, final in the run and provisional in the state	8	0	32	18	#1457 class 1: a breached position forgets a side lost inside what still runs after PARTY carol DOES a AT 0 WAITUNTIL 1	-	must-hence-unf-shared-rand after PARTY carol DOES go AT 1 WAITUNTIL 2
+regions	the breach is the same, final in the run and provisional in the state, after an act no edge offers	26	0	66	18	#1457 class 1: a breached position forgets a side lost inside what still runs after PARTY carol DOES a AT 0 PARTY carol DOES a AT 1	-	must-hence-unf-shared-rand after PARTY carol DOES go AT 1 PARTY carol DOES go AT 2
+regions	the breach is the same, shown by an act with another field	0	0	16	2	#1457 class 1, a fifth shape: a prohibition with a bare variable, violated by acts with a field, the coins named c5 and c7 after PARTY carol DOES pay c7 AT 0 PARTY dave DOES stop AT 0 PARTY gus DOES pay c5 AT 0	-	-
+regions	the graph has fewer states than the same contract written out	0	0	1	1	#1192: an act that is an input of the rule, against the same written out after 	-	-
+regions	the graph has more edges than the same contract written out	1	0	0	1	-	-	#1383: computed fields of the parties, against the same written out after 
+regions	the graph has more states than the same contract written out	1	0	0	1	-	-	#1383: computed fields of the parties, against the same written out after 
+regions	the run is breached, the state is waiting	8	0	0	2	-	-	DO repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES a0 AT 3
+regions	the run is fulfilled, the state is waiting	4	0	0	1	-	-	MAY repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES a0 AT 3
+regions	the run misses a deadline and the graph draws no tick	6	0	0	1	-	-	SHANT repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES a0 AT 3
+
+what the key left out of each silent kind, by silent contract (the note's text is in `silentNotes` and is printed by a run: it says whether the evaluator hands the fact over, as read on the day it was written):
+grid 1	no step: the run is fulfilled	note: armed [armed: an anchor, entered at 0 or at 4]
+grid 1	no step: the run is fulfilled	note: armex [armex: an anchor, entered at 0 or at 1]
+grid 1	one state, two futures: after the same act the run is waiting and the state's own path is breached	note: armed [armed: an anchor, entered at 0 or at 4]
+grid 1	one state, two futures: after the same act the run is waiting and the state's own path is breached	note: armex [armex: an anchor, entered at 0 or at 1]
+grid 1	the run is fulfilled, the state is breached	note: armex [armex: an anchor, entered at 0 or at 1]
+regions	one state, two futures: after the same act the run is breached and the state's own path is breached, the breach is the same, final in the run and provisional in the state	note: #1457 class 2 [#1457 class 2: the same, when the two duties lapse and no BREACH is declared]
+regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	note: #1457 class 2 [#1457 class 2: the same, when the two duties lapse and no BREACH is declared]
+regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	note: #1457 class 3 [#1457 class 3: a live side of an ROR is not kept]
+regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides	note: #1457 class 1 [#1457 class 1: a breached position forgets a side lost inside what still runs]
+regions	the breach is the same, final in the run and provisional in the state	note: the provisional breach (#1503) [#1457 class 1: a breached position forgets a side lost inside what still runs; EVERY SHANT (2), no join line; EVERY SHANT (2), no join line, a deadline each, WHO elem; EVERY SHANT (3), no join line; EVERY SHANT ONCE ALL HAVE (2); EVERY SHANT ONCE ALL HAVE (2), a deadline each; EVERY SHANT UPON EACH (2); EVERY SHANT UPON EACH (2) LEST BREACH BY; EVERY SHANT UPON EACH (3), a deadline each; EVERY SHANT no join line (2), a deadline each; MUST RAND SHANT RAND MUST; must-hence-fld-same-rand; shant-fld-same-rand; shant-fld-shared-rand; shant-unf-shared-rand]
+regions	the breach is the same, final in the run and provisional in the state, after an act no edge offers	note: the provisional breach (#1503) [#1457 class 1: a breached position forgets a side lost inside what still runs; EVERY SHANT (2), no join line; EVERY SHANT (2), no join line, a deadline each, WHO elem; EVERY SHANT (3), no join line; EVERY SHANT ONCE ALL HAVE (2); EVERY SHANT ONCE ALL HAVE (2), a deadline each; EVERY SHANT UPON EACH (2); EVERY SHANT UPON EACH (2) LEST BREACH BY; EVERY SHANT UPON EACH (3), a deadline each; EVERY SHANT no join line (2), a deadline each; MUST RAND SHANT RAND MUST; must-hence-fld-same-rand; shant-fld-same-rand; shant-fld-shared-rand; shant-unf-shared-rand]
+regions	the breach is the same, shown by an act with another field	note: #1457 class 1, a fifth shape [#1457 class 1, a fifth shape: a prohibition with a bare variable, violated by acts with a field; #1457 class 1, a fifth shape: a prohibition with a bare variable, violated by acts with a field, the coins named c5 and c7]
+regions	the graph has fewer states than the same contract written out	note: #1192 [#1192: an act that is an input of the rule, against the same written out]
+
+pending: owed.l4 (two positions that print alike under an UNTIL, a part later) is refused aloud, so its kind cannot show: an UNTIL or EXPIRES can end a part of the contract here, and l4 explore does not; it matters once explore reads endings

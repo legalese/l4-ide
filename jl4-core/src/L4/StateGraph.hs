@@ -1789,9 +1789,9 @@ classifyTarget rules = \case
 -- The @WITHIN@ is part of the name, and that is the whole of what tells two
 -- states apart when their obligations share an act.
 -- @jl4\/examples\/legal\/promissory-note.l4@ writes one @MUST@ three times
--- (@:90@, @:103@, @:111@) — same party, same modal, same act pattern — under
+-- (@:90@, @:103@, @:118@) — same party, same modal, same act pattern — under
 -- an escalating clock, @\`Next Payment Due Date\`@, then
--- @\`Default After Days Beyond Commencement\`@, then none at all. Until
+-- @\`Default After Days Beyond Commencement\`@, then none (to 2026-12-29). Until
 -- 2026-09-22 the node printed @PARTY … MUST …@ and stopped, so three of the
 -- note\'s six states carried the identical string and the only difference the
 -- picture drew was on their out-edges. @PARTY … MUST … WITHIN …@ is one
@@ -1974,7 +1974,7 @@ subjectText = \case
 -- __What un-eliding did NOT buy, and what a reader should not expect of it.__
 -- Two obligations that share an act pattern still draw the same label, because
 -- the label is the act and the act is the same. All three @MUST@s of
--- @jl4\/examples\/legal\/promissory-note.l4@ (@:90@, @:103@, @:111@) are one
+-- @jl4\/examples\/legal\/promissory-note.l4@ (@:90@, @:103@, @:118@) are one
 -- act written out three times; what tells them apart is the @PROVIDED@ guard
 -- and the @WITHIN@, and both of those live on the transition, not on the act.
 -- Commit @b12383af5@\'s message claims this function separated those three

@@ -14,6 +14,12 @@ It sits between two other things:
   It does not write L4.
   You do not need it to produce a good encoding, and nothing in this skill depends on it.
 
+A copy of this skill is also kept in `legalese/commons`, at `.claude/skills/encoding-a-subject/`, and on 29 December 2026 the two differ.
+Only this copy has step 2a ("Read for trouble first"), the extra things a brief must get right (step 2), the finer coverage rows (step 3), several rules of step 5 (one rule for one duty, lasting duties, what the text takes for granted, where the text is silent), three kinds of test in step 6, the third session that settles disagreements (step 8), and `srcrefs.py` and `fetch-main-l4.sh` under `assets/`.
+Only the Commons copy has the check against the build that Commons pins, `newest-unstable.sh`, the schemas, `tests/run-tests.sh` with its fixtures, `references/splitting-lists.md`, the split of an encoding into law modules and one seat file for each seat (step 5), and the rule that every change to Commons goes through a pull request (step 10, where this copy says that members commit straight to `main`).
+Each copy has its own `check.sh`, and the two check different things.
+For an encoding that goes into Commons, the encoding guide decides where a copy disagrees with it.
+
 ## What makes the difference
 
 Measured on 2026-09-21 on an Israeli licensing Law and its fee regulations (the THERMOSTAT comparison): **one agent working alone from a good brief produced encodings as faithful as a pipeline of thirteen or fourteen agents, at about a tenth of the cost** — $15–21 against about $172.
@@ -29,7 +35,8 @@ An encoding answers the questions that a person asks about the law that applies 
 There is always the seat of the individual the law is applied to (the tenant, under a tenancy law), and there may be others beside it, for other parties the law puts duties on (the landlord).
 So a request to encode an Act "from the seat of the landlord" asks for that seat, and the tenant's is still required.
 Settle the seats before you write the brief, and name them there.
-Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers).
+Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#2-whose-seat); for the seat files, and for bringing an older encoding up to date, read [Law modules and seat files](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#3-law-modules-and-seat-files).
+Before a seat's questions are published, read [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published): a question can mislead people although every test holds.
 
 ## The workflow
 
@@ -44,7 +51,7 @@ Which seats a law needs, how their questions are put and where to record them ar
   Note that `install-l4.sh` links `~/.local/bin/l4`, replacing whatever was there.
 - **Leave `JL4_LIBRARY_PATH` unset.** The standard library is compiled into the binary and always matches it; pointing the variable at a newer library produces a cascade of `could not find a definition` errors.
 - **Use the strongest model available, at high effort.** The comparison above ran every arm on Opus at high effort.
-- **Clone `legalese/commons`**, or fork it if you are not in the Legalese GitHub organisation (step 10), and read its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md).
+- **Clone `legalese/commons`**, or fork it if you are not in the Legalese GitHub organisation (step 10), and read its [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md).
 
 ### 1. Gather the sources, with provenance
 
@@ -57,7 +64,7 @@ Put every source file in one `inputs/` directory and record, for each: where it 
 - **Look for the versions that matter.** A draft and the text as made; the text before and after an amendment. Each is a **vintage**, and each is in scope as its own answer.
 - **Record the in-force date** the text is stated at — the consolidation banner, or the gazette date.
 - **Quote from the fetched text, mechanically.** Every string you later put in the encoding should be copied from these files, never reconstructed from memory.
-- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
+- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
 
 ### 2. Write the brief
 
@@ -144,6 +151,36 @@ For a long Act keep the table in a file of its own, one table for each Part, and
 **Why so fine:** in our own unpublished review of faults in finished encodings of contracts (December 2026), the largest group was a rule left out, a condition dropped, or a rule that reached the wrong thing, person or time.
 For 11 of the 12 left-out rules and dropped conditions that were looked up, the encoder's own table already named the sentence.
 So this step asks for a row for each condition; whether that lowers the number of faults has not been measured.
+
+### 3a. List the limits before you write the rules
+
+For each section, list every place where a person who read only that section, or only one sentence of it, would get a wrong or incomplete answer because other words change it.
+This step calls each such place a limit; it does not mean a cap on a sum or on time.
+The other words can be another section, another sentence of the same section, a note (the first day from which the section applies, or a law that is printed only there), or a definition, in another section or in an Act that defines words for every Act.
+Make the list from the statute and all its notes, by somebody who has not seen the rules.
+For each limit write a short story, a yes-or-no question, the answer of the section read alone, and the right answer: yes, no, "open" where the words can be read both ways, or "conflict" where the text gives two answers and no order between them.
+Have two agents do it apart, and join the two lists.
+That is more than this skill asks for elsewhere.
+On Title 4 of the United States Code the joined list had 286 limits: the first list held 271 of them, the second 140, and 125 were on both.
+When the rules exist, put every story to them as a test (step 6).
+On Title 4 the list was made after the rules, and used to test and mend them; that it also helps to have it before the first rule is a judgment, not measured.
+Where the list says that the text is open or contradicts itself, the rule asks the person or refuses, as step 5 says for a case the sources do not answer.
+If you take one of the readings instead, enter the choice in the fork register (step 9) and tell the person that the answer rests on it.
+A test of such a story expects that refusal, or one answer for each reading.
+The list finds what tests miss: rules that had passed every test still answered 90 of the 286 stories wrongly.
+It does not replace a reader who tries to break the rules: it held only 18 of the 41 faults that readers had reported on Title 4.
+Keep the list beside `NOTES.md` and link it there.
+The Title 4 row keeps its list as [`limits.csv`](https://github.com/legalese/commons/blob/main/subjects/us/title-4-united-states-code-flag-and-seal-seat-of-government-and-the-states/encodings/legalese-sonnet-5.6-title4/limits.csv) and describes it in [section 4 of its `NOTES.md`](https://github.com/legalese/commons/blob/main/subjects/us/title-4-united-states-code-flag-and-seal-seat-of-government-and-the-states/encodings/legalese-sonnet-5.6-title4/NOTES.md#4-the-list-of-limits).
+Skip it only for a text without notes in which no provision changes the answer of another, such as one fee table; there a reader is enough (a judgment, not measured).
+
+<!-- Evidence for step 3a, 29 December 2026.
+One body of law (Title 4 of the United States Code, with all its notes); every agent a Claude model.
+Recounted from the joined list: 286 limits, 125 on both lists, 146 on the first only, 15 on the second only.
+Recounted from the last column of the row's `limits.csv`, the answers of the rules before they were mended against the list: 165 right, 90 wrong, 19 refused or said that they leave the point out, 12 with no rule.
+Not recounted: "18 of the 41", the encoder's own count, where 41 is 17 faults that judges upheld and 24 that two later readers reported.
+The "41 faults" in section 2 of the row's `NOTES.md` are another count, of the first questions.
+The rules of Title 4 were written, and mended after a round of readers, before the list was made, so nobody has yet written a law's rules with the list in hand, and nothing here compares the two ways.
+Five questions for people were later written over the list, and judges still upheld 69 faults in them. -->
 
 ### 4. Nouns first: one shared domain module
 
@@ -381,6 +418,8 @@ Every assertion that fails, or that the encoding refuses (a warning, with exit c
 In the encodings that step 3 speaks of, encoders settled their own disagreements; in about a fifth of the cases where they gave way and a third session was sure of the answer (54 of 279), they had given up the right one (in most of the others giving way was right).
 Prompts for this, for an optional adversarial reviewer and for an optional critique pass that lists the source's silences as opportunities are in [`references/second-pass.md`](references/second-pass.md).
 
+If the encoding has a seat file, which the Commons guide asks for, have a fresh reader go through its questions before you deposit it, as the guide says under [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published), and name in `NOTES.md` any question you left out.
+
 ### 9. Write NOTES.md
 
 A reviewer reads this first. It carries:
@@ -410,7 +449,7 @@ A reviewer reads this first. It carries:
 ### 10. Deposit it in Commons
 
 The repository is [`legalese/commons`](https://github.com/legalese/commons).
-What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
+What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
 In short: `subjects/<jurisdiction>/<slug>/` for the law, with its text in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
 Members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request.
 

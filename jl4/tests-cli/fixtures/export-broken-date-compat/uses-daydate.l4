@@ -2,8 +2,9 @@
 -- the author's own, and the compiled-in `daydate` resolves its own
 -- `IMPORT date-compat` to it, so `daydate` does not type-check here
 -- (check/ambiguous-identifier), and `l4 check` and `l4 run` both refuse this
--- file ("The imported module daydate has errors"). Its `Date` and `YMD` are
--- refused too, not lowered as the library's: boxed, in a guard, in an output.
+-- file ("The imported module daydate has errors"). `l4 export` refuses it too,
+-- and writes no model, so no `Date` or `YMD` is lowered as the library's
+-- (legalese/l4-ide#1485, old smucclaw/l4-ide#1110).
 IMPORT daydate
 
 GIVETH A DATE

@@ -342,7 +342,7 @@ exportCmd opts = do
   (errs, mTc) <- runOneshot evalConfig opts.exportFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
+    Rules.useCheckedTypeCheck uri
 
   case mTc of
     Just tcRes | tcRes.success -> do
@@ -498,20 +498,17 @@ dmnDrgFor opts tcRes = do
             -- each (the same walk `l4 export catala` takes), so a closed
             -- imported constant can be carried into the model as a decision,
             -- and certified with the checker's facts about its own module.
-            -- 'imChecks' is 'Rules.evaluable', `l4 run`'s test: the module
-            -- type-checks, and so does every module it imports, directly or
-            -- not, so a module with no error of its own that imports one with
-            -- errors is refused too. `l4 check` asks something else: only that
-            -- the module's own check succeeded, and that no blocking diagnostic
-            -- is in its closure ("LSP.L4.BlockingErrors"), which is how an
-            -- import's errors reach it. The two kinds probed (a type mismatch,
-            -- check/implicit-crosses-import) fail 'Rules.evaluable' too, but
-            -- the two tests do not agree in every case: an IMPORT that resolves
-            -- to nothing is dropped before 'Rules.evaluable' looks, so a module
-            -- with one is copied from, while `l4 check` refuses it
-            -- (import/module-not-found). The copy's value is the one `l4 run`
-            -- prints, though `l4 run` exits 1 on the missing module (found by
-            -- the review of this branch, 2026-11-26).
+            -- 'imChecks' is 'Rules.evaluable': the module type-checks, and so
+            -- does every module it imports, directly or not. A file whose
+            -- imports do not all check, or do not all exist, does not get this
+            -- far: 'Rules.useCheckedTypeCheck' refuses it above, as `l4 check`
+            -- does, so every module here passes the test. It is kept for a
+            -- caller that reaches this lowering some other way (an export
+            -- format that an extension adds). Before that refusal, an IMPORT
+            -- that resolves to nothing was dropped before 'Rules.evaluable'
+            -- looked, so a module with one was copied from and the export
+            -- exited 0, while `l4 check` refused it (import/module-not-found;
+            -- legalese/l4-ide#1485, old smucclaw/l4-ide#974 and #1110).
             , dloImportedModules =
                 [ MkImportedModule
                     { imModule             = dep.module'
@@ -586,9 +583,10 @@ dmnDrgFor opts tcRes = do
 -- that resolved: an IMPORT that resolves to nothing is dropped before
 -- 'Rules.transitiveDependencies' or 'Rules.evaluable' sees it, so it passes
 -- both (with only @prelude.l4@ and @daydate.l4@ in that directory,
--- @date-compat@ resolves nowhere, and @YMD@ is still lowered, to the value
--- @l4 run@ prints, while @l4 check@ refuses the file with
--- @import/module-not-found@).
+-- @date-compat@ resolves nowhere). The export is refused before it gets here,
+-- as @l4 check@ refuses the file, with @import/module-not-found@
+-- ('Rules.useCheckedTypeCheck'); a caller that reaches this lowering some other
+-- way would still lower @YMD@, to the value @l4 run@ prints.
 --
 -- Paths are compared canonically (symbolic links and @..@ resolved) because
 -- the variable may be spelled relative or through a link.

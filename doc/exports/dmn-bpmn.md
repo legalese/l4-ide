@@ -141,11 +141,11 @@ Nor is one the model never names, such as one read only by a `WHERE` binding tha
 Everything else read from an imported module is written as L4 text with a Blocking note, which, as the next section says, costs the whole file on both engines (with one exception given there):
 
 - a constant that reads an `ASSUME`, `RULES EFFECTIVE DATE`, or an `IS ONE OF` value the imported module declares;
-- any constant from an imported file that has errors of its own or imports a file that has (`l4 check` on your file then reports `import/module-has-errors`), even a constant that reads nothing from the part with the error; the export still exits 0 on such a file, which is [smucclaw/l4-ide#1110](https://github.com/smucclaw/l4-ide/issues/1110);
+- any constant from an imported file that has errors of its own or imports a file that has (`l4 check` on your file then reports `import/module-has-errors`), even a constant that reads nothing from the part with the error: the export refuses such a file, as `l4 check` does, writes nothing and exits 1 ([smucclaw/l4-ide#1110](https://github.com/smucclaw/l4-ide/issues/1110));
 - any function of your own imported module, called or passed.
 
-The test for errors is the one `l4 run` makes: the imported file, and every file it imports, type-checks.
-It is not shown to agree with `l4 check` in every case, and it does not in one: an `IMPORT` that finds no file is refused by `l4 check` (`import/module-not-found`) and not by this test, so a constant from a file with such an import is still copied, with the value `l4 run` prints.
+The test for errors is the one `l4 check` makes of the whole closure of imports: the file you export, the files it imports and every file they import were all found and type-check.
+An `IMPORT` that finds no file (`import/module-not-found`), anywhere in that closure, fails it, so nothing is exported, and the command exits 1.
 
 A copied constant is lowered exactly as it would be in your own file, so one that has no FEEL form there has none here either: a `Date 2024 1 15` constant is written as L4 text with a Blocking note, in your file or in an imported one.
 It is checked the same way too: a copied constant whose `CONSIDER` misses a case, which L4's checker warns about in the imported file, gets the same Blocking `D-PARTIAL` note it would get in yours, and so does every decision that reads it.

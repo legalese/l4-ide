@@ -94,7 +94,7 @@ nlgCmd opts = do
   (errs, (mTc, mToks)) <- runOneshot evalConfig opts.nlgFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    (,) <$> Shake.use Rules.SuccessfulTypeCheck uri
+    (,) <$> Rules.useCheckedTypeCheck uri
         <*> Shake.use Rules.GetLexTokens uri
 
   case mTc of

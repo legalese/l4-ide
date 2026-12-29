@@ -10,7 +10,7 @@
                             "event": "c7",
                             "eventName": "pay installment",
                             "eventType": "t10",
-                            "line": 153,
+                            "line": 216,
                             "modal": "MUST",
                             "module": "loan.l4",
                             "rule": "payment obligation"
@@ -20,7 +20,7 @@
                             "event": "c7",
                             "eventName": "pay installment",
                             "eventType": "t10",
-                            "line": 181,
+                            "line": 241,
                             "modal": "MUST",
                             "module": "loan.l4",
                             "rule": "late payment handling"
@@ -30,7 +30,7 @@
                             "event": "c7",
                             "eventName": "pay installment",
                             "eventType": "t10",
-                            "line": 209,
+                            "line": 267,
                             "modal": "MUST",
                             "module": "loan.l4",
                             "rule": "default handling"
@@ -560,7 +560,7 @@
                     "fields": [
                         {
                             "computed": false,
-                            "line": 125,
+                            "line": 188,
                             "name": "the recipient",
                             "type": {
                                 "many": false,
@@ -576,7 +576,7 @@
                         },
                         {
                             "computed": false,
-                            "line": 126,
+                            "line": 189,
                             "name": "the amount",
                             "type": {
                                 "many": false,
@@ -592,7 +592,7 @@
                         }
                     ],
                     "id": "c7",
-                    "line": 125,
+                    "line": 188,
                     "name": "pay installment"
                 }
             ],
@@ -600,7 +600,7 @@
             "fields": [],
             "id": "t10",
             "kind": "enum",
-            "line": 124,
+            "line": 187,
             "module": "loan.l4",
             "name": "Loan Action",
             "params": [],

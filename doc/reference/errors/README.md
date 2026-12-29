@@ -1087,7 +1087,7 @@ DECIDE `is ready` IS TRUE
 
 **Error:** `I could not find a module with this name: helpers`, then `Nothing it defines is in scope here; names you expected from it are reported as undefined.`, then `I have tried the following locations:` and the places that were tried, once each, in the order L4 looks. The standard library built into `l4` is listed at its own place, for example `the stdlib embedded in this binary (22 modules, not among them)`, or `the stdlib embedded in this binary (skipped: JL4_LIBRARY_PATH is set)` when that variable is set. On the command line, `l4` also prints `Warning | [Import Resolution] Module not found: helpers`.
 
-This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. Other commands, `l4 render`, `l4 nlg` and the transpilers among them, print the same error and still exit 0; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the measured list.
+This is an error, not a warning: it fails `l4 check` and `l4 run` even when nothing in your file reads anything from the missing module. So does every other command that reads the file, `l4 render`, `l4 nlg` and the transpilers among them; [When nothing resolves](../libraries/resolution.md#which-commands-fail-on-it) has the list.
 
 An `IMPORT` names a module that is neither a standard library nor a file `helpers.l4` in your project's root folder or beside the importing file.
 This stops `l4 check`, `l4 run` and deploying, even if nothing from the module is used.
@@ -1281,14 +1281,15 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 
 What this does not cover:
 
-- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation.
-  The rest of that file is still evaluated.
+- <a id="import-missing-below"></a>An `IMPORT` that finds no module gets a different error, [Module not found](#import-module-not-found), and it does not stop evaluation by `l4 run`, the editor or the REPL.
+  The rest of that file is still evaluated there.
   So is a file that imports such a file, directly or not: its `IMPORT` still gets the second form of the error above, so `l4 run` exits with status 1, but its `#EVAL` and `#ASSERT` lines run.
   What stops evaluation is an error in a module (a type error, or a file that does not parse) or a ring of imports, in the file or in a module it imports.
-- `l4 export`, in every format, `l4 verify` and `l4 state-graph` still write their output over a module whose import has errors.
-  The error does not make them fail: each exits with status 0 on a file it can convert, as it does when the import is clean.
-  `l4 export` and `l4 verify` print the error, and `l4 state-graph` does not.
-  The test that comes from each `#EVAL` or `#ASSERT` in the Catala output then has no expected value, and `l4 export catala` says that L4 produced no value for it.
+- A command that writes something made from the file, and not only a verdict on it, refuses a file with an `IMPORT` that finds no module, or whose imports do not all check, as it refuses a file that does not type-check.
+  These are `l4 export` in every format, `l4 nlg`, `l4 ontology`, `l4 state-graph`, `l4 trace`, `l4 lts`, `l4 explore` and `l4 batch` (with `--validate-only` too).
+  Each prints the errors, writes nothing, and exits with status 1.
+  `l4 verify`, `l4 prove`, `l4 coverage`, `l4 lint`, `l4 list-exports`, `l4 render`, `l4 deploy` and `l4 redeploy` also exit with status 1 on such a file, as they did before; `l4 render` still writes its document first.
+  Only `l4 run`, the editor and the REPL go on evaluating the rest of the file; `l4 run` then exits with status 1.
 - A bundle sent as a zip of files straight to the `/deployments` endpoint of jl4-service is still evaluated in one case.
   This holds for a service you run yourself and for Legalese Cloud, which accepts such a zip from a signed-in caller and passes it to the service as it is.
   When the only errors in a module its file imports are names that module reads and never declares, which the deploy tolerates, the service accepts the bundle and evaluates its functions.

@@ -379,7 +379,7 @@ exploreWith selected opts evalConfig = do
   (errs, mLoaded) <- runOneshot (skipLedgerDisplay evalConfig) opts.exFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Rules.useEvaluableTypeCheck uri
+    mTc <- Rules.useCheckedTypeCheck uri
     case mTc of
       Nothing -> pure Nothing
       Just tcRes -> Just <$> loadRig evalConfig uri tcRes

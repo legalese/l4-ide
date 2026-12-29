@@ -93,8 +93,12 @@ traceCmd opts = do
   (errs, (mTc, mEval)) <- runOneshot evalConfig opts.traceFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp
-    mtc   <- Shake.use Rules.SuccessfulTypeCheck uri
-    meval <- Shake.use Rules.EvaluateLazy uri
+    mtc   <- Rules.useCheckedTypeCheck uri
+    -- a module whose imports did not all check is not evaluated, as one that
+    -- does not typecheck is not (legalese/l4-ide#1485)
+    meval <- case mtc of
+      Nothing -> pure Nothing
+      Just _  -> Shake.use Rules.EvaluateLazy uri
     pure (mtc, meval)
   putDiagnostics errs
 
