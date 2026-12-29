@@ -1,0 +1,11 @@
+-- legalese/l4-ide#1567. An input or local that is itself a function still
+-- hides a constructor of its name, so `the holiday` below is the input, and
+-- what it gives is a STRING where a `Day of a holiday` is asked for.
+
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+GIVEN `the holiday` IS A FUNCTION FROM STRING TO STRING
+GIVETH A `Day of a holiday`
+`the input is applied` MEANS `the holiday` "1 March"

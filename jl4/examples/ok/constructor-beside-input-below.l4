@@ -1,0 +1,35 @@
+-- legalese/l4-ide#1567, the cases of constructor-beside-input.l4 with every
+-- definition below its use. Both orders answer alike.
+
+#EVAL `beside an input` `New Year`
+#EVAL `beside an input, by name` `Labour Day`
+#EVAL `beside a local`
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` (`the day of` `the holiday`)
+    WHERE
+        `the holiday` MEANS `Labour Day`
+
+-- the same, written with WITH
+GIVEN `the holiday` IS A Holiday
+GIVETH A `Day of a holiday`
+`beside an input, by name` MEANS
+    `the holiday` WITH `when it falls` IS `the day of` `the holiday`
+
+-- the input `the holiday` is a Holiday, so `the holiday` (…) builds the answer
+GIVEN `the holiday` IS A Holiday
+GIVETH A `Day of a holiday`
+`beside an input` MEANS `the holiday` (`the day of` `the holiday`)
+
+GIVEN holiday IS A Holiday
+GIVETH A STRING
+`the day of` holiday MEANS
+    CONSIDER holiday
+    WHEN `New Year` THEN "1 January"
+    WHEN `Labour Day` THEN "1 March"
+
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`

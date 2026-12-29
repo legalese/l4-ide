@@ -851,6 +851,15 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   carries no source range on its `getOriginal`; a `WHERE` binding in the same position renders
   "`amount (defined at …)`" and fails identically.
 
+  **Head of an application (2026-12-30, legalese/l4-ide#1567; decided by Claude 2026-12-29,
+  pending Meng's review).** A second exception: where the name is written with inputs after it (or
+  with `WITH`), and no input or local of the name could be applied (its type is not a function, nor
+  still unknown), a constructor or selector of the name is what is applied
+  (`LocalsSpareIfNotApplicable`, `TypeCheck/Types.hs`). A local that could be applied shadows as
+  before, and so does every local where there are no inputs after the name, or where every name
+  written after `WITH` is a section input. Fixtures: `ok/constructor-beside-input.l4` and
+  `not-ok/tc/constructor-beside-function-input.l4`.
+
   **Why not fix it once in `resolveTermFiltered` for every occurrence** (sparing
   selectors/constructors from the locals filter unconditionally, mirroring FIX B's
   value-bindings-on-both-ends restriction): measured on this tree, that turns a bare occurrence

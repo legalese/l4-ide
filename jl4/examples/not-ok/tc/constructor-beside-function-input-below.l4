@@ -1,0 +1,10 @@
+-- legalese/l4-ide#1567, constructor-beside-function-input.l4 with the
+-- constructor declared below the rule. The input still hides it.
+
+GIVEN `the holiday` IS A FUNCTION FROM STRING TO STRING
+GIVETH A `Day of a holiday`
+`the input is applied` MEANS `the holiday` "1 March"
+
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING

@@ -42,6 +42,8 @@ For B5 to B8, go outwards from the read to the first rule that binds the name (a
 
 - B5. If that rule binds it, the read is that, silently, whatever the types: a local `age MEANS "x"` where a number is wanted is `check/type-mismatch`.
   The one exception, #1567: a constructor where only it fits, as `main` loads such files today.
+  Built (2026-12-30; decided by Claude 2026-12-29, pending Meng's review): a constructor or selector where the name is applied to inputs and no input or local of the name could be applied.
+  Not built: a constructor where only it fits but the name has no inputs after it.
 - B6. If two of its inputs open it, the read is refused whatever the types: `check/opened-field-collision-at-read` at the read, `check/opened-field-collision-at-opening` at the later input.
   So `main` will refuse `sum (map age ps)` with two `Person` inputs, which it answers today; no file of `main` or Commons does this.
 - B7. If one input opens it, the field is weighed against every meaning from outside the rule: a definition, a constructor, or an enclosing rule's input, local, lambda input or pattern variable; not an enclosing rule's field, which it beats.
@@ -76,7 +78,7 @@ It needs nothing `main` lacks (not section `GIVEN`s, for which B7 and B8 are not
 
 - On `unstable` the field wins whatever the types: `check/type-mismatch` where only the other fits, the field where both do (with `lint/opened-field-shadows-definition` beside a constructor or definition; `check/ambiguous-identifier` beside one below); #1530 (open) is the constructor half of B7 and B8.
   Of the 12,626 files of `main` and Commons on 2026-12-29, `unstable` refused 8 (one encoding) that B7 would load as `main` does; B8 would refuse none that both load (enclosing inputs not searched).
-- #1567 (open): B5's exception; a `WHERE` local or an input wins.
+- #1567 (open): B5's exception is built only where the name is applied to inputs; elsewhere a `WHERE` local or an input wins.
 - #1568 (open): a name defined below with no `GIVETH` is refused by `PLUS` and others.
 - #1569 (open), both builds: `c's rate` is ambiguous where a definition `rate` comes later.
 

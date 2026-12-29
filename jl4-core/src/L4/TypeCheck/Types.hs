@@ -2776,7 +2776,12 @@ data LocalShadowing
   | LocalsSpareSelectors
     -- ^ projection-label occurrence (@base's l@): a local shadows same-named
     -- VALUE bindings, but selectors and constructors stay in the running.
-  deriving stock (Eq, Show)
+  | LocalsSpareIfNotApplicable (Type' Resolved -> Bool)
+    -- ^ the name heads an application (legalese\/l4-ide#1567; decided by Claude
+    -- 2026-12-29, pending Meng's review). The predicate says whether a type
+    -- could be a function's. Where no local of the name could be applied, and
+    -- there is a constructor or selector of the name, the application is of one
+    -- of those. A local that could be applied shadows as usual.
 
 -- | Resolve the LABEL of a record projection @base's l@ (smucclaw\/l4-ide#930).
 --
@@ -2888,11 +2893,17 @@ resolveTermFilteredIn shadowing p viab n kont = do
   -- applies: it competes, by type, with whatever the name resolves to without
   -- it, and so does not shadow a function that the rule applies.
   let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
+      constructorsAndSelectors = [ c | c@(_, isVal, _, _) <- viable, not isVal ]
       isKept (_, isVal, u, _) = u `Set.member` locals || case shadowing of
-        LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
+        _                    -> False
       candidates0
         | null localCandidates = viable
+        -- The head of an application that no local of the name could be.
+        | LocalsSpareIfNotApplicable mayApply <- shadowing
+        , not (any (\ (_, _, _, (t', _)) -> mayApply t') localCandidates)
+        , not (null constructorsAndSelectors)
+        = constructorsAndSelectors
         | otherwise            = filter isKept viable
       -- FIX B (spec §5.3: proximity dominates type-direction). A same-module
       -- value binding whose type is still an unresolved 'InfVar' is a forward

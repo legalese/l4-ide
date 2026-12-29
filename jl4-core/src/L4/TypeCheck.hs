@@ -6282,7 +6282,8 @@ inferApp argContext ann n es = asValue do
         -- leaves no arguments: every candidate then succeeds, the fork sees
         -- two or more, and appends the fallback anyway.
         (viab, known) <- appCandidateFilter es
-        resolveTermFiltered (const True) viab n \ (rn, pt) -> local known do
+        shadowing <- if null es then pure LocalsShadowAll else appliedHeadShadowing
+        resolveTermFilteredIn shadowing (const True) viab n \ (rn, pt) -> local known do
           -- A call of a mixfix rule has all its words on its name
           -- ('phraseOutcome'); each word after the first tells of the rule as
           -- the first does.
@@ -6292,7 +6293,8 @@ inferApp argContext ann n es = asValue do
           pure (App ann rn res, rt)
 
       variadicRescue = do
-        (rn, pt) <- resolveTerm n
+        shadowing <- appliedHeadShadowing
+        (rn, pt) <- resolveTermFilteredIn shadowing (const True) (const True) n pure
         t <- instantiate pt
         case t of
           Fun _ [MkOptionallyNamedType _ _ argT] _
@@ -6338,6 +6340,32 @@ inferApp argContext ann n es = asValue do
 -- ----------------------------------------------------------------------------
 -- Phrases
 -- ----------------------------------------------------------------------------
+
+-- | Could a name of this type be applied to inputs? A function can, and so can
+-- a name whose type is not known yet. A name whose type is a synonym of a
+-- function type is a function: @GIVEN f IS A Pricer@ with @DECLARE Pricer IS A
+-- FUNCTION FROM NUMBER TO NUMBER@. The synonym is looked through with
+-- 'pureExpandSynonym', which reads only the environment, as the phrase reader
+-- does.
+mayBeFunction :: CheckEnv -> Type' Resolved -> Bool
+mayBeFunction env = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Bool
+    go fuel = \ case
+      Fun {} -> True
+      Forall _ _ t -> go fuel t
+      InfVar {} -> True
+      TyApp _ r targs
+        | fuel > 0, Just t <- pureExpandSynonym env r targs -> go (fuel - 1) t
+      _ -> False
+
+-- | The shadowing rule for the head of an application with inputs
+-- (legalese\/l4-ide#1567; decided by Claude 2026-12-29, pending Meng's review):
+-- an input or local that cannot be applied does not hide a constructor or
+-- selector of its name there. Everywhere else a local shadows every binding of
+-- its name.
+appliedHeadShadowing :: Check LocalShadowing
+appliedHeadShadowing = asks (LocalsSpareIfNotApplicable . mayBeFunction)
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome
@@ -6598,19 +6626,7 @@ phraseOutcome env ann items =
       us -> any mayApply us
       where
         mayApply u = case Map.lookup u env.entityInfo of
-          Just (_, KnownTerm t _) -> mayBeFunction synonymExpansionFuel t
-          _ -> False
-        -- A name whose type is a synonym of a function type is a function:
-        -- @GIVEN f IS A Pricer@ with @DECLARE Pricer IS A FUNCTION FROM NUMBER
-        -- TO NUMBER@. The synonym is looked through with 'pureExpandSynonym',
-        -- which reads only the environment, as this phrase reader does.
-        mayBeFunction :: Int -> Type' Resolved -> Bool
-        mayBeFunction fuel = \ case
-          Fun {} -> True
-          Forall _ _ t -> mayBeFunction fuel t
-          InfVar {} -> True
-          TyApp _ r targs
-            | fuel > 0, Just t <- pureExpandSynonym env r targs -> mayBeFunction (fuel - 1) t
+          Just (_, KnownTerm t _) -> mayBeFunction env t
           _ -> False
 
     build :: Reading -> Expr Name
@@ -7856,7 +7872,11 @@ inferExpr' expected g =
       -- them are rivals depends on the inputs this site names.
       binderSupplies <- traverse (\ (MkNamedExpr _ nm _) -> isSectionBinderSupply nm) nes
       assign #overloadedCallees Map.empty
-      (rn, pt) <- resolveTerm n
+      -- @x WITH …@ heads an application too (#1567), unless every name written
+      -- is a section input, which a value takes as well.
+      shadowing <-
+        if null nes || and binderSupplies then pure LocalsShadowAll else appliedHeadShadowing
+      (rn, pt) <- resolveTermFilteredIn shadowing (const True) (const True) n pure
       rivals <- Map.findWithDefault [] (getUnique rn) <$> use #overloadedCallees
       let binderOnly = not (null nes) && and binderSupplies
           nameRivals = filter (couldTakeNamedSite binderOnly) rivals
