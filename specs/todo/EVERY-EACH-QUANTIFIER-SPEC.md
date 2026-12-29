@@ -1532,13 +1532,14 @@ Rulings on the build, recorded 2026-10-25:
 **Business-day clauses: reading (a) deferred, 2026-10-24 (assumed, not ruled; the library is a draft, its function names ruled).**
 A clause that mentions business days or public holidays is either (a) a condition on the act ("service may not be effected on a Sunday") or (b) arithmetic on the deadline ("if the fifth day falls on a Saturday, the next business day").
 B6 already puts (b) in a library, and `jl4-core/libraries/calendar.l4` now is that library (its function names were ruled on 2026-10-24, card CAL, option A as revised; `ACT-TIME-GUARD-SPEC.md` §7).
-Reading (a) is writable today as an act-carried day under `PROVIDED`, which is already house style; no act-time noun or binder is built.
+Reading (a) is writable today as an act-carried day under `PROVIDED`, which is already house style; no act-time noun or binder is built (true in October 2026; since then `THE TIME OF THE ACTION` is: [its page](../as-built/what-became-of-a-duty.md); the library: [business days](../as-built/day-libraries.md#business-days-and-holidays)).
 Evidence: `EVERY-EACH-WINDOW-CORPUS-EVIDENCE-2026-09-16.md` §5 counts "weekend / holiday / period rollover" at 22 (contracts) and 16 (legislation) of 1,520 sampled hits per register, and business-, working-, trading- or banking-day units at 242 and 83.
 Two single-labeller re-reads of the 3,040 sampled contexts found no case of reading (a) (reported by the design panel, not re-run here).
 The limit is the instrument's: it samples deadline phrases, so it cannot see a stand-alone prohibition such as "no service on a Sunday", and reading (a) is unmeasured, not absent.
 **Trigger for revisiting:** build an act-time noun or binder when two independent encodings need reading (a) and the act-carried day is unacceptable for them, and rule its spelling on a bench.
 **Precondition for any `AT name` clause:** `Parser.hs:1066-1072` parses `#CONTRACT expr [STARTING] AT expr WITH`, so an `AT name` suffix on an action inside a contract expression is ambiguous with the directive's own `AT`; the directive head must be guarded first.
 **Open, for a ruling:** should an act passed over by a false `PROVIDED` leave a run-time note?
+(Since then `l4 run` prints a note, `HISTORY EVENTS PASSED OVER`, that says a guard was false, but only under a trace that ends `FULFILLED`; under one that ends in a breach, or still runs, it says nothing: run 2026-12-29.)
 Today it is silent in `l4 run` (measured 2026-10-24, `jl4/examples/ok/calendar-rollover.l4`) and `l4 lts --steps` lists it as "passed over", while an early act under `AFTER` gets a note (R-X6).
 Detail, the fixtures and what was measured: `ACT-TIME-GUARD-SPEC.md`.
 

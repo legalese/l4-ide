@@ -7,6 +7,8 @@ date library (and the lowering support beneath it) is designed against the full 
 against whichever backend shipped last. Add a subsection when your backend discovers a
 requirement; do not silently satisfy it locally without recording it here._
 
+> How a date or a time is read from text, on `unstable` and on `main`, is another matter, and is built: [dates from text](../as-built/dates-from-text.md) (checked 2026-12-29).
+
 ## 1. Why a ledger
 
 Every backend so far has re-derived date handling independently, and the divergences are

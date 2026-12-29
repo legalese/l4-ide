@@ -47,7 +47,7 @@ None needs anything that `main` lacks.
 - D3. `JSONENCODE` of a `LEFT` or `RIGHT`, at any depth: `{"RIGHT":1}` on `main`, which `JSONDECODE` refuses on both; `{"RIGHT":[1]}` on `unstable`, which Meng ruled for `main` too ([`JSONENCODE`](../../doc/reference/builtins/http-json.md#jsonencode), E1b).
   The array on both: `CONCAT "{\"RIGHT\":", JSONENCODE (LIST v), "}"` in a `CONSIDER`; so too `LEFT`.
   For an `EVENT`, keep `main`'s form: `unstable` stops (#1606).
-- D4. A `DATETIME` text with no zone, under `TIMEZONE IS "Asia/Singapore"`: `JSONDECODE` reads `"2026-01-31T10:30:00"` as 10:30 UTC on `main`, in Singapore on `unstable` ([export boundary](export-boundary.md), Z1b).
+- D4. A `DATETIME` text with no zone, under `TIMEZONE IS "Asia/Singapore"`: `JSONDECODE` reads `"2026-01-31T10:30:00"` as 10:30 UTC on `main`, in Singapore on `unstable` ([dates from text](dates-from-text.md), T1 and T2; the ruling, [export boundary](export-boundary.md), Z1b).
   `TODATETIME` gives `NOTHING` on `main`.
   With `Z` or `+08:00`, both agree.
   A `DATE` text with a time, or a `TIME` with a zone, `main` reads and `unstable` refuses.

@@ -2,6 +2,8 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: both halves are built: the library of business days, `IMPORT calendar` (§3, §6, §7), merged into `unstable` on 2026-12-05 (legalese/l4-ide#922), and a condition on the day of the act, `PROVIDED THE TIME OF THE ACTION > 3`, which §5 puts off and which was built later (`NORM-LOG-SPEC.md` §6.4).
 `main` has neither.
+What is built, for a reader who starts from `main`: [business days and holidays](../as-built/day-libraries.md#business-days-and-holidays), and [when the act was done](../as-built/what-became-of-a-duty.md).
+From here on: the design record of October and December 2026. Where it differs from those pages, the pages are right.
 
 **Status (older): draft (2026-10-24); the library, fixtures, doc page and skill were reworked on 2026-12-02 for card U2.**
 The function names are ruled (card CAL, 2026-10-24, §7).
@@ -49,6 +51,7 @@ Reading (a) is **unmeasured**, not absent.
 **Reading (b) needs no compiler work.** The anchor slot already takes an expression (`WITHIN 0 OF <expr>`, §5.1.3 W3).
 Measured 2026-10-24: `jl4/examples/ok/calendar-rollover.l4` (one assertion, 20 traces) gives the same 21 results, line for line, on this branch's `l4` and on an older installed `l4` (`~/.local/bin/l4`, a `dev` build linked 2026-09-28, commit not recorded), and that older `l4` also runs all 47 checks of `calendar.l4` as it then was (`calendar.l4` beside the fixture, no `JL4_LIBRARY_PATH`).
 So the library and that fixture do not depend on B1.
+(On `main`, release 1.7.126, run 2026-12-29: the library checks and its 176 assertions hold, and the fixture does not parse, because there is no `WITHIN … OF` there.)
 
 **Reading (a) is writable today, as an idiom that is already house style.** The act carries its own day as a field and `PROVIDED` reads it: `jl4/examples/legal/ceo-performance-award.l4` (`MUST vest earned shares tranche no date PROVIDED … date AT LEAST vesting date`) and `jl4/examples/legal/ny-environmental-7.3.l4`.
 A `PROVIDED` that is false passes the act over for every modal alike: `jl4-core/src/L4/EvaluateLazy/Machine.hs`, the `ValBool False` branch of the guard (lines 4500-4507 on this branch at its head of 2026-12-06), logs `GuardFailed` only when the deontic log is on and then calls `tryNextEvent`.
@@ -111,7 +114,7 @@ Those are not the ACTUS codes: checked 2026-10-25 against `actusfrf/actus-dictio
   Holiday data has its own provenance and goes one module per jurisdiction on the template of `jl4/examples/ok/closing-the-loop/feiertage.l4`, whose `gesichert` predicate is the honest pattern for a table that runs out.
 
 **Reading (a): deferred, with a written trigger.**
-No act-time noun or binder is built.
+No act-time noun or binder is built (true in October 2026; `THE TIME OF THE ACTION` has been built since, see §5).
 The documented form is the act-carried day under `PROVIDED` (fixture §2, §3, §5, §6).
 The trigger for revisiting is §5.
 
@@ -120,7 +123,7 @@ The trigger for revisiting is §5.
 So reading (b) can count from the previous act's own stamp instead of a day the act carries: ``WITHIN 0 OF (`next business day on or after` `weekdays only` (THE JOIN PLUS 5))`` (`jl4/examples/ok/calendar-rollover-join.l4` §1, FULFILLED on Monday, BREACHED on Tuesday).
 That fixture is kept in its own file and commit so the library and the main fixture do not depend on B1 (measured 2026-10-24: the older `l4` rejects it, "unexpected (" at the bracket that opens `(THE JOIN PLUS 5)`).
 It also pins the trap that `THE JOIN` in a continuation's `PROVIDED` is the **previous** act (§3 of that file: notice Friday, payment Saturday, FULFILLED), already taught in consequences.md, "The anchor words as values", third bullet.
-`THE JOIN` does not serve reading (a): there is no noun for the act under test.
+`THE JOIN` does not serve reading (a): there is no noun for the act under test (there is one since: `THE TIME OF THE ACTION`).
 
 ## 4. Grafted from the rejected binder design
 
@@ -131,12 +134,14 @@ It lost on evidence (zero measured demand for (a); it collides with B1; it chang
    With the act-carried-day idiom, `PARTY Landlord DOES serve <Monday> AT <Saturday>` is judged on the Monday it carries and counts.
    Pinned as a known silent wrong answer: `calendar-rollover.l4` §4, FULFILLED.
    This is the standing case for a later act-time binder or `THE ACT`; only such a construct closes it.
+   (Built since: ``PROVIDED `is a business day` `weekdays only` (THE TIME OF THE ACTION)`` reads the `AT` stamp, and passes over the Saturday act; run 2026-12-29.)
 2. **Two pre-existing crashes, to be filed upstream regardless of this design (its probes p9 and p5).**
    A kept `SHANT`'s `HENCE`, and a barrier's `HENCE`, that name a pattern binder of the action pass `l4 check` and fail at run time with "Internal error: d is not in scope. Please report this as a bug."
    p9 reproduced 2026-10-24 on `lang/act-time-guard`: a `SHANT deliver d WITHIN 5 HENCE … WITHIN 0 OF (d PLUS 10)` with no delivery checks with exit 0 and runs with exit 1 and that message.
    p5 not reproduced here; it rests on that design's probe.
    The root is grep-confirmed: `jl4-core/src/L4/TypeCheck.hs` `checkDeontonBody` (line 3908 on this branch at its head of 2026-12-06; the check is at line 3923) checks `hence` under `extendKnownMany boundByPattern` for every modal, and a kept `SHANT` reaches its `HENCE` with no act, so nothing binds `d`.
    **Not filed in this sitting** (the brief forbids filing issues); owed.
+   (Filed since as legalese/l4-ide#1306, and closed: on 2026-12-29 `l4 check` refuses p9, `check/unknown-identifier`.)
 3. **A bare `AT name` binder would swallow the `#CONTRACT … AT start` head.**
    `jl4-core/src/L4/Parser.hs:1066-1072` parses `#CONTRACT expr [STARTING] AT expr WITH`, and the first `expr` is a `singleLineExpr`, so an `AT name` suffix on an action inside a contract expression is ambiguous with the directive's own `AT`.
    A precondition for any future `AT name` binder: guard the directive head (an Env flag, or a distinct keyword).
@@ -150,6 +155,7 @@ It lost on evidence (zero measured demand for (a); it collides with B1; it chang
 Preconditions recorded for that build: §4 point 3 (the directive head), and the scoping rework that §4 point 2 already owes.
 
 **Open, for a ruling, not part of this design.** Should a guard failure produce a run-time note?
+(Since then `l4 run` prints a note, `HISTORY EVENTS PASSED OVER`, that says a guard was false, but only under a trace that ends `FULFILLED`; under one that ends in a breach, or still runs, it says nothing: run 2026-12-29.)
 Today an act refused by `PROVIDED` is silent in `l4 run`: measured, no line of `l4 run calendar-rollover.l4` mentions it, while `l4 lts --steps` prints "the act matched but its condition did not hold; passed over" (`jl4-core/src/L4/Lts/List.hs:621`).
 An early act under `AFTER` does get a note (R-X6).
 A party who acts on a holiday and believes it counted gets exit 0.
@@ -174,7 +180,7 @@ That script is not kept in the tree, and the comparison was **not re-run on the 
 The fixtures cover: a deadline rolling to the next business day (§1, and over a listed holiday in §7); "provided not a public holiday" with a `GIVEN` list of holiday dates on a date-serial trace (§6); reading (a) with its "guard does not move the deadline" case (§2); (a) and (b) composed (§3); the p10 silent case (§4); a `SHANT` off business days (§5); deemed receipt (§8).
 
 **Not built, named so they are not lost.**
-The upstream issues for p9 and p5 (§4 point 2).
+The upstream issues for p9 and p5 (§4 point 2; filed since, #1306, and closed).
 The Reg CF `` `five business days` MEANS 5 `` fix, which lands in `legalese/commons` first and then `etc/sync-canon.mjs --bump`; this library deliberately does not reuse the name `` `business days after` `` that `regcf-denovo.l4:444` defines.
 Jurisdiction holiday modules: the United Kingdom's and Singapore's have since landed in `legalese/commons`, and this library builds none.
 The comment at `jl4/examples/canon/us/regcf/cleanroom/regcf-denovo.l4:425` ("NO holiday calendar exists in any L4 library"), which card U2's condition 5 corrects in commons first; not made here.
@@ -207,7 +213,7 @@ The first thing such a library would have to settle is the mismatch recorded in 
 
 **U3, ruled 2026-12-02** (Meng, card U3 of the same bench, option A, accepted; his lean, typed before he opened the recommendation, verbatim: "can we allow the spec to just talk in terms of working days? the evaluator would still have to know the specific dates."; bench https://claude.ai/artifact/RVgwe8LAx2ye2sWuha8gA4). Meng's marks are as GM copied them (2026-12-02T09:48Z); the recommendation is word for word from GM's saved copy of the published page (version 5, published 2026-12-02T09:15:59Z), which GM compared with the page; the page is the authority. Recommendation accepted: "A: jurisdiction holiday tables live in legalese/commons." Why: keep the core library small, as you said for the standards libraries, and keep each table’s provenance (official source, licence, retrieval date) beside the data, which is how commons already treats sources. A correction then reaches an encoding by a checked file copy rather than by a release on two tracks. 1. This reads “the library” in B6 as including a commons module imported by copy. The jurisdiction-free calendar functions from #744 stay in jl4-core/libraries. 2. Condition precedent: a commons check that fails when a recorded copy’s sha256 differs from its original lands with the first table. 3. One module per jurisdiction at subjects/<jur>/\_jurisdiction/library/; where holidays differ within it, the predicate takes a place argument, as feiertage.l4 takes a Land. Typed as card U2 rules. 4. Each module states its official source, licence, retrieval date, and the first and last day it covers. Where a holiday can be computed (a fixed date, a movable feast), it is computed; only proclaimed days are tabulated. 5. Outside its window the calendar refuses, naming the table and its last day. Because a refusal inside a deadline is a Warning with exit 0, the study’s gate reads diagnostics for it, not exit codes. A second calendar whose name says it is provisional counts weekends only beyond the table, for planning. 6. An encoding that imports a table holds a copy and records the original’s path and sha256; a deployment ships its copy in the bundle. 7. Singapore, the United Kingdom and Israel come first. Israel’s table is transcribed, not computed. Whether each official source can be fetched is checked before its module is promised. 8. The skill’s holiday advice (04-dates-and-periods.md:744, builtins.md:214) is updated to say where tables live and how to copy one. Nothing of U3 is built by this library: the first holiday table is a later change in `legalese/commons`.
 
-Still assumed, not ruled: that `TRUE` means a business day (a positive calendar); the 366-day search bound; `business days between` excluding the first day; reading (a) deferred until two encodings need it. The calendar's type is ruled by U2 above; the refusal below day number 365 is kept for the day-number entry form by U2's condition 2, and the 693,960 spreadsheet guard is not decided. The same refusal also applies to the DATE forms, so a date before 1 January 0001 is refused: that is the first draft's behaviour kept, and its application to DATE values is decided by Claude 2026-12-02, pending Meng's review.
+Still assumed, not ruled: that `TRUE` means a business day (a positive calendar); the 366-day search bound; `business days between` excluding the first day; reading (a) deferred until two encodings need it (built since, see §5). The calendar's type is ruled by U2 above; the refusal below day number 365 is kept for the day-number entry form by U2's condition 2, and the 693,960 spreadsheet guard is not decided. The same refusal also applies to the DATE forms, so a date before 1 January 0001 is refused: that is the first draft's behaviour kept, and its application to DATE values is decided by Claude 2026-12-02, pending Meng's review.
 
 ## 8. Retention
 
