@@ -215,6 +215,8 @@ Everything already landed here stays.
 **The enterprise edition, built when the private repository `legalese/l4-verify` is present:** every verification backend not built on 2026-10-30 (Promela/Spin, Alloy, Maude, Lean, F\*, a cvc5 cross-check mode of `l4 prove` (not built; the community fallback is not it), the Model Checking Contest tools, Apalache and TAPAAL runs), and the product layer: running every installed checker on a user's rules and comparing verdicts, counterexample explanation for lawyers, LLM-in-the-loop formalisation, capability comparisons, and any hosted service.
 The design documents and user documentation for enterprise features live in `l4-verify`, not in this repository's public `specs/` and `doc/`.
 
+What is built, for a reader who starts from `main` (checked 2026-12-30): [your own commands in `l4`](../as-built/extensions-and-proleg.md), part 1.
+
 **Mechanism** (items 1 and 2 landed on 2026-12-03 UTC with legalese/l4-ide#923, the carry of #780, merged as 0dd4bfd8d. Items 3 and 4 are written, on the other side, but neither has yet built against what landed: the private `legalese/l4-verify`, created on 2026-10-30, holds `l4-verify.cabal`, an executable `l4-ee` that is `mainWith` the enterprise extensions with the edition `enterprise` (item 3; shipping it as `l4` in a distribution is not built), and a workflow that builds `l4-ee` against the head of `unstable` every 12 hours (item 4). Until #923 merged on 2026-12-03, that build could not succeed, because `unstable` had no `library l4-cli` for it to link; whether `l4-ee` builds against 0dd4bfd8d is not measured here. Until that merge this line read: on 2026-12-02 `cabal.project` has no `optional-packages:` and #780, the draft that adds the extension hook, is open):
 
 1. `l4`'s command table moves from the `l4` executable's private modules (`jl4/app/L4/Cli/*`, until #923 `other-modules` of `executable l4` in `jl4/jl4.cabal`) into a library with an extension hook, so another package can add verbs and `--emit` targets. The community `l4` is that library with no extensions. **Landed:** the public sublibrary `l4-cli` of `jl4` (`jl4/jl4.cabal:35-37`), whose `L4.Cli.Extensions` (`jl4/app/L4/Cli/Extensions.hs`) says what an extension can add; `executable l4` is `mainWith noExtensions` (`jl4/l4/Main.hs:10`).
@@ -421,7 +423,8 @@ Places where two documents could plausibly own the same design. Proposed owners;
 sign-off from both sides' specs in their next revision.
 
 - **S1 — PROLEG.** Covered as #258's fourth leg _and_ by standalone branches
-  (`origin/claude/aug2026-proleg`, `origin/mengwong/proleg-scaffold`) with a two-way ambition.
+  (`origin/claude/aug2026-proleg`, `origin/mengwong/proleg-scaffold`) with a two-way ambition
+  (on 2026-12-30 neither direction is built: [as built, part 2](../as-built/extensions-and-proleg.md)).
   **Proposed:** #258 owns the forward lowering (it is one emitter over `L4.Relational`); the
   PROLEG branches own reverse-direction and scaffold work. Needs a reconciliation note in both.
 - **S2 — s(CASP)/Blawx.** #258 §5.2 treats s(CASP) as its ASP dialect; PR #261 consumes s(CASP)
