@@ -40,16 +40,17 @@ spec :: FilePath -> Spec
 spec bin = tooLong bin >> decodeSpec bin
 
 -- | A batch case is decoded by JSONDECODE, so a number in it that is too long
--- to write out in full is refused.
+-- to write out in full is refused, by a run and by @--validate-only@, which
+-- decodes with the run's decoder (legalese/l4-ide#1559).
 tooLong :: FilePath -> Spec
-tooLong bin = it "l4 batch refuses a number too long to write out in full, from JSON and from CSV" $
+tooLong bin = it "l4 batch refuses a number too long to write out in full, from JSON and from CSV, and so does --validate-only" $
   withSystemTempDirectory "too-long" $ \tmp -> do
     let rules = tmp </> "rules.l4"
     writeFile rules "@export Is it positive\nGIVEN n IS A NUMBER\nGIVETH A BOOLEAN\nbig n MEANS n GREATER THAN 0\n"
     writeFile (tmp </> "cases.json") "[{\"n\": 1e999999999}]"
     writeFile (tmp </> "cases.csv") "n\n1e999999999\n"
-    forM_ ["cases.json", "cases.csv"] $ \input -> do
-      Output code sout _ <- runL4 bin ["batch", rules, "--inputs", tmp </> input]
+    forM_ [(input, extra) | input <- ["cases.json", "cases.csv"], extra <- [[], ["--validate-only"]]] $ \(input, extra) -> do
+      Output code sout _ <- runL4 bin (["batch", rules, "--inputs", tmp </> input] <> extra)
       code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("at most 1024 zeros or decimal places" `isInfixOf`)
 
