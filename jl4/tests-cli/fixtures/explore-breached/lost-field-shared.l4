@@ -1,9 +1,10 @@
 -- legalese/l4-ide#1436: an act that the log does not read by its values. The prohibition is violated by `wrap (deep 16)`, a tree
 -- that shares itself: a pair of two equal references nested 16 deep is 16 parts in memory and 65,536 for a walk that keeps
 -- no memory of what it has seen (2^25 at 25 deep, which a walk without a limit does not finish). The walk that writes an act by
--- its values looks at no more than twenty thousand parts and gives up, and the line is left without the act, as for an act
--- whose fields were not forced, and the graph says so (UNTRIED, exit 2). `--from-trace` explores from the position that the
--- #TRACE leaves, which holds the failure of the lost side.
+-- its values looks at no more than twenty thousand parts and gives up; since legalese/l4-ide#1528 the line then takes the act as the
+-- #TRACE wrote it, because carol did one act at day 1, and the graph has nothing untried (it said UNTRIED, exit 2, before).
+-- `--from-trace` explores from the position that the #TRACE leaves, which holds the failure of the lost side.
+-- With two acts of carol's at day 1: lost-field-two-acts.l4.
 
 IMPORT prelude
 

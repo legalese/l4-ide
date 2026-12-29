@@ -1,0 +1,38 @@
+-- legalese/l4-ide#1528 and #1436: two acts of one party at one instant, one of which violates the prohibition. The violating act is
+-- `wrap (deep 16)`, a tree that shares itself, which the walk that writes an act by its values gives up on (see lost-field-shared.l4).
+-- Carol did two acts at day 1, `stop` and `wrap (deep 16)`, and the step log prints the act that showed the failure with a heap address
+-- for its field, which is new in each replay, so it does not give the act's value: the line holds both acts of that instant, in the order
+-- they came, and the graph has nothing untried. It said UNTRIED (exit 2) before legalese/l4-ide#1528. The test checks the exit and the coverage line; that the two
+-- orders are two states is checked on a contract of its own, in section 19 of LtsExploreSpec.
+
+IMPORT prelude
+
+DECLARE Person IS ONE OF carol, dave
+DECLARE Tree IS ONE OF
+  leaf
+  node HAS left IS A Tree
+           right IS A Tree
+DECLARE Act IS ONE OF
+  wrap HAS body IS A Tree
+  stop
+
+GIVEN n IS A NUMBER
+GIVETH A Tree
+`deep` n MEANS IF n EQUALS 0 THEN leaf ELSE node t t
+  WHERE t MEANS `deep` (n MINUS 1)
+
+GIVEN t IS A Tree
+GIVETH A NUMBER
+`depth` t MEANS
+  CONSIDER t
+  WHEN leaf THEN 0
+  WHEN node l r THEN 1 PLUS `depth` l
+
+GIVETH A DEONTIC Person Act
+`two sides` MEANS
+       (PARTY carol SHANT wrap b PROVIDED `depth` b EQUALS 16 WITHIN 10)
+  ROR  (PARTY dave MAY stop WITHIN 10 HENCE BREACH BY dave BECAUSE "y")
+
+#TRACE `two sides` AT 0 WITH
+  PARTY carol DOES stop AT 1
+  PARTY carol DOES wrap (`deep` 16) AT 1
