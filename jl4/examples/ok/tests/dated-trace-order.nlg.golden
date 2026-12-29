@@ -1,0 +1,5 @@
+executing contract `sale` at 1 June 2026 with the following events: party `Ann` did `pay` at 4 June 2026 party `Bob` did `ship` at 4 June 2026
+executing contract `sale` at 1 June 2026 with the following events: party `Bob` did `ship` at 4 June 2026 party `Ann` did `pay` at 4 June 2026
+executing contract `sale` at 1 June 2026 with the following events: party `Bob` did `ship` at 5 June 2026 party `Ann` did `pay` at 4 June 2026
+executing contract `sale` at 1 June 2026 with the following events: party `Ann` did `pay` at 31 May 2026
+executing contract `sale` at 1 June 2026 with the following events: party `Ann` did `pay` at 4 June 2026 party `Bob` did `ship` at 5 June 2026 `WAITUNTIL` with 3 June 2026

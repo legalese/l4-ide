@@ -1,6 +1,10 @@
 # L4 → yscript export: `l4 yscript`
 
-## Status: proposed, not landed (2026-09-21)
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export yscript FILE`, on `unstable` since 2026-09-22 (legalese/l4-ide#455); R1 to R5 say what it accepts and what it refuses, and R6 has the command under its first name, `l4 yscript`.
+The facts of R3 can also be the inputs of a section.
+`main` has no `l4 export`.
+
+## Status (older): proposed, not landed (2026-09-21)
 
 This spec is the scoping document for a new, narrow, **one-way** (L4 → yscript, no import) export backend targeting AustLII DataLex's `yscript` rule language.
 Commissioned by Meng 2026-09-21, following up on the research memo [`DATALEX-YSCRIPT-RESEARCH.md`](../research/DATALEX-YSCRIPT-RESEARCH.md) (2026-09-08/09), which concluded the fragment is worth backlogging but built nothing.

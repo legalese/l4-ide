@@ -1,6 +1,10 @@
 # Presumption and assertion: the contract for evaluators and exporters
 
-**Status:** proposed, 2026-10-09, revised the same day after four rounds of Opus adversarial review (§14 says what each changed); nothing in this document is built.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: two small parts are built: the mark `@nonassertable` on a definition (§6), which is read, kept and printed and on which nothing acts yet, and the choice between a soft and a hard reading of an input that was left out, as `--presumption` of `l4 batch` and `presumption` of a service request (§1 only names it; `../TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.1 describes it).
+Not built: a request that asserts a named step, the `asserted` list in the answer (§4), and a presumption on a named step (§7).
+`main` has none of it.
+
+**Status:** proposed, 2026-10-09, revised the same day after four rounds of Opus adversarial review (§14 says what each changed); nothing in this document is built (older; see the line above).
 It is the normative statement of a design whose measurements are in `../PRESUMPTION-SCENARIOS.md` and whose founding ruling is §7 there (Meng, 2026-10-09, in chat): named derived nodes may be asserted by a request, default-open, opted out by `@nonassertable`, with an `asserted` list in the answer.
 That ruling is recorded in `UNKNOWN-EVALUATION-SPEC.md` §5 (2026-10-09, the revision that carries this document), so by repo `CLAUDE.md` §4 it is decided; what it decides, and what it leaves assumed or proposed, is stated there.
 The bench "Presumption and Assertion" (`claude.ai/artifact/M9L8KvYihHAoUgwHrqWevm`) has since ruled cards C1 to C6b, 2026-10-10 to 2026-10-12, and each is recorded where its question is owned: C1 in §5.4, C2 in §7, C3 in §13, C4 in §4.1, C5 in §8, C6 and C6b in §3.

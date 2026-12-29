@@ -1,6 +1,8 @@
 # Documentation Reorganization Specification
 
-**Status:** TODO
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done, on `unstable` and on `main`: `doc/` has the four parts asked for (`reference`, `courses`, `tutorials`, `concepts`), and the specifications are in `specs/`.
+
+**Status (older):** TODO
 **Created:** 2025-01-17
 **Scope:** Complete reorganization of the `doc/` folder into a structured, AI-friendly documentation system
 
@@ -8,7 +10,7 @@
 
 ## Overview
 
-The current `doc/` folder has become disorganized with mixed content types: development specs, language documentation, courses, tutorials, conceptual explanations, library references, and proposals all coexist without clear organization. This spec defines a complete reorganization to create a professional, maintainable, and AI-indexable documentation system.
+In January 2025 the `doc/` folder had become disorganized, with mixed content types: development specs, language documentation, courses, tutorials, conceptual explanations, library references, and proposals all coexist without clear organization. This spec defines a complete reorganization to create a professional, maintainable, and AI-indexable documentation system.
 
 ### Goals
 

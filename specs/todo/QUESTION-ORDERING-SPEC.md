@@ -1,6 +1,9 @@
 # Specification: Question Ordering for the Query-Plan Wizard
 
-**Status:** 🏗️ v1 LANDED IN TS (unmerged, branch `mengwong/question-ordering-v1`); v2 (priors) SPEC'd + UNBLOCKED once PR #92 lands.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: v1, questions ranked by how much an answer is expected to settle (§3), is built, on `unstable` and on `main` (`ts-shared/boolean-analysis/src/decision-query.ts`).
+v2 (§4, §7) took its starting weights from `TYPICALLY`; that word has been removed from the language, so no L4 file can give a weight, and each input counts as equally likely to be true or false.
+
+**Status (older):** 🏗️ v1 LANDED IN TS (unmerged, branch `mengwong/question-ordering-v1`); v2 (priors) SPEC'd + UNBLOCKED once PR #92 lands.
 **Goal:** Make the auto-generated citizen wizard ask the _fewest, most-relevant_ questions to reach a determined outcome.
 **Related:** `specs/done/BOOLEAN-MINIMIZATION-SPEC.md` (§"TYPICALLY: Overrideable Defaults"), `specs/done/PARTIAL-EVAL-VISUALIZER-SPEC.md`, `specs/todo/TYPICALLY-DEFAULTS-SPEC.md`; `doc/reference/query-planning/README.md` (the reference doc); PR #92 (TYPICALLY metadata-only).
 **Touches:** `ts-shared/boolean-analysis/src/{robdd.ts,decision-query.ts}`, `jl4-query-plan/src/L4/Decision/{BooleanDecisionQuery,QueryPlan}.hs`, `jl4-lsp/src/LSP/L4/Viz/QueryPlan.hs` (the weight seam), `jl4-core/src/L4/FunctionSchema.hs` (the TYPICALLY-extraction model to copy).

@@ -1,25 +1,29 @@
 # E1 — the IDE integration: replacing Dagre/SvelteFlow with `ladder-core` + `ladder-svg`
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: steps 1 to 4 were built, and steps 5 to 8, which were to put the new drawing into the editor, were not.
+The editor took the view that `main` built on `ladder-core` instead (`ts-shared/l4-ladder-visualizer/src/lib/view`); Dagre is gone, and so is step 4's component `LadderSvg`.
+`ladder-svg` lives on for web pages, on `unstable` only.
+
 _Scoped 2026-07-15, against `mengwong/ladder-diagrams-3` after the `ladder-svg` split
 (G6/E4, `0ad98784`). Companion to [DESIGN.md](./DESIGN.md) §9, §11, §12, §25f._
 
 This is **the ship**. Everything below the IDE seam is real — the kernel, the visual
 language, the viz-expr adapter, the verdict. The seam itself is uncrossed: the production
 Svelte package still renders through Dagre + SvelteFlow, and in the IDE that is still the
-picture a user gets.
+picture a user gets (true in July 2026, not now).
 
-> **Status (2026-07-30).** Steps 1 / 2-metrics / 3 and the split/spike shipped to
+> **Status (older, 2026-07-30).** Steps 1 / 2-metrics / 3 and the split/spike shipped to
 > `unstable` in PR #116 (merged 2026-07-18, `5bde53da`). **Step 4 is now done** (`e720e3da`,
 > on a fresh branch off `origin/unstable` per H2): the `LadderSvg` displayer exists —
 > a `ladder-svg` controller plus a thin `.svelte` shell — and is exercised live by both
 > `ladder-svg` standalone demos and `l4-ladder-visualizer`'s dev route. Seam **S6**
 > (pan/zoom) is closed and seam **S8** is half-closed (the palette contract; see its row).
 >
-> **The IDE still renders Dagre.** Nothing in `ts-apps/webview` or `ts-apps/jl4-web` was
+> **The IDE still renders Dagre** (true on that day, not now). Nothing in `ts-apps/webview` or `ts-apps/jl4-web` was
 > touched, because mounting the toggle is **Step 5** and §2 wants the old renderer intact
 > for the side-by-side. So a user in the IDE still gets the Dagre picture with the bare-TRUE
 > §25f bug; what changed is that the replacement now exists and can be pointed at. The
-> critical path is **Step 5**.
+> critical path is **Step 5** (not taken).
 
 ---
 

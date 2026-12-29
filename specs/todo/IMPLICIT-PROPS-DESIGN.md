@@ -1,6 +1,12 @@
 # Design Handoff: Implicit Environment (`props`) for L4
 
-**Status:** Design exploration / pre-implementation
+Status, checked 2026-12-29 against `unstable` 3e958e4345: what is built is in §11: an input for a whole section (a `GIVEN` indented under the heading, supplied with `WITH`), `DECLARE Vessel` with no body, a record's fields read by their bare names (§11.7.1), and a warning that `ASSUME` is being retired.
+§1 to §10 are the design before it, and their own proposals were not built: there is no implicit `props` environment and no word `TAKING`; the default values of §11.5 (`TYPICALLY`) were built and then removed, and `@reads` (§11.11) is not built.
+`main` refuses the empty `DECLARE`, and it has no reading of bare field names.
+It accepts a file with one in two cases, without a message: where a definition has the field's name, the bare name is that definition and not the field; and `f MEANS age`, with no `GIVETH`, makes `f` give a function back.
+A `GIVEN` indented under a heading it refuses too, unless a definition follows directly: then `main` accepts the file and reads the `GIVEN` as that definition's own input, and not as the section's.
+
+**Status (older):** Design exploration / pre-implementation
 **Audience:** A Claude Code agent (or human contributor) who will turn this into a formal specification and, eventually, an implementation plan.
 **Timing note:** L4 has effectively zero production users in the wild today. This is the moment to make breaking changes to the core calling convention. The bias should be toward getting the model _right_ now rather than toward backward compatibility.
 
@@ -14,7 +20,7 @@ This is a record of a design conversation, reorganized for a downstream agent. I
 2. Reconstruct the reasoning from first principles so you can defend or revise individual decisions.
 3. Identify the open questions that still need resolution before a real spec is frozen.
 
-Where syntax is shown for _existing_ L4, it follows the current language (`GIVEN` / `GIVETH` / `MEANS`, `DECIDE ... IF`, `'s` field access, `§` sectioning, `WHERE` blocks). Where syntax is shown for the _proposed_ feature (notably `TAKING`), it is clearly marked as a proposal and is open to bikeshedding.
+Where syntax is shown for _existing_ L4, it follows the current language (`GIVEN` / `GIVETH` / `MEANS`, `DECIDE ... IF`, `'s` field access, `§` sectioning, `WHERE` blocks). Where syntax is shown for the _proposed_ feature (notably `TAKING`), it is clearly marked as a proposal; `TAKING` was not built, and §11 replaced it.
 
 ---
 
@@ -456,6 +462,10 @@ dedicated `REFUSE` construct.
 
 ## 11. Red-teamed position (2026-09-03) — R0 ruled, R1–R12 proposed
 
+What is built of the section `GIVEN` is in [specs/as-built/section-given.md](../as-built/section-given.md), and of a type with only a name in [specs/as-built/types-with-only-a-name.md](../as-built/types-with-only-a-name.md).
+Where this section differs, those pages are right.
+R1 to R12 were ruled on 2026-09-04, after the heading above was written.
+
 The scoping question this design left open (§4.2, §8 Q2/Q4) and the `ASSUME` migration §10 raises
 were red-teamed by four adversarial reviews on 2026-09-03 and a second, eleven-agent review on
 2026-09-04. The resulting position is `specs/todo/PROPS-REDTEAM-2026-09-03.md`, which on 2026-09-04
@@ -465,7 +475,7 @@ section-level `GIVEN` that the compiler discharges into ordinary parameters of e
 that transitively reads it; supply is the existing named-argument `WITH`.** §4.2's section-scoped
 establishment is withdrawn there (visibility already ships; `§` placement is a tiebreak), and
 §5.1's structural subtyping is found unnecessary. R0–R12 are all recorded below, each with the mark Meng gave it on 2026-09-04. The red team's
-rulings are closed; what remains is implementation in the order of `PROPS-REDTEAM-2026-09-03.md` §6.
+rulings are closed; what remained on 2026-09-04 was implementation in the order of `PROPS-REDTEAM-2026-09-03.md` §6 (built since, except as the line at the head of this file says).
 
 **Added 2026-09-05, from a second rulings sheet Meng marked that day.** Four further rulings sit
 below and are **not** part of the 2026-09-04 red team: **R7 is amended** by §11.9.1 (the DMN image
@@ -475,7 +485,7 @@ are added by §11.17 and §11.18 (§5.3 discharged, §4.3 and §8 Q8 withdrawn),
 ORDER in which the cross-`IMPORT` hole is repaired — the refusal before the closure — while the
 defect record itself lives at `OPEN-FINDINGS-2026-09-05.md` **OF-7**, because it spans `Export.hs`,
 `Batch.hs` and `Print.hs` and needs an id that does not move when this section list grows. **Every one of the four authorises work that has not been done**;
-each says so in its own status line and names what would make it true.
+each says so in its own status line and names what would make it true. _(True on 2026-09-05. Built since: the DMN image of a refusal, and the refusal of an export that reaches an imported section input, §11.19.)_
 
 ### 11.1 R0 — `ASSUME` is deprecated. RULED 2026-09-04.
 
@@ -503,6 +513,8 @@ doc 71, libraries 2, tests-cli 2), of which 113 are type-role; most are scriptab
 (`PROPS-REDTEAM-2026-09-03.md` §6 gives the per-role recipe).
 
 #### 11.1.1 The type role: a bodiless `DECLARE T` is an opaque type. RULED 2026-09-05.
+
+What is built, as rules with tests: [specs/as-built/types-with-only-a-name.md](../as-built/types-with-only-a-name.md).
 
 **Correction first.** The table row above, and `PROPS-REDTEAM-2026-09-03.md` §1 and §6, said an
 empty `DECLARE T` "already parses" and cited `ok/set-operators-nested.l4:36` and
@@ -566,7 +578,7 @@ but not removed: `lsp/semantic-tokens/assume.l4` (2, the token fixture for the k
 opaque spelling has no `TYPICALLY` form, so there is no analogue to move it to). The 88 uses in
 `jl4/experiments` are out of scope for the same reason the sweep leaves that tree alone.
 
-**Sequencing.** (1) the transitive read-set pass, in progress on `fix/export-transitive-readset`,
+**Sequencing.** _(Steps 1 to 6 are built, the code action of step 5 for unknown names only; step 7 is not.)_ (1) the transitive read-set pass, in progress on `fix/export-transitive-readset`,
 which is both a bug fix and step one of discharge; (2) the mechanism rulings R1–R3 and R7;
 (3) discharge; (4) `REFUSE` and the empty-`DECLARE` migration of the type role, so that no refusal
 and no sort is ever suppliable; (5) a deprecation warning in `l4 check` with a code action that
@@ -589,7 +601,7 @@ warning but we should also just rewrite all our code to the new system using REF
 givens etc."**
 
 Two halves. **The warning half is ruled and is being built in a separate PR** by another deputy;
-as of this writing `l4 check` reports nothing for an `ASSUME`, and the keep-list below is exactly
+as of this writing `l4 check` reports nothing for an `ASSUME` _(it warns since, §11.1.3)_, and the keep-list below is exactly
 the set of files that PR will re-golden when the warning lands. **The rewrite half is this PR**,
 and this section records what it did.
 
@@ -976,7 +988,7 @@ before item 7, and item 7 itself (keyword removal, with `LocalAssume`) is unchan
 **Ruling (Meng, 2026-09-04, in conversation: "i'm minded to allow all positional or all by-name but
 not allow an admixture of styles").** There is no mixed form `f x WITH y IS v`. The grammar is
 unchanged; the one compiler change is that `supplyAppNamed` may omit a parameter that is flowed
-from a visible section binder or has a `TYPICALLY` default, and a section `GIVEN` in the callee's
+from a visible section binder or has a `TYPICALLY` default _(removed since)_, and a section `GIVEN` in the callee's
 read-set is a suppliable name at a `WITH` site. Implicits are keyword-only: at a positional site
 they flow or default. A `WITH` names only what it overrides; the rest keeps flowing.
 
@@ -992,8 +1004,8 @@ positional). The red team's original R1, a new mixed grammar, is struck. Detail:
 transparency and DWIM convenience").** A bare name resolves at the definition to a `WHERE`/`LET`
 local, the function's own `GIVEN`, a field opened from one, or a section `GIVEN`, else it is a
 check error; there is no caller chain in resolution. Only section binders and an explicit
-`WITH`/`LET` supply a callee's requirement; a function's own `GIVEN` never does. A function
-`GIVEN` that restates a visible section `GIVEN` is a **check error**, so a name has one binder per
+`WITH`/`LET` supply a callee's requirement _(a `LET` does not: §11.13, and the build)_; a function's own `GIVEN` never does. A function
+`GIVEN` that restates a visible section `GIVEN` is a **check error** _(as built, one of its own section or of a section around it; in any other section it is accepted, and is a different input)_, so a name has one binder per
 root (§11.4). Per-call variation is written, `callee WITH person IS person's guardian`.
 
 **What decided it.** The argument recorded at `PROPS-REDTEAM-2026-09-03.md` §2.3: a name
@@ -1024,7 +1036,7 @@ in each of four sibling sections, apple in 1 and 2, banana in 3 and 4).** Visibi
 nearest ancestor section, falling back to all candidates when no ancestor matches. Same-named
 section binders in different sections are distinct binders, each read by its own section and its
 descendants. One binder per name is enforced per root, not per module: a directive or export whose
-read-set holds two binders of one name is a check error naming both by section, and the ways out
+read-set holds two binders of one name is a check error naming both by section _(as built, an export, or a `WITH` that supplies the name, and not a directive as such: see the table below)_, and the ways out
 are hoist to the title heading, rename, or bridge at the call with `g WITH foo IS foo`. Nesting: a
 heading's binder covers its subtree; a child re-declaring an ancestor's name shadows within the
 child; a parent reading a name several children declare is ambiguous. Tier (world vs subject) is
@@ -1080,6 +1092,8 @@ found by adversarial passes on 2026-09-08 rather than by the corpus, which staye
 
 **As built, therefore:**
 
+_(Where this section says that a binder falls back to its default: `TYPICALLY` has been removed, so the one that is not supplied stops the evaluation.)_
+
 | shape           | test                                                                                                                   | why                                                                                 |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
 | `@export`       | its read-set holds two same-spelled, same-typed binders — unconditional                                                | the read-set is published as a request schema, and a row cannot carry one key twice |
@@ -1092,6 +1106,8 @@ the supplied `Unique` matches **none**. A site is reported at most once.
 read-set holds both `foo`s. `not-ok/tc/section-given-root-ambiguous.l4` pins it.
 
 ### 11.5 R8 — `TYPICALLY` has one behaviour, filled in once at the root. RULED 2026-09-04.
+
+(Built, and then removed: the checker has refused every `TYPICALLY` since legalese/l4-ide#1448 was merged on 2026-12-26, with `check/typically-removed`. Write the value in the rule instead: `doc/reference/types/defaults-without-typically.md`.)
 
 **Ruling (Meng, 2026-09-04: "Agree with these three rules, please add"; on a definition as a
 default, "Yes please").** A defaulted `GIVEN`, section or function, may be omitted at a supply site
@@ -1447,7 +1463,7 @@ order-dependence under lazy `AND`/`OR` written down. The taxonomy row is split: 
 apply / is not in force" is a value or gate that savings and transitional provisions can reach;
 "the model does not cover this" is `REFUSE`.
 
-Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written, carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
+Ruled by Meng 2026-12-19: the prelude's `TBD` is to be a `REFUSE` on `main` as it is here (`68ef0193b8`); legalese/l4-ide#783, against `main` and not landed when this was written (merged 2026-12-20), carries that prelude change to `main`, and the export check it adds has no exemption for `TBD`.
 This section's separate warning for a `TBD` that a rule reaches, and its exclusion of `TBD` from the analyses that decline a rule that may refuse, stay deferred.
 `l4 verify` does not decline such a rule: it marks it, and it warns of `TBD` separately and does not mark a rule for it (§11.9.5).
 Until the exclusion is built, a WASM bundle marks a rule that reaches `TBD` unsupported (`jl4-mlir`, `refusalReasons`).
@@ -1997,11 +2013,11 @@ mis-applying a directly-read `ASSUME`. Built and independently verified on four 
 An in-body hypothetical is written as a named application at the call, `` `the issuer's headroom`
 WITH interp IS `the strict reading` ``, which discharge carries down the callee's subtree; at a
 directive supply is likewise `WITH`. `LET` keeps its present meaning: it does not reach callees,
-and a `LET` shadowing a name in scope stays an error. `WHERE` never supplies. Supplying a name the
+and a `LET` shadowing a name in scope stays an error _(as built, only over another name of the same rule: its own `GIVEN`, a `WHERE`, `WHEN` or `YIELD` name, an outer `LET`; over a section `GIVEN` or a definition of the file it is accepted, and hides it)_. `WHERE` never supplies. Supplying a name the
 callee neither takes nor reads is the existing check error. For DMN, rebinding the rule date drops
 per ruling R-C of `DMN-EXPORT-PROGRAM-MODEL-SPEC.md` §15.12.1; any other binder overridden at an
-inner site lowers as a tier-2 knowledge model. The temporal form `EVAL UNDER RULES EFFECTIVE AT d e`
-succeeds to `e WITH \`RULES EFFECTIVE DATE\` IS d` once sharing is measured.
+inner site lowers as a tier-2 knowledge model _(planned; the build writes the L4 text of the expression, and reports it as blocking)_. The temporal form `EVAL UNDER RULES EFFECTIVE AT d e`
+succeeds to `e WITH \`RULES EFFECTIVE DATE\` IS d` once sharing is measured _(planned; not built)_.
 
 **What decided it.** One mechanism after R1–R3, no second binder with dynamic extent to explain;
 no existing program changes meaning (`LET` appears 127 times in the examples and libraries and 7 in
@@ -2076,6 +2092,8 @@ benign class — a file that gained a section now qualifies the name in its diag
 
 #### Finding 1: a section `GIVEN` cannot yet carry an overloaded name, and this blocks item 7
 
+_(Repaired on 2026-09-05, §11.15. The two files named below were then migrated, §11.1.2.)_
+
 `resolveSectionGiven` (`jl4-core/src/L4/TypeCheck.hs:641`) pairs each `GivenSig` parameter with the
 0-ary `ASSUME` elaboration that `desugarSectionGivens` prepended, keyed on the **raw name alone**
 (`List.lookup (rawName nm) elaborations`), and takes that elaboration's type, resolved binder and
@@ -2127,10 +2145,10 @@ non-overloaded binder. The guard keys on the identifier rather than its spelling
 declaration and a bare one denote the same name; keying on the raw text is what let `macma3.l4`
 through on the first pass. It is structural rather than a path list so that it also protects the
 rewrites still owed in `jl4/experiments` and `jl4/tests-cli`, where it refuses 10 further sites that
-no path list would have named. The compiler repair is **open**, and it is owed before item 7.
+no path list would have named. The compiler repair is **open**, and it is owed before item 7 _(true until §11.15)_.
 
 **`ok/tdnr.l4` and `ok/misc.l4` are left un-migrated deliberately, as that repair's acceptance test.
-Do not migrate them as tidying-up.** They read like two files the sweep missed; they are the pass
+Do not migrate them as tidying-up.** _(True until 2026-09-06; both carry a section `GIVEN` now.)_ They read like two files the sweep missed; they are the pass
 condition. The repair is done when `resolveSectionGiven` consumes each elaboration at most once, so
 repeated names map to distinct binders, and those two files come out of the script's `overload`
 refusal list and into the sweep with nothing else changed. The test runs in **both** directions,
@@ -2297,7 +2315,7 @@ argument that is not one of the callee's declared parameters when the name is
 one the module's section `GIVEN`s bind (a new `CheckEnv.sectionBinderNames`,
 filled from `L4.Desugar.collectSectionBinderNames` before desugaring), checks it
 against **the type the name resolves to in the caller's scope** — not the binder's declared
-type, which this sentence claimed until 2026-09-07 and which was never true; see R-X2 in §11.20 —
+type, which this sentence claimed until 2026-09-07 and which was never true; see R-X2 in §11.20 _(since 2026-09-08 it is the declared type, §11.22)_ —
 and records it with a negative index
 (`implicitSupplyIndex`, documented on `AppNamed` in `L4.Syntax`).
 `inferAppNamed` accepts such a site on a callee with no function type at all,
@@ -2307,7 +2325,7 @@ a function"), not `IncompleteAppNamed`. `dischargeModule` consumes every
 negative index; one reaching the evaluator is an internal error naming the
 callee, rather than being sorted into some other parameter's position.
 
-**`TYPICALLY` at the root (R8).** A binder declared `TYPICALLY d` has its
+**`TYPICALLY` at the root (R8).** _(Removed since, with `TYPICALLY`.)_ A binder declared `TYPICALLY d` has its
 elaboration rewritten from an `ASSUME` into an ordinary 0-ary definition whose
 body is `d`. Every reader takes the binder as a parameter and every call passes
 it on, so the only site that can reach that definition is a root that supplied
@@ -2554,7 +2572,7 @@ which owns the defect; this section owns the ruling and the limit.
   another (measured 2026-09-05), no library declares one, and the sweep's own
   measurement is that none of its 46 headingless `ASSUME` files is imported
   either. If it is ever reached the failure is loud — a length mismatch naming
-  the callee — not a wrong value. **Reachable outside this tree, 2026-09-07:** the
+  the callee — not a wrong value _(no longer: such a call runs, and stops only for want of the input, see "Found by review" above)_. **Reachable outside this tree, 2026-09-07:** the
   `legalese/canon` row `subjects/il/ofek-hadash-2008` would have had a declaring
   module imported by two others had it adopted the construct, and declined it for
   the Catala reason in §11.10. The measurement above is scoped to this tree and
@@ -2571,6 +2589,7 @@ which owns the defect; this section owns the ruling and the limit.
   answer wrongly; wiring that refusal into each backend is part of the same
   follow-up.
 - ~~A rule's own defaulted `GIVEN` still cannot be omitted at a named site.~~
+  _(Removed since, with `TYPICALLY`; so is the defaulted binder's trace event, below.)_
   **Built 2026-11-17 (W4 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md`, §4.2),** on
   `feat/typically-in-file`, not yet merged. `supplyAppNamed` now reads the callee's
   defaults from a table the checker keeps (`CheckEnv.visibleInputDefaults`, built
@@ -2816,7 +2835,7 @@ Branch `props/rx4-export-arity`, cut from `unstable` at `6e9b57bb`. Cite **R-X4*
 - **The gate is keyed on the assumed name's arity.** `checkAssumeFunctionInputs`
   (`jl4-core/src/L4/Export.hs`) no longer discards the app form's argument list. An `ASSUME` read by
   an `@export`ed `DECIDE` is refused when it has arguments on its head, when its declared type
-  contains a function, or both. The type half is unchanged and still uses
+  contains a function, or both. The type half is unchanged _(true in September; since legalese/l4-ide#779 a function type draws the warning `check/export-function-input`, and the rule is left out of the deployment)_ and still uses
   `isFunctionTypeExpanded` — not an arrow-spine count — because `MAYBE OF FUNCTION FROM A TO B` has
   no spine and is just as unsendable.
 - **A second constructor, not a widened one.** `ExportAssumeArityInput Resolved Resolved Int`
@@ -2836,9 +2855,9 @@ Branch `props/rx4-export-arity`, cut from `unstable` at `6e9b57bb`. Cite **R-X4*
   > Give `severity exceeds` a definition (DECIDE or MEANS), or take what it is asked about as an
   > ordinary input of `qualifies`, or remove the @export.
 
-- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** `main` is to refuse both spellings of an assumed rule with inputs of its own that an exported rule reads itself with the one code `check/export-function-input`, as a warning that leaves the rule out of the deploy.
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written; merged 2026-12-20):** `main` is to refuse both spellings of an assumed rule with inputs of its own that an exported rule reads itself with the one code `check/export-function-input`, as a warning that leaves the rule out of the deploy.
   The arity code and the two channels described here stay as they are until the next sync of `main` and `unstable` rules on them, together with the severity.
-- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written):** the refusal that `main` is to make of an `ASSUME` that an `@export` reaches through another rule or an import has the code `check/export-assume-reached`.
+- **Ruled by Meng 2026-12-19, for `main` (legalese/l4-ide#783, not landed when this was written; merged 2026-12-20):** the refusal that `main` is to make of an `ASSUME` that an `@export` reaches through another rule or an import has the code `check/export-assume-reached`.
   It exists only on `main`, and retires when `main` takes this branch's read-set (`assumesReadBy`), which makes an `ASSUME` that a helper reads an input of the export.
   Corrected 2026-12-19: only the half for an `ASSUME` that a rule of the same file reaches retires so.
   The half for an `ASSUME` of an imported module, read directly or through an imported rule, stays until that read-set crosses `IMPORT` (R-X3), which `assumesReadBy` does not yet: it closes over the bodies of one module.
@@ -3067,7 +3086,7 @@ the caller's `Rate` was silently used. It is now resolved under the binder's own
 (`local (\ e -> e { sectionStack = d.sectionPath })`).
 
 **So the two-binder case is a known, documented gap**, not a claim of coverage: a value of the wrong
-type can still reach a binder when two headings declare that name. Closing it needs the read-set at
+type can still reach a binder when two headings declare that name _(closed since, by a check after the whole file is read: `check/misdelivered-implicit-supply`, `not-ok/tc/section-given-misdelivered-supply.l4`)_. Closing it needs the read-set at
 check time, which is the closure R-X3 rules as the second move. `doc/reference/syntax/section-given.md`
 tells the reader so, in the reader's terms.
 
@@ -3178,7 +3197,7 @@ change with its own measurement, and it is **not** made here.
 
 #### Not done
 
-- **The two-binder type gap.** Where two headings declare one name, a `WITH` supply is still checked
+- **The two-binder type gap** _(closed since: `check/misdelivered-implicit-supply`)_**.** Where two headings declare one name, a `WITH` supply is still checked
   the old way. Sound closure needs the read-set at check time, which is R-X3's second move. Stated
   to the reader on `doc/reference/syntax/section-given.md`, not only here.
 - **A vacuous bridge is silent.** Inside that same gap, a `g WITH foo IS foo` whose right-hand `foo`

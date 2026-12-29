@@ -1,0 +1,8 @@
+executing contract `too late for Bob` at 0 with the following events: party `Ann` did `pay` at 7 party `Bob` did `ship` at 7 `WAITUNTIL` with 100
+executing contract `too late for Bob` at 0 with the following events: party `Ann` did `pay` at 7 party `Cat` did `call` at 7
+executing contract `too late after a miss` at 0 with the following events: party `Cat` did `call` at 10 `WAITUNTIL` with 100
+executing contract `too late after a miss` at 0 with the following events: party `Cat` did `call` at 11
+executing contract `by day 8` at 20 with the following events: party `Bob` did `ship` at 20
+executing contract `a permission` at 20 with the following events: party `Bob` did `ship` at 20 `WAITUNTIL` with 100
+executing contract `a prohibition` at 20 with the following events: party `Bob` did `ship` at 20 `WAITUNTIL` with 100
+executing contract `its deadline` at 20 with the following events: `WAITUNTIL` with 100

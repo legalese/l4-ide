@@ -1,4 +1,8 @@
-> **Status (re-audited 2026-08-28; the `Lexer.hs` references and the §12 bullets below updated 2026-12-17):** OPEN — analysis-only; none of the proposed override constructs are implemented.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the words this file is named for are not built: `SUBJECT TO`, `NOTWITHSTANDING`, `DESPITE` and the others of §6.1 are not L4, nor is `APPLIES` (§9), nor a rule switched off by a recorded act (§11).
+Built: `l4 lint`, which reports a rule whose citation says "subject to" or "notwithstanding" and whose definition does not carry it out (§12.1), and `UNLESS` at the head of a condition, which means `NOT` (§12.4, §12.5).
+`main` has neither.
+
+> **Status (older; re-audited 2026-08-28; the `Lexer.hs` references and the §12 bullets below updated 2026-12-17):** OPEN — none of the proposed override constructs are implemented.
 >
 > - `SUBJECT TO`/`NOTWITHSTANDING`/`DESPITE`/`EXCEPT WHEN`/`WITHOUT AFFECTING` are not lexer keywords (the `keywords` table is `jl4-core/src/L4/Lexer.hs:323-423`) and appear nowhere in core; no priority-graph or defeater machinery.
 > - Only `UNLESS` exists as a keyword (`Lexer.hs:412`) but without the defeasibility semantics §6.1 proposes, and §12.4 (ANSWERED 2026-12-14) rules that it never gets them: `UNLESS` is strictly `AND NOT`. "Next Steps" items 2-5 remain unstarted.

@@ -1,0 +1,15 @@
+executing contract `Bob ships` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `after the act` at 0 with the following events: party `Ann` did `pay` at 4 `WAITUNTIL` with 100
+executing contract `after a kept prohibition` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `after a missed duty` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `after a lapsed permission` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `after a broken prohibition` at 0 with the following events: party `Ann` did `smoke` at 4 `WAITUNTIL` with 100
+executing contract `Bob ships` at 0 with the following events: party `Bob` did `ship` at 0
+executing contract `after the act` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 4
+executing contract `after the act` at 0 with the following events: party `Bob` did `ship` at 4 party `Ann` did `pay` at 4
+executing contract `after a broken prohibition` at 0 with the following events: party `Ann` did `smoke` at 4 party `Bob` did `ship` at 4
+executing contract `after a kept prohibition` at 0 with the following events: party `Bob` did `ship` at 10 `WAITUNTIL` with 100
+executing contract `after a missed duty` at 0 with the following events: party `Bob` did `ship` at 10 `WAITUNTIL` with 100
+executing contract `after a missed duty` at 0 with the following events: party `Bob` did `ship` at 11
+executing contract `at once` at 0 with the following events: party `Bob` did `ship` at 10 `WAITUNTIL` with 11
+executing contract `at once` at 0 with the following events: party `Bob` did `ship` at 11

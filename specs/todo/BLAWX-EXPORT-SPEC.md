@@ -1,12 +1,16 @@
 # L4 ⇄ Blawx: expressive-domain overlap and transpiler spec
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, both ways: `l4 export blawx FILE` and `l4 import blawx FILE` (§6, §8, §10); the text below calls them by their first names, `l4 blawx` and `l4 blawx --import`.
+What is open is listed further down in the status of 2026-09-02, which was not checked again.
+`main` has no `l4 export`.
+
 \_Status: **shipped and merged; this file is retained as the ruling record.** Design written
 2026-08-16 (merged as PR #261); rulings R1–R14 answered by Meng 2026-08-18; all five phases of
 §10 built and merged over 2026-08-18…08-19 — the shared relational middle-end
 `L4.Relational.{IR,Lower,Debug}` first, Blawx-driven per R2 (PR #272), then
-`L4.Blawx.{IR,Lower,Emit}` plus the `l4 blawx` CLI verb mirroring the OpenFisca backend
+`L4.Blawx.{IR,Lower,Emit}` plus the `l4 blawx` CLI verb (now `l4 export blawx`) mirroring the OpenFisca backend
 (#273), `EmitXml` and the re-save fixpoint (#277), the P4 showcase ladder (#278), and the
-`Parse`/`Lift` pair for import behind `l4 blawx --import`, R14 (#279). Per-phase evidence is
+`Parse`/`Lift` pair for import behind `l4 blawx --import` (now `l4 import blawx`), R14 (#279). Per-phase evidence is
 recorded inline in §10; reader-facing documentation landed as PR #280
 (`doc/concepts/neighbours/blawx-and-scasp.md`, `doc/tutorials/blawx/l4-to-blawx.md`).
 **Verified against this branch on 2026-09-02** (`mengwong/blawx-integrated`, the integration of

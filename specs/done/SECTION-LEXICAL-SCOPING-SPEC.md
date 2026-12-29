@@ -1,8 +1,106 @@
+# Section Lexical Scoping Specification
+
+## What is built
+
+Checked against `unstable` 3e958e4345 on 2026-12-29: that commit's code and fixtures, and runs of an `l4` built from it.
+`main` (run: release 1.7.126) has sections, full names such as `employment.bonus`, and the refusal `check/ambiguous-identifier`.
+It lacks B1, B4 and B6: a bare name with two definitions of one type is refused wherever it is read, in its own section too.
+
+A statute says "in this Part, _bonus_ means …", and another Part gives the word another meaning.
+So sections may define the same name, and a rule reads the nearest definition.
+
+```l4
+bonus MEANS 10
+
+§ employment
+bonus MEANS 20
+
+§§ `full time`
+pay MEANS 5000 PLUS bonus     -- 5020
+
+§ contractor
+fee MEANS 100 PLUS bonus      -- 110
+cap MEANS employment.bonus    -- 20
+```
+
+### The rules
+
+Fixtures are under `jl4/examples/`; those named by one word are `ok/section-scoping-<word>.l4`.
+
+- B1. A bare name, or an operator, means the definition in its own section, else in the nearest enclosing one, else above the first heading; it may stand below the use (`descendant-rebind`, `forward-ref`).
+  This goes type by type (B5).
+- B2. If none of these has the type that the use needs, every definition in the file counts: in a sibling or its child, or inside this section.
+  One is taken, in silence (`sibling-unique`): with a text `x` at the top, `x PLUS 1` reads a number `x` from any section.
+  Two of one type are refused where the name is read (`not-ok/tc/section-scoping-sibling-flat-fallback.l4`): `check/ambiguous-identifier`, or `check/ambiguous-type` for a type.
+- B3. Two definitions of one type in one section are refused where the name is read, also by the full name.
+  Two headings of one name in the same place are one section.
+- B4. The message lists each candidate by its full name (`one.i2.x`).
+  A full name begins at an outermost heading: inside `one`, `i2.x` is `check/unknown-identifier`.
+  A type has one too (`employment.Post`), which `main` does not know.
+- B5. "Nearest" compares only definitions of one type.
+  One of another type, in any section, stays a candidate, and the use decides; if it cannot, the name is refused, even in its own section.
+  Where `x` is 1 in a section and `"s"` in one inside it, there `x PLUS 1` is 2, and `y MEANS x` is refused unless `y` has a `GIVETH`.
+  The standard library needs this for its comparisons.
+  A definition below the use, with no `GIVETH`, has no type yet: the nearest one then wins whatever its type.
+- B6. A name given inside a rule wins over every definition, in any section or file (`param-not-shadowed`): its inputs, those of a `GIVEN … YIELD`, and the names of a `WHERE`, `LET` or `WHEN`.
+  Of two such names, the nearest should win.
+  It wins whatever its type: with `x MEANS 2`, `GIVEN x IS A STRING` and `f x MEANS x PLUS 1`, `f "a"` is 3 on `main` and refused here; whether that should stay is open (legalese/l4-ide#1567).
+  Only the label after `'s` is spared: with an input `amount`, `amount's amount` reads the field (`projection-label`).
+- B7. A definition from another file is neither near nor far.
+  If this file, or a second import, defines the name with the same type, the bare name is refused, even in the section that defines it (`not-ok/tc/section-scoping-import-collision.l4`), on `main` too.
+  The full name works (`import-qualified`); above the first heading there is none.
+- B8. Types are found by B1 and B2.
+  What builds or opens a value is not: a record's name in `T WITH …`, the alternatives of an `IS ONE OF`, and fields.
+  If two sections each declare `Red`, a bare `Red` is refused in both, unless its type is known (`GIVETH A Shade`).
+  The way out is the full name: `a.Red`, `a.R WITH …`, `a.r's amount`.
+  `main` lacks the first two, and our message names no section.
+
+### Who decided, and what it needs
+
+The record names Meng as author "with analysis from Claude" (March 2026); its "Decision" marks do not say whose.
+"The nearest" in B6 was decided by Claude 2026-12-29, pending Meng's review.
+Full names across files follow Meng's ruling of 2026-09-05 (`specs/todo/MODULE-BOUNDARY-SPEC.md` §4).
+To rank B8's names is a proposal (`specs/todo/SECTION-RANKING-SPEC.md`).
+It needs nothing that `main` lacks.
+
+### What it touches: questions to ask
+
+- Checker: does moving a section change an answer? In ours it can.
+- `l4 batch` prints the module and checks it again: does each name still mean the same?
+
+When `main` has a `GIVEN` under a heading, its names follow the same rules (`section-given-*.l4`).
+
+### Known faults
+
+- In a `WHERE` or `LET`, a definition does not find its neighbour (legalese/l4-ide#1585).
+  It reads the input of that name, in silence: with `n MEANS m TIMES 10` and `g MEANS n PLUS 1` under `f n m MEANS g`, `f 1 2` is 2 and should be 21.
+  If the same section or an import defines the name, it is refused.
+- Elsewhere in a rule two inner names of one type are refused; under a heading, a `WHERE` or `LET` name wins over an input (a comment on legalese/l4-ide#1567).
+- The label after `'s` is refused if a definition of that name stands below the rule, on `main` too (legalese/l4-ide#1569).
+- `Money`, declared as another name for `NUMBER`, counts as another type, and so does each rule with a `GIVEN a IS A TYPE`: the nearest does not win, and the name is refused (legalese/l4-ide#1589).
+- The order in the file can decide, where a definition has no `GIVETH` (§12; a comment on legalese/l4-ide#1568).
+- A misspelt name can take long to report (legalese/l4-ide#1401).
+- If two sections declare one type name, every row of `l4 batch` fails (legalese/l4-ide#1499, its row smucclaw/l4-ide#1037).
+
+### Tests to take
+
+Self-contained: `ok/section-lexical-scoping.l4`, `forward-ref`, `param-not-shadowed`, `sibling-later`, `fun-rebind-below`.
+Right on `main` already: `projection-label`, `sibling-unique`, `fun-overload-below-untyped`, `typectx-rebind-order`, `import-qualified`, `ok/cross-section-ref.l4`, and the two under `not-ok/tc/` named above.
+
+With a `GIVEN` under a heading, which `main` lacks: `descendant-rebind`, `sibling-many-conditions`, `not-ok/tc/section-scoping-ambiguous.l4`, `not-ok/tc/section-scoping-sibling-type-mismatch.l4`.
+
+---
+
+From here on: the design record. Where it differs from _What is built_, the first section is right.
+In sections 1 to 10, "current" and "today" mean March 2026, before the change; that is still what `main` does.
+Their longer examples do not parse on either build, because of lines like `DECIDE y IS A NUMBER`.
+Line numbers in the source are those of the day each part was written.
+
 > **Status: DONE** — verified 2026-07 against `origin/unstable`. Implemented and merged
 > via PR [smucclaw/l4-ide#50](https://github.com/smucclaw/l4-ide/pull/50) (commits
 > `29ace1c8`, `a6ac3e7a`), CI green (Haskell Build & Test: SUCCESS). `resolveTerm'` /
 > `resolveType` (`jl4-core/src/L4/TypeCheck/Types.hs`) implement lexical section-proximity
-> resolution exactly as specified in §3-§4, and the §12 hardening fixes are present
+> resolution as specified in §3 (but only among definitions of one type, see §3.3.4 step 4), and the §12 hardening fixes are present
 > verbatim with matching regression tests (`jl4/examples/ok/section-scoping-
 param-not-shadowed.l4`, `section-scoping-forward-ref.l4`,
 > `jl4/examples/not-ok/tc/section-scoping-import-collision.l4`). Resolves
@@ -34,8 +132,6 @@ param-not-shadowed.l4`, `section-scoping-forward-ref.l4`,
 > listed under that module's own sections (`Math.Constants.EULER`) instead of bare. FIX C's
 > ranking rule is unchanged; only the naming is new. §8 gains open question 6. Both point at
 > `specs/todo/MODULE-BOUNDARY-SPEC.md`, which owns the module-boundary question from here on.
-
-# Section Lexical Scoping Specification
 
 **Status:** Implemented (2026-07, PR #50)
 **Author:** Meng Wong, with analysis from Claude
@@ -171,6 +267,8 @@ the following priority order:
 4. **Ambiguity error:** If multiple candidates remain at the same priority level after
    filtering, report ambiguity as before
 
+(The build adds a step between 3 and 4: if none of the three has the name, every definition in the file counts, see B2. And the order holds among definitions of one type only, see B5.)
+
 This is standard lexical scoping with shadowing.
 
 ### 3.2 Fully Qualified Access Unchanged
@@ -253,7 +351,8 @@ DECIDE y MEANS a.x
 >    (`a.x`, `b.x`).
 > 3. **Imports** are never ranked or eliminated by proximity (§5.5, FIX C).
 > 4. **Per declared type.** Steps 1–2 run within each group of candidates that share a
->    declared type (`selectByProximityPerType`): a same-typed nearer binding shadows a farther
+>    declared type (`selectByProximityPerType`; another name for a type counts as another
+>    type, see _Known faults_): a same-typed nearer binding shadows a farther
 >    one, while differently-typed bindings in other sections remain visible as overloads to
 >    type-directed resolution. This is a deliberate departure from §5.3 as written, required by
 >    the standard library, whose comparison operators are overloaded per type across sibling
@@ -296,9 +395,13 @@ ASSUME x IS A NUMBER
 -- This remains an ambiguity error (must qualify as b.x or c.x)
 ```
 
+(As built: refused only where the use does not settle the type, or the types are not known yet. `x + 1` directly inside § a takes c's x if both definitions have a `GIVETH` or stand above it, see B5. And the full names are `a.b.x` and `a.c.x`; `b.x` is not found, see B4.)
+
 ---
 
 ## 4. Implementation Approach
+
+(As designed. The build is nearer to Option B below: the environment is unchanged, and a map beside it, `sectionPaths` in `CheckState`, holds the section path of each definition. The other statements of this section about what "does" and "does not" push a section are of March 2026.)
 
 ### 4.1 Core Idea: Annotate Environment Entries with Section Depth
 
@@ -438,6 +541,8 @@ receive qualified name variants because `scanTyDeclSection` skips `pushSection`.
 -- Result: AmbiguousTermError (same as today, but only after filtering out non-ancestors)
 ```
 
+(As built: only where the use does not settle the type, as at §3.3.6.)
+
 **Decision:** Sibling sections do not shadow each other. Ambiguity among candidates at the
 same depth is an error, as it is today.
 
@@ -457,6 +562,7 @@ DECIDE y MEANS x + 1
 
 **Decision:** Top-level definitions have the lowest priority (section path = `[]`), so
 any section-level definition shadows them within that section.
+(As built: any section-level definition of the same type, see B5.)
 
 ### 5.3 Type-Directed Resolution Interaction
 
@@ -468,6 +574,7 @@ type-directed resolution can still disambiguate among them.
 
 **Decision:** Section proximity filtering happens first; type-directed disambiguation is
 the fallback within the same proximity level.
+(As designed; the build compares nearness only among definitions of one type, see B5 and §3.3.4 step 4.)
 
 ### 5.4 AKA Aliases
 
@@ -487,7 +594,7 @@ their defining module). For cross-module resolution:
 
 **Decision:** Imported names are treated as having an "external" section path that never
 matches the current module's section ancestry. They can only be accessed via their
-qualified names or via unqualified names that happen to be unique. This preserves the
+qualified names or via unqualified names that happen to be unique, or that the types settle (B7). This preserves the
 current behavior for imports.
 
 ### 5.6 Forward References
@@ -601,6 +708,8 @@ ASSUME x IS A NUMBER
 -- #CHECK x  -- should produce AmbiguousTermError
 ```
 
+(Built as `jl4/examples/not-ok/tc/section-scoping-ambiguous.l4`, with the reference written above both subsections.)
+
 ### 7.3 Existing Test Preservation
 
 Run `cabal test all` and verify that `nested-sections.golden` and all other golden tests
@@ -613,16 +722,18 @@ pass without modification.
 1. **Should section scoping apply to types as well as terms?** The current proposal
    modifies both `resolveTerm'` and `resolveType`. Types defined in sections (via DECLARE)
    should follow the same lexical scoping rules. Confirm this is desired.
+   (Built so for types. Not for the names that build a value: constructors and record fields, see B8.)
 
 2. **Should `scanTyDeclSection` also push sections?** Currently it does not, which means
    DECLARE names inside sections may not get qualified name variants. This appears to be a
    pre-existing bug. Fixing it as part of this work is recommended but may have separate
-   test implications.
+   test implications. (Built: it pushes sections, and a type has a full name.)
 
 3. **Performance:** The proximity computation adds a comparison of section path lists at
    each name resolution. For typical programs with shallow nesting (2-3 levels), this is
    negligible. For pathological cases with deeply nested sections, the overhead is bounded
    by O(depth \* candidates). Confirm this is acceptable.
+   (It was not the comparison that cost, but the search over candidates not yet settled: §12, FIX D, and legalese/l4-ide#1401.)
 
 4. **IDE impact:** The LSP server uses the same type checker. Section-aware resolution
    will automatically propagate to IDE features (go-to-definition, hover, autocomplete).
@@ -631,6 +742,7 @@ pass without modification.
 5. **Error message quality:** When a name is resolved via section proximity (shadowing an
    outer definition), should the compiler emit a hint? E.g., "Note: `x` resolves to
    consulting.x; employment.x is shadowed." This is useful but not required for v1.
+   (Not built: L4 says nothing when a nearer definition is taken.)
 
 6. **Do sections bound a module as well as scope it?** ANSWERED IN PART 2026-09-05 —
    `specs/todo/MODULE-BOUNDARY-SPEC.md` owns this question and ruling D8. An imported
@@ -642,6 +754,8 @@ pass without modification.
 ---
 
 ## 9. Audit-Grade Traceability (Desugaring Step)
+
+(Planned; not built. There is no such pass and no log of which definition was chosen: the checker resolves the name in place, as §12 describes.)
 
 To maintain L4's promise of audit-grade traceability, section-scoped name resolution
 should be implemented as an explicit **desugaring step** rather than as implicit behavior
@@ -674,12 +788,12 @@ Add a `ResolveSectionScope` pass that runs after the current desugaring steps.
 
 | Aspect                    | Current                                              | Proposed                                                                                                   |
 | ------------------------- | ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
-| Same-section reference    | Ambiguous if name exists elsewhere                   | Resolves to local binding                                                                                  |
+| Same-section reference    | Ambiguous if name exists elsewhere                   | Resolves to local binding (of the type the use needs, see B5)                                              |
 | Parent-section reference  | Ambiguous if name exists elsewhere                   | Resolves to nearest ancestor                                                                               |
 | Cross-section reference   | Flat scope: ambiguous if defined in several sections | Flat fallback only when nothing is on the ancestry; qualify to disambiguate (§3.3.4, corrected 2026-09-04) |
 | Fully qualified reference | Works                                                | Works (unchanged)                                                                                          |
 | No-collision reference    | Works                                                | Works (unchanged)                                                                                          |
-| Backward compatibility    | N/A                                                  | No breakage for well-written code                                                                          |
+| Backward compatibility    | N/A                                                  | No breakage for well-written code (as expected in March 2026; see §12, FIX A′)                             |
 
 The change brings L4's section scoping in line with both legal drafting convention and
 programming language best practices, making unqualified names resolve to the nearest
@@ -702,7 +816,7 @@ lexical binding.
 ## 12. Hardening fixes (2026-07) and residual notes
 
 Four defects in the initial resolve-time proximity filter were fixed; see the
-regression examples for each. (FIX A′ was added 2026-08-03, after the first three.)
+regression examples for each. (FIX A′ was added 2026-08-03, after the first three; FIX D, 2026-09-04, is a fifth.)
 
 - **FIX A — locals beat sections (`jl4/examples/ok/section-scoping-param-not-shadowed.l4`).**
   Function parameters, `WHERE`/`LET` bindings and pattern variables are lexical LOCALs and
@@ -711,6 +825,7 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   (`CheckEnv.localBindings`, populated by `extendKnownMany`; section/top-level bindings use
   the non-marking `extendKnownGlobalMany`) and are given ABSOLUTE priority in `resolveTerm'`
   / `resolveType` before any section-proximity ranking.
+  (Not so while the definitions of a `WHERE` or `LET` are checked: until then their names count as definitions of the section, legalese/l4-ide#1585. That holds of "a local still shadows every same-named binding" in FIX A′ too.)
 
 - **FIX A′ — a local does not shadow a selector at a projection LABEL
   (`jl4/examples/ok/section-scoping-projection-label.l4`, added 2026-08-03 for

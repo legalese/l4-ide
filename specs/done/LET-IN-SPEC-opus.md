@@ -1,6 +1,8 @@
 # LET...IN Expression Specification
 
-**Status:** Proposed (Research Complete)
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, on `unstable` and on `main`: `LET x IS 3 IN x PLUS 1`.
+
+**Status (older):** Proposed (Research Complete)
 **Author:** Meng Wong, with Claude (Opus 4.5)
 **Date:** 2025-12-17
 

@@ -1,3 +1,7 @@
+Status, checked 2026-12-29 against `unstable` 3e958e4345: an old plan, replaced by `TEMPORAL-RULE-VERSION-DESIGN.md`.
+On `unstable` the built-ins that look across days run (`` `EVER BETWEEN` ``, `` `EVAL UNDER RULES EFFECTIVE AT` ``); `EVAL UNDER COMMIT`, `EVAL RETROACTIVE TO` and a library `temporal-prelude` do not exist.
+`main` has removed the built-ins that were built (`../done/BUILTIN-NAMING-SPEC.md`; legalese/l4-ide#1564).
+
 > **Status (audited 2026-07-03):** PARTIAL — the multi-axis runtime landed; the commit/git axis and the prelude macro layer did not.
 >
 > **➡ Design authority is now [`TEMPORAL-RULE-VERSION-DESIGN.md`](TEMPORAL-RULE-VERSION-DESIGN.md)** (reconciled decision, 2026-07-08). **Decision:** make the rule-version axis load-bearing **in-language** via a `RULES EFFECTIVE DATE` reader of `tcRuleValidTime` (Phase-0 spike landed on branch `mengwong/temporal-rule-version`: same predicate yields 7 under rules effective 2023, 9 under 2024); add `@effective`/`@repealed` decorators later (Phase 2). In-heap `EVAL UNDER COMMIT` is **permanently rejected** (URI/Unique collisions, `entityInfo` singleton, config-gated semantic fork); encoding-history counterfactuals become driver-level `l4 diff-eval` tooling (Phase 3). This tracker is kept for history; the "Promising Direction" / "Next Steps" sections below describe the _old, superseded_ git-backed plan.
@@ -10,6 +14,8 @@
 This note summarizes the current state of temporal support across l4-ide and opm2l4 and records decisions from the temporals-2 branch review. It aligns the historical experiments with the latest proposal `~/src/legalese/opm2l4/docs/PROPOSAL_L4_IDE_TEMPORAL.md` and `doc/dev/specs/todo/TEMPORAL_EVAL_SPEC.md`.
 
 ## Current Findings
+
+(Older: findings of the review of the temporals-2 branch. The commit axis, the retroactive shorthand and `temporal-prelude.l4` are not in the tree.)
 
 - Runtime: evaluator now carries a `TemporalContext` and supports clause-scoped overrides for system time, valid time, rules effective/encoded, commit, and retroactive shorthand. TODAY/NOW read from the context. Rule/commit axes are _not_ hooked to git checkout or rule resolution yet; `EvalClause` stacks restore properly but do not fetch historical rule sets.
 - Prelude: `jl4-core/libraries/temporal-prelude.l4` still simulates windows via day-stamp recursion but now delegates retroactivity to the runtime builtin (`EVAL RETROACTIVE TO`) so both system-time and rule axes are set consistently. It remains demo-only until runtime date builtins land.

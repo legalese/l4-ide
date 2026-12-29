@@ -1,9 +1,12 @@
 # Act-time guards and business-day deadlines
 
-**Status: draft (2026-10-24); the library, fixtures, doc page and skill were reworked on 2026-12-02 for card U2.**
+Status, checked 2026-12-29 against `unstable` 3e958e4345: both halves are built: the library of business days, `IMPORT calendar` (§3, §6, §7), merged into `unstable` on 2026-12-05 (legalese/l4-ide#922), and a condition on the day of the act, `PROVIDED THE TIME OF THE ACTION > 3`, which §5 puts off and which was built later (`NORM-LOG-SPEC.md` §6.4).
+`main` has neither.
+
+**Status (older): draft (2026-10-24); the library, fixtures, doc page and skill were reworked on 2026-12-02 for card U2.**
 The function names are ruled (card CAL, 2026-10-24, §7).
 The type of a calendar, a `FUNCTION FROM DATE TO BOOLEAN`, was ruled on 2026-12-02 (Meng, card U2, option B, bench collection `l4-timeunits-1119`); §7 records that ruling, and U3's, word for word.
-What is built is a library (`jl4-core/libraries/calendar.l4`), two fixtures, a doc page, a correction to the skill (`04-dates-and-periods.md` entry 4.10 and `builtins.md`) and this spec, on branch `carry/744-calendar`, a carry of draft PR legalese/l4-ide#744 (#922) into `unstable`.
+What is built is a library (`jl4-core/libraries/calendar.l4`), two fixtures, a doc page, a correction to the skill (`04-dates-and-periods.md` entry 4.10 and `builtins.md`) and this spec, built on branch `carry/744-calendar`, a carry of draft PR legalese/l4-ide#744 into `unstable`, merged as #922.
 It was stacked on `lang/lifecycle-values` (#743) until #743 merged into `unstable` on 2026-10-25 as `047311f36`.
 One Haskell line changed: `calendar` is added to the embedded library names in `jl4-core/src/L4/API/EmbeddedLibraries.hs`, in the commit "EmbeddedLibraries: add calendar to the embedded library names"; `git diff --name-only d4eea90115 2be57cd023` lists no other `.hs` file and no `.cabal`, `etc/` or `.mjs` file of the carry.
 The goldens (four per file) are blessed by a gate run and not by hand: all twelve hold on the final library: the library's `.golden`, `.ep.golden` and `.nlg.golden` were re-blessed on 2026-12-02 after the `DATE` refusal was restored and the seven assertions added (the second `cabal test jl4-test -m calendar` run passed; **withdrawn:** the example count first recorded for it, 176, is the number of `#ASSERT`s in the library, not an hspec example count, so it is not relied on), and the fixtures' goldens and the three `.schema.golden` files did not change in that run (the fixtures' sources and verdicts are the same).
@@ -140,6 +143,8 @@ It lost on evidence (zero measured demand for (a); it collides with B1; it chang
 4. **`THE JOIN` in a continuation's `PROVIDED` is the previous act.** On the doc page (`doc/reference/libraries/calendar.md`, "Counting from the act itself") and pinned in `calendar-rollover-join.l4` §3.
 
 ## 5. Reading (a): deferred, and when to revisit
+
+(Built since: `THE TIME OF THE ACTION` in a `PROVIDED` is the time of the act being judged, `NORM-LOG-SPEC.md` §6.4. What follows is the reasoning of October 2026.)
 
 **Trigger.** Build an act-time noun or binder when **two independent encodings** need reading (a) and the act-carried day is unacceptable for them (for instance because the day arrives only as the event's stamp), and rule its spelling on a bench.
 Preconditions recorded for that build: §4 point 3 (the directive head), and the scoping rework that §4 point 2 already owes.

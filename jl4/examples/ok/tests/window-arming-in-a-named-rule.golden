@@ -1,0 +1,103 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+window-arming-in-a-named-rule.l4:12:1-13:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      15
+window-arming-in-a-named-rule.l4:21:1-23:27:
+  FULFILLED
+window-arming-in-a-named-rule.l4:25:1-27:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      6
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      5
+window-arming-in-a-named-rule.l4:35:1-37:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      6
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      5
+window-arming-in-a-named-rule.l4:47:1-49:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      6
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      5
+window-arming-in-a-named-rule.l4:61:1-63:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      6
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      5
+window-arming-in-a-named-rule.l4:72:1-74:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      7
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      5
+window-arming-in-a-named-rule.l4:76:1-79:27:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      9
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      8

@@ -1,5 +1,9 @@
 # Referential transparency for the static analyses — inlining local `WHERE`/`LET` bindings
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 verify` reads through local names (§5) and through calls to other rules (§9), and the ladder can open a call in place (§10), also a named or polymorphic one (§10.7).
+The rulings that §10.1 marks "not built" were not checked again.
+`main` has a later `l4 verify` of its own, which also reads through a call; the ladders of the two were not compared.
+
 _Status: **implemented** for `l4 verify` — zero-arity local bindings on 2026-08-27 (branch
 `mengwong/where-inlining`), and on 2026-09-29 parameterised local bindings and calls to other
 boolean rules (branch `feat/verify-beta-reduction`, §9, merged into `unstable` on 2026-10-06 by PR #561). The ladder default view and the
@@ -10,7 +14,7 @@ Server: `afffcb6e5` (expansions on the wire) and `56e978951` (opt-in per request
 Client: `ec7cae39e` (call panels) and `ab06af184` (real fixture, the IDE's click spreading, folded answers drive current).
 §10's line citations are to the tree at `e6e037d81`._
 
-_§10.7, named and polymorphic calls (smucclaw/l4-ide#1033), is built on branch `mengwong/ladder-dustpan`, not merged when this was written._
+_§10.7, named and polymorphic calls (smucclaw/l4-ide#1033), was built on branch `mengwong/ladder-dustpan` and merged into `unstable` on 2026-10-12 (legalese/l4-ide#612)._
 
 **One-line summary.** `x WHERE x MEANS e` and `e` mean the same thing to the evaluator and
 different things to the analyser. This spec makes them mean the same thing to the analyser too:

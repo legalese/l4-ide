@@ -1,3 +1,7 @@
+Status, checked 2026-12-29 against `unstable` 3e958e4345: an old plan, replaced by `TEMPORAL-RULE-VERSION-DESIGN.md`, and not built in the form described: there is no `EVAL … DO …`, no `EVAL UNDER COMMIT` and no `EVAL RETROACTIVE TO`.
+What runs on `unstable` is a function of two inputs, `` `EVAL UNDER RULES EFFECTIVE AT` date value ``, and its like.
+`main` has removed the built-ins that were built (`../done/BUILTIN-NAMING-SPEC.md`; legalese/l4-ide#1564).
+
 > **Status (audited 2026-07-03):** PARTIAL — the context-switching core landed; the git/commit axis and surface syntax did not.
 >
 > **SUPERSEDED as design authority (2026-07-08)** by [`TEMPORAL-RULE-VERSION-DESIGN.md`](TEMPORAL-RULE-VERSION-DESIGN.md). The git-backed `EVAL UNDER COMMIT` / `RETROACTIVE TO` vision described below is **permanently rejected**: splicing a separately-compiled module's `References`/constructors/`entityInfo` into a live heap collides Uniques via `project:/` URIs, cannot marshal cross-version values through the single `entityInfo`, silently mis-selects `CONSIDER` branches, and forks a published construct's meaning per deployment. The chosen replacement is in-language rule-validity dispatch + driver-level `l4 diff-eval`. Kept here for archaeology and for the jurisprudential appendix (still valuable).
@@ -10,7 +14,7 @@
 
 ## Overview
 
-`EVAL … DO …` is a runtime meta-evaluation construct for L4. Unlike the compile-
+`EVAL … DO …` (as designed; not built) is a runtime meta-evaluation construct for L4. Unlike the compile-
 time `#EVAL` directive, runtime `EVAL` captures an L4 thunk, temporarily rewires
 the temporal/rule context (including Git commits), evaluates the thunk, and then
 restores the original context. This lets authors answer questions like “would

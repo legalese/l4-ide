@@ -1,0 +1,79 @@
+-- THE ARMING in a rule that a HENCE or LEST only names, or that is defined in a
+-- WHERE, is the day the duty before it began (windows-and-dated-traces.md, B5).
+-- It is the duty's own first day only when no duty came before it in the run.
+
+DECLARE Person IS ONE OF Ann, Bob, Cat
+DECLARE Act IS ONE OF pay, ship, call
+
+GIVETH A DEONTIC Person Act
+`Bob ships` MEANS PARTY Bob MUST ship WITHIN 5 OF THE ARMING
+
+-- No duty before it: day 10 is its own first day.
+#TRACE `Bob ships` AT 10 WITH          -- BREACHED, his deadline was 15
+  (WAITUNTIL 100)
+
+-- The same rule, named by a HENCE: Ann's duty began on day 0.
+GIVETH A DEONTIC Person Act
+`pay, then ship` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE `Bob ships`
+
+#TRACE `pay, then ship` AT 0 WITH      -- FULFILLED
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 5
+
+#TRACE `pay, then ship` AT 0 WITH      -- BREACHED, 5
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 6
+
+-- One side of a RAND, and through an IF: the same.
+GIVETH A DEONTIC Person Act
+`pay, then both` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE (IF TRUE THEN `Bob ships` ELSE FULFILLED) RAND PARTY Cat MUST call WITHIN 50
+
+#TRACE `pay, then both` AT 0 WITH      -- BREACHED, 5, by Bob
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 6
+
+-- Defined in a WHERE that stands outside the HENCE.
+GIVETH A DEONTIC Person Act
+`pay, then local` MEANS
+    PARTY Ann MUST pay WITHIN 10
+    HENCE shipping
+  WHERE
+    shipping MEANS PARTY Bob MUST ship WITHIN 5 OF THE ARMING
+
+#TRACE `pay, then local` AT 0 WITH     -- BREACHED, 5
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 6
+
+-- A rule with an input.
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Act
+`ship in` n MEANS PARTY Bob MUST ship WITHIN n OF THE ARMING
+
+GIVETH A DEONTIC Person Act
+`pay, then ship in 5` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE `ship in` 5
+
+#TRACE `pay, then ship in 5` AT 0 WITH -- BREACHED, 5
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 6
+
+-- A rule that names itself: its own first day in the first round, the first day
+-- of the round before in each later one.
+GIVETH A DEONTIC Person Act
+`again and again` MEANS
+  PARTY Bob MUST ship WITHIN 5 OF THE ARMING
+  HENCE `again and again`
+
+#TRACE `again and again` AT 0 WITH     -- BREACHED, 5: round 2 began on 3 and counts from 0
+  PARTY Bob DOES ship AT 3
+  PARTY Bob DOES ship AT 7
+
+#TRACE `again and again` AT 0 WITH     -- BREACHED, 8: round 3 began on 5 and counts from 3
+  PARTY Bob DOES ship AT 3
+  PARTY Bob DOES ship AT 5
+  PARTY Bob DOES ship AT 9

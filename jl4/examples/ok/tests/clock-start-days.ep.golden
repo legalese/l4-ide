@@ -1,0 +1,93 @@
+-- The day on which a duty begins, and from which its WITHIN counts, for each
+-- place where a duty can stand (windows-and-dated-traces.md, B1), and whether
+-- an act on that very day counts. Nothing here is new: release 1.7.126 gives
+-- the same answers. The day is never the day of the event that showed a miss.
+
+DECLARE Person IS ONE OF Ann, Bob, Cat
+DECLARE Act IS ONE OF pay, ship, smoke, call
+
+GIVETH A DEONTIC Person Act
+`Bob ships` MEANS PARTY Bob MUST ship WITHIN 5
+
+GIVETH A DEONTIC Person Act
+`after the act` MEANS PARTY Ann MUST pay WITHIN 10 HENCE `Bob ships`
+
+GIVETH A DEONTIC Person Act
+`after a kept prohibition` MEANS PARTY Ann SHANT smoke WITHIN 10 HENCE `Bob ships`
+
+GIVETH A DEONTIC Person Act
+`after a missed duty` MEANS PARTY Ann MUST pay WITHIN 10 LEST `Bob ships`
+
+GIVETH A DEONTIC Person Act
+`after a lapsed permission` MEANS PARTY Ann MAY pay WITHIN 10 LEST `Bob ships`
+
+GIVETH A DEONTIC Person Act
+`after a broken prohibition` MEANS PARTY Ann SHANT smoke WITHIN 10 LEST `Bob ships`
+
+-- Bob's last day. Each run ends in his breach, and names the day.
+
+#TRACE `Bob ships` AT 0 WITH                   -- BREACHED, his deadline was 5
+  (WAITUNTIL 100)
+
+#TRACE `after the act` AT 0 WITH               -- BREACHED, 9 (from Ann's act on 4)
+  PARTY Ann DOES pay AT 4
+  (WAITUNTIL 100)
+
+#TRACE `after a kept prohibition` AT 0 WITH    -- BREACHED, 15 (from its last day, 10)
+  (WAITUNTIL 100)
+
+#TRACE `after a missed duty` AT 0 WITH         -- BREACHED, 15 (from the missed day, 10)
+  (WAITUNTIL 100)
+
+#TRACE `after a lapsed permission` AT 0 WITH   -- BREACHED, 15
+  (WAITUNTIL 100)
+
+#TRACE `after a broken prohibition` AT 0 WITH  -- BREACHED, 9 (from the forbidden act on 4)
+  PARTY Ann DOES smoke AT 4
+  (WAITUNTIL 100)
+
+-- Bob ships on the very day on which his duty begins.
+
+#TRACE `Bob ships` AT 0 WITH                   -- FULFILLED
+  PARTY Bob DOES ship AT 0
+
+#TRACE `after the act` AT 0 WITH               -- FULFILLED: written after Ann's act
+  PARTY Ann DOES pay AT 4
+  PARTY Bob DOES ship AT 4
+
+#TRACE `after the act` AT 0 WITH               -- still owed: written before Ann's act
+  PARTY Bob DOES ship AT 4
+  PARTY Ann DOES pay AT 4
+
+#TRACE `after a broken prohibition` AT 0 WITH  -- FULFILLED
+  PARTY Ann DOES smoke AT 4
+  PARTY Bob DOES ship AT 4
+
+-- On day 10 the duty before is still open, so the act is passed over ...
+
+#TRACE `after a kept prohibition` AT 0 WITH    -- BREACHED, 15
+  PARTY Bob DOES ship AT 10
+  (WAITUNTIL 100)
+
+#TRACE `after a missed duty` AT 0 WITH         -- BREACHED, 15
+  PARTY Bob DOES ship AT 10
+  (WAITUNTIL 100)
+
+-- ... and a later one counts, though nothing else showed the miss before it.
+
+#TRACE `after a missed duty` AT 0 WITH         -- FULFILLED
+  PARTY Bob DOES ship AT 11
+
+-- So WITHIN 0 after a LEST can never be met.
+
+GIVETH A DEONTIC Person Act
+`at once` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 0
+
+#TRACE `at once` AT 0 WITH                     -- BREACHED, 10
+  PARTY Bob DOES ship AT 10
+  (WAITUNTIL 11)
+
+#TRACE `at once` AT 0 WITH                     -- BREACHED, 10
+  PARTY Bob DOES ship AT 11

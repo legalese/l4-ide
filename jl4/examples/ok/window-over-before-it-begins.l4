@@ -1,0 +1,72 @@
+-- A duty that begins after its own last day (windows-and-dated-traces.md, B8).
+-- It is over on the day it begins, whatever is done that day, and what follows
+-- counts from that day. The run adds a note.
+
+DECLARE Person IS ONE OF Ann, Bob, Cat
+DECLARE Act IS ONE OF pay, ship, call
+
+-- Bob's last day is 5; Ann pays on 7, so his duty begins on 7 and fails on 7.
+GIVETH A DEONTIC Person Act
+`too late for Bob` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE PARTY Bob MUST ship WITHIN 5 OF THE ARMING
+        LEST PARTY Cat MUST call WITHIN 5
+
+#TRACE `too late for Bob` AT 0 WITH          -- BREACHED, by Cat, 12: his act on 7 does not count
+  PARTY Ann DOES pay AT 7
+  PARTY Bob DOES ship AT 7
+  (WAITUNTIL 100)
+
+#TRACE `too late for Bob` AT 0 WITH          -- FULFILLED: hers does
+  PARTY Ann DOES pay AT 7
+  PARTY Cat DOES call AT 7
+
+-- Ann misses day 10, so Bob's duty begins on 10 and fails on 10. Ann's was open
+-- until that day was over, so Cat's act on 10 is passed over.
+GIVETH A DEONTIC Person Act
+`too late after a miss` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 5 OF THE ARMING
+       LEST PARTY Cat MUST call WITHIN 5
+
+#TRACE `too late after a miss` AT 0 WITH     -- BREACHED, by Cat, 15
+  PARTY Cat DOES call AT 10
+  (WAITUNTIL 100)
+
+#TRACE `too late after a miss` AT 0 WITH     -- FULFILLED
+  PARTY Cat DOES call AT 11
+
+-- With nothing after it, the breach gives both days.
+GIVETH A DEONTIC Person Act
+`by day 8` MEANS PARTY Bob MUST ship WITHIN 5 OF 3
+
+#TRACE `by day 8` AT 20 WITH                 -- BREACHED: the deadline was 8, and it failed at 20
+  PARTY Bob DOES ship AT 20
+
+-- A permission lapses, and a prohibition is kept.
+GIVETH A DEONTIC Person Act
+`a permission` MEANS
+  PARTY Bob MAY ship WITHIN 5 OF 3
+  LEST PARTY Cat MUST call WITHIN 5
+
+#TRACE `a permission` AT 20 WITH             -- BREACHED, by Cat, 25
+  PARTY Bob DOES ship AT 20
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`a prohibition` MEANS
+  PARTY Bob SHANT ship WITHIN 5 OF 3
+  HENCE PARTY Cat MUST call WITHIN 5
+
+#TRACE `a prohibition` AT 20 WITH            -- BREACHED, by Cat, 25
+  PARTY Bob DOES ship AT 20
+  (WAITUNTIL 100)
+
+-- THE DEADLINE stays the day that was written: 8, and not 20.
+GIVETH A DEONTIC Person Act
+`its deadline` MEANS
+  PARTY Bob MUST ship WITHIN 5 OF 3
+  LEST PARTY Cat MUST call WITHIN 14 OF THE DEADLINE
+
+#TRACE `its deadline` AT 20 WITH             -- BREACHED, by Cat, 22
+  (WAITUNTIL 100)

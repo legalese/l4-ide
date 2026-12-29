@@ -1,14 +1,18 @@
-> **Status (audited 2026-07-03):** PARTIAL — Phase 1 object-level deontics are implemented; Phases 1b-4 (verification/assertions) are open.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the duties of Phase 1 are built, on `main` too.
+Since the audit below `unstable` has more: `AFTER` and `BEFORE` bound the window of a duty (`EVERY-EACH-QUANTIFIER-SPEC.md` §5.1.2), and `l4 explore` checks properties of a contract and writes models for TLA+, NuSMV and mCRL2 (`../proposals/REGULATIVE-LOWERING-SPEC.md` §5, §6), which does most of what Phase 2 asks for.
+Not built: a preposition after an act (`MUST pay TO Bob` is a parse error), and a language of properties written in the L4 file (Phase 3).
+
+> **Status (older, audited 2026-07-03):** PARTIAL — Phase 1 object-level deontics are implemented; Phases 1b-4 (verification/assertions) are open.
 >
 > - DONE: `DO` primitive + `MUST`/`MAY`/`SHANT` sugar, `HENCE`/`LEST`, `FULFILLED`/`BREACH` terminals — `DeonticModal` incl. `DDo` in `jl4-core/src/L4/Syntax.hs:283-287`, parsed `jl4-core/src/L4/Parser.hs:1769-1794`, terminals in `StateGraph.hs`.
-> - OPEN: Phase 1b prepositional action args (`TO`/`WITH`/`BEFORE` still not action markers; `BEFORE` isn't even a keyword); Phase 2 backends (no UPPAAL/SPIN/NuSMV/Maude); Phase 3 LTL/CTL assertion language.
+> - OPEN: Phase 1b prepositional action args (`TO`/`WITH`/`BEFORE` still not action markers; `BEFORE` is a keyword now, for the window); Phase 2 backends (no UPPAAL, SPIN or Maude; NuSMV through `l4 explore --emit`); Phase 3 LTL/CTL assertion language.
 > - RULED 2026-09-09 (T2): **contract time is discrete.** Phase 2's four backends are no longer four equals — see the block in Phase 2 below before choosing one.
 > - RULED for `MUST` and BUILT 2026-12-09 (smucclaw/l4-ide#1141): **a written `LEST BREACH` is the default written out**; its extension to `SHANT`, `DO` and the members of an `EVERY` fork was decided by Claude, pending Meng's review — see "Deontic Sugar" below.
 > - Note: related work is live in the `mengwong/bounded-deontics-paper` and `mengwong/verification-backend-lowering-spec` worktrees.
 
 # Bounded Deontics Specification
 
-**Status:** Planning
+**Status (older):** Planning
 **Author:** Meng Wong
 **Date:** 2026-01-26
 **Related:** [regulative.md](../../../regulative.md), [module-a11-regulative-rules.md](../../../advanced-course-ai/module-a11-regulative-rules.md)
