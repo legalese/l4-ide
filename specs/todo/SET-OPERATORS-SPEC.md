@@ -2913,6 +2913,8 @@ Not ruled; Meng will revisit it.
 
 ### 18.5 Arithmetic over several lines that the layout groups otherwise — a warning, not a change. 2026-12-23.
 
+> For a reader who starts from `main` (checked 2026-12-29): [small refusals and warnings](../as-built/small-refusals.md), W1.
+
 **The problem (legalese/l4-ide#1234).**
 An expression over more than one line is grouped by the columns of its operators ('L4.Parser.combine'), as §18.1 to §18.4 keep it for `AND` and `OR`.
 For arithmetic that is a wrong sum with no message: `200 TIMES 1 PLUS` with `7` on the next line is `200 TIMES (1 PLUS 7)`, which is 1,600, and on one line it is 207.

@@ -308,17 +308,19 @@ For the planner an asserted node is an atom with a fixed value; that is future w
 
 ## 6. The annotation
 
+> What is built of it, for a reader who starts from `main` (checked 2026-12-29): [the mark, on which nothing acts](../../as-built/writing-forms.md).
+
 ```l4
 @nonassertable
 `offence made out` MEANS `did the act` AND `had the intent` AND NOT `has a defence`
 ```
 
-- **Placement.** On a definition: a module- or section-level `MEANS`/`DECIDE`, or a `WHERE` local (which parses today, per the review's probe).
+- **Placement.** On a definition: a module- or section-level `MEANS`/`DECIDE`, or a `WHERE` local (which parses today, per the review's probe; as built, the mark is ignored there, with a warning).
   On anything else (a `DECLARE`, a `GIVEN`, an `ASSUME`, a directive) it is a check error: "`@nonassertable` marks a named step; `x` is an input".
 - **Lexing and parsing.** Its **own** token and its own field on the definition's annotation.
   It must not be modelled on `@nonexhaustive`, which the parser folds into the `@desc` text and `Export.isNonexhaustiveDecide` recognises by its leading word (`Parser.hs:189–198`; `Export.hs:165–166`); copying that would let `@desc nonassertable …` mark a node silently (the review measured the same with `@desc nonexhaustive`, and `@desc nonassertable` on a `WHERE` local checks today).
   Exactprint round-trips it.
-- **Checking.** The placement check above, and the schema omission (§4.3); the refusal (§5.3) is the request decoder's.
+- **Checking.** The placement check above (built), and the schema omission (§4.3); the refusal (§5.3) is the request decoder's (neither is built).
 - **The root** is nonassertable by construction in our evaluators; the annotation on it is permitted and redundant, not an error.
 - **Projection.** The annotation travels with the program.
   To s(CASP) and Blawx it means the node is not `#abducible`; today only inputs are declared abducible (`BlawxAssumeSpec.hs:159–168`), and §8 says what default-open does there.
