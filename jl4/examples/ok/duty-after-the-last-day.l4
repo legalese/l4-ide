@@ -6,9 +6,10 @@
 -- line, or beside the term, joined with RAND, is not part of it, and is not warned of.
 --
 -- The warning is said only where the last day and the time of the duty are plain
--- numbers and the duty starts with the term. An AFTER and a WITHIN add up. It is
--- silent for a day that a notice names, for an AFTER with no WITHIN, and for a duty
--- that is one of several joined with RAND.
+-- numbers and the duty starts with the term: a duty on its own, a side of an ROR,
+-- a member of a RAND, a branch of an IF, an arm of a CONSIDER. An AFTER and a WITHIN
+-- add up. It is silent for a day that a notice names, for an AFTER with no WITHIN,
+-- and for what starts after the term starts, in a HENCE or a LEST.
 
 DECLARE Party IS ONE OF Tenant, Landlord
 DECLARE Act IS ONE OF
@@ -60,6 +61,37 @@ GIVETH A DEONTIC Party Act
 #TRACE `keys or payment` AT 0 WITH
   PARTY Tenant DOES `return the keys` AT 5
   WAITUNTIL 40
+
+-- a member of a RAND starts with the term as a lone duty does: only the late one is named
+GIVETH A DEONTIC Party Act
+`several duties` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `pay the rent` WITHIN 5) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15)
+
+-- a branch of an IF, when the branch is chosen
+GIVETH A DEONTIC Party Act
+`a branch` MEANS
+  EXPIRES ON 10
+    IF TRUE
+      THEN PARTY Tenant MUST `return the keys` WITHIN 8
+      ELSE PARTY Tenant MUST `pay by next month` WITHIN 15
+
+-- an arm of a CONSIDER
+GIVEN owed IS A LIST OF NUMBER
+GIVETH A DEONTIC Party Act
+`an arm` MEANS
+  EXPIRES ON 10
+    CONSIDER owed
+      WHEN EMPTY THEN PARTY Tenant MUST `return the keys` WITHIN 8
+      WHEN amount FOLLOWED BY rest THEN PARTY Tenant MUST `pay by next month` WITHIN 15
+
+-- a side of an ROR that is itself several duties: each of them is named as a duty, not as a side
+GIVETH A DEONTIC Party Act
+`a side of several` MEANS
+  EXPIRES ON 10
+    ((PARTY Tenant MUST `return the keys` WITHIN 8) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15))
+    ROR
+    (PARTY Tenant MUST `repair the roof` WITHIN 8)
 
 § `Not warned of`
 
@@ -116,11 +148,26 @@ GIVETH A DEONTIC Party Act
     UNTIL PARTY Landlord DOES `end the lease`
       PARTY Tenant MUST `pay by next month` WITHIN 8
 
--- one of several duties joined with RAND is not read
+-- several duties joined with RAND, written after the term, in the HENCE of its ending line
 GIVETH A DEONTIC Party Act
-`several duties` MEANS
+`several after the term` MEANS
   EXPIRES ON 10
-    (PARTY Tenant MUST `pay the rent` WITHIN 5) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15)
+    PARTY Tenant MUST `pay the rent` WITHIN 5
+  HENCE (PARTY Tenant MUST `return the keys` WITHIN 30) RAND (PARTY Tenant MUST `pay by next month` WITHIN 40)
+
+-- several duties joined with RAND in the HENCE of a duty inside the term: they start later
+GIVETH A DEONTIC Party Act
+`several after a duty` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay the rent` WITHIN 5
+    HENCE (PARTY Tenant MUST `return the keys` WITHIN 30) RAND (PARTY Tenant MUST `pay by next month` WITHIN 40)
+
+-- several duties joined with RAND in the LEST of a duty: they start when it fails
+GIVETH A DEONTIC Party Act
+`several in a lest` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay the rent` WITHIN 5
+    LEST (PARTY Tenant MUST `return the keys` WITHIN 30) RAND (PARTY Tenant MUST `pay by next month` WITHIN 40)
 
 #TRACE `after the term` AT 0 WITH
   PARTY Tenant DOES `pay the rent` AT 4

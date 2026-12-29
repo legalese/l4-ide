@@ -2387,7 +2387,7 @@ GIVETH A DEONTIC Party Action
 
 ### A duty due after the last day
 
-**Warning:** `This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, and `This duty is due after the last day of the term` for a duty on its own.
+**Warning:** `This side of an ROR is due after the last day of the term: WITHIN 15, against EXPIRES ON 10 (line 6):`, and `This duty is due after the last day of the term` for any other duty: one on its own, one of several joined with `RAND`, one branch of an `IF`, one arm of a `CONSIDER`, or one of several in a side of an `ROR`.
 
 ```l4
 DECLARE Party IS ONE OF Tenant, Landlord
@@ -2403,6 +2403,19 @@ A last day belongs to a term, the part under `EXPIRES`.
 When the last day is over the term ends, and a duty that is still pending is dropped.
 The run says so in a note.
 Here the payment is due on the 15th, and the term ends on the 10th, so the payment is dropped before it falls due.
+
+Most terms are written with `RAND`, and a member of a `RAND` starts with the term as a duty on its own does.
+Only the late member is named, and in the words for a duty on its own:
+
+```l4
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `return the keys`, `pay by next month`
+
+GIVETH A DEONTIC Party Action
+`the lease with two duties` MEANS
+  EXPIRES ON 10
+    (PARTY Tenant MUST `return the keys` WITHIN 8) RAND (PARTY Tenant MUST `pay by next month` WITHIN 15)
+```
 
 This is a warning and not an error: `l4 check` succeeds, and `l4 run` runs the file as it did before.
 L4 cannot tell which of the ways out below was meant.
@@ -2425,6 +2438,9 @@ GIVETH A DEONTIC Party Action
 If it is meant to go with the term, nothing needs to be done.
 
 **When it is said:** where the last day (`EXPIRES ON n` or `EXPIRES AFTER n`, with a plain number) and the time of the duty can be compared when the file is checked, and the duty starts with the term.
+The duties that start with the term are the ones directly in it: a duty on its own, each member of a `RAND`, each side of an `ROR`, each branch of an `IF`, each arm of a `CONSIDER`, to any depth, and a duty of `EVERY` that has no `ONCE` or `UPON EACH` line.
+A side of an `ROR` that is one duty is named as `This side of an ROR`.
+A side that is several duties is read duty by duty, and each is named as `This duty`.
 The time of the duty is `WITHIN b`, or `AFTER a WITHIN b`, which is due `a + b` days from the start of the term: `AFTER 6 WITHIN 5` against `EXPIRES ON 10` is due on the 11th, and is warned of.
 A duty inside a part that is itself inside the term, such as an `UNTIL` under an `EXPIRES`, starts with the term as well, and is read.
 When more than one last day reaches a duty, the warning names the earliest.
@@ -2433,9 +2449,10 @@ It is silent:
 
 - where a notice sets the last day, as in `EXPIRES ON end WHEN …`, or where the last day or the time of the duty is not a plain number (a name, a sum, a calendar date), or the time is counted from an anchor;
 - for an `AFTER` with no `WITHIN`, which opens a window and sets no time to do the duty;
-- where the duty starts after the term starts: it follows a `HENCE`;
-- for a duty that is one of several joined with `RAND`, or chosen by an `IF`, and for a side of an `ROR` that is itself more than one duty;
-- for a duty of `EVERY`, for a permission (`MAY`) and for a ban (`SHANT`), whether alone or as a side of an `ROR`;
+- where the duty starts after the term starts: it follows a `HENCE`, or stands in a `LEST`, however many duties are joined there;
+- for a `RAND` beside the term, joined to it and not inside it;
+- for a duty of `EVERY` that has a `ONCE` or `UPON EACH` line;
+- for a permission (`MAY`) and for a ban (`SHANT`), wherever they stand;
 - for a duty due on the last day itself, which is inside the term.
 
 An `EXPIRES ON` names a day of the file's clock, and a `WITHIN` counts from where its term starts.
