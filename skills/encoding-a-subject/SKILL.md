@@ -31,7 +31,7 @@ An encoding answers the questions that a person asks about the law that applies 
 There is always the seat of the individual the law is applied to (the tenant, under a tenancy law), and there may be others beside it, for other parties the law puts duties on (the landlord).
 So a request to encode an Act "from the seat of the landlord" asks for that seat, and the tenant's is still required.
 Settle the seats before you write the brief, and name them there.
-Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#3-longer-encodings-and-seat-layers). Before a seat's questions are published, read [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published): a question can mislead people although every test holds.
+Which seats a law needs, how their questions are put and where to record them are in the commons encoding guide, under [Whose seat](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#2-whose-seat); to add a seat to a law that already has a longer encoding, read [Longer encodings and seat layers](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#3-law-modules-and-seat-files). Before a seat's questions are published, read [Before a question is published](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#before-a-question-is-published): a question can mislead people although every test holds.
 
 ## The workflow
 
@@ -46,7 +46,7 @@ Which seats a law needs, how their questions are put and where to record them ar
   Note that `install-l4.sh` links `~/.local/bin/l4`, replacing whatever was there.
 - **Leave `JL4_LIBRARY_PATH` unset.** The standard library is compiled into the binary and always matches it; pointing the variable at a newer library produces a cascade of `could not find a definition` errors.
 - **Use the strongest model available, at high effort.** The comparison above ran every arm on Opus at high effort.
-- **Clone `legalese/commons`**, or fork it if you are not in the Legalese GitHub organisation (step 10), and read its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md).
+- **Clone `legalese/commons`**, or fork it if you are not in the Legalese GitHub organisation (step 10), and read its [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md).
 
 ### 1. Gather the sources, with provenance
 
@@ -59,7 +59,7 @@ Put every source file in one `inputs/` directory and record, for each: where it 
 - **Look for the versions that matter.** A draft and the text as made; the text before and after an amendment. Each is a **vintage**, and each is in scope as its own answer.
 - **Record the in-force date** the text is stated at — the consolidation banner, or the gazette date.
 - **Quote from the fetched text, mechanically.** Every string you later put in the encoding should be copied from these files, never reconstructed from memory.
-- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
+- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
 
 ### 2. Write the brief
 
@@ -426,7 +426,7 @@ A reviewer reads this first. It carries:
 ### 10. Deposit it in Commons
 
 The repository is [`legalese/commons`](https://github.com/legalese/commons).
-What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/docs/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
+What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
 In short: `subjects/<jurisdiction>/<slug>/` for the law, with its text in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
 Members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request.
 
