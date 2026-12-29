@@ -31,12 +31,10 @@ There is one line for each directive. It shows what is asked, not the answer; [l
 
 ## Exit status
 
-| Status | Meaning                                   |
-| ------ | ----------------------------------------- |
-| 0      | the sentences are written                 |
-| 1      | the file has an error; nothing is written |
-
-An `IMPORT` that finds no module is different: `l4 nlg` prints the error and its sentences, and exits with status 0.
+| Status | Meaning                                                                                |
+| ------ | -------------------------------------------------------------------------------------- |
+| 0      | the sentences are written                                                              |
+| 1      | the file or an import has an error, or an `IMPORT` finds no module; nothing is written |
 
 ## Related pages
 

@@ -2,12 +2,20 @@
 
 Status (2026-12-29): owed to the next merge of main into unstable, except step A3, which is owed as pull requests into unstable. Each row is main's work that this merge recorded as merged but did not take.
 
-This merge changes no answer of `prove`, `coverage`, `verify`, `lts` or `explore`.
+Apart from the limit of #1487 (step A4), this merge changes no answer of `prove`, `coverage`, `verify`, `lts` or `explore`.
 A later `git merge` will not bring these changes again, so each row says how to port main's work.
 The rows of step A3 change answers, so they are owed as pull requests of their own into unstable and not as part of a merge.
 
-Merging unstable, or a branch cut from it, into main as it stands would silently remove from main what main added in review of #1172, because git records it as merged here: the `WAITUNTIL` missing-case warning (`missingWaitUntils`), `MissingField` and `PmFieldRead`, `WaitUntilPartUsed`, `ok/field-of-another-constructor.l4` and its goldens, the values written out and the new last line of a "no branch" message, and the agreement suite's changes with `examples/agreement/contract-traces.l4`.
-Anyone merging unstable into main must take main's side for those.
+Main at e6510822cd is an ancestor of unstable, so merging unstable, or a branch cut from it, into main takes unstable's side of every file that main has not changed since, with no conflict.
+From the four steps below, that removes from main:
+
+- A1: `valueIn` in `Lts/WhatIf.hs`, with the answers in `act-input.l4`'s expected files and case 16 of `LtsWhatIfSpec.hs`; the count of contracts in `l4 verify` (`Verify.hs`, `Report.hs`); `renderReports` and the message for a file with no `#TRACE` in `l4 lts` (`Cli/Lts.hs`); main's `listObligations`, where unstable's refuses a file that reads the norm log; and main's cases in `CliTest/Lts.hs`, `CliTest/Verify.hs` and the agreement suite.
+- A2: all of #1360, which is main's `consequences.md`, `lts-list.md` and its title in the links of other pages, `party-example.l4`, and the deletion of the three example files, which come back.
+- A3: the `WAITUNTIL` missing-case warning (`missingWaitUntils`) and `waitUntilSpec`; `MissingField` and `PmFieldRead`; `WaitUntilPartUsed`; `ok/field-of-another-constructor.l4` and its goldens; the values written out and the new last line of a "no branch" message; main's cases in the three `waituntil-*.l4` fixtures and their goldens, and `pattern-matching-clause-hygiene.golden`; main's text in the errors, `EVENT` and exhaustiveness pages and in `DIAGNOSTIC-CODES.md`; and the agreement suite's changes with `examples/agreement/contract-traces.l4`.
+- A4: #1487's limit in the Interview, all of #1425, and main's text of the `l4-cli/` pages that were changed here.
+
+Earlier merges had also recorded as merged about 110 files of main's that unstable does not have, among them the Interview, `Cli/Style.hs`, `jl4/tests-agreement/` and main's `l4 lts` examples, and such a merge deletes them from main.
+Carry work to main only by pull requests from branches cut from main.
 
 ## Step A1: main up to 2904830e59 (legalese/l4-ide#1413 and #1410)
 
@@ -101,12 +109,15 @@ Each "unstable now" below was measured with `l4` built from this tree, on main's
 ## Step A4: main up to e6510822cd (legalese/l4-ide#1425, #1430, #1465 and #1487)
 
 #1487, the limit on a number too long to write out in full, is taken whole for what unstable has.
-It changes answers of `l4 run` and `l4 batch` for such numbers, and nothing else in this step changes an answer.
+It changes answers wherever such a number is read: `l4 run`, `l4 batch`, the service, the editor, the WASM runtime, and `l4 prove`, `lts`, `explore` and `coverage` where a rule reads one.
+The commit after it refuses such a number in four more places: a number in a request, a batch summary's durations, a stored time, and the time options of `l4 explore`.
+Nothing else in this step changes an answer.
 #1465's pages are all taken; the command pages are changed to say what unstable's `l4` does.
 
-| What main has that unstable did not take                                                                                                                                | What the next merge does                                                                                                           |
-| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| #1487's limit in the Interview (`jl4-query-plan/src/L4/Decision/Ask.hs`) and its case in `jl4-lsp/test/AskSpec.hs`. Unstable has neither file.                          | Take main's files, limit and case included, if unstable takes the Interview.                                                       |
-| `l4-cli/verify.md`, `coverage.md` and `prove.md` show main's reports, options (`--color`, and `--json` for `verify`) and exit statuses (`verify` exits 2 on a finding). | Where main's analyses replace unstable's, take main's pages back for them, and keep what they say of options only unstable has.    |
-| `l4-cli/lts.md` shows main's listing of `lts-list-example.l4`.                                                                                                          | The same, with `Cli/Lts.hs` and the example file.                                                                                  |
-| `l4-cli.md`'s pages say nothing of `export`, `import`, `explore`, `lint` or `list-exports`, which main's `l4` does not have or does not document.                       | Keep unstable's rows in `l4-cli/README.md`, and `lint.md` and `list-exports.md`, when a later merge brings changes to these pages. |
+| What main has that unstable did not take                                                                                                                                           | What the next merge does                                                                                                                                        |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| #1487's limit in the Interview (`jl4-query-plan/src/L4/Decision/Ask.hs`) and its case in `jl4-lsp/test/AskSpec.hs`. Unstable has neither file.                                     | Take main's files, limit and case included, if unstable takes the Interview.                                                                                    |
+| `l4-cli/verify.md`, `coverage.md` and `prove.md` show main's reports, options (`--color`, and `--json` for `verify`) and exit statuses (`verify` exits 2 on a finding).            | Where main's analyses replace unstable's, take main's pages back for them, and keep what they say of options only unstable has.                                 |
+| `l4-cli/lts.md` shows main's listing of `lts-list-example.l4`.                                                                                                                     | The same, with `Cli/Lts.hs` and the example file.                                                                                                               |
+| `l4-cli.md`'s pages say nothing of `export`, `import`, `explore`, `lint` or `list-exports`, which main's `l4` does not have or does not document.                                  | Keep unstable's rows in `l4-cli/README.md`, and `lint.md` and `list-exports.md`, when a later merge brings changes to these pages.                              |
+| #1425's edits to `doc/reference/errors/README.md`, `regulative/consequences.md` and `regulative/lts-list.md`, which are recorded as merged and not taken: unstable's text is kept. | Where unstable's pages do not already say it, port by hand: acting at 9.5 misses a deadline of 9, when `dueBy` is missing, and a `lapsed` entry has a `breach`. |

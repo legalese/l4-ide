@@ -182,7 +182,6 @@ See the [library reference](../../../reference/libraries/README.md) for what eac
 | `Z3_MEMORY_MB`                   | how much memory z3 may use                                                     |
 | `L4_API_KEY`                     | the key for [your own server](deploy.md#deploy-to-your-own-server)             |
 | `LEGALESE_TOKEN`, `LEGALESE_ORG` | an API key and organization, to [deploy from CI](deploy.md#deploy-from-ci)     |
-| `NO_COLOR`                       | turns colour off in reports                                                    |
 
 ## Build from source
 

@@ -36,7 +36,7 @@ saleContract — after 1 event, the clock stands at 2 (the #TRACE on line 27)
   Next deadline: 9 (Buyer: payment OF 100)
 ```
 
-[Tracking regulative state](../../../reference/regulative/lts-list.md) explains each part of the list.
+[What is owed now: `l4 lts`](../../../reference/regulative/lts-list.md) explains each part of the list.
 
 ## Common tasks
 

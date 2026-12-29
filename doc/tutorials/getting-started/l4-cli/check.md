@@ -43,10 +43,9 @@ File:     broken.l4
 
 ## When an imported file has an error
 
-When a file your file imports has an error, nothing in your file is evaluated; an `IMPORT` that finds no module does not count as one.
-`l4 run` and `l4 check` fail, `l4 trace` says that evaluation failed, and `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file; each prints the error and exits with status 1.
+When a file your file imports has an error, nothing in your file is evaluated; an `IMPORT` that finds no module does not count as one, and `l4 run` still evaluates the rest of such a file, and then exits with status 1.
+`l4 run` and `l4 check` fail, `l4 trace` says that evaluation failed, and `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage`, `l4 verify`, `l4 nlg`, `l4 export` and `l4 batch` refuse the file, whether the import has an error or finds no module; each prints the error and exits with status 1.
 `l4 render` still writes its document, and then exits with status 1.
-`l4 nlg` does not stop: it prints the error and its sentences, and exits with status 0.
 [An imported module has errors](../../../reference/errors/README.md#import-module-has-errors) has the details, and what else does not stop.
 Files can't import each other in a ring; [Import cycle](../../../reference/errors/README.md#import-cycle) says how to fix one.
 
