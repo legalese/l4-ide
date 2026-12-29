@@ -1,6 +1,6 @@
 # Symbolic open acts: `l4 explore` splits a number where the contract splits it
 
-**Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. A review the same day added three things, also assumed, not ruled: lines that close a part of a contract (§3), the cost (§4.1), and what must land first (§6.1). The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
+**Status:** Proposal, 2026-12-29. Nothing here is built. R-OA1 to R-OA3 (§9) were ruled by Meng on 2026-12-29, all three as recommended; the rest is assumed, not ruled. A review the same day added three things, also assumed, not ruled: lines that close a part of a contract (§3), the cost (§4.1), and what must land first (§6.1). A later change the same day, also assumed, not ruled, added the check that each class holds the number tried for it (§4) and the twin with two numbers of each class (§7). The amendment to R-L4 is recorded in [REGULATIVE-LOWERING-SPEC.md](REGULATIVE-LOWERING-SPEC.md) §9.
 **Author:** drafted by Claude for Meng Wong.
 **Scope:** acts whose open number is read only while the act is being taken (Stage 1). A number that lives on in the contract is registered as deferred (D-L11), not designed.
 **Measured on:** an `l4` built from `unstable` at `7564896ce`, with z3 4.15.4. Line numbers are `unstable` at `d477316e9`.
@@ -123,6 +123,16 @@ Only step 5.
 A wrong lowering of a guard could make step 5 prove too much, and a class would be missing in silence.
 The guard is therefore also checked at the 64 points `l4 prove` uses (`L4.Prove.Sample`): the evaluator's signature at each must be a class already found.
 
+**Each class is asked about its own number.**
+Step 5 comes too early when the formula of a class is too wide, because the formula then covers numbers that belong to a class nobody has found.
+So for every class found, the solver is also asked a question whose answer is known: is the number tried for this class in its formula, and in the formula of no other class?
+Any answer but yes is an `ENCODING DEFECT` and exit 4; a timeout or an `unknown` is a refusal, as below.
+An example is `n AT LEAST 100` beside `n AT MOST 100`, with the first lowered by mistake as `GREATER THAN`.
+The formula for "only the second is satisfied" then takes in 100, where both are.
+The evaluator says that 100 satisfies both, no number fits the formula for that, and the mistake is reported.
+The check sees only the numbers that were tried.
+Had 100 not been tried, step 5 would have found nothing left, and the class at 100 would be missing in silence unless one of the 64 points was 100.
+
 **When it cannot.**
 No solver, a timeout, a guard outside the prover's fragment, or more classes than `--max-acts`: refused as today, with the reason.
 A `STRING` field, such as the currency beside an amount, does not stop a split if no guard reads it, but `unstable`'s lowering refuses the whole record for it. `main`'s ignores a field nothing reads.
@@ -140,6 +150,7 @@ A split is asked for at each position, for each act with an open number, at each
 So for `the lease`, at one question for each instant, the solver costs about 3 to 5 seconds if it is started each time, and well under a second if one process is kept.
 That is an estimate and not a bound: §4 asks once more for each class the ready numbers missed, and the 330 instants include those of the two acts that have no number.
 A guard that does not read the clock gives the same formula at every instant, so an answer kept by its formula saves most of the questions.
+The check that each class holds its own number adds one question for each class, and it is not in the estimate.
 The z3 times are for a two-line question about one number, on a busy machine, with z3 4.16.0.
 The 500 were asked with `push` and `pop`.
 A guard with more numbers or with division will cost more, and that is not measured.
@@ -190,32 +201,35 @@ That is the "raises an error" outcome of §3, and `unstable`'s has no such field
 
 1. `lease.l4` explores to the 65 states of its finite twin, with the same arrows once arrows that differ only in the number are merged. Its `Landlord MAY` note stays `UNTRIED`, as it is now, so it still exits 2.
 2. The contracts of §3 are fixtures. `pay 150` and `pay 250` lead to different positions, and the division by zero is named.
-3. A split made with one guard left out on purpose, and one made with `AT LEAST` lowered as `GREATER THAN`, are each caught by a test.
+3. A split made with one guard left out on purpose, and one made with `AT LEAST` lowered as `GREATER THAN`, are each caught by a test. A third test keeps a known miss: a solver that says "none left" while a class that no tried number and none of the 64 points falls in is missing.
 4. `jl4/examples/explore/brief/refused-number.l4` is still refused, because its number goes into a ledger. The reason changes and the exit status does not.
 5. Without a solver, every output is what it is today, byte for byte.
 6. The sweep of §1 is run again, and this file says how many of the 48 graphs changed.
-7. `doc/reference/regulative/explore.md` says what a class is, under "Acts the rule leaves open", and lists the solver's claim under its silent failures.
+7. `doc/reference/regulative/explore.md` says what a class is, under "Acts the rule leaves open", and lists the solver's claim under its silent failures, with one sentence on what a wrong "none left" would hide.
 8. The contract with the closing line of §3 is a fixture: either `pay 150` and `pay 600` lead to different positions, or the split is refused.
 9. The solver calls, evaluator runs and seconds for `lease.l4` are written into §4.1 in place of the estimate.
+10. For every contract in the corpus that splits, the finite twin with two numbers of each class explores to the same graph, once arrows that differ only in the number are merged. One number shows that the arrow is right for that number; only a second can show that the class is too wide. The second number is asked of the solver, the evaluator must give it the same signature as the first, and a class that holds a single number, such as `pay 150`, is listed as such.
+11. Each split arrow gives its class, the number tried and that second number to the test that compares `l4 explore` with `l4 run`, and the class is run at both.
 
 **Not fixed by this:** the course's loan contract.
 Its amount is read only by its guard, but its deadline is a name under `WHERE`, which the explorer does not work out, and its `Money` holds a `STRING`.
 
 ## 8. How it can fail
 
-| failure                                                          | loud or silent                           |
-| ---------------------------------------------------------------- | ---------------------------------------- |
-| no solver, a timeout, a guard outside the fragment               | loud: refused, exit 2                    |
-| the solver's number has another signature                        | loud: `ENCODING DEFECT`, exit 4          |
-| the act's effect depends on the number in a way §3 does not list | **silent**: a position is missing        |
-| a wrong lowering makes step 5 prove too much                     | **silent**, unless a point of §4 hits it |
-| a closing line reads the number and is left out of the signature | **silent**: a position is missing        |
-| a fault the explorer already has, in a graph that now exits 0    | **silent**: the refusal used to warn     |
-| a guard that also reads the clock, tried at too few instants     | as today; `--grid 1` tries every one     |
+| failure                                                          | loud or silent                                             |
+| ---------------------------------------------------------------- | ---------------------------------------------------------- |
+| no solver, a timeout, a guard outside the fragment               | loud: refused, exit 2                                      |
+| the solver's number has another signature                        | loud: `ENCODING DEFECT`, exit 4                            |
+| a class's formula leaves out its own number, or holds another's  | loud: `ENCODING DEFECT`, exit 4                            |
+| the act's effect depends on the number in a way §3 does not list | **silent**: a position is missing                          |
+| a wrong lowering makes step 5 prove too much                     | **silent**, unless a number tried or a point of §4 hits it |
+| a closing line reads the number and is left out of the signature | **silent**: a position is missing                          |
+| a fault the explorer already has, in a graph that now exits 0    | **silent**: the refusal used to warn                       |
+| a guard that also reads the clock, tried at too few instants     | as today; `--grid 1` tries every one                       |
 
-The third row is the one to worry about, and the closing line of §3 was a case of it, found by review.
+The fourth row is the one to worry about, and the closing line of §3 was a case of it, found by review.
 Before building, read what the step and the `EVERY` joins take from an event besides its match and its guard (`L4.EvaluateLazy.DeonticStep`, `ContractFrame`, `Endings`).
-A test should also explore the finite twin of every split contract in the corpus, with two numbers from each class, and compare.
+The twin with two numbers of each class (§7, item 10) is the test for it.
 
 ## 9. Rulings (ruled 2026-12-29, in session, not on a bench)
 
