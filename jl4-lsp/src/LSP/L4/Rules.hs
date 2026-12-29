@@ -24,6 +24,7 @@ import qualified L4.Parser as Parser
 import L4.Parser.AnnotationWarning (annotationWarningCode, annotationWarningMessage, annotationWarningSpan)
 import qualified L4.Parser.ResolveAnnotation as Resolve
 import L4.Parser.SrcSpan
+import L4.DirectiveFilter (filterEveryDirective)
 import L4.Syntax
 import L4.TracePolicy (cliDefaultPolicy)
 import L4.TypeCheck (CheckErrorWithContext (..), CheckResult (..), Substitution, applyFinalSubstitution, toResolved)
@@ -2104,7 +2105,14 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
     let moduleConfig = case evalConfig.traceOnlyIn of
           Just entry | entry /= f -> evalConfig { EvaluateLazy.tracePolicy = cliDefaultPolicy }
           _                       -> evalConfig
-    ([],) . Just <$> evaluateOn moduleConfig imports tcRes
+        -- A caller that wants the directives of its entry module and no
+        -- other's has the others evaluated for their declarations alone
+        -- ('EvaluateLazy.directivesOnlyIn'), so that nothing a library does
+        -- when it is loaded is done.
+        tcRes' = case evalConfig.directivesOnlyIn of
+          Just entry | entry /= f -> tcRes { module' = filterEveryDirective tcRes.module' }
+          _                       -> tcRes
+    ([],) . Just <$> evaluateOn moduleConfig imports tcRes'
 
   -- A module whose imports did not all typecheck is not evaluated, as a module
   -- with errors of its own is not ('evaluable').
