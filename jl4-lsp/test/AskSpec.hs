@@ -351,7 +351,7 @@ atomIdsOf = List.sort . go
       V.And _ xs -> concatMap go xs
       V.Or _ xs -> concatMap go xs
       V.Not _ x -> go x
-      V.UBoolVar _ n _ _ a _ -> [(n.label, a)]
+      V.UBoolVar _ n _ _ a _ _ -> [(n.label, a)]
       V.App _ n xs a _ -> (n.label, a) : concatMap go xs
       V.Consider _ _ arms _ -> concat
         [ [ (n.label, a) | Just n <- [arm.name], Just a <- [arm.atomId] ]

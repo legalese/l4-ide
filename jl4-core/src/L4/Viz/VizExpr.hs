@@ -9,6 +9,7 @@ module L4.Viz.VizExpr
   , VersionedDocId(..)
   , FunDecl(..)
   , IRExpr(..)
+  , MemberPhrase(..)
   , ConsiderArm(..)
   , ArmGuard(..)
   , irExceeds
@@ -126,8 +127,8 @@ data IRExpr
   = And ID [IRExpr]
   | Or ID [IRExpr]
   | Not ID IRExpr
-  | UBoolVar ID Name UBoolValue Bool Text (Maybe IRExpr)
-    -- ^ id name value canInline atomId expansion
+  | UBoolVar ID Name UBoolValue Bool Text (Maybe IRExpr) (Maybe MemberPhrase)
+    -- ^ id name value canInline atomId expansion phrase
   | App ID Name [IRExpr] Text (Maybe IRExpr)
     -- ^ id fnName args atomId expansion
   | TrueE ID Name
@@ -138,6 +139,36 @@ data IRExpr
     -- source order, and the cases no arm covers (a pattern as the checker
     -- prints it, or OTHERWISE). The first arm that matches is the one taken.
   deriving stock (Show, Eq, Generic)
+
+-- | A call of the prelude's @elem@, read as the phrase it is: the member, the
+-- words the prelude gives it ("is one of") and the list, in the words the
+-- source uses for them. A note on the call's box ('UBoolVar'), the JSON field
+-- @phrase@, present only when there is one: the box is still the call, with
+-- its own label and atom, and its answer is the call's. The viewer draws the
+-- phrase in its place and never asks, evaluates or gives an id to what is in it.
+data MemberPhrase = MkMemberPhrase
+  { member :: Text
+    -- ^ the first argument as written, on one line
+  , words  :: Text
+    -- ^ the prelude's own words for the call
+  , list   :: Maybe Text
+    -- ^ the list as written, when it is named or worked out; not when it is
+    -- written out in the call
+  , items  :: Maybe [Text]
+    -- ^ each item as written, when the list is written out, in the call or in
+    -- the definition of the name it is given; not when it is worked out or
+    -- an input
+  }
+  deriving stock (Show, Eq, Generic)
+
+instance Aeson.ToJSON MemberPhrase where
+  toJSON p = Aeson.object $
+    ["member" .= p.member, "words" .= p.words]
+      <> maybe [] (\l -> ["list" .= l]) p.list
+      <> maybe [] (\is -> ["items" .= is]) p.items
+instance Aeson.FromJSON MemberPhrase where
+  parseJSON = Aeson.withObject "MemberPhrase" $ \o ->
+    MkMemberPhrase <$> o .: "member" <*> o .: "words" <*> o .:? "list" <*> o .:? "items"
 
 -- | One arm of a 'Consider': a lane of the ladder.
 data ConsiderArm = MkConsiderArm
@@ -198,9 +229,10 @@ instance Aeson.ToJSON IRExpr where
     And uid args -> Aeson.object ["$type" .= ("And" :: Text), "id" .= uid, "args" .= args]
     Or uid args -> Aeson.object ["$type" .= ("Or" :: Text), "id" .= uid, "args" .= args]
     Not uid negand -> Aeson.object ["$type" .= ("Not" :: Text), "id" .= uid, "negand" .= negand]
-    UBoolVar uid name value canInline atomId expansion -> Aeson.object $
+    UBoolVar uid name value canInline atomId expansion phrase -> Aeson.object $
       ["$type" .= ("UBoolVar" :: Text), "id" .= uid, "name" .= name, "value" .= value, "canInline" .= canInline, "atomId" .= atomId]
         <> expansionField expansion
+        <> maybe [] (\p -> ["phrase" .= p]) phrase
     App uid fnName args atomId expansion -> Aeson.object $
       ["$type" .= ("App" :: Text), "id" .= uid, "fnName" .= fnName, "args" .= args, "atomId" .= atomId]
         <> expansionField expansion
@@ -217,7 +249,7 @@ instance Aeson.FromJSON IRExpr where
       "And"      -> And <$> o .: "id" <*> o .: "args"
       "Or"       -> Or <$> o .: "id" <*> o .: "args"
       "Not"      -> Not <$> o .: "id" <*> o .: "negand"
-      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId" <*> o .:? "expansion"
+      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId" <*> o .:? "expansion" <*> o .:? "phrase"
       "App"      -> App <$> o .: "id" <*> o .: "fnName" <*> o .: "args" <*> o .: "atomId" <*> o .:? "expansion"
       "TrueE"    -> TrueE <$> o .: "id" <*> o .: "name"
       "FalseE"   -> FalseE <$> o .: "id" <*> o .: "name"
@@ -233,21 +265,21 @@ expansionField = maybe [] (\x -> ["expansion" .= x])
 -- | The call with this expansion; any other node as it is.
 withExpansion :: Maybe IRExpr -> IRExpr -> IRExpr
 withExpansion x = \case
-  UBoolVar uid name value canInline atomId _ -> UBoolVar uid name value canInline atomId x
+  UBoolVar uid name value canInline atomId _ phrase -> UBoolVar uid name value canInline atomId x phrase
   App uid fnName args atomId _ -> App uid fnName args atomId x
   e -> e
 
 -- | A call's expansion, if it is drawn open.
 expansionOfLeaf :: IRExpr -> Maybe IRExpr
 expansionOfLeaf = \case
-  UBoolVar _ _ _ _ _ x -> x
+  UBoolVar _ _ _ _ _ x _ -> x
   App _ _ _ _ x -> x
   _ -> Nothing
 
 -- | A box's unique.
 leafUnique :: IRExpr -> Maybe Unique
 leafUnique = \case
-  UBoolVar _ name _ _ _ _ -> Just name.unique
+  UBoolVar _ name _ _ _ _ _ -> Just name.unique
   App _ name _ _ _ -> Just name.unique
   _ -> Nothing
 
@@ -258,7 +290,7 @@ boxUniques = \case
   And _ es -> concatMap boxUniques es
   Or _ es -> concatMap boxUniques es
   Not _ e -> boxUniques e
-  UBoolVar _ name _ _ _ x -> maybe [name.unique] boxUniques x
+  UBoolVar _ name _ _ _ x _ -> maybe [name.unique] boxUniques x
   App _ name args _ x -> maybe (name.unique : concatMap boxUniques args) boxUniques x
   TrueE {} -> []
   FalseE {} -> []

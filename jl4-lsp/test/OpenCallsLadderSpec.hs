@@ -7,7 +7,7 @@
 -- They open the rules of the files the file imports too (not the libraries'),
 -- and read a CONSIDER of a value the rule works out through to what the value
 -- depends on. The rule a call drawn open calls opens in a tab of its own.
-module OpenCallsLadderSpec (spec) where
+module OpenCallsLadderSpec (spec, editorLadders, ruleNamed) where
 
 import Control.Exception (evaluate)
 import qualified Data.Aeson as Aeson
@@ -324,7 +324,7 @@ outline = go 0
       V.And _ xs -> line d "AND" : concatMap (go (d + 1)) xs
       V.Or _ xs -> line d "OR" : concatMap (go (d + 1)) xs
       V.Not _ x -> line d "NOT" : go (d + 1) x
-      V.UBoolVar _ n _ _ _ x -> box d n.label x
+      V.UBoolVar _ n _ _ _ x _ -> box d n.label x
       V.App _ n _ _ x -> box d n.label x
       V.TrueE _ _ -> [line d "TRUE"]
       V.FalseE _ _ -> [line d "FALSE"]
@@ -349,7 +349,7 @@ drawn = \ case
   V.And _ xs -> concatMap drawn xs
   V.Or _ xs -> concatMap drawn xs
   V.Not _ x -> drawn x
-  V.UBoolVar _ n _ _ _ x -> [call n x]
+  V.UBoolVar _ n _ _ _ x _ -> [call n x]
   V.App _ n xs _ x -> call n x : concatMap drawn xs
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> drawn c; _ -> []) <> drawn a.body | a <- arms ]
   _ -> []
@@ -362,7 +362,7 @@ inCalls = go False
   where
     go inside e = fromEnum inside + sum (map (go inside) (kids e)) + maybe 0 (go True) (expansion e)
     expansion = \ case
-      V.UBoolVar _ _ _ _ _ x -> x
+      V.UBoolVar _ _ _ _ _ x _ -> x
       V.App _ _ _ _ x -> x
       _ -> Nothing
     kids = \ case
@@ -388,7 +388,7 @@ atomIds = \ case
   V.And _ xs -> concatMap atomIds xs
   V.Or _ xs -> concatMap atomIds xs
   V.Not _ x -> atomIds x
-  V.UBoolVar _ _ _ _ aid x -> aid : maybe [] atomIds x
+  V.UBoolVar _ _ _ _ aid x _ -> aid : maybe [] atomIds x
   V.App _ _ xs aid x -> aid : maybe [] atomIds x <> concatMap atomIds xs
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> atomIds c; _ -> []) <> atomIds a.body | a <- arms ]
   _ -> []
@@ -418,7 +418,7 @@ openedBoxes = \ case
   V.And _ xs -> concatMap openedBoxes xs
   V.Or _ xs -> concatMap openedBoxes xs
   V.Not _ x -> openedBoxes x
-  V.UBoolVar i n _ _ _ x -> opened i n x
+  V.UBoolVar i n _ _ _ x _ -> opened i n x
   V.App i n xs _ x -> opened i n x <> concatMap openedBoxes xs
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> openedBoxes c; _ -> []) <> openedBoxes a.body | a <- arms ]
   _ -> []

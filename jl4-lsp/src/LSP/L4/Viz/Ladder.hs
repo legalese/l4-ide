@@ -47,7 +47,7 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, importedCallees, calleeBody, callAsWritten, callExpansionBudget, readThroughRecords, unfoldConsider)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, importedCallees, calleeBody, callAsWritten, memberPhrase, callExpansionBudget, readThroughRecords, unfoldConsider)
 import L4.Viz.Lanes (MissingCases, noMissingCases)
 import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
@@ -631,7 +631,7 @@ translateExpr simp = go CtxNone <=< prep
     openCall e leaf = do
       expansion <- expansionOf e
       case (expansion, leaf) of
-        (Just _, V.UBoolVar vid _ _ _ _ _) -> recordOpened vid.id e
+        (Just _, V.UBoolVar vid _ _ _ _ _ _) -> recordOpened vid.id e
         (Just _, V.App vid _ _ _ _) -> recordOpened vid.id e
         _ -> pure ()
       pure (V.withExpansion expansion leaf)
@@ -780,7 +780,7 @@ varLeaf vid vname resolved = do
   recordAtomInputRefs vname.unique refs
   functionName <- use #functionName
   let atomId = generateAtomId functionName vname.label refs
-  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId Nothing
+  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId Nothing Nothing
 
 leafFromExpr :: Expr Resolved -> Viz IRExpr
 leafFromExpr expr = leafWithLabel (pure (prettyLayout expr)) expr
@@ -795,6 +795,7 @@ leafWithLabel shown expr = do
   recordAtomInputRefs uniq refs
   functionName <- use #functionName
   label <- shown
+  callees <- use #callees
   let atomId = generateAtomId functionName (prettyLayout expr) refs
   pure $
     V.UBoolVar
@@ -804,6 +805,7 @@ leafWithLabel shown expr = do
       defaultUBoolVarCanInline
       atomId
       Nothing
+      (memberPhrase callees expr)
 
 -- | A call's label: as written in the editor's drawing ('callAsWritten'),
 -- printed otherwise.

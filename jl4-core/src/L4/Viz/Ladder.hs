@@ -45,6 +45,7 @@ module L4.Viz.Ladder
   , readThroughRecords
   , unfoldConsider
   , callAsWritten
+  , memberPhrase
   , callExpansionBudget
   ) where
 
@@ -848,6 +849,75 @@ callAsWritten callees e = fromMaybe (prettyLayout e) case e of
     headWith callee.form (zipWith argumentText ps args)
   _ -> Nothing
 
+-- | A call of the prelude's @elem@ as the phrase it reads, for the box that
+-- stands for the call ('VizExpr.MemberPhrase'): its first argument as
+-- written, the prelude's words for it, and its second argument as written: a
+-- list written out in the call, or in the definition of the name it is given,
+-- as its items; anything else (an input, a field, a list worked out) as it is
+-- written. 'Nothing' for any other call. The prelude's @elem@ is the rule
+-- named @elem@ whose unique is in a module whose file is called @prelude.l4@
+-- (as 'L4.Nlg.daydateLiteral' knows daydate's): a rule called @elem@ in
+-- another file is not it. A file of the user's own called @prelude.l4@ passes
+-- the same test, so an @elem@ in one is read as the prelude's (the same
+-- limit as daydate's and as @fromPrelude@ in "L4.Export.Document").
+memberPhrase :: StrictMap.Map L4.Syntax.Unique Callee -> Expr Resolved -> Maybe VizExpr.MemberPhrase
+memberPhrase callees = \case
+  App _ f [x, l] | preludeElem f ->
+    let (list, items) = case l of
+          List _ es@(_ : _) -> (Nothing, Just (map asWritten es))
+          App _ (Ref _ u _) []
+            | Just callee <- StrictMap.lookup u callees
+            , null callee.params
+            , List _ es@(_ : _) <- callee.body -> (Just (asWritten l), Just (map asWritten es))
+          _ -> (Just (asWritten l), Nothing)
+    in Just (VizExpr.MkMemberPhrase {member = asWritten x, words = elemWords, list, items})
+  _ -> Nothing
+  where
+    preludeElem f =
+      "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique f).moduleUri).getUri
+        && unqualifiedRawNameToText (rawName (getActual f)) == "elem"
+    -- On one line: as the source has it, or, where it cannot be read back (a
+    -- comment in it), as it prints. Without the brackets that enclose all of
+    -- it, and without the comma that follows an item of a list.
+    asWritten a = unbracketed (Text.dropWhileEnd (== ' ') (dropComma (fromMaybe (Text.unwords (Text.words (prettyLayout a))) (source a))))
+    -- The source's text, unless part of it stands in another place (an
+    -- argument put for a parameter: its rule's operators and brackets hang on
+    -- the name that is gone), or it has a comment, an annotation or a ditto.
+    source a = do
+      (_, t) <- writtenAt a
+      whole <- rangeOf a
+      let inside r = r.moduleUri == whole.moduleUri && r.start >= whole.start && r.end <= whole.end
+      guard (all (maybe False inside . rangeOf) (toListOf (cosmosOf (gplate @(Expr Resolved))) a))
+      guard (not (any (`Text.isInfixOf` t) ["{-", "@", "^"]))
+      pure t
+    dropComma t = fromMaybe t (Text.stripSuffix "," t)
+
+-- | A phrase without the brackets that enclose the whole of it: @(a's b)@ is
+-- @a's b@, @(a) AND (b)@ is as it is. Names and strings are not looked into.
+unbracketed :: Text -> Text
+unbracketed t = case Text.stripPrefix "(" t >>= Text.stripSuffix ")" of
+  Just inner | balanced inner -> unbracketed (Text.strip inner)
+  _ -> t
+  where
+    balanced :: Text -> Bool
+    balanced = go (0 :: Int) Nothing . Text.unpack
+    go d quote cs = case (quote, cs) of
+      (Nothing, []) -> d == 0
+      (Just _, []) -> False
+      (Just q, c : rest) -> go d (if c == q then Nothing else quote) rest
+      (Nothing, c : rest)
+        | c == '"' || c == '`' -> go d (Just c) rest
+        | c == '(' -> go (d + 1) Nothing rest
+        | c == ')' -> d > 0 && go (d - 1) Nothing rest
+        | otherwise -> go d Nothing rest
+
+-- | The words the prelude gives a call of @elem@: its @\@nlg@, on the line
+-- @elem x list \@nlg %x% is one of %list%@ of @jl4-core/libraries/prelude.l4@.
+-- The annotation is not reachable from a call, the libraries' rules not being
+-- among the callees ('importedCallees').
+elemWords :: Text
+elemWords = "is one of"
+
 -- | An argument of a call, in a head: a name, a literal or a field of one as
 -- written, anything else printed, in brackets (@`is even` (n MINUS 1)@). The
 -- source's text of a larger expression need not read back whole. A record
@@ -1197,7 +1267,7 @@ translateExpr simp = go . prep
           pure u
       functionName <- use #functionName
       let name = "outcome: " <> label
-      pure $ VizExpr.UBoolVar vid (VizExpr.MkName u name) UnknownV False (generateAtomId functionName (name <> " " <> Text.pack (show u)) Set.empty) Nothing
+      pure $ VizExpr.UBoolVar vid (VizExpr.MkName u name) UnknownV False (generateAtomId functionName (name <> " " <> Text.pack (show u)) Set.empty) Nothing Nothing
 
     -- | The atom that says this input, or this field of one, is given: one
     -- for each, worked out as soon as the input is (it is TRUE).
@@ -1217,7 +1287,7 @@ translateExpr simp = go . prep
       inputs <- use #valueInputs
       functionName <- use #functionName
       let label = "given: " <> Text.intercalate "'s " (Map.findWithDefault "" r.rootUnique inputs : r.path)
-      pure $ VizExpr.UBoolVar vid (VizExpr.MkName u label) UnknownV False (generateAtomId functionName label (Set.singleton r)) Nothing
+      pure $ VizExpr.UBoolVar vid (VizExpr.MkName u label) UnknownV False (generateAtomId functionName label (Set.singleton r)) Nothing Nothing
 
     -- Each WHEN and the OTHERWISE is a lane with an atom of its own, "the
     -- scrutinee is the pattern", whose inputs are the scrutinee's, so that
@@ -1372,7 +1442,7 @@ varLeaf vid vname resolved = do
   recordAtomInputRefs vname.unique refs
   functionName <- use #functionName
   let atomId = generateAtomId functionName vname.label refs
-  pure $ VizExpr.UBoolVar vid vname UnknownV canInline atomId Nothing
+  pure $ VizExpr.UBoolVar vid vname UnknownV canInline atomId Nothing Nothing
 
 leafFromExpr :: Expr Resolved -> Viz IRExpr
 leafFromExpr expr = leafWithLabel (pure (prettyLayout expr)) expr
@@ -1390,7 +1460,8 @@ leafWithLabel shown expr = do
   functionName <- use #functionName
   label <- shown
   let atomId = generateAtomId functionName (prettyLayout expr) refs
-  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing
+  callees <- use #callees
+  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing (memberPhrase callees expr)
 
 -- | A call's label: as written in the editor's drawing ('callAsWritten'),
 -- printed otherwise.
