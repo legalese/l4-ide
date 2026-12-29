@@ -1,5 +1,10 @@
 # Specification: Evaluating with unknowns — connectives as an algebra, not as `IF`
 
+> **What is built, for a reader who starts from `main`** (checked 2026-12-29): [facts not yet known](../as-built/unknown-facts.md) and, for the limits of §4.13 under C4, [limits on one evaluation](../as-built/limits-and-scripts.md).
+> Where this file differs from them, those pages are right.
+> "Today" without a date is `unstable` at `f9a504b77` (2026-10-01), before any of this was built; `file:line` citations are of that time.
+> `TYPICALLY`, of which this file speaks throughout, has since been removed from L4.
+
 **Status:** proposed (2026-10-01); build step 1 of §8 is built (2026-10-02), its two regulative sites under LOUDHAILER and the rest in the change that wrote this line; build steps 2 and 3 are built (2026-10-03).
 On 2026-10-02 Meng authorised build steps 1 to 3 (STABILISERS) and parked steps 4 to 7 until a user asks for them (MOTHBALL, §8); steps 1 to 3 landed on `unstable` as legalese/l4-ide#553, #554 and #556 (merged 2026-10-08 and 2026-10-09), and `UNKNOWNS-BACKEND-CONTRACT.md` describes what each surface does since.
 Nothing else in this document is in the tree.
@@ -29,6 +34,10 @@ There, an unknown fact is an exception that aborts the directive, except at a fe
 ---
 
 ## 2. What the tree does today
+
+> As it was on 2026-10-01.
+> On `unstable` build steps 1 to 3 have changed all of §2.1 to §2.4.
+> `main` (release 1.7.126, run on 2026-12-29) still gives the "today" column of §2.3, prints a bare unknown as if it were the answer, and blames the type in `AS STRING` and `JSONENCODE`; but its `CONSIDER`, and an unknown on the right of `EQUALS`, now wait for the fact.
 
 ### 2.1 The connectives are not in the evaluator; `IF` is
 
@@ -130,6 +139,7 @@ So every field path on an unknown record is misdiagnosed, not only a `CONSIDER` 
 `#ASSERT` on the same expression is reported as `Stuck`, because only the assertion arm handles a `ValAssumed` result (`EvaluateLazy.hs:306`).
 `#ASSERT REFUSED x` reports "assertion failed: expected a refusal, but the expression produced a value" (the arm's wildcard, `EvaluateLazy.hs:319`; probe `t03`), which `l4 run` does not count as a crash (`Run.hs:156`).
 That verdict is right, because an input is a value in every completion and never refuses; only the wording "produced a value" could be better (decided by Claude overnight 2026-10-02, pending Meng's review; §8 step 1).
+(As built, on `unstable`: failed, exit 1, with that wording, which is legalese/l4-ide#1609. `main` 1.7.126 says that it needed to know the value of `x`.)
 This, the catch-all `CONSIDER` above and the two regulative sites below are the paths found so far in two-valued mode where an unknown is silent; this one is the shape §2.5 finds again on the service.
 
 **Residue in the regulative frames.**
@@ -246,7 +256,9 @@ Rewriting `IMPLIES` to `IF a THEN b ELSE TRUE`, as `Machine.hs:1203` does today,
 This section is the definition the rulings of §9 were converging on, clause by clause.
 It was written on 2026-10-01, after those rulings, and replaces the design section as it stood that morning.
 Where this section and a ruling's own words pull apart, §4.13 lists it with the evidence and does not resolve it.
-Nothing in it is built.
+Nothing in it was built when it was written.
+Built since, on `unstable`: the connective table of §4.3 with its interim rows, §4.4, the step counter of §4.5, of §4.6 the equality rule and the operators that B2 of [facts not yet known](../as-built/unknown-facts.md) lists (no arithmetic or order on dates, no function on texts, no definedness guards), and the default report of §4.7.
+Not built, and parked: joins and guarded leaves (§4.5), the decision at the root (§4.7, 2), the solver (§4.7, 3), the other two reports (§4.7, 4), and provenance (§4.8).
 
 ### 4.1 Three readings of an unknown, and the one chosen
 
@@ -424,6 +436,9 @@ U2b allows this: it bans naming the built-ins' parameters `a` and `b`, not showi
 
 ### 4.5 Conditionals and the step counter (U4, U4b, U11)
 
+> Planned (step 5, parked), but for the step counter, which is built with a limit of 250,000.
+> As built, an `IF`, a `BRANCH` or a `CONSIDER` on an unknown waits for it, also where its branches agree: `IF x THEN 1 ELSE 1` is undetermined.
+
 **A join.**
 `IF c THEN t ELSE e` with `c` a term evaluates both arms and builds the join `c ? t : e`.
 If both arms are the same determined value, by the equality `runBinOpEquals` already supports, the result is that value: `IF x THEN 1 ELSE 1` is `1`, and `IF x THEN TRUE ELSE TRUE` is `TRUE`.
@@ -505,6 +520,9 @@ A list whose spine is itself a term meets `CONSIDER` on a term, above.
 Regulative `EVERY` and `EACH` run over the regulative algebra (§3.5) and are out of scope.
 
 ### 4.7 What is decided where
+
+> Built: 1, but for the agreeing arms, and the default report of 4.
+> The decision at the root (2) and the solver (3) are planned (steps 4 and 6, parked): `x OR NOT x` is undetermined in an evaluation, and `l4 prove` proves it by a way of its own.
 
 Three places decide something about a residual, and a fourth only reports it.
 
@@ -599,6 +617,8 @@ Every consumer of an evaluation outcome gets an explicit arm for the residual ou
 The tree has more consumers than U1b lists, and each needs the same arms, together with arms for the guarded-leaf outcomes (U11b, U13): `l4 batch` (`Batch.hs:383-388` and `:392-396`, whose two wildcards together would score an undetermined row "success"), the service (`Backend/Jl4.hs:697-698`, `:863-864`), the REPL (`jl4-repl/app/Main.hs:656-658`, `:770-772`), the ladder's `l4/evalApp` (`evalApp` in `jl4-lsp/src/LSP/L4/Actions.hs`, through `evalResultToLadderEvalAppResult`), the LTS what-if and list views (`jl4-core/src/L4/Lts/WhatIf.hs:728-734`, `Lts/List.hs:181-187`), and the assertion classifier's own wildcards (`EvaluateLazy.hs:307`, `:319`), which would score a residual "assertion failed", exit 0.
 
 ### 4.8 Provenance: what an unknown remembers
+
+> Not built, but for the name and the type; and with `TYPICALLY` removed the second row has no case left.
 
 An input atom carries what `ValAssumed` carries, the input's `Resolved` name, plus its declared type (U6b) and why it is unknown:
 
@@ -908,6 +928,9 @@ Build the evaluator, buy the solver is the right split; the one consequence wort
 
 ## 5. `TYPICALLY`, R8, and the four cells
 
+> `TYPICALLY` was removed from L4 after this was written, so an input has no default any more.
+> What is left of the switch is `--presumption` of `l4 batch`, on a `MAYBE` left out: [commands for a script](../as-built/limits-and-scripts.md), B7.
+
 R8 fills a defaulted section `GIVEN` once at the root: discharge rewrites its elaboration from an `ASSUME` into a 0-ary definition whose body is the default (`jl4-core/src/L4/Discharge.hs:281-295`, `fillInDefault`).
 So by the time the evaluator runs, a defaulted input is an ordinary value; the evaluator cannot tell it came from a default.
 
@@ -948,6 +971,8 @@ Nothing of it is built.
 ---
 
 ## 6. Reports, and what does not move
+
+> Only the default report is built: `l4 run` and `l4 batch` have no flag for another, and there is no residual response.
 
 **There is no switch (U7b).**
 Every evaluation is lifted; the module does not decide, and neither does the caller.
@@ -1122,7 +1147,7 @@ The decision followed a review that weighed this spec, none of whose §4 to §8 
      That is a consequence of U7b, whose default report renders a result not yet known as today's `Stuck` text and makes an undetermined batch row a status, not a failure; it changes only directives that are stuck after step 1.
      `l4 batch` runs every row, never stopping on an undetermined one, and exits 1 at the end when any row is undetermined, so `finish` (`Batch.hs:265`) gains that condition beside today's "error" rows (`:378`).
    - Every outcome consumer listed in §4.7.4 gets an explicit arm for the undetermined outcome, with no wildcard, and renders it exactly as today's `Stuck`, `l4 batch` excepted.
-   - U7b's batch and service obligations apply from this step, since lifting reaches them here: `l4 batch` gives an undetermined row the status "undetermined", which is not an error and never trips stop-on-error, where today's two wildcards (`Batch.hs:388`, `:396`) would score a residual result "success"; and the service states its report on every response, as `"report": "default"` until step 6 adds the others.
+   - U7b's batch and service obligations apply from this step, since lifting reaches them here: `l4 batch` gives an undetermined row the status "undetermined", which is not an error and never trips stop-on-error, where today's two wildcards (`Batch.hs:388`, `:396`) would score a residual result "success" (as built, a bare unknown that is itself the answer, or an item of a list, is still scored "success": see _Known faults_ of [facts not yet known](../as-built/unknown-facts.md)); and the service states its report on every response, as `"report": "default"` until step 6 adds the others.
      WASM-served responses state it too, from `wrapEvaluationEnvelope` in `jl4-mlir/runtime/jl4-runtime.mjs`, which `wasm-worker` serves, and from `jl4-mlir run`: they answer the same evaluation API, so a client sees one envelope whichever engine answered, and WASM evaluates only fully supplied inputs, so its report is always the default one (decided by Claude overnight 2026-10-04, pending Meng's review).
      That holds because the runtime refuses a required input that is missing or null, or a record input missing a required field, or a list input with a null element, with the service's own 422 and body, `Parameter 'y': missing required parameter`; before, it read one as 0, so `{"x": true}` to `x AND y` answered FALSE where the service refuses it (decided by Claude overnight 2026-10-04, pending Meng's review).
      For a field or element sent as null the service's message is its JSON decoder's, `Expected JSON boolean but got: Null`; the status is the same.
@@ -1259,6 +1284,10 @@ The decision followed a review that weighed this spec, none of whose §4 to §8 
 ---
 
 ## 9. Open rulings
+
+> Every card here is ruled, but for two points under U14: the order of an undetermined and a refused route, and a section's default mode.
+> Not ruled either: the two lists "Decided by Claude overnight, pending Meng's review" at the end of this section.
+> Of the rulings, built as far as step 3 goes: the decision at the root (U1b), U4 but for its step counter, U11, U13 but for its interim, and U14 are not.
 
 Each is a card on the bench "Unknowns and Defaults" (claude.ai artifact `XQk522h6PN2xv8YFPhogJc`, db collection `l4-unknowns-defaults-1001`), where an independent skeptic's objection and a revised recommendation sit beside it; U8 and U9 share cards with `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` T4 and T3.
 A ruling is recorded here when it is made.
