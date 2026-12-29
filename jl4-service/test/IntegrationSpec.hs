@@ -4268,10 +4268,14 @@ spec = describe "integration" do
             planOf qpC `shouldBe` planOf qpH
             lookupArrayLength "inputs" (decodeObject (responseBody qpC)) `shouldSatisfy` maybe False (> 0)
       it "catch-all: answers such a group whose result is more than 20000 parts long, as it answers the rule written without clauses" do
-        withServiceFromSources "catchall-huge" [("rule.l4", catchAllHugeJL4)] \baseUrl mgr -> do
-          withServiceFromSources "hand-catchall-huge" [("rule.l4", handCatchAllHugeJL4)] \baseUrl' mgr' -> do
-            qpC <- queryPlan' baseUrl mgr "catchall-huge" "rule" noArguments
-            qpH <- queryPlan' baseUrl' mgr' "hand-catchall-huge" "rule" noArguments
+        -- The slower plan takes 3 to 5 s here. On a loaded host the client gave up
+        -- at its 30 s (legalese/l4-ide#1556), and the service's own 60 s a stage
+        -- would come next, so both are set from how slow the machine is now.
+        (opts, patient) <- patientService
+        withServiceFromSourcesOpts opts "catchall-huge" [("rule.l4", catchAllHugeJL4)] \baseUrl _ -> do
+          withServiceFromSourcesOpts opts "hand-catchall-huge" [("rule.l4", handCatchAllHugeJL4)] \baseUrl' _ -> do
+            qpC <- queryPlan' baseUrl patient "catchall-huge" "rule" noArguments
+            qpH <- queryPlan' baseUrl' patient "hand-catchall-huge" "rule" noArguments
             statusCode' qpC `shouldBe` 200
             statusCode' qpH `shouldBe` 200
             let planOf r = withoutNodeIds <$> (Aeson.decode (responseBody r) :: Maybe Aeson.Value)
@@ -8161,6 +8165,62 @@ fastCaseSeconds =
 managerWaiting :: Int -> IO Manager
 managerWaiting seconds =
   newManager defaultManagerSettings {managerResponseTimeout = responseTimeoutMicro (seconds * 1_000_000)}
+
+-- | The most 'fastCaseSeconds' may read for 'machineSlowdown' to take the machine
+-- as quiet: 0.3 s. On nye on 2026-12-29, at a host load of 4 to 6, it read 0.20 s
+-- in all four runs. At loads of 36 to 40 it read about 0.30 and 0.33 s, with ten
+-- CPU hogs added to that about 0.5 s, and with thirty about 1.2 s (worked out from
+-- the factors those runs printed). 0.3 is a bound over the quiet readings with
+-- room for jitter, not a measured limit. ('spinFast' took 0.19 s on its own on the
+-- M-series Mac it was set on, 2026-10-02: the evaluation alone, not the round trip
+-- that this reads.) A machine that reads 0.3 s or less keeps the limits it has;
+-- one that reads more gets larger ones.
+quietCaseSeconds :: Double
+quietCaseSeconds = 0.3
+
+-- | The most 'machineSlowdown' will say, so that every limit set from it is
+-- reachable and a service that has stopped answering fails an example in a
+-- bounded time: 'patientService' gives the service 480 s a stage and the client
+-- 990 s at this factor.
+slowdownCap :: Double
+slowdownCap = 8
+
+-- | How many times slower than a quiet machine this one is now: what a fast
+-- case takes ('fastCaseSeconds') over 'quietCaseSeconds', the reading that is
+-- assumed for a quiet machine. Never under 1, so that a quiet machine keeps the
+-- limits it has, and never over 'slowdownCap'.
+machineSlowdown :: IO Double
+machineSlowdown = do
+  caseSeconds <- fastCaseSeconds
+  let slowdown = min slowdownCap (max 1 (caseSeconds / quietCaseSeconds))
+  -- so that a failure in the log says what the limits were and why
+  hPutStrLn stderr $
+    "a fast case's round trip takes " <> show (fromIntegral (round (caseSeconds * 100) :: Int) / 100 :: Double)
+      <> " s here now, so this machine is " <> show (fromIntegral (round (slowdown * 100) :: Int) / 100 :: Double)
+      <> " times slower than a quiet one"
+  pure slowdown
+
+-- | The options and the client for an example that the service's own time-out
+-- limits, as a query plan is: 'testOptions' with its time-out ('evalTimeout',
+-- 60 s) times 'machineSlowdown', and a client that waits twice that, since the
+-- plan is built in two stages that each get the time-out (the decision structure
+-- and then the plan), and 30 s more, so that a response that is late is the
+-- service's own 500 and the example's assertion says so, not a time-out in the
+-- client. 30 s is http-client's default response time-out.
+--
+-- The machine is read once, here, before any service starts. The services then
+-- compile their rules, which takes a while, so the reading can be out of date
+-- by the first request. That is accepted: a second reading would cost another
+-- calibration, and the client already waits for twice the service's time-out.
+patientService :: IO (Options, Manager)
+patientService = do
+  slowdown <- machineSlowdown
+  let opts = testOptions { evalTimeout = ceiling (fromIntegral testOptions.evalTimeout * slowdown) }
+      waited = 2 * opts.evalTimeout + 30
+  hPutStrLn stderr $
+    "the service's time-out is " <> show opts.evalTimeout <> " s and the client waits " <> show waited <> " s"
+  mgr <- managerWaiting waited
+  pure (opts, mgr)
 
 -- | 'withServiceFromSourcesOpts' for the spin tests, with the time limit and
 -- the client's patience set from this machine instead of fixed.
