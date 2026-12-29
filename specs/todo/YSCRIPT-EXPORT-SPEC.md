@@ -1,8 +1,9 @@
-# L4 → yscript export: `l4 yscript`
+# L4 → yscript export: `l4 export yscript`
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export yscript FILE`, on `unstable` since 2026-09-22 (legalese/l4-ide#455); R1 to R5 say what it accepts and what it refuses, and R6 has the command under its first name, `l4 yscript`.
 The facts of R3 can also be the inputs of a section.
 `main` has no `l4 export`.
+The rules as built: [exports to BPMN, yscript and OpenFisca, part 2](../as-built/export-bpmn-yscript-openfisca.md).
 
 ## Status (older): proposed, not landed (2026-09-21)
 
@@ -73,12 +74,15 @@ If this backend's fragment is ever widened to admit parameterised atoms (not cur
 The `RULE` **label** (the line after `RULE`, before `PROVIDES`) is separate from the proposition text in every worked example (`RULE Section 10 - Core foreign arrangements PROVIDES ...`).
 Derive it from the Decide's `@ref`/citation annotation when present (`REF-ANNOTATION-SPEC.md`), falling back to the bare definition name when it is not.
 An absent citation is not a refusal — it just means a less informative label, which is worth an `Advisory`-shaded note even though this backend has no formal fidelity report (R6).
+(As built, nothing is printed.)
 
 ## R5 — Refusal is whole-run, not partial, and every offender is reported in one pass
 
 **Ruling: if any Decide in the reachable export closure is out-of-fragment, the whole run refuses — no file is written.**
 This is a correctness argument, not just a style preference: a yscript consultation whose rule graph is missing an edge (because the L4 side had a sub-rule this backend silently dropped) does not fail loudly — it just asks the user a raw, unexplained question where an explained conclusion should have appeared.
 That is precisely the kind of silent-degradation failure the `doc/exports/README.md` house principle ("They would rather refuse than lie") exists to prevent, and it is sharper here than for Docassemble/DMN because DataLex's entire value proposition (per the memo) is the explanation apparatus built from that rule graph.
+
+(As built, an edge can still be lost in silence, with exit status 0: where a rule is read by its second name or by its section and name, where two rules of two sections have one name, and where a name has `AND`, `OR`, `ONLY IF` or `PROVIDES` in it: legalese/l4-ide#1493.)
 
 Reuse Catala's error-accumulating pattern (`L4.Catala.Lower`'s `newtype V a = V (Either [LowerError] a)` Applicative) so a single run reports **every** offending Decide, not just the first — cheaper for a drafter to fix in one pass than to discover one refusal at a time.
 
@@ -102,7 +106,7 @@ On refusal, print each `LowerError` prefixed `l4 yscript: cannot compile this mo
 ## R7 — Testing
 
 - `jl4/tests-cli/fixtures/yscript-*.l4` — shape-probe fixtures for each refusal case in R1/R2: a parameterised Decide in the closure, a `NOT`/`IMPLIES`/`Equals` use, a non-boolean `ASSUME`.
-  Asserted inline in `jl4/tests-cli/Main.hs` (exit code + stderr content), the same style as the existing `docassemble-*.l4` probes there — not file-diffed goldens.
+  Asserted inline in `jl4/tests-cli/CliTest/Yscript.hs` (exit code + stderr content), the same style as the existing `docassemble-*.l4` probes there — not file-diffed goldens.
 - `jl4/examples/yscript/` — 2-3 worked examples with `expected/*.ys` output, diffed by the CLI test suite.
   The natural first two are direct transcriptions of the Hairdressers Act s4(1) and Foreign Relations Act s10 examples already quoted verbatim in `specs/research/DATALEX-YSCRIPT-RESEARCH.md` §C — reusing them here means the export's output can be eyeballed against the same primary-source figures the research memo already cites, which is as close to a differential oracle as this backend gets (the memo's own §F already notes no scriptable yscript interpreter was found to invoke as a real oracle).
 - Per `legalese/l4-ide/CLAUDE.md` §3.1, `jl4/examples/<backend>/` directories are outside every golden glob by directory name, so `jl4/examples/yscript/` inherits that exemption automatically — no `jl4-test` corpus goldens are needed for it, only this CLI suite's own `expected/` diff.

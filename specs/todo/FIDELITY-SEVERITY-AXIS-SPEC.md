@@ -6,6 +6,9 @@ _Status: **ruling, not yet implemented.** Written 2026-07-27 on branch
 Resolves smucclaw/l4-ide#928, which raised the question and explicitly declined to answer it.
 Nothing in `jl4-core/src/L4/Interchange/Fidelity.hs` has been changed by this document._
 
+> What is built, for a reader who starts from `main` (checked 2026-12-29): [the report and its three severities](../as-built/exports.md).
+> `--fail-on-effect` and the second field are not built.
+
 > **The review changed the substance, not just the wording.** Thirty-five distinct findings, all
 > dispositioned in **[§9](#9-review-findings-and-their-disposition)**, which is the index to read
 > first if you have seen the previous draft. Four changed the ruling: the enum gained a **fifth**

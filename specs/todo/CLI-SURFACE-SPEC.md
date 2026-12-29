@@ -5,6 +5,9 @@ is **OPEN**. This document owns the shape of the `l4` subcommand surface. Before
 did, which is why `LOGIC-PROGRAMMING-BACKENDS-SPEC.md` LP-R11 could only say "whoever owns the
 `l4` subcommand surface rules this".
 
+> What is built, for a reader who starts from `main` (checked 2026-12-29): [what every export has in common](../as-built/exports.md).
+> `main` (release 1.7.126) has no `l4 export`, and none of the older commands either.
+
 **Related:** `BACKEND-PORTFOLIO-SPEC.md` I1 and §6; `specs/done/DOCASSEMBLE-EXPORT-SPEC.md` R1;
 `BLAWX-EXPORT-SPEC.md` R14; `LOGIC-PROGRAMMING-BACKENDS-SPEC.md` LP-R11;
 `specs/roadmap/general-purpose-language-backends.md` Q7; `DMN-EXPORT-PROGRAM-MODEL-SPEC.md`
@@ -99,6 +102,7 @@ not a format name.
 Each format is its own parser and offers only the flags it reads, so `l4 export dmn --help` lists
 DMN's options and nothing else. The shared ones (`-o/--output`, and `--fidelity-report` /
 `--fail-on` where the format has a fidelity report) are spelled the same everywhere.
+(As built, `docassemble` has a report and `--fail-on`, and no `--fidelity-report`: it always gives its report.)
 
 This replaces `checkTargetFlags` in `L4.Cli.Export`, which refused at run time any of five flags
 given to a `--to` target that does not read it. That refusal is now optparse's own
