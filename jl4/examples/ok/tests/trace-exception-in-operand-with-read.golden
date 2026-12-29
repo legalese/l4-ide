@@ -67,7 +67,7 @@ trace-exception-in-operand-with-read.l4:69:1-73:
     3
   reached a CONSIDER that has no branch for it.
   Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-  The typechecker's exhaustiveness warning lists all missing branches.
+  If the CONSIDER has a warning, it lists the branches still needed.
   
   ─────
   ┌ EVALTRACE OF `nonex then fulfilled`, 0, (LIST (EVENT OF Bob, deliver, 9))

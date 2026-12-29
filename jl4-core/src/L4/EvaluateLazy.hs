@@ -537,8 +537,8 @@ runConfigStep = \ case
       Refuse _ (Lit _ (StringLit _ txt)) -> raiseOrHold (RefusalException (MkRefusal txt))
       _                                  -> forwardExpr env expr
     runConfig next
-  MatchBranchesMachine clauses scrutinee env branches -> do
-    next <- matchBranches clauses scrutinee env branches
+  MatchBranchesMachine generated scrutinee env branches -> do
+    next <- matchBranches generated scrutinee env branches
     runConfig next
   MatchPatternMachine r env pat -> do
     next <- matchPattern r env pat

@@ -79,6 +79,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Non-exhaustive pattern match](#non-exhaustive-pattern-match)
 - [Redundant pattern match branch](#redundant-pattern-match-branch)
 - [Non-exhaustive patterns at runtime](#non-exhaustive-patterns-at-runtime)
+- [A field the value does not have](#a-field-the-value-does-not-have)
 
 **Regulative rules**
 
@@ -95,6 +96,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -2053,6 +2055,7 @@ What the check covers:
 - A NUMBER, a STRING or a DATE has no end of values, so a CONSIDER over one is complete only with an OTHERWISE, and the warning suggests it. A WHEN with a number or a piece of text, and an `EXACTLY` of one or of a value of an enumeration, matches that value, as in a [rule written as clauses](#multi-clause-decide-does-not-cover-all-cases). A CONSIDER written by hand reads numbers, pieces of text and `EXACTLY` exactly as the clauses do, so the two spellings of one rule warn alike. A keyed gap inside a pattern is suggested as a WHEN, with the key as the branches spell it, and a number repeated in another spelling is a redundant branch.
 - The builtin container types MAYBE, EITHER and LIST are checked, constructors and contents alike: a CONSIDER over a `MAYBE` with no `WHEN NOTHING` branch is warned about, and so is one over a `LIST` with no `WHEN EMPTY`. `WHEN JUST Red` over a `MAYBE Colour` asks for `WHEN JUST Green` and `WHEN JUST Blue`. A number or a piece of text nested in a pattern (`WHEN JUST 1`, `WHEN "a" FOLLOWED BY rest`) is read the same way.
 - A CONSIDER over an enumeration declared in an imported file gives no missing-case warning at all.
+- Branches for every party, or for every action, of an EVENT leave out a `WAITUNTIL`, which nobody acted in. The warning then asks for ``WHEN EVENT `_` `_` `_` THEN``; an OTHERWISE does as well. This is found even for parties of a type declared in an imported file. It is not added to a list that says it shows only the first of more. See [EVENT](../regulative/EVENT.md#event-as-a-type).
 - Past 64 missing branches to list, a CONSIDER with a number or a piece of text in a branch, written out or as the value of an `EXACTLY`, is told only what the branches without one leave open, as clauses are, and gets no warning when that list is too long as well.
   A CONSIDER with no such branch lists its first 128 missing branches instead, each a case that really is missing, where the check can read all its branches.
   The warning says when it lists only the first of more, and that adding them may not be enough: the check follows at most 128 cases still uncovered and gives up without a warning past that, which many added branches, or a CONSIDER of branches that each test several fields, can reach.
@@ -2101,7 +2104,7 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing value of an enumeration declared in another file gets no warning. A directive that stops this way makes `l4 run` exit with an error.
@@ -2123,6 +2126,38 @@ Add a clause for this case, or end the clauses with one that matches every input
 Here `label` has a clause for `Active` and one for `Closed`, and was asked about `Suspended`. Add a clause for the missing case (the warning [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases) lists the clauses still needed), or end the list with a clause whose pattern matches anything. A rule with only one clause says "The only clause of `label` does not match these inputs." instead.
 
 A value that nobody supplied never produces this message: a `CONSIDER` on it stops with [Needed the value of an assumed term](#needed-the-value-of-an-assumed-term) instead, `OTHERWISE` or not.
+
+---
+
+<a id="eval-missing-field"></a>
+
+### A field the value does not have
+
+**Error:**
+
+```text
+`delivery` has no field `amount`: only `payment` has.
+Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+```
+
+A value of an enumeration can have fields that the others do not. `l4 check` lets you read such a field of any of them, and reading it stops with this error when the value turns out to be another one.
+
+**How to fix it:** Take the field in a CONSIDER, and give an answer for the rest:
+
+```l4
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount THEN amount
+  OTHERWISE 0
+
+#EVAL `the amount paid` delivery
+```
 
 ---
 
@@ -2690,6 +2725,22 @@ A breach names every failure that caused it, and a breach of a `RAND`, or of an 
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="eval-waituntil-part-used"></a>
+
+### The party or action of a WAITUNTIL
+
+**Error:**
+
+```text
+The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS. Only a comparison with EQUALS, or a pattern, can read the action of a WAITUNTIL, and it is equal to no action of yours.
+```
+
+A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted.
+
+**How to fix it:** Use the party or action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a `WAITUNTIL`. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
 
 ---
 

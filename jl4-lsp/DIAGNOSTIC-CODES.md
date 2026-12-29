@@ -238,6 +238,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/division-by-zero`          | A division by zero.                                                                                                                      |
 | `eval/infinite-loop`             | A value defined in terms of itself.                                                                                                      |
 | `eval/internal-error`            | A bug in the evaluator.                                                                                                                  |
+| `eval/missing-field`             | A field is read of a value that does not have it.                                                                                        |
 | `eval/non-exhaustive-patterns`   | No branch or clause matched a value at run time.                                                                                         |
 | `eval/not-an-integer`            | An operation that needs integers got something else.                                                                                     |
 | `eval/not-evaluated`             | Not evaluated: an earlier directive went over a time or memory limit, which stops the run.                                               |
@@ -254,6 +255,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/unsupported-equality`      | Equality on values that do not support it.                                                                                               |
 | `eval/user-error`                | A user-facing evaluation error, such as a missing TIMEZONE.                                                                              |
 | `eval/value-too-deep`            | An #ASSERT REFUSED value too deep to read: undecided.                                                                                    |
+| `eval/waituntil-part-used`       | A WAITUNTIL's party or action is used as a value.                                                                                        |
 
 ## import/
 

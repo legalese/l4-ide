@@ -86,8 +86,8 @@ data InternalEvalException =
 
 -- | What a CONSIDER could not match, as its message shows it.
 data Unmatched
-  = UnmatchedValue WHNF
-    -- ^ the forced scrutinee
+  = UnmatchedValue NF
+    -- ^ the forced scrutinee, as far as it is known
   | UnmatchedUnforced Reference
     -- ^ the raw reference, where the scrutinee is not forced
   | UnmatchedWaitUntil (Maybe Text)
@@ -107,6 +107,13 @@ data UserEvalException =
     -- CONSIDER was generated from the clauses of a multi-clause definition
     -- ('PmConsider'), so that the message is about the clauses the drafter
     -- wrote. What it could not match is in 'Unmatched'.
+  | MissingField RawName RawName NF
+    -- ^ A field was read of a value that does not have it: the field, the one
+    -- constructor that has it, and the value as far as it is known.
+  | WaitUntilPartUsed Text Text
+    -- ^ A rule used the party or the action of a WAITUNTIL (@party@ or
+    -- @action@) as a value of the type it declares for it, and as what
+    -- (legalese/l4-ide#1163).
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
@@ -165,6 +172,8 @@ evalExceptionCode = \ case
     BlackholeForced {}           -> "eval/infinite-loop"
     EqualityOnUnsupportedType {} -> "eval/unsupported-equality"
     NonExhaustivePatterns {}     -> "eval/non-exhaustive-patterns"
+    MissingField {}              -> "eval/missing-field"
+    WaitUntilPartUsed {}         -> "eval/waituntil-part-used"
     StackOverflow _              -> "eval/stack-overflow"
     DivisionByZero {}            -> "eval/division-by-zero"
     NotAnInteger {}              -> "eval/not-an-integer"
@@ -365,7 +374,7 @@ prettyUserEvalException = \ case
     <> unmatchedLines val
     <> [ "reached a CONSIDER that has no branch for it."
        , "Add a WHEN branch for this case, or a catch-all OTHERWISE branch."
-       , "The typechecker's exhaustiveness warning lists all missing branches."
+       , "If the CONSIDER has a warning, it lists the branches still needed."
        ]
   -- Only the last clause's generated CONSIDERs have no OTHERWISE, so a
   -- generated CONSIDER that runs out of branches is always in the last
@@ -383,6 +392,22 @@ prettyUserEvalException = \ case
         <> [ "Add a clause for this case, or end the clauses with one that matches every input." ]
     where
       h = quotedName (MkName emptyAnno g.groupHead)
+  -- The value's constructor says which case it is; its fields say nothing
+  -- about the one that is missing.
+  MissingField field con val ->
+    case val of
+      MkNF (ValConstructor r _) ->
+        [ quotedName (getActual r) <> " has no field " <> quoted field <> ": only " <> quoted con <> " has." ]
+      _ ->
+        [ "The value" ]
+        <> indentMany val
+        <> [ "has no field " <> quoted field <> ": only " <> quoted con <> " has." ]
+    <> [ "Use a CONSIDER with a branch for " <> quoted con <> ", and say what the answer is for the others." ]
+    where
+      quoted = quotedName . MkName emptyAnno
+  WaitUntilPartUsed part need ->
+    [ "The event is a WAITUNTIL: nobody acted in it, so it has no " <> part <> " to use as " <> need
+        <> ". Only a comparison with EQUALS, or a pattern, can read the " <> part <> " of a WAITUNTIL, and it is equal to no " <> part <> " of yours." ]
   StackOverflow depth ->
     [ "Stack overflow: "
     , "Recursion depth of " <> Text.textShow depth
