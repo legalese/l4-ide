@@ -60,6 +60,26 @@ GIVETH A DEONTIC Party Act
 `two terms` MEANS
   `the first term` RAND `the second term`
 
+-- a ban in a rule that ends in a WHERE, or holds a LET, is the same ban
+GIVETH A DEONTIC Party Act
+`secrecy with a where` MEANS
+  PARTY who SHANT `tell an outsider`
+  WHERE who MEANS Recipient
+
+GIVETH A DEONTIC Party Act
+`a ban with a where` MEANS
+  EXPIRES ON 365
+    `secrecy with a where`
+
+GIVETH A DEONTIC Party Act
+`no subletting with a let` MEANS
+  LET who MEANS Recipient IN PARTY who SHANT `sublet the flat`
+
+GIVETH A DEONTIC Party Act
+`a ban with a let` MEANS
+  EXPIRES ON 365
+    `no subletting with a let`
+
 -- breach at 50: the ban holds while the term runs
 #TRACE `secrecy ends with the term` AT 0 WITH
   PARTY Recipient DOES `tell an outsider` AT 50
@@ -98,6 +118,18 @@ GIVETH A DEONTIC Party Act
 `a short ban` MEANS
   EXPIRES ON 365
     PARTY Recipient SHANT `tell an outsider` WITHIN 100
+
+-- a ban with a WHERE, written again in the HENCE of the term
+GIVETH A DEONTIC Party Act
+`secrecy again with a where` MEANS
+  PARTY who SHANT `tell an outsider`
+  WHERE who MEANS Recipient
+
+GIVETH A DEONTIC Party Act
+`a ban with a where again` MEANS
+  EXPIRES ON 365
+    `secrecy again with a where`
+  HENCE `secrecy again with a where`
 
 -- a permission
 GIVETH A DEONTIC Party Act

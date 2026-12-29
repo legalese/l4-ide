@@ -165,7 +165,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/arithmetic-layout-changed`       | `parser` | Arithmetic over several lines that its layout groups otherwise than on one line.             |
 | `lint/ban-ends-with-the-term`          | `check`  | A ban in a part that an EXPIRES or an UNTIL ends goes with it. Severity Information.         |
 | `lint/clause-arity-changed`            | `check`  | A definition after clauses that is not another clause.                                       |
-| `lint/duty-after-the-last-day`         | `check`  | A duty due after the fixed last day of its term, alone or as a side of an ROR, is dropped.   |
+| `lint/duty-after-the-last-day`         | `check`  | A duty due after the fixed last day of its term, alone or among others in it, is dropped.    |
 | `lint/empty-nlg`                       | `parser` | An `@nlg` with no text.                                                                      |
 | `lint/ending-act-is-forbidden`         | `check`  | The act that ends a part is one that a ban in the part forbids, and is then no breach.       |
 | `lint/ending-drops-a-duty`             | `check`  | A duty that follows from somebody else's performance is dropped when the part it is in ends. |

@@ -6,10 +6,13 @@
 -- line, or beside the term, joined with RAND, is not part of it, and is not warned of.
 --
 -- The warning is said only where the last day and the time of the duty are plain
--- numbers and the duty starts with the term: a duty on its own, a side of an ROR,
--- a member of a RAND, a branch of an IF, an arm of a CONSIDER. An AFTER and a WITHIN
--- add up. It is silent for a day that a notice names, for an AFTER with no WITHIN,
--- and for what starts after the term starts, in a HENCE or a LEST.
+-- numbers, or names of rules that have no inputs and are plain numbers, and the duty
+-- starts with the term: a duty on its own, a side of an ROR, a member of a RAND, a
+-- branch of an IF, an arm of a CONSIDER, a rule with a WHERE or a LET, a rule called
+-- with its inputs named, and what follows a RECORD with a HENCE. An AFTER and a WITHIN
+-- add up. It is silent for a day that a notice names, for a number that is worked out,
+-- for an AFTER with no WITHIN, and for what starts after the term starts, in a HENCE
+-- or a LEST.
 
 DECLARE Party IS ONE OF Tenant, Landlord
 DECLARE Act IS ONE OF
@@ -93,6 +96,73 @@ GIVETH A DEONTIC Party Act
     ROR
     (PARTY Tenant MUST `repair the roof` WITHIN 8)
 
+-- a rule that ends in a WHERE: the duty is the same duty, with its party named below it
+GIVETH A DEONTIC Party Act
+`rent with a where` MEANS
+  PARTY who MUST `pay by next month` WITHIN 15
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Act
+`a where in the term` MEANS
+  EXPIRES ON 10
+    `rent with a where`
+
+-- a rule that holds a LET
+GIVETH A DEONTIC Party Act
+`rent with a let` MEANS
+  LET who MEANS Tenant IN PARTY who MUST `pay by next month` WITHIN 15
+
+GIVETH A DEONTIC Party Act
+`a let in the term` MEANS
+  EXPIRES ON 10
+    `rent with a let`
+
+-- such a rule as a side of an ROR is a side
+GIVETH A DEONTIC Party Act
+`repairs with a where` MEANS
+  PARTY who MUST `repair the roof` WITHIN 15
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Act
+`a where as a side` MEANS
+  EXPIRES ON 10
+    (`repairs with a where`) ROR (PARTY Tenant MUST `return the keys` WITHIN 8)
+
+-- a rule with a LET, joined to another duty with RAND
+GIVETH A DEONTIC Party Act
+`keys with a let` MEANS
+  LET who MEANS Tenant IN PARTY who MUST `return the keys` WITHIN 15
+
+GIVETH A DEONTIC Party Act
+`a let in a RAND` MEANS
+  EXPIRES ON 10
+    (`keys with a let`) RAND (PARTY Tenant MUST `pay the rent` WITHIN 8)
+
+-- a rule called with its inputs named
+GIVEN who IS A Party
+GIVETH A DEONTIC Party Act
+`rent for` MEANS PARTY who MUST `pay by next month` WITHIN 15
+
+GIVETH A DEONTIC Party Act
+`a named input` MEANS
+  EXPIRES ON 10
+    `rent for` WITH who IS Tenant
+
+-- what follows a RECORD with a HENCE starts at once
+GIVETH A DEONTIC Party Act
+`a record first` MEANS
+  EXPIRES ON 10
+    RECORD `noted` IS TRUE
+    HENCE PARTY Tenant MUST `pay by next month` WITHIN 15
+
+-- the time is the name of a number: the warning shows it as written
+`rent days` MEANS 15
+
+GIVETH A DEONTIC Party Act
+`a named time` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay by next month` WITHIN `rent days`
+
 § `Not warned of`
 
 -- the duty is due inside the term, and on the last day itself
@@ -168,6 +238,47 @@ GIVETH A DEONTIC Party Act
   EXPIRES ON 10
     PARTY Tenant MUST `pay the rent` WITHIN 5
     LEST (PARTY Tenant MUST `return the keys` WITHIN 30) RAND (PARTY Tenant MUST `pay by next month` WITHIN 40)
+
+-- the same rules, with the duty due inside the term
+GIVETH A DEONTIC Party Act
+`rent on time with a where` MEANS
+  PARTY who MUST `pay by next month` WITHIN 8
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Act
+`a where, on time` MEANS
+  EXPIRES ON 10
+    `rent on time with a where`
+
+-- a rule with a WHERE in the HENCE of a duty, or in its LEST: it starts later
+GIVETH A DEONTIC Party Act
+`rent later with a where` MEANS
+  PARTY who MUST `pay by next month` WITHIN 15
+  WHERE who MEANS Tenant
+
+GIVETH A DEONTIC Party Act
+`a where after a duty` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay the rent` WITHIN 5
+    HENCE `rent later with a where`
+
+GIVETH A DEONTIC Party Act
+`rent in a lest with a let` MEANS
+  LET who MEANS Tenant IN PARTY who MUST `pay by next month` WITHIN 15
+
+GIVETH A DEONTIC Party Act
+`a let in a lest` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay the rent` WITHIN 5
+    LEST `rent in a lest with a let`
+
+-- a time that is worked out is not read, and nor is a time that is the name of a number that is inside the term
+`ten and five` MEANS 10 + 5
+
+GIVETH A DEONTIC Party Act
+`a time worked out` MEANS
+  EXPIRES ON 10
+    PARTY Tenant MUST `pay by next month` WITHIN `ten and five`
 
 #TRACE `after the term` AT 0 WITH
   PARTY Tenant DOES `pay the rent` AT 4

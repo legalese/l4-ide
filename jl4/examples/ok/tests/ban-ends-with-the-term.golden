@@ -49,7 +49,23 @@ ban-ends-with-the-term.l4:57:5-56:
   A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
   If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
   If it is meant to end with the term, nothing needs to be done.
-ban-ends-with-the-term.l4:64:1-66:16:
+ban-ends-with-the-term.l4:66:3-37:
+  This ban ends when the term it is in ends (the ending on line 71):
+  
+    PARTY who MUST NOT `tell an outsider`
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ban-ends-with-the-term.l4:76:30-63:
+  This ban ends when the term it is in ends (the ending on line 80):
+  
+    PARTY who MUST NOT `sublet the flat`
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the term, write it again after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to end with the term, nothing needs to be done.
+ban-ends-with-the-term.l4:84:1-86:16:
   DEONTIC BREACHED:
     party
       Recipient
@@ -63,7 +79,7 @@ ban-ends-with-the-term.l4:64:1-66:16:
       `tell an outsider`
     the violation was at
       50
-ban-ends-with-the-term.l4:109:1-111:16:
+ban-ends-with-the-term.l4:141:1-143:16:
   DEONTIC BREACHED:
     party
       Recipient
