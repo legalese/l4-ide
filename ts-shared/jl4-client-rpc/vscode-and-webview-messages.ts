@@ -756,6 +756,35 @@ export const SidebarConnectionStatusChanged: NotificationType<GetSidebarConnecti
     method: 'sidebarConnectionStatusChanged',
   }
 
+/** Where the update of an extension that is a minor or major version
+ *  behind stands: `required` until the user presses "Install now",
+ *  `installed` until the window reloads. `none`: no update is required. */
+export type RequiredUpdateStep =
+  | 'none'
+  | 'required'
+  | 'installing'
+  | 'installed'
+
+/** Sidebar asks where the required update stands */
+export const GetRequiredUpdate: RequestType<
+  void,
+  { step: RequiredUpdateStep }
+> = {
+  method: 'getRequiredUpdate',
+}
+
+/** Extension pushes each step of the required update to the sidebar */
+export const RequiredUpdateChanged: NotificationType<{
+  step: RequiredUpdateStep
+}> = {
+  method: 'requiredUpdateChanged',
+}
+
+/** Sidebar's update button: installs, and once installed reloads the window */
+export const RequestRequiredUpdate: NotificationType<void> = {
+  method: 'requestRequiredUpdate',
+}
+
 /*************************************************************
             Legalese AI chat tab messages
 **************************************************************/

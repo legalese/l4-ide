@@ -44,6 +44,9 @@ import {
   ToggleSimplify,
   EvalDirectiveResultRequestType,
   EmbeddedLibraryRequestType,
+  GetRequiredUpdate,
+  RequiredUpdateChanged,
+  RequestRequiredUpdate,
   makeLspRelayRequestType,
   type DirectiveResult,
   type SrcPos,
@@ -62,6 +65,7 @@ import {
   sidebarWebviewFrontend,
   initializeSidebarMessenger,
 } from './sidebar-provider.js'
+import { RequiredUpdate } from './required-update.js'
 import { AuthManager } from './auth.js'
 import { ServiceClient } from './service-client.js'
 import {
@@ -900,6 +904,90 @@ export async function activate(context: ExtensionContext) {
     auth,
     outputChannel
   )
+
+  // A minor or major version behind the Marketplace: the sidebar's footer
+  // asks for the update.
+  const requiredUpdate = new RequiredUpdate({
+    installed: extensionVersion,
+    editor: {
+      version: vscode.version,
+      platform: `${process.platform}-${process.arch}`,
+    },
+    fetchPublished: async () => {
+      const res = await fetch(
+        `https://marketplace.visualstudio.com/_apis/public/gallery/vscode/${context.extension.id.replace('.', '/')}/latest`,
+        {
+          headers: { Accept: 'application/json;api-version=7.2-preview.1' },
+          signal: AbortSignal.timeout(15_000),
+        }
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.json()
+    },
+    install: async () => {
+      await vscode.commands.executeCommand(
+        'workbench.extensions.installExtension',
+        context.extension.id
+      )
+    },
+    // VS Code keeps each version in a folder of its own, side by side:
+    // `legalese.l4-vscode-1.7.126`, with the platform after it if it has one.
+    versionsOnDisk: async () => {
+      const prefix = `${context.extension.id.toLowerCase()}-`
+      const folders = await fs.promises.readdir(
+        path.dirname(context.extensionPath)
+      )
+      return folders
+        .filter((name) => name.toLowerCase().startsWith(prefix))
+        .map((name) => name.slice(prefix.length))
+    },
+    reloadedFrom: {
+      get: () => context.globalState.get<string>('requiredUpdate.reloadedFrom'),
+      set: async (version) => {
+        await context.globalState.update('requiredUpdate.reloadedFrom', version)
+      },
+    },
+    // Restarting the extension host alone would start the old version again.
+    reloadWindow: async () => {
+      await vscode.commands.executeCommand('workbench.action.reloadWindow')
+    },
+    stepChanged: (step) => {
+      if (!sidebarProvider.getView()) return
+      sidebarMessenger.sendNotification(
+        RequiredUpdateChanged,
+        sidebarWebviewFrontend,
+        { step }
+      )
+    },
+    installFailed: (reason) => {
+      const download = 'Download from GitHub'
+      void vscode.window
+        .showErrorMessage(
+          `The L4 Tools update could not be installed: ${reason}`,
+          download
+        )
+        .then((choice) => {
+          if (choice !== download) return
+          void vscode.env.openExternal(
+            vscode.Uri.parse(
+              'https://github.com/legalese/l4-ide/releases/latest'
+            )
+          )
+        })
+    },
+    log: (line) => outputChannel.appendLine(line),
+  })
+  sidebarMessenger.onRequest(GetRequiredUpdate, () => ({
+    step: requiredUpdate.step,
+  }))
+  sidebarMessenger.onNotification(RequestRequiredUpdate, () => {
+    void requiredUpdate.proceed()
+  })
+  context.subscriptions.push(requiredUpdate)
+  // An extension run from source can't be updated from the Marketplace.
+  if (context.extensionMode === vscode.ExtensionMode.Production) {
+    requiredUpdate.start()
+  }
 
   // The "Show deploy preview" lens: the sidebar's Deploy tab, on that rule's card.
   context.subscriptions.push(
