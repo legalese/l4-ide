@@ -1,0 +1,30 @@
+IMPORT daydate
+-- An event written `EVENT party act time` keeps a number for its time, also on a
+-- dated trace (windows-and-dated-traces.md, B11). The number is the day number
+-- that DATE_SERIAL gives; 15 June 2026 is 740146. A DATE there is refused
+-- (check/type-mismatch). It is the only way to give an event a time of day.
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF pay, ship
+
+GIVETH A DEONTIC Person Act
+sale MEANS PARTY Bob MUST ship WITHIN 14
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- FULFILLED: 15 June, the last day
+  EVENT Bob ship 740146
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- FULFILLED: the same event
+  EVENT Bob ship (DATE_SERIAL (YMD 2026 6 15))
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- BREACHED: noon on 15 June is after the deadline
+  EVENT Bob ship 740146.5
+
+-- An event that is defined elsewhere is the same.
+shipment MEANS EVENT Bob ship 740146
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- FULFILLED
+  shipment
+
+-- A small number is a day long before the start, and stops the run (B14).
+#TRACE sale AT (YMD 2026 6 1) WITH     -- stops
+  EVENT Bob ship 5

@@ -1,0 +1,8 @@
+executing contract `Bob ships` at 10 with the following events: `WAITUNTIL` with 100
+executing contract `pay, then ship` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 5
+executing contract `pay, then ship` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 6
+executing contract `pay, then both` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 6
+executing contract `pay, then local` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 6
+executing contract `pay, then ship in 5` at 0 with the following events: party `Ann` did `pay` at 4 party `Bob` did `ship` at 6
+executing contract `again and again` at 0 with the following events: party `Bob` did `ship` at 3 party `Bob` did `ship` at 7
+executing contract `again and again` at 0 with the following events: party `Bob` did `ship` at 3 party `Bob` did `ship` at 5 party `Bob` did `ship` at 9

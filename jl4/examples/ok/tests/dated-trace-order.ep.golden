@@ -1,0 +1,32 @@
+IMPORT daydate
+-- The events of a dated trace are written in date order
+-- (windows-and-dated-traces.md, B14). One dated before the start, or before the
+-- one above it, stops the run. `l4 check` accepts this file; `l4 run` exits 1.
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF pay, ship
+
+GIVETH A DEONTIC Person Act
+sale MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE PARTY Bob MUST ship WITHIN 5
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- FULFILLED: two on one day, in the order written
+  PARTY Ann DOES pay AT (YMD 2026 6 4)
+  PARTY Bob DOES ship AT (YMD 2026 6 4)
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- PARTY Bob MUST ship BEFORE 2026-06-09, Tuesday
+  PARTY Bob DOES ship AT (YMD 2026 6 4)
+  PARTY Ann DOES pay AT (YMD 2026 6 4)
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- stops: 4 June is written after 5 June
+  PARTY Bob DOES ship AT (YMD 2026 6 5)
+  PARTY Ann DOES pay AT (YMD 2026 6 4)
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- stops: 31 May is before the start
+  PARTY Ann DOES pay AT (YMD 2026 5 31)
+
+#TRACE sale AT (YMD 2026 6 1) WITH     -- stops, though the contract had ended on 5 June
+  PARTY Ann DOES pay AT (YMD 2026 6 4)
+  PARTY Bob DOES ship AT (YMD 2026 6 5)
+  (WAITUNTIL (YMD 2026 6 3))

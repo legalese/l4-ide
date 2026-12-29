@@ -1,0 +1,48 @@
+IMPORT daydate
+IMPORT periods
+-- A period, and a date in a window, on a trace that starts at a number
+-- (windows-and-dated-traces.md, B17). `l4 check` accepts this file; `l4 run`
+-- exits 1.
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF pay, ship
+
+GIVETH A DEONTIC Person Act
+`two weeks` MEANS PARTY Bob MUST ship WITHIN 2 weeks
+
+#TRACE `two weeks` AT (YMD 2026 6 1) WITH                 -- PARTY Bob MUST ship BEFORE 2026-06-15, Monday
+
+#TRACE `two weeks` AT 0 WITH                              -- stops: the trace does not start at a date
+  PARTY Bob DOES ship AT 3
+
+#TRACE `two weeks` AT (DATE_SERIAL (YMD 2026 6 1)) WITH   -- stops: a day number is not a date
+  PARTY Bob DOES ship AT (DATE_SERIAL (YMD 2026 6 3))
+
+-- A run that has not reached the period does not stop.
+GIVETH A DEONTIC Person Act
+`pay, then two weeks` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  HENCE `two weeks`
+
+#TRACE `pay, then two weeks` AT 0 WITH                    -- PARTY Ann MUST pay WITHIN 7 HENCE ...
+  (WAITUNTIL 3)
+
+-- A date stops the run only if the duty began before day 365.
+GIVETH A DEONTIC Person Act
+`by 30 June` MEANS PARTY Bob MUST ship BEFORE (YMD 2026 6 30)
+
+#TRACE `by 30 June` AT 364 WITH                           -- stops
+  PARTY Bob DOES ship AT 366
+
+#TRACE `by 30 June` AT 365 WITH                           -- FULFILLED: the date is day 740161
+  PARTY Bob DOES ship AT 366
+
+-- It is the day on which the duty began, and not the start of the trace.
+GIVETH A DEONTIC Person Act
+`pay, then by 30 June` MEANS
+  PARTY Ann MUST pay WITHIN 1000
+  HENCE `by 30 June`
+
+#TRACE `pay, then by 30 June` AT 0 WITH                   -- FULFILLED
+  PARTY Ann DOES pay AT 400
+  PARTY Bob DOES ship AT 500

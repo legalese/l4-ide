@@ -1,0 +1,7 @@
+executing contract `two weeks` at 1 June 2026 with the following events:
+executing contract `two weeks` at 0 with the following events: party `Bob` did `ship` at 3
+executing contract `two weeks` at `DATE_SERIAL` with 1 June 2026 with the following events: party `Bob` did `ship` at `DATE_SERIAL` with 3 June 2026
+executing contract `pay, then two weeks` at 0 with the following events: `WAITUNTIL` with 3
+executing contract `by 30 June` at 364 with the following events: party `Bob` did `ship` at 366
+executing contract `by 30 June` at 365 with the following events: party `Bob` did `ship` at 366
+executing contract `pay, then by 30 June` at 0 with the following events: party `Ann` did `pay` at 400 party `Bob` did `ship` at 500

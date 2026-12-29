@@ -1,0 +1,101 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+window-over-before-it-begins.l4:15:1-18:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Cat
+    who had to do obligatory action
+      MUST call
+    before their deadline, which was at
+      12
+  NOTE: An obligation, MUST ship, was entered at 7, after its own deadline of 5, so it could never be met in time: it fails at 7, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:20:1-22:27:
+  FULFILLED
+  NOTE: An obligation, MUST ship, was entered at 7, after its own deadline of 5, so it could never be met in time: it fails at 7, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:32:1-34:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Cat
+    who had to do obligatory action
+      MUST call
+    before their deadline, which was at
+      15
+  NOTE: An obligation, MUST ship, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:36:1-37:28:
+  FULFILLED
+  NOTE: An obligation, MUST ship, was entered at 10, after its own deadline of 5, so it could never be met in time: it fails at 10, when it was entered. Its WITHIN counts from THE ARMING, which inside a HENCE or LEST is when the obligation it continues was entered, not when this one was. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:43:1-44:28:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      20
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      8
+    but was only entered at, and so failed at
+      20
+  NOTE: An obligation, MUST ship, was entered at 20, after its own deadline of 8, so it could never be met in time: it fails at 20, when it was entered. Its WITHIN counts from 3, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:52:1-54:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Cat
+    who had to do obligatory action
+      MUST call
+    before their deadline, which was at
+      25
+  NOTE: A permission, MAY ship, was entered at 20, after its own deadline of 8, so it could never be exercised in time: it lapses at 20, when it was entered. Its WITHIN counts from 3, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:61:1-63:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Cat
+    who had to do obligatory action
+      MUST call
+    before their deadline, which was at
+      25
+  NOTE: A prohibition, SHANT ship, was entered at 20, after its own deadline of 8, so nothing could violate it: it is kept at 20, when it was entered. Its WITHIN counts from 3, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
+window-over-before-it-begins.l4:71:1-72:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Cat
+    who had to do obligatory action
+      MUST call
+    before their deadline, which was at
+      22
+  NOTE: An obligation, MUST ship, was entered at 20, after its own deadline of 8, so it could never be met in time: it fails at 20, when it was entered. Its WITHIN counts from 3, which came before it was entered. (EVERY-EACH-QUANTIFIER-SPEC section 6.1.2.)
