@@ -53,7 +53,7 @@ describe('addPreinstalled', () => {
   test('the Legalese Commons server is preinstalled', () => {
     assert.deepEqual(PREINSTALLED_MCP_SERVERS['Legalese Commons'], {
       type: 'http',
-      url: 'https://commons.utility.workers.dev/',
+      url: 'https://commons.legalese.workers.dev/',
     })
   })
 })
