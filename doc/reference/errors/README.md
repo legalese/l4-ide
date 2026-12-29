@@ -2104,6 +2104,8 @@ The typechecker's exhaustiveness warning lists all missing branches.
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing value of an enumeration declared in another file gets no warning. A directive that stops this way makes `l4 run` exit with an error.
 The last line of the message is quoted as the program prints it; for a CONSIDER with more than 128 missing branches the warning lists only the first 128, and says so.
 
+When the event is a `WAITUNTIL`, which matches no branch that names a party or an action, the message says so; see [EVENT](../regulative/EVENT.md#event-as-a-type).
+
 **How to fix it:** Add branches for the missing cases, or an OTHERWISE branch for everything else. A CONSIDER over a NUMBER, a STRING or a DATE always needs an OTHERWISE.
 
 When the rule was written as a list of clauses rather than with a CONSIDER, the message talks about its clauses instead:
