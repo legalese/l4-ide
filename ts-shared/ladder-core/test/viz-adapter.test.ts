@@ -11,6 +11,7 @@
  */
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { makeVizInfoDecoder } from "@repo/viz-expr";
 import type { FunDecl as VizFunDecl } from "@repo/viz-expr";
 import { fromVizFunDecl, fromVizExpr } from "../src/viz-adapter.js";
 import { layout, estimateMetrics, defaultViewSpec } from "../src/index.js";
@@ -198,4 +199,74 @@ test("fromVizExpr decodes a bare sub-expression", () => {
   const { expr, valuation } = fromVizExpr(wire.body);
   assert.equal(expr.$type, "And");
   assert.equal(valuation.get(4), "TrueV");
+});
+
+// ---- a call of the prelude's `elem`, said as a phrase (a NOTE for the drawing alone) ----
+const elemCall = (phrase?: {
+  member: string;
+  words: string;
+  list?: string;
+  items?: string[];
+}) => ({
+  $type: "UBoolVar" as const,
+  id: iid(7),
+  name: nm("elem nationality list", 40),
+  value: "UnknownV" as const,
+  canInline: false,
+  atomId: "atom-elem",
+  ...(phrase ? { phrase } : {}),
+});
+
+test("the phrase of an elem call rides on its leaf; label, atom and unique are the call's", () => {
+  const phrase = {
+    member: "applicant's nationality",
+    words: "is one of",
+    items: ["Singapore", "Malaysia"],
+  };
+  const noted = fromVizExpr(elemCall(phrase));
+  const plain = fromVizExpr(elemCall());
+  const leaf = noted.expr as Leaf;
+  assert.deepEqual(leaf.phrase, phrase);
+  // nothing else about the leaf changes
+  const { phrase: _note, ...rest } = leaf;
+  assert.deepEqual(rest, plain.expr);
+  assert.equal(leaf.atomId, "atom-elem");
+  assert.equal(leaf.unique, 40);
+  assert.equal(leaf.label, "elem nationality list");
+  assert.equal(noted.atomIdByNode.get(7), plain.atomIdByNode.get(7));
+  assert.equal(noted.uniqueByNode.get(7), plain.uniqueByNode.get(7));
+});
+
+test("a leaf with no phrase has no phrase key at all", () => {
+  const leaf = fromVizExpr(elemCall()).expr as Leaf;
+  assert.equal("phrase" in leaf, false);
+});
+
+test("the wire schema keeps the phrase of a leaf, and adds none to one without", () => {
+  const decode = (leaf: ReturnType<typeof elemCall>): Leaf => {
+    const got = makeVizInfoDecoder()({
+      verDocId: { uri: "file:///r.l4", version: 1 },
+      funDecl: {
+        $type: "FunDecl",
+        id: iid(1),
+        name: nm("r", 1),
+        params: [],
+        body: leaf,
+      },
+    });
+    assert.equal(got._tag, "Right");
+    if (got._tag !== "Right") throw new Error("decode failed");
+    return fromVizExpr(got.right.funDecl.body).expr as Leaf;
+  };
+  const phrase = {
+    member: "applicant's nationality",
+    words: "is one of",
+    list: "ASEAN founders",
+    items: ["Singapore", "Malaysia"],
+  };
+  assert.deepEqual(decode(elemCall(phrase)).phrase, phrase);
+  assert.equal("phrase" in decode(elemCall()), false);
+  // a K3 phrase has no items
+  const k3 = { member: '"smuggling"', words: "is one of", list: "offences" };
+  assert.deepEqual(decode(elemCall(k3)).phrase, k3);
 });

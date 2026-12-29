@@ -751,7 +751,7 @@ findDecide nm m =
 -- | The atom labels under a node, in source order.
 atomsOf :: V.IRExpr -> [Text]
 atomsOf = \case
-  V.UBoolVar _ nm _ _ _ _ _ -> [nm.label]
+  V.UBoolVar _ nm _ _ _ _ _ _ -> [nm.label]
   V.And _ es -> concatMap atomsOf es
   V.Or _ es -> concatMap atomsOf es
   V.Not _ e -> atomsOf e
@@ -763,7 +763,7 @@ atomsOf = \case
 -- the numbers the visualizer gave its nodes.
 shapeOf :: V.IRExpr -> String
 shapeOf = \case
-  V.UBoolVar _ nm _ _ _ _ _ -> "atom " <> Text.unpack nm.label
+  V.UBoolVar _ nm _ _ _ _ _ _ -> "atom " <> Text.unpack nm.label
   V.And _ es -> "(and " <> unwords (map shapeOf es) <> ")"
   V.Or _ es -> "(or " <> unwords (map shapeOf es) <> ")"
   V.Not _ e -> "(not " <> shapeOf e <> ")"
@@ -777,7 +777,7 @@ identitiesOf :: V.IRExpr -> [(Int, Text)]
 identitiesOf e = here <> concatMap identitiesOf (children e)
   where
     here = case e of
-      V.UBoolVar _ nm _ _ _ _ _ -> [(nm.unique, nm.label)]
+      V.UBoolVar _ nm _ _ _ _ _ _ -> [(nm.unique, nm.label)]
       V.App _ nm _ _ _ -> [(nm.unique, nm.label)]
       _ -> []
 

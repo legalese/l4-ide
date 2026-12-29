@@ -20,6 +20,7 @@ import {
   type IRExpr,
   type Inert,
   type Leaf,
+  type MemberPhrase,
   type NodeId,
   type Or,
   type UBoolValue,
@@ -61,6 +62,14 @@ export const LOOK = {
   /** Between a lane's case and its result. */
   LANE_GAP: 24,
   CHIP_H: 26,
+  /** A word of an `elem` call's list: its row, the room kept clear of the wire each side of it,
+   *  and the widest it is drawn before it is cut short. */
+  WORD_H: 24,
+  WORD_PAD: 8,
+  WORD_MAX: 196,
+  /** A list longer than SHOW items is drawn as its first CUT and "and N more". */
+  SHOW: 6,
+  CUT: 5,
   MARGIN: 16,
   LAMP_R: 13,
 } as const
@@ -91,6 +100,29 @@ export type LookBox = {
   readonly moot: boolean
   /** A call folded to one box: a click opens it. */
   readonly folded?: boolean
+  /** A call of `elem` said as a phrase with its list written out: the box holds the member and
+   *  the words, and `w` and `h` take in the items drawn to its right. */
+  readonly group?: LookGroup
+}
+
+/**
+ * The items of a call of `elem`, drawn as words on wires to the right of the box that says
+ * "member is one of". They are words, not conditions: no answer of their own, no id. A click
+ * anywhere in the group is a click on the box. Places are from the node's top left corner.
+ */
+export interface LookGroup {
+  /** The box with the member and the words. */
+  readonly cell: { readonly y: number; readonly w: number; readonly h: number }
+  readonly rows: readonly {
+    readonly text: string
+    readonly x: number
+    readonly y: number
+    readonly w: number
+    /** On the "and N more" row: how many items it stands for. */
+    readonly hidden?: number
+    /** On the "show fewer" row that ends a long list that has been opened. */
+    readonly fewer?: true
+  }[]
 }
 
 export type LookChip = {
@@ -195,6 +227,8 @@ export interface LookInput {
   readonly moot: ReadonlySet<NodeId>
   /** The calls folded to one box. */
   readonly folded?: ReadonlySet<NodeId>
+  /** The `elem` calls whose long list the reader has opened. */
+  readonly expanded?: ReadonlySet<NodeId>
   /** The calls drawn open, each as written (the frame's name); else the call's label. */
   readonly callNames?: ReadonlyMap<NodeId, string>
   /** A call drawn open has a mark that opens its rule in a tab of its own. */
@@ -223,7 +257,16 @@ interface Placed {
 }
 type Lay = Base &
   (
-    | { k: 'leaf'; e: Leaf; pre?: string; lines: string[]; folded?: boolean }
+    | {
+        k: 'leaf'
+        e: Leaf
+        pre?: string
+        lines: string[]
+        folded?: boolean
+        /** What to say in place of the leaf's own label: an `elem` call's phrase. */
+        label?: string
+        group?: LookGroup
+      }
     | { k: 'pill'; e: IRExpr; text: string; tone: LookPill['tone'] }
     | { k: 'inert'; e: Inert; text: string }
     | { k: 'series'; e: IRExpr; kids: Placed[]; ops: string[] }
@@ -247,6 +290,8 @@ type Lay = Base &
         tab: string
       }
   )
+
+type LeafLay = Extract<Lay, { k: 'leaf' }>
 
 interface LaneLay {
   readonly lane: And
@@ -282,6 +327,37 @@ export function splitOwner(label: string): { pre?: string; text: string } {
   return m ? { pre: m[1]!, text: m[2]! } : { text: label }
 }
 
+/**
+ * What a call of `elem` says. `left` is the box's text, `items` the words to draw on wires to
+ * its right (none when the list is a name or an expression), `whole` the one string for the
+ * tooltip, the answer's title and the screen reader: the member, the words, then the items
+ * with the drawing's own cut, all of up to SHOW and else the first CUT and "and N more", so
+ * that nothing else lists every item of a list that runs to hundreds.
+ */
+export function phraseText(p: MemberPhrase): {
+  left: string
+  items: readonly string[]
+  whole: string
+} {
+  const one = (t: string) => t.replace(/\s+/g, ' ').trim()
+  const head = `${one(p.member)} ${one(p.words)}`
+  const items = (p.items ?? []).map(one)
+  const list = p.list ? one(p.list) : undefined
+  if (items.length === 0) {
+    const left = list ? `${head} ${list}` : head
+    return { left, items, whole: left }
+  }
+  const said =
+    items.length > LOOK.SHOW
+      ? `${items.slice(0, LOOK.CUT).join(', ')} and ${items.length - LOOK.CUT} more`
+      : items.join(', ')
+  if (list) {
+    const left = `${head} ${list}`
+    return { left, items, whole: `${left} (${said})` }
+  }
+  return { left: head, items, whole: `${head} ${said}` }
+}
+
 /** A case's pattern with the names it binds apart: `JUST c` → `JUST` and `c`. */
 export function splitBinds(c: ChipCase): { pattern: string; binds: string } {
   const pattern = c.pattern.replace(/\s+/g, ' ').trim()
@@ -309,6 +385,11 @@ export function look(input: LookInput): LookScene {
     FRAME,
     LANE_GAP,
     CHIP_H,
+    WORD_H,
+    WORD_PAD,
+    WORD_MAX,
+    SHOW,
+    CUT,
     MARGIN,
     LAMP_R,
   } = LOOK
@@ -402,8 +483,22 @@ export function look(input: LookInput): LookScene {
     }
   }
 
+  /** `text` cut short, with an ellipsis, to the widest a word is drawn. */
+  const clip = (text: string): string => {
+    if (tw(text, 'text') <= WORD_MAX) return text
+    let lo = 0
+    let hi = text.length
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1
+      if (tw(text.slice(0, mid) + '…', 'text') <= WORD_MAX) lo = mid
+      else hi = mid - 1
+    }
+    return text.slice(0, lo) + '…'
+  }
+
   function box(e: Leaf, isFolded = false): Lay {
-    const { pre, text } = splitOwner(e.label)
+    const said = e.phrase && !isFolded ? phraseText(e.phrase) : undefined
+    const { pre, text } = splitOwner(said ? said.left : e.label)
     const lines = wrap(text)
     const wid = Math.max(
       ...lines.map((l) => tw(l, 'text')),
@@ -411,16 +506,63 @@ export function look(input: LookInput): LookScene {
     )
     const w = Math.max(MIN_BOX, Math.ceil(wid) + PAD * 2 + BADGE)
     const h = PAD * 2 + (pre ? PRE : 0) + lines.length * LINE
-    return {
+    const one: LeafLay = {
       k: 'leaf',
       e,
       ...(pre ? { pre } : {}),
       lines,
       ...(isFolded ? { folded: true } : {}),
+      ...(said ? { label: said.whole } : {}),
       w,
       h,
       cy: h / 2,
     }
+    return said && said.items.length ? withItems(one, w, h, said.items) : one
+  }
+
+  /**
+   * The box with its list to the right: each item a word on a wire of its own, forked from
+   * the box and joined again after, as the rows of an "any of" are. The box sits level with
+   * the middle of the words, and the group is still the one leaf.
+   */
+  function withItems(
+    one: LeafLay,
+    cellW: number,
+    cellH: number,
+    items: readonly string[]
+  ): Lay {
+    const long = items.length > SHOW
+    const cut = long && !input.expanded?.has(one.e.id)
+    const shown = (cut ? items.slice(0, CUT) : items).map(clip)
+    const words = shown.map((text) => ({
+      text,
+      w: Math.ceil(tw(text, 'text')),
+    }))
+    // a long list ends in a row that opens the rest, or shuts it again
+    if (long) {
+      const text = cut ? `and ${items.length - CUT} more` : 'show fewer'
+      words.push({ text, w: Math.ceil(tw(text, 'small')) + 8 })
+    }
+    const x = cellW + FORK + WORD_PAD
+    const stack = words.length * WORD_H
+    const h = Math.max(cellH, stack)
+    const top = (h - stack) / 2
+    const rows = words.map((word, i) => ({
+      ...word,
+      x,
+      y: top + i * WORD_H,
+      ...(long && i === words.length - 1
+        ? cut
+          ? { hidden: items.length - CUT }
+          : { fewer: true as const }
+        : {}),
+    }))
+    const group: LookGroup = {
+      cell: { y: (h - cellH) / 2, w: cellW, h: cellH },
+      rows,
+    }
+    const jx = x + Math.max(...words.map((word) => word.w)) + WORD_PAD
+    return { ...one, group, w: jx + FORK, h, cy: h / 2 }
   }
 
   function frame(
@@ -609,11 +751,33 @@ export function look(input: LookInput): LookScene {
           h: L.h,
           ...(L.pre ? { pre: L.pre } : {}),
           lines: L.lines,
-          label: L.e.label,
+          label: L.label ?? L.e.label,
           value: val(L.e),
           moot: moot.has(L.e.id),
           ...(L.folded ? { folded: true } : {}),
+          ...(L.group ? { group: L.group } : {}),
         })
+        if (L.group) {
+          // The box's right edge to each word, and from each on to the way out. These wires
+          // stay grey whatever the answer: a lit wire means its branch holds, and all that an
+          // answer says of the list is that the member is one of its items, not each of them.
+          // The wire after the join is the parent's, lit as after any other box.
+          const y = oy + L.cy
+          const x0 = ox + L.group.cell.w
+          const jx = ox + L.w - FORK
+          for (const r of L.group.rows) {
+            const ry = oy + r.y + WORD_H / 2
+            wire(
+              fork(x0, y, x0 + FORK, ry) + `H${r1(ox + r.x - WORD_PAD)}`,
+              false
+            )
+            wire(
+              `M${r1(ox + r.x + r.w + WORD_PAD)} ${r1(ry)}H${r1(jx)}` +
+                join(jx, ry, ox + L.w, y),
+              false
+            )
+          }
+        }
         return on(pin, L.e)
       }
       case 'pill':

@@ -135,7 +135,7 @@ expandOn = Aeson.object ["expandCalls" Aeson..= True]
 
 -- | The unique of the call leaf to @is creditworthy@ in the stored ladder.
 creditworthyCall :: RecentlyVisualised -> IO Int
-creditworthyCall rv = case [nm.unique | V.UBoolVar _ nm _ True _ _ _ <- leaves rv.ladderInfo.funDecl.body, nm.label == "`is creditworthy` OF a"] of
+creditworthyCall rv = case [nm.unique | V.UBoolVar _ nm _ True _ _ _ _ <- leaves rv.ladderInfo.funDecl.body, nm.label == "`is creditworthy` OF a"] of
   (u : _) -> pure u
   [] -> fail "no `is creditworthy` OF a call leaf"
   where
@@ -209,7 +209,7 @@ spec = describe "call expansions are opt-in per l4.visualize request" $ do
         info <- case fmap Aeson.fromJSON reply of
           Just (Aeson.Success (i :: V.RenderAsLadderInfo)) -> pure i
           _ -> fail "no ladder in the reply"
-        let calls = [(nm.label, atomId) | V.UBoolVar _ nm _ True atomId _ _ <- topLeaves info.funDecl.body]
+        let calls = [(nm.label, atomId) | V.UBoolVar _ nm _ True atomId _ _ _ <- topLeaves info.funDecl.body]
         map fst calls `shouldBe`
           [ "`the will` w `is duly executed without` 3"
           , "`the will` w `is revoked counting` 3"

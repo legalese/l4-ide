@@ -57,7 +57,7 @@ import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
 import L4.TypeCheck.Types (substituteType)
-import L4.Viz.Ladder (InputRef(..), collectTypicallyDefaults, seamLabel)
+import L4.Viz.Ladder (InputRef(..), collectTypicallyDefaults, seamLabel, memberPhrase)
 import L4.Viz.AtomKey (KeyEnv, mkKeyEnv, termKey, atomIdOfKey, withTypeExpander, withLocalsInScope, isEffectful, fieldReads)
 import L4.Annotation
 import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
@@ -998,7 +998,7 @@ irNodeId = \case
   V.Or i _ -> i
   V.Not i _ -> i
   V.Implies i _ _ _ -> i
-  V.UBoolVar i _ _ _ _ _ _ -> i
+  V.UBoolVar i _ _ _ _ _ _ _ -> i
   V.App i _ _ _ _ -> i
   V.TrueE i _ -> i
   V.FalseE i _ -> i
@@ -1040,14 +1040,14 @@ varLeaf vid vname resolved = do
   -- paths stays a question.
   refusing <- use #refusingDefs
   refusingLeaf (DataMap.lookup (getUnique resolved) refusing) $
-    V.UBoolVar vid vname defaultUBoolVarValue canInline atomId mTypically expansion
+    V.UBoolVar vid vname defaultUBoolVarValue canInline atomId mTypically expansion Nothing
 
 -- | Record a leaf as one evaluation can only refuse at, with the reason, if it
 -- has one.
 refusingLeaf :: Maybe Text -> IRExpr -> Viz IRExpr
 refusingLeaf reason leaf = do
   case (reason, leaf) of
-    (Just r, V.UBoolVar _ nm _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
+    (Just r, V.UBoolVar _ nm _ _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
     _ -> pure ()
   pure leaf
 
@@ -1078,6 +1078,10 @@ leafFromExpr expr = do
       _ -> pure Nothing
   atomId <- keyLeaf uniq expr
   let label = prettyLayout expr
+  defs <- use #defsForInlining
+  let definition u@(MkUnique _ k _) = case Map.lookup k defs of
+        Just (u', Transform.MkUnfoldable [] body) | u' == u -> Just body
+        _ -> Nothing
   pure $
     V.UBoolVar
       vid
@@ -1087,6 +1091,7 @@ leafFromExpr expr = do
       atomId
       Nothing  -- compound leaf: not a bare boolean binder, so no TYPICALLY prior
       expansion
+      (memberPhrase definition expr)
 
 ------------------------------------------------------
 -- Call expansions (WHERE-INLINING-SPEC §10)

@@ -26,6 +26,7 @@ module L4.Viz.Ladder
     -- * Utilities (shared with LSP)
   , collectTypicallyDefaults
   , seamLabel
+  , memberPhrase
   ) where
 
 import Base
@@ -47,6 +48,8 @@ import L4.Annotation
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
 import L4.Syntax
 import L4.Print (prettyLayout)
+import L4.ExactPrint (exactprint)
+import L4.Lexer (PosToken)
 import qualified L4.Transform as Transform (simplify, positionalCall, inlineLetsForViz, writtenAsClauses, holdsGeneratedNodes, clauseGroupLadderBudget, letInliningNodeBudget)
 import L4.Desugar
 import qualified L4.Export as Export
@@ -607,16 +610,99 @@ varLeaf vid vname resolved = do
   -- paths stays a question. Mirrors 'LSP.L4.Viz.Ladder.varLeaf'.
   refusing <- use #refusingDefs
   refusingLeaf (DMap.lookup (getUnique resolved) refusing) $
-    VizExpr.UBoolVar vid vname UnknownV canInline atomId mTypically Nothing
+    VizExpr.UBoolVar vid vname UnknownV canInline atomId mTypically Nothing Nothing
 
 -- | Record a leaf as one evaluation can only refuse at, with the reason, if it
 -- has one.
 refusingLeaf :: Maybe Text -> IRExpr -> Viz IRExpr
 refusingLeaf reason leaf = do
   case (reason, leaf) of
-    (Just r, VizExpr.UBoolVar _ nm _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
+    (Just r, VizExpr.UBoolVar _ nm _ _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
     _ -> pure ()
   pure leaf
+
+-- | Where the source has this, and its text on one line; 'Nothing' when it
+-- cannot be read back, or has a comment in it.
+writtenAt :: (HasSrcRange a, ToConcreteNodes PosToken a) => a -> Maybe (SrcPos, Text)
+writtenAt x = do
+  range <- rangeOf x
+  t <- either (const Nothing) Just (exactprint x)
+  guard (not ("--" `Text.isInfixOf` t))
+  let ws = Text.words t
+  guard (not (null ws))
+  pure (range.start, Text.unwords ws)
+
+-- | A call of the prelude's @elem@ (or @is in@, for a set: its list is then
+-- the set as written, never items) as the phrase it reads, for the box that
+-- stands for the call ('VizExpr.MemberPhrase'): its first argument as
+-- written, the prelude's words for it, and its second argument as written: a
+-- list written out in the call, or in the definition of the name it is given,
+-- as its items; anything else (an input, a field, a list worked out) as it is
+-- written. The lookup gives the body of a rule of no parameters, which is where a
+-- name is defined as a list. 'Nothing' for any other call. The prelude's @elem@ is the rule
+-- named @elem@ whose unique is in a module whose file is called @prelude.l4@
+-- (as 'L4.Nlg.daydateLiteral' knows daydate's): a rule called @elem@ in
+-- another file is not it. A file of the user's own called @prelude.l4@ passes
+-- the same test, so an @elem@ in one is read as the prelude's (the same
+-- limit as daydate's and as @fromPrelude@ in "L4.Export.Document").
+memberPhrase :: (L4.Syntax.Unique -> Maybe (Expr Resolved)) -> Expr Resolved -> Maybe VizExpr.MemberPhrase
+memberPhrase definition = \case
+  App _ f [x, l] | preludeElem f ->
+    let (list, items) = case l of
+          List _ es@(_ : _) -> (Nothing, Just (map asWritten es))
+          App _ (Ref _ u _) []
+            | Just body <- definition u
+            , List _ es@(_ : _) <- body -> (Just (asWritten l), Just (map asWritten es))
+          _ -> (Just (asWritten l), Nothing)
+    in Just (VizExpr.MkMemberPhrase {member = asWritten x, words = elemWords, list, items})
+  _ -> Nothing
+  where
+    -- @elem@ and the prelude's @is in@ (set membership) carry the same @\@nlg@,
+    -- @%x% is one of %list%@ (prelude.l4, the lines of @elem@ and @is in@).
+    preludeElem f =
+      "/prelude.l4" `Text.isSuffixOf` (fromNormalizedUri (getUnique f).moduleUri).getUri
+        && unqualifiedRawNameToText (rawName (getActual f)) `elem` ["elem", "_ is in _"]
+    -- On one line: as the source has it, or, where it cannot be read back (a
+    -- comment in it), as it prints. Without the brackets that enclose all of
+    -- it, and without the comma that follows an item of a list.
+    asWritten a = unbracketed (Text.dropWhileEnd (== ' ') (dropComma (fromMaybe (Text.unwords (Text.words (prettyLayout a))) (source a))))
+    -- The source's text, unless part of it stands in another place (an
+    -- argument put for a parameter: its rule's operators and brackets hang on
+    -- the name that is gone), or it has a comment, an annotation or a ditto.
+    source a = do
+      (_, t) <- writtenAt a
+      whole <- rangeOf a
+      let inside r = r.moduleUri == whole.moduleUri && r.start >= whole.start && r.end <= whole.end
+      guard (all (maybe False inside . rangeOf) (toListOf (cosmosOf (gplate @(Expr Resolved))) a))
+      guard (not (any (`Text.isInfixOf` t) ["{-", "@", "^"]))
+      pure t
+    dropComma t = fromMaybe t (Text.stripSuffix "," t)
+
+-- | A phrase without the brackets that enclose the whole of it: @(a's b)@ is
+-- @a's b@, @(a) AND (b)@ is as it is. Names and strings are not looked into.
+unbracketed :: Text -> Text
+unbracketed t = case Text.stripPrefix "(" t >>= Text.stripSuffix ")" of
+  Just inner | balanced inner -> unbracketed (Text.strip inner)
+  _ -> t
+  where
+    balanced :: Text -> Bool
+    balanced = go (0 :: Int) Nothing . Text.unpack
+    go d quote cs = case (quote, cs) of
+      (Nothing, []) -> d == 0
+      (Just _, []) -> False
+      (Just q, c : rest) -> go d (if c == q then Nothing else quote) rest
+      (Nothing, c : rest)
+        | c == '"' || c == '`' -> go d (Just c) rest
+        | c == '(' -> go (d + 1) Nothing rest
+        | c == ')' -> d > 0 && go (d - 1) Nothing rest
+        | otherwise -> go d Nothing rest
+
+-- | The words the prelude gives a call of @elem@: its @\@nlg@, on the line
+-- @elem x list \@nlg %x% is one of %list%@ of @jl4-core/libraries/prelude.l4@.
+-- The annotation is not reachable from a call, the libraries' rules not being
+-- among the module's own definitions.
+elemWords :: Text
+elemWords = "is one of"
 
 leafFromExpr :: Expr Resolved -> Viz IRExpr
 leafFromExpr expr = do
@@ -630,7 +716,10 @@ leafFromExpr expr = do
   -- A compound leaf is not a bare boolean binder, so it carries no TYPICALLY
   -- prior (question-ordering spec §4: priors come only from boolean binders
   -- whose atom is the binder itself). Bare-var leaves go through 'varLeaf'.
-  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing Nothing
+  defs <- use #defsForInlining
+  uri <- getModuleUri
+  let definition (MkUnique _ k uriOf) = if uriOf == uri then Map.lookup k defs else Nothing
+  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing Nothing (memberPhrase definition expr)
 
 ------------------------------------------------------
 -- Name helpers

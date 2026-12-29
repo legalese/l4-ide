@@ -31,7 +31,7 @@ body src =
 -- | Connectives and atom labels, without node ids.
 shape :: V.IRExpr -> String
 shape = \case
-  V.UBoolVar _ nm _ _ _ _ _ -> Text.unpack nm.label
+  V.UBoolVar _ nm _ _ _ _ _ _ -> Text.unpack nm.label
   V.And _ es -> "(and " <> unwords (map shape es) <> ")"
   V.Or _ es -> "(or " <> unwords (map shape es) <> ")"
   V.Not _ e -> "(not " <> shape e <> ")"

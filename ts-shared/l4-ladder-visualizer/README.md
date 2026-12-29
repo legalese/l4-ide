@@ -15,20 +15,40 @@ use it. It also holds the _Interview_, which asks a rule's questions one at a ti
 
 ## Reading a ladder
 
-| On the picture                        | In the rule                                                |
-| ------------------------------------- | ---------------------------------------------------------- |
-| Boxes in a row, joined by _and_       | `AND`: every box on the wire must hold                     |
-| A grey group headed _any of_          | `OR`: one lane must hold                                   |
-| A group with a small circle           | `NOT`                                                      |
-| A group headed _depends on …_         | `CONSIDER`: one lane per case, each starting with a chip   |
-| A group headed _the first that holds_ | `IF … THEN … ELSE` or `BRANCH`                             |
-| A group headed _if_ … _then_          | `IMPLIES`                                                  |
-| A dashed frame headed by code         | A call of another rule in the file, drawn open             |
-| The circle at the end                 | The answer so far: _holds_, _does not hold_, _not decided_ |
+| On the picture                           | In the rule                                                |
+| ---------------------------------------- | ---------------------------------------------------------- |
+| Boxes in a row, joined by _and_          | `AND`: every box on the wire must hold                     |
+| A grey group headed _any of_             | `OR`: one lane must hold                                   |
+| A group with a small circle              | `NOT`                                                      |
+| A group headed _depends on …_            | `CONSIDER`: one lane per case, each starting with a chip   |
+| A group headed _the first that holds_    | `IF … THEN … ELSE` or `BRANCH`                             |
+| A group headed _if_ … _then_             | `IMPLIES`                                                  |
+| A dashed frame headed by code            | A call of another rule in the file, drawn open             |
+| A box with words fanned out to its right | `elem member list`: the member is one of the words         |
+| The circle at the end                    | The answer so far: _holds_, _does not hold_, _not decided_ |
 
 When the rule stops at a case a `CONSIDER` has no branch for, the circle says _no answer_.
 
 The header bar shows the rule's head as written, as code, in the editor's colours.
+
+### Is one of a list
+
+A call of the prelude's `elem` (`elem member list`, which reads "member is one of list") is one box.
+The box holds the member and the words _is one of_.
+When the server sends the items of the list (written out in the call, or in the `DECIDE name IS LIST …` the call names), the items stand to the right of the box, each on a wire of its own.
+The items are words taken from the source as written, and are never evaluated.
+They have no answers of their own: a click anywhere on the group answers the box, as it does for any other box.
+The wires among the items stay grey whatever the answer, because a lit wire means its branch holds and the answer says only that the member is one of the items.
+The wire after the group is lit when the box holds, as after any other box.
+A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
+A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
+A list of more than six items shows its first five and _and N more_.
+Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.
+The picture is not fitted again when a list opens or shuts: it is moved to keep the list where it was on the screen.
+Hover text, the title of the answer's popover and the screen-reader label give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
+Under `NOT` the group sits inside the group with the small circle.
+The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
+A leaf without a `phrase` is drawn as before.
 
 ## Using it
 

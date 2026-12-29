@@ -58,7 +58,7 @@ labelsOf = \case
   V.Or _ xs -> concatMap labelsOf xs
   V.Not _ x -> labelsOf x
   V.Implies _ p q _ -> labelsOf p <> labelsOf q
-  V.UBoolVar _ name _ _ _ _ _ -> [name.label]
+  V.UBoolVar _ name _ _ _ _ _ _ -> [name.label]
   V.App _ name _ _ _ -> [name.label]
   V.TrueE {} -> []
   V.FalseE {} -> []

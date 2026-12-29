@@ -39,7 +39,7 @@ keyed = \case
   V.Or _ xs -> concatMap keyed xs
   V.Not _ x -> keyed x
   V.Implies _ p q _ -> keyed p <> keyed q
-  V.UBoolVar _ nm _ _ _ _ _ -> [(nm.unique, nm.label)]
+  V.UBoolVar _ nm _ _ _ _ _ _ -> [(nm.unique, nm.label)]
   V.App _ nm args _ _ -> (nm.unique, nm.label) : concatMap keyed args
   _ -> []
 
