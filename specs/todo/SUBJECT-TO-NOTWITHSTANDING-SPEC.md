@@ -1932,6 +1932,8 @@ defeasibility constructs with nothing in L4 to lower into them.
 
 ### 12.4 `UNLESS` means `AND NOT` and nothing more; burden of proof, if it comes, is explicit. ANSWERED 2026-12-14.
 
+> What is built of this section and the next: [`specs/as-built/not-reach.md`](../as-built/not-reach.md), rules B5 to B7.
+
 Meng ruled by voice on 2026-12-14, in a call about the `NOT` precedence question and Commons PRs #97, #106 and #109.
 Of this section only R3 is built: the prefix `UNLESS b`, by the commit "parser: a bare UNLESS b means NOT b, with UNLESS's own precedence"; it was merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17 (SET-OPERATORS-SPEC §18.4.1).
 R1 records what `UNLESS` already is and R2 rules out a construct, so neither builds anything.
@@ -1990,7 +1992,7 @@ When it was ruled nothing was built: on 2026-12-17 `origin/unstable` (`c9fac6b8c
   The refusal (§18.3) is built on `main`: #846 put it there (merge `6fb0a08cfc`, 2026-12-05; `jl4-core/src/L4/TypeCheck.hs:194` on `origin/main` calls `detectSameLineNotReach`), and #1079 removed it from `unstable`; `main` has released it since build 114 (tag `l4-ide-build-114`, 2026-12-09).
 - **R-NOT-2** (§18.4, RULED 2026-12-17, built, and merged into `unstable` in #1079 (2cfcd0df4) on 2026-12-17) reopens the half that R-NOT-1 declined.
   It gives `NOT` Python's placement: tighter than `AND`, `OR`, `IMPLIES`, `UNLESS`, `RAND` and `ROR`, looser than comparisons.
-  Meng's four answers were: Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 a one-release warning for a `NOT` that reached over a deeper-indented connective under the old rule; Q4 met, since #846 put the refusal on `main`.
+  Meng's four answers were: Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand (ruled again on 2026-12-20: the label takes a bracket, and its absence is an error; not built, `SET-OPERATORS-SPEC.md` §18.4.2); Q3 a one-release warning for a `NOT` that reached over a deeper-indented connective under the old rule; Q4 met, since #846 put the refusal on `main`.
   Merged in #1079, it retired the one-line refusal on `unstable`, and a `NOT` there no longer reaches over a deeper-indented connective (§18.4, its table and "What would make this true", step 4).
 - So this design is R-NOT-2, plus R3, plus the ruling that a leading `UNLESS` keeps precedence 1.
   R3's meaning, `UNLESS b` is `NOT b`, does not depend on R-NOT-2.

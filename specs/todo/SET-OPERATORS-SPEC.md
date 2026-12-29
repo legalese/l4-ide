@@ -1,5 +1,9 @@
 # Set-Theoretic Operators for L4
 
+> **What is built, for a reader who starts from `main`** (checked 2026-12-29): [sets](../as-built/sets.md), [priorities for an author's own operators](../as-built/operator-priorities.md), and [`NOT`, and a leading `UNLESS`](../as-built/not-reach.md).
+> Where this file differs from them, those pages are right.
+> `file:line` citations into source code were true when each section was written, and mostly are not now.
+
 > **Status (2026-07-28):** Phases 1–3a and 3d are SHIPPED in the prelude on `unstable` (`SET OF a`,
 > `UNION`/`INTERSECT`/`` `LESS` ``/`WITHOUT`, `PLUS`/`MINUS`/`EQUALS` overloads, variadic
 > `SET OF`, fixity annotations). The `AND`/`OR`-on-sets half of Phase 2 is **REVERSED — see §16**:
@@ -32,7 +36,7 @@ Its value here is **as a foil, not as an analogy** — and getting that right is
 
 > **The rung-2 remedy is corrected, 2026-09-05 (§18.1).** The row above used to say the fix for a
 > scope-of-negation dispute is "declared precedence; parentheses". That is the textbook answer, and
-> it is not L4's. L4's `NOT` is **layout-scoped, not precedence-ranked** — a connective at a column
+> it is not L4's (true of `main` only: `unstable` has ranked `NOT` by precedence since 2026-12-17, §18.4, and brackets round the operand change nothing there because none are needed). L4's `NOT` is **layout-scoped, not precedence-ranked** — a connective at a column
 > less than or equal to the `NOT`'s terminates its operand, a strictly deeper one is swallowed, a
 > single line always swallows, and **parenthesising the operand does not help** (`NOT (x) AND y`
 > still means `NOT (x AND y)`; only `(NOT x) AND y` is safe). The ruling therefore does not declare
@@ -145,6 +149,8 @@ compiler changes.** The compiler work is confined to ergonomics — bare keyword
 
 ### D1 — A real `Set a` type, not `LIST` sugar
 
+> Built, with the field named `elements` where this section and §4 write `contents` (§14, item 5).
+
 **Decision: introduce `SET OF a` as a library type**, following the prelude's `PAIR` precedent
 (`DECLARE PAIR OF a, b`, `prelude.l4:600`) — which is an even better template than `Dictionary`,
 because the `OF`-style declaration buys the type-position syntax for free (§D7):
@@ -187,6 +193,7 @@ uses for carve-outs, and — per §2 — bare `LESS` is a free slot in the gramm
 
 Suggested aliases (bikeshed later): `EXCEPT`, `WITHOUT`, `OTHER THAN` for `LESS`; `IS IN` for
 membership; `IS WITHIN` for subset.
+(Built: `WITHOUT`, `` `is in` `` and `` `is subset of` ``; not the others.)
 
 ### D3 — `PLUS` / `MINUS` overloads: yes, but they carry a trap
 
@@ -274,6 +281,9 @@ There is an existing and/or lint scaffold to hang this on: `jl4-core/src/L4/Lint
 
 ### D5 — Surface syntax: mixfix now, keywords later
 
+> Route B was dropped on 2026-07-18 (§7, Q5).
+> Route A is built, and `UNION`, `WITHOUT` and `INTERSECT` have the priorities proposed below, by `@infixl` in the prelude; `` `LESS` `` has none, and bare `LESS` is still a parse error.
+
 Two routes, and they are not exclusive:
 
 | Route                         | Cost                                                  | Gets you                                                                                                                                 |
@@ -332,7 +342,8 @@ exchange for asymptotics on collections that will realistically hold a dozen par
 
 Verified: `Equals` desugars to the magic name `__EQUALS__` (`TypeCheck.hs:1472`), exactly as
 `Plus`/`And`/`Or` do (`:1490`, `:1441`, `:1447`). So Q4's `{a,b} ≠ {b,a}` bug is fixable **in the
-prelude**, by overloading set equality as mutual subset:
+prelude**, by overloading set equality as mutual subset
+(as designed; the build has the overload, and `EQUALS` between two sets is an error with it, §14, item 1: the comparison is written `` `set equals` ``):
 
 ```l4
 GIVEN a IS A TYPE
@@ -431,7 +442,7 @@ dedup'd construction. That is deferred alongside the other keyword work in §D5'
 quotient-respecting instead.** Membership (`any` over `contents`) and mutual-subset `__EQUALS__`
 (§D6) are already duplicate-insensitive; the only operations that must dedup on read are
 `setSize` (count `dedup contents`, not `count contents`) and printing. Then a duplicated
-representation is semantically invisible, `setFromList`/the Phase-3 literal dedup merely as an
+representation is semantically invisible (not quite, as built: an inner set, the field `elements` and the printed value show it, §14, item 2), `setFromList`/the Phase-3 literal dedup merely as an
 optimization, and no invariant is load-bearing. This is the standard quotient-type move, and it
 is _simpler_ than policing construction.
 
@@ -449,7 +460,7 @@ Review quip (Meng, 2026-07-18), too good to lose: in `SET OF LIST 1, 2, 3` the e
 is — **by this spec's own canon** — otiose, and the drafter is presumed not to intend a term to
 be otiose. So what does it take to write `SET OF 1, 2, 3` directly?
 
-**Load-bearing fact (verified in-tree): `SET OF 1, 2, 3` already _parses_.** Term-level
+**Load-bearing fact (verified in-tree, before route α was built; the phrase now checks too): `SET OF 1, 2, 3` already _parses_.** Term-level
 `f OF x, y` is ordinary application syntax — the `app` production (`Parser.hs:1945`) reads it as
 `App SET [1, 2, 3]`. The phrase dies only in the type checker, where `matchFunTy`
 (`TypeCheck.hs:2319`) finds a one-field constructor applied to three arguments. **This is not a
@@ -518,6 +529,8 @@ less predictable from syntax alone. The conservative-extension property is the c
 meaning. Same bargain as December 2025.
 
 ## 4. Proposed prelude sketch
+
+> What was built from it is the section `Sets` of `jl4-core/libraries/prelude.l4`.
 
 Illustrative, not verified against the checker — treat as pseudocode in L4's clothing:
 
@@ -607,6 +620,7 @@ DECLARE Person
 
 Same token. Different types. Different operators. **Both correct.** And the first one raises a
 hint in the IDE telling the drafter that `UNION` was the reading taken.
+(As designed. In the build the first one is a type error, §16, and no hint exists.)
 
 ### 5.1 More worked examples — strings and sum types (machine-verified 2026-07-18)
 
@@ -715,7 +729,7 @@ die — on its own merits.)_
 - **Phase 3a — route-α elaboration** (§D7.1, DECIDED): variadic construction
   `SET OF 1, 2, 3` via argument-collection in the typechecker. First compiler-touching change;
   independent of everything below.
-- **Phase 3b — precedence for identifier operators: REOPENED, BUILT as option A, in the merge queue (§13.2 outcome).**
+- **Phase 3b — precedence for identifier operators: REOPENED, BUILT as option A (in the merge queue when this was written; on `unstable` since July 2026) (§13.2 outcome).**
   The original assessment recommended building nothing (the §D3/§D4 overloads cover the
   capabilities; the only residual gap was the literal words `UNION`/`INTERSECT` carrying
   precedence). Meng then greenlit the fixity mechanism as a decoupled timeboxed spike, and it
@@ -724,7 +738,7 @@ die — on its own merits.)_
   the flat-App re-association proving out exactly as §13.1 predicted, adversarially reviewed
   and green — **in the merge queue as of 2026-07-18, not yet on `unstable`.**
   **Q5 answer upgraded from (C)+(D) to option A.**
-- **Phase 3d — prelude fixity landing (follow-up unlocked by Phase 3b).** Once #128 lands
+- **Phase 3d — prelude fixity landing (follow-up unlocked by Phase 3b; built, but for `EXCEPT`, which does not exist).** Once #128 lands
   (in the merge queue as of 2026-07-18), add
   the fixity declarations to the set vocabulary in the prelude: `@infixl 6` on `UNION` and
   `WITHOUT`/`EXCEPT` (same precedence, both left-associative), `@infixl 7` on `INTERSECT` (binds
@@ -812,10 +826,10 @@ die — on its own merits.)_
   as _words_ with precedence).
   **RESOLVED (Meng sign-off, 2026-07-18): (C)+(D) adopted for this spec; (B) dead; (A)
   proceeds as the decoupled experiment per
-  [`FIXITY-DECLARATIONS-SPEC.md`](FIXITY-DECLARATIONS-SPEC.md).**
+  `FIXITY-DECLARATIONS-SPEC.md` (not in this repository).**
   **REOPENED (2026-07-18): (A) DONE — PR
   [legalese/l4-ide#128](https://github.com/legalese/l4-ide/pull/128), green and in the merge
-  queue (branch HEAD `e61dbf30`); not yet on `unstable`.** Final Q5 disposition: **(A) fixity**
+  queue (branch HEAD `e61dbf30`); not yet on `unstable` (it is since).** Final Q5 disposition: **(A) fixity**
   is the answer for
   `UNION`/`INTERSECT` as words with precedence; (D) keyword-operator overloads remain in hand
   for the union/difference vocabulary; (B) keywords are dead; (C) parens-forever is superseded
@@ -1579,7 +1593,7 @@ rescheduled to the platform backlog (candidate for `specs/roadmap/`). Signed off
 2026-07-18).
 
 **UPDATE (Meng, 2026-07-18): option A greenlit as a decoupled, timeboxed EXPERIMENT** — branch
-brief at [`FIXITY-DECLARATIONS-SPEC.md`](FIXITY-DECLARATIONS-SPEC.md), to be attempted in a
+brief at `FIXITY-DECLARATIONS-SPEC.md` (not in this repository), to be attempted in a
 parallel session. The verdict above stands as a _dependency_ ruling: set-operators Phases 1–3a
 proceed regardless and take no dependency on the experiment. If the spike lands, Q5 reopens
 per that brief's §8; if it dies, its §7 kill criteria route the post-mortem back to this
@@ -1590,7 +1604,8 @@ section and (C)+(D) closes permanently.
 branch `mengwong/fixity-declarations` (HEAD `e61dbf30`, work-head `8ba51c1d`) as
 **PR [legalese/l4-ide#128](https://github.com/legalese/l4-ide/pull/128)** into `unstable` —
 green (jl4-test 1221/0, jl4-core-test 208/0, l4-cli-test 55/0), all checks CLEAN, **in the
-merge queue** as of 2026-07-18 (not yet on `unstable`; HEAD there is still `5ca076a6`). The parser was untouched — the flat-App parse shape and registry import
+merge queue** as of 2026-07-18 (not yet on `unstable`; HEAD there is still `5ca076a6`).
+(It is on `unstable` now, and since 2026-12-22 the phrase reader, `jl4-core/src/L4/TypeCheck/Phrase.hs`, does what the rest of this paragraph gives to a pre-pass.) The parser was untouched — the flat-App parse shape and registry import
 plumbing fit exactly as §13.1 predicted; a shunting-yard pre-pass in the typechecker
 re-associates the chain, and fixity rides `MixfixInfo` through `IMPORT` for free. A
 6-dimension adversarial review (3 refuters/finding) surfaced 8 findings, all fixed:
@@ -1661,6 +1676,8 @@ implementation taught us, superseding parts of §D6/§D7:
    rescued sites, and OF/comma semantic-token loss at rescued sites (highlighting-only).
 
 ## 15. Phase 3d BLOCKED — prelude-fixity-export bug (2026-07-18)
+
+> Resolved on 2026-07-19 (§15.3): the prelude's priorities work, through `IMPORT` too. "Currently" below is 2026-07-18.
 
 Prepping the Phase 3d prelude annotations (`@infixl 6` on `UNION`/`WITHOUT`, `@infixl 7` on
 `INTERSECT`) surfaced a blocker in the just-landed fixity feature (#128). The annotations are
@@ -2477,7 +2494,8 @@ place.
 
 **The rule as implemented, against §18.1's table.** Walk the operand downward through
 `And`/`Or`/`Implies` nodes that carry no bracket of their own; the first whose keyword is on the
-`NOT`'s line is the finding; a bracketed node ends the walk beneath it. Consequences, each pinned
+`NOT`'s line is the finding; a bracketed node ends the walk beneath it, and so does any other node,
+such as a `WHERE` or an `EQUALS`, so a connective under one is not refused (legalese/l4-ide#1597). Consequences, each pinned
 by a fixture:
 
 | spelling                                        | verdict  | why                                                                     |
@@ -2587,6 +2605,8 @@ this lands, and the note on #910, are the general manager's (§18.1, `CLAUDE.md`
 
 ### 18.4 R-NOT-2 — `NOT` binds tighter than `AND` and `OR`, and looser than comparisons. PROPOSED 2026-10-07, RULED 2026-12-17.
 
+> What is built, with a table of the layouts known to read otherwise on `main`, three of them without a message on either build (legalese/l4-ide#1597): [`specs/as-built/not-reach.md`](../as-built/not-reach.md).
+
 > **Ruling (Meng, 2026-12-17, trigger word SKINNYJEANS typed in the GM session at 00:42:40Z, accepting the four recommendations under "Open questions" below):** Q1 Python's placement; Q2 option (b), a string label directly after `NOT` stays inside its operand; Q3 the one-release warning; Q4 met, since #846 put §18.3's refusal on `main` (merged 2026-12-05) and `main` has released it (build 114, 2026-12-09, and later).
 > Condition on Q2(b), ruled 2026-12-17 (trigger word UMBRELLA, typed in the GM session at 01:32:48Z): the node a label labels is everything the label's `...` joins, across lines, including a block indented under the label.
 > **Q2 re-ruled 2026-12-20 (§18.4.2): option (a), a bracket and a lint, replaces option (b) and UMBRELLA.** Q1, Q3 and Q4 were affirmed the same day, and Meng confirmed the re-ruling on 2026-12-23. Nothing of the re-ruling is built.
@@ -2624,7 +2644,8 @@ Python's placement is proposed because it leaves every comparison site alone (me
 Both halves of that have changed.
 
 - **The eleven are gone.** #341 rewrote the same-line sites, and #356 (merged 2026-09-06, `05a706519`) made the one-line form a check error.
-  Since then no program `unstable` accepts writes `NOT a AND b` on one line, so giving that spelling a meaning changes no accepted program.
+  Since then no program `unstable` accepts writes `NOT a AND b` on one line, so giving that spelling a meaning changes no accepted program
+  (not so, found 2026-12-29: the refusal does not see the `AND` where a `WHERE` starts right of the `NOT`, or beside a comparison of two conditions, legalese/l4-ide#1597).
 - **The eight are now measured, and bounded.** §18.1 counted 8 continuation sites in 7 files by hand, noting that "a real census needs the parser"; §18.3 recorded the count as still unmeasured.
   The parser census below finds the same 8 in this repository, plus 3 pins of the current rule written since and 1 copy.
   Over the 1009 files of `legalese/commons`, the main body of encoded law, it finds none.
@@ -2771,7 +2792,7 @@ A doubtful case is "Value may change".
 The connective may be a ditto: `NOT (a AND b)` with `^   c` under the `AND` was not warned in the first draft, because the token is a copy (`TCopy (Just AND)`) and was tested as written; it is now read through `computedPayload`, and named as the connective it copies.
 A `NOT` whose operand ends in a `WHERE` is not warned: `NOT x` with `WHERE x MEANS a` and then `AND b` on deeper lines has the same tree on the prerelease, where the `WHERE` ended the `NOT`'s scope, so the `AND` was never inside the `NOT` and the warning's claim of an old reading `NOT (x AND …)` was false (a re-review found it; `afterWhere` in `not-ok/nlg/not-reach-changed.l4` and a row of `NotTightSpec`).
 The message names every connective the warning fires for: AND, OR, IMPLIES, UNLESS, RAND and ROR (the two ellipses and `&&`, `||` and `=>` are spellings of these).
-It is built from the same facts the census used: a connective is "reached over" under the old rule exactly when it was right of the `NOT`'s column, and on the `NOT`'s own line the old rule was an error, so there is nothing to warn about.
+It is built from the same facts the census used: a connective is "reached over" under the old rule exactly when it was right of the `NOT`'s column, and on the `NOT`'s own line the old rule was an error, so there is nothing to warn about (not so under a `WHERE` that starts right of the `NOT`, or beside a comparison of two conditions: the old rule let those through, and they change meaning without a warning, legalese/l4-ide#1597).
 One case the old refusal let through is warned too, because it changes meaning in the same silent way: a multi-line operand followed on its last line by a connective, `NOT (a` ⏎ `OR b) AND c`.
 Assumed, not ruled: the code `lint/not-reach-changed` and the message (decided by Claude 2026-12-17, pending Meng's review).
 Assumed, not ruled: "for one release" is not enforced by the build; removing `noteNotReachChange`, `NotReachChanged` and the code is the end of it.
