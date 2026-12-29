@@ -99,7 +99,10 @@ A `JSONDECODE` with no type to go by is an error in `l4 check`, `check/jsondecod
 Before that it ran untyped and could build no record: a JSON object came back as `RIGHT OF NOTHING`, with no message and exit status 0.
 This is the error for `#EVAL JSONDECODE "{\"x\": 1}"` written on its own, and for a rule with no `GIVETH` that nothing else gives a type.
 The decoder reads the type the rest of the module settles, so a decode whose result a `CONSIDER` takes apart as a record, or that is handed to a rule whose type is written, is typed.
-What this no longer lets you write is a decode that asks only whether the text is JSON at all, without naming a shape: every decode names the type it reads, and JSON of another shape stops the evaluation with an error.
+A rule cannot ask only whether a text is JSON.
+Every decode names the type it reads, so a rule that decodes in order to answer `TRUE` or `FALSE` asks whether the text is JSON of that type, and JSON of another shape, such as `42` where a record is wanted, stops the evaluation with an error.
+Write the question for the shape the rule goes on to use: decode under a `GIVETH AN EITHER STRING <the record>` and answer `TRUE` for `RIGHT` and `FALSE` for `LEFT`, as `reads as a person` does in [the example file](http-json-example.l4).
+Ruled by Meng 2026-12-29: no built-in for the question alone, because none of the files of Commons or of the examples asks it, apart from that one documentation example.
 
 How each kind of JSON decodes:
 
