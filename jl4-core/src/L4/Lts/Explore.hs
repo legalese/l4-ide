@@ -408,6 +408,9 @@ data ReadSites = MkReadSites
   , rsReads      :: !ModuleReads
     -- ^ what a deadline is not worked out through ('Closed'), read off the
     -- module and the modules it imports ('moduleReadsAtDefaults')
+  , rsRorOperands :: !(Set SrcRange)
+    -- ^ where each operand of an @ROR@ is written, so that the key says which side of a
+    -- compound a duty is on only where an @ROR@ is among them ('sideLines')
   , rsMentionsArming :: !Bool
     -- ^ the modules write @THE ARMING@ somewhere, as an anchor or on its own. Only then does
     -- 'stateKey' look for an obligation whose continuation counts from the instant it was armed
@@ -571,6 +574,7 @@ readSitesOf main imported = MkReadSites
       [ r | Regulative _ d <- everyExpr, maybe False datedOpen d.opens, Just r <- [rangeOf d.action] ]
   , rsAmbiguous = Set.unions [ us | us <- Map.elems spelt, Set.size us > 1 ]
   , rsReads = moduleReadsAtDefaults main imported
+  , rsRorOperands = Set.fromList [ r | ROr _ a b <- concatMap subExprsOf everyExpr, e <- [a, b], Just r <- [rangeOf e] ]
   , rsMentionsArming = any writesArming everyExpr -- every expression is a root, so one nested in a @HENCE@ counts
   , rsArmingRules = armers
   }
@@ -1512,7 +1516,7 @@ stateKey ex events pos = do
   groups <- groupLines ex pos
   actors <- if ex.exSites.rsOwnLedger then actorLines pos else pure ""
   let addressed = any holdsAddress ([residual, waitingText waiting, groups, actors] <> held)
-  pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups <> actors, skMeaning = held, skLedger = cells
+  pure ( MkStateKey { skResidual = residual <> waitingText waiting <> groups <> actors, skMeaning = held <> sideLines ex.exSites True pos [ d | (_, d) <- deadlines ] openings, skLedger = cells
                     , skCafs = [ (name, t) | (name, (t, _, _)) <- cafs ], skClock = clock }
        , MkKeyNotes
            { knHeld = [ either (const Nothing) Just =<< x | x <- map snd deadlines <> openings ]
@@ -1597,7 +1601,7 @@ timeSignature ex pos = do
   let (dueRanks, openRanks) = ranksOf [ d | (_, d) <- deadlines ] openings
   pure (Text.unlines
     [ residual <> waitingText (waitingLines False pos [ d | (_, d) <- deadlines ] openings)
-    , textShow held
+    , textShow (held <> sideLines ex.exSites False pos [ d | (_, d) <- deadlines ] openings)
     , textShow cells
     , "passed " <> textShow [ pos.posClock > d | (_, Just (Right d)) <- deadlines ]
     , "opening ranks " <> textShow openRanks
@@ -1635,20 +1639,77 @@ waitingLines withTimes pos dues opens = sort (carried <> unread)
   where
     own = length (maybe [] liveObligations pos.posResidual)
     carried =
-      [ Text.unwords (catMaybes
-          [ Just (bearerWord live.lnBearer), Just (modalWord live.lnModal), Just live.lnAction
-          , if withTimes then within due else Nothing
-          , if withTimes then opening open else Nothing ])
-      | (p, due, open) <- zip3 pos.posPending (drop own dues <> repeat Nothing) (drop own opens <> repeat Nothing)
-      , let live = renderLive pos.posContext p.pdRaw ]
+      [ dutyLine withTimes pos p.pdRaw due open
+      | (p, due, open) <- zip3 pos.posPending (drop own dues <> repeat Nothing) (drop own opens <> repeat Nothing) ]
     unread = [ unreadLine k | k <- pos.posUnread ]
-    within = \ case
+
+-- | What one duty that still waits says of itself: who, what and, with times, until when.
+dutyLine :: Bool -> Position -> RawObligation NF -> Maybe (Either Text Rational) -> Maybe (Either Text Rational) -> Text
+dutyLine withTimes pos raw due open = Text.unwords (catMaybes
+  [ Just (bearerWord live.lnBearer), Just (modalWord live.lnModal), Just live.lnAction
+  , if withTimes then within else Nothing
+  , if withTimes then opening else Nothing ])
+  where
+    live = renderLive pos.posContext raw
+    within = case due of
       Just (Right d) -> Just ("WITHIN " <> prettyRatio (d - pos.posClock))
       Just (Left _)  -> Just "WITHIN (not known here)"
       Nothing        -> Nothing
-    opening = \ case
+    opening = case open of
       Just (Right o) | o > pos.posClock -> Just ("AFTER " <> prettyRatio (o - pos.posClock))
       _                                 -> Nothing
+
+-- | Which side of each compound every duty that still waits is on: the duties in force,
+-- those that wait behind a breach or on a lost side, and those only the log knows of
+-- ('posUnread'). The waiting lines say who, what and until when, and not which side or how
+-- they are joined (legalese/l4-ide#1457). A side is told by where its operand is written
+-- ('nkSides'), and the places of all waiting duties, taken together, say how they are
+-- joined: the places they all share, then the duties that are inside no other, then the
+-- rest, grouped by the next place and written the same way. One duty's places do not say it
+-- alone, as one rule used twice writes two operands in one place.
+--
+-- A place already written in a shared run is not written again, so that a rule that calls
+-- itself inside a compound does not give a new state for every round: the text is bounded
+-- by the number of duties that wait. Written when a duty is inside an @ROR@, and, when the
+-- position holds duties apart from the residual, when a duty is inside any compound, as
+-- the residual's tree no longer says where those are, or when one is a member of an
+-- @EVERY@. Compared and never shown.
+--
+-- A duty's name is its key's, with the member's number in the roll of an @EVERY@, as a
+-- breach names the members in that order, and, where 'stepRefs' pairs the key with a duty the position
+-- holds, that duty's waiting line too, so that two uses of one rule for two parties are told
+-- apart, and, among the duties held apart from the residual, two with two deadlines.
+sideLines :: ReadSites -> Bool -> Position -> [Maybe (Either Text Rational)] -> [Maybe (Either Text Rational)] -> [Text]
+sideLines sites withTimes pos dues opens
+  | any (any (`Set.member` sites.rsRorOperands) . snd) waiting
+      || (holdsApart && (not (all (null . snd) waiting) || any (isJust . (.nkMember)) keys)) = [ joined waiting ]
+  | otherwise = []
+  where
+    holdsApart = not (null pos.posPending && null pos.posUnread)
+    keys = waitingNorms pos.posSteps <> [ p.pdKey | p <- pos.posPending ] <> pos.posUnread
+    -- each waiting duty once, with its places outermost first ('nkSides' has the innermost first)
+    waiting =
+      [ ( textShow ( unreadLine k {nkBearer = mfilter (not . holdsAddress) k.nkBearer}, (.moIndex) <$> k.nkMember
+                   , sort (Map.findWithDefault [] (stepRefOf k) held) )
+        , reverse (catMaybes k.nkSides) )
+      | k <- nubOrdOn (\ k -> (stepRefOf k, unreadLine k)) keys ]
+    duties = obligationsOf pos
+    own = length (maybe [] liveObligations pos.posResidual)
+    held = Map.fromListWith (<>)
+      [ (r, [ if holdsAddress shown then "" else shown ])
+      | (ix, raw, ref, due, open) <- zip5 [0 :: Int ..] duties (stepRefs pos (map (renderLive pos.posContext) duties)) (dues <> repeat Nothing) (opens <> repeat Nothing)
+      , Just r <- [ ref ]
+      -- until when only for a duty that the position holds apart, as the waiting lines say it: the
+      -- time left to a duty of the residual is not part of its state when the clock is not
+      , let shown = dutyLine (withTimes && ix >= own) pos raw due open ]
+    joined :: [(Text, [SrcRange])] -> Text
+    joined = \ case
+      [] -> ""
+      ds@((_, first') : more) ->
+        let shared = foldl' (\ pre (_, places) -> map fst (takeWhile (uncurry (==)) (zip pre places))) first' more
+            rest = [ (name, drop (length shared) places) | (name, places) <- ds ]
+            groups = Map.fromListWith (<>) [ (place, [ d ]) | d@(_, place : _) <- rest ]
+        in "(" <> textShow (nubOrd shared, sort [ name | (name, []) <- rest ]) <> foldMap joined (Map.elems groups) <> ")"
 
 -- | What the members that still wait know of their group and do not print: what
 -- @THE DEADLINE@ names so far in what follows the join. Two positions that differ

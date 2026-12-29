@@ -111,6 +111,8 @@ In this order (accepted in part 2026-12-22 by GM, pending Meng's review):
 4. probe the rows marked "not probed", the checker's decision names first, because a shared label there could give a wrong verdict; fix the ones that confuse something, and mark the rest "probed, sound" in the table;
 5. then #1192, the cause of #1181, and #1193;
 6. #1503, a breach that may still grow is final in `l4 run` once the clock leaves its instant, and the graph had no edge for that: ruled 2026-12-29 ("Yes to all ten", typed by Meng in the GM session; item 9 of the list GM relayed: "Settled breaches in `l4 explore`: add the new point to the map"), built as a tick edge from a state whose breach is provisional (not drawn where a deadline's tick goes to the same instant), drawn by `expand` in `jl4-core/src/L4/Lts/Explore.hs`, and held by the explore-against-run table, which lost the rows "the breach is the same, final in the run and provisional in the state": two in the table of the CI scope and four in that of the full scope.
-   The row "one state, two futures: … the breach is the same, final in the run and provisional in the state" stays; it is a case of class 2 of #1457.
+   The row "one state, two futures: … the breach is the same, final in the run and provisional in the state" that stayed then was a case of class 2 of #1457 and is gone from the CI table: classes 2 and 3 of #1457 are mended (2026-12-30), by holding in the key where each waiting duty is written among the operands of `ROR` and `RAND`.
+   A side is named by where its operand is written, and the places of all the waiting duties, taken together, say how they are joined; one duty's places do not, as one rule used twice writes two operands in one place.
+   Classes 1 and 4 of #1457 are not mended: a position in breach does not say which side a failure was on, so the order of the names it gives can still be another history's.
 
 This table is kept current as rows close.

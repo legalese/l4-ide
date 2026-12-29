@@ -149,6 +149,7 @@ module L4.Lts.WhatIf
   , reifyNF
   , reifyRef
   , reifyValue
+  , waitingNorms
   ) where
 
 import Base
