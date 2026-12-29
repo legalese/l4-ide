@@ -2,6 +2,8 @@ Status, checked 2026-12-29 against `unstable` 3e958e4345: the words this file is
 Built: `l4 lint`, which reports a rule whose citation says "subject to" or "notwithstanding" and whose definition does not carry it out (§12.1), and `UNLESS` at the head of a condition, which means `NOT` (§12.4, §12.5).
 `main` has neither.
 
+> The lint as built, for a reader who starts from `main` (checked 2026-12-30): [forgotten "subject to" and "notwithstanding"](../as-built/lint-overrides.md).
+
 > **Status (older; re-audited 2026-08-28; the `Lexer.hs` references and the §12 bullets below updated 2026-12-17):** OPEN — none of the proposed override constructs are implemented.
 >
 > - `SUBJECT TO`/`NOTWITHSTANDING`/`DESPITE`/`EXCEPT WHEN`/`WITHOUT AFFECTING` are not lexer keywords (the `keywords` table is `jl4-core/src/L4/Lexer.hs:323-423`) and appear nowhere in core; no priority-graph or defeater machinery.
@@ -1577,6 +1579,8 @@ reach (or a human at a browser) clears them:
 ## 12. Rulings
 
 ### 12.1 D2 — the first build is a derivation lint, not syntax. RULED 2026-09-05.
+
+> As built: [the rules L1 to L8](../as-built/lint-overrides.md#the-rules).
 
 > **Meng attached a note to this ruling, and it scopes the whole of it. Recorded verbatim:**
 >

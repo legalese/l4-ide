@@ -5,6 +5,9 @@ Pull request #759 was merged into `unstable` on 2026-10-27.
 Not built: a job in CI that runs those other tools, and the classes of open-ended numbers that the amendment to R-L4 asks for (`SYMBOLIC-OPEN-ACTS-SPEC.md`).
 `main` has no `l4 explore`.
 
+> What is built, for a reader who starts from `main` (checked 2026-12-30): [every position that a contract can reach](../as-built/explore.md).
+> Where this record differs from that page, the page is right.
+
 **Status (older):** Proposal, written 2026-10-25. **On this branch the work packages WP0 to WP6 of §8 are built and committed, and so are the companion's WPO0 to WPO6.** Pull request #759 proposed them, and was merged into `unstable` on 2026-10-27.
 This tree was the branch `mengwong/lowering-integ`, pushed to `legalese/l4-ide` on 2026-10-27: the merge of `mengwong/lowering-explore` (`232efd48f`) and `mengwong/lowering-ledger` (`bae8b7525`) onto `unstable` (`63254397f`, fetched 2026-10-26), and then of `unstable` at `1b975bc90` (2026-10-27). The two branches it merges are local only: everything on them is in this branch's history.
 That last merge brought in #756, #757 and #758. `git merge-tree` found no conflict in it; #758's tests in `jl4-service/test/IntegrationSpec.hs` and #757's edit of `jl4/tests-cli/Main.hs` sit beside this branch's edits to the same two files, and `cabal build all` passed on the result (exit 0). Every check quoted below ran before it, except what the pull request records.
@@ -41,7 +44,7 @@ In **Sequence A** Alice checks at 18:05 and finds dinner unbought, Bob's purchas
 The property checked is a safety property over every ordering of those events: **a dinner is bought only if the ledger's record said _open_ (nobody else had bought) at the instant the purchase took effect.**
 That is deontic (a permission in force), temporal (record time against knowledge time) and, so far, not defeasible.
 
-Measurements below were taken on the original private example and the probes' hand models; the dinner fixtures of §7 are specified, not yet built or run.
+Measurements below were taken on the original private example and the probes' hand models; the dinner fixtures of §7 are specified, not yet built or run (true on 2026-10-25; they are in `jl4/examples/explore/brief/`).
 Names and times in quoted measurements are given in the dinner skin; the map from the original names is kept in the private record.
 The original private example is encoded in L4 in the private probes repository (draft PR legalese/solutions#1, commit `b0de111`), with four hand-picked `#TRACE`s.
 Four traces prove nothing about the other orderings, so on 2026-10-25 five probes modelled the same system by hand in six tools (Spin and NuSMV shared a probe) and checked it over every interleaving.
@@ -145,6 +148,9 @@ The graph of record is the explicit LTS of §4, not the structural graph `l4 sta
 | Assertion-language surface | **deferred**. Properties are boolean decisions over the position (§5), which needs no syntax. The surface syntax (parent Phase 3) is owed when the first property cannot be written that way; liveness is the likely trigger |
 
 ## 4. The explorer: `l4 explore`
+
+> As built: [the rules E1 to E10](../as-built/explore.md#the-rules).
+> Since this section was written, a position also holds who decides a breach, whether its day is over, who lost a side of an `ROR`, and who acted last.
 
 ### 4.1 Position and state identity
 
@@ -259,6 +265,7 @@ A party binder in the subject (`ANY p MAY act`, proposed in `specs/todo/PARTY-BI
 C has a second, **silent** limit, measured by buy-blocker on 2026-10-25 (the 2026-10-21 `unstable` binary, no B1 needed): while any `MUST` or `SHANT` is pending in the chain, events of the other parties are dropped, because the obligation waits for its one action and a non-matching event goes nowhere; Bob's purchase arriving during `PARTY Alice MUST Alice pays WITHIN …` was never `COMMIT`ted, the official record stayed empty, a later read saw 0 and breached with the blame on Alice, exit 0.
 So C is sound only for a contract whose chain is a `MAY` over every act at every point, which the original private example and the brief's three designs are; a fixture with a real obligation and environment acts arriving during it needs A (D-L8), or has to encode the deadline as data inside a `World` `MAY`, which flattens the regulative layer and is not called L4's encoding here.
 The explorer and the ledger therefore **refuse** a C-shaped contract whose chain contains a `MUST` or `SHANT` with other parties' acts in its action type, loudly, until D-L8.
+(As ruled, R-L2; the explorer as built does not refuse it: it leaves out the other parties' acts, says nothing, and exits with 0, #1648, checked 2026-12-30. Whether the ledger refuses it was not checked.)
 Positive control for C's reads: with the opening at 64800 and Bob's purchase at 65160, Alice reads one status event at 65100 and two at 65220, and a trace expecting two at 65100 breaches (buy-blocker's option C probe).
 One trap for fixture authors: `WITHIN 75600` on a recursive `MAY` re-arms from each act, so `WAIT UNTIL 75601` leaves the chain pending; use the anchored `WITHIN 0 OF closing`, as the original private example does.
 WP0 builds C; its acceptance compares the dinners-bought ledger and not the `FULFILLED` line, since every trace prints `FULFILLED` under a wrong read.
@@ -279,8 +286,13 @@ Contract time is discrete (T2).
 `candidatesOf` already offers, per distinct live deadline, a tick to **just past it** (`tickPast`), and that is half of a region abstraction.
 The other half is new: every act in a `#TRACE` carries a `NUMBER` time, so the explorer has to **choose** the instant at which a candidate act fires.
 The representatives are **regions**: every recorded event time and every live deadline **exactly**, plus one interior instant in each open interval between consecutive ones, plus one instant after the last.
+(As built also each instant at which a deadline that the act starts would fall together with one already running; no act is tried past the next live deadline; and the instant after the last only where no deadline is running.
+These are not all the instants that count: a later deadline, reached by a lapse or by a second act, can meet a running one on an instant that is not tried.
+The explorer reports that, with exit status 2, and `--chains` tries those instants; after two lapses in a row it does not report it, exit status 0.
+Only every whole instant, `--grid 1`, is known to be enough: rules E4 and E5 of the page above, checked 2026-12-30.)
 The boundaries are not optional: the fixture's tie rule (Bob's purchase recorded at _t_ blocks Alice's purchase at _t_) lives at exactly _t_ = 360, TAPAAL's D1 window is the closed interval [360, 480], and both mCRL2 and TAPAAL found the same-second ordering question at 360; a scheme that fires acts only at `clock + 1` never visits _t_ = _r_ and would miss all three (buy-blocker, 2026-10-25; the Petri probe's `explicit_timed.py` enumerated exactly these regions, cross-checked 70/70).
 This is sound when guards compare times only against recorded event times and deadlines, as `permission at` does.
+(The build does not check that they do, and does not say so: `HENCE IF THE JOIN EQUALS 3 …` is missed, with exit status 0, and so is a question that reads a recorded day, #1645, checked 2026-12-30.)
 A fixed grid (`--grid n`) is the fallback for a guard that reads the clock arithmetically (an interest accrual), on the stated condition that every event time and deadline in the fixture is a multiple of _n_: the example's times happen to be multiples of 30, which is the only reason two probes' 30-second grids hit its boundaries.
 **The instant after the last, 2026-12-17 (legalese/l4-ide#1085).**
 Until this date the explorer did not take it when the last instant was a tie with a deadline that only the act's successor holds: it took the instant after the act's window opened, which lies before that tie.
@@ -347,7 +359,7 @@ On a finite explicit graph two classes need no external tool:
 - **Reachability** (`EF p`): some reachable state is labelled `p`.
 - **Safety over steps** (`□(p ⇒ □p)`, P4): no edge from a `p` state to a `¬p` state.
 
-`l4 explore --check` reports each in R-V8's three verdicts: `holds`, `violated` with a counterexample (§5.4), `unknown` with the bound or refusal that stopped it.
+`l4 explore` (as built `--always`, `--reachable` and `--stays`; there is no `--check`) reports each in R-V8's three verdicts: `holds`, `violated` with a counterexample (§5.4), `unknown` with the bound or refusal that stopped it.
 
 ### 5.3 What goes to a backend
 
@@ -431,7 +443,7 @@ Where two graphs are not bisimilar the harness prints the distinguishing trace, 
 ## 7. Fixtures
 
 **`jl4/examples/explore/brief/`: the lowering test.** The brief's model, encoded one for one in L4, in the dinner skin of §0, as R-L5 ruled for the public tree: Alice, who may buy dinner for both while it is unbought; the dinner ledger, the authority that records each purchase and answers each attempt; Bob's purchase as the environment's act; the message "I bought it", delivered after it.
-The fixtures are specified here, not yet built or run:
+The fixtures are specified here (built since, in October 2026):
 
 | file                | design                                                                                                              | expected                                                                                                                         |
 | ------------------- | ------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
@@ -521,7 +533,7 @@ These are visible to a rule author or a reader of the output, so they are Meng's
 
 - On this branch the explorer is built, and the state counts quoted (12/21, 15/30, 10/21) are the probes' hand models, which `l4 explore` reproduces only under the run written out in `jl4/examples/explore/brief/README.md` (the clock bounded at closing, and the cells `properties.l4` reads kept with `--keep` and `--keep-latest`, or named by the properties, or kept by `--emit` with none named, §4.1).
   A bare `l4 explore d1-naive.l4` reports 20 states and 38 transitions (measured 2026-10-26 at `8cf825feb`).
-  On `unstable` nothing of this is built.
+  On `unstable` nothing of this is built (true until 2026-10-27, when #759 was merged).
 - Three silent failures of `l4 explore` were reproduced on 2026-10-26 at `8cf825feb`, each exiting 0 on a confident line, and are fixed in `2c24d9547` (assumed, not ruled: the exit status of an error case is for Meng to rule on).
   An `--until` before the contract's outset fired no act and held every `--always` and `--stays` property of the one state, D1's P1 included; it now exits 1.
   A file with no `#TRACE` and a named property, `--emit` or `--fair` printed "Nothing to explore" and exited 0; it now exits 1, and still exits 0 when none of those was asked for.
