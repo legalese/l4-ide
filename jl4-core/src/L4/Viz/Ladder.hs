@@ -622,15 +622,25 @@ refusingLeaf reason leaf = do
   pure leaf
 
 -- | Where the source has this, and its text on one line; 'Nothing' when it
--- cannot be read back, or has a comment in it.
+-- cannot be read back, or has a comment in it ('commentOpeners'): the text of
+-- a node of two lines with a comment in it, put on one line, would read as
+-- half commented out. A string with one of the openers in it (@"http://x"@)
+-- is declined too, and its callers say it as the printer prints it, which is
+-- the same words.
 writtenAt :: (HasSrcRange a, ToConcreteNodes PosToken a) => a -> Maybe (SrcPos, Text)
 writtenAt x = do
   range <- rangeOf x
   t <- either (const Nothing) Just (exactprint x)
-  guard (not ("--" `Text.isInfixOf` t))
+  guard (not (any (`Text.isInfixOf` t) commentOpeners))
   let ws = Text.words t
   guard (not (null ws))
   pure (range.start, Text.unwords ws)
+
+-- | What opens a comment, as the lexer reads one ('L4.Lexer.lineComment',
+-- 'L4.Lexer.blockComment'): a line comment of either form, and a block comment
+-- of either, which nest.
+commentOpeners :: [Text]
+commentOpeners = ["--", "//", "{-", "/*"]
 
 -- | A call of the prelude's @elem@ (or @is in@, for a set: its list is then
 -- the set as written, never items) as the phrase it reads, for the box that
@@ -668,13 +678,14 @@ memberPhrase definition = \case
     asWritten a = unbracketed (Text.dropWhileEnd (== ' ') (dropComma (fromMaybe (Text.unwords (Text.words (prettyLayout a))) (source a))))
     -- The source's text, unless part of it stands in another place (an
     -- argument put for a parameter: its rule's operators and brackets hang on
-    -- the name that is gone), or it has a comment, an annotation or a ditto.
+    -- the name that is gone), or it has a comment ('writtenAt'), an annotation
+    -- or a ditto.
     source a = do
       (_, t) <- writtenAt a
       whole <- rangeOf a
       let inside r = r.moduleUri == whole.moduleUri && r.start >= whole.start && r.end <= whole.end
       guard (all (maybe False inside . rangeOf) (toListOf (cosmosOf (gplate @(Expr Resolved))) a))
-      guard (not (any (`Text.isInfixOf` t) ["{-", "@", "^"]))
+      guard (not (any (`Text.isInfixOf` t) ["@", "^"]))
       pure t
     dropComma t = fromMaybe t (Text.stripSuffix "," t)
 

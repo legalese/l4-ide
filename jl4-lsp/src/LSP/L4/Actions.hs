@@ -366,7 +366,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
           -- Call leaves carry their expansions only when the client asked
           -- ('VisualiseOptions'). Auto-refresh and l4/inlineExprs inherit
           -- this config, the choice included.
-          let baseConfig = Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp
+          let baseConfig = Ladder.withDependencies (dependencyModules tcRes) (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
               vizConfig
                 | opts.expandCalls = Ladder.withCallExpansions baseConfig
                 | otherwise = baseConfig
@@ -481,8 +481,17 @@ newly-added DECIDE would not surface its inline affordance until a manual re-vis
 See smucclaw/l4-ide#557. -}
 updateVizConfig :: VersionedTextDocumentIdentifier -> TypeCheckResult -> RecentlyVisualised -> Ladder.VizConfig
 updateVizConfig verTxtDocId tcRes recentlyVisualised =
-  Ladder.retargetVizConfig verTxtDocId (ladderModule tcRes) tcRes.substitution
-    (Ladder.getVizConfig recentlyVisualised.vizState)
+  Ladder.withDependencies (dependencyModules tcRes) $
+    Ladder.retargetVizConfig verTxtDocId (ladderModule tcRes) tcRes.substitution
+      (Ladder.getVizConfig recentlyVisualised.vizState)
+
+{- | The modules a check reaches through IMPORT, for 'Ladder.withDependencies':
+what a ladder reads the items of a list named from another file from. A config
+made for the editor ('visualise') has them from the check it is made for, and a
+refresh from a newer check has that check's, since 'Ladder.retargetVizConfig'
+drops the old ones. -}
+dependencyModules :: TypeCheckResult -> [Module Resolved]
+dependencyModules tcRes = map (.module') (transitiveDependencies tcRes)
 
 {- | The module a ladder is drawn from: the checked module with every mixfix
 call stamped with its pattern ('Ladder.stampMixfixCalls'), so two operators

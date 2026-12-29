@@ -37,10 +37,13 @@ A call of the prelude's `elem` (`elem member list`, which reads "member is one o
 The box holds the member and the words _is one of_.
 When the server sends the items of the list (written out in the call, or in the `DECIDE name IS LIST …` the call names), the items stand to the right of the box, each on a wire of its own.
 The items are words taken from the source as written, and are never evaluated.
+An item with a comment in it is shown as the printer says it, without the comment.
 They have no answers of their own: a click anywhere on the group answers the box, as it does for any other box.
 The wires among the items stay grey whatever the answer, because a lit wire means its branch holds and the answer says only that the member is one of the items.
 The wire after the group is lit when the box holds, as after any other box.
 A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
+A list defined in a file that the module imports is drawn out when the editor's language server drew the ladder, which has read that file.
+The browser's ladder and the decision service's draw the one module, so there it is the box with its name.
 A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
 A list of more than six items shows its first five and _and N more_.
 Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.

@@ -14,6 +14,7 @@ module LSP.L4.Viz.Ladder (
   withSimplification,
   withCallExpansions,
   withReadBackByIdentity,
+  withDependencies,
   stampMixfixCalls,
   expansionNodeBudget,
   VizState,
@@ -115,6 +116,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , shouldSimplify
     , expandCalls = False
     , readBackByIdentity = False
+    , dependencyDefs = DataMap.empty
     , keyEnv = ConfigKeyEnv (withTypeExpander (TC.applyFinalSubstitution substitution moduleUri) (mkKeyEnv module'))
     }
 
@@ -125,6 +127,11 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
 -- Use this, never a record update of @module'@, @substitution@ or @moduleUri@:
 -- 'keyEnv' is derived from those three, and an update would leave it describing
 -- the module the config used to draw.
+--
+-- The new config has none of the old one's 'dependencyDefs': they are those of
+-- the check it was made for, and a newer check imports whatever it imports.
+-- The caller puts the newer check's in again ('withDependencies');
+-- 'LSP.L4.Actions.updateVizConfig' does.
 retargetVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> VizConfig -> VizConfig
 retargetVizConfig lspVerDocId module' substitution old =
   (mkVizConfig lspVerDocId module' substitution old.shouldSimplify)
@@ -149,6 +156,15 @@ data VizConfig = MkVizConfig
   -- rule of the file, a library's overload) is drawn as the call it is. Off by default: the editor's
   -- ladder reads by spelling as it always has. @l4 coverage@ turns it on.
   -- (Decided by Claude 2026-12-20, pending Meng's review.)
+  , dependencyDefs :: DataMap.Map Unique (Expr Resolved)
+  -- ^ The body of every rule of no parameters that a module this one imports
+  -- defines (@DECIDE name IS LIST ...@ among them), by the rule's own full
+  -- 'Unique': its module and its key, as a reference to it in this module
+  -- carries them. Empty unless the caller set it ('withDependencies'). Read
+  -- only to say the items of a list a call of @elem@ names, so that an imported
+  -- list is drawn out as a list of this file is; it is looked up by the
+  -- reference's own unique and by nothing else (not its name, not its key), and
+  -- so is never a different rule that shares them.
   , keyEnv         :: ConfigKeyEnv
   -- ^ What names a leaf's term (R3, "L4.Viz.AtomKey"), for @module'@. It walks
   -- the whole module, so it is built once per config, lazily, and every
@@ -178,6 +194,15 @@ withSimplification b cfg = cfg { shouldSimplify = b }
 -- | Turn call expansions on (WHERE-INLINING-SPEC §10).
 withCallExpansions :: VizConfig -> VizConfig
 withCallExpansions cfg = cfg { expandCalls = True }
+
+-- | The modules the one being drawn imports, for the items of a list named from one of them
+-- ('dependencyDefs'). Replaces what the config had.
+withDependencies :: [Module Resolved] -> VizConfig -> VizConfig
+withDependencies modules cfg = cfg { dependencyDefs = DataMap.fromList
+  [ (u, body)
+  | m <- modules
+  , (u, Transform.MkUnfoldable [] body) <- Map.elems (defsForInliningOf m)
+  ] }
 
 -- | Read operators back by the definition the checker resolved, not by spelling ('readBackByIdentity').
 withReadBackByIdentity :: VizConfig -> VizConfig
@@ -1079,9 +1104,14 @@ leafFromExpr expr = do
   atomId <- keyLeaf uniq expr
   let label = prettyLayout expr
   defs <- use #defsForInlining
-  let definition u@(MkUnique _ k _) = case Map.lookup k defs of
-        Just (u', Transform.MkUnfoldable [] body) | u' == u -> Just body
-        _ -> Nothing
+  cfg <- getVizCfg
+  -- A reference is resolved by its own unique: this module's definitions for one
+  -- of this module, the imported ones for any other. Never by its name or its key.
+  let definition u@(MkUnique _ k uriOf)
+        | uriOf == cfg.moduleUri = case Map.lookup k defs of
+            Just (u', Transform.MkUnfoldable [] body) | u' == u -> Just body
+            _ -> Nothing
+        | otherwise = DataMap.lookup u cfg.dependencyDefs
   pure $
     V.UBoolVar
       vid
