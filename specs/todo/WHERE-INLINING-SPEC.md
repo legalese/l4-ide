@@ -2,7 +2,9 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 verify` reads through local names (§5) and through calls to other rules (§9), and the ladder can open a call in place (§10), also a named or polymorphic one (§10.7).
 The rulings that §10.1 marks "not built" were not checked again.
-`main` has a later `l4 verify` of its own, which also reads through a call; the ladders of the two were not compared.
+`main` has a later `l4 verify` of its own, which `unstable` is to take (#1548); it also reads through a call, but does not see that `WHEN sale` in a called rule and `k EQUALS sale` in the caller are one condition (#1638), and it can give a dead condition the line of a living one (#1642).
+The two are compared in [the analyses on both branches](../as-built/analyses-on-both-branches.md) (2026-12-30), with two limits of the pass in §5 (#1638): a condition of a definition that is used twice is called redundant though the rule needs it, and fifteen local definitions that each read the one before three times take more than a minute.
+The ladders of the two were not compared.
 
 _Status: **implemented** for `l4 verify` — zero-arity local bindings on 2026-08-27 (branch
 `mengwong/where-inlining`), and on 2026-09-29 parameterised local bindings and calls to other

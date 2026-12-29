@@ -1,5 +1,9 @@
 # Verification Backend Lowering Specification
 
+> `main` has an `l4 prove` and an `l4 coverage` of its own, later than those of this document, and `unstable` is to take them (#1548).
+> What each answers, and which is right (checked 2026-12-30): [the analyses on both branches](../as-built/analyses-on-both-branches.md).
+> The rulings below are about the engine of `unstable`.
+
 **Status:** Proposal. **Phase 1 is ruled, and partly built: `l4 prove` is on `unstable`.** R-V1–R-V10 were answered by Meng on 2026-09-07 (§"Phase 1 rulings").
 `l4 prove` was built on `feat/l4-prove` and merged into `unstable` by legalese/l4-ide#784 on 2026-11-12 (merge commit `2818cc21e`).
 What #784 built, by ruling: R-V2's unfolding (every reached `DECIDE` a `define-fun`), not its generated obligations; R-V3's selection of obligations (an `#ASSERT` that reads a section binder and that the evaluator did not decide), not its diagnostic reword; R-V4 (each `analyzeSafety` clause a side condition or a named refusal); R-V5; R-V6 with z3 only; R-V7 except `STRING`; R-V8.

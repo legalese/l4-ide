@@ -2,7 +2,8 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: a list, `l4 lts FILE`, of who owes what now, by when, what would meet it and what would breach it (§7.6), with the steps so far (`--steps`, §4.3), and the acts that every path must pass through, `l4 state-graph FILE --dominators` (P2f, §7.2).
 Not built, and ruled out on 2026-09-21: the picture and its animation (P2d and P2e, §7.3).
-`main` has a later `l4 lts` of its own, and no `--dominators`.
+`main` has a later `l4 lts` of its own, which `unstable` is to take (#1548), and no `--dominators`: [the analyses on both branches](../../as-built/analyses-on-both-branches.md) (2026-12-30) says what each answers.
+`--dominators` can say "every path" falsely where the drawing stops short (§1.1c, _What the answer inherits_).
 
 ## Revision 2: what adversarial review changed, and why the picture is now gated
 
@@ -319,6 +320,9 @@ longer gates on, or is gated by, the new picture.
 > direction "this act is on every drawn route" and says nothing about whether each drawn
 > route is live. It used to inherit **one in the opposite direction** as well, and that one is
 > now closed.
+> (Not closed for every rule, 2026-12-30, #1635: where the drawing has a state other than `Fulfilled` and `Breach` with no arrow out of it, an act is listed that another path avoids.
+> Such a state is drawn where the next step is a definition in a `WHERE` or a `LET`, a rule of an imported file, an `IF` or `BRANCH` whose arms all only end, or a rule that is only `FULFILLED` or `BREACH`, and where it follows a `COMMIT`, `RECORD` or `ATTEST`.
+> With `MUST pay 100 WITHIN 10 LEST fine WHERE fine MEANS PARTY Ann MUST pay 120 WITHIN 14`, "every path to FULFILLED passes through" paying 100, and paying 120 on day 12 also ends `FULFILLED`.)
 >
 > ~~a bare single-party `PARTY … MAY` whose `HENCE` leads on to another obligation lapses
 > straight to `FULFILLED` in the evaluator, and the graph does not draw that route~~ —
