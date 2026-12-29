@@ -1185,7 +1185,7 @@ An error in the second call replaces a breach that the first call reported, as a
 
 Two things can still differ between one run and two calls, so run all the events in one call where a contract uses either of them:
 
-- **An `ROR` that runs one side after the other**, because a side can reach a `REFUSE` or an unknown input.
+- **An `ROR` that runs one side after the other**, because a side reads an input that is not known (a side that can reach a `REFUSE`, make a record or hold an `EVERY … ONCE ALL HAVE` does not make it so).
   One run takes the left side through all the events before the right side begins, and two calls do so for the events of each call.
   So one run can stop at an error on the left side where the first call has already answered from the right side, and the check on two sides reading each other's records can stop one of them and not the other.
 - **A leftover that is used twice**, as two sides of a `RAND` or in two runs of one `#EVAL`.
