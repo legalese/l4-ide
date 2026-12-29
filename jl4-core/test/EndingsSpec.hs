@@ -367,6 +367,63 @@ spec = do
         silent (theTerm <> ["  (PARTY Seller SHANT leak WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)"])
         silent (theTerm <> ["  IF TRUE THEN (PARTY Seller MAY deliver WITHIN 15) ELSE (PARTY Seller SHANT leak WITHIN 15)"])
         silent (theTerm <> ["  ((PARTY Seller MAY deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8)) ROR (PARTY Buyer MUST pay WITHIN 8)"])
+      describe "a rule that ends in a WHERE, or holds a LET, and the other forms that can hold a duty" $ do
+        let whereRule t = ["", "#GIVETH A DEONTIC Party Act", "#`rent where` MEANS PARTY who MUST deliver WITHIN " <> t, "#  WHERE who MEANS Seller"]
+            letRule t = ["", "#GIVETH A DEONTIC Party Act", "#`rent let` MEANS", "#  LET who MEANS Seller IN PARTY who MUST deliver WITHIN " <> t]
+            severalWhere = ["", "#GIVETH A DEONTIC Party Act", "#`several where` MEANS ((PARTY who MUST deliver WITHIN 15) RAND (PARTY Buyer MUST pay WITHIN 8))", "#  WHERE who MEANS Seller"]
+            lateWho = ("PARTY who MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)
+            duty' = "This duty is due after the last day of the term"
+            side' = "This side of an ROR is due after the last day of the term"
+        forM_ [("WHERE", "`rent where`", whereRule), ("LET", "`rent let`", letRule)] \ (form, name, rule) -> do
+          it ("reads a duty in a rule with a " <> form <> ", alone, in a RAND and as a side of an ROR") $ do
+            said (theTerm <> ["  (" <> name <> ")"] <> rule "15") `shouldReturn` [lateWho]
+            words' (theTerm <> ["  (" <> name <> ")"] <> rule "15") `shouldReturn` [duty']
+            said (theTerm <> ["  (" <> name <> ") RAND (PARTY Buyer MUST pay WITHIN 8)"] <> rule "15") `shouldReturn` [lateWho]
+            words' (theTerm <> ["  (" <> name <> ") RAND (PARTY Buyer MUST pay WITHIN 8)"] <> rule "15") `shouldReturn` [duty']
+            -- a side that is one duty is a side
+            said (theTerm <> ["  (" <> name <> ") ROR (PARTY Buyer MUST pay WITHIN 8)"] <> rule "15")
+              `shouldReturn` [("PARTY who MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON 10", True)]
+            words' (theTerm <> ["  (" <> name <> ") ROR (PARTY Buyer MUST pay WITHIN 8)"] <> rule "15") `shouldReturn` [side']
+          it ("says nothing of a duty in a rule with a " <> form <> " that is on time, follows a HENCE or stands in a LEST") $ do
+            silent (theTerm <> ["  (" <> name <> ")"] <> rule "8")
+            silent (theTerm <> ["  (" <> name <> ") RAND (PARTY Buyer MUST pay WITHIN 8)"] <> rule "10")
+            silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "    HENCE (" <> name <> ")"] <> rule "15")
+            silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN 5", "    LEST (" <> name <> ")"] <> rule "15")
+        it "reads a LET written in the term, and a side of an ROR that is several duties under a WHERE, as duties" $ do
+          said (theTerm <> ["  LET who MEANS Seller IN PARTY who MUST deliver WITHIN 15"]) `shouldReturn` [lateWho]
+          said (theTerm <> ["  (`several where`) ROR (PARTY Buyer MUST pay WITHIN 8)"] <> severalWhere) `shouldReturn` [lateWho]
+          words' (theTerm <> ["  (`several where`) ROR (PARTY Buyer MUST pay WITHIN 8)"] <> severalWhere) `shouldReturn` [duty']
+        it "reads a duty in a rule that is called with its inputs named, and not when it is on time" $ do
+          let named t = [ "", "#GIVEN who IS A Party", "#GIVETH A DEONTIC Party Act", "#`rent for` MEANS PARTY who MUST deliver WITHIN " <> t ]
+          said (theTerm <> ["  `rent for` WITH who IS Seller"] <> named "15")
+            `shouldReturn` [("PARTY who MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON 10", False)]
+          silent (theTerm <> ["  `rent for` WITH who IS Seller"] <> named "8")
+        it "says nothing of a duty that is handed to a rule as an input, which is not followed" $
+          silent (theTerm <> ["  `pass it on` (PARTY Seller MUST deliver WITHIN 15)", "", "#GIVEN c IS A DEONTIC Party Act", "#GIVETH A DEONTIC Party Act", "#`pass it on` MEANS c"])
+        it "reads what follows a RECORD with a HENCE, which starts at once, and not a RECORD with nothing after it" $ do
+          said (theTerm <> ["  RECORD `a` IS TRUE", "  HENCE PARTY Seller MUST deliver WITHIN 15"]) `shouldReturn` [lateOne]
+          silent (theTerm <> ["  RECORD `a` IS TRUE", "  HENCE PARTY Seller MUST deliver WITHIN 8"])
+        it "reads a time or a last day that is the name of a number, and not one that is worked out or waits for an input" $ do
+          let numbers = [ "", "#`rent days` MEANS 15", "", "#`the same days` MEANS `rent days`", "", "#`last day` MEANS 10"
+                        , "", "#`fifteen` MEANS 10 + 5", "", "#GIVEN n IS A NUMBER", "#GIVETH A NUMBER", "#`days of` n MEANS n" ]
+          said (theTerm <> ["  PARTY Seller MUST deliver WITHIN `rent days`"] <> numbers)
+            `shouldReturn` [("PARTY Seller MUST deliver WITHIN `rent days`", "WITHIN `rent days`", "EXPIRES ON 10", False)]
+          said (theTerm <> ["  PARTY Seller MUST deliver WITHIN `the same days`"] <> numbers)
+            `shouldReturn` [("PARTY Seller MUST deliver WITHIN `the same days`", "WITHIN `the same days`", "EXPIRES ON 10", False)]
+          said (["EXPIRES ON `last day`", "  PARTY Seller MUST deliver WITHIN 15"] <> numbers)
+            `shouldReturn` [("PARTY Seller MUST deliver WITHIN 15", "WITHIN 15", "EXPIRES ON `last day`", False)]
+          said (["EXPIRES ON `last day`", "  PARTY Seller MUST deliver WITHIN `rent days`"] <> numbers)
+            `shouldReturn` [("PARTY Seller MUST deliver WITHIN `rent days`", "WITHIN `rent days`", "EXPIRES ON `last day`", False)]
+          said (theTerm <> ["  PARTY Seller MUST deliver AFTER 6 WITHIN `last day`"] <> numbers)
+            `shouldReturn` [("PARTY Seller MUST deliver AFTER 6 WITHIN `last day`", "AFTER 6 WITHIN `last day`", "EXPIRES ON 10", False)]
+          -- the name of a number that is not late, one that is worked out, and one that waits for an input
+          silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN `last day`"] <> numbers)
+          silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN `fifteen`"] <> numbers)
+          silent (theTerm <> ["  PARTY Seller MUST deliver WITHIN (`days of` 15)"] <> numbers)
+          silent (["EXPIRES ON `fifteen`", "  PARTY Seller MUST deliver WITHIN 20"] <> numbers)
+        it "reads rules that share a rule, with a WHERE at each, in time that does not grow with the ways through them" $ do
+          ns <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChainWith ["#  WHERE w MEANS 1"] 2 40 "PARTY Seller MUST deliver WITHIN 15"))
+          length [ () | DutyAfterLastDay {} <- ns ] `shouldBe` 1
     it "says nothing of a permission or a ban, alone or as a side of an ROR" $ do
       let ofThis = fmap (filter (== late)) . kinds
       ofThis ["EXPIRES ON 10", "  PARTY Seller MAY deliver WITHIN 15"] `shouldReturn` []
@@ -416,6 +473,11 @@ spec = do
       kinds ["(EXPIRES ON 90", "   PARTY Seller SHANT leak)", "RAND PARTY Seller SHANT leak"] `shouldReturn` []
       kinds ["(UNTIL PARTY Buyer DOES terminate", "   PARTY Seller SHANT leak)", "RAND banned", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
       kinds ["`the term` RAND banned", "", "#GIVETH A DEONTIC Party Act", "#`the term` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak", "", "#GIVETH A DEONTIC Party Act", "#banned MEANS PARTY Seller SHANT leak"] `shouldReturn` []
+    it "says nothing of a ban that stands beside the term in a rule called with its inputs named, and names one that is not the same" $ do
+      let term = ["`the term` RAND (`banned for` WITH n IS 1)", "", "#GIVETH A DEONTIC Party Act", "#`the term` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak"]
+          banned a = ["", "#GIVEN n IS A NUMBER", "#GIVETH A DEONTIC Party Act", "#`banned for` MEANS PARTY Seller SHANT " <> a]
+      kinds (term <> banned "leak") `shouldReturn` []
+      kinds (term <> banned "deliver") `shouldReturn` [named]
     it "names a ban in each of two terms joined with RAND: a term that ends does not keep the other's ban" $ do
       let terms = ["`term a` RAND `term b`", "", "#GIVETH A DEONTIC Party Act", "#`term a` MEANS", "#  EXPIRES ON 90", "#    PARTY Seller SHANT leak", "", "#GIVETH A DEONTIC Party Act", "#`term b` MEANS", "#  EXPIRES ON 50", "#    PARTY Seller SHANT leak"]
       kinds terms `shouldReturn` [named, named]
@@ -438,6 +500,14 @@ spec = do
       kinds ["EXPIRES ON 90", "  PARTY Seller MUST deliver WITHIN 5"] `shouldReturn` []
     it "says nothing of a ban that nothing ends" $
       kinds ["PARTY Seller SHANT leak"] `shouldReturn` []
+    it "names a ban in a rule that ends in a WHERE or holds a LET, and not one that stands again after the term" $ do
+      let whereBan = ["", "#GIVETH A DEONTIC Party Act", "#`banned where` MEANS PARTY who SHANT leak", "#  WHERE who MEANS Seller"]
+          letBan = ["", "#GIVETH A DEONTIC Party Act", "#`banned let` MEANS", "#  LET who MEANS Seller IN PARTY who SHANT leak"]
+      kinds (["EXPIRES ON 90", "  (`banned where`)"] <> whereBan) `shouldReturn` [named]
+      kinds (["EXPIRES ON 90", "  (`banned let`)"] <> letBan) `shouldReturn` [named]
+      kinds (["EXPIRES ON 90", "  (`banned where`) RAND (PARTY Buyer MUST pay WITHIN 5)"] <> whereBan) `shouldReturn` [named]
+      kinds (["EXPIRES ON 90", "  (`banned where`)", "HENCE (`banned where`)"] <> whereBan) `shouldReturn` []
+      kinds (["EXPIRES ON 90", "  (`banned let`)", "HENCE (`banned let`)"] <> letBan) `shouldReturn` []
     it "reads rules that share a rule many times over in time that does not grow with the ways through them" $ do
       ns <- within 5 (noticesOf (["EXPIRES ON 10", "  (n0)"] <> sharedChain 2 40 "PARTY Seller SHANT leak"))
       length [ () | BanEndsWithTerm {} <- ns ] `shouldBe` 1
@@ -945,9 +1015,13 @@ codes keep body = case checkWithImports (vfsFromList []) (source body) of
 -- | Rules @n0@ to @n<depth>@ where each is @fanOut@ copies of the next joined with RAND and the last is
 -- @leaf@, as lines for 'source' that stand after the rule @c@.
 sharedChain :: Int -> Int -> Text -> [Text]
-sharedChain fanOut depth leaf =
+sharedChain = sharedChainWith []
+
+-- | The same, with these lines after each rule that is not the last.
+sharedChainWith :: [Text] -> Int -> Int -> Text -> [Text]
+sharedChainWith extra fanOut depth leaf =
   concat
-    [ [ "", "#GIVETH A DEONTIC Party Act", "#n" <> n i <> " MEANS " <> T.intercalate " RAND " (replicate fanOut ("(n" <> n (i + 1) <> ")")) ]
+    [ [ "", "#GIVETH A DEONTIC Party Act", "#n" <> n i <> " MEANS " <> T.intercalate " RAND " (replicate fanOut ("(n" <> n (i + 1) <> ")")) ] <> extra
     | i <- [0 .. depth - 1] ]
   <> [ "", "#GIVETH A DEONTIC Party Act", "#n" <> n depth <> " MEANS " <> leaf ]
   where n = T.pack . show

@@ -36,10 +36,13 @@
 --   the part, in its @HENCE@ or beside it.
 -- * 'DutyAfterLastDay': a duty that is dated after the last day of its term: it is
 --   dropped when the term ends. Said only where the day and the time (@WITHIN b@, or
---   @AFTER a WITHIN b@, which is @a + b@) are plain numbers and the duty starts with
---   the term. Those are a duty alone, a side of an @ROR@, a member of a @RAND@, a
---   branch of an @IF@ and an arm of a @CONSIDER@, in any depth, also inside an ending
---   that is inside the term, and a duty of @EVERY@ that has no @ONCE@ line.
+--   @AFTER a WITHIN b@, which is @a + b@) are plain numbers, or names of rules that
+--   have no inputs and are plain numbers, and the duty starts with the term. Those
+--   are a duty alone, a side of an @ROR@, a member of a @RAND@, a branch of an @IF@,
+--   an arm of a @CONSIDER@, a rule with a @WHERE@ or a @LET@, a rule called with its
+--   inputs named and what follows a @RECORD … HENCE@, in any depth, also inside an
+--   ending that is inside the term, and a duty of @EVERY@ that has no @ONCE@ line.
+--   'startsWith' says, for each form of expression, whether it is read.
 module L4.Lint.Endings
   ( EndingNotice (..)
   , ActRole (..), Mind (..)
@@ -254,8 +257,9 @@ endingNotices render m = nubOrdOn key (map earliest raw)
       _ -> []
 
     -- a duty that is due after a fixed last day, when it starts with the term (see
-    -- 'startingAlone' for which do). Only where both are plain numbers: a day that a
-    -- notice, a count or a calendar date names is not read, and nor is a duty whose
+    -- 'startingAlone' for which do). Only where both are plain numbers, or names of rules
+    -- with no inputs that are: a day that a notice, a calendar date or a sum names is
+    -- not read, nor is a time that waits for an input, and nor is a duty whose
     -- time counts from an anchor. An AFTER with a WITHIN is due at their sum, and an
     -- AFTER alone is not read. A duty of EVERY is read when it has no ONCE line,
     -- whose duties do not all start with the term. A permission and a ban are not
@@ -293,9 +297,15 @@ endingNotices render m = nubOrdOn key (map earliest raw)
       , (kw, x) <- [case day of { OnDay _ x -> ("EXPIRES ON", x); AfterLength _ x -> ("EXPIRES AFTER", x) }]
       , Just n <- [plainNumber x] ]
 
-    plainNumber = \ case
-      Lit _ (NumericLit _ n) -> Just n
-      _                      -> Nothing
+    -- a number written out, or the name of a rule that has no inputs and is one, as in
+    -- @rent days MEANS 15@, through a chain of such names, each gone into once. A number that
+    -- is worked out, as in @MEANS 10 + 5@, or that waits for an input, is not read
+    plainNumber = go Set.empty
+      where
+        go seen = \ case
+          Lit _ (NumericLit _ n) -> Just n
+          App _ f [] | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) b
+          _ -> Nothing
 
     isRegulative = \ case { Regulative {} -> True; _ -> False }
 
@@ -337,7 +347,7 @@ endingNotices render m = nubOrdOn key (map earliest raw)
         go _ [] = []
         go seen (e : rest) = case e of
           Ended _ ends _ next -> e : go seen (mapMaybe endingHence ends <> toList next <> rest)
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> e : go (Set.insert (getUnique f) seen) (b : rest)
+          _ | Just f <- calledName e, Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> e : go (Set.insert (getUnique f) seen) (b : rest)
           Regulative ann d | isJust d.lest -> e : go seen (children (Regulative ann (d {lest = Nothing})) <> rest)
           _ -> e : go seen (children e <> rest)
         children = Optics.toListOf (Optics.gplate @(Expr Resolved))
@@ -347,8 +357,10 @@ endingNotices render m = nubOrdOn key (map earliest raw)
       _                      -> False
 
     -- the duties that a part starts with: the part itself, each member of a RAND,
-    -- each side of an ROR, each branch of an IF and each arm of a CONSIDER, with the
-    -- names they use followed to what they stand for. Whether each is the whole of a
+    -- each side of an ROR, each branch of an IF and each arm of a CONSIDER, the body of
+    -- a WHERE or a LET, with the names they use followed to what they stand for. The
+    -- forms of expression that are read, and the ones that are not and why, are in the
+    -- table above 'startsWith', which has a case for each of them. Whether each is the whole of a
     -- side of an ROR is said: a side that is several duties gives each of them as a
     -- duty of its own. A part inside the part is read: its duties start with the term
     -- as well, and the term's last day cuts them off. Not read: what follows a HENCE
@@ -361,16 +373,15 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     startingAlone e0 = go Set.empty [(False, e0)]
       where
         go _ [] = []
-        go seen ((asSide, e) : rest) = case e of
-          Regulative ann d -> (asSide, ann, d) : go seen rest
-          ROr {} -> go seen ([ (True, s) | s <- sidesOf e ] <> rest)
-          RAnd _ a b -> go seen ((False, a) : (False, b) : rest)
-          IfThenElse _ _ t f -> go seen ((False, t) : (False, f) : rest)
-          MultiWayIf _ gs o -> go seen ([ (False, b) | MkGuardedExpr _ _ b <- gs ] <> [(False, o)] <> rest)
-          Consider _ _ bs -> go seen ([ (False, b) | MkBranch _ _ b <- bs ] <> rest)
-          Ended _ _ inner _ -> go seen ((False, inner) : rest)
-          App _ f _ | Set.notMember (getUnique f, asSide) seen, Just b <- Map.lookup (getUnique f) defs ->
-            go (Set.insert (getUnique f, asSide) seen) ((asSide, b) : rest)
+        go seen ((asSide, e) : rest) = case startsWith e of
+          IsADuty ann d -> (asSide, ann, d) : go seen rest
+          AllStart es -> go seen ([ (False, x) | x <- es ] <> rest)
+          StartsAsThisDoes b -> go seen ((asSide, b) : rest)
+          SidesOfAnOr es -> go seen ([ (True, x) | x <- es ] <> rest)
+          StartsInside part -> go seen ((False, part) : rest)
+          CalledBy f
+            | Set.notMember (getUnique f, asSide) seen, Just b <- Map.lookup (getUnique f) defs ->
+                go (Set.insert (getUnique f, asSide) seen) ((asSide, b) : rest)
           _ -> go seen rest
 
     -- the act that a duty asks for, as a permission that leads to what it led to.
@@ -519,17 +530,14 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     standing e0 = go Set.empty [e0]
       where
         go _ [] = []
-        go seen (e : rest) = case e of
-          RAnd _ a b -> go seen (a : b : rest)
-          ROr _ a b  -> go seen (a : b : rest)
-          IfThenElse _ _ t f -> go seen (t : f : rest)
-          MultiWayIf _ gs o -> go seen ([ b | MkGuardedExpr _ _ b <- gs ] <> [o] <> rest)
-          Consider _ _ bs -> go seen ([ b | MkBranch _ _ b <- bs ] <> rest)
-          Where _ b _ -> go seen (b : rest)
-          LetIn _ _ b -> go seen (b : rest)
-          App _ f _ | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) (b : rest)
-          Regulative {} -> e : go seen rest
-          Ended _ _ part _ -> e : go seen (part : rest)
+        go seen (e : rest) = case startsWith e of
+          IsADuty {} -> e : go seen rest
+          AllStart es -> go seen (es <> rest)
+          StartsAsThisDoes b -> go seen (b : rest)
+          SidesOfAnOr es -> go seen (es <> rest)
+          StartsInside part -> e : go seen (part : rest)
+          CalledBy f
+            | Set.notMember (getUnique f) seen, Just b <- Map.lookup (getUnique f) defs -> go (Set.insert (getUnique f) seen) (b : rest)
           _ -> go seen rest
 
     -- @c ROR (PARTY p MAY leave)@, with nothing after the permission, beside a
@@ -590,6 +598,109 @@ isFulfilledName :: Expr Resolved -> Bool
 isFulfilledName = \ case
   App _ n [] -> rawName (getActual n) == NormalName "FULFILLED"
   _          -> False
+
+-- | The name a rule is called by, whether its inputs are given in order or by name.
+calledName :: Expr Resolved -> Maybe Resolved
+calledName = \ case
+  App _ f _        -> Just f
+  AppNamed _ f _ _ -> Just f
+  _                -> Nothing
+
+-- | What the walks that read what starts with a term ('standing' and 'startingAlone') do with an
+-- expression. There is one case for each form of expression, and no wildcard, so that a form added
+-- to 'Expr' stops this module from compiling until somebody has said whether a contract can start
+-- in it. The forms, as they stand in "L4.Syntax":
+--
+-- Read, because what is inside starts with the term:
+--
+--   * 'Regulative': a duty, which is what is looked for. Its HENCE and LEST are not read: the first
+--     starts later and the second is owed for a failure.
+--   * 'RAnd', 'ROr': each operand. The operands of an 'ROR' are told apart as sides.
+--   * 'IfThenElse', 'MultiWayIf', 'Consider': each branch or arm, any one of which may be chosen.
+--     The condition and what is considered are values.
+--   * 'Where', 'LetIn': the body, which is the whole of a side of an ROR when the 'Where' or the
+--     'LetIn' is. The bindings are values, or rules that the body calls by name.
+--   * 'Ended': the part. The ending lines and what follows the ending start later.
+--   * 'App', 'AppNamed': the rule that is called, once, by its name. Its inputs are values, so a
+--     duty handed to a rule as an input is not read: it starts where the rule uses it.
+--   * 'Record' with a HENCE: what follows, which an event-free step hands on at once.
+--
+-- Not read, because no contract starts in it:
+--
+--   * 'And', 'Or', 'Implies', 'Equals', 'Not', 'Plus', 'Minus', 'Times', 'DividedBy', 'Modulo',
+--     'Cons', 'Leq', 'Geq', 'Lt', 'Gt', 'Percent': they work out a truth value, a number or a list.
+--   * 'Lit', 'List', 'Concat', 'AsString', 'Inert', 'Lifecycle': a value, a text or an instant; a
+--     list literal holds values, and a contract that is one of them is not started by the list.
+--   * 'Proj', 'Update': read a field of a record, or change one. A contract held in a field is a
+--     value that is known only when the file runs.
+--   * 'Lam': a function, whose body starts when the function is applied, which is not followed.
+--   * 'Event', 'Fetch', 'Env', 'Post', 'ReadNorm', 'ReadCell': an event, data from outside, and a
+--     read of the norm log: values.
+--   * 'Breach', 'Refuse': declare a failure, and decline to answer. Neither holds a duty.
+--   * 'Record' with no HENCE: writes a value and nothing follows it.
+--   * 'Phrase': there is none in a checked tree.
+--
+-- 'reached' and 'apart', which look for bans, do not use this: they take every expression under a
+-- part, whatever its form, apart from the LEST of a duty, so a form added to 'Expr' is read by
+-- them as it is.
+data Starts
+  = IsADuty Anno (Deonton Resolved)
+  | AllStart [Expr Resolved]
+  | StartsAsThisDoes (Expr Resolved)
+  | SidesOfAnOr [Expr Resolved]
+  | StartsInside (Expr Resolved)
+  | CalledBy Resolved
+  | NoContractStarts
+
+startsWith :: Expr Resolved -> Starts
+startsWith = \ case
+  Regulative ann d -> IsADuty ann d
+  RAnd _ a b -> AllStart [a, b]
+  ROr _ a b -> SidesOfAnOr [a, b]
+  IfThenElse _ _ t f -> AllStart [t, f]
+  MultiWayIf _ gs o -> AllStart ([ b | MkGuardedExpr _ _ b <- gs ] <> [o])
+  Consider _ _ bs -> AllStart [ b | MkBranch _ _ b <- bs ]
+  Where _ b _ -> StartsAsThisDoes b
+  LetIn _ _ b -> StartsAsThisDoes b
+  Ended _ _ part _ -> StartsInside part
+  App _ f _ -> CalledBy f
+  AppNamed _ f _ _ -> CalledBy f
+  Record _ _ _ _ _ (Just k) -> AllStart [k]
+  Record _ _ _ _ _ Nothing -> NoContractStarts
+  And {} -> NoContractStarts
+  Or {} -> NoContractStarts
+  Implies {} -> NoContractStarts
+  Equals {} -> NoContractStarts
+  Not {} -> NoContractStarts
+  Plus {} -> NoContractStarts
+  Minus {} -> NoContractStarts
+  Times {} -> NoContractStarts
+  DividedBy {} -> NoContractStarts
+  Modulo {} -> NoContractStarts
+  Cons {} -> NoContractStarts
+  Leq {} -> NoContractStarts
+  Geq {} -> NoContractStarts
+  Lt {} -> NoContractStarts
+  Gt {} -> NoContractStarts
+  Percent {} -> NoContractStarts
+  Lit {} -> NoContractStarts
+  List {} -> NoContractStarts
+  Concat {} -> NoContractStarts
+  AsString {} -> NoContractStarts
+  Inert {} -> NoContractStarts
+  Lifecycle {} -> NoContractStarts
+  Proj {} -> NoContractStarts
+  Update {} -> NoContractStarts
+  Lam {} -> NoContractStarts
+  Event {} -> NoContractStarts
+  Fetch {} -> NoContractStarts
+  Env {} -> NoContractStarts
+  Post {} -> NoContractStarts
+  ReadNorm {} -> NoContractStarts
+  ReadCell {} -> NoContractStarts
+  Breach {} -> NoContractStarts
+  Refuse {} -> NoContractStarts
+  Phrase {} -> NoContractStarts
 
 definitionsOf :: Module Resolved -> Map Unique (Expr Resolved)
 definitionsOf m =
