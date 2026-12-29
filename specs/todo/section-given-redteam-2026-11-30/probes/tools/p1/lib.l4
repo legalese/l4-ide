@@ -1,0 +1,4 @@
+GIVEN amount IS A NUMBER
+      `the rate` IS A NUMBER TYPICALLY 0.05
+GIVETH A NUMBER
+`scaled by the rate` amount `the rate` MEANS amount TIMES `the rate`

@@ -1,0 +1,6 @@
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down from` n MEANS
+    IF n EQUALS 0 THEN 0 ELSE `count down from` n
+
+#EVAL `count down from` 3

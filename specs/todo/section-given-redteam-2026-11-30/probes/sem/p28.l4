@@ -1,0 +1,20 @@
+IMPORT prelude
+DECLARE Person HAS age IS A NUMBER
+§ `S`
+    GIVEN limit IS A NUMBER TYPICALLY 18
+
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+adult p MEANS p's age AT LEAST limit
+
+GIVETH A Person
+dflt MEANS Person WITH age IS limit
+
+GIVETH A NUMBER
+loc MEANS helper 2
+  WHERE
+    GIVEN n IS A NUMBER
+    helper n MEANS n PLUS limit
+
+#EVAL dflt WITH limit IS 7
+#EVAL loc WITH limit IS 7

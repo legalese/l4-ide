@@ -1,0 +1,7 @@
+IMPORT prelude
+§ `S`
+    GIVEN a IS A TYPE, xs IS A LIST OF a
+
+GIVETH A NUMBER
+n MEANS count xs
+#EVAL n WITH xs IS LIST 1, 2

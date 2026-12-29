@@ -1,0 +1,4 @@
+§ `Rates`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+GIVETH A NUMBER
+`lib fee` MEANS rate TIMES 10

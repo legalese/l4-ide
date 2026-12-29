@@ -1,0 +1,12 @@
+§ `Fees`
+
+GIVEN `annual income` IS A NUMBER
+      `net worth` IS A NUMBER
+GIVETH A NUMBER
+`the lesser` `annual income` `net worth` MEANS IF `annual income` < `net worth` THEN `annual income` ELSE `net worth`
+
+@export The investment limit
+GIVEN `annual income` IS A NUMBER
+      `net worth` IS A NUMBER
+GIVETH A NUMBER
+`the limit` `annual income` `net worth` MEANS IF (`the lesser` WITH `annual income` IS `annual income`, `net worth` IS `net worth`) < 124000 THEN 2500 ELSE (`the lesser` WITH `annual income` IS `annual income`, `net worth` IS `net worth`) TIMES 0.05

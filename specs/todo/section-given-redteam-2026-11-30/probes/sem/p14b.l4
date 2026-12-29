@@ -1,0 +1,7 @@
+DECLARE Person HAS rate IS A NUMBER
+
+GIVEN p IS A Person, rate IS A NUMBER
+GIVETH A NUMBER
+f p rate MEANS rate
+
+#EVAL f (Person WITH rate IS 50) 3

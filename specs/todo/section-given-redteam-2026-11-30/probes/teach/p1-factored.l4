@@ -1,0 +1,17 @@
+DECLARE IssuerProfile HAS
+    `files reports` IS A BOOLEAN
+    `a disqualifying event` IS A BOOLEAN
+
+§ `1. Issuer eligibility`
+    GIVEN issuer IS AN IssuerProfile
+
+GIVETH A BOOLEAN
+`is a reporting company` MEANS issuer's `files reports`
+
+GIVETH A BOOLEAN
+`is disqualified` MEANS issuer's `a disqualifying event`
+
+GIVETH A BOOLEAN
+`is eligible` MEANS (NOT `is a reporting company`) AND (NOT `is disqualified`)
+
+#EVAL `is eligible` WITH issuer IS (IssuerProfile FALSE FALSE)

@@ -1,0 +1,13 @@
+§ `Rates`
+
+GIVEN `applicable rate` IS A NUMBER
+GIVETH A BOOLEAN
+`is above the threshold` `applicable rate` MEANS `applicable rate` AT LEAST 0.2
+
+§§ `Concessionary rates`
+
+GIVEN `applicable rate` IS A NUMBER
+GIVETH A BOOLEAN
+`concession is capped` `applicable rate` MEANS (`is above the threshold` WITH `applicable rate` IS `applicable rate`) AND `applicable rate` AT MOST 0.1
+
+#EVAL `concession is capped` WITH `applicable rate` IS 0.05

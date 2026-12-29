@@ -456,6 +456,13 @@ dedicated `REFUSE` construct.
 
 ## 11. Red-teamed position (2026-09-03) — R0 ruled, R1–R12 proposed
 
+**2026-11-30: a rebuild of this mechanism is proposed, not landed.**
+`SECTION-GIVEN-FACTORING-PROPOSAL.md` puts a section input into the rule's checked type and
+replaces the discharge pass and the evaluator's run-time workarounds; Meng asked for it on
+2026-11-30 ("make the damn thing work … or deprecate it") and said the rulings below may be
+revisited ("plan to throw one away"). Until he rules on its cards, every ruling below stands; that
+proposal cites them as evidence, and a ruling it changes is recorded here when it is ruled.
+
 The scoping question this design left open (§4.2, §8 Q2/Q4) and the `ASSUME` migration §10 raises
 were red-teamed by four adversarial reviews on 2026-09-03 and a second, eleven-agent review on
 2026-09-04. The resulting position is `specs/todo/PROPS-REDTEAM-2026-09-03.md`, which on 2026-09-04

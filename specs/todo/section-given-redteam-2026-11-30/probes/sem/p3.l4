@@ -1,0 +1,21 @@
+DECLARE Person HAS bankrupt IS A BOOLEAN, age IS A NUMBER
+§ `Checks`
+    GIVEN applicant IS A Person
+
+GIVETH A BOOLEAN
+DECIDE `solvent` IF NOT applicant's bankrupt
+
+GIVETH A NUMBER
+`threshold` MEANS 18
+
+GIVETH A BOOLEAN
+`lazy` MEANS TRUE OR applicant's bankrupt
+
+#EVAL `solvent`
+#EVAL `threshold`
+#EVAL `lazy`
+
+§ `Elsewhere`
+GIVETH A NUMBER
+`double threshold` MEANS `threshold` TIMES 2
+#EVAL `double threshold`

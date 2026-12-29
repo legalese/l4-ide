@@ -1,0 +1,19 @@
+IMPORT prelude
+§ `Sec`
+    GIVEN sg IS A NUMBER
+DECLARE Person HAS
+  name IS A STRING
+  age IS A NUMBER
+DECLARE Colour IS ONE OF Red, Green
+GIVEN a IS A TYPE
+      p IS A Person
+      xs IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+g p xs MEANS all (GIVEN n YIELD n > h 1) xs
+  WHERE
+    GIVEN k IS A NUMBER
+    h k MEANS k PLUS sg
+q MEANS CONSIDER JUST 3
+  WHEN JUST z THEN z
+  WHEN NOTHING THEN 0
+#EVAL g (Person "a" 3) (LIST 1)

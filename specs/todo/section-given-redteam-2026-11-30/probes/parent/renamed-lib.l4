@@ -1,0 +1,7 @@
+§ `Rates`
+    GIVEN `the levy rate` IS A NUMBER TYPICALLY 3
+
+@export default fee
+GIVEN amount IS A NUMBER
+GIVETH A NUMBER
+fee amount MEANS amount TIMES `the levy rate`

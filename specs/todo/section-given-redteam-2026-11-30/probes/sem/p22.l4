@@ -1,0 +1,8 @@
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+GIVEN applicant IS A Person
+GIVETH A BOOLEAN
+DECIDE `solvent` applicant IF NOT bankrupt
+  WHERE applicant MEANS Person WITH bankrupt IS TRUE
+
+#EVAL `solvent` (Person WITH bankrupt IS FALSE)

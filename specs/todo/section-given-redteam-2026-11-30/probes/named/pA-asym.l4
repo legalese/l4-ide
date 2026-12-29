@@ -1,0 +1,41 @@
+-- Witness for named-only + F6 "a use fills what it can from scope and is a
+-- value of whatever is left unfilled" (proposal section 3.5).
+-- Today's L4 has no such reading; both elaborations below are written out by
+-- hand and run on the snapshot binary.
+IMPORT prelude
+
+DECLARE Person HAS
+  name          IS A STRING
+  `parent name` IS A STRING
+
+GIVEN parent IS A Person
+      child  IS A Person
+GIVETH A BOOLEAN
+`is a parent of` parent child MEANS child's `parent name` EQUALS parent's name
+
+ann   MEANS Person "ann"   "zoe"
+bob   MEANS Person "bob"   "ann"
+cat   MEANS Person "cat"   "ann"
+zoe   MEANS Person "zoe"   "none"
+people MEANS LIST ann, bob, cat, zoe
+
+-- The drafter's subject is "a child of the intestate", so the input is called
+-- `child`; the rule wants that child's own children (the intestate's
+-- grandchildren through that child).
+-- Under named-only + F6 the author writes:   filter `is a parent of` people
+-- and `child` in scope fills `is a parent of`'s input `child`, leaving `parent`.
+
+GIVEN child  IS A Person
+      people IS A LIST OF Person
+GIVETH A LIST OF STRING
+`the children of this child, as meant` child people MEANS
+    map (GIVEN p YIELD p's name) (filter (GIVEN p YIELD `is a parent of` child p) people)
+
+GIVEN child  IS A Person
+      people IS A LIST OF Person
+GIVETH A LIST OF STRING
+`the children of this child, as F6 elaborates it` child people MEANS
+    map (GIVEN p YIELD p's name) (filter (GIVEN parent YIELD `is a parent of` parent child) people)
+
+#EVAL `the children of this child, as meant` ann people
+#EVAL `the children of this child, as F6 elaborates it` ann people

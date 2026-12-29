@@ -1,0 +1,31 @@
+IMPORT prelude
+§ `S`
+    GIVEN rate IS A NUMBER TYPICALLY 3
+
+GIVETH A NUMBER
+base MEANS rate TIMES 10
+
+GIVETH A NUMBER
+other MEANS base PLUS rate
+  WHERE rate MEANS 100
+
+GIVETH A LIST OF NUMBER
+viaLambda MEANS map (GIVEN rate YIELD base PLUS rate) (LIST 1, 2)
+
+GIVEN r IS A NUMBER
+GIVETH A NUMBER
+scaled r MEANS r TIMES rate
+
+GIVETH A LIST OF NUMBER
+hof MEANS map scaled (LIST 1, 2)
+
+#EVAL other
+#EVAL viaLambda
+#EVAL hof
+#EVAL hof WITH rate IS 7
+
+§ `T`
+GIVEN rate IS A NUMBER
+GIVETH A NUMBER
+outside rate MEANS base
+#EVAL outside 50

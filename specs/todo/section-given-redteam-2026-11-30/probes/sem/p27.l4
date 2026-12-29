@@ -1,0 +1,5 @@
+GIVEN rate IS A NUMBER
+GIVETH A NUMBER
+other rate MEANS rate
+  WHERE rate MEANS 100
+#EVAL other 3
