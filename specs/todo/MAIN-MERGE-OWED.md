@@ -32,14 +32,45 @@ Nothing is owed for #1414 or #1402: unstable already has both changes, and its o
 
 None of #1360 is taken.
 Its shorter pages leave out what unstable's pages document and main's do not, such as `AFTER`, `BEFORE` and `EVERY`.
-For these rows the next merge does not take main's files whole.
+The next merge takes none of main's pages whole; it edits unstable's by hand.
+The one file it may take whole is `party-example.l4`, together with main's deletion of the three example files.
 
-| File                                                                                                        | What main has that unstable did not take                                                           | What the next merge does                                                                                                                                          |
-| ----------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `doc/reference/regulative/consequences.md`                                                                  | A shorter page. It says a deadline cannot be a fixed date, which is not so on unstable (`BEFORE`). | Shorten unstable's page instead, if wanted.                                                                                                                       |
-| `doc/reference/regulative/lts-list.md`                                                                      | A shorter page titled "Tracking regulative state".                                                 | Keep unstable's page. Add what it lacks: how missed alternatives share an entry with and without brackets, and when a broken prohibition's entry has no `missed`. |
-| `doc/reference/SUMMARY.md`, `regulative/{README,DEONTIC}.md`                                                | The new title as link text.                                                                        | Follows the title of `lts-list.md`.                                                                                                                               |
-| `doc/courses/foundation/module-6-regulative.md`, `doc/tutorials/getting-started/{l4-cli,running-checks}.md` | The new title as link text.                                                                        | Follows the title of `lts-list.md`.                                                                                                                               |
-| `doc/reference/errors/README.md`                                                                            | A table in place of one error message, and links to headings of main's `consequences.md`.          | Follows `consequences.md`.                                                                                                                                        |
-| `doc/reference/regulative/party-example.l4`, `PARTY.md`                                                     | One example file, on a loan, for `PARTY`, `MUST`, `MAY`, `SHANT` and `DO`.                         | Take it if the other three example files can go.                                                                                                                  |
-| `doc/reference/regulative/{must,may,shant}-example.l4`                                                      | Deletes them.                                                                                      | Before deleting, move `jl4/tests-cli/CliTest/Explore.hs` off `must-example.l4`.                                                                                   |
+| File                                                                                                        | What main has that unstable did not take                                                                                                                                                    | What the next merge does                                                                                                                                                                                                  |
+| ----------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `doc/reference/regulative/consequences.md`                                                                  | A shorter page, with plainer summaries and tables, and sentences that are not true of unstable (listed below the table).                                                                    | Keep unstable's page. Summaries may be added by hand, as set out below.                                                                                                                                                   |
+| `doc/reference/regulative/lts-list.md`                                                                      | A shorter page titled "Tracking regulative state".                                                                                                                                          | Keep unstable's page. Do not copy main's sentence on how missed alternatives share an entry, or its sentence that a broken prohibition with its own `LEST BREACH` has no `missed`: neither is true of unstable as worded. |
+| `doc/reference/SUMMARY.md`, `regulative/{README,DEONTIC}.md`                                                | The new title as link text.                                                                                                                                                                 | Follows the title of `lts-list.md`.                                                                                                                                                                                       |
+| `doc/courses/foundation/module-6-regulative.md`, `doc/tutorials/getting-started/{l4-cli,running-checks}.md` | The new title as link text.                                                                                                                                                                 | Follows the title of `lts-list.md`.                                                                                                                                                                                       |
+| `doc/reference/errors/README.md`                                                                            | Two links to headings of main's `consequences.md`. The table of three error messages is older than #1360, and main had it before; its first row quotes a message unstable does not produce. | The links follow `consequences.md`. If the table is ported, its first row must quote unstable's message, which ends "ends the rule."                                                                                      |
+| `doc/reference/regulative/party-example.l4`, `PARTY.md`                                                     | One example file, on a loan, for `PARTY`, `MUST`, `MAY`, `SHANT` and `DO`.                                                                                                                  | Take it if the other three example files can go.                                                                                                                                                                          |
+| `doc/reference/regulative/{must,may,shant}-example.l4`                                                      | Deletes them.                                                                                                                                                                               | Before deleting, deal with every file that cites them (listed below the table).                                                                                                                                           |
+
+### Sentences of main's `consequences.md` that are not true of unstable
+
+- "A deadline cannot be a fixed date": unstable has `BEFORE` and `WITHIN n OF` a date.
+- "A rule without `WITHIN` has no deadline": `BEFORE` gives one, and so does an `EVERY` rule's `ONCE` or `UPON EACH` line.
+- The table "Start of a deadline", read as a general rule: an anchored `WITHIN` counts from its anchor, and beside `AFTER` a bare `WITHIN` counts from the opening of the window.
+- Which side a breach names: unstable does not follow "`RAND` names the left side and `ROR` the right".
+- Open duties "are joined by `AND` for `RAND`, and by `OR` for `ROR`": unstable prints `RAND` and `ROR`, and says where the clock stands.
+- Duties "can be in another order than in the rule": unstable keeps the written order.
+- "A rule that restarts itself after a missed deadline needs a `WITHIN` above 0": `WITHIN 5 OF 0` also stalls.
+- Writing the next input the same way to avoid repeated duties: unstable does not merge them.
+- A name in an action can be used "after `HENCE`": not after the `HENCE` of a `SHANT`.
+- "A `WITHIN` after an inner rule always belongs to the inner rule": it is refused if the inner rule already has one.
+
+### What of #1360's `consequences.md` could still be taken
+
+The table of where a deadline starts (for a plain `WITHIN`), most of "Time and units", the table of names in an action, the summary of nested rules, the `RAND` and `ROR` table, the passages on `FULFILLED`, `BREACH`, `PROVIDED` and `EXACTLY`, and the seven `l4` examples.
+Each needs unstable's exceptions beside it.
+The price is a hand edit that keeps every heading of unstable's page, because 33 links in `doc/` and `skills/` point at 14 headings that main's page lacks, and that keeps the page's records of rulings and its measured figures.
+
+### Files that cite `must-example.l4`, `may-example.l4` or `shant-example.l4`
+
+- `jl4/tests-cli/CliTest/Explore.hs` runs `must-example.l4`.
+- `doc/reference/regulative/PARTY.md` links to them.
+- `doc/reference/regulative/explore.md` records a measurement on `must-example.l4`.
+- `jl4-core/test/LtsWhatIfSpec.hs` names `shant-example.l4` in a comment.
+- `jl4-mlir/coverage-report/coverage.json` lists all three, and `jl4-mlir/scripts/coverage-sweep.py` generates it.
+- `specs/todo/lexipedia-superset/LTS-VISUALISER.md` names `shant-example.l4`.
+- `blog/posts/04-what-the-compiler-checks.md` names them.
+- Unstable changed a comment in `may-example.l4`, whose point must not be lost with the file.
