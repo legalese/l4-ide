@@ -240,7 +240,7 @@ What counts as leaving a fact out:
 
 To see what the rules establish without any usual values, pass `--presumption hard` (the switch is named for the usual value, which is a presumption). Every fact must then be in the case. A line that leaves facts out is an error naming every one of them, and `--validate-only` reports them the same way. That includes a fact the rules would never have read for that case: `l4 batch` checks that every fact is there before it runs the rules, so with `--presumption hard`, `{"is adult": false}` is an error naming `has capacity`, although someone who is not an adult cannot contract whatever their capacity. The switch reaches only what a case can supply: a record the rules decode with `JSONDECODE` still has a `MAYBE` field that the text leaves out filled with `NOTHING`, whether the JSON is written in the rules or is text the case sent, and whether `presumption` is `soft` or `hard` the line lists it under `presumed` as `JSONDECODE <type>: <field>`; the switch does not withdraw it. The default is `--presumption soft`.
 
-`presumed` appears in every output format, on every line that was evaluated, including one that ended in an error. With `--format csv` it is a column holding the same list as compact JSON, `[]` when nothing was presumed; a list rather than names joined by a separator, because a name may itself contain a comma or a semicolon. `--validate-only` evaluates nothing, so its lines have no `presumed`.
+`presumed` appears in every output format, on every line that was evaluated, including one that ended in an error. With `--format csv` it is a column holding the same list as compact JSON, `[]` when nothing was presumed; a list rather than names joined by a separator, because a name may itself contain a comma or a semicolon. `--validate-only` does not evaluate the rules, so its lines have no `presumed`.
 
 A rule that overrides a section `GIVEN` for part of a calculation runs under `l4 batch` and gives what `#EVAL` gives.
 Take these rules (a section `GIVEN` can no longer carry a usual value; see [Defaults without `TYPICALLY`](../../../reference/types/defaults-without-typically.md#what-has-no-replacement-yet)):
@@ -263,7 +263,7 @@ If a case gives `outer` the input 0 and supplies `r` as 3, the answer is 103: th
 Two limits remain:
 
 - **A section `GIVEN` whose every read is overridden is still read from the case.** With every read of `r` overridden (an `outer` that wraps each of its reads of `inner` in `inner WITH r IS 100`), `#EVAL` never needs a value for it, but a case has to give it one of the right kind. `{"b": 0, "r": 5}` gives the `#EVAL` answer, and `{"b": 0, "r": null}` is refused, naming `r`.
-- **Two section `GIVEN`s of one name, in a section and in a section inside it, that one rule reaches, are refused.** `#EVAL` answers such a module; `l4 batch` stops with `There are multiple definitions for the identifier r`, even when the rule overrides one of them. `--validate-only` calls the case valid, which it is not.
+- **Two section `GIVEN`s of one name, in a section and in a section inside it, that one rule reaches, are refused.** `#EVAL` answers such a module; `l4 batch` stops with `There are multiple definitions for the identifier r`, even when the rule overrides one of them. `--validate-only` refuses it too, with the checker's errors, because it writes the same input record.
 
 ## What each line says
 
@@ -287,6 +287,8 @@ The command exits with status 0 when every case was `success` or `refused`, and 
 ## Checking cases without running them
 
 `--validate-only` checks each case against the facts the rules need, and does not evaluate the rules. Its lines have three keys, not five: `input`, `status` (`valid` or `invalid`) and `errors`, the list of problems, which is `[]` for a valid case. The problems are the ones a run reports under `diagnostics`, so `errors` is how a validation line says what `diagnostics` says in a run. A case that could not be read at all, such as a CSV line with the wrong number of cells, is `invalid` here and `error` in a run. The command exits with status 1 when any case is `invalid`, and `--continue-on-error` works as it does in a run.
+`valid` says that the case can be read as the rules' inputs, and nothing about what the rules then cost: `--eval-timeout` and `--max-eval-memory-mb` are for the run, so a `valid` case can still go over one when it is run.
+`--validate-only` decodes each case and reads none of it out, as a run reads only what its rules use, so a long list that the rules never read does not make a case `invalid` under either.
 
 It checks that every fact the rules need is in the case (with `--presumption soft`, a `MAYBE` fact may be left out), that no fact other than a `MAYBE` is `null`, that a value given for a `NUMBER`, `BOOLEAN` or `STRING` fact, or a `MAYBE` of one, is of that type, counting text that spells a number or a boolean as a run does, and that an `EITHER` fact, or a `MAYBE` of one, is written `{"LEFT": [value]}` or `{"RIGHT": [value]}`: a bare value, or a CSV cell, given for one is `invalid`. A fact declared through a synonym (`DECLARE Year IS A NUMBER`) is judged as the type the synonym stands for, and so is a synonym for a `MAYBE`. A synonym that takes a type (`Optional OF NUMBER`) is not: a case can be `invalid` that a run answers.
 

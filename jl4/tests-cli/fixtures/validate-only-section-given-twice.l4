@@ -1,0 +1,23 @@
+-- Two section GIVENs of one name, one in a section and one in a section
+-- inside it, that one rule reaches. The module checks on its own, but the
+-- input record that a run writes for the export gets two fields named r, so a
+-- run refuses every case with the checker's errors; --validate-only writes the
+-- same record and refuses it the same way (legalese/l4-ide#1559).
+IMPORT prelude
+
+§ `Rates`
+    GIVEN r IS A NUMBER
+
+GIVETH A NUMBER
+inner MEANS r
+
+§§ `Local rates`
+    GIVEN r IS A NUMBER
+
+GIVETH A NUMBER
+`local inner` MEANS r
+
+@export One rule reaches both and overrides one
+GIVEN b IS A NUMBER
+GIVETH A NUMBER
+outer b MEANS b PLUS (inner WITH r IS 100) PLUS `local inner`
