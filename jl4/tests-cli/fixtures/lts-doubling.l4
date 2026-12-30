@@ -1,0 +1,14 @@
+DECLARE Person IS ONE OF Alice, Carol
+DECLARE Action IS ONE OF deliver, smoke
+
+-- each missed deadline leads back to both rules, so the obligations double
+`to deliver` MEANS PARTY Carol MUST deliver WITHIN 2 LEST (`may smoke` ROR `to deliver`)
+`may smoke` MEANS PARTY Alice MAY smoke WITHIN 2 LEST (`to deliver` RAND `may smoke`)
+
+#TRACE `to deliver` AT 0 WITH
+  (WAITUNTIL 60)
+
+#TRACE `to deliver` AT 0 WITH
+  (WAITUNTIL 7)
+
+#TRACE `to deliver` AT 0 WITH

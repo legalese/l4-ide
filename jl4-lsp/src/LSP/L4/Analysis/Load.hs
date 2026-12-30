@@ -10,7 +10,7 @@ module LSP.L4.Analysis.Load
   ( Loaded (..)
   , LeftOut (..)
   , load
-  , loadUnevaluated
+  , importsInOrder
   , soundPart
   , evaluateImports
   , crashSaid
@@ -38,7 +38,7 @@ import LSP.L4.Rules (TypeCheckResult (..))
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment)
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult, execEvalModuleWithEnv)
+import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Lower (Input (..), ProveEnv (..), mkProveEnv)
 import L4.Syntax
@@ -51,8 +51,6 @@ data Loaded = Loaded
     -- ^ every declaration in it, and in the files it imports, checks
   , importEnv   :: Environment
     -- ^ what its imports evaluate to
-  , evaluations :: [EvalDirectiveResult]
-    -- ^ its directives' results
   , leftOut     :: [LeftOut]
     -- ^ in the order they are written; empty for a file that checks
   }
@@ -64,51 +62,39 @@ data LeftOut = LeftOut
   , why   :: Text
   }
 
--- | A file, with its directives' results. 'Nothing' for one that cannot be read
--- as L4 at all.
+-- | A file, and what its imports evaluate to. 'Nothing' for one that cannot be
+-- read as L4 at all. No directive is evaluated, here or in the files it
+-- imports: an analysis evaluates those it needs, within its own limits, and one
+-- with no end must not stop it before it starts.
 load :: EvalConfig -> NormalizedUri -> Action (Maybe Loaded)
-load = loadWith True
+load evalConfig uri = Shake.use Rules.TypeCheck uri >>= traverse \tc -> liftIO do
+  let (rest, out) = soundPart tc
+  env <- evaluateImports evalConfig id rest
+  pure Loaded { checked = rest, importEnv = env, leftOut = out }
 
--- | A file, without evaluating its directives.
-loadUnevaluated :: EvalConfig -> NormalizedUri -> Action (Maybe Loaded)
-loadUnevaluated = loadWith False
-
-loadWith :: Bool -> EvalConfig -> NormalizedUri -> Action (Maybe Loaded)
-loadWith evaluated evalConfig uri = Shake.use Rules.TypeCheck uri >>= \case
-  Nothing -> pure Nothing
-  Just tc
-    | tc.success && tc.importsOk -> do
-        meval <- if evaluated then Shake.use Rules.EvaluateLazy uri else pure Nothing
-        imports <- Rules.dependencyImports uri
-        deps <- catMaybes <$> Shake.uses Rules.GetLazyEvaluationDependenciesFile (map (.moduleUri) imports)
-        pure (Just Loaded { checked = tc, importEnv = mconcat (map fst deps), evaluations = fromMaybe [] meval, leftOut = [] })
-    -- the build's own rules do not evaluate a file that has an error, or one
-    -- that imports one, so what is left of them is evaluated here
-    | otherwise -> liftIO do
-        let (rest, out) = soundPart tc
-        env <- evaluateImports evalConfig id rest.dependencies
-        results <- if evaluated then snd <$> execEvalModuleWithEnv evalConfig rest.entityInfo env rest.module' else pure []
-        pure (Just Loaded { checked = rest, importEnv = env, evaluations = results, leftOut = out })
+-- | The files a file imports, directly or not, in the order they need one
+-- another: what a file imports is all it lists, so one that imports another
+-- lists more.
+importsInOrder :: TypeCheckResult -> [TypeCheckResult]
+importsInOrder = sortOn (length . (.dependencies)) . Rules.transitiveDependencies
 
 -- | What of a file, and of those it imports, checks and reads nothing that does
--- not. The files it imports are given in the order they need one another.
+-- not. Of a file with an error, its imports are listed in the order they need
+-- one another.
 soundPart :: TypeCheckResult -> (TypeCheckResult, [LeftOut])
 soundPart tc
   | tc.success && tc.importsOk = (tc, [])
   | otherwise = (rest { dependencies = sound }, out)
  where
-  -- what a file imports, directly or not, is all it lists, so one that imports
-  -- another lists more
-  deps = sortOn (length . (.dependencies)) (Rules.transitiveDependencies tc)
-  (broken, sound) = mapAccumL (\b d -> let (b', d', _) = leaveOut b d in (b', d')) Map.empty deps
+  (broken, sound) = mapAccumL (\b d -> let (b', d', _) = leaveOut b d in (b', d')) Map.empty (importsInOrder tc)
   (_, rest, out) = leaveOut broken tc
 
--- | What files evaluate to, each changed in some way first, given in the order
--- they need one another.
-evaluateImports :: EvalConfig -> (Module Resolved -> Module Resolved) -> [TypeCheckResult] -> IO Environment
-evaluateImports evalConfig change = foldM evaluated mempty
+-- | What the files a file imports evaluate to, each changed in some way first,
+-- and without its directives.
+evaluateImports :: EvalConfig -> (Module Resolved -> Module Resolved) -> TypeCheckResult -> IO Environment
+evaluateImports evalConfig change = foldM evaluated mempty . importsInOrder
  where
-  evaluated env d = (<> env) . fst <$> execEvalModuleWithEnv evalConfig d.entityInfo env (change d.module')
+  evaluated env d = (<> env) . fst <$> execEvalModuleWithEnv evalConfig d.entityInfo env (keepDirectives (const False) (change d.module'))
 
 -- | Run the evaluator, and say so if it crashes: one rule that makes it do so
 -- must not take the rest of the report with it. A time or memory limit that

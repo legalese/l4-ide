@@ -264,9 +264,11 @@ sampleValues :: Obligation -> Sort -> [Expr Resolved]
 sampleValues ob = map (.svExpr) . samplesOver ob Set.empty (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
 
 -- | The dates tried: each the rule writes, with the days either side of it,
--- then a few whose place in the month or the year is an edge.
+-- then a few whose place in the month or the year is an edge, and last those
+-- where a rule of dates most often goes wrong: 1900, which has no 29 February,
+-- year 0, which has one, and a year before it.
 sampleDates :: Obligation -> [Integer]
-sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial [(2025, 1, 15), (2024, 2, 29), (2025, 12, 31), (2000, 1, 1)])
+sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial [(2025, 1, 15), (2024, 2, 29), (2025, 12, 31), (2000, 1, 1), (1900, 2, 28), (0, 2, 29), (-1, 12, 31)])
  where
   serial (y, m, d) = serialOfDay (Time.fromGregorian y m d)
 

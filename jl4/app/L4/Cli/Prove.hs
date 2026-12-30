@@ -66,7 +66,7 @@ proveBound =
     , "           the #ASSERT holds for the empty list, and for one more item"
     , "           whenever it holds without it, it is proved."
     , "  unknown  neither, with every reason and what to change: something no"
-    , "           solver can work out, a timeout, or the solver out of memory."
+    , "           solver can work out, a timeout, or running out of memory."
     , "  DEFECT   the solver and the evaluator disagree: a bug in l4 prove, not a"
     , "           fact about the rules. Please report it."
     , ""

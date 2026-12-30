@@ -19,24 +19,58 @@
         ]
       }
     ],
-    "breaching": [],
-    "clock": 0,
-    "contract": "rent",
-    "deadlineNotKnown": [
+    "breaching": [
       {
-        "action": "`pay rent`",
-        "modal": "MUST",
-        "party": "Tenant"
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
       }
     ],
+    "clock": 0,
+    "contract": "rent",
+    "deadlineNotKnown": [],
     "discharging": [],
     "events": [],
     "format": 1,
     "line": 22,
-    "nextDeadline": null,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`pay rent`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
     "owed": [
       {
         "action": "`pay rent`",
+        "dueBy": 7,
         "dueWithin": "`the grace period`",
         "kind": "owed",
         "modal": "MUST",
@@ -61,21 +95,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "kind": "noTick",
-          "whose": [
-            {
-              "action": "`pay rent`",
-              "modal": "MUST",
-              "party": "Tenant"
-            }
-          ]
-        },
-        "why": "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [

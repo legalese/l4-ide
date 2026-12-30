@@ -300,7 +300,55 @@ spec = describe "Interview" $ do
       r <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 reply)) :: IO Aeson.Value
       (lookupKey "result" r, lookupKey "graph" r, lookupKey "determined" r, lookupKey "fails" r)
         `shouldBe` (Just (Aeson.object ["value" Aeson..= (0 :: Int)]), Just (Aeson.Bool False), Just Aeson.Null, Just Aeson.Null)
+
+  describe "a rule that may REFUSE" $ do
+    coverSrc <- runIO $ (\ (_, tc, cfg, env) -> askSourceOf cfg env tc) <$> checkSourceEvaluated [] "ask-cover" cover
+    let askCover rule values = either (fail . T.unpack) pure =<< Ask.askRule coverSrc rule (obj values) Map.empty
+        minorRefused = Just "the insurance of a minor is not modelled"
+
+    it "is asked as any other, until it is settled" $ do
+      walk' coverSrc paidOut "{\"minor\": false, \"premium paid\": true, \"days\": 10}"
+        `shouldReturn` (["minor", "premium paid", "days"], Just (Right True))
+      walk' coverSrc paidOut "{\"minor\": false, \"premium paid\": false}"
+        `shouldReturn` (["minor", "premium paid"], Just (Right False))
+
+    it "ends at the REFUSE, with its reason, once what is given leads to it" $ do
+      r <- askCover paidOut "{\"minor\": true}"
+      (r.refuses, r.determined, fmap shown r.next, length r.open) `shouldBe` (minorRefused, Nothing, Nothing, 0)
+
+    it "never asks whether the REFUSE holds" $ do
+      r <- askCover paidOut "{}"
+      map shown r.open `shouldBe` ["minor", "premium paid", "days"]
+
+    it "is not settled by a part that comes after one that may REFUSE" $ do
+      r <- askCover "`checked first`" "{\"premium paid\": true}"
+      (r.determined, fmap shown r.next) `shouldBe` (Nothing, Just "minor")
+      (.determined) <$> askCover "`checked last`" "{\"premium paid\": true}" `shouldReturn` Just True
+
+    it "says so of a rule that works out a value too" $ do
+      r <- askCover "`the premium`" "{\"minor\": true}"
+      (r.refuses, r.fails, r.result) `shouldBe` (minorRefused, Nothing, Nothing)
+      r' <- askCover "`the premium`" "{\"minor\": false, \"days\": 3}"
+      (r'.refuses, r'.result) `shouldBe` (Nothing, Just (Aeson.toJSON (6 :: Int)))
+
+    it "ends, whatever is answered, at what the rule gives for those answers" $
+      for_ [paidOut, "`checked first`", "`checked last`", "`checked in a call`"] \ rule ->
+        for_ [ (m, p, d) | m <- [False, True], p <- [False, True], d <- [10, 40 :: Int] ] \ (m, p, d) -> do
+          let given = Aeson.object ["minor" Aeson..= m, "premium paid" Aeson..= p, "days" Aeson..= d]
+              answers = case given of Aeson.Object o -> o; _ -> KeyMap.empty
+          whole <- either (fail . T.unpack) pure =<< Ask.askRule coverSrc rule answers Map.empty
+          (_, end) <- walkWith outcomeOf coverSrc rule answers
+          (rule, m, p, d, end) `shouldBe` (rule, m, p, d, outcomeOf whole)
+          end `shouldSatisfy` isJust
+
+    it "is asked in the browser too" $ do
+      reply <- l4Ask cover "file:///ask-cover.l4" paidOut "{\"minor\": true}" "{}"
+      r <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 reply)) :: IO Aeson.Value
+      (lookupKey "refuses" r, lookupKey "determined" r, lookupKey "kind" r) `shouldBe` (Aeson.String <$> minorRefused, Just Aeson.Null, Nothing)
   where
+    paidOut = "`the cover is paid out`"
+    outcomeOf r = maybe (Right <$> r.determined) (Just . Left) r.refuses
+    walk' source rule = walkWith outcomeOf source rule . obj
     allowed = "`the loan is allowed`"
     late = "`the book came back late`"
     deposit = "`the deposit is enough`"
@@ -401,6 +449,49 @@ copyPath full given = \case
             _ -> KeyMap.empty
       in KeyMap.insert (Key.fromText k) (Aeson.Object (copyPath fo inner rest)) given
     Just v -> KeyMap.insert (Key.fromText k) v given
+
+-- | An insurance that is not worked out for a minor.
+cover :: T.Text
+cover = T.unlines
+  [ "GIVEN minor IS A BOOLEAN"
+  , "      `premium paid` IS A BOOLEAN"
+  , "      days IS A NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`the cover is paid out` minor `premium paid` days MEANS"
+  , "    IF minor"
+  , "    THEN REFUSE \"the insurance of a minor is not modelled\""
+  , "    ELSE `premium paid` AND days AT MOST 30"
+  , ""
+  , "GIVEN minor IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`of age` minor MEANS"
+  , "    IF minor THEN REFUSE \"the insurance of a minor is not modelled\" ELSE TRUE"
+  , ""
+  , "GIVEN minor IS A BOOLEAN"
+  , "      `premium paid` IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`checked first` minor `premium paid` MEANS"
+  , "    (IF minor THEN REFUSE \"the insurance of a minor is not modelled\" ELSE FALSE) OR `premium paid`"
+  , ""
+  , "GIVEN minor IS A BOOLEAN"
+  , "      `premium paid` IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "`checked last` minor `premium paid` MEANS"
+  , "    `premium paid` OR `of age` minor"
+  , ""
+  , "GIVEN minor IS A BOOLEAN"
+  , "      `premium paid` IS A BOOLEAN"
+  , "      days IS A NUMBER"
+  , "GIVETH A BOOLEAN"
+  , "`checked in a call` minor `premium paid` days MEANS"
+  , "    (days AT MOST 30 OR `premium paid`) AND `of age` minor"
+  , ""
+  , "GIVEN minor IS A BOOLEAN"
+  , "      days IS A NUMBER"
+  , "GIVETH A NUMBER"
+  , "`the premium` minor days MEANS"
+  , "    IF minor THEN REFUSE \"the insurance of a minor is not modelled\" ELSE days TIMES 2"
+  ]
 
 -- | Loans of a library's books.
 loans :: T.Text

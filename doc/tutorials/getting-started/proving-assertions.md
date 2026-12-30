@@ -103,6 +103,7 @@ The verdict names them, with their lines.
 
 - **Make the value an input of its own.** Instead of working out the length of a name inside the rule, let the rule take the length.
 - **Give the solver more time,** on the command line: `--timeout 60`. This helps most where two unknown amounts are multiplied.
+- **Look for a rule that calls itself with no end,** if the reason is that L4 ran out of memory.
 - **Try a second solver.** Install [cvc5](https://github.com/cvc5/cvc5/releases), and L4 asks it whenever the first has no answer.
 
 ### Lists and rules that call themselves

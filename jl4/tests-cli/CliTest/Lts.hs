@@ -15,7 +15,7 @@ import System.FilePath ((</>))
 import Test.Hspec
 
 import CliTest.Common
-import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
+import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture, within)
 
 obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture, aheadFixture, notTriedFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
@@ -39,6 +39,9 @@ aheadFixture = fixtureDir </> "lts-ahead.l4"
 contractsFixture = fixtureDir </> "lts-contracts.l4"
 -- a contract no sample value can be made for, and one that makes a request
 notTriedFixture = fixtureDir </> "lts-not-tried.l4"
+-- a contract whose obligations double, run for a long time, a short one, and none
+doublingFixture :: FilePath
+doublingFixture = fixtureDir </> "lts-doubling.l4"
 requestsFixture :: FilePath
 requestsFixture = fixtureDir </> "requests.l4"
 
@@ -119,11 +122,29 @@ spec bin = describe "l4 lts" do
     ecode `shouldBe` ExitSuccess
     either' `shouldSatisfy` ("`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)" `isInfixOf`)
     either' `shouldSatisfy` ("Standing: BREACHED — Landlord is in breach — \"no repair\"." `isInfixOf`)
-    (gcode, grace, _) <- l4 ["lts", pageExample "grace"]
-    gcode `shouldBe` ExitSuccess
-    grace `shouldSatisfy` ("time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here" `isInfixOf`)
-    grace `shouldSatisfy` ("Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out" `isInfixOf`)
-    grace `shouldSatisfy` ("Next deadline: 7 (Tenant: `pay rent`)" `isInfixOf`)
+
+  -- Its obligations double every two units of time, so at 60 there are a
+  -- billion: without the limit the command grows until something stops it.
+  it "stops at a contract with too many obligations in force, says so, and lists the rest" do
+    within 60 (l4 ["lts", doublingFixture]) \ (code, sout, _) -> do
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Standing: could not be worked out — More than 2000 obligations would be in force at once, so this stops here." `isInfixOf`)
+      sout `shouldSatisfy` ("Next deadline: 2 (Carol: deliver)" `isInfixOf`)
+    within 60 (l4 ["run", doublingFixture]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("More than 2000 obligations would be in force at once" `isInfixOf`)
+
+  it "--max-obligations sets how many may be in force, for l4 lts and l4 run" do
+    -- at 7 there are ten
+    forM_ ["lts", "run"] \ verb -> do
+      (_, few, _) <- l4 [verb, doublingFixture, "--max-obligations", "3"]
+      few `shouldSatisfy` ("More than 3 obligations would be in force at once" `isInfixOf`)
+      (_, enough, _) <- l4 [verb, doublingFixture, "--max-obligations", "50"]
+      enough `shouldNotSatisfy` ("More than 3 obligations" `isInfixOf`)
+      length (filter ("More than 50 obligations" `isInfixOf`) (lines enough)) `shouldBe` 1
+    (code, _, serr) <- l4 ["lts", doublingFixture, "--max-obligations", "0"]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--max-obligations must be a whole number that is 1 or more, not 0" `isInfixOf`)
 
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]
@@ -175,7 +196,7 @@ spec bin = describe "l4 lts" do
         map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]
         map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         -- an untried tick is counted as well as an untried act
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 0]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
           `shouldBe`

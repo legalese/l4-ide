@@ -12,6 +12,8 @@ module L4.EvaluateLazy
 , EntityInfo
 , execEvalModuleWithEnv
 , execEvalModuleWithDeonticLog
+, execEvalDirectivesThrough
+, keepDirectives
 , captureDeonticSteps
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
@@ -34,6 +36,7 @@ module L4.EvaluateLazy
 , tracePostprocessFailed
 , traceUnavailable
 , parseMaxFrameDepth
+, maximumObligations
 )
 where
 
@@ -112,6 +115,9 @@ data EvalConfig = EvalConfig
     -- 'False' applies every operand afresh, as before there was a memo, and
     -- never works out a key. No command line option, service setting or other
     -- surface sets it: a test sets it to compare the answers of the two.
+  , maxObligations :: !Int
+    -- ^ How many obligations of a contract may be in force at once:
+    -- 'maximumObligations', unless @--max-obligations@ says another.
   }
 
 resolveEvalConfig :: Maybe UTCTime -> TracePolicy -> IO EvalConfig
@@ -119,7 +125,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True maximumObligations)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime
@@ -589,6 +595,24 @@ execEvalModuleWithEnv = execEvalModuleWith nfDirective
 execEvalModuleWithDeonticLog :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO (Environment, [(EvalDirectiveResult, [DeonticStep])])
 execEvalModuleWithDeonticLog = execEvalModuleWith (captureDeonticSteps . nfDirective)
 
+-- | The module's directives, each evaluated by an action that the caller runs,
+-- and can stop: with a time limit, say. One that is stopped leaves the next to
+-- start as if it had not run. The caller runs each in a thread of its own,
+-- since a value that a thread was stopped working out looks to that thread like
+-- one that needs itself.
+execEvalDirectivesThrough :: (Maybe SrcRange -> IO EvalDirectiveResult -> IO r) -> EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO [r]
+execEvalDirectivesThrough through evalConfig entityInfo env m =
+  snd <$> execEvalModuleWith apart evalConfig entityInfo env m
+ where
+  apart d@(MkEvalDirective range _ _ _ _) = do
+    s <- ask
+    liftIO do
+      stack <- newIORef emptyStack
+      temporalContext <- newIORef =<< readIORef s.temporalContext
+      reofferedEvents <- newIORef mempty
+      contractMemo <- newIORef emptyContractMemo
+      through range (runEval s { stack, temporalContext, reofferedEvents, contractMemo } (nfDirective d))
+
 -- | Run a directive's evaluation with a fresh step log installed, and
 -- return the steps it took, newest last. The log is one per call, so
 -- directives do not share steps.
@@ -624,7 +648,7 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
   reofferedEvents <- newIORef mempty
   contractMemo <- newIORef emptyContractMemo
   maxFrameDepth <- readMaxFrameDepthEnv
-  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
+  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, maxObligations = evalConfig.maxObligations, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
 -- replaces 'maximumFrameDepth'. Anything else leaves the default.
@@ -752,14 +776,16 @@ execEvalExprsInContextOfModule evalConfig entityInfo exprs (env, m) = do
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved
-filterDirectivesFromModule (MkModule ann uri section) =
-  MkModule ann uri (filterDirectivesFromSection section)
+filterDirectivesFromModule = keepDirectives (const False)
 
-filterDirectivesFromSection :: Section Resolved -> Section Resolved
-filterDirectivesFromSection (MkSection sann sresolved maka decls) =
-  MkSection sann sresolved maka (mapMaybe filterTopDecl decls)
+-- | The module with only those of its directives, in its sections too, that pass
+-- the test.
+keepDirectives :: (Directive Resolved -> Bool) -> Module Resolved -> Module Resolved
+keepDirectives keep (MkModule ann uri top) = MkModule ann uri (inSection top)
   where
+    inSection (MkSection sann sresolved maka decls) =
+      MkSection sann sresolved maka (mapMaybe filterTopDecl decls)
     filterTopDecl :: TopDecl Resolved -> Maybe (TopDecl Resolved)
-    filterTopDecl (Directive _ _) = Nothing  -- Remove directives
-    filterTopDecl (Section ann sec) = Just (Section ann (filterDirectivesFromSection sec))  -- Recurse into sections
+    filterTopDecl d@(Directive _ x) = if keep x then Just d else Nothing
+    filterTopDecl (Section sann sec) = Just (Section sann (inSection sec))  -- Recurse into sections
     filterTopDecl other = Just other  -- Keep everything else

@@ -1,0 +1,15 @@
+-- Rules of dates go wrong at the turn of a century, in year 0 and before it.
+-- Each assertion is FALSE only there, and the rules write no date.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+`is a leap year` d MEANS
+  (DATE_YEAR d) MODULO 4 EQUALS 0
+  AND ((DATE_YEAR d) MODULO 100 EQUALS 0) IMPLIES ((DATE_YEAR d) MODULO 400 EQUALS 0)
+
+ASSUME `the day` IS A DATE
+
+#ASSERT ((DATE_YEAR `the day`) MODULO 4 EQUALS 0) EQUALS `is a leap year` `the day`
+#ASSERT NOT DATE_YEAR `the day` EQUALS 0
+#ASSERT DATE_YEAR `the day` AT LEAST 0

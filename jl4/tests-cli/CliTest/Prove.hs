@@ -38,7 +38,7 @@ import Test.Hspec
 
 import CliTest.Common hiding (runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
 import qualified CliTest.Common as Common
-import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt)
+import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt, within)
 import CliTest.StubReply (StubReply (..))
 
 -- | The runners of "CliTest.Common", with LF newlines on every platform
@@ -65,7 +65,7 @@ numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
   nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  assumedRightFixture, refuseFixture, noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture :: FilePath
+  assumedRightFixture, refuseFixture, noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture, endlessFixture, endlessImportFixture, sampleDatesFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
 refuseFixture        = fixtureDir </> "prove" </> "refuse.l4"
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
@@ -154,6 +154,10 @@ noAnswerInsideFixture = fixtureDir </> "prove" </> "no-answer-inside.l4"
 textsInOrderFixture = fixtureDir </> "prove" </> "texts-in-order.l4"
 refusesFirstFixture = fixtureDir </> "prove" </> "refuses-before-dividing.l4"
 typeWithoutEndFixture = fixtureDir </> "prove" </> "type-without-end.l4"
+-- not in "prove", whose files are also run through the editor
+endlessFixture = fixtureDir </> "prove-endless.l4"
+endlessImportFixture = fixtureDir </> "prove-endless-import.l4"
+sampleDatesFixture = fixtureDir </> "prove" </> "sample-dates.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
@@ -168,7 +172,7 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture
-           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture
+           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture, endlessFixture, endlessImportFixture, sampleDatesFixture
            , tooLargeListFixture, textNamesFixture, requestsFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
@@ -542,6 +546,23 @@ spec bin = describe "l4 prove" $ do
     verdictOf 20 sout `shouldBe` "refuted"
 
   -- A decided FALSE, or a decided raise, is a failing file.
+  it "stops an #ASSERT the evaluator never answers, within --timeout and its memory, and goes on" $ do
+    within 60 (runner bin Nothing ["prove", endlessFixture, "--timeout", "1"]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 3
+      let undecided at = unwords (rowFor at sout) `shouldSatisfy` \ row ->
+            "unknown" `isInfixOf` row && "the evaluator gave no answer" `isInfixOf` row && not ("loop" `isInfixOf` row)
+      undecided 9
+      undecided 10
+      unwords (rowFor 11 sout) `shouldSatisfy` ("holds" `isInfixOf`)
+    -- with time enough on any machine, its memory runs out first
+    within 120 (runner bin Nothing ["prove", endlessFixture, "--timeout", "60"]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 9 sout) `shouldSatisfy` ("it ran out of memory" `isInfixOf`)
+
+  it "evaluates no directive of a file it imports, and neither do the other analyses" $ withZ3 $
+    forM_ ["prove", "coverage", "verify", "lts"] \ verb ->
+      within 60 (runner bin Nothing [verb, endlessImportFixture]) \ (code, _, _) -> code `shouldBe` ExitSuccess
+
   it "exits 2 when the evaluator decides an #ASSERT FALSE or it raises" $ do
     Output code sout _ <- runL4 bin ["prove", decidedFailFixture]
     code `shouldBe` ExitFailure 2
@@ -938,6 +959,12 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 4
         verdictOf 7 sout `shouldBe` "DEFECT"
         unwords (rowFor 7 sout) `shouldSatisfy` ("at x = 5000 the evaluator says it is FALSE" `isInfixOf`)
+
+    it "tries a date in 1900, one in year 0 and one before it" $
+      againstUnsat sampleDatesFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        map (`verdictOf` sout) [13, 14, 15] `shouldBe` ["DEFECT", "DEFECT", "DEFECT"]
+        unwords (rowFor 13 sout) `shouldSatisfy` ("1900" `isInfixOf`)
 
     it "does not give two inputs the same value at every point" $
       againstUnsat sampleDiagonalFixture \(Output code sout _) -> do

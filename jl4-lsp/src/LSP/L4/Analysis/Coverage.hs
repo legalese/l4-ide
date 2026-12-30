@@ -66,7 +66,7 @@ import Data.Functor ((<&>))
 import qualified Base.Text as Text
 import Data.Bits (shiftR, xor)
 import Data.Word (Word64)
-import Control.Exception (AllocationLimitExceeded (..), Exception, bracket_, evaluate, finally, throwIO, try)
+import Control.Exception (Exception, bracket_, evaluate, throwIO, try)
 import Data.Int (Int64)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
@@ -76,8 +76,6 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import System.Exit (ExitCode (..))
-import System.Mem (disableAllocationLimit, enableAllocationLimit, getAllocationCounter, setAllocationCounter)
-import System.Timeout (timeout)
 
 import qualified LSP.L4.Rules as Rules
 
@@ -97,6 +95,7 @@ import L4.Syntax
 import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
 
+import LSP.L4.Analysis.Limits
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Reason
 import LSP.L4.Analysis.Report
@@ -282,11 +281,9 @@ givingUpAfter = 3
 -- picks its own inputs, and at one of them a recursive rule can run with no
 -- end: a countdown from @-1@ loops forever, and an accumulating helper from
 -- @-1@ grows its numbers by gigabytes in seconds, long before the
--- evaluator's own backstop of a million frames. A thread cannot keep more
--- than it allocates, so this bounds the memory as well as the work, and,
--- unlike a time or a memory reading, gives up on the same evaluations on
--- every machine. The evaluations of the example corpus allocate a few MiB
--- each; a recursion of about 180,000 steps reaches the limit.
+-- evaluator's own backstop of a million frames. The evaluations of the example
+-- corpus allocate a few MiB each; a recursion of about 180,000 steps reaches
+-- the limit.
 evalAllocationLimit :: Int64
 evalAllocationLimit = 1024 * 1024 * 1024
 
@@ -669,15 +666,16 @@ coverTargetWith ce t = do
   -- One evaluation, within its time and its allocation. The result is forced
   -- inside both, so no work escapes them.
   evalExpr spent e = do
-    res <- withMVar ce.ceTurn \_ -> try $ withAllocationLimit evalAllocationLimit (\used -> modifyIORef' spent.allocated (+ used)) $ timeout (secs * 1000000) $ crashSaid $
+    (res, used) <- withMVar ce.ceTurn \_ -> allocating evalAllocationLimit (fromIntegral secs) $ crashSaid $
       execEvalExprInContextOfModule ce.ceInputs.evalConfig tc.entityInfo e (ce.ceInputs.loaded.importEnv, tc.module') >>= evaluate . force
+    modifyIORef' spent.allocated (+ used)
     pure case res of
-      Left AllocationLimitExceeded ->
+      Left OutOfMemory ->
         Left (Exhausted "it ran past the 1 GiB an evaluation may allocate (a recursion with no end?)")
-      Right Nothing -> Left (Exhausted ("it did not finish within " <> tshow secs <> "s"))
-      Right (Just (Left crash)) -> Left (Raised ("the evaluator " <> crash))
-      Right (Just (Right Nothing)) -> Left (Raised "the evaluator gave no result")
-      Right (Just (Right (Just d))) -> case d.result of
+      Left OutOfTime -> Left (Exhausted ("it did not finish within " <> tshow secs <> "s"))
+      Right (Left crash) -> Left (Raised ("the evaluator " <> crash))
+      Right (Right Nothing) -> Left (Raised "the evaluator gave no result")
+      Right (Right (Just d)) -> case d.result of
         Reduction (Reduced nf) -> Right nf
         Reduction (ReducedErrored exc) -> Left (Raised (clipText 120 (oneLine (Text.unlines (prettyEvalException exc)))))
         Reduction (ReducedRefused why)
@@ -702,15 +700,6 @@ data Reply
   | Input' [Expr Resolved] Pattern'
     -- ^ and what the conditions are there, where that was asked
   | Unsure Text
-
--- | Run with this thread's allocation limited to so many bytes; past it, the
--- thread gets 'AllocationLimitExceeded'. The other argument is told how many
--- it was.
-withAllocationLimit :: Int64 -> (Int64 -> IO ()) -> IO a -> IO a
-withAllocationLimit bytes say act = do
-  setAllocationCounter bytes
-  enableAllocationLimit
-  act `finally` (disableAllocationLimit >> getAllocationCounter >>= say . (bytes -))
 
 -- | A condition in its author's words where the source can be read, as
 -- printed where not.

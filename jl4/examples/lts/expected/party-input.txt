@@ -345,15 +345,15 @@ sale OF sam, bea — after 1 event, the clock stands at 2 (the #TRACE on line 85
   Standing: in progress.
 
   Owed now:
-    - borrower MUST repay OF 5 — due within grace from now
+    - borrower MUST repay OF 5 — due by 7 (7 from now)
 
   What would discharge it (the contract ends fulfilled):
     - alice does repay OF 5 now (at 0) → fulfilled
 
-  What could not be tried:
-    - time runs out on borrower MUST repay 5 — the WITHIN was never evaluated and is not a literal, so its deadline is not known here
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → alice is in breach: MUST repay 5 was due by 7; the clock reached 8 without it
 
-  Next deadline: not known here — borrower: repay OF 5 has a deadline this list could not work out
+  Next deadline: 7 (borrower: repay OF 5)
 
   Steps, in order:
     at —: borrower (as written; not yet resolved) MUST — no more events; still waiting

@@ -380,8 +380,8 @@ askedDecide srcPos fnName tc =
   stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
 
 -- | The Interview, by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
--- finds, or its decline if it may refuse to answer. The boxes are worked out
--- with the inputs given in the module's own evaluation environment.
+-- finds. The boxes are worked out with the inputs given in the module's own
+-- evaluation environment.
 askedInputs
   :: EL.EvalConfig
   -> EL.Environment
@@ -394,9 +394,8 @@ askedInputs
 askedInputs evalConfig evalEnv srcPos fnName values answers tc =
   case askedDecide srcPos fnName tc of
     Nothing -> pure (Left ("No DECIDE starts at line " <> Text.textShow srcPos.line <> ", and none is called " <> fnName))
-    Just decide@(MkDecide _ _ (MkAppForm _ n _ _) _) -> case drawnDecline tc decide of
-      Just declined -> pure (Right (Aeson.toJSON declined))
-      Nothing -> fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
+    Just (MkDecide _ _ (MkAppForm _ n _ _) _) ->
+      fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
 
 -- | The Interview's reply to @l4/ask@: 'askedInputs', for a module that is
 -- evaluated. The Interview works the rule's boxes out in the module's evaluation
@@ -440,6 +439,7 @@ askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   , declares = concatMap moduleDeclaresOnly (tc.module' : map (.module') (transitiveDependencies tc))
   , evaluate = \ exprs -> fromMaybe (map (const Nothing) exprs) <$>
       timeout askEvaluationMicroseconds (Ask.evaluateExprs quiet tc.entityInfo evalEnv tc.module' exprs)
+  , mayRefuse = isJust . drawnDecline tc
     -- as 'visualise' names them in the decision graph it sends
   , atomIds = Ask.PlannedAtomIds
   }

@@ -583,8 +583,7 @@ export class WasmLspHandler {
 
   /**
    * Handle l4/ask request: the Interview's next question for a rule, given the values of its
-   * inputs. A rule that may refuse to answer is declined; an error is thrown, for the Ask
-   * tab to show.
+   * inputs. An error is thrown, for the Ask tab to show.
    */
   private async handleAsk(params: unknown): Promise<unknown> {
     const p = params as {
@@ -602,8 +601,7 @@ export class WasmLspHandler {
       p.fnName,
       p.values ?? {},
       p.answers ?? {}
-    )) as { error?: string; kind?: string } | null
-    if (result?.kind === 'declined') return result
+    )) as { error?: string } | null
     if (!result) return null
     if (result.error) throw new Error(result.error)
     return result

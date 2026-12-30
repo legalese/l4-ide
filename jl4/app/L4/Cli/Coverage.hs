@@ -21,7 +21,7 @@ import System.Exit (ExitCode (..), exitWith)
 import L4.EvaluateLazy (EvalConfig (..))
 
 import LSP.L4.Analysis.Coverage
-import LSP.L4.Analysis.Load (Loaded (..), loadUnevaluated)
+import LSP.L4.Analysis.Load (Loaded (..), load)
 import LSP.L4.Analysis.Solver (lookForZ3)
 
 import L4.Cli.Common
@@ -148,7 +148,7 @@ coverageCmd opts = do
         , surface = cliSurface
         }
   source <- readSource opts.covFile
-  loadForAnalysis evalConfig opts.covFile (loadUnevaluated evalConfig) >>= \case
+  loadForAnalysis evalConfig opts.covFile (load evalConfig) >>= \case
     Left errs -> do
       putDiagnostics errs
       stop (file <> " could not be checked, as it cannot be read as L4, so nothing was covered")

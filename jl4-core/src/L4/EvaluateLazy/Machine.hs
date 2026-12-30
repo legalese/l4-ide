@@ -199,6 +199,7 @@ data EvalState =
     , safeMode   :: !Bool          -- when True, HTTP operations return errors
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
+    , maxObligations :: !Int       -- see 'maximumObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , reofferedEvents :: !(IORef (Map Address Reoffered))
@@ -1717,8 +1718,27 @@ sameObject a b = do
 -- | The residual @l op r@ (NOTE [One residual for the same operand twice]).
 -- The environment is not part of it, because an operand already evaluated
 -- ('Right') never reads it.
+--
+-- One with more than 'maximumObligations' in force raises. They are counted as
+-- a reader would, each as often as it is listed: a HENCE or LEST that leads
+-- back to two obligations doubles that each time round, though what the machine
+-- holds is shared and stays small.
 internResidual :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
 internResidual env op l r = do
+  residual <- residualOf env op l r
+  most <- asks (.maxObligations)
+  when (exceeds most [residual]) $ userException (TooManyObligations most)
+  pure residual
+ where
+  exceeds :: Int -> [WHNF] -> Bool
+  exceeds left = \ case
+    [] -> False
+    ValObligation {} : more -> left == 0 || exceeds (left - 1) more
+    ValROp _ _ a b : more -> exceeds left (toList a <> toList b <> more)
+    _ : more -> exceeds left more
+
+residualOf :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
+residualOf env op l r = do
   memoR <- asks (.contractMemo)
   liftIO do
     l' <- Control.Exception.evaluate l

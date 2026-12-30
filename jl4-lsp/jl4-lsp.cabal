@@ -103,6 +103,7 @@ library
     LSP.L4.Actions
     LSP.L4.Analysis.Coverage
     LSP.L4.Analysis.Together
+    LSP.L4.Analysis.Limits
     LSP.L4.Analysis.Load
     LSP.L4.Analysis.Obligations
     LSP.L4.Analysis.Protocol

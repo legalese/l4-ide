@@ -37,9 +37,10 @@
 -- imports evaluate to, and two that need one value at once would each see the
 -- other working it out.
 --
--- Each evaluation is given @--timeout@ seconds: one that does not finish is
--- not an answer. The evaluator runs in safe mode, so @FETCH@ and @POST@ make
--- no request.
+-- Each evaluation, an @#ASSERT@ that reads no @ASSUME@ among them, is given
+-- @--timeout@ seconds and 'evaluationMemory': one that does not finish is not
+-- an answer. The evaluator runs in safe mode, so @FETCH@ and @POST@ make no
+-- request.
 --
 -- This module is the engine and its two reports, JSON and text, shared by
 -- @l4 prove@ and the language server's @l4/prove@ request.
@@ -81,12 +82,12 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import Data.Functor ((<&>))
 import Data.Char (isAlphaNum, toUpper)
-import Data.Either (isRight)
+import Data.Int (Int64)
 import qualified Data.IntSet as IntSet
 import qualified Data.Map.Strict as Map
+import qualified Data.Set as Set
 import GHC.Clock (getMonotonicTime)
 import System.Exit (ExitCode (..))
-import System.Timeout (timeout)
 
 import qualified LSP.L4.Rules as Rules
 
@@ -99,7 +100,9 @@ import L4.EvaluateLazy
   , EvalDirectiveResult (..)
   , EvalDirectiveValue (..)
   , ReductionOutcome (..)
+  , execEvalDirectivesThrough
   , execEvalExprInContextOfModule
+  , keepDirectives
   , prettyAssertionOutcome
   )
 import L4.EvaluateLazy.Exceptions (EvalException (..), Refusal (..), UserEvalException (..), prettyEvalException, prettyRefusal)
@@ -112,6 +115,7 @@ import L4.Prove.Values
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
 
+import LSP.L4.Analysis.Limits
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Reason
 import LSP.L4.Analysis.Report
@@ -174,17 +178,21 @@ data Asks
     -- ^ whether this rule is this for every input
   deriving stock (Eq)
 
--- | Each question, with the verdict where no solver is needed for one, and
--- otherwise what a solver is asked.
-type Lowered = [(Question, Either Verdict Obligation)]
+-- | Each question, with what decides it.
+type Lowered = [(Question, Decider)]
+
+data Decider
+  = Settled Verdict
+    -- ^ nothing more is asked
+  | ByEvaluator
+  | BySolver Obligation
 
 lowerQuestions :: ProveConfig -> ProveInputs -> Lowered
 lowerQuestions cfg inp =
-  [ (q, classify program outcomes cfg.depth q) | q <- assertQuestions inp.source tc <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
+  [ (q, classify program cfg.depth q) | q <- assertQuestions inp.source tc <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
  where
   tc = inp.loaded.checked
   program = programOf tc
-  outcomes = Map.fromList [ (r, d.result) | d <- inp.loaded.evaluations, Just r <- [d.range] ]
 
 assertQuestions :: Maybe Text -> Rules.TypeCheckResult -> [Question]
 assertQuestions source tc =
@@ -218,7 +226,7 @@ ruleQuestions program tc =
 
 -- | What a solver would be asked.
 obligationsOf :: Lowered -> [(Maybe SrcRange, Text, Obligation)]
-obligationsOf lowered = [ (q.range, q.text, ob) | (q, Right ob) <- lowered ]
+obligationsOf lowered = [ (q.range, q.text, ob) | (q, BySolver ob) <- lowered ]
 
 ----------------------------------------------------------------------------
 -- A run
@@ -244,29 +252,68 @@ proveModule :: ProveConfig -> ProveInputs -> IO (Either Text ProveReport)
 proveModule cfg inp = do
   let directives = _foldNodeType (: []) inp.loaded.checked.module' :: [Directive Resolved]
       lowered = lowerQuestions cfg inp
-      needSolver = any (isRight . snd) lowered
+      needSolver = or [ True | (_, BySolver _) <- lowered ]
   mchain <- if needSolver then resolveChain cfg.surface cfg.solvers else pure (Left "")
   case mchain of
     Left why | needSolver -> pure (Left why)
     _ -> do
       desk <- newDesk cfg inp
+      evaluated <- evaluateAssertions cfg inp (Set.fromList [ r | (q, ByEvaluator) <- lowered, Just r <- [q.range] ])
       slots <- newQSem =<< askingAtOnce
       answers <- for' lowered \(q, c) -> case (c, mchain) of
-        (Right ob, Right chain) -> bracket_ (waitQSem slots) (signalQSem slots) (fmap Just <$> decide desk chain q ob)
-        (Right _, Left why) -> pure (Unknown why [] 0, Nothing)
-        (Left v, _) -> pure (v, Nothing)
+        (BySolver ob, Right chain) -> bracket_ (waitQSem slots) (signalQSem slots) (fmap Just <$> decide desk chain q ob)
+        (BySolver _, Left why) -> pure (Unknown why [] 0, Nothing)
+        (ByEvaluator, _) -> pure (fromMaybe (Unknown "the evaluator reported no result for this #ASSERT" [] 0) ((`Map.lookup` evaluated) =<< q.range), Nothing)
+        (Settled v, _) -> pure (v, Nothing)
       let rs = rowsOf (zip (map fst lowered) answers)
       info <- either (const (pure Nothing)) (fmap Just . solverReport rs) mchain
       pure (Right ProveReport
         { config = cfg
         , rows = rs
         , refusedCount = length [ () | AssertRefused {} <- directives ]
-        , ignored = nubOrd [ f | (_, Right ob) <- lowered, f <- ob.obIgnored ]
+        , ignored = nubOrd [ f | (_, BySolver ob) <- lowered, f <- ob.obIgnored ]
         , leftOut = inp.loaded.leftOut
         , solverInfo = info
         })
  where
   for' = flip mapConcurrently
+
+-- | The evaluator's verdict on the @#ASSERT@s at these places.
+evaluateAssertions :: ProveConfig -> ProveInputs -> Set SrcRange -> IO (Map SrcRange Verdict)
+evaluateAssertions cfg inp places
+  | null places = pure Map.empty
+  | otherwise = Map.fromList . catMaybes <$>
+      execEvalDirectivesThrough verdictAt inp.evalConfig tc.entityInfo inp.loaded.importEnv (keepDirectives asked tc.module')
+ where
+  tc = inp.loaded.checked
+  seconds = fromIntegral cfg.timeout
+  asked d = maybe False (`Set.member` places) (rangeOf d)
+  verdictAt place run = do
+    r <- keeping evaluationMemory seconds (crashSaid (run >>= evaluate . force))
+    pure ((, verdict r) <$> place)
+  verdict = \case
+    Left stopped -> Unknown "the evaluator gave no answer" [Reason ("it " <> why) Nothing advice] 0
+      where (why, advice) = stoppedSaid cfg seconds stopped
+    Right (Left crash) -> Unknown ("the evaluator " <> crash) [] 0
+    Right (Right d) -> case d.result of
+      Assertion Holds -> Evaluated OHolds "the evaluator found it TRUE"
+      Assertion Fails -> Evaluated OFails "the evaluator found it FALSE"
+      Assertion a@(FailsBecause _) -> Evaluated OFails (oneLine (prettyAssertionOutcome a))
+      -- a refusal is a designed outcome, exit 0, as under `l4 run`
+      Assertion (Refused r) -> Evaluated ORefused (oneLine (Text.unlines (prettyRefusal r)))
+      Assertion (Errored exc) -> Evaluated OError (oneLine (Text.unlines (prettyEvalException exc)))
+      Reduction _ -> Unknown "the evaluator reported this #ASSERT as an #EVAL" [] 0
+
+-- | How much more memory one evaluation may keep. The deepest recursion that the
+-- evaluator allows keeps some 300 MiB, so what this stops has no end.
+evaluationMemory :: Int64
+evaluationMemory = 768 * 1024 * 1024
+
+-- | What to say of an evaluation that was stopped, and what to do about it.
+stoppedSaid :: ProveConfig -> Double -> Stopped -> (Text, Text)
+stoppedSaid cfg seconds = \case
+  OutOfTime -> ("did not finish within " <> showSeconds seconds, "raise " <> cfg.surface.option "timeout")
+  OutOfMemory -> ("ran out of memory", "look for a rule that calls itself with no end")
 
 -- | One row for each @#ASSERT@ and each rule. What a rule can answer is said in
 -- its row.
@@ -345,11 +392,9 @@ cacheSize = 256
 -- is sent to a solver. The 'Asked' is 'Nothing' when no solver was.
 proveOne :: ProofCache -> ProveConfig -> ProveInputs -> (SrcRange -> Bool) -> IO (Maybe (SrcRange, Verdict, Maybe Asked))
 proveOne (ProofCache cache) cfg inp at =
-  case [ (r, q, c) | (q, c) <- lowerQuestions cfg { everyRule = False } inp, Just r <- [q.range], at r, not (byEvaluator c) ] of
-    [] -> pure Nothing
-    (r, q, c) : _ -> (\(v, asked) -> Just (r, v, asked)) <$> case c of
-      Left v -> pure (v, Nothing)
-      Right ob -> do
+  case [ (r, q, c) | (q, c) <- lowerQuestions cfg { everyRule = False } inp, Just r <- [q.range], at r ] of
+    (r, _, Settled v) : _ -> pure (Just (r, v, Nothing))
+    (r, q, BySolver ob) : _ -> (\(v, asked) -> Just (r, v, asked)) <$> do
         -- a text is a number in the script, and a counterexample shows the text
         let key = (renderScript (obligationScript Anywhere ob), ob.obTexts)
             exact = null ob.obGaps
@@ -363,10 +408,8 @@ proveOne (ProofCache cache) cfg inp at =
               when (exact && definite v) $ atomicModifyIORef' cache \m ->
                 (Map.insert key (v, asked) (if Map.size m >= cacheSize then Map.empty else m), ())
               pure (v, Just asked)
+    _ -> pure Nothing
  where
-  byEvaluator = \case
-    Left (Evaluated _ _) -> True
-    _ -> False
   definite = \case
     Proved {} -> True
     Refuted _ _ -> True
@@ -500,7 +543,7 @@ assertionText source mr e =
     guard (not (Text.null body))
     pure body
 
--- | Is a question a solver's, and if so, its lowering.
+-- | What decides a question, and if that is a solver, its lowering.
 --
 -- An #ASSERT that reads an ASSUME says something about every value the ASSUME
 -- could take, so what the evaluator made of it, with no value, is not an
@@ -511,25 +554,17 @@ assertionText source mr e =
 -- of an EQUALS is reported as an equality on types that do not support it. So
 -- the assertion is a solver's, and the evaluator is asked again, at values,
 -- once the solver has answered.
-classify :: ProveEnv -> Map SrcRange EvalDirectiveValue -> Int -> Question -> Either Verdict Obligation
-classify program outcomes depth q
+classify :: ProveEnv -> Int -> Question -> Decider
+classify program depth q
   | q.asks /= AnAssert || not (null (assumesReadBy program q.expr)) =
       case lowerObligation program depth q.inputs q.goal q.expr of
-        Left why -> Left (Unknown why [] 0)
+        Left why -> Settled (Unknown why [] 0)
         Right ob -> case duplicateDeclarations ob.obPreamble of
-          [] -> Right ob
+          [] -> BySolver ob
           -- a duplicate binder is shadowed silently by the solver, so it is a
           -- defect in this command whatever the solver would answer
-          ds -> Left (Defect ("the emitted script declares " <> Text.intercalate ", " ds <> " twice"))
-  | otherwise = Left case q.range >>= (`Map.lookup` outcomes) of
-      Just (Assertion Holds) -> Evaluated OHolds "the evaluator found it TRUE"
-      Just (Assertion Fails) -> Evaluated OFails "the evaluator found it FALSE"
-      Just (Assertion a@(FailsBecause _)) -> Evaluated OFails (oneLine (prettyAssertionOutcome a))
-      -- a refusal is a designed outcome, exit 0, as under `l4 run`
-      Just (Assertion (Refused r)) -> Evaluated ORefused (oneLine (Text.unlines (prettyRefusal r)))
-      Just (Assertion (Errored exc)) -> Evaluated OError (oneLine (Text.unlines (prettyEvalException exc)))
-      Just (Reduction _) -> Unknown "the evaluator reported this #ASSERT as an #EVAL" [] 0
-      Nothing -> Unknown "the evaluator reported no result for this #ASSERT" [] 0
+          ds -> Settled (Defect ("the emitted script declares " <> Text.intercalate ", " ds <> " twice"))
+  | otherwise = ByEvaluator
 
 ----------------------------------------------------------------------------
 -- Solving, and the two-oracle check
@@ -797,8 +832,8 @@ settled desk chain q ob = do
     EvRaised msg | exact, says /= SaysRaises -> mismatch ("says it raises there: " <> msg)
                  | otherwise -> (\(p, m) -> Refuted (showPoint' p) ("the evaluator agrees: " <> what <> " raises there: " <> m))
                      <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
-    EvStopped msg -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
-                                 (Reason ("the evaluator " <> msg) Nothing ("raise " <> cfg.surface.option "timeout") : open))
+    EvStopped msg advice -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
+                                 (Reason ("the evaluator " <> msg) Nothing advice : open))
     EvUnread ty -> searched (Unknown ("it may fail, depending on a value of the type " <> ty) [unreadable ty])
     EvHolds | exact -> mismatch "says it holds there"
             | otherwise -> mayFail
@@ -825,7 +860,7 @@ settled desk chain q ob = do
   beyond partProof binding = evalFor (max 1 (allowed / 10)) binding >>= \case
     EvFails -> (\(p, _) -> found p "is FALSE there") <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
     EvRaised msg -> (\(p, m) -> found p ("raises there: " <> m)) <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
-    EvStopped msg -> partly (", where the evaluator " <> msg <> ": it may never end")
+    EvStopped msg _ -> partly (", where the evaluator " <> msg <> ": it may never end")
     EvRefused msg -> partly (", where the rules REFUSE: " <> msg)
     _ -> partly ""
    where
@@ -859,7 +894,7 @@ settled desk chain q ob = do
       | otherwise = do
           (took, r) <- timedFor (maybe allowed (\s -> min allowed (max (allowed / 50) (8 * s))) slowest) p
           let (stopped', slowest') = case r of
-                EvStopped _ -> (stopped + 1, slowest <|> Just 0)
+                EvStopped _ _ -> (stopped + 1, slowest <|> Just 0)
                 _ -> (stopped, Just (max took (fromMaybe 0 slowest)))
           either (pure . Left) (\acc' -> go stopped' slowest' acc' ps) (step acc p r)
   allowed = fromIntegral cfg.timeout
@@ -907,7 +942,7 @@ settled desk chain q ob = do
                       | otherwise -> bad ("says it refuses: " <> msg)
         EvOther said | null ob.obGaps -> bad said
                      | otherwise -> passed (Reason ("the evaluator " <> said) Nothing "")
-        EvStopped msg -> passed (Reason ("the evaluator " <> msg) Nothing ("raise " <> cfg.surface.option "timeout"))
+        EvStopped msg advice -> passed (Reason ("the evaluator " <> msg) Nothing advice)
     sizes = [ Reason ("the smallest value of the type of `" <> fv.fvName <> "` is too large for the evaluator") Nothing ""
             | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
 
@@ -934,17 +969,17 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
       MkModule _ here _ = tc.module'
       imported = any (\(fv, _) -> fv.fvUnique.moduleUri /= here) binding
       evaluate' = do
-        env <- if imported then evaluateImports desk.inp.evalConfig (bindAssumes values) (reverse (Rules.transitiveDependencies tc))
+        env <- if imported then evaluateImports desk.inp.evalConfig (bindAssumes values) tc
                else pure desk.inp.loaded.importEnv
         -- forced here, so that no part of it is worked out after its time
         execEvalExprInContextOfModule desk.inp.evalConfig tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module') >>= evaluate . force
-  mres <- timeout (ceiling (seconds * 1000000)) (crashSaid evaluate')
+  res <- keeping evaluationMemory seconds (crashSaid evaluate')
   took <- subtract before <$> getMonotonicTime
-  pure $ (took,) case mres of
-    Nothing -> EvStopped ("did not finish within " <> showSeconds seconds)
-    Just (Left crash) -> EvOther crash
-    Just (Right Nothing) -> EvOther "returned no result"
-    Just (Right (Just d)) -> case d.result of
+  pure $ (took,) case res of
+    Left stopped -> uncurry EvStopped (stoppedSaid desk.cfg seconds stopped)
+    Right (Left crash) -> EvOther crash
+    Right (Right Nothing) -> EvOther "returned no result"
+    Right (Right (Just d)) -> case d.result of
       -- Stuck on an ASSUME at a point where every ASSUME the lowering found
       -- has a value: one it could give none, or missed.
       Reduction (Reduced (MkNF (ValAssumed a))) -> EvOther (stuckOn a)
@@ -1007,8 +1042,8 @@ data EvalAt
   | EvUnread Text
     -- ^ it needed a value of this type, which has none to give
   | EvOther Text
-  | EvStopped Text
-    -- ^ a timeout, which is no answer
+  | EvStopped Text Text
+    -- ^ past its time or memory, which is no answer; and what to do about it
 
 -- | The proof check's points, 'pointLimit' at most: one for each row of
 -- 'combineRows', a value of each input at its position in the row.
@@ -1091,7 +1126,7 @@ simplest desk q same = go simplifyingSteps
    where
     try' (n :: Int) = \case
       p' : more | n > 0 -> evaluateAt desk q 0.5 p' >>= \case
-        (_, EvStopped _) -> pure (p, a)
+        (_, EvStopped _ _) -> pure (p, a)
         (_, r) -> maybe (try' (n - 1) more) (\a' -> go (n - 1) (p', a')) (same r)
       _ -> pure (p, a)
   simplerPoints = \case

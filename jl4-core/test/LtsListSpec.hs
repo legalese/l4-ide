@@ -166,11 +166,20 @@ spec = describe "the list" do
     it "is the soonest the machine confirmed, and whose it is" do
       txt <- textAt False 0 (module' rent [ "#TRACE c AT 0 WITH" ])
       txt `shouldSatisfy` has "Next deadline: 3 (Alice: deliver)"
+    it "is worked out of a WITHIN that is a name or a sum" do
+      txt <- textAt False 0 (Text.unlines $ prologue <>
+        [ "GIVETH DEONTIC Person Action"
+        , "c MEANS PARTY Alice MUST deliver WITHIN period PLUS 1"
+        , "period MEANS 7"
+        , "#TRACE c AT 2 WITH"
+        ])
+      txt `shouldSatisfy` has "Alice MUST deliver — due by 10 (8 from now)"
+      txt `shouldSatisfy` has "Next deadline: 10 (Alice: deliver)"
     it "names an obligation whose deadline could not be confirmed, and does not leave it out" do
       txt <- textAt False 0 (Text.unlines $ prologue <>
         [ "GIVETH DEONTIC Person Action"
         , "c MEANS PARTY Alice MUST deliver WITHIN period"
-        , "period MEANS 7"
+        , "ASSUME period IS A NUMBER"
         , "#TRACE c AT 0 WITH"
         ])
       txt `shouldSatisfy` has "Next deadline: not known here — Alice: deliver has a deadline this list could not work out"
