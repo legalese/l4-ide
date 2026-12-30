@@ -17,7 +17,7 @@
 -- installed ('withStubSolvers').
 -- The tests that need the real cvc5 go through 'withCvc5', which reports them
 -- PENDING when it is absent, as 'withZ3' does for z3.
-module CliTest.Prove (spec, fixtures) where
+module CliTest.Prove (spec, fixtures, withStubSolvers) where
 
 import Control.Exception (IOException, try)
 import Control.Monad (forM_, when)

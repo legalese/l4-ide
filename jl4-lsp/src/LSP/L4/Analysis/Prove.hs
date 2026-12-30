@@ -113,6 +113,7 @@ import L4.EvaluateLazy
 import L4.EvaluateLazy.Exceptions (EvalException (..), Refusal (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
+import L4.Prove.Pin (olderZ3Line, pinnedZ3)
 import L4.Prove.Lower
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
@@ -866,8 +867,10 @@ bySolver desk chain q ob said0 = do
     GotUnsat -> proof Proved
 
   open = gapReasons cfg.surface cfg.depth ob
+  -- a z3 older than the one l4 is tested with is not helped by more time
+  oldZ3 = chain.chFirst.solverName == "z3" && isJust (olderZ3Line pinnedZ3 chain.chFirst.solverVersion)
   slow why =
-    [ Reason "the solver ran out of time" Nothing ("raise " <> cfg.surface.option "timeout" <> if ob.obDeep then ", or lower " <> cfg.surface.option "depth" <> " (now " <> tshow ob.obDepth <> ")" else "")
+    [ Reason "the solver ran out of time" Nothing ((if oldZ3 then "use a newer z3" else "raise " <> cfg.surface.option "timeout") <> if ob.obDeep then ", or lower " <> cfg.surface.option "depth" <> " (now " <> tshow ob.obDepth <> ")" else "")
     | "timeout" `Text.isPrefixOf` why ]
 
   -- Ask one solver; where it gives no answer, the next, with the same script
@@ -1261,6 +1264,9 @@ data SolverReport = SolverReport
     -- ^ the second solver's version, or why it could not be asked
   , srReached :: Int
     -- ^ obligations the first solver gave no answer to
+  , srOlder :: Maybe Text
+    -- ^ a line to say, once, that z3 ran out of time on a claim that stayed
+    -- unknown, and is older than the one l4 is tested with ('olderZ3Line')
   }
 
 solverReport :: [Row] -> Chain -> IO SolverReport
@@ -1269,7 +1275,16 @@ solverReport rows chain = do
   secondSolver <- case chain.chSecond of
     Just sc | reached > 0 -> fmap (fmap (fmap (.solverVersion))) sc.scPeek
     _ -> pure Nothing
-  pure (SolverReport chain.chFirst.solverVersion chain.chFirst.solverName secondSolver reached)
+  -- by the record of who gave no answer and why; z3 is one of the chain's
+  let z3TimedOut = or
+        [ True
+        | r <- rows, Unknown {} <- [r.rowResult], Just a <- [r.rowAsked]
+        , (name, why) <- a.askedNoAnswer, name == "z3", "timeout after " `Text.isPrefixOf` why
+        ]
+  z3 <- if not z3TimedOut then pure Nothing else do
+    other <- maybe (pure Nothing) (.scPeek) chain.chSecond
+    pure (find ((== "z3") . (.solverName)) (chain.chFirst : [ s | Just (Right s) <- [other] ]))
+  pure (SolverReport chain.chFirst.solverVersion chain.chFirst.solverName secondSolver reached (z3 >>= olderZ3Line pinnedZ3 . (.solverVersion)))
 
 -- | The verdict word of a row, as both reports name it.
 verdictWord :: Verdict -> Text
@@ -1413,6 +1428,7 @@ proveText style file r =
             [ "second solver: " <> why <> ", so " <> countOf s.srReached "question" <> " " <> s.srFirstName
                 <> " gave no answer to " <> (if s.srReached == 1 then "was" else "were") <> " not retried" ]
           Nothing -> []
+      <> maybeToList s.srOlder
 
 alwaysNote :: Bool -> Text
 alwaysNote b = "it is never " <> no <> ": " <> yes <> " is the only answer it gives"
@@ -1474,7 +1490,8 @@ proveJson file r =
     , "noAnswerFrom" Aeson..= [ Aeson.object [ "solver" Aeson..= n, "reason" Aeson..= why ] | (n, why) <- a.askedNoAnswer ]
     ]
   solverJson s =
-    [ Aeson.object [ "version" Aeson..= s.srFirst, "role" Aeson..= ("first" :: Text) ] ]
+    [ Aeson.object $ [ "version" Aeson..= s.srFirst, "role" Aeson..= ("first" :: Text) ]
+        <> [ "note" Aeson..= n | Just n <- [s.srOlder] ] ]
     <> case s.srSecond of
          Just (Right v) -> [ Aeson.object [ "version" Aeson..= v, "role" Aeson..= ("second" :: Text), "asked" Aeson..= s.srReached ] ]
          _ -> []

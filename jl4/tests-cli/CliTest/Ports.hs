@@ -5,13 +5,15 @@ module CliTest.Ports (spec) where
 
 import Control.Monad (forM_)
 import Data.Aeson (Value)
-import Data.List (isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
 
 import CliTest.Common
+import CliTest.Prove (withStubSolvers)
 import CliTest.Report hiding (fixtures)
+import CliTest.StubReply (StubReply (..))
 
 -- | A decision of a @l4 verify --format json@ report, by its name. A decision
 -- the report does not list fails the test.
@@ -75,5 +77,15 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     said "redundant" `shouldSatisfy` \ms -> not (null ms) && not (any ("where the rule answers" `isPrefixOf`) ms)
     forM_ mayRefuseWithFindings \name ->
       (name, said name) `shouldSatisfy` \(_, ms) -> not (null ms) && all ("where the rule answers, " `isPrefixOf`) ms
+
+  -- P22: a z3 older than the one l4 is tested with is not helped by more time,
+  -- and the report says so, once, however many claims it ran out of time on.
+  it "prove: says, once, that a z3 which ran out of time is old" $
+    withStubSolvers [("z3", Hangs)] \dir env -> do
+      writeFile (dir </> "z3.says-version") "Z3 version 4.8.12 - 64 bit\n"
+      (_, out, _) <- run (Just env) ["prove", "--timeout", "1", fixtureDir </> "ports-old-z3.l4"]
+      length [ () | l <- lines out, "is older than" `isInfixOf` l ] `shouldBe` 1
+      out `shouldSatisfy` ("z3 4.8.12 is older than" `isInfixOf`)
+      out `shouldNotSatisfy` ("raise --timeout" `isInfixOf`)
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]
