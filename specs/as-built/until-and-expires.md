@@ -61,7 +61,8 @@ Cancelled on day 12: the deposit is due by 17, the seller's payment still by 24.
   One act that ends both starts only what follows the outer.
 - B11. An act by the wrong party, or before the part began, ends nothing.
   If the last day was over before the part began, nothing is owed or follows, with a note.
-  `EXPIRES AFTER -5` is accepted today; whether it is refused waits for Meng (an open pull request, #1600, would do it).
+  `EXPIRES AFTER -5`, a negative count written out, is a check error (`check/negative-window-offset`, legalese/l4-ide#1573); the ruling names only the two edges of a window, so this is decided by Claude 2026-12-29, pending Meng's review.
+  A negative count that is worked out is not seen by the check and runs as written.
 - B12. A notice names the last day:
 
   ```l4

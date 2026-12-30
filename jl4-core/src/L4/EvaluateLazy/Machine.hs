@@ -247,7 +247,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
-import L4.Utils.Calendar (formatDateIso, formatDateParts)
+import L4.Utils.Calendar (calendarDay, formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
@@ -11308,14 +11308,17 @@ namesConstructor s n = s == nameToText (TypeCheck.getName n) || s == jsonConName
 -- 2026-11-20). A value longer than 'jsonInMessageLimit' characters is cut
 -- there, and the message says so, and how long it was.
 jsonForMessage :: Aeson.Value -> Text
-jsonForMessage v
+jsonForMessage v = cutForMessage (TE.decodeUtf8 (BSL.toStrict (Aeson.encode v)))
+
+-- | A text for an error message, cut at 'jsonInMessageLimit' characters, with
+-- how many characters it had.
+cutForMessage :: Text -> Text
+cutForMessage t
   | Text.length t <= jsonInMessageLimit = t
   | otherwise =
       Text.take jsonInMessageLimit t
         <> "... (the first " <> Text.pack (show jsonInMessageLimit)
         <> " of " <> Text.pack (show (Text.length t)) <> " characters)"
- where
-  t = TE.decodeUtf8 (BSL.toStrict (Aeson.encode v))
 
 -- | How much of a refused JSON value an error message shows.
 jsonInMessageLimit :: Int
@@ -11513,13 +11516,16 @@ jsonValueToWHNF jsonValue = case jsonValue of
 
 -- | JSON as aeson reads it, unless a number in it has a power of ten too long
 -- for a machine integer, which aeson reads as another power
--- ('powerOverflows').
+-- ('powerOverflows'). The text is parsed first and looked at for such a power
+-- only when it is JSON: a text that is not JSON is a 'Left', whatever it has in
+-- it. (Decided by Claude 2026-12-30, pending Meng's review: this departs from
+-- main, which looks at the text before it is parsed and so refuses `error id
+-- 3e1234567890`, which is not JSON, where this gives a 'Left'.)
 decodeJsonText :: Text -> Machine (Either String Aeson.Value)
 decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
-  -- a text that is not JSON is the caller's LEFT, whatever digits are in it
   Left err -> pure (Left err)
   Right value -> case overflowing json of
-    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> cutForMessage n
     Nothing -> pure (Right value)
  where
   overflowing t = case Text.uncons next of
@@ -11528,7 +11534,7 @@ decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
     _ | powerOverflows number -> Just number
       | otherwise -> overflowing after
    where
-    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    next = Text.dropWhile (\c -> c /= '"' && c /= '-' && not (Char.isDigit c)) t
     (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
   afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
     Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
@@ -12048,13 +12054,9 @@ runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dInt <- expectWhole "DATE_FROM_DMY expects integer day" dNum
   mInt <- expectWhole "DATE_FROM_DMY expects integer month" mNum
   yInt <- expectWhole "DATE_FROM_DMY expects integer year" yNum
-  -- The month and the day are Ints to Data.Time, and 'fromInteger' to an Int
-  -- wraps modulo 2^64: the month 2^64 + 1 was January. A month outside 1 to 12 and a
-  -- day outside 1 to 31 are no month and no day, whatever Int they would wrap to,
-  -- so they are checked as the Integers they are, before they are converted.
-  -- (The year is an Integer to Data.Time, and does not wrap.)
-  let monthAndDayCouldBe = mInt >= 1 && mInt <= 12 && dInt >= 1 && dInt <= 31
-  case if monthAndDayCouldBe then Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) else Nothing of
+  -- The month and the day are checked as the Integers they are, before they are
+  -- converted to Ints, which wrap modulo 2^64 ('calendarDay').
+  case calendarDay yInt mInt dInt of
     Just day -> continueBackward (ValDate day)
     Nothing ->
       userException $ UserError $

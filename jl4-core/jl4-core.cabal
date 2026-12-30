@@ -264,6 +264,7 @@ library
     L4.Utils.Calendar
     L4.Utils.IntervalMap
     L4.Utils.RevList
+    L4.PeriodWords
     L4.Utils.Ratio
     L4.Coverage.Rungs
     L4.Coverage.RungsOurs

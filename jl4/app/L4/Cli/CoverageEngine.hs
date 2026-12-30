@@ -135,7 +135,7 @@ import qualified L4.Decision.QueryPlan as QP
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Machine (pattern ValBool)
-import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), InternalEvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop, prettyEvalException)
+import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), LimitStopped (..), UserEvalException (..), isLimitStop, prettyEvalException)
 import Control.Exception (handle, throwIO)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Print (prettyLayout)
@@ -162,7 +162,8 @@ candidateLimit :: Integer
 candidateLimit = 4096
 
 -- | After this many evaluations of one search of a decision that went over the step bound (a batch of candidates, a
--- candidate on its own, a replay of the solver's witness), the search tries no more candidates and replays no more of the
+-- candidate on its own, a replay of the solver's witness; the replay of that witness in a window is the same replay and is not
+-- counted again), the search tries no more candidates and replays no more of the
 -- solver's witnesses; what is left is not tried, or undecided, and never impossible. It does not count the evaluations of
 -- the probe for heavy values ('probeBudget') or the answers at witnesses ('answerBudget'), each of which has a count of its
 -- own. A decision that is read at rung level after the leaf level has two searches, each with counts of its own. 8 is the
@@ -227,6 +228,18 @@ batchChunk = 16
 -- ruled.)
 perCombination :: Int
 perCombination = 8
+
+-- | The widths of the windows that 'viaSolver' tries, in turn, for a number input whose solver witness went over the step
+-- bound: 16, 64, 256 and so on by fours, up to four times the sum of the numbers the rule writes (and 16), which is the last.
+-- The sum is wide enough that a comparison of an input with a sum of the rule's literals still has a witness in the last
+-- window, and narrow enough that a combination that needs a number far past anything the rule writes (a month
+-- of a million, from a date in the year 100000) has none in any. Narrowest first, because what a step
+-- count grows with is the size of a number, and the first width at which the combination has a model is the cheapest by
+-- about a factor of four. (Decided by Claude 2026-12-30, pending Meng's review.)
+windowWidths :: [Rational] -> [Rational]
+windowWidths literals = takeWhile (< top) [ fromInteger (16 * 4 ^ j) | j <- [0 :: Int ..] ] <> [top]
+ where
+  top = 4 * (16 + sum (map abs literals))
 
 -- | What a coverage run needs from the file it reads.
 data CoverEnv ans = CoverEnv
@@ -871,7 +884,11 @@ coverTargetWith ce t
     if isGot r then pure (bs, done <> [r], rest) else untilGot ab bs (done <> [r]) rest
 
   -- The decision's answer at one witness, within the step bound; not worked out once the answers' count is spent.
-  answerAt ab fromSolver args = do
+  answerAt = answerAtCounting True
+  -- 'False' for the answer at a solver's witness that was given again in a window: it is the same answer as that of the first
+  -- witness, which was counted, so the answers' count is not spent twice for one combination (decided by Claude 2026-12-30,
+  -- pending Meng's review).
+  answerAtCounting counting ab fromSolver args = do
     spent <- isSpent ab
     if spent
       then pure Skipped
@@ -882,7 +899,7 @@ coverTargetWith ce t
             { rowArgs = args
             , rowArgsText = map (oneLine . prettyLayout . exactValue) args
             , rowAnswer = a, rowFromSolver = fromSolver })
-          OverSteps -> noteStop ab >> pure TooLong
+          OverSteps -> when counting (noteStop ab) >> pure TooLong
           -- the decision raises an error at this witness (smucclaw/l4-ide#1096): the reason names the error and the input, and a
           -- bucket with such a witness is undecided, as it was. That is not a witness left out for going over the step bound
           Raised err -> pure (Failed ("L4 raises an error" <> maybe "" (" at " <>) (inputsText args) <> ": \"" <> err <> "\""))
@@ -926,6 +943,19 @@ coverTargetWith ce t
   -- cautiously ('asCautious'), its @unsat@ may rule out an input L4 gives a
   -- value at, so the solver is asked again without definedness, and only an
   -- @unsat@ there is impossible (from main's #938).
+  --
+  -- A witness that goes over the step bound, in its conditions or in the decision's answer, is not the end: the solver may
+  -- choose any number, and the library's Date, say, takes about two steps for each month, so a month of thousands is within
+  -- its leave. The solver is asked once more, with each number held in a window about zero (an input that is a number, and each
+  -- number in a field of a record input to 'windowDepth' records deep, each its own, and not a date), the narrowest of
+  -- 'windowWidths' in which the combination has a model for it (the numbers in turn, each with the windows before it kept, and one
+  -- with no model at any width left free), and what it gives there is replayed as the first was: nothing is believed that L4
+  -- did not evaluate. An @unsat@ in a window says only that no input lies in it, never that the combination is impossible.
+  -- The combination is undecided, with the reason that the first witness had (its conditions or its answer went over the
+  -- bound), where the second witness goes over the bound too, where the solver says unknown, fails or runs out of time in a
+  -- window (it is not asked again at a wider one), where the count of stops, or for an answer the count of answers, was spent
+  -- before a window was asked for, and where no number has a window with a model. A second witness that does not realise the combination is an encoding defect, as the first would be
+  -- (decided by Claude 2026-12-30, pending Meng's review).
   viaSolver sb ab params exprs space bs = Bucket bs <$> solveOnce True (space.asScript bs)
    where
     solveOnce withDefinedness script = case ce.ceSolver of
@@ -939,28 +969,76 @@ coverTargetWith ce t
             Just CsUnsat
               | withDefinedness && space.asCautious -> solveOnce False (space.asUnguarded bs)
               | otherwise -> pure Impossible
-            Just CsSat | (SList pairs : _) <- rest -> do
-              let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
-                  lifted = for space.asSpace.obFree \fv ->
-                    maybe (Left ("no value for " <> fv.fvName)) (first modelErrorText . liftModelValue space.asSpace fv.fvSort)
-                          (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
-              case lifted of
-                Left why -> pure (Undecided why)
-                Right args -> do
-                  spent <- isSpent sb
-                  if spent
-                    then pure (Undecided (budgetReason "not replayed" "evaluations" stopBudget))
-                    else do
-                      v <- oneVector sb params exprs args
-                      case v of
-                        Vec bs' | bs' == bs -> statusOfAnswers . (: []) <$> answerAt ab True args
-                        -- never Impossible for this: the solver said sat, and a bound says nothing about L4's answer
-                        _ | isOutOfReach v -> pure (Undecided ("the solver's witness for a combination takes more than " <> stepsText <> " to evaluate in L4 (--max-steps), so L4 did not confirm it"))
-                        _ -> pure (Undecided (if withDefinedness
-                          then "the solver's witness for a combination does not realise it in L4 (an encoding defect)"
-                          else "ruled out only by reading a record built with a field that may raise as raising whole, which L4 does not"))
+            Just CsSat | (SList pairs : _) <- rest -> replayModel withDefinedness FirstWitness solver pairs
             _ -> pure (Undecided ("the solver said unknown for a combination" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear))
           _ -> pure (Undecided "unreadable solver output")
+
+    -- The witness of a model, replayed in L4. For the solver's first witness the attempt is 'FirstWitness'; the witness that the
+    -- solver gave again in a window is the 'SecondWitness' of it, and carries the status of the first, which is what it is
+    -- where the second goes over the bound too. The replay of the second is the same replay as the first and is not counted
+    -- in the stops again ('oneVectorCounting'), and nor is its answer in the answers' count ('answerAtCounting'). A window is
+    -- asked for where the conditions at the first witness go over the bound, and where they do not and the decision's answer does.
+    replayModel withDefinedness attempt solver pairs = do
+      let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
+          lifted = for space.asSpace.obFree \fv ->
+            maybe (Left ("no value for " <> fv.fvName)) (first modelErrorText . liftModelValue space.asSpace fv.fvSort)
+                  (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
+          isFirst = case attempt of { FirstWitness -> True; SecondWitness _ -> False }
+          -- where this witness goes over the bound: the first asks for another in a window, if the count of the budget that it
+          -- went over is not spent; the second says what the first did
+          overTheBound budget firstStatus = case attempt of
+            SecondWitness again -> pure again
+            FirstWitness -> do
+              spentNow <- isSpent budget
+              narrower <- if spentNow then pure Nothing else inWindow withDefinedness solver
+              maybe (pure firstStatus) (replayModel withDefinedness (SecondWitness firstStatus) solver) narrower
+      case lifted of
+        Left why -> pure (Undecided why)
+        Right args -> do
+          spent <- isSpent sb
+          if spent
+            then pure (Undecided (budgetReason "not replayed" "evaluations" stopBudget))
+            else do
+              v <- oneVectorCounting isFirst sb params exprs args
+              case v of
+                Vec bs' | bs' == bs -> do
+                  answer <- answerAtCounting isFirst ab True args
+                  if isTooLong answer
+                    then overTheBound ab (statusOfAnswers [answer])
+                    else pure (statusOfAnswers [answer])
+                -- never Impossible for this: the solver said sat, and a bound says nothing about L4's answer
+                _ | isOutOfReach v -> overTheBound sb tooDear
+                _ -> pure (Undecided (if withDefinedness
+                  then "the solver's witness for a combination does not realise it in L4 (an encoding defect)"
+                  else "ruled out only by reading a record built with a field that may raise as raising whole, which L4 does not"))
+
+    tooDear = Undecided ("the solver's witness for a combination takes more than " <> stepsText <> " to evaluate in L4 (--max-steps), so L4 did not confirm it")
+
+    -- The model of a question with each number held in a window ('asNumbers': an input that is a number, and each number in a field
+    -- of a record input, each its own), each in turn at the
+    -- narrowest width of 'windowWidths' at which the combination still has a model (the inputs after it left free), and the
+    -- windows of those before it kept. An input that has no model at any width is left free, and the search goes on to the
+    -- next with the windows and the model that it has. The last model holds every input that got a window in it. Nothing
+    -- where no input got one, and where the solver fails or gives up (a failure or an @unknown@ is not tried at a wider
+    -- width, nor for the next input, so that a solver that does not decide costs one time limit and not one for each).
+    inWindow withDefinedness solver = go [] Nothing space.asNumbers
+     where
+      go _ model [] = pure model
+      go fixed model (sym : more) = do
+        found <- firstModel [ fixed <> [(sym, w)] | w <- windowWidths space.asSpace.obLiterals ]
+        case found of
+          GaveUp -> pure Nothing
+          NoModel -> go fixed model more
+          Model windows pairs -> go windows (Just pairs) more
+      firstModel [] = pure NoModel
+      firstModel (windows : wider) = do
+        out <- solver.solverRun ce.ceSolverSecs (space.asWithin withDefinedness windows bs)
+        case out of
+          Right txt | Right (answer : rest) <- parseSExprs txt -> case readCheckSat answer of
+            Just CsSat | (SList pairs : _) <- rest -> pure (Model windows pairs)
+            Just CsUnsat -> firstModel wider
+            _ -> pure GaveUp
+          _ -> pure GaveUp
 
   -- Each candidate's values for the conditions, by the evaluator: 'Nothing'
   -- when one raises (or does not reduce to a Boolean) there. Evaluated in
@@ -996,7 +1074,12 @@ coverTargetWith ce t
 
   -- One candidate's values, evaluated alone: at the step bound where there is one. Not evaluated (and 'Unreached') once the
   -- count of stops it is given is spent.
-  oneVector sb params atoms c = do
+  oneVector sb = oneVectorCounting True sb
+  -- 'False' for the replay of a solver's witness in a window, which is the same replay as that of the first witness it
+  -- stands for, and counts with it: a stop is noted once for each witness replayed, not once for each evaluation, so that
+  -- the counts that were reported before a window was asked for are the counts that are (decided by Claude 2026-12-30,
+  -- pending Meng's review).
+  oneVectorCounting counting sb params atoms c = do
     spent <- isSpent sb
     if spent
       then pure Unreached
@@ -1004,7 +1087,7 @@ coverTargetWith ce t
         r1 <- evalExprFor 1 (bindAt params c (List emptyAnno atoms))
         case r1 of
           Value nf -> pure (maybe NoVec Vec (boolsOf nf))
-          OverSteps -> noteStop sb >> pure Dropped
+          OverSteps -> when counting (noteStop sb) >> pure Dropped
           Raised _ -> pure NoVec
           NoValue -> pure NoVec
 
@@ -1040,16 +1123,11 @@ coverTargetWith ce t
         | Reduction (ReducedErrored exc) <- d.result, isLimitStop exc ->
             throwIO (LimitStopped (Text.unwords (prettyEvalException exc)))
         -- an internal error of the evaluator, such as the sandbox's refusal of a FETCH, is not one that a rule's author can cause, and
-        -- is not a raise ('l4 prove' decides it so, 'evalExprIn'): it gives no value, as it always has; except that DATE_FROM_DMY of
-        -- a day, a month or a year that is not a whole number is, since the rule's author can cause it
-        | Reduction (ReducedErrored (InternalEvalException ie)) <- d.result, not (isDateFromDmyInteger ie) -> pure NoValue
+        -- is not a raise ('l4 prove' decides it so, 'evalExprIn'): it gives no value, as it always has
+        | Reduction (ReducedErrored (InternalEvalException _)) <- d.result -> pure NoValue
         -- any other error is a raise: a stop at a limit has been thrown above, and is not "raises". A stack overflow is a raise
         | Reduction (ReducedErrored exc) <- d.result -> pure (Raised (oneLine (Text.unwords (prettyEvalException exc))))
       _ -> pure NoValue
-
-  isDateFromDmyInteger = \case
-    RuntimeTypeError msg -> "DATE_FROM_DMY expects integer" `Text.isPrefixOf` msg
-    _ -> False
 
   isStepStop = \case
     UserEvalException (OverBudget (ClosureApplications {})) -> True
@@ -1074,6 +1152,13 @@ coverTargetWith ce t
   boolsOf nf = listOf nf >>= traverse \case
     MkNF (ValBool b) -> Just b
     _ -> Nothing
+
+-- | The attempt at a solver's witness: the first, or the one that the solver gave again in a window, with the status of the first.
+data Attempt ans = FirstWitness | SecondWitness (BucketStatus ans)
+
+-- | What the question of one window of one input came to: a model, none at any width (the input is left free), or the solver
+-- failed or gave up.
+data WindowAnswer = Model [(Text, Rational)] [SExpr] | NoModel | GaveUp
 
 -- | What a witness's answer came to.
 data Answer ans

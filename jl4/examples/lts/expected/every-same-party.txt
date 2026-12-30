@@ -8,8 +8,8 @@
   What could not be tried:
     - Tenant OF "Bob" does Sign OF (Tenant OF "Bob") now (at 0) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
     - Tenant OF "Bob" does Sign OF (Tenant OF "Bob") now (at 0) — no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons
-    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here
-    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here
+    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER reads `open`, an input of the rule, which the contract has not worked out yet, so its deadline is not known here
+    - time runs out on Tenant OF "Bob" MUST Sign t — the AFTER reads `open`, an input of the rule, which the contract has not worked out yet, so its deadline is not known here
 
   Next deadline: not known here — Tenant OF "Bob": Sign OF (Tenant OF "Bob"); Tenant OF "Bob": Sign OF (Tenant OF "Bob") have a deadline this list could not work out
 

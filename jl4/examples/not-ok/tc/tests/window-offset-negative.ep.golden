@@ -1,0 +1,55 @@
+-- A count written out as a negative number after AFTER or WITHIN is refused,
+-- on both edges (card A8, ruled 2026-09-21; legalese/l4-ide#1573), and after
+-- EXPIRES AFTER, which A8 does not name (decided by Claude 2026-12-29, pending
+-- Meng's review). The window
+-- opens, and the deadline falls, a count after the day it is counted from. A
+-- count that is worked out (the last rule here) is not read by the checker.
+IMPORT prelude
+IMPORT periods
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Action IS ONE OF pay
+
+GIVETH A DEONTIC Person Action
+`opens before it exists` MEANS
+  PARTY Ann MUST pay AFTER -3 WITHIN 30
+
+GIVETH A DEONTIC Person Action
+`closes before it opens` MEANS
+  PARTY Ann MUST pay WITHIN -3
+
+GIVETH A DEONTIC Person Action
+`negative anchored` MEANS
+  PARTY Ann MUST pay WITHIN -3 OF 10
+
+GIVETH A DEONTIC Person Action
+`negative period` MEANS
+  PARTY Ann MUST pay AFTER -3 days WITHIN 10
+
+GIVETH A DEONTIC Person Action
+`negative group` MEANS
+  EVERY person IN (LIST Ann, Bob)
+    MUST pay
+    ONCE ALL HAVE WITHIN -5 OF 0
+
+GIVETH A DEONTIC Person Action
+`negative count by name` MEANS
+  PARTY Ann MUST pay WITHIN (days WITH n IS -3)
+
+GIVETH A DEONTIC Person Action
+`negative percentage` MEANS
+  PARTY Ann MUST pay WITHIN -3%
+
+-- a term that ends before it begins is the same slip (card A8 speaks of the
+-- two edges of a window; the term is held to it as well, decided by Claude
+-- 2026-12-29, pending Meng's review)
+GIVETH A DEONTIC Person Action
+`expires after a negative count` MEANS
+  EXPIRES AFTER -3
+    PARTY Ann MUST pay WITHIN 100
+
+-- not refused: the count is worked out
+GIVETH A DEONTIC Person Action
+`computed offset` MEANS
+  PARTY Ann MUST pay AFTER (0 MINUS 3) WITHIN 10
+

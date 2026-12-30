@@ -19,7 +19,7 @@ import qualified Data.Set as Set
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..))
 import L4.Prove.LowerOurs
-  ( AtomSpace (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
+  ( AtomSpace (..), FreeVar (..), Obligation (..), ProveEnv, Sort (..), libraryDateBuiltins, AtomDates (..), lowerAtoms, libraryDateDefinitions, libraryDatesBuiltinsUsed
   , libraryDatesOf, mkProveEnv, noParts, normalisedDefinition, normalisedText, proofSampleValues, proveDecides, sampleValues )
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
@@ -305,6 +305,47 @@ spec = describe "L4.Prove.Smt" $ do
           t `shouldSatisfy` Text.isInfixOf "(|l4.olemma| |l4_d| |l4_e|)"
           -- no call of the library's order is in the script: the node is lowered as the comparison of the two dates
           t `shouldNotSatisfy` Text.isInfixOf "|l4fact_____GEQ____|"
+
+    -- `l4 coverage` asks the solver a second time, with each number input held in a window, where its first witness for a
+    -- combination takes more steps than the bound (decided by Claude 2026-12-30, pending Meng's review). The window is one
+    -- assertion for an input, written just before the check, and a script with none is the script that was asked for before.
+    it "writes a window on a number input as one assertion before the check, and none where none is asked for" $ do
+      let numbers = Text.unlines
+            [ "GIVEN x IS A NUMBER", "      y IS A NUMBER", "GIVETH A BOOLEAN", "`two numbers` x y MEANS x AT LEAST 5 AND y AT MOST 2" ]
+      (r, n) <- atoms AtomsReadDates numbers "two numbers"
+      case r of
+        Left why -> expectationFailure ("refused: " <> Text.unpack why)
+        Right sp -> do
+          let bs = replicate n True
+              symbolOf nm = case [ fv.fvSymbol | fv <- sp.asSpace.obFree, fv.fvName == nm ] of
+                sym : _ -> sym
+                [] -> nm
+              window sym w = "(assert (and (<= (- " <> w <> ") " <> sym <> ") (<= " <> sym <> " " <> w <> ")))"
+              withWindows = sp.asWithin True [(symbolOf "x", 16), (symbolOf "y", 5 / 2)] bs
+          sp.asWithin True [] bs `shouldBe` sp.asScript bs
+          sp.asWithin False [] bs `shouldBe` sp.asUnguarded bs
+          -- the lines of the script that was asked for, with the two windows in front of the check and nowhere else
+          let (upToCheck, fromCheck) = break (== "(check-sat)") (Text.lines (sp.asScript bs))
+          Text.lines withWindows `shouldBe`
+            (upToCheck <> [window (symbolOf "x") "16.0", window (symbolOf "y") "(/ 5.0 2.0)"] <> fromCheck)
+
+    -- A number in a field of a record input is held too, each on its own; an input that holds none is not listed
+    it "holds each number in the fields of a record input in a window of its own, and lists only the numbers" $ do
+      let claim = Text.unlines
+            [ "DECLARE Claim HAS", "  month IS A NUMBER", "  amount IS A NUMBER", ""
+            , "GIVEN c IS A Claim", "      b IS A BOOLEAN", "GIVETH A BOOLEAN"
+            , "`big claim` c b MEANS (c's amount) AT LEAST 5 AND b" ]
+      (r, n) <- atoms AtomsReadDates claim "big claim"
+      case r of
+        Left why -> expectationFailure ("refused: " <> Text.unpack why)
+        Right sp -> do
+          let windowLines = filter ("(assert (and (<= (- 16.0) " `Text.isPrefixOf`) . Text.lines
+              asked windows = windowLines (sp.asWithin True [ (k, 16) | k <- windows ] (replicate n True))
+          length sp.asNumbers `shouldBe` 2
+          -- both are listed, and one window is one line, whichever is asked for
+          length (asked sp.asNumbers) `shouldBe` 2
+          [ length (asked [k]) | k <- sp.asNumbers ] `shouldBe` [1, 1]
+          asked ["|l4_b|"] `shouldBe` []
 
     it "states no fact and declares no day number where dates are read and no day number is reached" $ do
       let order = Text.unlines

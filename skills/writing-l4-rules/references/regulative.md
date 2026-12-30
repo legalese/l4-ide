@@ -208,7 +208,8 @@ PARTY Alice  MUST pay 100 WITHIN 30          -- days, by this file's convention
 
 With `IMPORT periods`, `WITHIN` and `AFTER` also take a calendar period, which records its unit:
 `WITHIN 2 months`, or `days`, `weeks` and `years`, each with a singular that goes with any count
-(`WITHIN 1 month`, `WITHIN 3 month`). A period is counted on a `#TRACE` that starts at a date and
+(`WITHIN 1 month`, `WITHIN 3 month`). A count of months or years is a whole
+number, and `WITHIN 1.5 months` is a check error. A period is counted on a `#TRACE` that starts at a date and
 refused, when the rule reaches it, on one that starts at a number; see
 `doc/reference/regulative/periods.md`.
 
@@ -225,8 +226,8 @@ and goes quiet does not postpone its own cure period). One event can
 therefore be past several `LEST` windows at once; it is handed to each in
 turn until it reaches the first whose window is open, whatever the
 deadlines in between did. A `LEST` that names itself with a window that is
-never open — `WITHIN 0`, a negative `WITHIN`, or an anchored deadline that
-never moves — is refused at run time as a chain that cannot end; give a
+never open — `WITHIN 0`, a negative `WITHIN` that is worked out (one written out
+is a check error), or an anchored deadline that never moves — is refused at run time as a chain that cannot end; give a
 recursive `LEST` a positive `WITHIN`.
 
 `WITHIN d OF anchor` anchors the deadline (built 2026-09-15): `OF THE JOIN`,
@@ -544,7 +545,7 @@ GIVETH A DEONTIC Party Act
 - **Kept:** what a `LEST` led to, and a breach. **Dropped:** every other duty, ban and permission of the part, with a note for each duty.
 - **An earned price is dropped too**, because it follows a performance and not a failure. Write it beside: `PARTY Provider MAY work WITHIN n HENCE (PARTY Customer MUST pay …)`, and in a contract that repeats, `HENCE (… RAND the same clause)`. Two prices open at once are met by one payment unless the act names what it pays for. `l4 check` warns (`lint/ending-drops-a-duty`) where a duty of one party follows a `MUST` of the other; it does not warn after a `MAY`, of a ban, or of a party's duty after its own act.
 - **For cause:** `PROVIDED EVER FAILED (PARTY Provider MUST deliver)`, or `PROVIDED OUTSTANDING (PARTY Provider MUST deliver UNDER LEST)` for a failure still open. The duty asked about needs a `LEST`, since without one its failure is a breach, and a breach is not undone. One `_` for each field of the act: `MUST pay _ _`; a value there does not parse. In a contract that repeats, `UNCURED` stays true after the cure, because the cure leads on to the next round: ask `OUTSTANDING`.
-- **A breach ends everything, the power to end included.** "May terminate while a fee remains unpaid" needs the debt to stay open: let the last `LEST` lead to a duty with no `WITHIN`, and ask whether that is `OUTSTANDING`.
+- **A breach stays the answer.** An ending after it still drops what is pending and starts its `HENCE`, but the answer shows only the breach. A power that asks for `OUTSTANDING` is gone after it. "May terminate while a fee remains unpaid" needs the debt to stay open: let the last `LEST` lead to a duty with no `WITHIN`, and ask whether that is `OUTSTANDING`.
 - `l4 explore` refuses such a contract (exit 1), and so does `l4 export bpmn`. `l4 state-graph` draws it. `l4 lts` reads it, unless the file asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like).
 
 ---

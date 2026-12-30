@@ -261,6 +261,7 @@ test-suite l4-cli-test
     CliTest.HangupHeard
     CliTest.NumberTraceClock
     CliTest.AnswerWhole
+    CliTest.PeriodCounts
     CliTest.MissingImport
     CliTest.StampOrder
     CliTest.TraceOrder

@@ -1,0 +1,122 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from period-count-not-whole.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: periods from period-count-not-whole.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: prelude from period-count-not-whole.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: periods from period-count-not-whole.l4Debug | [Import Resolution] Checking VFS URIs: project:/periods.l4, periods.l4, periods.l4Debug | [Import Resolution] VFS MISS: project:/periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Debug | [Import Resolution] VFS MISS: periods.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/periods.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | [Import Resolution] Resolving import: daydate from periods.l4Debug | [Import Resolution] Checking VFS URIs: project:/daydate.l4, daydate.l4, daydate.l4Debug | [Import Resolution] VFS MISS: project:/daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Debug | [Import Resolution] VFS MISS: daydate.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/daydate.l4Info | [Import Resolution] Resolving import: date-compat from daydate.l4Debug | [Import Resolution] Checking VFS URIs: project:/date-compat.l4, date-compat.l4, date-compat.l4Debug | [Import Resolution] VFS MISS: project:/date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Debug | [Import Resolution] VFS MISS: date-compat.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/date-compat.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 14:29-14:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 1.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 18:29-18:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of years counts whole years: 7.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 22:28-22:31
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 0.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 22:45-22:48
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of years counts whole years: 2.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 26:29-26:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 1.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 30:47-30:50
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 1.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 34:29-34:33
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 1.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.
+
+File: period-count-not-whole.l4
+  Hidden: no
+  Range: 38:17-38:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/period-count-not-whole
+  Message:
+    A period of months counts whole months: 1.5 is not a whole number.
+
+    A month or a year is not a fixed number of days, so a part of one has no agreed
+    last day, and a deadline that quietly counted only the whole ones would be a
+    different deadline from the one written. Write a whole count (2 months, or 18
+    months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction
+    is allowed.

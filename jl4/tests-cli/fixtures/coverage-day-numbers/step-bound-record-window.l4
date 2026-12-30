@@ -1,0 +1,14 @@
+-- The numbers of a record input are held in a window each: `amount` is at least 20000, which no window up to four times the sum of the numbers that the rule
+-- writes (4200) holds, so it is left free, and `month` is held at 16 and then at 13 or more (a stub in the test gives the models). The month of the library's Date
+-- takes about two steps for each month, so a month of 6000, which is what the stub gives first, goes over the 3000 steps that the test allows.
+IMPORT daydate
+
+DECLARE Claim HAS
+  month IS A NUMBER
+  amount IS A NUMBER
+
+GIVEN c IS A Claim
+GIVETH A BOOLEAN
+`share record` c MEANS
+      (c's amount DIVIDED BY 20) AT LEAST 1000
+  AND Date 1 (c's month) 1 AT LEAST Date 1 13 1

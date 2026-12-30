@@ -33,23 +33,29 @@ number-too-long.l4:39:1-47:
   Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 5e18446744073709551617
 number-too-long.l4:40:1-53:
   Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 2.5E-18446744073709551617
-number-too-long.l4:46:1-49:
+number-too-long.l4:43:1-48:
+  Expected a number with at most 1024 zeros or decimal places when written out in full, but got: -5e18446744073709551617
+number-too-long.l4:44:1-246:
+  Expected a number with at most 1024 zeros or decimal places when written out in full, but got: 77777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777777... (the first 200 of 221 characters)
+number-too-long.l4:50:1-49:
   RIGHT OF "5e18446744073709551617"
-number-too-long.l4:49:1-24:
+number-too-long.l4:53:1-46:
+  LEFT OF "Unexpected \"error id 3e1234567890\", expecting JSON value"
+number-too-long.l4:56:1-24:
   12.987
-number-too-long.l4:50:1-27:
+number-too-long.l4:57:1-27:
   0
-number-too-long.l4:51:1-24:
+number-too-long.l4:58:1-24:
   TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for 1025
-number-too-long.l4:52:1-35:
+number-too-long.l4:59:1-35:
   TRUNC keeps at most 1024 decimal places, or cuts as many digits before them, but was asked for -999999999999
-number-too-long.l4:55:1-48:
+number-too-long.l4:62:1-48:
   DATE_FROM_DMY produced an invalid date from day=1, month=18446744073709551617, year=2020
-number-too-long.l4:56:1-48:
+number-too-long.l4:63:1-48:
   ""
-number-too-long.l4:57:1-48:
+number-too-long.l4:64:1-48:
   "bcdef"
-number-too-long.l4:58:1-43:
+number-too-long.l4:65:1-43:
   ""
-number-too-long.l4:61:1-31:
+number-too-long.l4:68:1-31:
   DATE_FROM_DMY expects integer day, but got: 1.5

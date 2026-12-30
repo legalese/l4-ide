@@ -527,6 +527,7 @@ The second story is in the companion file, and is `FULFILLED` too.
 
 ## Next Steps
 
+- [When the Text Says Or](when-the-text-says-or.md) — "may end the lease, or must repair": when an "or" is an `UNTIL`, a `LEST` or an `IF`, and when it is an `ROR`
 - [Keeping Something So](keeping-something-so.md) — the tenant keeps the flat insured, and the landlord keeps the heating working: duties about how things stand, and not about one act
 - [`UNTIL` and `EXPIRES`](../../reference/regulative/UNTIL.md) — every form of the ending line, notices that can be withdrawn, and an ending inside an ending
 - [Reading what became of a duty](../../reference/regulative/norm-log-read.md) — `EVER FAILED` and the eight other words like it

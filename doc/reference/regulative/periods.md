@@ -53,6 +53,14 @@ Two days from Monday 1 June end on Wednesday 3 June: a delivery on Wednesday is 
 
 - **Months and years** count to the same day of the month, or to the month's last day when it has no such day: one month from 31 January 2026 ends on 28 February 2026, and one year from 29 February 2028 ends on 28 February 2029.
   This is what `add months` and `add years` in the date library do.
+- **Months and years count whole months and years.**
+  A month's length depends on the month, so a part of one has no day to end on.
+  A count of months or years written out that is not a whole number is a check error (`check/period-count-not-whole`): `WITHIN 1.5 months` is refused, where it used to count one month without a word.
+  A count that is worked out, and is not whole when the period is counted, is refused then, and the run says why: `The model refuses to answer: a period of months counts whole months, and this count is not whole`.
+  The period is counted when an act is tested against its deadline, so a trace that stops before any act has been tested prints the obligation with the deadline as written and no refusal; the refusal comes with the next act.
+  Write a whole count, or count days: a count of days or weeks may be a fraction.
+  A count after `EXPIRES AFTER` is held to the same whole count.
+  A negative count written out after `AFTER`, `WITHIN` or `EXPIRES AFTER`, `AFTER -3 days` for one, is a check error as well (`check/negative-window-offset`).
 - **Where a period counts from** is wherever a number in the same place would count from: the moment the obligation starts; for a bare `WITHIN` beside an `AFTER`, the moment the window opens; for `WITHIN … OF THE JOIN`, the join.
   So `AFTER 1 weeks WITHIN 2 weeks`, on a trace that starts on Monday 1 June, opens on Monday 8 June and closes on Monday 22 June.
 - **An instant part-way through a day** is counted from its day: `AFTER 0.5 WITHIN 2 days` from 1 June opens at noon on 1 June and closes on 3 June.

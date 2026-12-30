@@ -1591,3 +1591,87 @@ The library answers the first "no", and takes your word for the others in `if it
 It answers `FULFILLED` on day 2 and says nothing about the 200 days without cover that follow (probe, T1).
 
 **See** `doc/reference/libraries/lasting.md`, "What it does not do", before you rely on it for two policies or a running balance; [regulative.md](../regulative.md#a-duty-that-something-is-so-lasting-target-unstable).
+
+---
+
+<a id="e5-19"></a>
+
+## 5.19 "may … or must …", "must … or may …" — an "or" that is seldom an `ROR`
+
+**Target `unstable`** for the rows with `UNTIL` or `EXPIRES`.
+`main` 1.7.126 gives the same answers as `unstable` for the wrong `ROR`, for the `LEST` of the permission and for the `ROR` of two `MUST`s (2026-12-30); the other rows were not run on it.
+
+**If the source says**
+
+> `"If the flat is flooded, the Landlord may end the lease within 20 days, or must repair the flat within 60 days."`
+>
+> — invented for this entry: no real contract's wording is reproduced here
+
+**It is doing** one of several things, and the word "or" does not say which.
+`ROR` is the obvious translation and is usually wrong: a `MAY` that nobody uses is `FULFILLED` when its time is over, an `ROR` is `FULFILLED` as soon as one side is, so when nobody acts the lapse of the permission settles the clause and the duty is never owed.
+L4 reads that as written (Meng, 2026-12-30), so the encoder has to choose the right shape.
+
+**Ask of the sentence, in this order:**
+
+1. If nobody does anything, is somebody in breach? If not, and using either side settles the whole clause at once, `ROR` with the `MAY` is right. A notice that ends the contract after a time is an `EXPIRES`, and not a side of an `ROR`: the `ROR` would be over on the day of the notice.
+2. If so, what is the permission there to do: call the duty off, do the same job another way, apply only on some fact, open only once the duty is missed, or only say that the duty may be done early (then write the duty alone)?
+3. Where both `UNTIL` and `LEST` look possible: does doing the duty early count? Under `UNTIL` it does; in the `LEST` of a permission the duty has not begun, so an early act is passed over and the party is in breach later.
+
+**Write**
+
+| What the text says                                               | What to write                                                                                                     | If nobody acts                                                                                                    |
+| ---------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| may end the lease in 20 days, or must repair in 60               | `UNTIL PARTY p DOES … WITHIN 20` over the duty                                                                    | breach on day 60                                                                                                  |
+| the same, and the repair is not owed before day 20               | the duty as the `LEST` of the `MAY`, `WITHIN 60 OF THE ARMING`                                                    | breach on day 60                                                                                                  |
+| must repair the machine, or may replace it instead               | `ROR`, with `MUST` on both sides                                                                                  | breach                                                                                                            |
+| must sell no bread for 180 days, or must pay $20,000             | `ROR` of a `SHANT` and a `MUST`                                                                                   | no breach: doing nothing keeps the ban                                                                            |
+| must return the deposit, or may set it against what is owed      | an input for what is owed, an `IF`, and the amount that is left                                                   | breach, unless the whole of it is owed                                                                            |
+| must hand back or shred, but may keep what the law says          | `IF` for the exception; `ROR` of two `MUST`s for the first "or"                                                   | breach, except for those                                                                                          |
+| must pay in 30 days, or with a fee in 14 more                    | `LEST` ([5.6](#e5-6))                                                                                             | breach on day 44                                                                                                  |
+| the tenant must pay, or the guarantor if the tenant does not     | `LEST`                                                                                                            | breach by the guarantor                                                                                           |
+| the tenant or the guarantor must pay, whichever is asked         | `ROR`, with `MUST` on both sides; a late fee goes in the `LEST` of both, or the breach names only one of them     | breach by both                                                                                                    |
+| must pay, or the other side may end the lease                    | `UNTIL … PROVIDED EVER FAILED (…)` over the duty, whose last `LEST` is a `MUST` with no `WITHIN` ([5.17](#e5-17)) | the debt stays open, never a breach; with `LEST BREACH`, a breach, and the answer then shows nothing of an ending |
+| must insure, or the other side may, at the first one's expense   | in the `LEST`: `UNTIL PARTY q DOES …` over a last chance to do the duty, and `HENCE` the cost                     | breach, after the last chance                                                                                     |
+| must bring it back or pay for it; if neither, a bill may be sent | the row above for each way, joined with `ROR`                                                                     | breach, after the last chance                                                                                     |
+| if it is late, the other side may give more time                 | the same, with `HENCE` the duty again                                                                             | breach, after the last chance                                                                                     |
+| must take the next sailing, or may ask for the fare back         | `ROR`, with the `MAY` ([5.16](#e5-16))                                                                            | no breach                                                                                                         |
+| may confirm, change or cancel                                    | `ROR`, with `MAY` on every side                                                                                   | no breach                                                                                                         |
+| one side may end it by a month's notice, or it ends on day 365   | `EXPIRES ON end WHEN PARTY p DOES …` and `EXPIRES ON 365`, one under the other ([5.17](#e5-17))                   | no breach                                                                                                         |
+| may pay back early, or must pay back by day 90                   | the duty alone, `WITHIN 90`: any act before the last day counts                                                   | breach on day 90                                                                                                  |
+| must pay, and the other side may visit                           | `RAND`                                                                                                            | breach                                                                                                            |
+| must repair, or must replace in 14 days (no day for the first)   | ask for the day; `EXPIRES ON` if one day is meant for both                                                        | never a breach until there is a last day                                                                          |
+
+```l4
+GIVETH A DEONTIC Actor Action
+`repair, until the lease is ended` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` WITHIN 20
+        PARTY  `Ms Ng`
+        MUST   `Repair the flat`
+        WITHIN 60
+        LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired"
+```
+
+Nobody acting is a breach on day 60; ended on day 10 it is `FULFILLED`; repaired on day 10 it is `FULFILLED`; ended on day 30 it is still a breach on day 60.
+(`doc/tutorials/obligations/when-the-text-says-or.l4` in the l4-ide repository runs every row but the two guarantors', the notice and the ones with `EVER FAILED`, which are in `when-the-text-says-or-for-cause.l4` beside it; a build of `unstable`, 2026-12-30.)
+What the calling off itself sets off ("or may pay in lieu") is a `HENCE` in the column of the `UNTIL`.
+On `main`, which has no `UNTIL` line and no `OF THE ARMING`, write the `LEST` form with the days that are left (`WITHIN 40`), and say in `NOTES.md` that an early repair is not taken.
+
+**"If neither is done, the other side may …"** has two shorter forms, and each loses an answer.
+With the bill as a bare `MAY` in both `LEST`s, nobody acting is never a breach.
+With the choice `RAND` a `MAY … PROVIDED EVER FAILED (…) AND EVER FAILED (…)`, the breach is dated on the clause's own day and stays one after the bill was paid.
+Say in `NOTES.md` which answer the form gives up; in the form of the table, the last chance is a period that the source does not give.
+
+**A sum that may not exist** (a share per delivery, when there were none) goes in the duty, `MUST pay (…)`, where it is worked out only when a payment is offered.
+In an `IF` or a `WITHIN` it is worked out at once, and the error stops the run whatever anybody does.
+Where the sum is owed by itself and not as one side of an `ROR`, test the count first (`IF n EQUALS 0 THEN FULFILLED ELSE …`), or nobody paying is a breach of a duty to pay a sum that does not exist.
+
+**Test** each such clause with the trace in which nobody acts, `(WAITUNTIL …)` past the last date, before any other.
+
+**Not** `(PARTY p MAY … WITHIN 20) ROR (PARTY p MUST … WITHIN 60)`.
+It is `FULFILLED` in all of those histories.
+`l4 check` warns of it (`lint/exit-by-ror`), but not where the permission has a duty in its `HENCE` or is used by its name, and it also warns where the answer to question 1 is "no" and the `ROR` is right.
+
+**Not** the `MAY` with its `WITHIN` taken off.
+The permission then stays open for ever, and the missed duty is dropped from the answer without a breach.
+
+**See** `doc/tutorials/obligations/when-the-text-says-or.md`, one recipe for each row; `doc/reference/regulative/consequences.md`, "RAND and ROR"; [regulative.md](../regulative.md#ending-a-contract-until-and-expires-target-unstable).

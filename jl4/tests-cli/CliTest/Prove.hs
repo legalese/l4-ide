@@ -167,6 +167,8 @@ typeWithoutEndFixture = fixtureDir </> "prove" </> "type-without-end.l4"
 endlessFixture = fixtureDir </> "prove-endless.l4"
 endlessImportFixture = fixtureDir </> "prove-endless-import.l4"
 sampleDatesFixture = fixtureDir </> "prove" </> "sample-dates.l4"
+datesMonthBelowOneFixture :: FilePath
+datesMonthBelowOneFixture = fixtureDir </> "prove" </> "dates-month-below-one.l4"
 
 fixtures :: [FilePath]
 fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
@@ -182,7 +184,7 @@ fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, as
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
            , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture
            , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture, endlessFixture, endlessImportFixture, sampleDatesFixture
-           , tooLargeListFixture, textNamesFixture, requestsFixture, datesFixture]
+           , tooLargeListFixture, textNamesFixture, requestsFixture, datesFixture, datesMonthBelowOneFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its row (verdict, line:column, the assertion), and the
@@ -1195,6 +1197,16 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 33 sout) `shouldSatisfy` ("TODAY = 29 February 2024" `isInfixOf`)
       unwords (rowFor 34 sout) `shouldSatisfy` ("`the time` = 23:59:59" `isInfixOf`)
       sout `shouldNotSatisfy` ("DATE_FROM_DMY" `isInfixOf`)
+
+    -- The library's `Date` rolls a month below 1 back into the year before (month 0 is December of the year
+    -- before, legalese/l4-ide#1625). A reading of it that kept a month below 2 in January would disagree with
+    -- the evaluator, whose replay of a counterexample and whose samples of a proof would then show it.
+    it "are read with a month below 1 as the evaluator reads them, back into the year before" $ withZ3 $ do
+      Output code sout _ <- inSeconds 60 (runL4 bin ["prove", "--solver", "z3", datesMonthBelowOneFixture])
+      code `shouldBe` ExitFailure 2
+      [ verdictOf n sout | n <- [14, 17, 20, 23, 26, 29] ] `shouldBe` ["holds", "holds", "proved", "proved", "refuted", "proved"]
+      unwords (rowFor 26 sout) `shouldSatisfy` ("counterexample: m = -" `isInfixOf`)
+      unwords (rowFor 26 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
 
   describe "the values that are tried first" $ do
     it "refute an assertion with no solver's answer" $

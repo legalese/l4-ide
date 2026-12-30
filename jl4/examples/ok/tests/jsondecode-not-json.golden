@@ -1,0 +1,27 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+jsondecode-not-json.l4:38:1-24:
+  LEFT OF "Unexpected \"not json\", expecting JSON value"
+jsondecode-not-json.l4:39:1-16:
+  LEFT OF "Unexpected end-of-input, expecting JSON value"
+jsondecode-not-json.l4:40:1-26:
+  LEFT OF "Unexpected end-of-input, expecting JSON value"
+jsondecode-not-json.l4:41:1-51:
+  LEFT OF "Trailing garbage"
+jsondecode-not-json.l4:42:1-16:
+  LEFT OF "Unexpected \"abc\", expecting JSON value"
+jsondecode-not-json.l4:43:1-16:
+  LEFT OF "Trailing garbage"
+jsondecode-not-json.l4:45:1-17:
+  LEFT OF "Unexpected \"bare\", expecting JSON value"
+jsondecode-not-json.l4:46:1-23:
+  LEFT OF "Trailing garbage"
+jsondecode-not-json.l4:47:1-17:
+  LEFT OF "Unexpected end-of-input, expecting JSON value"
+jsondecode-not-json.l4:48:1-17:
+  LEFT OF "Unexpected \"nope\", expecting JSON value"
+jsondecode-not-json.l4:49:1-19:
+  LEFT OF "Unexpected \"Red\", expecting JSON value"
+jsondecode-not-json.l4:50:1-19:
+  LEFT OF "Unexpected \"NaN\", expecting JSON value"

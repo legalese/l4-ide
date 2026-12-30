@@ -88,7 +88,9 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/missing-named-arguments`             | A call with named arguments leaves some out.                                             |
 | `check/name-not-in-definition`              | A name in the signature is not in the definition.                                        |
 | `check/name-not-in-signature`               | A name in the definition is not in the signature.                                        |
+| `check/negative-window-offset`              | A count written out as a negative number after AFTER, WITHIN or EXPIRES AFTER.           |
 | `check/not-a-function`                      | Something that is not a function is applied to arguments.                                |
+| `check/period-count-not-whole`              | A count of months or years of the periods library written out as a fraction.             |
 | `check/result`                              | The answer to a `#CHECK`. Severity Information.                                          |
 | `check/supplied-computed-field`             | A record constructor supplies a computed field.                                          |
 | `check/type-mismatch`                       | A value has another type than the place it is in requires.                               |

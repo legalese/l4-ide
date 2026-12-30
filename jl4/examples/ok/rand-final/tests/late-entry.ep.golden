@@ -5,8 +5,11 @@
 DECLARE Person IS ONE OF Alice, Bob, Carol
 DECLARE Action IS ONE OF pay, deliver
 
+-- The deadline is worked out, as (0 MINUS 10), because a negative count written
+-- out after WITHIN is a check error (legalese/l4-ide#1573); this is the duty
+-- that falls due before it is entered, and it still is one.
 GIVETH A DEONTIC Person Action
-contract MEANS PARTY Alice MUST pay WITHIN -10 LEST (PARTY Bob MUST deliver WITHIN 3)
+contract MEANS PARTY Alice MUST pay WITHIN (0 MINUS 10) LEST (PARTY Bob MUST deliver WITHIN 3)
 
 -- 1. Entered at 10 and due at 0, Alice's duty fails at 10. Bob is due at 13, and
 -- delivers at 12: in one run, and in two calls.

@@ -1,0 +1,4 @@
+executing contract `pay within n months` with 2 at 15 January 2026 with the following events: party `Ann` did `pay` at 15 March 2026
+executing contract `pay within n months` with 1.5 at 15 January 2026 with the following events: party `Ann` did `pay` at 20 February 2026
+executing contract `pay within n years` with 1.5 at 15 January 2026 with the following events: party `Ann` did `pay` at 20 February 2027
+executing contract `pay within n weeks` with 1.5 at 1 June 2026 with the following events: party `Ann` did `pay` at 11 June 2026

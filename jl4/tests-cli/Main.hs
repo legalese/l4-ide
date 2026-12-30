@@ -87,6 +87,7 @@ import qualified CliTest.BreachText as BreachText
 import qualified CliTest.DatedTrace as DatedTrace
 import qualified CliTest.NumberTraceClock as NumberTraceClock
 import qualified CliTest.AnswerWhole as AnswerWhole
+import qualified CliTest.PeriodCounts as PeriodCounts
 import qualified CliTest.MissingImport as MissingImport
 import qualified CliTest.StampOrder as StampOrder
 import qualified CliTest.TraceOrder as TraceOrder
@@ -1328,6 +1329,7 @@ runSuite = do
          , DatedTrace.fixtures
          , NumberTraceClock.fixtures
          , AnswerWhole.fixtures
+         , PeriodCounts.fixtures
          , MissingImport.fixtures
          , StampOrder.fixtures
          , TraceOrder.fixtures
@@ -3506,6 +3508,7 @@ spec bin = do
       map batchVerdict rows `shouldBe` ["refuses"]
 
   AnswerWhole.spec bin
+  PeriodCounts.spec bin
   MissingImport.spec bin
 
   -- The warnings main added beside the redundant-`@lang en` hint (558e019a8,

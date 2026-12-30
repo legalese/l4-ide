@@ -1,0 +1,52 @@
+-- A period of months or years counts whole months or years, and a count
+-- written out that is not whole is refused (card U5, option A, ruled
+-- 2026-12-02; legalese/l4-ide#1573). The length of a month depends on the
+-- month, so a part of one has no day to end on. Days and weeks take a
+-- fraction, and the rules at the end show it.
+IMPORT prelude
+IMPORT periods
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Action IS ONE OF pay
+
+GIVETH A DEONTIC Person Action
+`a month and a half` MEANS
+  PARTY Ann MUST pay WITHIN 1.5 months
+
+GIVETH A DEONTIC Person Action
+`seven and a half years` MEANS
+  PARTY Ann MUST pay WITHIN 7.5 years
+
+GIVETH A DEONTIC Person Action
+`the singular words too` MEANS
+  PARTY Ann MUST pay AFTER 0.5 month WITHIN 2.5 year
+
+GIVETH A DEONTIC Person Action
+`anchored` MEANS
+  PARTY Ann MUST pay WITHIN 1.5 months OF 10
+
+GIVETH A DEONTIC Person Action
+`a fraction of a month by name` MEANS
+  PARTY Ann MUST pay WITHIN (months WITH n IS 1.5)
+
+GIVETH A DEONTIC Person Action
+`a percentage of a month` MEANS
+  PARTY Ann MUST pay WITHIN 150% months
+
+GIVETH A DEONTIC Person Action
+`the last day of a part` MEANS
+  EXPIRES AFTER 1.5 months
+    PARTY Ann MUST pay WITHIN 100
+
+-- not refused: whole counts of months and years, and fractions of days and weeks
+GIVETH A DEONTIC Person Action
+`whole and fractional` MEANS
+  PARTY Ann MUST pay AFTER 0.5 days WITHIN 2 months
+
+GIVETH A DEONTIC Person Action
+`weeks` MEANS
+  PARTY Ann MUST pay WITHIN 1.5 weeks
+
+GIVETH A DEONTIC Person Action
+`a year and a half in months` MEANS
+  PARTY Ann MUST pay WITHIN 18 months
