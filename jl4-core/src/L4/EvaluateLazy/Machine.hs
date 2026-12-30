@@ -10280,16 +10280,23 @@ jsonDecodeTargetOfReference :: Anno -> Resolved -> Machine (Maybe (Type' Resolve
 jsonDecodeTargetOfReference ann n
   | getUnique n == TypeCheck.jsonDecodeUnique
   , Anno {extra = Extension {resolvedInfo = Just (TypeInfo ty _)}} <- ann
-  , Fun _ [_] (TyApp _ eitherRef [_, target]) <- ty
-  , getUnique eitherRef == TypeCheck.eitherUnique = do
-      entityInfo <- getEntityInfo
-      let declared r = case Map.lookup (getUnique r) entityInfo of
-            Just (_, TypeCheck.KnownType {}) -> True
-            _ -> False
-          decodable = \ case
-            TyApp _ r ts -> declared r && all decodable ts
-            _ -> False
-      pure (if decodable target then Just target else Nothing)
+  , Fun _ [_] result <- ty = do
+      -- an EITHER that a DECLARE names is looked through first, as the node
+      -- that applies a decode does (@UnaryJsonDecode@; legalese/l4-ide#1611,
+      -- decided by Claude 2026-12-30, pending Meng's review)
+      expanded <- expandTypeSynonyms result
+      case expanded of
+        TyApp _ eitherRef [_, target]
+          | getUnique eitherRef == TypeCheck.eitherUnique -> do
+              entityInfo <- getEntityInfo
+              let declared r = case Map.lookup (getUnique r) entityInfo of
+                    Just (_, TypeCheck.KnownType {}) -> True
+                    _ -> False
+                  decodable = \ case
+                    TyApp _ r ts -> declared r && all decodable ts
+                    _ -> False
+              pure (if decodable target then Just target else Nothing)
+        _ -> pure Nothing
   | otherwise = pure Nothing
 
 autoApplyDischargedImport :: Reference -> Machine Config
@@ -11712,7 +11719,15 @@ runBuiltin es op mTy = do
     UnaryJsonDecode -> do
       jsonStr <- expectString es
       result <- case mTy of
-        Just ty -> do
+        Just ty0 -> do
+          -- A DECLARE that names the EITHER (@DECLARE Outcome IS AN EITHER
+          -- STRING Point@) is looked through first, so that @GIVETH AN
+          -- Outcome@ and @GIVETH AN EITHER STRING Point@ decode the same
+          -- text: without it the name was taken for the type inside the
+          -- RIGHT, and the decode gave one RIGHT too many
+          -- (legalese/l4-ide#1611; decided by Claude 2026-12-30, pending
+          -- Meng's review).
+          ty <- expandTypeSynonyms ty0
           -- Extract inner type from EITHER if present
           -- JSONDECODE returns EITHER STRING α, so if we have EITHER STRING Person, extract Person
           let innerTy = case ty of

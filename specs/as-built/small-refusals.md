@@ -42,7 +42,7 @@ None needs anything that `main` lacks.
 
   There only NUMBER, STRING, BOOLEAN, lists of these and `LEFT` come right: an object (record, alternative with fields, `EITHER`) becomes `NOTHING`; a `MAYBE` loses its `JUST`; an alternative without fields, a `DATE`, `TIME` or `DATETIME` becomes text; JSON of the wrong type passes unchecked.
 
-  The repair, called by name, also from `map`, agrees on both (but see D4): the decode must be its whole body, and its `EITHER` written out, not named by a `DECLARE` (#1611).
+  The repair, called by name, also from `map`, agrees on both (but see D4): the decode must be its whole body; an `EITHER` named by a `DECLARE` is read through to the `EITHER`, as the one written out is (#1611).
 
 - D3. `JSONENCODE` of a `LEFT` or `RIGHT`, at any depth: `{"RIGHT":1}` on `main`, which `JSONDECODE` refuses on both; `{"RIGHT":[1]}` on `unstable`, which Meng ruled for `main` too ([`JSONENCODE`](../../doc/reference/builtins/http-json.md#jsonencode), E1b).
   The array on both: `CONCAT "{\"RIGHT\":", JSONENCODE (LIST v), "}"` in a `CONSIDER`; so too `LEFT`.
