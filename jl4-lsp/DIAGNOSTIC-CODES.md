@@ -151,6 +151,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
 | `check/withal-removed`                      | An error: WITHAL was removed; write out every field of the record.                       |
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
+| `check/duplicate-named-input`               | A WITH gives one input, or one field, two values.                                        |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
 | `check/update-needs-brackets`               | Brackets are needed: a list with commas inside a field of another, or BUT WITH after OF. |

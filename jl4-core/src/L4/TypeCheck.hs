@@ -8065,8 +8065,11 @@ inferExpr' expected g =
               _             -> addError $ WithalRemoved MkWithalRemovedInfo { range = rangeOf ann, name = n }
             inferWithal (not (null nameRivals)) rn t
           else do
-            noDefault <- siteTakesNoDefault rn t nes nameRivals
-            inferAppNamed noDefault rn t nes
+            -- An input written twice is refused, and only its first writing is
+            -- checked and kept ('splitRepeatedNamedInputs').
+            nes' <- refuseRepeatedNamedInputs rn nes
+            noDefault <- siteTakesNoDefault rn t nes' nameRivals
+            inferAppNamed noDefault rn t nes'
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
     -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
@@ -8886,6 +8889,43 @@ supplyUpdateFields r allOnts = go allOnts
           (_i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | The written inputs of a @WITH@ (or fields of a record being built) with the
+-- second and later mention of a name taken out, each of those reported as
+-- 'DuplicateNamedInput' at its own position.
+--
+-- Before this, a section input written twice used the first value and said
+-- nothing about the second (smucclaw\/l4-ide#1577), and the rule's own input
+-- written twice was refused only as an unknown name, because the first mention
+-- had consumed the parameter. Both are one mistake: the program cannot know
+-- which of the two values was meant. The repeated writings are still inferred,
+-- so a mistake inside one is reported on this pass; they are dropped from the
+-- node, which keeps no arguments of an erroneous call that anything could read.
+-- A callee that is not in scope has its own error and nothing is added to it.
+-- Decided by Claude 2026-12-30, pending Meng's review.
+refuseRepeatedNamedInputs :: Resolved -> [NamedExpr Name] -> Check [NamedExpr Name]
+refuseRepeatedNamedInputs callee nes = do
+  let (firsts, repeated) = splitRepeatedNamedInputs nes
+      isField = case resolvedTermKind callee of
+        Just Constructor -> True
+        _                -> False
+  case callee of
+    OutOfScope {} -> pure nes
+    _ -> do
+      for_ repeated \ (MkNamedExpr _ n e) -> do
+        addError (DuplicateNamedInput n isField)
+        void (inferExpr e)
+      pure firsts
+
+-- | The named inputs in order with the first writing of each name, and those
+-- that repeat a name already written, in order.
+splitRepeatedNamedInputs :: [NamedExpr Name] -> ([NamedExpr Name], [NamedExpr Name])
+splitRepeatedNamedInputs = go Set.empty
+  where
+    go _ [] = ([], [])
+    go seen (ne@(MkNamedExpr _ n _) : rest)
+      | rawName n `Set.member` seen = let (fs, rs) = go seen rest in (fs, ne : rs)
+      | otherwise = let (fs, rs) = go (Set.insert (rawName n) seen) rest in (ne : fs, rs)
 
 -- | The names that occur more than once, each reported once, at the position of
 -- the SECOND occurrence — which is the one the author should delete.
@@ -11939,6 +11979,10 @@ prettyCheckError (UpdateHeadTypeUnknown _) =
   , ""
   , "Give the value a type: write IS A ... after its name in the GIVEN,"
   , "or write a GIVETH on the definition it comes from."
+  ]
+prettyCheckError (DuplicateNamedInput name isField) =
+  [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
+  , "Remove one of them: " <> (if isField then "a field" else "an input") <> " can be given one value in a call, and L4 cannot tell which of the two you meant."
   ]
 prettyCheckError (DuplicateUpdateField fieldName) =
   [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."

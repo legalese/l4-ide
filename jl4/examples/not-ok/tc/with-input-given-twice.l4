@@ -1,0 +1,29 @@
+-- An input written twice in one WITH is refused, whether it is an input of the
+-- section, an input of the rule or a field of a record: the program cannot know
+-- which of the two values was meant (smucclaw/l4-ide#1577).
+
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+GIVEN base IS A NUMBER
+GIVETH A NUMBER
+`the base fee` MEANS base TIMES 2
+
+DECLARE Person HAS
+  name IS A STRING
+  age IS A NUMBER
+
+-- a section input given twice
+#EVAL `the fee` WITH rate IS 1, rate IS 2
+
+-- a rule's own input given twice
+#EVAL `the base fee` WITH base IS 1, base IS 2
+
+-- a field given twice, with another field between the two
+person MEANS Person WITH name IS "Ada", age IS 36, name IS "Grace"
+
+-- a section input given three times: each repeat is reported
+#EVAL `the fee` WITH rate IS 1, rate IS 2, rate IS 3

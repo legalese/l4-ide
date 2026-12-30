@@ -45,6 +45,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Names and imports**
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
+- [An input given twice in one WITH](#an-input-given-twice-in-one-with)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
@@ -1082,6 +1083,36 @@ IMPORT prelude
 DECIDE total IS sum (LIST 1, 2, 3)
 DECIDE `is ready` IS TRUE
 ```
+
+---
+
+<a id="check-duplicate-named-input"></a>
+
+### An input given twice in one WITH
+
+**Error:** `The input `rate` is given twice in this WITH.` For a record that is built, `The field `age` is given twice in this WITH.`
+
+A call with `WITH` gives the same name two values.
+This holds for an input of the rule, for an input of the section the rule is in, and for a field of a record or of an alternative that carries fields.
+L4 cannot tell which of the two values you meant, so it does not run the call.
+The second writing is the one the error points at.
+
+**What you wrote:**
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+#EVAL `the fee` WITH rate IS 1, rate IS 2
+```
+
+**How to fix it:** Delete the writing you did not mean.
+To work out the same rule at two values, write two calls.
+
+A field given twice in a `BUT WITH` has its own message: `check/duplicate-update-field`, "The field ... is given twice in this BUT WITH".
 
 ---
 

@@ -469,6 +469,15 @@ data CheckError =
     -- not yet known (RECORD-UPDATE-SPEC R3.2, the @InfVar@ fail-safe). Reject
     -- rather than guess: the convention is 'L4.TypeCheck.isPrimitiveType'\'s
     -- @InfVar{} -> False -- Unknown type, don't skip analysis@.
+  | DuplicateNamedInput Name Bool
+    -- ^ The same input (or, for a record, the same field: the 'Bool' is
+    -- 'True' when the call builds a record or a constructor) written twice in
+    -- one @WITH@. It is refused whichever of the two writes the callee's own
+    -- input and whichever a section input: the program cannot know which of
+    -- the two values was meant (decided by Claude 2026-12-30, pending Meng's
+    -- review). A call to a rule's own input used to be refused as an unknown
+    -- name, which says nothing about the cause, and a section input given
+    -- twice was not refused at all (smucclaw\/l4-ide#1577).
   | DuplicateUpdateField Name
     -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
@@ -1561,6 +1570,8 @@ checkErrorCode = \ case
   UpdateHeadNotRecord {}         -> "check/update-base-not-record"
   UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
   DuplicateUpdateField {}        -> "check/duplicate-update-field"
+  -- decided by Claude 2026-12-30, pending Meng's review
+  DuplicateNamedInput {}         -> "check/duplicate-named-input"
   UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
@@ -1841,6 +1852,7 @@ instance HasSrcRange CheckError where
   rangeOf (JsonDecodeWithoutType r _)       = rangeOf r
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
+  rangeOf (DuplicateNamedInput n _)         = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf (OpenedFieldCaptured c)           = rangeOf c.fieldRead
