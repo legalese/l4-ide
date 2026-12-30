@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. A WHERE local that reads a rule defined
+-- above it. Its twin, -below, has the rule below; the two answer alike.
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+`labour day` MEANS `Labour Day`
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` "1 March"
+    WHERE
+        `the holiday` MEANS `labour day`
+
+#EVAL `beside a local`

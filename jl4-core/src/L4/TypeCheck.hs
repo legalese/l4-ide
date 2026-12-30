@@ -6360,10 +6360,10 @@ mayBeFunction env = go synonymExpansionFuel
       _ -> False
 
 -- | The shadowing rule for the head of an application with inputs
--- (legalese\/l4-ide#1567; decided by Claude 2026-12-29, pending Meng's review):
--- an input or local that cannot be applied does not hide a constructor or
--- selector of its name there. Everywhere else a local shadows every binding of
--- its name.
+-- (legalese\/l4-ide#1567; decided by Claude 2026-12-30, pending Meng's review):
+-- an input or local that cannot be applied does not hide the outside bindings of
+-- its name there, and the choice among them is by type. Everywhere else a local
+-- shadows every binding of its name.
 appliedHeadShadowing :: Check LocalShadowing
 appliedHeadShadowing = asks (LocalsSpareIfNotApplicable . mayBeFunction)
 

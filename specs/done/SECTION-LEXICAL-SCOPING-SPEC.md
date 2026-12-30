@@ -851,14 +851,25 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   carries no source range on its `getOriginal`; a `WHERE` binding in the same position renders
   "`amount (defined at …)`" and fails identically.
 
-  **Head of an application (2026-12-30, legalese/l4-ide#1567; decided by Claude 2026-12-29,
+  **Head of an application (2026-12-30, legalese/l4-ide#1567; decided by Claude 2026-12-30,
   pending Meng's review).** A second exception: where the name is written with inputs after it (or
-  with `WITH`), and no input or local of the name could be applied (its type is not a function, nor
-  still unknown), a constructor or selector of the name is what is applied
-  (`LocalsSpareIfNotApplicable`, `TypeCheck/Types.hs`). A local that could be applied shadows as
-  before, and so does every local where there are no inputs after the name, or where every name
-  written after `WITH` is a section input. Fixtures: `ok/constructor-beside-input.l4` and
-  `not-ok/tc/constructor-beside-function-input.l4`.
+  with `WITH`), an input or local of the name that cannot be applied (its type is not a function) is
+  no candidate. Every binding of the name from outside stays one (functions, constructors and
+  selectors alike), and the choice among them is by type, so two that fit are
+  `check/ambiguous-identifier` (`LocalsSpareIfNotApplicable`, `TypeCheck/Types.hs`). A local that
+  could be applied shadows as before, and so does every local where there are no inputs after the
+  name, or where every name written after `WITH` is a section input.
+
+  A `WHERE` or `LET` definition whose type is not yet inferred (it reads a definition further down
+  with no `GIVETH`) does not decide, where everything outside is a constructor or a selector: it
+  stays beside them, marked as FIX D marks, so that an outside one that fits is taken in either
+  order of the definitions. Beside an outside function it shadows as before. One case then answers
+  differently from before this rule: such a local that turns out to be a function, beside a
+  constructor of the same name whose result fits too, now gives the constructor.
+
+  Fixtures, under `jl4/examples/`: `ok/constructor-beside-*.l4`, `ok/function-beside-*.l4`,
+  `not-ok/tc/constructor-beside-function-input*.l4` and
+  `not-ok/tc/constructor-and-function-beside-input.l4`.
 
   **Why not fix it once in `resolveTermFiltered` for every occurrence** (sparing
   selectors/constructors from the locals filter unconditionally, mirroring FIX B's
