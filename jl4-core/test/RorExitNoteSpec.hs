@@ -57,6 +57,27 @@ programOf partyType contract events = Text.unlines $
   ]
   <> map ("  " <>) (events <> ["(WAITUNTIL 100)"])
 
+-- | The same contract, run in two calls: the first ends at the given day, and the second goes
+-- on from its answer.
+programCut :: Text.Text -> Int -> Text.Text
+programCut contract cut = Text.unlines
+  [ "DECLARE Party IS ONE OF Landlord, Tenant"
+  , "DECLARE Person HAS name IS A STRING"
+  , "DECLARE Act IS ONE OF terminate, repair, compensate"
+  , "GIVETH A DEONTIC Party Act"
+  , "`whole` MEANS"
+  , "  " <> contract
+  , "#TRACE (EVALTRACE `whole` 0 (LIST (WAITUNTIL " <> tshow cut <> "))) AT " <> tshow cut <> " WITH"
+  , "  (WAITUNTIL 100)"
+  ]
+  where tshow = Text.pack . show
+
+-- | A note without its line references (@at line 6@, @(line 6)@): a call that goes on from an
+-- earlier call's answer does not know where its @ROR@ was written.
+withoutLines :: Text.Text -> Text.Text
+withoutLines t = foldl (\ acc n -> let k = Text.pack (show (n :: Int)) in
+  Text.replace (" line " <> k) "" (Text.replace (" (line " <> k <> ")") "" (Text.replace (" at line " <> k) "" acc))) t [300, 299 .. 1]
+
 -- | The notes that are about an @ROR@ that a lapse fulfilled.
 exitNotes :: Ran -> [Text.Text]
 exitNotes o = [ n | n <- o.notes, "was fulfilled at" `Text.isInfixOf` n ]
@@ -113,3 +134,10 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
     let sentence = fmap (Text.replace "the duty of Landlord" "the duty of PARTY") (exitNotes named)
         sentence' = fmap (Text.replace "the duty of Person OF \"Alice\"" "the duty of PARTY") (exitNotes recorded)
     (sentence, length sentence') `shouldBe` (sentence', 1)
+  it "names the same duty and the same days when the run is cut in two calls" $ do
+    for_ [("case 1, open" :: Text.Text, open, 3 :: Int), ("case 2, missed", missed, 5), ("case 3, in its remedy", remedy, 5)] \ (label, contract, cut) -> do
+      one <- run (program contract [])
+      two <- run (programCut contract cut)
+      (label, two.value) `shouldBe` (label, one.value)
+      (label, length (exitNotes two)) `shouldBe` (label, 1)
+      (label, map withoutLines (exitNotes two)) `shouldBe` (label, map withoutLines (exitNotes one))

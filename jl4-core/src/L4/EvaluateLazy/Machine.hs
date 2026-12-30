@@ -5977,6 +5977,14 @@ partyTextOf = \ case
   Left e  -> pure (Just (Text.strip (prettyLayout e)))
   Right v -> Just . Text.strip . prettyLayout <$> peekNF v
 
+-- | A party that has been allocated, as the note says it: as it was written while it is
+-- still an expression, and as it was worked out once it has a value. Forces nothing.
+partyTextOfRef :: Reference -> Eval (Maybe Text)
+partyTextOfRef rf = liftIO (readIORef rf.pointer) >>= \ case
+  Unevaluated _ e _ -> pure (Just (Text.strip (prettyLayout e)))
+  WHNF v            -> Just . Text.strip . prettyLayout <$> peekNF v
+  WHNFWhen _ v _ _  -> Just . Text.strip . prettyLayout <$> peekNF v
+
 -- | An @ROR@ run in step is fulfilled in a turn in which something lapsed, by a
 -- side that a lapse fulfilled: say what fell away with it, when a duty did.
 -- Silent where an act settled it (a permission that lapses later, after that,
@@ -6006,9 +6014,32 @@ fallenAway ls slot side = case slot of
   SlotPaused po -> openDutiesIn po >>= \ case
     d : ds | Just missed <- side >>= (.rsMissed) -> pure (FallenRemedy missed d : map FallenOpen ds)
     ds                                           -> pure (map FallenOpen ds)
+  -- a side that was breached in an earlier call, and that this call went on from, has no
+  -- record here: its breach says what was missed, and when. It is still pending when the
+  -- @ROR@ is fulfilled before the round gets to it.
+  SlotPending (Right (shownValue -> ValBreached r)) -> breached r
   SlotPending e -> map FallenOpen <$> pendingDuties ls e
-  SlotDone (shownValue -> ValBreached _) -> pure (maybe [] (pure . FallenMissed) (side >>= (.rsMissed)))
+  SlotDone (shownValue -> ValBreached r) -> breached r
   _ -> pure []
+  where
+    breached r = case side >>= (.rsMissed) of
+      Just missed -> pure [FallenMissed missed]
+      Nothing     -> maybe [] (pure . FallenMissed) <$> missedByBreach r
+
+-- | The first duty that a breach says was missed, as the note names it: for a run that
+-- went on from an earlier call's answer, in which 'noteRorExit' made no record of it.
+-- Only a @MUST@ or a @DO@ that was missed counts, as there; of several, the one whose
+-- deadline came first (the first in the breach's order among those). A breach that names
+-- no such duty, a declared one (@BREACH@) or a ban that was broken, names nothing here.
+-- Nothing is forced.
+missedByBreach :: ReasonForBreach Reference -> Eval (Maybe RorLapse)
+missedByBreach r = case List.sortOn (\ (_, _, d) -> d) [ (p, act, d) | MissedDeadline p act d _ <- toList (blameList (breachBlame r)), act.modal `elem` [DMust, DDo] ] of
+  []                 -> pure Nothing
+  (p, act, d) : _ -> do
+    who <- partyTextOfRef p
+    pure (Just MkRorLapse
+      { rlSite = rangeOf act, rlParty = who, rlAct = actionText act, rlDeadline = d
+      , rlModal = act.modal, rlTerm = nobodyCan act })
 
 -- | A side that never started, because the @ROR@ was fulfilled before it could: its duty,
 -- if it is written out where the @ROR@ is, or in a rule it calls by name.

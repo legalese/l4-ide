@@ -20,3 +20,6 @@ executing contract `a permission beside a duty` at 0 with the following events: 
 executing contract `a ban that was kept` at 0 with the following events: party `Landlord` did `repair` at 3 `WAITUNTIL` with 100
 executing contract `a duty in its remedy` at 0 with the following events: party `Tenant` did `compensate` at 10 `WAITUNTIL` with 100
 executing contract `a permission in a RAND` at 0 with the following events: party `Landlord` did `terminate` at 1 `WAITUNTIL` with 100
+executing contract `EVALTRACE` with `a permission beside a duty`, 0 and list of `WAITUNTIL` with 3 at 3 with the following events: `WAITUNTIL` with 100
+executing contract `EVALTRACE` with `a duty missed first`, 0 and list of `WAITUNTIL` with 5 at 5 with the following events: `WAITUNTIL` with 100
+executing contract `EVALTRACE` with `a duty in its remedy`, 0 and list of `WAITUNTIL` with 5 at 5 with the following events: `WAITUNTIL` with 100

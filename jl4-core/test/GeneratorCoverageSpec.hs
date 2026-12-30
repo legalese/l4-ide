@@ -1719,18 +1719,17 @@ answerOf res = case res.result of
 -- | What else a run reports and C2 compares: the ledger its RECORDs wrote, and
 -- the notes it raised (an act before its window opened, say).
 --
--- Without the note that says what an @ROR@ fulfilled by a side that lapsed unused took with
--- it ('L4.EvaluateLazy.Machine.rorExitNote'): it is made from the lapses that one call
--- saw, and a call that resumes from a residual did not see those of the call before it, so
--- a run in two calls may not say what the run in one call says. It is a note, not an
--- answer; it is pinned where it is made (RorExitNoteSpec), and the cuts are compared
--- without it (assumed, not ruled).
+-- The note that says what an @ROR@ fulfilled by a side that lapsed unused took with it
+-- ('L4.EvaluateLazy.Machine.rorExitNote') is compared without its line references: a call
+-- that goes on from a residual does not know where the @ROR@ was written, and says "The ROR
+-- was fulfilled at", not "The ROR at line 7 was fulfilled at".
 sidesOf :: EvalDirectiveResult -> Text
-sidesOf res = prettyNotes (filter (not . isRorExitNote) res.notes) <> foldMap prettyLedger res.shownLedger
+sidesOf res = prettyNotes (map withoutLineRefs res.notes) <> foldMap prettyLedger res.shownLedger
   where
-    -- a call resumed from a residual does not know where the @ROR@ was written, and says
-    -- "The ROR was fulfilled at", not "The ROR at line 7 was fulfilled at"
     isRorExitNote n = "The ROR " `Text.isPrefixOf` n && " was fulfilled at " `Text.isInfixOf` n
+    withoutLineRefs n | not (isRorExitNote n) = n
+                      | otherwise = foldl' (\ acc k -> let m = tshow (k :: Int) in
+      Text.replace (" line " <> m) "" (Text.replace (" (line " <> m <> ")") "" (Text.replace (" at line " <> m) "" acc))) n [300, 299 .. 1]
 
 -- | The answer is an error. Until legalese/l4-ide#1315 the error of #1266 named the issue, and this
 -- looked for the name; #1315 removed that error, so the name is gone and any error counts.

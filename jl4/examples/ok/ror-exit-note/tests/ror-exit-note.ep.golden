@@ -187,3 +187,17 @@ GIVETH A DEONTIC Party Action
 #TRACE `a permission in a RAND` AT 0 WITH
   PARTY Landlord DOES terminate AT 1
   (WAITUNTIL 100)
+
+-- the traces: the same runs in two calls, the second going on from the first's answer, as a service client does.
+-- The note names the same duty and the same days as the one call does, apart from the line numbers.
+-- The first call stops at 3 (the permission is still running) or at 5 (the duty's own deadline, so that its miss is still held).
+-- Past it the duty's miss is let go, and what is left of the ROR is the permission alone, which has nothing to say.
+
+#TRACE (EVALTRACE `a permission beside a duty` 0 (LIST (WAITUNTIL 3))) AT 3 WITH
+  (WAITUNTIL 100)
+
+#TRACE (EVALTRACE `a duty missed first` 0 (LIST (WAITUNTIL 5))) AT 5 WITH
+  (WAITUNTIL 100)
+
+#TRACE (EVALTRACE `a duty in its remedy` 0 (LIST (WAITUNTIL 5))) AT 5 WITH
+  (WAITUNTIL 100)

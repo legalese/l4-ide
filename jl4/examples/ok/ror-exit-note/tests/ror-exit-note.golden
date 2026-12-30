@@ -199,3 +199,12 @@ ror-exit-note.l4:187:1-189:18:
       MUST refund
     before their deadline, which was at
       40
+ror-exit-note.l4:196:1-197:18:
+  FULFILLED
+  NOTE: The ROR was fulfilled at 5 by a permission at line 22 that nobody used, so the duty of Landlord to repair by 20 (line 22) fell away with it; on its own that duty would be a breach if nobody acted.
+ror-exit-note.l4:199:1-200:18:
+  FULFILLED
+  NOTE: The ROR was fulfilled at 20 by a permission at line 27 that nobody used, so the duty of Landlord to repair by 5 (line 27), which was missed at 5, fell away with it; on its own that duty would be a breach if nobody acted.
+ror-exit-note.l4:202:1-203:18:
+  FULFILLED
+  NOTE: The ROR was fulfilled at 20 by a permission at line 32 that nobody used, so the duty of Landlord to repair by 5 (line 32), which was missed at 5 and whose remedy, the duty of Tenant to compensate by 35 (line 32), was still open, fell away with it; on its own that duty would be a breach if nobody acted.
