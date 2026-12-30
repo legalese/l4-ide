@@ -37,6 +37,7 @@ import qualified LSP.L4.Rules as Rules
 import LSP.L4.Rules (TypeCheckResult (..))
 
 import L4.Annotation (emptyAnno, rangeOf)
+import L4.Elaborate (elaborateUpdates)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -182,9 +183,10 @@ labelOf d = case (d, defines d) of
 -- What a file says
 ----------------------------------------------------------------------------
 
--- | A file and those it imports, as the lowering reads them.
+-- | A file and those it imports, as the lowering reads them: each @BUT WITH@
+-- written out as the constructor call it means ('elaborateUpdates').
 programOf :: TypeCheckResult -> ProveEnv
-programOf tc = mkProveEnv (map (.module') files) (foldMap (.entityInfo) files)
+programOf tc = mkProveEnv (map (elaborateUpdates . (.module')) files) (foldMap (.entityInfo) files)
  where
   files = tc : Rules.transitiveDependencies tc
 

@@ -98,6 +98,7 @@ import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (NF (..), Value (ValAssumed))
+import L4.Elaborate (elaborateUpdates)
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.EvaluateLazy
   ( AssertionOutcome (..)
@@ -205,7 +206,10 @@ lowerQuestions :: ProveConfig -> ProveInputs -> Lowered
 lowerQuestions cfg inp =
   [ (q, classify program cfg.depth q) | q <- assertQuestions inp.source tc <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
  where
-  tc = inp.loaded.checked
+  -- an #ASSERT with a @BUT WITH@ in it is lowered as the call it means, as
+  -- the rules are ('programOf')
+  checked = inp.loaded.checked
+  tc = checked { Rules.module' = elaborateUpdates checked.module' }
   program = programAt inp
 
 assertQuestions :: Maybe Text -> Rules.TypeCheckResult -> [Question]
