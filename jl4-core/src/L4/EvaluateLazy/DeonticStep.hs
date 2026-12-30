@@ -167,20 +167,27 @@ data NormKey = MkNormKey
     -- Under an @EVERY@, each member's obligation is its own entry, in roll
     -- order. Always @0@ when the log is off.
   , nkBearer     :: !(Maybe Text)
-    -- ^ the party as 'L4.EvaluateLazy.PartyKey.partyKey' writes the whole value, the same
-    -- text a read of the log asks about ('L4.EvaluateLazy.Machine.peekBearer'). 'Nothing'
-    -- until the machine has worked out ALL of the party: a party with fields that are
-    -- still thunks has no text yet, and is never given one that holds their heap
-    -- addresses. The machine works a party out when it meets an event ('Contract8'), so a
-    -- @PARTY p@ obligation has no text at arming, and a 'Waiting' step before any event
-    -- may not know its bearer. A party written as a constructor that takes nothing
-    -- (@PARTY Buyer@) is the exception: the environment holds it evaluated, so arming
-    -- reads it off ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
-    -- An @EVERY@ member's text is known at arming if its fields have been worked out then.
-    --
-    -- The cast register ('DeonticLog.dlMembers') is not looked up by this: it is filed
-    -- by the member as a value ('L4.EvaluateLazy.Machine.memberKey'), before any field
-    -- has been forced.
+    -- ^ the party as it stands, for the PRINTERS, as 'L4.EvaluateLazy.Machine.partyKeyWHNF'
+    -- prints it: a field prints as its heap address, which the list and the explorer cut
+    -- to @…@ (@Tenant OF …@). It is no party's key and is compared with nothing: see
+    -- 'nkBearerKey'. 'Nothing' when the
+    -- machine has not forced the party expression yet: a @PARTY p@
+    -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
+    -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
+    -- so a 'Waiting' step before any event, or an expiry that goes straight
+    -- to a breach with a computed party, may not know its bearer. A party
+    -- written as a constructor that takes nothing (@PARTY Buyer@) is the
+    -- exception: the environment holds it evaluated, so arming reads it off
+    -- ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
+    -- Under an @EVERY@ the roll call forces every member, so members always
+    -- know theirs.
+  , nkBearerKey  :: !(Maybe Text)
+    -- ^ the party for the NORM LOG, as 'L4.EvaluateLazy.PartyKey.partyKey' writes the whole
+    -- value: the same text that a read of the log asks about
+    -- ('L4.EvaluateLazy.Machine.peekBearer'), and never one that holds a heap address.
+    -- 'Nothing' until the machine has worked out ALL of the party, which it does when the
+    -- party meets an event ('Contract8'), if then: a comparison stops at the first
+    -- difference. Read only by 'L4.EvaluateLazy.Fates.normBearerOf'.
   , nkBearerName :: !(Maybe Text)
     -- ^ the party as the list writes it: the forced value rendered through
     -- the same printer "L4.Lts.Marking" renders 'lnBearer' with
@@ -311,7 +318,7 @@ isBarrier = \ case
 -- evaluation.
 data EventKey = MkEventKey
   { ekStamp     :: !Rational
-  , ekParty     :: !(Maybe Text)   -- ^ keyed as 'nkBearer' is
+  , ekParty     :: !(Maybe Text)   -- ^ printed as 'nkBearer' is
   , ekPartyName :: !(Maybe Text)
     -- ^ rendered as 'nkBearerName' is, when the party's fields had been
     -- forced (the equality at @Contract7@ forces the event's party
@@ -514,7 +521,7 @@ data Side = LeftSide | RightSide | BothSides
 -- story. 'bsFailures' is the full list, the anchor among it at 'bsAnchor',
 -- so a compound's non-anchor failures are never dropped.
 data BreachSummary = MkBreachSummary
-  { bsBlame     :: !(Maybe Text)     -- ^ the ANCHOR's party, keyed as 'nkBearer'; 'Nothing' if unforced or nobody named
+  { bsBlame     :: !(Maybe Text)     -- ^ the ANCHOR's party, printed as 'nkBearer'; 'Nothing' if unforced or nobody named
   , bsBlameName :: !(Maybe Text)     -- ^ the anchor's party, rendered as 'nkBearerName' when its fields were forced
   , bsStamp     :: !(Maybe Rational) -- ^ when the breach materialised (the anchor's revealing stamp); 'Nothing' for an @ExplicitBreach@
   , bsDeadline  :: !(Maybe Rational) -- ^ the anchor's deadline missed; equal to 'bsStamp' for a violated prohibition

@@ -1597,13 +1597,13 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
                  , "c MEANS PARTY Alice MAY a WITHIN 3"
                  , "d MEANS PARTY Alice MUST pay n PROVIDED OUTSTANDING (PARTY Alice MAY deliver) AS OF 1 WITHIN 3" ] `shouldBe` []
 
-      it "R10: a read in an imported module does not switch the record on, and stops with a named error, not an answer from an empty log" do
-        let lib = Text.unlines $ prologue4 <>
+      it "R10: a read in an imported module switches the log on: it is answered from the log of the run, and refused only as a read in the file itself is" do
+        let lib asAt = Text.unlines $ prologue4 <>
               [ "GIVETH DEONTIC Person Action"
               , "c MEANS PARTY Alice MUST deliver WITHIN 3"
               , ""
               , "GIVETH A BOOLEAN"
-              , "failedAlready MEANS EVER FAILED (PARTY Alice MUST deliver) AS OF 10"
+              , "failedAlready MEANS EVER FAILED (PARTY Alice MUST deliver) AS OF " <> asAt
               ]
             user = Text.unlines
               [ "IMPORT rlib"
@@ -1614,8 +1614,14 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
               , "#TRACE d AT 0 WITH"
               , "  PARTY Alice DOES pay 1 AT 5"
               ]
-        rs <- runIn (vfsFromList [("rlib", lib)]) id user
-        Text.pack (show (map (.result) rs)) `shouldSatisfy` Text.isInfixOf "switched off"
+            askedAt asAt = runIn (vfsFromList [("rlib", lib asAt)]) id user
+        -- the duty to deliver failed at 3, so the duty to pay is performed at 5
+        inTime <- askedAt "5"
+        map (map Text.strip . Text.lines . prettyEvalDirectiveResult . withoutNormLog) inTime `shouldSatisfy` all (elem "FULFILLED")
+        -- as at 10 the question is too early, and that is the reason given
+        late <- Text.pack . show . map (.result) <$> askedAt "10"
+        late `shouldSatisfy` Text.isInfixOf "the read asks as at 10, but the contract has only reached 5"
+        late `shouldNotSatisfy` Text.isInfixOf "switched off"
 
       it "R11: a phrase applied to a bracketed event is still an application; applied to a bracketed regulative it is a read" do
         -- Nothing: the text did not parse; Just b: it parsed, and b says whether it holds a read

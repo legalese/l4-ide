@@ -2249,7 +2249,7 @@ armNormKey isPower isAside env party act = do
   -- what an ending in this run has kept is the norm it was
   let kept = if Map.member lifecycleKeptUnique env then left else Nothing
       resumes = if isJust kept then Nothing else left
-  (activation, member, name, constant, bearer) <- case mlog of
+  (activation, member, name, constant, bearerKey) <- case mlog of
     Nothing -> pure (0, Nothing, Nothing, Nothing, Nothing)
     Just l  -> do
       n <- maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
@@ -2275,7 +2275,8 @@ armNormKey isPower isAside env party act = do
       -- arrived with its fields not worked out has none until the machine works them out
       key <- maybe (either (const (pure Nothing)) peekBearer party) peekBearer constant
       pure (n, m, nm, constant, key)
-  let -- a party known as a value has no use for its written form
+  let bearer = maybe arrived (Just . partyKeyWHNF) constant
+      -- a party known as a value has no use for its written form
       source' = if isJust constant then Nothing else source
   -- N8: the norm whose hand-off armed this one, when the writer is on
   origin <- case mlog of
@@ -2299,7 +2300,7 @@ armNormKey isPower isAside env party act = do
       _                           -> enclosingNow l
     _ -> pure []
   pure MkNormKey
-    { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
+    { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerKey = bearerKey, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
     , nkActionHead = actionHeadOf act.action, nkSides = sides, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
@@ -2401,23 +2402,28 @@ enclosingNow l = do
     (scope, _) : _ -> maybe [] (\ (self, encl, _) -> self : encl) . Map.lookup scope <$> liftIO (readIORef l.dlCompounds)
     []             -> pure []
 
--- | Refresh a key's bearer AND its comparable name, at a site where the
+-- | Refresh a key's bearer once the machine has forced the party to WHNF.
+-- Pure and lazy, so the log-off path pays nothing for it.
+bearing :: WHNF -> NormKey -> NormKey
+bearing v k = k {nkBearer = Just (partyKeyWHNF v)}
+
+-- | Refresh a key's bearer AND the two texts made from the whole party, its
+-- key in the norm log and its comparable name, at a site where the
 -- machine has (or may have) forced the party's fields: after the party
--- equality, and at 'ResolveParty'. Both are peeked, never forced, and one
--- already known is kept if this peek finds a thunk: the bearer is the
--- party's 'partyKey' once all of it has been worked out, and is not known
--- before (a party held by the addresses of its fields is nobody's key). With
--- the log off nothing reads either.
+-- equality, and at 'ResolveParty'. The two are peeked, never forced, and one
+-- already known is kept if this peek finds a thunk. With the log off this is
+-- 'bearing': nothing reads them.
 naming :: WHNF -> NormKey -> Eval NormKey
 naming v k = asks (.deonticLog) >>= \ case
-  Nothing -> pure k
+  Nothing -> pure (bearing v k)
   Just _  -> do
     whole <- peekWholeNF v
     -- what a read works out if the party is not whole yet
     whenDeonticLog \ l -> when l.dlWriteFates $
       liftIO (modifyIORef' l.dlParties (Map.insert (k.nkSite, k.nkActivation) v))
-    pure k { nkBearer = (partyKey <$> whole) `mplus` k.nkBearer
-           , nkBearerName = (prettyLayout <$> whole) `mplus` k.nkBearerName }
+    pure (bearing v k)
+      { nkBearerKey = (partyKey <$> whole) `mplus` k.nkBearerKey
+      , nkBearerName = (prettyLayout <$> whole) `mplus` k.nkBearerName }
 
 -- | The site an @EVERY@'s join steps are keyed by: the join line when there
 -- is one, else the whole rule.
@@ -2441,7 +2447,7 @@ armJoinKey kept env d = do
     Just l | l.dlWriteFates -> enclosingNow l
     _                       -> pure []
   pure MkNormKey
-    { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
+    { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerKey = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
     , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkSides = [], nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
 
@@ -7544,7 +7550,7 @@ backwardContractFrame val = \ case
     maybeEvaluate look.env party
   Contract6 PartyWHNF {..} -> do
     -- P2b: the party is forced now; every later frame's key knows the bearer.
-    pushCFrame (Contract7 PartyEqual {party = val, ..})
+    pushCFrame (Contract7 PartyEqual {party = val, norm = bearing val norm, ..})
     continueRef ev'party
   -- ANY PARTY, or nobody, in an ending line
   Contract7 PartyEqual {..} | ValConstructor who [] <- party, any (sameResolved who) [anyoneRef, nobodyRef] -> do
@@ -10006,7 +10012,7 @@ unreachableAnchor a = userException (UserError (lifecycleRefusal a))
 -- text: the roll call files it before any field has been worked out, and the member's own
 -- obligation, armed with the same value, finds it again whatever has been worked out since.
 -- Two equal records written apart are two members; two equal constants are one.
--- It is shown to nobody and compared with no text of the log ('peekBearer').
+-- It is compared with no text of the log ('peekBearer').
 memberKey :: WHNF -> Text
 memberKey = partyKeyWHNF
 

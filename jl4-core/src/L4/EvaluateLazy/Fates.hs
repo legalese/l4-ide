@@ -32,12 +32,12 @@ import L4.EvaluateLazy.DeonticStep
 import L4.Syntax (DeonticModal (..))
 
 -- | The party a norm key knows: its 'L4.EvaluateLazy.PartyKey.partyKey', the text of the
--- whole value, once the machine has worked all of it out ('nkBearer'). A party the machine
+-- whole value, once the machine has worked all of it out ('nkBearerKey'). A party the machine
 -- has not worked out is known as it was written, or not at all: never by a text that holds
 -- the addresses of its fields, which would be one text now and another when the party is
 -- worked out.
 normBearerOf :: NormKey -> NormBearer
-normBearerOf k = case (k.nkBearer, k.nkBearerSource) of
+normBearerOf k = case (k.nkBearerKey, k.nkBearerSource) of
   (Just b, _)         -> KnownBearer b
   (Nothing, Just src) -> WrittenBearer src
   (Nothing, Nothing)  -> UnknownBearer

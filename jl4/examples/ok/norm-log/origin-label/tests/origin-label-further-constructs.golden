@@ -82,8 +82,8 @@ origin-label-further-constructs.l4:70:1-72:15:
     before their deadline, which was at
       9
   Norm log:
-    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &304@origin-label-further-constructs.l4, effective=0, observed=0, activation=1]
-    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF &306@origin-label-further-constructs.l4, effective=0, observed=0, activation=2]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Bob", effective=0, observed=0, activation=2]
     FATE performed MUST Sign (EXACTLY t)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
     FATE join expired MUST   [bearer=nobody named, effective=4, observed=20, activation=1]
     FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=4, observed=20, origin=LEST of activation 1 (line 65), activation=1]
@@ -119,7 +119,7 @@ origin-label-further-constructs.l4:84:1-86:15:
   Ledger (Tenant OF "Alice"):
     RECORD `signed` IS 1   [party=Tenant OF "Alice", source=RECORD, at=2025-01-31T15:45:30Z]
   Norm log:
-    FATE armed MUST Sign (EXACTLY alice)   [bearer=alice (as written), effective=0, observed=0, activation=1]
+    FATE armed MUST Sign (EXACTLY alice)   [bearer=Tenant OF "Alice", effective=0, observed=0, activation=1]
     FATE performed MUST Sign (EXACTLY alice)   [bearer=Tenant OF "Alice", effective=1, observed=1, activation=1]
     FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=1, observed=1, origin=HENCE of activation 1 (line 79), activation=1]
     FATE failed (to breach) MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=6, observed=20, origin=HENCE of activation 1 (line 79), activation=1]
@@ -225,7 +225,7 @@ origin-label-further-constructs.l4:112:1-113:15:
   Norm log:
     FATE armed MUST Sign (EXACTLY alice)   [bearer=alice (as written), effective=0, observed=0, activation=1]
     FATE armed MUST Sign (EXACTLY bob)   [bearer=bob (as written), effective=0, observed=0, activation=1]
-    FATE failed (to LEST) MUST Sign (EXACTLY alice)   [bearer=Tenant OF &498@origin-label-further-constructs.l4, effective=5, observed=20, activation=1]
+    FATE failed (to LEST) MUST Sign (EXACTLY alice)   [bearer=alice (as written), effective=5, observed=20, activation=1]
     FATE armed MUST Repair (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=20, origin=LEST of activation 1 (line 108), activation=1]
     FATE dropped MUST Sign (EXACTLY bob)   [bearer=bob (as written), effective=5, observed=20, activation=1]
     FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=5, observed=20, origin=HENCE of activation 1 (line 107), activation=1]
@@ -239,8 +239,8 @@ origin-label-further-constructs.l4:122:1-123:27:
     RECORD `ended` IS 1   [source=RECORD, at=2025-01-31T15:45:30Z]
   Norm log:
     FATE armed SHANT Quit   [bearer=lord (as written), effective=0, observed=0, activation=1]
-    FATE armed MUST Park   [bearer=lord (as written), effective=0, observed=0, activation=1]
-    FATE armed MAY Look   [bearer=obs (as written), effective=0, observed=0, activation=1]
+    FATE armed MUST Park   [bearer=Landlord OF "Ms Ng", effective=0, observed=0, activation=1]
+    FATE armed MAY Look   [bearer=Watcher OF "Obs", effective=0, observed=0, activation=1]
     FATE dropped SHANT Quit   [bearer=lord (as written), effective=3, observed=4, activation=1]
-    FATE armed MUST Deliver (EXACTLY lord)   [bearer=lord (as written), effective=3, observed=4, origin=HENCE of activation 1 (line 93), activation=1]
+    FATE armed MUST Deliver (EXACTLY lord)   [bearer=Landlord OF "Ms Ng", effective=3, observed=4, origin=HENCE of activation 1 (line 93), activation=1]
     FATE exercised MAY Look   [bearer=Watcher OF "Obs", effective=4, observed=4, activation=1]

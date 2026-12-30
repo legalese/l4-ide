@@ -84,7 +84,7 @@ A read written with no `AS OF` in a guard asks at the event's own instant, which
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
 To share a read between guards, give the rule the instant it asks at as an input, and pass the time of the action from each guard, as `pending` below does: a rule cannot reach that time itself.
 A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed.
-A party that is a record (`PARTY (Person "Alice" 30)`) is told by its whole value, `Person OF "Alice"`, wherever the log shows it and wherever a read asks about it, so the answer does not depend on how far the machine had worked the party out when the norm was written.
+A party that is a record (`PARTY (Person "Alice" 30)`) is told by its whole value, `Person OF "Alice", 30`, wherever the log shows it and wherever a read asks about it, so the answer does not depend on how far the machine had worked the party out when the norm was written.
 The machine works out a party when the norm meets an event, and a read works out what is left of the parties of norms that have met one; a norm that has met none, and has a party that is worked out (a rule input, a call), has not met its party yet, and the read stops, as described below.
 
 ```l4
