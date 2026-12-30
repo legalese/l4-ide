@@ -1,5 +1,6 @@
 -- Rules that turn with a day.
 
+IMPORT prelude
 IMPORT daydate
 
 DECLARE Tenant HAS
@@ -25,3 +26,10 @@ GIVEN `the day`  IS A DATE
       `the rent` IS A NUMBER
 GIVETH A BOOLEAN
 `is due` MEANS DATE_DAY `the day` EQUALS 1 AND `the rent` GREATER THAN 0
+
+GIVEN `the days`   IS A LIST OF DATE
+      `the day`    IS A DATE
+      `the number` IS A NUMBER
+GIVETH A BOOLEAN
+`there are so many later days` MEANS
+    `the number` AT LEAST 1 AND `the number` AT MOST count (filter (GIVEN x YIELD x GREATER THAN `the day`) `the days`)

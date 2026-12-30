@@ -1,0 +1,47 @@
+-- Rules about months that the file writes itself, without the library's.
+
+IMPORT daydate
+
+ASSUME `one date`     IS A DATE
+ASSUME `another date` IS A DATE
+
+GIVEN `the month` IS A NUMBER
+      `the year`  IS A NUMBER
+GIVETH A NUMBER
+`the days in` MEANS
+    CONSIDER `the month`
+    WHEN 2 THEN IF `the year` MODULO 4 EQUALS 0 AND NOT (`the year` MODULO 100 EQUALS 0 AND NOT `the year` MODULO 400 EQUALS 0) THEN 29 ELSE 28
+    WHEN 4 THEN 30
+    WHEN 6 THEN 30
+    WHEN 9 THEN 30
+    WHEN 11 THEN 30
+    OTHERWISE 31
+
+GIVEN `the date`   IS A DATE
+      `the months` IS A NUMBER
+GIVETH A DATE
+`at the latest on the last day` MEANS
+    DATE_FROM_DMY (IF DATE_DAY `the date` AT MOST `the days in` month year THEN DATE_DAY `the date` ELSE `the days in` month year) month year
+    WHERE
+        months MEANS DATE_YEAR `the date` TIMES 12 PLUS DATE_MONTH `the date` MINUS 1 PLUS `the months`
+        year   MEANS FLOOR (months DIVIDED BY 12)
+        month  MEANS months MODULO 12 PLUS 1
+
+GIVEN `the date`   IS A DATE
+      `the months` IS A NUMBER
+GIVETH A DATE
+`into the next month` MEANS
+    DATE_FROM_SERIAL (DATE_SERIAL (DATE_FROM_DMY 1 month year) PLUS DATE_DAY `the date` MINUS 1)
+    WHERE
+        months MEANS DATE_YEAR `the date` TIMES 12 PLUS DATE_MONTH `the date` MINUS 1 PLUS `the months`
+        year   MEANS FLOOR (months DIVIDED BY 12)
+        month  MEANS months MODULO 12 PLUS 1
+
+#ASSERT `one date` AT MOST `another date` IMPLIES `at the latest on the last day` `one date` 18 AT MOST `at the latest on the last day` `another date` 18
+#ASSERT DATE_DAY `one date` AT MOST 28 IMPLIES `at the latest on the last day` `one date` 1 EQUALS `into the next month` `one date` 1
+
+-- true only as a missing day is the last of its month, or is in the next
+#ASSERT DATE_MONTH (`at the latest on the last day` `one date` 12) EQUALS DATE_MONTH `one date`
+#ASSERT DATE_DAY `one date` EQUALS 31 IMPLIES DATE_DAY (`into the next month` `one date` 1) AT MOST 3 OR DATE_DAY (`into the next month` `one date` 1) EQUALS 31
+
+#ASSERT DATE_MONTH (`into the next month` `one date` 12) EQUALS DATE_MONTH `one date`

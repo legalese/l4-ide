@@ -29,8 +29,8 @@
 -- was left open may have made up. So what the lowering cannot write down
 -- never makes a wrong verdict, only a less certain one.
 --
--- A proof that holds only because @add months@ goes back to the last day of a
--- month that is too short is said to be one, with a date ('missingDayMatters').
+-- A proof that holds only as the rules count a day that a month does not have is
+-- said to be one, with a date ('missingDayMatters').
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library
 -- ("LSP.L4.Analysis.Solver"). Where the first gives no answer, the second, if
@@ -637,9 +637,9 @@ data Desk = Desk
   , turn    :: MVar ()
   }
 
--- | The program, on the day that the run is given, if it is given one.
+-- | The program, at the time that the run is given, if it is given one.
 programAt :: ProveInputs -> ProveEnv
-programAt inp = maybe id onTheDayOf inp.evalConfig.evalTime (programOf inp.loaded.checked)
+programAt inp = maybe id atTime inp.evalConfig.evalTime (programOf inp.loaded.checked)
 
 newDesk :: ProveConfig -> ProveInputs -> IO Desk
 newDesk cfg inp = Desk cfg inp <$> newMVar ()
@@ -657,14 +657,14 @@ decide desk chain q ob = settled desk chain q ob >>= \case
   other -> pure other
 
 -- | Where an assertion that holds would be FALSE if a day that a month does not
--- have were the first of the next month: what it says is then up to how the text
--- is read. No rule says so, and the evaluator cannot be asked.
+-- have were counted the other way: what it says is then up to how the text is
+-- read. No rule counts it that way, so the evaluator cannot be asked.
 missingDayMatters :: Desk -> Chain -> Question -> IO (Maybe Text)
 missingDayMatters desk chain q = case lowerMissingDay (programAt desk.inp) desk.cfg.depth q.inputs "the assertion" [q.expr] of
   Nothing -> pure Nothing
   Just md -> readReply False md.mdSpace <$> chain.chFirst.solverRun (min 2 desk.cfg.timeout) (renderScript md.mdScript) <&> \case
     GotSat pairs | Right p <- pointOf md.mdSpace pairs ->
-      Just ("it holds because `add months` goes back to the last day of a month that is too short; going on to the next day instead, it is FALSE at " <> showBinding (showPoint p))
+      Just ("it holds because " <> countedAs md.mdCounted <> "; " <> countedElse md.mdCounted <> ", it would be FALSE at " <> showBinding (showPoint p))
     _ -> Nothing
 
 -- | The limit of a proof about rules that may REFUSE.
@@ -903,10 +903,10 @@ bySolver desk chain q ob said0 = do
   replay says binding = evalFor allowed binding >>= \case
     EvFails | exact, says == SaysHolds -> mismatch "says it is FALSE there"
             | otherwise -> (\(p, _) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " is FALSE there"))
-                <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
+                <$> easiest (\case EvFails -> Just (); _ -> Nothing) (binding, ())
     EvRaised msg | exact, says /= SaysRaises -> mismatch ("says it raises there: " <> msg)
                  | otherwise -> (\(p, m) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " raises there: " <> m))
-                     <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
+                     <$> easiest (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
     EvStopped msg advice -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
                                  (Reason ("the evaluator " <> msg) Nothing advice : open))
     EvUnread ty -> searched (Unknown ("it may fail, depending on a value of the type " <> ty) [unreadable ty])
@@ -933,13 +933,26 @@ bySolver desk chain q ob said0 = do
   -- It holds within the limits, and this is a point past them. The evaluator
   -- has no limits, so it may still find that it fails there.
   beyond partProof binding = evalFor (max 1 (allowed / 10)) binding >>= \case
-    EvFails -> (\(p, _) -> found q p "is FALSE there") <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
-    EvRaised msg -> (\(p, m) -> found q p ("raises there: " <> m)) <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
+    EvFails -> (\(p, _) -> found q p "is FALSE there") <$> easiest (\case EvFails -> Just (); _ -> Nothing) (binding, ())
+    EvRaised msg -> (\(p, m) -> found q p ("raises there: " <> m)) <$> easiest (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
     EvStopped msg _ -> partly (", where the evaluator " <> msg <> ": it may never end")
     EvRefused msg -> partly (", where the rules REFUSE: " <> msg)
     _ -> partly ""
    where
     partly note = partProof (Just (showBinding (showPoint binding) <> note))
+
+  -- The point as easy to read as may be: another one that the solver finds among
+  -- the values that are, if the evaluator says the same there, made simpler.
+  easiest :: (EvalAt -> Maybe a) -> ([(FreeVar, Expr Resolved)], a) -> IO ([(FreeVar, Expr Resolved)], a)
+  easiest same start
+    | all (isPlain . snd) (fst start) = simplest desk q same start
+    | otherwise = do
+        let easy = ob { obPreamble = ob.obPreamble <> [ SList [Atom "assert", x] | x <- inPlainValues ob ] }
+        out <- chain.chFirst.solverRun (min 2 cfg.timeout) (scriptText easy (if ob.obDeep then Within else Anywhere) q.range q.text)
+        again <- case readReply False ob out of
+          GotSat pairs | Right p <- point pairs -> fmap (p,) . same <$> evalFor allowed p
+          _ -> pure Nothing
+        simplest desk q same (fromMaybe start again)
 
   exact = null ob.obGaps && not ob.obCautious
   unreadable ty = Reason ("a rule here reads a value of the type " <> ty <> ", which there is no way to try") Nothing
@@ -1031,7 +1044,7 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
   let values = Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]
       MkModule _ here _ = tc.module'
       imported = any (\(fv, _) -> fv.fvUnique.moduleUri /= here) binding
-      config = maybe id (\now c -> c { evalTime = Just now }) (clockOf (programAt desk.inp) binding) desk.inp.evalConfig
+      config = maybe id (\now c -> c { evalTime = Just now }) (listToMaybe [ now | (fv, x) <- binding, isClock fv, Just now <- [clockAt (programAt desk.inp) x] ]) desk.inp.evalConfig
       evaluate' = do
         env <- if imported then evaluateImports config (bindAssumes values) tc
                else pure desk.inp.loaded.importEnv

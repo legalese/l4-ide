@@ -11,13 +11,15 @@ module L4.Prove.Values
   , showValue
   , simplerValues
   , nearerYears
-  , dayEitherSide
+  , movable
+  , isPlain
   , readsNoValue
   , SampleValue (..)
   , constructorNumbers
   , proofSamples
   , proofSampleValues
-  , clockOf
+  , isClock
+  , clockAt
   , sampleValues
   , tooLargeConstructors
   , usableConstructors
@@ -32,7 +34,7 @@ import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import Data.Functor ((<&>))
 import Data.Functor.Const (Const (..))
-import Data.Ord (comparing)
+import Data.Ord (Down (..), comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
 import qualified Data.Time as Time
@@ -40,7 +42,7 @@ import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno)
 import L4.Print (prettyLayout, tryLoadTZPure)
-import L4.Prove.Calendar (dayOfSerial, serialOfDay)
+import L4.Prove.Calendar (dayOfSerial, serialOfDay, serialOfTime, timeOfSerial)
 import L4.Prove.Lower
 import L4.Prove.Sample
 import L4.Prove.Smt
@@ -64,7 +66,7 @@ liftModelValue ob srt0 = goV srt0 . withoutLets Map.empty
     (SText, _) | ob.obTextOrder -> text <$> (textAt ob.obTexts =<< rational v)
                | otherwise -> textValue ob.obTexts <$> rational v
     (SOther "TIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a time of day that cannot be written") Right (timeValue n)
-    (SOther "DATETIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a moment that cannot be written") Right (momentValue n)
+    (SOther "DATETIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a moment that cannot be written") Right (momentValue ob.obZone n)
     (SOther t, _) -> Right (noValue t)
     (SData _ _, SList [Atom "as", c, _]) -> goV srt' c
     (SData _ _, SList (SList [Atom "as", c, _] : xs)) -> goV srt' (SList (c : xs))
@@ -101,13 +103,16 @@ dateValue n = App emptyAnno TC.dateFromDMYRef (map (numeral . fromInteger) [toIn
  where
   (y, m, d) = Time.toGregorian (dayOfSerial n)
 
--- | The time at which TODAY is this date, where these are the inputs of a
--- question and it is one of them: noon in the time zone the file sets.
-clockOf :: ProveEnv -> [(FreeVar, Expr Resolved)] -> Maybe Time.UTCTime
-clockOf penv inputs = listToMaybe
-  [ TZ.localTimeToUTCTZ tz (Time.LocalTime day Time.midday)
-  | (fv, DateValue day) <- inputs, fv.fvUnique == TC.todaySerialUnique
-  , Just zone <- [penv.peTimezone], Just tz <- [tryLoadTZPure zone] ]
+-- | Whether this input is what the clock says, NOW or TODAY.
+isClock :: FreeVar -> Bool
+isClock fv = fv.fvUnique `elem` [TC.nowSerialUnique, TC.todaySerialUnique]
+
+-- | The time it is for the evaluator, where that input is this: the moment, or
+-- noon of the day by the clocks of the file's time zone.
+clockAt :: ProveEnv -> Expr Resolved -> Maybe Time.UTCTime
+clockAt penv = \case
+  DateValue day -> (\tz -> TZ.localTimeToUTCTZ tz (Time.LocalTime day Time.midday)) <$> (penv.peTimezone >>= tryLoadTZPure)
+  x -> momentOf x
 
 -- | A time of day by its seconds since midnight.
 timeValue :: Rational -> Maybe (Expr Resolved)
@@ -116,10 +121,26 @@ timeValue s
   | otherwise = Just (App emptyAnno TC.timeFromHMSRef (map numeral [fromInteger (minutes `div` 60), fromInteger (minutes `mod` 60), s - 60 * fromInteger minutes]))
  where minutes = floor (s / 60) :: Integer
 
--- | A moment by its serial number, in the time zone that it is counted in.
-momentValue :: Rational -> Maybe (Expr Resolved)
-momentValue n = timeValue ((n - fromInteger day) * 86400) <&> \t -> App emptyAnno TC.datetimeFromDTZRef [dateValue day, t, text "Etc/UTC"]
- where day = floor n
+-- | A moment by its serial number, as the clocks of this time zone show it; or as
+-- those of UTC do, where there is none or its clocks show that time twice.
+momentValue :: Maybe Text -> Rational -> Maybe (Expr Resolved)
+momentValue zone n = case zone >>= \name -> (name,) <$> tryLoadTZPure name of
+  Just (name, tz) | there <- TZ.utcToLocalTimeTZ tz moment, TZ.localTimeToUTCTZ tz there == moment -> written name there
+  _ -> written "Etc/UTC" (Time.utcToLocalTime Time.utc moment)
+ where
+  moment = timeOfSerial n
+  written name (Time.LocalTime day time) = do
+    guard (denominator (n * 86400 * 10 ^ (12 :: Int)) == 1)
+    t <- timeValue (toRational (Time.timeOfDayToTime time))
+    pure (App emptyAnno TC.datetimeFromDTZRef [dateValue (serialOfDay day), t, text name])
+
+-- | ... and back.
+momentOf :: Expr Resolved -> Maybe Time.UTCTime
+momentOf = \case
+  App _ f [DateValue day, App _ g [Lit _ (NumericLit _ h), Lit _ (NumericLit _ m), Lit _ (NumericLit _ s)], Lit _ (StringLit _ zone)]
+    | getUnique f == getUnique TC.datetimeFromDTZRef, getUnique g == getUnique TC.timeFromHMSRef ->
+        tryLoadTZPure zone <&> \tz -> TZ.localTimeToUTCTZ tz (Time.LocalTime day (Time.TimeOfDay (floor h) (floor m) (fromRational s)))
+  _ -> Nothing
 
 -- | A string by its place among those the rules write: one of them, or
 -- another, a different one for each place and none that they write.
@@ -267,13 +288,34 @@ nearerYears vs = case [ y | day <- concatMap datesIn vs, let (y, _, _) = Time.to
  where
   later by day = let (y, m, d) = Time.toGregorian day in calendarDay (y + by) (toInteger m) (toInteger d)
 
--- | Each date in a value, with the value where that is a day earlier, and where
--- it is a day later.
-dayEitherSide :: Expr Resolved -> [(Time.Day, Expr Resolved, Expr Resolved)]
-dayEitherSide v = [ (day, moved k (-1), moved k 1) | (k, day) <- zip [0 ..] (datesIn v) ]
+-- | Each date, moment, time of day and number in a value, as the whole value with
+-- that one so many steps later or more: days, seconds, or 1. The dates come
+-- first, the latest before the others.
+movable :: Expr Resolved -> [(Down (Maybe Time.Day), Integer -> Maybe (Expr Resolved))]
+movable x = case x of
+  DateValue day -> [(Down (Just day), \n -> dateValue (serialOfDay day + n) <$ guard (abs n < 1000000))]
+  App _ f [DateValue day, _, Lit _ (StringLit _ zone)] | getUnique f == getUnique TC.datetimeFromDTZRef, Just now <- momentOf x ->
+    [(Down (Just day), \n -> momentValue (Just zone) (serialOfTime now + fromInteger n / 86400))]
+  App _ f [Lit _ (NumericLit _ h), Lit _ (NumericLit _ m), Lit _ (NumericLit _ s)] | getUnique f == getUnique TC.timeFromHMSRef ->
+    [(Down Nothing, \n -> timeValue (h * 3600 + m * 60 + s + fromInteger n))]
+  Lit _ (NumericLit _ k) -> [(Down Nothing, Just . numeral . (k +) . fromInteger)]
+  App a c args -> inside (App a c) args
+  List a xs -> inside (List a) xs
+  Cons a y ys -> inside (\case { [y', ys'] -> Cons a y' ys'; _ -> x }) [y, ys]
+  _ -> []
  where
-  moved :: Int -> Integer -> Expr Resolved
-  moved k by = evalState (overDates (\day -> state \i -> (if i == k then Time.addDays by day else day, i + 1)) v) 0
+  inside build args =
+    [ (when', fmap (\y -> build (take i args <> [y] <> drop (i + 1) args)) . by) | (i, arg) <- zip [0 ..] args, (when', by) <- movable arg ]
+
+-- | Whether a value is easy to read, as 'inPlainValues' asks for.
+isPlain :: Expr Resolved -> Bool
+isPlain = \case
+  DateValue day -> let (y, _, _) = Time.toGregorian day in y >= 1900 && y < 2100
+  Lit _ (NumericLit _ n) -> n >= 0 && denominator n == 1
+  App _ _ args -> all isPlain args
+  List _ xs -> all isPlain xs
+  Cons _ x xs -> isPlain x && isPlain xs
+  _ -> True
 
 -- | A value a step simpler to read, in every way there is, the biggest step
 -- first: a list without some of its items, and a number that is 0, positive,
@@ -446,7 +488,7 @@ samplesOver ob once numbers = toList . goS (2 :: Int)
   -- midnight, noon, and the last second of a day
   otherValues = \case
     "TIME" -> mapMaybe timeValue secondsTried
-    "DATETIME" -> catMaybes [ momentValue (fromInteger d + s / 86400) | (d, s) <- zip dates (cycle secondsTried) ]
+    "DATETIME" -> catMaybes [ momentValue ob.obZone (fromInteger d + s / 86400) | (d, s) <- zip dates (cycle secondsTried) ]
     t -> [noValue t]
   secondsTried = [0, 43200, 86399]
   one = SampleValue 1 IntSet.empty

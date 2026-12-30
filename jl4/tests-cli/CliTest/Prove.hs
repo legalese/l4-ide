@@ -149,6 +149,10 @@ tooLargeListFixture = fixtureDir </> "prove-too-large.l4"
 -- | What holds of every date there is, and what only seems to.
 datesFixture :: FilePath
 datesFixture = fixtureDir </> "prove" </> "dates.l4"
+
+ownDatesFixture, clockFixture :: FilePath
+ownDatesFixture = fixtureDir </> "prove" </> "own-dates.l4"
+clockFixture = fixtureDir </> "prove" </> "clock.l4"
 textNamesFixture = fixtureDir </> "prove" </> "text-names.l4"
 requestsFixture = fixtureDir </> "requests.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
@@ -1160,8 +1164,23 @@ spec bin = describe "l4 prove" $ do
 
     it "are said to matter where a missing day is counted another way" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])
-      [ n | n <- [15 .. 35], "a month that is too short" `isInfixOf` unwords (rowFor n sout) ] `shouldBe` [27]
-      unwords (rowFor 27 sout) `shouldSatisfy` ("it is FALSE at `one date` = 29 February " `isInfixOf`)
+      [ n | n <- [15 .. 35], "a day that a month does not have" `isInfixOf` unwords (rowFor n sout) ] `shouldBe` [27]
+      unwords (rowFor 27 sout) `shouldSatisfy` ("it would be FALSE at `one date` = 29 February " `isInfixOf`)
+
+    -- by what the rules do, not by what they are called or where they are from
+    it "are proved about where a file has month rules of its own, with what a missing day is to them" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", ownDatesFixture])
+      [ verdictOf n sout | n <- [40, 41, 44, 45, 47] ] `shouldBe` ["proved", "proved", "proved", "proved", "refuted"]
+      unwords (rowFor 41 sout) `shouldNotSatisfy` ("a month does not have" `isInfixOf`)
+      unwords (rowFor 44 sout) `shouldSatisfy` ("counts as the last day of the month; if it counted as the first day of the next month, it would be FALSE at `one date` = 29 February " `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("runs on into the next month; if it counted as the last day of the month, it would be FALSE at `one date` = 31 " `isInfixOf`)
+
+    it "are proved about for any time that it is, with TODAY and CURRENTTIME what clocks then show" $ withZ3 $ do
+      Output code sout _ <- inSeconds 60 (runL4 bin ["prove", clockFixture])
+      code `shouldBe` ExitFailure 2
+      [ (n, v) | n <- [21 .. 24] <> [29 .. 32], let v = verdictOf n sout, v /= "proved" ] `shouldBe` []
+      [ (n, v) | n <- [36 .. 39] <> [41], let v = verdictOf n sout, v /= "refuted" ] `shouldBe` []
+      unwords (rowFor 36 sout) `shouldSatisfy` ("NOW = 31 July 2012 " `isInfixOf`)
 
     it "are shown as one reads them" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])

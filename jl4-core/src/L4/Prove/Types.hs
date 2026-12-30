@@ -10,7 +10,7 @@
 module L4.Prove.Types
   ( ProveEnv (..)
   , mkProveEnv
-  , onTheDayOf
+  , atTime
   , TypeDef (..)
   , assumesReadBy
   , Sort (..)
@@ -29,7 +29,6 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Time as Time
-import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno)
 import L4.Print (tryLoadTZPure)
@@ -53,20 +52,18 @@ data ProveEnv = ProveEnv
     -- ^ field selector → its type, its constructor, and its position
   , peEntities :: !EntityInfo
   , peTimezone :: !(Maybe Text)
-    -- ^ the time zone the file sets, which is what TODAY is worked out by
-  , peToday :: !(Maybe Time.Day)
-    -- ^ the day that TODAY is, where it is not any day ('onTheDayOf')
-  , peAddsMonths :: !(Set Unique)
-    -- ^ the library's @add months@, by which a day that a month does not have is
-    -- the last day of that month
-  , peMissingDayNext :: !Bool
-    -- ^ whether it is the first day of the next month instead, which is what
-    -- those who read a text may take it to be
+    -- ^ the time zone the file sets, by which TODAY and CURRENTTIME are read off
+    -- the clock
+  , peNow :: !(Maybe Time.UTCTime)
+    -- ^ the time that NOW is, where it is not any time ('atTime')
+  , peOtherwise :: !Bool
+    -- ^ whether a day that a month does not have is counted the other way than
+    -- the rules count it ('L4.Prove.Lower.Counted')
   }
 
--- | The program at this time: TODAY is then one day, and not any.
-onTheDayOf :: Time.UTCTime -> ProveEnv -> ProveEnv
-onTheDayOf now penv = penv { peToday = (\tz -> Time.localDay (TZ.utcToLocalTimeTZ tz now)) <$> (penv.peTimezone >>= tryLoadTZPure) }
+-- | The program at this time: NOW is then one time, and TODAY one day.
+atTime :: Time.UTCTime -> ProveEnv -> ProveEnv
+atTime now penv = penv { peNow = Just now }
 
 -- | A type's parameters, and what it stands for.
 data TypeDef
@@ -99,12 +96,8 @@ mkProveEnv mods entities = ProveEnv
   , peEntities = entities
   , peTimezone = listToMaybe
       [ zone | MkModule _ _ top <- take 1 mods, Timezone _ (Lit _ (StringLit _ zone)) <- declarations top, isJust (tryLoadTZPure zone) ]
-  , peToday = Nothing
-  , peAddsMonths = Set.fromList
-      [ getUnique r
-      | m@(MkModule _ uri _) <- mods, "/daydate.l4" `Text.isSuffixOf` getUri (fromNormalizedUri uri)
-      , MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) m, nameOf r == "add months" ]
-  , peMissingDayNext = False
+  , peNow = Nothing
+  , peOtherwise = False
   }
  where
   declarations (MkSection _ _ _ ds) = concatMap (\case Section _ inner -> declarations inner; d -> [d]) ds

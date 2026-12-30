@@ -283,4 +283,5 @@ test-suite jl4-core-test
     megaparsec,
     optics,
     text,
-    time
+    time,
+    tz

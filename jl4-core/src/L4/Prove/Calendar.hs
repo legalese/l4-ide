@@ -16,6 +16,8 @@
 module L4.Prove.Calendar
   ( serialOfDay
   , dayOfSerial
+  , serialOfTime
+  , timeOfSerial
   , Parts
   , calendar
   , calendarDay
@@ -28,6 +30,7 @@ module L4.Prove.Calendar
   , Dated (..)
   , orderOfDates
   , oneCycle
+  , zoneFunctions
   ) where
 
 import Base
@@ -35,6 +38,9 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Map.Strict as Map
 import qualified Data.Text as Text
 import qualified Data.Time as Time
+import qualified Data.Time.Zones as TZ
+import qualified Data.Time.Zones.Types as TZ
+import qualified Data.Vector.Unboxed as Vector
 
 import L4.Prove.Fold
 import L4.Prove.Smt
@@ -45,6 +51,14 @@ serialOfDay d = Time.diffDays d (Time.fromGregorian 0 1 1) - 1
 
 dayOfSerial :: Integer -> Time.Day
 dayOfSerial n = Time.addDays (n + 1) (Time.fromGregorian 0 1 1)
+
+-- | A moment as L4 numbers it: the day by UTC, and how much of it is over.
+serialOfTime :: Time.UTCTime -> Rational
+serialOfTime t = fromInteger (serialOfDay (Time.utctDay t)) + toRational (Time.utctDayTime t) / 86400
+
+timeOfSerial :: Rational -> Time.UTCTime
+timeOfSerial n = Time.UTCTime (dayOfSerial day) (fromRational ((n - fromInteger day) * 86400))
+ where day = floor n
 
 -- | The day, month and year of a date.
 type Parts = (SExpr, SExpr, SExpr)
@@ -279,3 +293,39 @@ weigh = \case
     multiple w 400
     modify' \st -> st { years = (y, w) : st.years }
     pure w
+
+----------------------------------------------------------------------------
+-- Time zones
+----------------------------------------------------------------------------
+
+-- | How far the clocks of a time zone are ahead of UTC, in days, as two functions
+-- of the script: of a moment, and of what those clocks show. They are the tables
+-- that the evaluator reads, so where clocks go back an hour, and one time is
+-- shown twice, or on an hour, and one is not shown, the two are right as well.
+zoneFunctions :: Text -> TZ.TZ -> (Text, SExpr, Text, SExpr)
+zoneFunctions zone tz = (ofMoment, function ofMoment (steps changes ahead), ofClock, function ofClock (steps shownThen aheadShown))
+ where
+  ofMoment = "|l4.zone." <> escapeName zone <> "|"
+  ofClock = "|l4.zone." <> escapeName zone <> ".shown|"
+  function name body = SList [Atom "define-fun", Atom name, SList [SList [Atom "t", Atom "Real"]], Atom "Real", body]
+  -- in seconds from 1970; the first is the beginning of time
+  changes = map toInteger (drop 1 (Vector.toList (TZ._tzTrans tz)))
+  offsets = map toInteger (Vector.toList (TZ._tzDiffs tz))
+  shownThen = nubOrd (sort (concat (zipWith3 (\t before after -> [t + before, t + after]) changes offsets (drop 1 offsets))))
+  epoch = serialOfDay (Time.fromGregorian 1970 1 1)
+  at s = timeOfSerial (fromInteger epoch + fromInteger s / 86400)
+  asShown (Time.UTCTime day time) = Time.LocalTime day (Time.timeToTimeOfDay time)
+  between a b = round (Time.diffUTCTime a b) :: Integer
+  ahead s = between (Time.localTimeToUTC Time.utc (TZ.utcToLocalTimeTZ tz (at s))) (at s)
+  aheadShown s = between (at s) (TZ.localTimeToUTCTZ tz (asShown (at s)))
+  -- one value from each of these seconds on, looked up by halves
+  steps from value = halves (joined [ (s, value s) | s <- maybe 0 (subtract 1) (listToMaybe from) : from ])
+  joined ((s, a) : (_, b) : more) | a == b = joined ((s, a) : more)
+  joined (x : more) = x : joined more
+  joined [] = []
+  halves = \case
+    [] -> realLit 0
+    [(_, a)] -> realLit (fromInteger a / 86400)
+    xs -> let (early, late) = splitAt (length xs `div` 2) xs
+              start = maybe 0 fst (listToMaybe late)
+           in SList [Atom "ite", SList [Atom "<", Atom "t", realLit (fromInteger epoch + fromInteger start / 86400)], halves early, halves late]

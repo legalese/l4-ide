@@ -125,7 +125,7 @@ answersOf penv inputs e0
     , TC.dateSerialUnique, TC.dateFromSerialUnique, TC.dateDayUnique, TC.dateMonthUnique, TC.dateYearUnique
     , TC.datetimeDateUnique, TC.datetimeTimeUnique, TC.datetimeSerialUnique
     , TC.timeHourUnique, TC.timeMinuteUnique, TC.timeSecondUnique, TC.timeToSerialUnique ]
-    <> [ TC.todaySerialUnique | isJust penv.peTimezone ]
+    <> [ TC.nowSerialUnique ] <> [ u' | isJust penv.peTimezone, u' <- [TC.todaySerialUnique, TC.currentTimeUnique] ]
 
   -- a definition that comes back to itself has to be nearer the end of one of
   -- its inputs each time

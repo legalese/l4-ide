@@ -21,17 +21,12 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 
 coverageNames :: [String]
 coverageNames =
-  [ "apart", "assume", "bands", "countdown", "dates", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
+  [ "apart", "assume", "bands", "clock", "countdown", "dates", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
   , "local-helper", "long-list", "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
   , "values", "varies" ]
 
--- | Its answers change with the day, so it is not one of those above, which are
--- compared with what the editor shows.
-todayFixture :: FilePath
-todayFixture = fixtureDir </> "coverage-today.l4"
-
 fixtures :: [FilePath]
-fixtures = todayFixture : map coverageFixture coverageNames
+fixtures = map coverageFixture coverageNames
 
 spec :: FilePath -> Spec
 spec bin = describe "l4 coverage" $ do
@@ -57,29 +52,46 @@ spec bin = describe "l4 coverage" $ do
     -- the solver whose claim the impossible bucket is
     sout `shouldSatisfy` ("solver: Z3 version" `isInfixOf`)
 
-  it "shows the day a condition turns on, with the day before and the day after" $ withZ3 $ do
+  it "shows the two values between which a condition changes, of a date, a number or a time" $ withZ3 $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "dates"]
     code `shouldBe` ExitSuccess
-    forM_ ["c1", "c2"] \c -> sout `shouldSatisfy` (("the days around the edge of " <> c) `isInfixOf`)
-    (_, env) <- coverageJson [coverageFixture "dates"]
+    forM_ ["c1", "c2"] \c -> sout `shouldSatisfy` (("the edge of " <> c <> ", at ") `isInfixOf`)
+    let edgesOf' name = map (\d -> [ [ (field "is" v, stringAt "answer" v) | v <- arrayAt "between" e ] | e <- arrayAt "edges" d ]) . decisionsIn . snd <$> coverageJson [coverageFixture name]
     -- the last day is in time, and the next is not: whatever dates were found
-    [ [ (field "is" d, stringAt "answer" d) | d <- arrayAt "days" e ] | e <- take 1 (concatMap (arrayAt "edges") (decisionsIn env)) ]
-      `shouldBe` [[(Just (Bool True), Just "\"in time\""), (Just (Bool True), Just "\"in time\""), (Just (Bool False), Just "\"late\"")]]
-    -- a condition that no one day turns has none
-    [ length (arrayAt "edges" d) | d <- decisionsIn env ] `shouldBe` [2, 1, 0]
+    dates <- edgesOf' "dates"
+    take 1 (concat dates) `shouldBe` [[(Just (Bool True), Just "\"in time\""), (Just (Bool False), Just "\"late\"")]]
+    map length dates `shouldBe` [2, 1, 2, 2]
+    bands <- edgesOf' "bands"
+    take 2 (concat bands) `shouldBe`
+      [ [(Just (Bool False), Just "0.25"), (Just (Bool True), Just "0.4")], [(Just (Bool False), Just "0.1"), (Just (Bool True), Just "0.25")] ]
+    -- the nearest, and not midnight, where it is no longer after 9 either
+    (_, clock, _) <- l4 ["coverage", coverageFixture "clock"]
+    forM_ ["08:59:59 Asia/Singapore  F  gives \"closed\"", "09:00:00 Asia/Singapore  T  gives", "31 October 2012 16:59:59 Asia/Singapore  F", "31 October 2012 17:00:00 Asia/Singapore  T"] \said ->
+      clock `shouldSatisfy` (said `isInfixOf`)
 
-  it "takes TODAY for the day it is, or is said to be, in the file's time zone" $ withZ3 $ do
+  it "takes the time for one more input, so that a rule about TODAY has both its sides" $ withZ3 $ do
+    (code, env) <- coverageJson [coverageFixture "clock"]
+    code `shouldBe` ExitSuccess
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d, s /= "witnessed" ] `shouldBe` []
+
+  it "takes TODAY for the day it is said to be, in the file's time zone" $ withZ3 $ do
     forM_ [("2026-05-01T00:00:00Z", "1 May 2008 "), ("2025-12-31T17:00:00Z", "1 January 2008 ")] \(now, birthday) -> do
-      (code, sout, _) <- l4 ["coverage", todayFixture, "--fixed-now", now]
-      code `shouldBe` ExitSuccess
+      (_, sout, _) <- l4 ["coverage", coverageFixture "clock", "--fixed-now", now]
       -- the last birthday of an adult, and the first of one who is not
       [ l | l <- lines sout, ("date of birth = " <> birthday) `isInfixOf` l ]
         `shouldSatisfy` any ("gives TRUE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("TODAY = " `isInfixOf`)
 
   it "says where it matters how a missing day is counted" $ withZ3 $ do
     (_, sout, _) <- l4 ["coverage", coverageFixture "dates"]
-    [ take 2 (words l) | l <- lines sout, "depends on how a missing day is counted" `isInfixOf` l ] `shouldBe` [["c2", "depends"], ["c1", "depends"]]
-    sout `shouldSatisfy` ("FALSE going back to the last day of the month, as `add months` does; TRUE going on to the next day" `isInfixOf`)
+    [ take 2 (words l) | l <- lines sout, "depends on a day that does not exist" `isInfixOf` l ] `shouldBe` [["c2", "depends"], ["c1", "depends"]]
+    sout `shouldSatisfy` ("counts as the last day of the month; TRUE, if it counted as the first day of the next month" `isInfixOf`)
+
+  -- An example that is easier to read takes the place of the solver's only where
+  -- the evaluator agrees with it, too.
+  it "keeps the example a solver found where an easier one is none" $ withZ3 $ do
+    (_, env) <- coverageJson [coverageFixture "dates", "--decision", "there are so many later days"]
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d ] `shouldBe` replicate 4 "witnessed"
 
   -- Three leaves in one condition: every combination of the four cover
   -- points is its own bucket, and each is realised by a candidate input.

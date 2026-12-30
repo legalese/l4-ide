@@ -13,8 +13,10 @@ import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Time as Time
+import qualified Data.Time.Zones as TZ
 import Test.Hspec
 
+import L4.Print (tryLoadTZPure)
 import L4.Prove.Calendar
 import L4.Prove.Smt
 
@@ -50,6 +52,22 @@ value env = \case
   chain op xs = if and (zipWith op xs (drop 1 xs)) then 1 else 0
   functions = Map.fromList
     [ (name, ([ p | SList [Atom p, _] <- params ], body)) | (name, SList [_, _, SList params, _, body]) <- calendar ]
+
+-- | What a function of the script that only compares comes to.
+applied :: SExpr -> Rational -> Rational
+applied f x = case f of
+  SList [_, _, _, _, body] -> go body
+  _ -> error (show f)
+ where
+  go = \case
+    SList [Atom "ite", SList [Atom "<", _, limit], a, b] -> go (if x < literal limit then a else b)
+    e -> literal e
+  literal e = maybe (error (show e)) id (readRational e)
+
+every :: Int -> [a] -> [a]
+every n = \case
+  [] -> []
+  x : xs -> x : every n (drop (n - 1) xs)
 
 number :: Integer -> SExpr
 number = Atom . Text.pack . show
@@ -93,6 +111,24 @@ spec = describe "L4.Prove.Calendar" do
     let near = take 40 days <> [ Time.fromGregorian y m d | y <- [1896, 1897], (m, d) <- [(1, 31), (2, 1), (2, 28), (12, 31)] ]
         dated day = Dated (number (serialOfDay day)) (termsOf day) Nothing
     [ (a, b) | a <- near, b <- near, or [ value Map.empty fact /= 1 | SList [Atom "assert", fact] <- orderOfDates [dated a, dated b] ] ] `shouldBe` []
+
+  describe "the clocks of a time zone" do
+    -- one that never changes, one each side of the equator, one that changes by
+    -- half an hour, and one that skipped a whole day
+    forM_ ["Asia/Singapore", "Europe/London", "America/New_York", "Australia/Lord_Howe", "Pacific/Apia"] \zone ->
+      it ("are as far from UTC as those of the evaluator, at each change and in between: " <> Text.unpack zone) do
+        let tz = maybe (error "no such time zone") id (tryLoadTZPure zone)
+            (_, ofMoment, _, ofClock) = zoneFunctions zone tz
+            hours = [ Time.addUTCTime (3600 * fromInteger h) (Time.UTCTime (Time.fromGregorian 1965 1 1) 0) | h <- [0 .. 24 * 366 * 75] ]
+            offset = TZ.timeZoneForUTCTime tz
+            changes = [ t | (t, t') <- zip hours (drop 1 hours), offset t /= offset t' ]
+            moments = every 9973 hours <> [ Time.addUTCTime by t | t <- changes, by <- [-7201, -7200, -3601, -1, 0, 1, 1799, 1800, 3599, 3600, 3601, 7199, 7200, 10801] ]
+            shown (Time.UTCTime day time) = Time.LocalTime day (Time.timeToTimeOfDay time)
+            seconds a b = toRational (Time.diffUTCTime a b) / 86400
+        [ t | t <- moments, applied ofMoment (serialOfTime t) /= seconds (Time.localTimeToUTC Time.utc (TZ.utcToLocalTimeTZ tz t)) t ] `shouldBe` []
+        -- where one time is shown twice or never, what the evaluator takes it for
+        [ t | t <- moments, applied ofClock (serialOfTime t) /= seconds t (TZ.localTimeToUTCTZ tz (shown t)) ] `shouldBe` []
+        [ t | t <- moments, timeOfSerial (serialOfTime t) /= t ] `shouldBe` []
 
   describe "the 400 years a question is asked in" do
     let int name = SList [Atom "declare-const", Atom name, Atom "Int"]
