@@ -1,0 +1,5 @@
+executing contract `again` or `duty` at 0 with the following events: party `Landlord` did `terminate` at 3 `WAITUNTIL` with 100
+executing contract `guarded` or `duty` at 0 with the following events: party `Landlord` did `pay` with 3 at 2 `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 25 or `monthly` at 0 with the following events: party `Ann` did `repair` at 8 party `Ann` did `repair` at 17 `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 5 or `duty` or party `Bob` may `repair` has  within 5 at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 5 or `duty` or party `Bob` must not `repair` has  within 5 at 0 with the following events: `WAITUNTIL` with 100

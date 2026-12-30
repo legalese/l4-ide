@@ -1,0 +1,15 @@
+executing contract `perm` or `inDays` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `guarded` at 0 with the following events: party `Tenant` did `pay` with 7 at 3 `WAITUNTIL` with 100
+executing contract `perm` or `guarded` at 0 with the following events: party `Tenant` did `pay` with 3 at 3 `WAITUNTIL` with 100
+executing contract `perm` or `party1` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `party1` at 0 with the following events: party `Ann` did `sign` at 3 `WAITUNTIL` with 100
+executing contract `perm` or `asks` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `asksP` or party `Ann` must `sign` has  within 30 at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or party `Ann` must `sign` has  within 9 hence `asks` at 0 with the following events: party `Ann` did `sign` at 4 `WAITUNTIL` with 100
+executing contract `perm` or party `Ann` must `sign` has  within 9 lest `asks` at 0 with the following events: `WAITUNTIL` with 100
+`EVALTRACE` with `perm` or `asks2`, 0 and `evs`
+`EVALTRACE` with `perm` or party `Ann` must `sign` has  within 9 hence `asks2`, 0 and `evs`
+`EVALTRACE` with `perm` or party `Ann` must `fix` has  within 9 lest `asks2`, 0 and `evs`
+`EVALTRACE` with party `Landlord` may `terminate` has  within 2 or party `Ann` must `fix` has  within 9 lest `asks2`, 0 and `evs`
+`EVALTRACE` with `askperm` or party `Ann` must `repair` has  within 60, 0 and list of party `Bob` did `sign` at 20 and `WAITUNTIL` with 100
+executing contract `askperm` or party `Ann` must `repair` has  within 60 at 0 with the following events: party `Bob` did `sign` at 20 `WAITUNTIL` with 100

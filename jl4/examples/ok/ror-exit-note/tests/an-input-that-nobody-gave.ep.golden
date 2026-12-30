@@ -1,0 +1,28 @@
+-- No note where an input is not supplied anywhere in the ROR.
+
+DECLARE Party IS ONE OF Landlord, Ann, Bob
+DECLARE Action IS ONE OF terminate, repair
+ASSUME someone IS A Party
+ASSUME late IS A BOOLEAN
+GIVETH A DEONTIC Party Action
+perm MEANS PARTY Landlord MAY terminate WITHIN 10
+GIVETH A DEONTIC Party Action
+d MEANS PARTY someone MUST repair WITHIN 30
+GIVETH A DEONTIC Party Action
+e MEANS PARTY (IF late THEN Ann ELSE Bob) MUST repair WITHIN 30
+GIVETH A DEONTIC Party Action
+f MEANS PARTY Ann MUST repair WITHIN 4 LEST e
+#TRACE (perm ROR d) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR d) AT 0 WITH
+  PARTY Ann DOES repair AT 3
+  (WAITUNTIL 100)
+#TRACE (perm ROR e) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR f) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR f) AT 0 WITH
+  (WAITUNTIL 6)
+  (WAITUNTIL 100)
+#TRACE f AT 0 WITH
+  (WAITUNTIL 100)

@@ -636,6 +636,8 @@ data Aside = MkAside
     -- ^ what every thunk it wrote held before, the latest write first ('pokeThunk')
   , asideFailed  :: !(IORef [Failed])
     -- ^ what failed in it, the latest first
+  , asideRor     :: !(IORef Bool)
+    -- ^ whether an @ROR@ began in it
   , asideTerms   :: ![Int]
     -- ^ the @UNTIL@s and @EXPIRES@s that the side is in, by 'lsGate': what follows the end
     -- of one is not the side's, and does not start ('closePart')
@@ -814,10 +816,19 @@ data EvalState =
     , asideSteps :: !(IORef Int)
                                      -- ^ how many machine steps this directive may still
                                      -- take in such runs ('maximumAsideSteps')
+    , asideAllowance :: !Int
+                                     -- ^ what 'asideSteps' is at the start of a directive: a
+                                     -- tenth where the caller has set any limit on time or
+                                     -- memory, the service's on the clock among them, which
+                                     -- 'uncharged' cannot give back
     , askSides :: !Bool
                                      -- ^ does anybody read the notes of this evaluation? The
                                      -- step log's do not ('L4.EvaluateLazy.nfDirectiveWith'),
                                      -- and then no side of an @ROR@ is run on alone
+    , readsLedger :: Bool
+                                     -- ^ does the program read the ledger anywhere? Worked
+                                     -- out only when a note on an @ROR@ asks, and True where
+                                     -- nobody has looked ('noteUnused')
     , normLog :: !Bool
                                      -- ^ NORM-LOG-SPEC N6: the norm log writer is on for this
                                      -- evaluation ('L4.EvaluateLazy.EvalConfig'); read by
@@ -4397,6 +4408,7 @@ startCompound env0 op rexpr1 rexpr2 rs appType = do
   case rs of
     [time, events] | inStep -> do
       liftIO (modifyIORef' sref (addStep scope))
+      when (op == ValROr) $ asks (.aside) >>= traverse_ \ a -> liftIO (writeIORef a.asideRor True)
       dyn0 <- captureDyn
       lockstepNext MkLockstepFrame
         { lsGate = begun, lsScope = scope, lsOp = op, lsAlts = sides, lsEnv = if op == ValRUntil then numbered scope time env else env, lsSite = rsite, lsTime = time, lsClocks = startClocks time [rexpr1, rexpr2], lsType = appType
@@ -6007,12 +6019,13 @@ noteLapse act party lest followup env deadline deadlineRef effective events = ca
 -- it, and the note was false (three readings of 2026-12-31). The events are those that
 -- follow, for what lapsed.
 --
--- Nor is there a note in a program that asks the norm log what became of a duty: what the
--- other side did can turn on this very permission.
+-- Nor is there a note in a program that asks the norm log what became of a duty, or that
+-- reads the ledger: what the other side did can turn on this very permission, or on what
+-- its side recorded.
 noteUnused :: Environment -> Reference -> RorLapse -> Eval ()
 noteUnused env events lapse = do
   wanted <- asks (\ st -> st.askSides && isNothing st.aside && not st.normLog)
-  when wanted do
+  when wanted $ uncharged $ unlessM (asks (.readsLedger)) do
     (around, _) <- waitsIn events
     recordRor [ (ls.lsGate, i) | ls <- take 1 around, ValROr <- [ls.lsOp], isNothing ls.lsGroup, Just i <- [ls.lsRunning], isWhole ls ] \ s -> s {rsUnused = Just lapse}
   where
@@ -6026,8 +6039,8 @@ noteUnused env events lapse = do
 -- not of one that only asks how a contract of its own goes (@EVALTRACE@).
 noteFailed :: RAction Resolved -> MaybeEvaluated -> Maybe RExpr -> Environment -> Rational -> Maybe Reference -> Rational -> Reference -> Eval ()
 noteFailed act party lest env deadline fdLedTo fdAt events = do
-  wanted <- asks (.askSides)
-  when wanted do
+  wanted <- asks (\ st -> st.askSides && not st.normLog)
+  when wanted $ uncharged $ unlessM (asks (.readsLedger)) do
     (compounds, end) <- waitsIn events
     let around = [ (ls, i) | ls <- compounds, ValROr <- [ls.lsOp], isNothing ls.lsGroup, Just i <- [ls.lsRunning] ]
         failed = MkFailed {fdWhat = lapseOf act party env deadline, fdLest = lest, fdAfter = Map.lookup lifecycleDeadlineUnique env, fdInside = [ ls.lsScope | (ls, _) <- around ], ..}
@@ -6063,6 +6076,28 @@ lapseOf :: RAction Resolved -> MaybeEvaluated -> Environment -> Rational -> RorL
 lapseOf act party env at = MkRorLapse
   { rlSite = rangeOf act, rlParty = either (OwedBy env) OwedByValue party, rlAct = actionText act, rlDeadline = at
   , rlModal = act.modal }
+
+-- | Do this for a note, at no cost to the directive: neither the time it takes nor what it
+-- allocates counts towards a limit that the caller has set, so a note cannot turn an answer
+-- into a stop.
+uncharged :: Eval a -> Eval a
+uncharged (MkEval run) = MkEval \ s -> do
+  started <- getMonotonicTime
+  allocation <- getAllocationCounter
+  setAllocationCounter maxBound
+  run s `Control.Exception.finally` do
+    setAllocationCounter allocation
+    ended <- getMonotonicTime
+    modifyIORef' s.limitClock \ (MkLimitClock n began atFirst kept) -> MkLimitClock n (began + (ended - started)) atFirst kept
+
+unlessM :: Monad m => m Bool -> m () -> m ()
+unlessM asked act = asked >>= \ yes -> unless yes act
+
+-- | Does an @ROR@ wait among these frames ('fallenAway')?
+holdsRor :: [Frame] -> Bool
+holdsRor frames = or
+  [ (ls.lsOp == ValROr && isNothing ls.lsGroup) || or [ holdsRor po.poFrames | SlotPaused po <- slotsOf ls ]
+  | Lockstep ls <- frames ]
 
 -- | Change what is kept of each of these sides of an @ROR@.
 recordRor :: [(Int, Int)] -> (RorSide -> RorSide) -> Eval ()
@@ -6110,7 +6145,7 @@ rorExitNote ls fulfilled = asks (.aside) >>= \ case
   Nothing -> do
     sidesRef <- asks (.rorSides)
     kept <- liftIO (readIORef sidesRef)
-    unless (IntMap.null kept) do
+    unless (IntMap.null kept) $ uncharged do
       stack <- liftIO . readIORef =<< asks (.stack)
       let now = case ls.lsTurn of { Just (Lapse d) -> Just d; _ -> Nothing }
           around = [ outer.lsGate | Lockstep outer <- take maximumRorScan stack.frames, ValROr <- [outer.lsOp] ]
@@ -6131,15 +6166,21 @@ rorExitNote ls fulfilled = asks (.aside) >>= \ case
               inst <- instantRenderer
               -- three are named, and the rest are counted ('rorExitSentence')
               named <- traverse (traverse (traverse sayWho)) (take 3 fallen)
-              tellNote (rorExitSentence inst ls.lsSite lapse named (length fallen - length named))
+              said <- liftIO (Control.Exception.evaluate (rorExitSentence inst ls.lsSite lapse named (length fallen - length named)))
+              tellNote said
           [] -> pure ()
   where
     notInThis f = ls.lsScope `notElem` f.fdInside
 
 -- | What a side that did not fulfil the @ROR@ loses with it, if it would end in a
 -- breach on its own. Given what has failed in it so far, the first failure first.
+--
+-- Nothing is named where the side has an @ROR@ of its own that is not fulfilled yet, or that
+-- begins after this: a duty missed in one of its sides may be no part of the breach.
 fallenAway :: LockstepFrame -> Int -> OperandSlot -> [Failed] -> Eval [Fallen (FallenDuty Owing)]
 fallenAway ls j slot before = case slot of
+  _ | any ((/= Just ls.lsScope) . listToMaybe . (.fdInside)) before -> pure []
+  SlotPaused po | holdsRor po.poFrames -> pure []
   SlotPaused _ -> maybe [] (\ (r, later) -> fallenFrom r before later) <$> askAlone ls j
   SlotDone (shownValue -> ValBreached r)
     | fallen@(_ : _) <- fallenFrom r before [] -> pure fallen
@@ -6243,7 +6284,8 @@ askAlone ls j = do
           { lsOp = ValRAnd, lsStream = stream, lsRound = [], lsRunning = Nothing, lsDropped = [], lsHeld = [], lsAllLost = False
           , lsSlots = Seq.mapWithIndex (\ i sl -> if i == j then quiet sl else SlotDone ValFulfilled) ls.lsSlots }
       reads' <- readEvalRef (.ctxReads)
-      pure (answer, reads'.crNormRead)
+      ror <- asks (.aside) >>= maybe (pure False) (liftIO . readIORef . (.asideRor))
+      pure (answer, reads'.crNormRead || ror)
     pure case result of
       Right (shownValue -> ValBreached r, False) -> Just (r, reverse failed)
       _                                          -> Nothing
@@ -6282,8 +6324,8 @@ quietly who what = \ case
 -- reference is the end of its events. Comes back with what failed on the way, the latest
 -- first, and with how many steps it took.
 --
--- It ends early at a limit that the caller has set on the directive's time or memory, and
--- what it took of them is not the directive's, so that it cannot turn an answer into a stop.
+-- It ends early at a limit that the caller has set on the directive's time, and what it
+-- took of that and of the memory is not the directive's ('uncharged').
 runAside :: [Int] -> Maybe Reference -> Eval a -> Eval (Either EvalException a, [Failed], Int)
 runAside asideTerms asideEnd act = do
   stepsRef <- asks (.asideSteps)
@@ -6292,6 +6334,7 @@ runAside asideTerms asideEnd act = do
   s <- MkEval pure
   asideChanged <- liftIO (newIORef [])
   asideFailed <- liftIO (newIORef [])
+  asideRor <- liftIO (newIORef False)
   copied <- liftIO do
     envLedger <- copy s.envLedger
     parties <- copy s.parties
@@ -6330,17 +6373,11 @@ runAside asideTerms asideEnd act = do
       , aside = Just MkAside {..} }
   let MkEval run = tryEval act
   liftIO do
-    started <- getMonotonicTime
-    allocation <- getAllocationCounter
     result <- run copied `Control.Exception.finally` putBack asideChanged
     failed <- readIORef asideFailed
     left <- readIORef copied.displaySteps
     let used = steps - max 0 left
     writeIORef stepsRef (total - used)
-    ended <- getMonotonicTime
-    allocation' <- getAllocationCounter
-    modifyIORef' s.limitClock \ (MkLimitClock n began atFirst kept) ->
-      MkLimitClock n (began + (ended - started)) (atFirst - (allocation - allocation')) kept
     pure (result, failed, used)
   where
     copy :: IORef a -> IO (IORef a)

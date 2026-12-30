@@ -1,0 +1,6 @@
+executing contract `perm` or `d` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `d` at 0 with the following events: party `Ann` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `perm` or `e` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `f` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `f` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 100
+executing contract `f` at 0 with the following events: `WAITUNTIL` with 100

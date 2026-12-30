@@ -1,0 +1,35 @@
+-- A permission that starts itself again, an act that a condition turned away, a duty that starts itself again, and lapses on one day.
+
+IMPORT prelude
+IMPORT daydate
+DECLARE Party IS ONE OF Landlord, Ann, Bob
+DECLARE Action IS ONE OF
+  terminate
+  repair
+  pay HAS amount IS A NUMBER
+GIVETH A DEONTIC Party Action
+duty MEANS PARTY Ann MUST repair WITHIN 30
+-- a permission that is given again each time it is used
+GIVETH A DEONTIC Party Action
+again MEANS PARTY Landlord MAY terminate WITHIN 5 HENCE again
+#TRACE (again ROR duty) AT 0 WITH
+  PARTY Landlord DOES terminate AT 3
+  (WAITUNTIL 100)
+-- an act that the guard turns away
+GIVETH A DEONTIC Party Action
+guarded MEANS PARTY Landlord MAY pay n PROVIDED n > 10 WITHIN 5
+#TRACE (guarded ROR duty) AT 0 WITH
+  PARTY Landlord DOES pay 3 AT 2
+  (WAITUNTIL 100)
+-- a duty that starts itself again each time it is done
+GIVETH A DEONTIC Party Action
+monthly MEANS PARTY Ann MUST repair WITHIN 10 HENCE monthly
+#TRACE ((PARTY Landlord MAY terminate WITHIN 25) ROR monthly) AT 0 WITH
+  PARTY Ann DOES repair AT 8
+  PARTY Ann DOES repair AT 17
+  (WAITUNTIL 100)
+-- three sides, two lapses on one day
+#TRACE ((PARTY Landlord MAY terminate WITHIN 5) ROR duty ROR (PARTY Bob MAY repair WITHIN 5)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE ((PARTY Landlord MAY terminate WITHIN 5) ROR (duty ROR (PARTY Bob SHANT repair WITHIN 5))) AT 0 WITH
+  (WAITUNTIL 100)

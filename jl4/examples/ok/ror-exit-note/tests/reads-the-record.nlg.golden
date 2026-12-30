@@ -1,0 +1,14 @@
+executing contract `win` or party `Tenant` must `repair` has  within 5 lest `next` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 5 lest `next` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract `win` or party `Tenant` must `repair` has  within 25 lest `next` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 25 lest `next` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract `winc` or `whoever` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `whoever` or `winc` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `winp` or `whoever` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract `winp` or `whoever` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 10
+executing contract `whoever` or `winp` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract `whoever` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract `record, then a way out` or party `Tenant` must `repair` has  within 25 lest `next` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 25 lest `next` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pay, then a way out` or party `Tenant` must `repair` has  within 25 lest `fix if paid` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 25 lest `fix if paid` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100

@@ -13,7 +13,9 @@
 -- the same answer and says nothing.
 module RorExitNoteSpec (spec) where
 
+import Control.Exception (AllocationLimitExceeded, try)
 import Data.Foldable (for_)
+import Data.IORef (newIORef)
 import qualified Data.Text as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.Hspec
@@ -153,13 +155,9 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
       (other, beside.value) `shouldBe` (other, "FULFILLED")
       (other, length (exitNotes beside)) `shouldBe` (other, if "BREACHED" `Text.isInfixOf` alone.value then 1 else 0)
   it "names every duty that was missed, and calls a duty the remedy only of the one it is the LEST of" $ do
-    both <- run (program (permission "20" <> " ROR " <> duty "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 8)") [])
+    both <- run (program (permission "20" <> " ROR (" <> duty "5" <> " RAND (PARTY Tenant MUST compensate WITHIN 5))") [])
     exitNotes both `shouldSatisfy` \ case
-      [n] -> all (`Text.isInfixOf` n) ["the duty of Landlord to repair by 5 (line 6), which was missed at 5, and the duty of Tenant to compensate by 8 (line 6), which was missed at 8,"]
-      _   -> False
-    one <- run (program (permission "20" <> " ROR " <> duty "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 25)") [])
-    exitNotes one `shouldSatisfy` \ case
-      [n] -> "missed at 5, and the duty of Tenant to compensate by 25" `Text.isInfixOf` n && not ("remedy" `Text.isInfixOf` n)
+      [n] -> "the duty of Landlord to repair by 5 (line 6), which was missed at 5, and the duty of Tenant to compensate by 5 (line 6), which was missed at 5," `Text.isInfixOf` n && not ("remedy" `Text.isInfixOf` n)
       _   -> False
     performed <- run (program (permission "20" <> " ROR (PARTY Landlord MUST repair WITHIN 3 LEST PARTY Tenant MUST compensate WITHIN 10 HENCE PARTY Tenant MUST terminate WITHIN 30)") ["PARTY Tenant DOES compensate AT 5"])
     exitNotes performed `shouldSatisfy` \ case
@@ -177,27 +175,44 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
     (inRand.value, exitNotes inRand) `shouldBe` ("FULFILLED", [])
   it "leaves nothing behind of the run that asks: no record, no note, no other answer" $ do
     -- alone, the other side would record that the repair was late, and an ROR in it would settle
-    let other = "(PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE (" <> permission "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 9)) RAND (PARTY Tenant MUST compensate WITHIN 9))"
-        -- what is asked for after the ROR reads the same cell
-        whole = "(" <> permission "20" <> " ROR " <> other <> ") RAND (PARTY Tenant MUST terminate WITHIN 90 LEST PARTY Tenant MUST repair WITHIN (recorded (RECALL `late`)))"
-          <> "\nGIVEN m IS A MAYBE NUMBER\nGIVETH A NUMBER\nrecorded m MEANS CONSIDER m\n  WHEN JUST n THEN n\n  WHEN NOTHING THEN 1"
-    o <- run (program whole [])
-    length (exitNotes o) `shouldBe` 1
-    o.recorded `shouldBe` ""
-    Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 91" `Text.isSuffixOf`)
-    length o.notes `shouldBe` 1
+    let whole next = "(" <> permission "20" <> " ROR (PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE " <> next <> ")) RAND (PARTY Tenant MUST terminate WITHIN 90)"
+        tenant = "PARTY Tenant MUST compensate WITHIN 9"
+    plain <- run (program (whole tenant) [])
+    nested <- run (program (whole ("((" <> permission "5" <> " ROR (" <> tenant <> ")) RAND (" <> tenant <> "))")) [])
+    for_ [plain, nested] \ o -> do
+      o.recorded `shouldBe` ""
+      Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 90" `Text.isSuffixOf`)
+    (length (exitNotes plain), length plain.notes, nested.notes) `shouldBe` (1, 1, [])
   it "puts back what it worked out under a name that the run uses later" $ do
-    -- alone, the other side records 7 and reads it, and commits the work under a name; then the
-    -- run records 1 and reads that, and makes the commitment itself
-    let other = "(PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE PARTY Landlord MUST compensate WITHIN (reading PLUS making))"
-        whole = "(" <> permission "20" <> " ROR " <> other <> ") RAND (PARTY Landlord MUST terminate WITHIN 90 LEST RECORD `late` IS 1 HENCE PARTY Landlord MUST repair WITHIN (reading PLUS making))"
+    -- alone, the other side makes the commitment under a name; then the run makes it itself
+    let other = "(PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE PARTY Landlord MUST compensate WITHIN making)"
+        whole = "(" <> permission "20" <> " ROR " <> other <> ") RAND (PARTY Landlord MUST terminate WITHIN 90 LEST RECORD `late` IS 1 HENCE PARTY Landlord MUST repair WITHIN making)"
           <> "\nGIVEN m IS A MAYBE NUMBER\nGIVETH A NUMBER\nrecorded m MEANS CONSIDER m\n  WHEN JUST n THEN n\n  WHEN NOTHING THEN 0"
-          <> "\nGIVETH A NUMBER\nreading MEANS recorded (RECALL `late`)"
           <> "\nGIVETH A NUMBER\nmaking MEANS COMMIT `made` IS 2"
     o <- run (program whole [])
     length (exitNotes o) `shouldBe` 1
-    Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 93" `Text.isSuffixOf`)
+    Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 92" `Text.isSuffixOf`)
     o.recorded `shouldSatisfy` \ r -> Text.count "late" r == 1 && Text.count "made" r == 1
+  it "is silent in a file that reads the record anywhere, whoever's it is, and speaks where nothing reads it" $ do
+    let recalled how = program (permission "5" <> " ROR " <> duty "20" <> "\nelsewhere MEANS " <> how) []
+    for_ ["RECALL `flag`", "RECALL ALL `flag`", "RECALL OFFICIAL's `flag`", "RECALL Landlord's `flag`"] \ how -> do
+      o <- run (recalled how)
+      (how, o.value, exitNotes o) `shouldBe` (how, "FULFILLED", [])
+    o <- run (recalled "7")
+    length (exitNotes o) `shouldBe` 1
+  it "is silent about a side that has an ROR of its own, open or still to begin, and speaks of that ROR" $ do
+    let choice = "(PARTY Tenant MUST compensate WITHIN 10) ROR (PARTY Tenant MAY repair)"
+    for_
+      [ "(" <> duty "30" <> " RAND (" <> choice <> "))"
+      , "(PARTY Landlord MUST repair WITHIN 8 LEST (" <> duty "30" <> " RAND (" <> choice <> ")))"
+      , "(PARTY Landlord MUST repair WITHIN 25 LEST (" <> duty "30" <> " RAND (" <> choice <> ")))"
+      , duty "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 8)" ] \ other -> do
+        o <- run (program (permission "20" <> " ROR " <> other) [])
+        (other, o.value, exitNotes o) `shouldBe` (other, "FULFILLED", [])
+    inner <- run (program (duty "5" <> " ROR (" <> permission "20" <> " ROR (PARTY Tenant MUST compensate WITHIN 8))") [])
+    exitNotes inner `shouldSatisfy` \ case
+      [n] -> "the duty of Tenant to compensate by 8" `Text.isInfixOf` n && not ("repair" `Text.isInfixOf` n)
+      _   -> False
   it "says nothing of a side that never ends, and the run goes on" $ do
     o <- run (endless 1)
     (o.value, o.notes) `shouldBe` ("FULFILLED", [])
@@ -213,6 +228,24 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
     o.value `shouldBe` "FULFILLED"
     said <- runWith (\ c -> c {directiveMegabytes = Just 40}) (program open [])
     length (exitNotes said) `shouldBe` 1
+  it "needs no more memory than the same contract without the note" $ do
+    let one lest = "GIVEN n IS A NUMBER\nGIVETH A DEONTIC Party Action\nmany MEANS IF n EQUALS 0 THEN FULFILLED ELSE ((PARTY Landlord MAY terminate WITHIN 1" <> lest <> ") ROR (PARTY Landlord MUST repair WITHIN 30)) RAND (many (n MINUS 1))"
+        -- a limit on what the directive allocates, and one on the thread, which the service sets
+        onDirective mb = pure \ c -> c {directiveMegabytes = Just mb}
+        onThread mb = newIORef False >>= \ hit -> pure \ c -> c {allocationLimit = Just (MkAllocationLimit (fromIntegral mb * 1_048_576) hit)}
+        answers limited lest mb = do
+          change <- limited mb
+          tried <- try (runWith change (program ("many 200\n" <> one lest) []))
+          pure case tried of
+            Left (_ :: AllocationLimitExceeded) -> (False, 0)
+            Right o                             -> (o.value == "FULFILLED", length (exitNotes o))
+        least limited lest mb = answers limited lest mb >>= \ (ok, _) -> if ok then pure mb else least limited lest (mb + 1)
+    for_ [("directive" :: Text.Text, onDirective), ("thread", onThread)] \ (label, limited) -> do
+      without <- least limited " LEST FULFILLED" (4 :: Int)
+      with <- least limited "" 4
+      (_, said) <- answers limited "" with
+      (label, said) `shouldSatisfy` ((> 0) . snd)
+      (label, with, without) `shouldSatisfy` \ (_, w, wo) -> w <= wo + 1
   it "asks nothing where the step log is taken, which reads no notes" $ do
     let steps src = case checkWithImports (vfsFromList []) src of
           Left errs -> fail ("typecheck failed: " <> show errs)

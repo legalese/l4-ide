@@ -2710,11 +2710,14 @@ The note reads what the run has seen, and it has limits:
 - **With an input that nobody supplied, the note may stay silent**, also where the answer does not turn on that input: L4 then runs the sides of the `ROR` one after the other, and has no moment at which it could compare them.
 - The note names duties, so it is silent about a side that ends in a breach without one, as where only a ban was broken or a `BREACH` was written.
 - There is no note where the permission or the ban is only a part of its side: in a term (`EXPIRES`, `UNTIL`), in a `RAND`, an `EVERY` or another `ROR`, or after another obligation in a `HENCE` or a `LEST`.
-  So of `a ROR b ROR c` with a permission as `c`, which L4 reads as `a ROR (b ROR c)`, the note names the duty in `b` and not the one in `a`; write the permission first, and it names both.
-- There is no note in a file that asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like).
+- There is no note where the other side has an `ROR` of its own that is not fulfilled yet: a duty missed in one side of that `ROR` may be no part of the breach.
+  So of `a ROR b ROR c`, which L4 reads as `a ROR (b ROR c)`, there is no note with the permission as `a`; with the permission as `b` or `c`, the note names the duty beside it and not the one in `a`.
+- There is no note in a file that asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like), nor in one that reads the record (`RECALL`, `RECALL ALL`, of the official record or of any party's), nor in a file that imports one of these.
+  There the other side can have read what the permission's side did, and L4 cannot tell how it would have gone without that.
 - Where the whole `ROR` is in a term that ends before the permission lapses, the term ends the `ROR`, and there is no note.
 - There is no note where L4 cannot tell how the other side would end: it needs a request to a server or a variable of the computer (`ENV`), or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
-  All these runs together take at most 2,000,000 steps in one directive, and a tenth of that where you have set a limit on time or memory; a note says so if that is reached.
+  All these runs together take at most 2,000,000 steps in one directive, and a tenth of that where a limit on time or memory is set, as the service always does; a note says so if that is reached.
+  The time these runs take does count towards the service's own time limit, which is on the clock.
 - In a chain of hundreds of duties, each in the `LEST` of the one before, the note may call a duty open without saying that others were missed before it, or be missing.
 - `l4 explore` and `l4 lts` do not print the note.
 - A run that is cut into calls, as a service client cuts it, gives the same note except for the line numbers, which a later call may not have, as long as the first call ends no later than the duty's own deadline.

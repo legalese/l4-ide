@@ -716,9 +716,10 @@ Assumed, not ruled (decided by Claude 2026-12-31, pending Meng's review): the si
 Also assumed: a side that an act had already put in breach (a duty was missed, and the ban in its `LEST` was then broken) is told of too, which is why the note says "with nothing more done" and not "if nobody acted".
 Also assumed: a run cut into calls does not say on which line the `ROR` is, because a resumed call does not know it, and the generated cuts compare the note without that line.
 A limit, not mended here because it would change the answer a client is sent and undo a part of RAINDELAY: a first call that ends after a duty's miss and before the lapse leaves the second call with no note, because the answer leaves out the lost side (the trace is in the fixture with its present answer; it is a question for the build of OR2 step one).
-The note is given only where the permission or the ban is the whole of its side (by name or under an `IF` too), and not in a file that asks the norm log (narrowed by Claude 2026-12-31, pending Meng's review).
+The note is given only where the permission or the ban is the whole of its side (by name or under an `IF` too) and the other side has no `ROR` of its own that is still open, and not in a file that asks the norm log or reads the ledger, itself or by an import (narrowed by Claude 2026-12-31, pending Meng's review).
 Where it is only a part of its side, three readings of the build found the note false: the lapse can be in a term with something still to do after it, or in a contract that the side only asks about (`EVALTRACE`), and the side can have recorded something that the other side then reads.
-Those contracts are in `when-the-lapse-did-it.l4` beside the fixture, now without a note; the rule for the cut was that a missing note costs little and a false one costs trust, and #1673 can widen it.
+A duty of an `ROR` inside the other side was named where it was no part of the breach.
+Those contracts are in the files beside the fixture, now without a note; the rule for the cut was that a missing note costs little and a false one costs trust, and #1673 can widen it.
 The other limits, each silent, are listed in the `lint/exit-by-ror` entry; the one an author will meet is an input that nobody supplied, anywhere in the `ROR`, because such an `ROR` is not run in step.
 https://claude.ai/artifact/NG5RropwYUMRYTdYRW5Q36 (collection `l4-ror-1230`).
 

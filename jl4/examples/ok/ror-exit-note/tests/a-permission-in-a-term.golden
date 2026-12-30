@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+a-permission-in-a-term.l4:11:1-12:18:
+  FULFILLED
+a-permission-in-a-term.l4:21:1-22:18:
+  FULFILLED
+a-permission-in-a-term.l4:28:1-29:18:
+  FULFILLED

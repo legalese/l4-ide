@@ -1,0 +1,10 @@
+-- A rule that reads the record, for `imports-one-that-reads-the-record.l4` beside it.
+
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF terminate, repair, fix
+
+GIVETH A DEONTIC Party Action
+`fix if the record says so` MEANS
+  CONSIDER RECALL OFFICIAL's `flag`
+    WHEN JUST x THEN (PARTY Tenant MUST fix WITHIN 30)
+    WHEN NOTHING THEN FULFILLED

@@ -1,0 +1,84 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+asks-another-contract.l4:17:14-42:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Bob MAY fix WITHIN 4
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them in one of the ways below.
+  
+  If the duty is to begin only when the permission has lapsed, write the duty as its LEST, with its time counted from the start:
+  
+    PARTY Bob MAY fix WITHIN 4 HENCE FULFILLED
+      LEST PARTY Cat MUST repair WITHIN 9 OF THE ARMING
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Bob DOES fix WITHIN 4
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+asks-another-contract.l4:40:1-41:18:
+  FULFILLED
+  NOTE: The ROR at line 40 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to repair by 25 (line 35) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:42:1-44:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:45:1-47:18:
+  FULFILLED
+  NOTE: The ROR at line 45 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to pay n by 30 (line 37) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:48:1-49:18:
+  FULFILLED
+  NOTE: The ROR at line 48 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Bob to repair by 30 (line 39) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:50:1-52:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+  NOTE: The ROR at line 50 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Bob to repair by 30 (line 39) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:64:1-65:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+  NOTE: The ROR at line 64 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to repair by 30 (line 57) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:66:1-67:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+  NOTE: The ROR at line 66 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Ann to sign by 30 (line 66) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:68:1-70:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+  NOTE: The ROR at line 68 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to repair by 34 (line 57) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:71:1-72:18:
+  FULFILLED
+  NOTE: The ROR at line 17 was fulfilled at 4 by a permission at line 17 that nobody used, so the duty of Cat to repair by 9 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+  NOTE: The ROR at line 71 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Ann to sign by 9 (line 71), which was missed at 9, and whose remedy, the duty of Tenant to repair by 39 (line 57), was still open, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:80:1-39:
+  FULFILLED
+  NOTE: The ROR at line 80 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to repair by 30 (line 79) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:81:1-76:
+  FULFILLED
+  NOTE: The ROR at line 81 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Tenant to repair by 34 (line 79) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:82:1-74:
+  FULFILLED
+  NOTE: The ROR at line 82 was fulfilled at 20 by a permission at line 13 that nobody used, so the duty of Ann to fix by 9 (line 82), which was missed at 9, and whose remedy, the duty of Tenant to repair by 39 (line 79), was still open, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:83:1-109:
+  FULFILLED
+  NOTE: The ROR at line 83 was fulfilled at 2 by a permission at line 83 that nobody used, so the duty of Ann to fix by 9 (line 83) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+asks-another-contract.l4:83:18-57:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 2
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 2
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+asks-another-contract.l4:90:1-118:
+  FULFILLED
+asks-another-contract.l4:91:1-93:18:
+  FULFILLED

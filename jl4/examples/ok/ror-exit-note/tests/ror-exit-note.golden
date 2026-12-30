@@ -135,7 +135,6 @@ ror-exit-note.l4:136:1-137:18:
   NOTE: The ROR at line 72 was fulfilled at 5 by a permission at line 72 that nobody used, so the duty of Person OF "Alice" to repair by 20 (line 72) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 ror-exit-note.l4:139:1-140:18:
   FULFILLED
-  NOTE: The ROR at line 77 was fulfilled at 5 by a permission at line 77 that nobody used, so the duty of Landlord to repair by 20 (line 77) and the duty of Tenant to refund by 30 (line 77) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 ror-exit-note.l4:142:1-143:18:
   FULFILLED
   NOTE: The ROR at line 83 was fulfilled at 5 by a permission at line 83 that nobody used, so the duty of Tenant to refund by 20 (line 84) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
@@ -494,7 +493,6 @@ ror-exit-note.l4:351:3-43:
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 ror-exit-note.l4:353:1-354:18:
   FULFILLED
-  NOTE: The ROR at line 351 was fulfilled at 20 by a permission at line 351 that nobody used, so the duty of Ann to repair by 5 (line 351), which was missed at 5, and the duty of Bob to refund by 8 (line 351), which was missed at 8, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 ror-exit-note.l4:359:3-43:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
@@ -511,7 +509,6 @@ ror-exit-note.l4:359:3-43:
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 ror-exit-note.l4:361:1-362:18:
   FULFILLED
-  NOTE: The ROR at line 359 was fulfilled at 20 by a permission at line 359 that nobody used, so the duty of Ann to repair by 5 (line 359), which was missed at 5, and the duty of Bob to refund by 25 (line 359) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 ror-exit-note.l4:367:3-43:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   

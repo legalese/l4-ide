@@ -456,8 +456,7 @@ withFreshLedger m = do
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshRorSides <- liftIO (newIORef IntMap.empty)
-  limited <- asks (isJust . (.directiveLimits))
-  freshAside <- liftIO (newIORef (if limited then maximumAsideSteps `div` 10 else maximumAsideSteps))
+  freshAside <- liftIO . newIORef =<< asks (.asideAllowance)
   freshMuted <- liftIO (newIORef 0)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
@@ -2221,7 +2220,9 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
   -- it; if a read runs with the writer off it refuses by name (the machine's 'finishNormRead').
   let readsNormLog = moduleReadsNormLog m0 || Map.member normLogImportedUnique env
   st0 <- mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri
-  let st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0}
+  -- worked out only when a note on an ROR asks, or a module that imports this one is run
+  let readsLedger = moduleReadsLedger m0 || Map.member ledgerReadImportedUnique env
+      st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0, readsLedger}
   r <- try (withAllocationLimit evalConfig.allocationLimit (runEval st (evalModuleAndDirectivesWith runDirective env m)))
   case r of
     Left exc -> do
@@ -2230,11 +2231,10 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
       -- exceptions at the top-level are unusual; after all, we don't actually
       -- force any evaluation here, and we catch exceptions for eval directives
       pure (emptyEnvironment, [])
-    Right (moduleEnv, results)
-      | readsNormLog -> do
-          mark <- MkReference (MkAddress moduleUri (-1)) <$> newIORef (WHNF (ValNumber 0))
-          pure (Map.insert normLogImportedUnique mark moduleEnv, results)
-      | otherwise -> pure (moduleEnv, results)
+    Right (moduleEnv, results) -> do
+      mark <- MkReference (MkAddress moduleUri (-1)) <$> newIORef (WHNF (ValNumber 0))
+      let marked unique yes = if yes then Map.insert unique mark else id
+      pure (marked ledgerReadImportedUnique readsLedger (marked normLogImportedUnique readsNormLog moduleEnv), results)
 
 -- | Run an action under an allocation cap on the current thread, and switch
 -- the cap off again however the action ends.
@@ -2303,6 +2303,11 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = readsNormLog || evalConfig.normLog
+    , readsLedger = True
+    , asideAllowance =
+        if isJust evalConfig.allocationLimit || isJust evalConfig.directiveSeconds || isJust evalConfig.directiveMegabytes || isJust evalConfig.directiveMegabytesInUse
+          then maximumAsideSteps `div` 10
+          else maximumAsideSteps
     , normLogMutant = evalConfig.normLogMutant
     , normLogForce = \ env e -> do
         fresh <- liftIO (newIORef emptyStack)

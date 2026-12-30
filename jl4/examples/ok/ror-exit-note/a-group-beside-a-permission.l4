@@ -31,3 +31,21 @@ g3 MEANS
     LEST PARTY Landlord MUST pay WITHIN 9
 #TRACE ((PARTY Landlord MAY terminate WITHIN 10) ROR g3) AT 0 WITH
   (WAITUNTIL 100)
+
+-- Each member's kept ban starts a group of its own, so each owes the same duty twice: it is named once for each time.
+GIVETH A DEONTIC Party Action
+`a group after each` MEANS
+  EVERY p IN (LIST Ann, Bob) SHANT fix WITHIN 9
+    UPON EACH
+    HENCE EVERY q IN (LIST Ann, Bob) MUST pay WITHIN 12
+#TRACE ((PARTY Landlord MAY terminate WITHIN 10) ROR `a group after each`) AT 0 WITH
+  (WAITUNTIL 100)
+
+-- An ROR in what a group leads to: the note is the same, and may not say on which line that ROR is.
+GIVETH A DEONTIC Party Action
+`a way out after a group` MEANS
+  EVERY p IN (LIST Ann, Bob) MUST sign
+    ONCE ALL HAVE WITHIN 5
+    LEST ((PARTY Landlord SHANT terminate WITHIN 25) ROR (PARTY Bob MUST pay WITHIN 18))
+#TRACE `a way out after a group` AT 0 WITH
+  (WAITUNTIL 100)

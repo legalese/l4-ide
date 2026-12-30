@@ -71,7 +71,7 @@ GIVETH A DEONTIC Person Action
 `a record party` MEANS
   (PARTY (Person "Alice") MAY terminate WITHIN 5) ROR (PARTY (Person "Alice") MUST repair WITHIN 20)
 
--- several duties fall away: each is named, left to right
+-- KNOWN LIMIT, no note: several duties fall away, but the other side is an ROR of its own (`an-ror-of-its-own.l4`)
 GIVETH A DEONTIC Party Action
 `two duties` MEANS
   (PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20) ROR (PARTY Tenant MUST refund WITHIN 30)
@@ -345,7 +345,7 @@ GIVETH A DEONTIC Party Action
   PARTY Tenant DOES sublet AT 10
   (WAITUNTIL 100)
 
--- two duties beside one permission, which is written first: both were missed, and both are named
+-- KNOWN LIMIT, no note: two duties beside one permission, which is written first; the two are an ROR of their own (`an-ror-of-its-own.l4`)
 GIVETH A DEONTIC Signer Action
 `two duties missed` MEANS
   (PARTY Landlady MAY terminate WITHIN 20) ROR (PARTY Ann MUST repair WITHIN 5) ROR (PARTY Bob MUST refund WITHIN 8)
@@ -353,7 +353,7 @@ GIVETH A DEONTIC Signer Action
 #TRACE `two duties missed` AT 0 WITH
   (WAITUNTIL 100)
 
--- one was missed and the other is open: neither is the remedy of the other
+-- the same, where one was missed and the other is open
 GIVETH A DEONTIC Signer Action
 `one missed and one open` MEANS
   (PARTY Landlady MAY terminate WITHIN 20) ROR (PARTY Ann MUST repair WITHIN 5) ROR (PARTY Bob MUST refund WITHIN 25)

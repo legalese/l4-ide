@@ -1,0 +1,11 @@
+-- No note in a file that imports a rule that reads the record: the side that is left can read there what the permission's side recorded.
+-- The ROR is traced, and the side that was left is traced alone: it is FULFILLED.
+
+IMPORT `fix-if-the-record-says-so`
+
+GIVETH A DEONTIC Party Action
+c MEANS (COMMIT `flag` IS TRUE HENCE (PARTY Landlord MAY terminate WITHIN 17)) ROR (PARTY Tenant MUST repair WITHIN 25 LEST `fix if the record says so`)
+#TRACE c AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (PARTY Tenant MUST repair WITHIN 25 LEST `fix if the record says so`) AT 0 WITH
+  (WAITUNTIL 100)

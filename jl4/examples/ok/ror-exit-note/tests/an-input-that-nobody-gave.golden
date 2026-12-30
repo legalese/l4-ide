@@ -1,0 +1,55 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+an-input-that-nobody-gave.l4:5:8-15:
+  I found a problem while checking the assumption of `someone`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `someone`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN someone IS A Party
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+an-input-that-nobody-gave.l4:6:8-12:
+  I found a problem while checking the assumption of `late`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `late`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN late IS A BOOLEAN
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+an-input-that-nobody-gave.l4:15:1-16:18:
+  FULFILLED
+an-input-that-nobody-gave.l4:17:1-19:18:
+  FULFILLED
+an-input-that-nobody-gave.l4:20:1-21:18:
+  FULFILLED
+an-input-that-nobody-gave.l4:22:1-23:18:
+  FULFILLED
+an-input-that-nobody-gave.l4:24:1-26:18:
+  FULFILLED
+an-input-that-nobody-gave.l4:27:1-28:18:
+  I could not continue evaluating, because I needed to know the value of
+    late
+  but it is an assumed term.

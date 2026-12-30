@@ -1,0 +1,29 @@
+-- The permission is in a term, or in a term in a term: no note.
+
+DECLARE Party IS ONE OF Landlord, Ann
+DECLARE Action IS ONE OF terminate, repair
+GIVETH A DEONTIC Party Action
+s MEANS PARTY Ann MUST repair WITHIN 30
+GIVETH A DEONTIC Party Action
+one MEANS
+  EXPIRES ON 8
+    PARTY Landlord MAY terminate WITHIN 20
+#TRACE (one ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+two MEANS
+
+  EXPIRES ON 8
+
+    -- a remark
+
+    PARTY Landlord MAY terminate
+#TRACE (two ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+three MEANS
+  EXPIRES AFTER 8
+    EXPIRES ON 12
+      PARTY Landlord MAY terminate
+#TRACE (three ROR s) AT 0 WITH
+  (WAITUNTIL 100)

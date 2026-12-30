@@ -130,9 +130,3 @@ when-the-lapse-did-it.l4:93:1-94:18:
       12
 when-the-lapse-did-it.l4:105:1-106:18:
   FULFILLED
-when-the-lapse-did-it.l4:119:1-121:18:
-  FULFILLED
-  Official record:
-    COMMIT `paid` IS TRUE   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
-when-the-lapse-did-it.l4:122:1-124:18:
-  FULFILLED

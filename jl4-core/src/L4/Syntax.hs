@@ -1326,6 +1326,19 @@ normLogImportedUnique = MkUnique 'r' (-2) (toNormalizedUri (Uri "l4:norm-log-imp
 moduleReadsNormLog :: Module Resolved -> Bool
 moduleReadsNormLog = any (\ r -> getUnique r == normLogReadUnique)
 
+-- | The mark an evaluated module's environment carries when the module, or one it
+-- imports, reads the ledger ('moduleReadsLedger'), as 'normLogImportedUnique' is for the
+-- norm log. No definition has this unique.
+ledgerReadImportedUnique :: Unique
+ledgerReadImportedUnique = MkUnique 'r' (-3) (toNormalizedUri (Uri "l4:ledger-read-imported"))
+
+-- | Does the module read the ledger anywhere: @RECALL@, @RECALL ALL@, of the official
+-- record, of the actor's own or of another party's? No name marks such a read, so this
+-- walks over every expression, which costs what 'moduleReadsNormLog' says: ask it only
+-- where the answer is needed.
+moduleReadsLedger :: Module Resolved -> Bool
+moduleReadsLedger m = not (null [ () | ReadCell {} <- Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% cosmosExpr) m ])
+
 overImports :: forall nodeType n. (Optics.GPlate (Import n) (nodeType n)) => (Import n -> Import n) -> nodeType n -> nodeType n
 overImports = Optics.over Optics.gplate
 
