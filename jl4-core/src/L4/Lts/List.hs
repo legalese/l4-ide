@@ -88,7 +88,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
-import L4.Lts.Ahead (Ahead (..), lookAhead)
+import L4.Lts.Ahead (Ahead (..), aheadMostOwed, lookAhead)
 import L4.Lts.Marking
 import L4.Lts.WhatIf
 -- the fields are what @rangeOf …@'s @.start.line@ resolves through
@@ -382,12 +382,15 @@ renderReport withSteps rp = Text.unlines $
 -- | What a contract can still come to, in words. One step to fulfilment is
 -- not said again.
 aheadLines :: (Rational -> Text) -> Ahead -> [Text]
-aheadLines inst a = case (a.ahDoomed, a.ahFulfilled) of
-  (Just who, _) -> [ "whatever anyone does or leaves undone, it ends in breach" <> byWhom who ]
-  (_, Just path@(_ : _ : _)) -> ("it can end fulfilled: " <> pathText path) : deadEnds
-  (_, Nothing) -> [ notFound | not a.ahFinished || a.ahLooked > 1 ] <> deadEnds
-  _ -> deadEnds
+aheadLines inst a = said <> [ crowded | a.ahCrowded > 0 ]
  where
+  said = case (a.ahDoomed, a.ahFulfilled) of
+    (Just who, _) -> [ "whatever anyone does or leaves undone, it ends in breach" <> byWhom who ]
+    (_, Just path@(_ : _ : _)) -> ("it can end fulfilled: " <> pathText path) : deadEnds
+    (_, Nothing) -> [ notFound | not a.ahFinished || a.ahLooked > 1 ] <> deadEnds
+    _ -> deadEnds
+  crowded = count a.ahCrowded "situation" <> " with more than " <> textShow aheadMostOwed
+    <> " obligations in force " <> (if a.ahCrowded == 1 then "was" else "were") <> " not looked into"
   byWhom who = if null who then "" else " (by " <> Text.intercalate " or " (toList who) <> ")"
   deadEnds = [ "once " <> pathText path <> ", it can only end in breach" | path <- take 3 (nubOrdOn (fmap stepText . listToMaybe . reverse) a.ahDeadEnds) ]
   notFound = "no way to end fulfilled was found in " <> count a.ahLooked "situation" <> ", each act tried once, as early as it can be done"
@@ -849,7 +852,7 @@ reportJson withSteps rp = Aeson.object $
     stampOf o = either (const rp.rpClock) (.hyAt) o.ocCandidate.cdHypothetical
 
 aheadJson :: Ahead -> Aeson.Value
-aheadJson a = Aeson.object
+aheadJson a = Aeson.object $
   [ "situations"      .= a.ahLooked
   , "allSituations"   .= a.ahFinished
   , "fulfilledBy"     .= fmap (map candidateJson) a.ahFulfilled
@@ -857,6 +860,7 @@ aheadJson a = Aeson.object
   , "breachedBy"      .= maybe [] toList a.ahDoomed
   , "breachedOnce"    .= map (map candidateJson) a.ahDeadEnds
   ]
+  <> [ "situationsNotLookedInto" .= a.ahCrowded | a.ahCrowded > 0 ]
 
 ratio :: Rational -> Aeson.Value
 ratio r = Aeson.toJSON (fromRational r :: Double)

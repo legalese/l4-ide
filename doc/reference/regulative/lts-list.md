@@ -87,12 +87,13 @@ If day 9 passes without payment, the buyer is not in breach yet: they then owe 1
 
 The last section follows the contract from step to step, and answers two questions: can it still end well, and what would make that impossible?
 
-| It says                                                    | Meaning                                                                   |
-| ---------------------------------------------------------- | ------------------------------------------------------------------------- |
-| `it can end fulfilled: …`                                  | these steps complete it                                                   |
-| `once …, it can only end in breach`                        | after this step, nothing can save it                                      |
-| `whatever anyone does or leaves undone, it ends in breach` | nobody can keep this contract. Look for duties that contradict each other |
-| `no way to end fulfilled was found in 40 situations, …`    | there can still be one. Look further with `--ahead 200`                   |
+| It says                                                                   | Meaning                                                                                                 |
+| ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `it can end fulfilled: …`                                                 | these steps complete it                                                                                 |
+| `once …, it can only end in breach`                                       | after this step, nothing can save it                                                                    |
+| `whatever anyone does or leaves undone, it ends in breach`                | nobody can keep this contract. Look for duties that contradict each other                               |
+| `no way to end fulfilled was found in 40 situations, …`                   | there can still be one. Look further with `--ahead 200`                                                 |
+| `1 situation with more than 100 obligations in force was not looked into` | the list does not follow on from a situation that crowded, so it says nothing about what comes after it |
 
 ## Open choices
 
@@ -169,7 +170,7 @@ If you write a program that reads it:
 - Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule. `dueBy` is missing if there is no deadline, or if it is not known yet.
 - In `steps`, `party` is `null` until the party is worked out. Until then, `partyAsWritten` has the words of the rule.
 - An entry in `owed` with the kind `lapsed` is a missed alternative. It has a `breach` instead of a `party`, `action` and deadline. Several can share one entry, so do not count them.
-- In `ahead`, `fulfilledBy` has the steps that complete the contract, or `null`. `alwaysBreached` says whether it can only end in breach, and `breachedOnce` lists the steps after which it can.
+- In `ahead`, `fulfilledBy` has the steps that complete the contract, or `null`. `alwaysBreached` says whether it can only end in breach, and `breachedOnce` lists the steps after which it can. `situationsNotLookedInto` is there only where a situation had more than 100 obligations in force, and counts them.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
 - A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.
@@ -177,8 +178,8 @@ If you write a program that reads it:
 ## Limits
 
 - **Outside calls:** the contract is run again for every action and deadline the list tries. A rule that uses `FETCH`, `POST` or an LLM makes its call each time, which matters if the call costs money or changes something. `--all` makes no calls: it says which contracts depend on one.
-- **Endless rules:** there is no time limit, so a rule that never finishes keeps the command running. Stop it with Ctrl-C.
-- **Too many duties:** a contract that comes to have more than 2000 duties open at once is not worked out. `--max-obligations 5000` allows more. See [Too many obligations](../errors/README.md#eval-too-many-obligations).
+- **Endless rules:** each evaluation is stopped after 10,000,000 steps (`--max-steps`) or once it keeps more than 2048 MB of memory (`--max-memory-mb`). There is no time limit unless you set one with `--eval-timeout`.
+- **Too many duties:** a contract that comes to have more than 2000 duties open at once is not worked out. `--max-obligations 5000` allows more, and so does `--max-open 5000`. See [More obligations were open at once than the limit](../errors/README.md#eval-too-many-open-obligations).
 - **Computed dates:** if the time of the last event cannot be worked out, the heading says that the clock is not known, and no dates are shown.
 
 ## Related pages

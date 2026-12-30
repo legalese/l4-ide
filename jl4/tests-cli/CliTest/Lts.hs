@@ -130,6 +130,8 @@ spec bin = describe "l4 lts" do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("Standing: could not be worked out — I stopped evaluating: more than 2000 obligations were open at once." `isInfixOf`)
       sout `shouldSatisfy` ("Next deadline: 2 (Carol: deliver)" `isInfixOf`)
+      -- the look-ahead stops at contracts with many obligations, and says so
+      sout `shouldSatisfy` ("with more than 100 obligations in force was not looked into" `isInfixOf`)
     -- `run` counts open obligations as it did, 10000 by default (`--max-open`)
     within 60 (l4 ["run", doublingFixture]) \ (code, sout, _) -> do
       code `shouldBe` ExitFailure 1

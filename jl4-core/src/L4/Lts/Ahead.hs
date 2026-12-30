@@ -15,6 +15,7 @@
 module L4.Lts.Ahead
   ( Ahead (..)
   , lookAhead
+  , aheadMostOwed
   ) where
 
 import Base
@@ -42,7 +43,18 @@ data Ahead = MkAhead
     -- breach says so
   , ahDeadEnds  :: ![[Outcome]]
     -- ^ the paths after which that is so, though one step earlier it was not
+  , ahCrowded   :: !Int
+    -- ^ how many situations had more than 'aheadMostOwed' obligations in force,
+    -- so that no step was tried from them
   }
+
+-- | The most obligations in force that a situation may have for its steps to be
+-- tried. Each step is the whole contract run again, and there are about as many
+-- steps as obligations, so what a situation costs grows with the square of their
+-- number; a contract whose obligations double would otherwise be followed until
+-- the memory was full.
+aheadMostOwed :: Int
+aheadMostOwed = 100
 
 -- | What a situation can still come to.
 data Fate
@@ -62,23 +74,26 @@ data Situation = MkSituation
 -- | Look ahead of a trace in progress, at so many situations at most. The
 -- first is the one the caller has looked at already.
 lookAhead :: Int -> Rig -> Trace -> EnabledSet -> IO Ahead
-lookAhead most rig tr start = summary <$> visit IntMap.empty Map.empty 1 (0, 0, 0) 0 [] start.esOutcomes
+lookAhead most rig tr start = summary <$> visit IntMap.empty Map.empty 1 0 (0, 0, 0) 0 [] start.esOutcomes
  where
   -- the queue is in the order of deadlines passed, then steps taken
-  visit :: IntMap Situation -> Map (Int, Int, Int) (Int, [Outcome]) -> Int -> (Int, Int, Int) -> Int -> [Outcome] -> [Outcome] -> IO (Bool, IntMap Situation)
-  visit seen queue unused (missed, steps, here) before path outcomes = next seen' queue' unused'
+  visit :: IntMap Situation -> Map (Int, Int, Int) (Int, [Outcome]) -> Int -> Int -> (Int, Int, Int) -> Int -> [Outcome] -> [Outcome] -> IO (Bool, Int, IntMap Situation)
+  visit seen queue unused crowded (missed, steps, here) before path outcomes = next seen' queue' unused' crowded
    where
     (unused', numbered) = mapAccumL (\n o -> case o.ocVerdict of Advancing _ -> (n + 1, (o, Just n)); _ -> (n, (o, Nothing))) unused outcomes
     seen' = IntMap.insert here (MkSituation path before numbered) seen
     queue' = Map.union queue (Map.fromList [ ((missed + fromEnum (isDeadline o), steps + 1, n), (here, path <> [o])) | (o, Just n) <- numbered ])
 
-  next seen queue unused = case Map.minViewWithKey queue of
-    Nothing -> pure (True, seen)
+  next seen queue unused crowded = case Map.minViewWithKey queue of
+    Nothing -> pure (crowded == 0, crowded, seen)
     Just (((missed, steps, here), (before, path)), queue')
-      | IntMap.size seen >= most -> pure (False, seen)
-      | otherwise -> uncurry enabledSet (after' path) >>= \case
-          Nothing -> next seen queue' unused
-          Just es -> visit seen queue' unused (missed, steps, here) before path es.esOutcomes
+      -- a situation not looked into counts against the number as one that is,
+      -- since finding out that it is crowded is a run of the contract too
+      | IntMap.size seen + crowded >= most -> pure (False, crowded, seen)
+      | otherwise -> uncurry (enabledSetUpTo aheadMostOwed) (after' path) >>= \case
+          Nothing -> next seen queue' unused crowded
+          Just (Left _) -> next seen queue' unused (crowded + 1)
+          Just (Right es) -> visit seen queue' unused crowded (missed, steps, here) before path es.esOutcomes
 
   -- the trace with these steps as events, and a module that has it
   after' path =
@@ -89,9 +104,10 @@ lookAhead most rig tr start = summary <$> visit IntMap.empty Map.empty 1 (0, 0, 
     events = tr.trEvents <> [ hypotheticalExpr h | o <- path, Right h <- [o.ocCandidate.cdHypothetical] ]
     directive = Contract emptyAnno tr.trContract tr.trStart events
 
-  summary (finished, seen) = MkAhead
+  summary (finished, crowded, seen) = MkAhead
     { ahLooked = IntMap.size seen
     , ahFinished = finished
+    , ahCrowded = crowded
     , ahFulfilled = case fate 0 of Fulfils path -> Just path; _ -> Nothing
     , ahDoomed = case fate 0 of Doomed who -> Just (fromMaybe Set.empty (traverseSet who)); _ -> Nothing
     , ahDeadEnds =
