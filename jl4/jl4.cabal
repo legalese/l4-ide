@@ -236,6 +236,7 @@ test-suite l4-cli-test
     CliTest.Coverage
     CliTest.Lts
     CliTest.Report
+    CliTest.StubReply
     CliTest.Verify
     CliTest.CoverageDates
     CliTest.CoverageDayNumbers
@@ -276,12 +277,12 @@ test-suite l4-cli-test
   build-tool-depends:
     jl4:jl4-schema,
     jl4:l4,
+    jl4:l4-solver-stub,
     jl4-repl:jl4-repl
   build-depends:
     jl4:l4-cli,
     aeson,
     bytestring,
-    crypton,
     directory,
     filepath,
     hspec,

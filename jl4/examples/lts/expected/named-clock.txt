@@ -22,7 +22,7 @@
   Steps, in order:
     at —: Tenant MUST — no more events; still waiting
     at —: Landlord MUST — no more events; still waiting
-    at —: both parts together: still open
+    at —: both parts together: kept as two parts, not combined into one
 
 rent — after 2 events, the clock stands at 5 (the #TRACE on line 31)
     PARTY Tenant DOES `pay rent` AT 1

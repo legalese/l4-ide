@@ -6,7 +6,7 @@ DECLARE Shape IS ONE OF
   square HAS side IS A NUMBER
 
 § `Shapes`
-    GIVEN s IS A Shape
+ASSUME s IS A Shape
 
 -- the radius of a square cannot be read
 #ASSERT s's radius GREATER THAN 0 OR NOT s's radius GREATER THAN 0

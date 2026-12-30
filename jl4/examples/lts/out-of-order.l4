@@ -1,0 +1,26 @@
+-- Events are read in the order they are written, and a countdown is counted
+-- from the last one: the machine does not sort them. After an event at 5 and
+-- then one at 3 the clock stands at 3, so the rent, due 7 after the start, is
+-- due by 7 and has 4 left.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  repair
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN 7
+
+-- the clock stands at 3, not at 5
+#TRACE `rent` AT 0 WITH
+  PARTY Landlord DOES repair AT 5
+  PARTY Landlord DOES repair AT 3
+
+-- the deadline is 7: a clock at 8 breaches
+#TRACE `rent` AT 0 WITH
+  PARTY Landlord DOES repair AT 5
+  PARTY Landlord DOES repair AT 3
+  WAITUNTIL 8

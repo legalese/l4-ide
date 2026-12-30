@@ -1,0 +1,31 @@
+rent — after 2 events, the clock stands at 3 (the #TRACE on line 18)
+    PARTY Landlord DOES repair AT 5
+    PARTY Landlord DOES repair AT 3
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay rent` — due by 7 (4 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Tenant does `pay rent` now (at 3) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 7 (the clock reaches 8) → Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it
+
+  Next deadline: 7 (Tenant: `pay rent`)
+
+  Steps, in order:
+    at 5: Landlord does repair at 5; Tenant MUST — not this party's event; passed over
+    at 3: Landlord does repair at 3; Tenant MUST — not this party's event; passed over
+    at 3: Tenant MUST — no more events; still waiting
+
+rent — after 3 events, the clock stands at 8 (the #TRACE on line 23)
+    PARTY Landlord DOES repair AT 5
+    PARTY Landlord DOES repair AT 3
+    WAITUNTIL OF 8
+  Standing: BREACHED — Tenant is in breach: MUST `pay rent` was due by 7; the clock reached 8 without it.
+
+  Steps, in order:
+    at 5: Landlord does repair at 5; Tenant MUST — not this party's event; passed over
+    at 3: Landlord does repair at 3; Tenant MUST — not this party's event; passed over
+    at 3: the clock runs to 8 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach

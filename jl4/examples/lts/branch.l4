@@ -1,0 +1,32 @@
+-- A consequence chosen by BRANCH, and an action that binds a value. The act
+-- `pay deposit amount` matches any amount, so the list answers for the set of
+-- acts and says which one it replayed.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay deposit` HAS amount IS A NUMBER
+  `ask for the balance`
+
+GIVETH DEONTIC Party Action
+`deposit` MEANS
+  PARTY Tenant
+  MUST `pay deposit` amount
+  WITHIN 5
+  HENCE
+    BRANCH
+      IF amount >= 500 THEN FULFILLED
+      OTHERWISE
+        PARTY Landlord
+        MUST `ask for the balance`
+        WITHIN 3
+
+-- the deposit is owed
+#TRACE `deposit` AT 0 WITH
+
+-- a deposit of 500 is enough
+#TRACE `deposit` AT 0 WITH
+  PARTY Tenant DOES `pay deposit` 500 AT 2
+
+-- a smaller deposit leaves the landlord to ask for the balance
+#TRACE `deposit` AT 0 WITH
+  PARTY Tenant DOES `pay deposit` 100 AT 2

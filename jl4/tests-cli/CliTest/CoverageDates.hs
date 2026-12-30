@@ -37,7 +37,17 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
-import CliTest.Coverage (scrubSolverVersion)
+
+-- | The solver's version is the one thing in a report that depends on the
+-- machine, so both sides are compared with it replaced.
+scrubSolverVersion :: String -> String
+scrubSolverVersion [] = []
+scrubSolverVersion s@(c : cs)
+  | prefix `isPrefixOf` s =
+      prefix ++ "$Z3_VERSION" ++ scrubSolverVersion (dropWhile (`notElem` (",;\n" :: String)) (drop (length prefix) s))
+  | otherwise = c : scrubSolverVersion cs
+ where
+  prefix = "Z3 version " :: String
 
 -- | The files these tests read, checked before hspec runs anything.
 fixtures :: [FilePath]

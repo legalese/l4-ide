@@ -2,6 +2,7 @@
 -- by the band before. Written with one local definition per band, each used
 -- three times, so that written out in full it would be three to the power of
 -- the number of bands: twenty-four bands, here, are written once each.
+ASSUME income IS A NUMBER
 
 GIVEN i IS A NUMBER
 GIVETH A NUMBER
@@ -31,9 +32,6 @@ GIVETH A NUMBER
     r22 MEANS IF r21 GREATER THAN 1000 THEN r21 MINUS 1000 ELSE r21
     r23 MEANS IF r22 GREATER THAN 1000 THEN r22 MINUS 1000 ELSE r22
     r24 MEANS IF r23 GREATER THAN 1000 THEN r23 MINUS 1000 ELSE r23
-
-§ `bands`
-    GIVEN income IS A NUMBER
 
 #ASSERT income AT LEAST 0 IMPLIES `left after bands` income AT LEAST 0
 -- refuted: a negative income is not made non-negative by taking bands off

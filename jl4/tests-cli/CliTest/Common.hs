@@ -131,6 +131,19 @@ data Output = Output
   , outStderr :: String
   } deriving (Eq, Show)
 
+-- | Text with each CR LF made a LF. On Windows, @l4.exe@ writes a newline as
+-- CR LF, so a test that reads whole lines reads them through this to read the
+-- same lines there as on Linux and macOS.
+unixNewlines :: String -> String
+unixNewlines = \case
+  '\r' : '\n' : rest -> '\n' : unixNewlines rest
+  c : rest -> c : unixNewlines rest
+  [] -> []
+
+-- | A run's standard output and standard error through 'unixNewlines'.
+unixOutput :: Output -> Output
+unixOutput o = o { outStdout = unixNewlines o.outStdout, outStderr = unixNewlines o.outStderr }
+
 -- | Run the l4 binary and capture its stdout + stderr.
 --
 -- Reads both streams as raw bytes and decodes them as UTF-8 leniently,

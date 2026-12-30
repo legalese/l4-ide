@@ -1,15 +1,17 @@
--- Three section GIVENs whose symbols a naive scheme could merge: two named
--- `x` in different sections (the second gets a numbering suffix) and one
--- whose own name is `x#2`. Each must keep its own symbol.
-§ `Inner`
-    GIVEN x IS A NUMBER
-
+-- Three names whose symbols a naive scheme could merge: two rules named
+-- `inner` (one takes a NUMBER, the other a BOOLEAN, so the second one the
+-- lowering meets gets a numbering suffix) and an ASSUME whose own name is
+-- `inner#2`. Each must keep its own symbol.
+GIVEN n IS A NUMBER
 GIVETH A NUMBER
-`inner x` MEANS x
+`inner` n MEANS n
 
-§ `Outer`
-    GIVEN x IS A NUMBER
-          `x#2` IS A NUMBER
+GIVEN b IS A BOOLEAN
+GIVETH A NUMBER
+`inner` b MEANS IF b THEN 1 ELSE 0
 
--- refuted: three independent numbers
-#ASSERT x PLUS `inner x` EQUALS `x#2`
+ASSUME x IS A NUMBER
+ASSUME `inner#2` IS A NUMBER
+
+-- refuted: x and `inner#2` are independent numbers
+#ASSERT `inner` x PLUS `inner` (x EQUALS 0) EQUALS `inner#2`

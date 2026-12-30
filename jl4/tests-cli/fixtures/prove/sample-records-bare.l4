@@ -9,7 +9,6 @@ DECLARE Pair HAS
     p IS A Pick
     q IS A Pick
 
-§ `sample records bare`
-    GIVEN r IS A Pair
+ASSUME r IS A Pair
 
 #ASSERT CONSIDER r's p WHEN Alpha a THEN (CONSIDER r's q WHEN Alpha b THEN FALSE, WHEN Beta c THEN TRUE), WHEN Beta d THEN TRUE

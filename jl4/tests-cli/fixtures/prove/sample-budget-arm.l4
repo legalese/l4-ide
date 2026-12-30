@@ -76,8 +76,7 @@ DECLARE Box IS ONE OF
     Wide HAS t IS A T1
     Other HAS n IS A NUMBER
 
-§ `sample budget arm`
-    GIVEN b IS A Box
+ASSUME b IS A Box
 
 #ASSERT CONSIDER b WHEN Wide w THEN TRUE, WHEN Other m THEN FALSE
-#ASSERT CONSIDER b WHEN Wide w THEN TRUE, WHEN Other m THEN TRUE
+#ASSERT b EQUALS b

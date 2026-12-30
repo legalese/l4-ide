@@ -155,10 +155,6 @@ DECLARE T36 HAS
     a IS A T35
     b IS A T34
 
--- The assertion starts with a test of n that always holds, so that the evaluator
--- cannot decide it by itself, as it can on unstable: it is then an obligation.
-§ `deep dag cost`
-    GIVEN r IS A T36
-          n IS A NUMBER
+ASSUME r IS A T36
 
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (CONSIDER r WHEN T36 a b THEN TRUE)
+#ASSERT CONSIDER r WHEN T36 a b THEN TRUE

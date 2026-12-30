@@ -8,7 +8,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay price",
+              "action": "pay (EXACTLY price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -16,7 +16,7 @@
         },
         "then": [
           {
-            "action": "pay (price TIMES (105 %))",
+            "action": "pay (EXACTLY price TIMES (105 %))",
             "dueBy": 45,
             "kind": "owed",
             "modal": "MUST",
@@ -40,7 +40,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 32,
+    "line": 30,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -106,7 +106,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay (price TIMES (105 %))",
+              "action": "pay (EXACTLY price TIMES (105 %))",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -129,7 +129,7 @@
       "WAITUNTIL OF 31"
     ],
     "format": 1,
-    "line": 35,
+    "line": 33,
     "nextDeadline": {
       "at": 45,
       "whose": [
@@ -187,7 +187,7 @@
         "outcome": {
           "what": "partyMismatch"
         },
-        "scrutiny": "reoffered"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 31,
@@ -213,7 +213,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay price",
+              "action": "pay (EXACTLY price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -221,7 +221,7 @@
         },
         "then": [
           {
-            "action": "pay (price TIMES (105 %))",
+            "action": "pay (EXACTLY price TIMES (105 %))",
             "dueBy": 45,
             "kind": "owed",
             "modal": "MUST",
@@ -247,7 +247,7 @@
       "PARTY buyer DOES pay OF 1 AT 3"
     ],
     "format": 1,
-    "line": 39,
+    "line": 37,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -315,7 +315,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay price",
+              "action": "pay (EXACTLY price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -323,7 +323,7 @@
         },
         "then": [
           {
-            "action": "pay (price TIMES (105 %))",
+            "action": "pay (EXACTLY price TIMES (105 %))",
             "dueBy": 45,
             "kind": "owed",
             "modal": "MUST",
@@ -347,7 +347,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 43,
+    "line": 41,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -413,7 +413,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "`the act`",
+              "action": "EXACTLY `the act`",
               "modal": "MUST",
               "party": "seller"
             }
@@ -434,7 +434,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 53,
+    "line": 51,
     "nextDeadline": {
       "at": 3,
       "whose": [
@@ -500,7 +500,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay (`with the fee` OF price)",
+              "action": "pay (EXACTLY `with the fee` OF price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -511,15 +511,22 @@
     "clock": 0,
     "contract": "`with a fee` OF 1000",
     "deadlineNotKnown": [],
-    "discharging": [],
+    "discharging": [
+      {
+        "action": "pay OF 1025",
+        "at": 0,
+        "kind": "act",
+        "party": "buyer"
+      }
+    ],
     "events": [],
     "format": 1,
-    "line": 66,
+    "line": 64,
     "nextDeadline": {
       "at": 30,
       "whose": [
         {
-          "action": "pay OF (`with the fee` OF 1000)",
+          "action": "pay OF 1025",
           "modal": "MUST",
           "party": "buyer"
         }
@@ -527,7 +534,7 @@
     },
     "owed": [
       {
-        "action": "pay OF (`with the fee` OF 1000)",
+        "action": "pay OF 1025",
         "dueBy": 30,
         "dueWithin": "30",
         "kind": "owed",
@@ -553,16 +560,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "pay OF (`with the fee` OF 1000)",
-          "kind": "act",
-          "party": "buyer"
-        },
-        "why": "the action applies `with the fee`, a function local to the rule, which the what-if cannot supply"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -601,7 +599,7 @@
         "kind": "tick",
         "whose": [
           {
-            "action": "pay price",
+            "action": "pay (EXACTLY price)",
             "modal": "SHANT",
             "party": "seller"
           }
@@ -610,7 +608,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 76,
+    "line": 74,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -658,11 +656,11 @@
         "breach": {
           "anchor": 0,
           "due": 30,
-          "missed": "MUST pay paid PROVIDED (paid AT LEAST price)",
+          "missed": "MUST pay paid PROVIDED paid AT LEAST price",
           "names": [
             {
               "due": 30,
-              "missed": "MUST pay paid PROVIDED (paid AT LEAST price)",
+              "missed": "MUST pay paid PROVIDED paid AT LEAST price",
               "party": "buyer"
             }
           ],
@@ -695,7 +693,7 @@
           "binds": [
             "paid"
           ],
-          "constraint": "paid AT LEAST price",
+          "constraint": "paid AT LEAST 1000",
           "scope": "argument",
           "witness": [
             {
@@ -710,7 +708,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 86,
+    "line": 84,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -758,11 +756,11 @@
         "breach": {
           "anchor": 0,
           "due": 30,
-          "missed": "MUST pay paid PROVIDED (paid AT LEAST (price DIVIDED BY 2))",
+          "missed": "MUST pay paid PROVIDED paid AT LEAST (price DIVIDED BY 2)",
           "names": [
             {
               "due": 30,
-              "missed": "MUST pay paid PROVIDED (paid AT LEAST (price DIVIDED BY 2))",
+              "missed": "MUST pay paid PROVIDED paid AT LEAST (price DIVIDED BY 2)",
               "party": "buyer"
             }
           ],
@@ -795,7 +793,7 @@
           "binds": [
             "paid"
           ],
-          "constraint": "paid AT LEAST (price DIVIDED BY 2)",
+          "constraint": "paid AT LEAST (1000 DIVIDED BY 2)",
           "scope": "argument",
           "witness": [
             {
@@ -810,7 +808,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 96,
+    "line": 94,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -876,7 +874,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay (`the list price` PLUS 50)",
+              "action": "pay (EXACTLY `the list price` PLUS 50)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -897,7 +895,7 @@
     ],
     "events": [],
     "format": 1,
-    "line": 107,
+    "line": 105,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -963,7 +961,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "record goods",
+              "action": "record (EXACTLY goods)",
               "modal": "MUST",
               "party": "seller"
             }
@@ -974,22 +972,15 @@
     "clock": 0,
     "contract": "`record of` OF (Goods OF \"car\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
     "deadlineNotKnown": [],
-    "discharging": [
-      {
-        "action": "record OF (Goods OF \"car\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
-        "at": 0,
-        "kind": "act",
-        "party": "seller"
-      }
-    ],
+    "discharging": [],
     "events": [],
     "format": 1,
-    "line": 117,
+    "line": 115,
     "nextDeadline": {
       "at": 30,
       "whose": [
         {
-          "action": "record OF (Goods OF \"car\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
+          "action": "record OF goods",
           "modal": "MUST",
           "party": "seller"
         }
@@ -997,7 +988,7 @@
     },
     "owed": [
       {
-        "action": "record OF (Goods OF \"car\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\"))",
+        "action": "record OF goods",
         "dueBy": 30,
         "dueWithin": "30",
         "kind": "owed",
@@ -1023,7 +1014,16 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": []
+    "untried": [
+      {
+        "event": {
+          "action": "record OF goods",
+          "kind": "act",
+          "party": "seller"
+        },
+        "why": "the value of goods holds a date with a time and a time zone, which the list does not write out, so the list cannot build the act"
+      }
+    ]
   },
   {
     "advancing": [
@@ -1034,7 +1034,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay price",
+              "action": "pay (EXACTLY price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -1042,7 +1042,7 @@
         },
         "then": [
           {
-            "action": "pay (price TIMES (105 %))",
+            "action": "pay (EXACTLY price TIMES (105 %))",
             "dueBy": 45,
             "kind": "owed",
             "modal": "MUST",
@@ -1059,7 +1059,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 122,
+    "line": 120,
     "nextDeadline": {
       "at": 30,
       "whose": [
@@ -1105,7 +1105,7 @@
           "kind": "act",
           "party": "buyer"
         },
-        "why": "the action binds `price`, which the what-if cannot choose"
+        "why": "the value of price is an assumed term, which stands for no value, so the list cannot build the act"
       }
     ]
   },
@@ -1118,7 +1118,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "pay price",
+              "action": "pay (EXACTLY price)",
               "modal": "MUST",
               "party": "buyer"
             }
@@ -1126,7 +1126,7 @@
         },
         "then": [
           {
-            "action": "pay (price TIMES (105 %))",
+            "action": "pay (EXACTLY price TIMES (105 %))",
             "dueBy": 45,
             "kind": "owed",
             "modal": "MUST",
@@ -1143,12 +1143,12 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 125,
+    "line": 123,
     "nextDeadline": {
       "at": 30,
       "whose": [
         {
-          "action": "pay OF (1 DIVIDED BY 0)",
+          "action": "pay OF price",
           "modal": "MUST",
           "party": "buyer"
         }
@@ -1156,7 +1156,7 @@
     },
     "owed": [
       {
-        "action": "pay OF (1 DIVIDED BY 0)",
+        "action": "pay OF price",
         "dueBy": 30,
         "dueWithin": "30",
         "kind": "owed",
@@ -1185,7 +1185,7 @@
     "untried": [
       {
         "event": {
-          "action": "pay OF (1 DIVIDED BY 0)",
+          "action": "pay OF price",
           "kind": "act",
           "party": "buyer"
         },

@@ -1,13 +1,11 @@
 -- A rule can take what has to be done as an input: the price to pay, or the
--- whole act. `l4 lts` and `l4 explore` read each input in the act back and work
--- it out, as the machine does when an act arrives, and list the act with its
--- value from the first line of the trace on.
+-- whole act. `l4 lts` works each input in the act out, as the machine does when
+-- an act arrives, and lists the act with its value from the first line of the
+-- trace on.
 --
--- The traces that stay untried are the ones where they cannot: a function the
--- rule defines (`with a fee`), a value the #TRACE leaves unknown (`agreed
--- price`), and one whose evaluation fails (`1 DIVIDED BY 0`). `l4 lts` says so
--- under "What could not be tried". A value that has no written form (`record of`)
--- is tried as the expression it was read back as.
+-- The last traces are the ones where it cannot: a value that has no written
+-- form, and one whose evaluation fails. It says so under "What could not be
+-- tried".
 
 DECLARE Side IS ONE OF buyer, seller
 DECLARE Goods HAS name IS A STRING

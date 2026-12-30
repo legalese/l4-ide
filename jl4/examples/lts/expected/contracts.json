@@ -230,7 +230,7 @@
       "PARTY B DOES payment OF 10 AT 9"
     ],
     "format": 1,
-    "line": 37,
+    "line": 33,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -308,7 +308,7 @@
         "outcome": {
           "what": "actionMismatch"
         },
-        "scrutiny": "reoffered"
+        "scrutiny": "witnessedOnly"
       },
       {
         "clock": 6,
@@ -345,7 +345,7 @@
       "PARTY S DOES delivery AT 20"
     ],
     "format": 1,
-    "line": 62,
+    "line": 58,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -388,7 +388,7 @@
       "PARTY B DOES baz OF bar AT 1"
     ],
     "format": 1,
-    "line": 73,
+    "line": 69,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -463,7 +463,7 @@
     "discharging": [],
     "events": [],
     "format": 1,
-    "line": 85,
+    "line": 81,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -471,6 +471,18 @@
       "status": "fulfilled"
     },
     "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "B"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
       {
         "clock": null,
         "outcome": {
@@ -496,7 +508,7 @@
       "PARTY S DOES delivery AT 4"
     ],
     "format": 1,
-    "line": 87,
+    "line": 83,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -551,7 +563,7 @@
           "kind": "tick",
           "whose": [
             {
-              "action": "payment n",
+              "action": "payment (EXACTLY n)",
               "modal": "MUST",
               "party": "B"
             }
@@ -574,7 +586,7 @@
       "PARTY B DOES payment OF 4 AT 4"
     ],
     "format": 1,
-    "line": 90,
+    "line": 86,
     "nextDeadline": {
       "at": 9,
       "whose": [
@@ -645,6 +657,59 @@
       "PARTY B DOES payment OF 4 AT 26"
     ],
     "format": 1,
+    "line": 89,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 4,
+        "event": {
+          "action": "delivery",
+          "at": 4,
+          "kind": "act",
+          "party": "S"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "S"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "left"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 26,
+    "contract": "z",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY S DOES delivery AT 4",
+      "PARTY B DOES payment OF 5 AT 26"
+    ],
+    "format": 1,
     "line": 93,
     "nextDeadline": null,
     "owed": [],
@@ -673,95 +738,6 @@
         "scrutiny": "consumed"
       },
       {
-        "clock": 4,
-        "event": {
-          "action": "delivery",
-          "at": 4,
-          "kind": "act",
-          "party": "S"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "B"
-        },
-        "outcome": {
-          "what": "partyMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": null,
-        "outcome": {
-          "operator": "or",
-          "result": "fulfilled",
-          "tieBreak": false,
-          "what": "joined",
-          "winner": "left"
-        },
-        "scrutiny": "noEvent"
-      }
-    ],
-    "untried": []
-  },
-  {
-    "advancing": [],
-    "breaching": [],
-    "clock": 26,
-    "contract": "z",
-    "deadlineNotKnown": [],
-    "discharging": [],
-    "events": [
-      "PARTY S DOES delivery AT 4",
-      "PARTY B DOES payment OF 5 AT 26"
-    ],
-    "format": 1,
-    "line": 97,
-    "nextDeadline": null,
-    "owed": [],
-    "passedOver": [],
-    "standing": {
-      "status": "fulfilled"
-    },
-    "steps": [
-      {
-        "clock": 4,
-        "event": {
-          "action": "delivery",
-          "at": 4,
-          "kind": "act",
-          "party": "S"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "S"
-        },
-        "outcome": {
-          "then": "hence",
-          "what": "matched"
-        },
-        "scrutiny": "consumed"
-      },
-      {
-        "clock": 4,
-        "event": {
-          "action": "delivery",
-          "at": 4,
-          "kind": "act",
-          "party": "S"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "B"
-        },
-        "outcome": {
-          "what": "partyMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
         "clock": null,
         "outcome": {
           "operator": "or",
@@ -787,7 +763,7 @@
       "PARTY B DOES payment OF 6 AT 3"
     ],
     "format": 1,
-    "line": 106,
+    "line": 102,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -795,11 +771,11 @@
       "breach": {
         "anchor": 0,
         "due": 2,
-        "missed": "MUST payment n PROVIDED (n EQUALS 7)",
+        "missed": "MUST payment n PROVIDED n EQUALS 7",
         "names": [
           {
             "due": 2,
-            "missed": "MUST payment n PROVIDED (n EQUALS 7)",
+            "missed": "MUST payment n PROVIDED n EQUALS 7",
             "party": "S"
           }
         ],
@@ -863,7 +839,7 @@
       "PARTY S DOES payment OF 7 AT 3"
     ],
     "format": 1,
-    "line": 110,
+    "line": 106,
     "nextDeadline": null,
     "owed": [],
     "passedOver": [],
@@ -871,11 +847,11 @@
       "breach": {
         "anchor": 0,
         "due": 2,
-        "missed": "MUST payment n PROVIDED (n EQUALS 7)",
+        "missed": "MUST payment n PROVIDED n EQUALS 7",
         "names": [
           {
             "due": 2,
-            "missed": "MUST payment n PROVIDED (n EQUALS 7)",
+            "missed": "MUST payment n PROVIDED n EQUALS 7",
             "party": "S"
           }
         ],

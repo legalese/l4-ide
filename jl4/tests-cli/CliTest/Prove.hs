@@ -36,7 +36,7 @@ import System.Process (proc, readCreateProcessWithExitCode)
 import System.Timeout (timeout)
 import Test.Hspec
 
-import CliTest.Common hiding (runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
+import CliTest.Common hiding (cleanFixture, runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
 import qualified CliTest.Common as Common
 import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt)
 import CliTest.StubReply (StubReply (..))
