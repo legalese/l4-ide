@@ -191,6 +191,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , assumeDeclarations = Map.empty
     , mixfixRegistry = emptyMixfixRegistry
     , computedFields = Map.empty
+    , orderTaintedLocals = Set.empty
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
     , visibleInputDefaults = Map.empty
@@ -851,7 +852,7 @@ checkProgram written = do
     rejectImportsUnderHeadings module'
     rdecides <- scanFunSigModule module'
     paths <- use #sectionPaths
-    withDecides paths rdecides do
+    local (set #orderTaintedLocals (orderTaintedDecides module')) $ withDecides paths rdecides do
       -- Every binding made from here on is local, inside a body: see
       -- 'scopeDepth'.
       (rprog, topEnv) <- local (set #scopeDepth 1) (withCheckedFieldDefaults module' (inferProgram module'))
@@ -6553,7 +6554,67 @@ mayBeFunction env = go synonymExpansionFuel
 -- its name there, and the choice among them is by type. Everywhere else a local
 -- shadows every binding of its name.
 appliedHeadShadowing :: Check LocalShadowing
-appliedHeadShadowing = asks (LocalsSpareIfNotApplicable . mayBeFunction)
+appliedHeadShadowing = asks \ env ->
+  LocalsSpareIfNotApplicable \ r t ->
+    mayBeFunction env t
+      || maybe False (`Set.member` env.orderTaintedLocals) (rangeOf (getOriginal r))
+
+-- | 'orderTaintedLocals': the @WHERE@ and @LET@ definitions with no @GIVETH@
+-- that read a top-level definition of this module with no declared type,
+-- directly or through other locals. Such a definition's type is known or not
+-- known where it is applied according to which of the two is written first, so
+-- it is treated the same either way (decided by Claude 2026-12-30, pending
+-- Meng's review). The test is on the names written, so it can take in a
+-- definition that only spells one alike; that one then shadows, as every local
+-- did before #1567.
+orderTaintedDecides :: Module Name -> Set SrcRange
+orderTaintedDecides (MkModule _ _ top) =
+  Set.fromList (concatMap (taintedIn . localsOf) topDecls)
+  where
+    topDecls = sectionDecls top
+    sectionDecls (MkSection _ _ _ _ ds) = ds >>= \ case
+      Section _ s -> sectionDecls s
+      d           -> [d]
+
+    untyped :: Set Text
+    untyped = Set.fromList $ topDecls >>= \ case
+      Decide _ (MkDecide _ tysig form _) | noGiveth tysig -> defined tysig form
+      Assume _ (MkAssume _ tysig form Nothing _) | noGiveth tysig -> defined tysig form
+      _ -> []
+
+    noGiveth (MkTypeSig _ _ giveth) = null giveth
+
+    defined (MkTypeSig _ (MkGivenSig _ givens) _) (MkAppForm _ n ns maka) =
+      filter (`notElem` [bare g | MkOptionallyTypedName _ g _ _ <- givens])
+        (bare <$> (n : ns <> maybe [] (\ (MkAka _ as) -> as) maka))
+
+    bare :: Name -> Text
+    bare n = case rawName n of
+      QualifiedName _ t -> t
+      raw               -> rawNameToText raw
+
+    -- Every local definition anywhere under one top-level declaration.
+    localsOf :: TopDecl Name -> [Decide Name]
+    localsOf d =
+      [ dec
+      | LocalDecide _ dec <-
+          Optics.toListOf (gplate @(LocalDecl Name) % Optics.cosmosOf (gplate @(LocalDecl Name))) d
+      ]
+
+    taintedIn :: [Decide Name] -> [SrcRange]
+    taintedIn locals = go Set.empty
+      where
+        reads_ =
+          [ (form, Set.fromList (bare <$> Optics.toListOf (gplate @Name) body))
+          | MkDecide _ tysig form body <- locals
+          , noGiveth tysig
+          ]
+        go names =
+          let tainted = [ form | (form, read_) <- reads_, not (Set.disjoint read_ (untyped <> names)) ]
+              names'  = Set.fromList [ bare n | MkAppForm _ n _ _ <- tainted ]
+          in  if names' == names
+                then [ r | MkAppForm _ n _ _ <- tainted, Just r <- [rangeOf n] ]
+                else go names'
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome

@@ -1,0 +1,17 @@
+-- legalese/l4-ide#1567. A WHERE local with its own GIVETH has a type that does
+-- not depend on the order of definitions, so it does not hide the constructor.
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+`labour day` MEANS `Labour Day`
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` "1 March"
+    WHERE
+        GIVETH A Holiday
+        `the holiday` MEANS `labour day`
+
+#EVAL `beside a local`

@@ -1995,6 +1995,10 @@ data CheckEnv =
     -- ^ Map from record type RawName to set of computed field RawNames.
     -- Used to produce better error messages when a user tries to supply
     -- a computed field in a record constructor.
+    , orderTaintedLocals   :: !(Set SrcRange)
+    -- ^ Where this module's @WHERE@ and @LET@ definitions are named whose type
+    -- could depend on the order of definitions (legalese\/l4-ide#1567): they
+    -- do not spare a constructor or selector at the head of an application.
     , sectionBinderNames   :: !(Set RawName)
     -- ^ The names this module's section-level @GIVEN@s bind (R4), read off the
     -- parsed module before desugaring. They are the names a @WITH@ site may
@@ -2234,6 +2238,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depO
     , assumeDeclarations = Map.empty
     , mixfixRegistry = unionMixfixRegistry accEnv.mixfixRegistry depMixfixRegistry
     , computedFields = Map.empty
+    , orderTaintedLocals = mempty
     , sectionBinderNames = mempty
     , sectionBinderDecls = mempty
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
@@ -2902,13 +2907,14 @@ data LocalShadowing
   | LocalsSpareSelectors
     -- ^ projection-label occurrence (@base's l@): a local shadows same-named
     -- VALUE bindings, but selectors and constructors stay in the running.
-  | LocalsSpareIfNotApplicable (Type' Resolved -> Bool)
+  | LocalsSpareIfNotApplicable (Resolved -> Type' Resolved -> Bool)
     -- ^ the name heads an application (legalese\/l4-ide#1567; decided by Claude
-    -- 2026-12-30, pending Meng's review). The predicate says whether a type
-    -- could be a function's. An input or local that cannot be applied is no
+    -- 2026-12-30, pending Meng's review). The predicate says whether an input
+    -- or local could be applied: its type could be a function's, or could
+    -- depend on the order of definitions ('orderTaintedLocals'). An input or local that cannot be applied is no
     -- candidate there, and every binding of the name from outside stays one, so
-    -- that the choice is made by type. A local that could be applied, or whose
-    -- type is not yet known, shadows as usual.
+    -- that the choice is made by type. A local that could be applied shadows as
+    -- usual.
 
 -- | Resolve the LABEL of a record projection @base's l@ (smucclaw\/l4-ide#930).
 --
@@ -3030,10 +3036,11 @@ resolveTermFilteredIn shadowing p viab n kont = do
         -- The head of an application that no local of the name could be: every
         -- binding from outside is a candidate, and they are told apart by type.
         -- A local whose type is not yet known, such as a WHERE definition that
-        -- reads one further down the file, could be applied, so it shadows.
+        -- reads one further down the file, could be applied, so it shadows, and
+        -- so does one that reads such a rule when it happens to be above.
         | LocalsSpareIfNotApplicable mayApply <- shadowing
         , not (null outsiders)
-        , not (any (\ (_, _, _, _, (t', _)) -> mayApply t') localCandidates)
+        , not (any (\ (_, _, _, r, (t', _)) -> mayApply r t') localCandidates)
         = outsiders
         | otherwise            = filter isKept viable
       -- FIX B (spec §5.3: proximity dominates type-direction). A same-module
@@ -4252,6 +4259,7 @@ extendEnv cis env0 =
     , assumeDeclarations = e.assumeDeclarations
     , mixfixRegistry = e.mixfixRegistry
     , computedFields = e.computedFields
+    , orderTaintedLocals = e.orderTaintedLocals
     , sectionBinderNames = e.sectionBinderNames
     , sectionBinderDecls = e.sectionBinderDecls
     , visibleInputDefaults = e.visibleInputDefaults

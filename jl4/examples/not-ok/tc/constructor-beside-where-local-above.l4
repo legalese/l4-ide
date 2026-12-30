@@ -1,0 +1,18 @@
+-- legalese/l4-ide#1567. Twin of -below, with the rule read defined above. Its
+-- type is known here, but the file is treated as -below is, so that moving a
+-- definition does not change whether a file loads. A GIVETH on the local, or on
+-- the rule it reads, lets the constructor be applied.
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+`labour day` MEANS `Labour Day`
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` "1 March"
+    WHERE
+        `the holiday` MEANS `labour day`
+
+#EVAL `beside a local`

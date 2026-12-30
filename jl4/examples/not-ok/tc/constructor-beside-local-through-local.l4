@@ -1,0 +1,17 @@
+-- legalese/l4-ide#1567. The WHERE local reads a rule with no declared type
+-- through another local of the same WHERE, so it hides the constructor.
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+`labour day` MEANS `Labour Day`
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` "1 March"
+    WHERE
+        `the holiday` MEANS `bar`
+        bar MEANS `labour day`
+
+#EVAL `beside a local`

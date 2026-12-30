@@ -1,7 +1,6 @@
--- legalese/l4-ide#1567. A WHERE local that reads a rule defined below it has a
--- type not yet known where it is applied, so it hides the constructor and the
--- file is refused. ok/constructor-beside-where-local-above.l4 is the same file
--- with the rule above, and loads: there the local is known not to be a function.
+-- legalese/l4-ide#1567. A WHERE local that reads a rule defined below it, with
+-- no declared type, is taken to be something that may be applied, so it hides
+-- the constructor and the file is refused. Its twin, -above, is refused too.
 
 DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
 DECLARE `Day of a holiday` IS ONE OF
