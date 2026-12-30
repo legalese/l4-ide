@@ -1,0 +1,22 @@
+executing contract `a permission beside a duty` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a duty missed first` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a duty in its remedy` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a permission with a duty after it` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a ban that was kept` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a side by name` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a side under an IF` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a side under an EXPIRES` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a record party` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `two duties` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an ROR in an ROR` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a lapse that is meant` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `two permissions` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a permission with a remedy` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a permission in a RAND` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a permission beside a duty` at 0 with the following events: party `Landlord` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `a duty missed first` at 0 with the following events: party `Landlord` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `a duty in its remedy` at 0 with the following events: party `Landlord` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `a permission beside a duty` at 0 with the following events: party `Landlord` did `terminate` at 3 `WAITUNTIL` with 100
+executing contract `a ban that was kept` at 0 with the following events: party `Landlord` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `a duty in its remedy` at 0 with the following events: party `Tenant` did `compensate` at 10 `WAITUNTIL` with 100
+executing contract `a permission in a RAND` at 0 with the following events: party `Landlord` did `terminate` at 1 `WAITUNTIL` with 100

@@ -455,12 +455,13 @@ withFreshLedger m = do
   freshReadThunks <- liftIO (newIORef Map.empty)
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
+  freshRorSides <- liftIO (newIORef IntMap.empty)
   freshMuted <- liftIO (newIORef 0)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, rorSides = freshRorSides, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -2264,6 +2265,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   parties      <- newIORef noParties
   siblings     <- newIORef emptySiblingState
   siblingStarts <- newIORef IntMap.empty
+  rorSides <- newIORef IntMap.empty
   traceMuted   <- newIORef 0
   notes        <- newIORef mempty
   -- P2b: off by default (R5); 'captureDeonticSteps' installs one per directive
@@ -2294,7 +2296,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = readsNormLog || evalConfig.normLog

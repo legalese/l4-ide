@@ -1,0 +1,189 @@
+-- An ROR is fulfilled when one of its sides is.
+-- A permission that nobody used, or a ban that was kept, is fulfilled when its time is over,
+-- so it fulfils the ROR, and a duty on another side that would be a breach if nobody acted goes with it.
+-- `l4 check` says so for the one written shape it can read (lint/exit-by-ror).
+-- `l4 run` sees the thing itself, and says so beside the answer, in a note:
+-- the instant, the side that fulfilled the ROR and where it is, and each duty that fell away.
+-- The note changes no value and no exit status.
+-- Three cases, by what the other side has done when the ROR is fulfilled:
+-- its duty is still open, its duty was missed before the permission lapsed,
+-- or it was missed and the remedy after it (its LEST) is still open.
+-- It stays silent where an act settled the ROR, where every other side is a permission or a ban,
+-- and where the permission has a LEST written, because then the lapse is meant.
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Person HAS name IS A STRING
+DECLARE Action IS ONE OF terminate, repair, compensate, refund, sublet, `pay by next month`
+
+§ `Speaks`
+
+-- case 1, open: the permission lapses at 5, the repair is not due until 20
+GIVETH A DEONTIC Party Action
+`a permission beside a duty` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- case 2, missed: the repair was missed at 5, and the permission lapses at 20
+GIVETH A DEONTIC Party Action
+`a duty missed first` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 5)
+
+-- case 3, in its remedy: the repair was missed at 5, the compensation is open until 35
+GIVETH A DEONTIC Party Action
+`a duty in its remedy` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30)
+
+-- a permission with a duty after it: the duty after it never begins
+GIVETH A DEONTIC Party Action
+`a permission with a duty after it` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5 HENCE PARTY Landlord MUST refund WITHIN 10) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a ban that was kept
+GIVETH A DEONTIC Party Action
+`a ban that was kept` MEANS
+  (PARTY Tenant SHANT sublet WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a side called by name
+GIVETH A DEONTIC Party Action
+`the way out` MEANS
+  PARTY Landlord MAY terminate WITHIN 5
+
+GIVETH A DEONTIC Party Action
+`a side by name` MEANS
+  `the way out` ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a side under an IF
+GIVETH A BOOLEAN
+`it is the end of the lease` MEANS TRUE
+
+GIVETH A DEONTIC Party Action
+`a side under an IF` MEANS
+  (IF `it is the end of the lease` THEN PARTY Landlord MAY terminate WITHIN 5 ELSE PARTY Landlord MAY refund WITHIN 5)
+  ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a side under an EXPIRES: the term ends on the 5th
+GIVETH A DEONTIC Party Action
+`a side under an EXPIRES` MEANS
+  (EXPIRES ON 5
+     PARTY Tenant MUST `pay by next month` WITHIN 15)
+  ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a party that is a record, and one that is a name: the same sentence, apart from the party
+GIVETH A DEONTIC Person Action
+`a record party` MEANS
+  (PARTY (Person "Alice") MAY terminate WITHIN 5) ROR (PARTY (Person "Alice") MUST repair WITHIN 20)
+
+-- several duties fall away: each is named, left to right
+GIVETH A DEONTIC Party Action
+`two duties` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20) ROR (PARTY Tenant MUST refund WITHIN 30)
+
+-- an ROR in a side of an ROR: the inner one names its own duty, the outer one the other
+GIVETH A DEONTIC Party Action
+`an ROR in an ROR` MEANS
+  (
+    (PARTY Landlord MAY terminate WITHIN 5)
+    ROR (PARTY Tenant MUST refund WITHIN 20)
+  )
+  ROR (PARTY Landlord MUST repair WITHIN 30)
+
+§ `Silent`
+
+-- the author wrote LEST FULFILLED, so the lapse is meant
+GIVETH A DEONTIC Party Action
+`a lapse that is meant` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5 LEST FULFILLED) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- no duty falls away: both sides are permissions
+GIVETH A DEONTIC Party Action
+`two permissions` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MAY refund WITHIN 20)
+
+-- a permission whose lapse begins a remedy fulfils nothing
+GIVETH A DEONTIC Party Action
+`a permission with a remedy` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5 LEST PARTY Landlord MUST refund WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- a permission that lapses beside a duty in a RAND is not a side of the ROR
+GIVETH A DEONTIC Party Action
+`a permission in a RAND` MEANS
+  ((PARTY Landlord MAY terminate WITHIN 5) RAND (PARTY Tenant MUST refund WITHIN 40)) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+-- the traces: nobody acts, and the time passes
+
+#TRACE `a permission beside a duty` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a duty missed first` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a duty in its remedy` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a permission with a duty after it` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a ban that was kept` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a side by name` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a side under an IF` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a side under an EXPIRES` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a record party` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `two duties` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `an ROR in an ROR` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a lapse that is meant` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `two permissions` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a permission with a remedy` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a permission in a RAND` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the traces: somebody acts first, and the ROR is settled by the act, however late the permission would have lapsed
+
+#TRACE `a permission beside a duty` AT 0 WITH
+  PARTY Landlord DOES repair AT 3
+  (WAITUNTIL 100)
+
+#TRACE `a duty missed first` AT 0 WITH
+  PARTY Landlord DOES repair AT 3
+  (WAITUNTIL 100)
+
+#TRACE `a duty in its remedy` AT 0 WITH
+  PARTY Landlord DOES repair AT 3
+  (WAITUNTIL 100)
+
+#TRACE `a permission beside a duty` AT 0 WITH
+  PARTY Landlord DOES terminate AT 3
+  (WAITUNTIL 100)
+
+#TRACE `a ban that was kept` AT 0 WITH
+  PARTY Landlord DOES repair AT 3
+  (WAITUNTIL 100)
+
+-- the duty in the remedy is done: the ROR is settled by an act
+
+#TRACE `a duty in its remedy` AT 0 WITH
+  PARTY Tenant DOES compensate AT 10
+  (WAITUNTIL 100)
+
+-- the ROR is breached: nothing fulfilled it
+
+#TRACE `a permission in a RAND` AT 0 WITH
+  PARTY Landlord DOES terminate AT 1
+  (WAITUNTIL 100)
