@@ -1,0 +1,468 @@
+-- Companion file for the tutorial "When the Text Says Or".
+--
+-- A clause that says "or" between a duty and a permission can mean several
+-- things, and only some of them are ROR. This file holds every example on
+-- the page, in the order the page presents them, and the wrong forms too,
+-- so that you can see what they answer. L4 warns of the wrong forms of the
+-- opening clause when it checks the file: those warnings are meant to be here.
+-- Run it with:
+--     l4 run when-the-text-says-or.l4
+
+
+-- ====================================================================
+-- Who can act, and what can be done.
+-- ====================================================================
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`, `the ferry company`, `the Rent Tribunal`
+
+DECLARE Action IS ONE OF
+    Pay HAS payer  IS AN Actor
+            payee  IS AN Actor
+            amount IS A NUMBER
+    `End the lease`
+    `Repair the flat`
+    `Repair the washing machine`
+    `Replace the washing machine`
+    `Hand the paper back`
+    `Shred the paper`
+    `Inspect the flat`
+    `Take the next sailing`
+    `Ask for the fare back`
+    `Pay the fare back`
+    `Confirm the new rent`
+    `Change the new rent`
+    `Cancel the new rent`
+    `Paint the wall`
+
+
+-- ====================================================================
+-- The clause that goes wrong.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`end the lease or repair, with ROR` MEANS
+    (PARTY `Ms Ng` MAY `End the lease` WITHIN 20)
+    ROR
+    (PARTY `Ms Ng` MUST `Repair the flat` WITHIN 60
+     LEST  BREACH BY `Ms Ng` BECAUSE "the flat was not repaired")
+
+-- Nobody does anything.
+#TRACE `end the lease or repair, with ROR` AT 0 WITH
+    (WAITUNTIL 61)
+
+
+-- ====================================================================
+-- Recipe 1. One side may call the duty off.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`repair, until the lease is ended` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` WITHIN 20
+        PARTY  `Ms Ng`
+        MUST   `Repair the flat`
+        WITHIN 60
+        LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired"
+
+-- Nobody does anything.
+#TRACE `repair, until the lease is ended` AT 0 WITH
+    (WAITUNTIL 61)
+
+-- Ms Ng ends the lease in time.
+#TRACE `repair, until the lease is ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 10
+    (WAITUNTIL 61)
+
+-- Ms Ng repairs early.
+#TRACE `repair, until the lease is ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `Repair the flat` AT 10
+    (WAITUNTIL 61)
+
+-- Ms Ng ends the lease too late, on day 30.
+#TRACE `repair, until the lease is ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 30
+    (WAITUNTIL 61)
+
+-- The other reading: the repair is not owed until the twenty days are over.
+
+GIVETH A DEONTIC Actor Action
+`twenty days to choose, then repair` MEANS
+    PARTY  `Ms Ng`
+    MAY    `End the lease`
+    WITHIN 20
+    LEST   PARTY  `Ms Ng`
+           MUST   `Repair the flat`
+           WITHIN 60 OF THE ARMING
+           LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired"
+
+-- Nobody does anything.
+#TRACE `twenty days to choose, then repair` AT 0 WITH
+    (WAITUNTIL 61)
+
+-- Ms Ng ends the lease in time.
+#TRACE `twenty days to choose, then repair` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 10
+    (WAITUNTIL 61)
+
+-- Ms Ng repairs on day 10, before the repair is owed.
+#TRACE `twenty days to choose, then repair` AT 0 WITH
+    PARTY `Ms Ng` DOES `Repair the flat` AT 10
+    (WAITUNTIL 61)
+
+-- Ms Ng repairs on day 30.
+#TRACE `twenty days to choose, then repair` AT 0 WITH
+    PARTY `Ms Ng` DOES `Repair the flat` AT 30
+    (WAITUNTIL 61)
+
+-- An urgent repair, due before the twenty days are over. With ROR, ending
+-- the lease on day 10 wipes out a repair that was missed on day 5.
+
+GIVETH A DEONTIC Actor Action
+`an urgent repair, with ROR` MEANS
+    (PARTY  `Ms Ng`
+     MAY    `End the lease`
+     WITHIN 20)
+    ROR
+    (PARTY  `Ms Ng`
+     MUST   `Repair the flat`
+     WITHIN 5
+     LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired")
+
+#TRACE `an urgent repair, with ROR` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 10
+
+GIVETH A DEONTIC Actor Action
+`an urgent repair, until the lease is ended` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` WITHIN 20
+        PARTY  `Ms Ng`
+        MUST   `Repair the flat`
+        WITHIN 5
+        LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired"
+
+#TRACE `an urgent repair, until the lease is ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 10
+
+
+-- ====================================================================
+-- Recipe 2. Two ways to do one job.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`repair the machine or replace it` MEANS
+    (PARTY  `Ms Ng`
+     MUST   `Repair the washing machine`
+     WITHIN 14
+     LEST   BREACH BY `Ms Ng` BECAUSE "the machine was not repaired")
+    ROR
+    (PARTY  `Ms Ng`
+     MUST   `Replace the washing machine`
+     WITHIN 14
+     LEST   BREACH BY `Ms Ng` BECAUSE "the machine was not replaced")
+
+-- Nobody does anything.
+#TRACE `repair the machine or replace it` AT 0 WITH
+    (WAITUNTIL 15)
+
+-- Ms Ng replaces it.
+#TRACE `repair the machine or replace it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Replace the washing machine` AT 5
+
+-- Ms Ng repairs it.
+#TRACE `repair the machine or replace it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Repair the washing machine` AT 5
+
+-- Ms Ng replaces it, but six days late.
+#TRACE `repair the machine or replace it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Replace the washing machine` AT 20
+
+
+-- ====================================================================
+-- Recipe 3. It depends on a fact.
+-- ====================================================================
+
+GIVEN `what Alice owes` IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`the deposit, less what Alice owes` MEANS
+    IF `what Alice owes` AT LEAST 500
+    THEN FULFILLED
+    ELSE PARTY  `Ms Ng`
+         MUST   Pay `Ms Ng` Alice amount PROVIDED amount AT LEAST (500 MINUS `what Alice owes`)
+         WITHIN 14
+         LEST   BREACH BY `Ms Ng` BECAUSE "the deposit was not returned"
+
+-- Alice owes nothing, and nobody does anything.
+#TRACE `the deposit, less what Alice owes` 0 AT 0 WITH
+    (WAITUNTIL 15)
+
+-- Alice owes nothing, and Ms Ng keeps $200 all the same.
+#TRACE `the deposit, less what Alice owes` 0 AT 0 WITH
+    PARTY `Ms Ng` DOES Pay `Ms Ng` Alice 300 AT 5
+    (WAITUNTIL 15)
+
+-- Alice owes $200, and nobody does anything.
+#TRACE `the deposit, less what Alice owes` 200 AT 0 WITH
+    (WAITUNTIL 15)
+
+-- Alice owes $200, and Ms Ng pays back the other $300.
+#TRACE `the deposit, less what Alice owes` 200 AT 0 WITH
+    PARTY `Ms Ng` DOES Pay `Ms Ng` Alice 300 AT 5
+    (WAITUNTIL 15)
+
+-- Alice owes $200, and Ms Ng pays back the $300 too late.
+#TRACE `the deposit, less what Alice owes` 200 AT 0 WITH
+    PARTY `Ms Ng` DOES Pay `Ms Ng` Alice 300 AT 20
+
+-- Alice owes $500, and nobody does anything.
+#TRACE `the deposit, less what Alice owes` 500 AT 0 WITH
+    (WAITUNTIL 15)
+
+-- An exception is a fact too.
+
+GIVEN `the tax rules say to keep it` IS A BOOLEAN
+GIVETH A DEONTIC Actor Action
+`a paper of Alice's` MEANS
+    IF `the tax rules say to keep it`
+    THEN FULFILLED
+    ELSE (PARTY  `Ms Ng`
+          MUST   `Hand the paper back`
+          WITHIN 10
+          LEST   BREACH BY `Ms Ng` BECAUSE "the paper was not handed back")
+         ROR
+         (PARTY  `Ms Ng`
+          MUST   `Shred the paper`
+          WITHIN 10
+          LEST   BREACH BY `Ms Ng` BECAUSE "the paper was not shredded")
+
+-- A paper that the tax rules do not ask for, and nobody does anything.
+#TRACE `a paper of Alice's` FALSE AT 0 WITH
+    (WAITUNTIL 11)
+
+-- The same paper, shredded on day 5.
+#TRACE `a paper of Alice's` FALSE AT 0 WITH
+    PARTY `Ms Ng` DOES `Shred the paper` AT 5
+
+-- A paper that they do ask for.
+#TRACE `a paper of Alice's` TRUE AT 0 WITH
+    (WAITUNTIL 11)
+
+
+-- ====================================================================
+-- Recipe 4. The second half is for when the first has failed.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`the rent, or late with a fee` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    LEST   PARTY  Alice
+           MUST   (Pay Alice `Ms Ng` 1550)
+           WITHIN 14
+           LEST   BREACH BY Alice BECAUSE "the rent was not paid, even late"
+
+-- Nobody does anything.
+#TRACE `the rent, or late with a fee` AT 0 WITH
+    (WAITUNTIL 45)
+
+-- Alice pays late, with the fee.
+#TRACE `the rent, or late with a fee` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1550 AT 40
+
+-- With ROR the late rent is a choice, and not a failure.
+
+GIVETH A DEONTIC Actor Action
+`the rent, or a fee, with ROR` MEANS
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 1500)
+     WITHIN 30
+     LEST   BREACH BY Alice BECAUSE "the rent was not paid")
+    ROR
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 1550)
+     WITHIN 44
+     LEST   BREACH BY Alice BECAUSE "the rent was not paid, even late")
+
+-- So if the lease is ended on day 35, the two part company.
+
+GIVETH A DEONTIC Actor Action
+`a lease with a late fee` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease`
+        `the rent, or late with a fee`
+
+#TRACE `a lease with a late fee` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
+
+GIVETH A DEONTIC Actor Action
+`a lease with a late fee, with ROR` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease`
+        `the rent, or a fee, with ROR`
+
+#TRACE `a lease with a late fee, with ROR` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
+
+-- "Pay, or Ms Ng may end the lease": the tempting form. The right one is in
+-- how-a-contract-ends-for-cause.l4.
+
+GIVETH A DEONTIC Actor Action
+`pay or the lease may end, with ROR` MEANS
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 1500)
+     WITHIN 30
+     LEST   BREACH BY Alice BECAUSE "the rent was not paid")
+    ROR
+    (PARTY  `Ms Ng`
+     MAY    `End the lease`)
+
+-- The rent is missed, and Ms Ng ends the lease. The rent is forgotten.
+#TRACE `pay or the lease may end, with ROR` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
+
+-- The other tempting form: the permission as the LEST, and nothing else.
+
+GIVETH A DEONTIC Actor Action
+`pay or the lease may end, with LEST` MEANS
+    PARTY  Alice
+    MUST   (Pay Alice `Ms Ng` 1500)
+    WITHIN 30
+    LEST   PARTY  `Ms Ng`
+           MAY    `End the lease`
+           WITHIN 14
+
+-- The rent is missed, and Ms Ng does nothing. The rent is forgotten.
+#TRACE `pay or the lease may end, with LEST` AT 0 WITH
+    (WAITUNTIL 45)
+
+
+-- ====================================================================
+-- Recipe 5. Doing nothing is allowed: ROR is right.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`the next sailing, or the fare back` MEANS
+    (PARTY  Alice
+     MUST   `Take the next sailing`
+     WITHIN 7)
+    ROR
+    (PARTY  Alice
+     MAY    `Ask for the fare back`
+     WITHIN 14
+     HENCE  PARTY  `the ferry company`
+            MUST   `Pay the fare back`
+            WITHIN 10
+            LEST   BREACH BY `the ferry company` BECAUSE "the fare was not paid back")
+
+-- Alice does nothing.
+#TRACE `the next sailing, or the fare back` AT 0 WITH
+    (WAITUNTIL 15)
+
+-- Alice takes the next sailing.
+#TRACE `the next sailing, or the fare back` AT 0 WITH
+    PARTY Alice DOES `Take the next sailing` AT 3
+
+-- Alice lets the sailing go, asks on day 10, and is not paid.
+#TRACE `the next sailing, or the fare back` AT 0 WITH
+    PARTY Alice DOES `Ask for the fare back` AT 10
+    (WAITUNTIL 21)
+
+-- Alice asks on day 10, and is paid.
+#TRACE `the next sailing, or the fare back` AT 0 WITH
+    PARTY Alice               DOES `Ask for the fare back` AT 10
+    PARTY `the ferry company` DOES `Pay the fare back`     AT 15
+
+-- Alice asks on day 3, and then takes the sailing after all.
+#TRACE `the next sailing, or the fare back` AT 0 WITH
+    PARTY Alice DOES `Ask for the fare back` AT 3
+    PARTY Alice DOES `Take the next sailing` AT 5
+
+GIVETH A DEONTIC Actor Action
+`what the tribunal may do` MEANS
+        (PARTY `the Rent Tribunal` MAY `Confirm the new rent` WITHIN 60)
+    ROR (PARTY `the Rent Tribunal` MAY `Change the new rent`  WITHIN 60)
+    ROR (PARTY `the Rent Tribunal` MAY `Cancel the new rent`  WITHIN 60)
+
+-- The tribunal does nothing.
+#TRACE `what the tribunal may do` AT 0 WITH
+    (WAITUNTIL 61)
+
+-- The tribunal cancels the new rent.
+#TRACE `what the tribunal may do` AT 0 WITH
+    PARTY `the Rent Tribunal` DOES `Cancel the new rent` AT 10
+
+
+-- ====================================================================
+-- Recipe 6. The text says "and".
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`the rent, and a visit` MEANS
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 1500)
+     WITHIN 7
+     LEST   BREACH BY Alice BECAUSE "the rent was not paid")
+    RAND
+    (PARTY  `Ms Ng`
+     MAY    `Inspect the flat`
+     WITHIN 30)
+
+-- Nobody does anything.
+#TRACE `the rent, and a visit` AT 0 WITH
+    (WAITUNTIL 31)
+
+-- Ms Ng visits, and Alice does not pay.
+#TRACE `the rent, and a visit` AT 0 WITH
+    PARTY `Ms Ng` DOES `Inspect the flat` AT 5
+    (WAITUNTIL 31)
+
+-- Alice pays, and Ms Ng never visits.
+#TRACE `the rent, and a visit` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 5
+    (WAITUNTIL 31)
+
+
+-- ====================================================================
+-- Recipe 7. One side has no date.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`repair some day, or replace by day 14` MEANS
+    (PARTY `Ms Ng` MUST `Repair the washing machine`)
+    ROR
+    (PARTY `Ms Ng` MUST `Replace the washing machine` WITHIN 14)
+
+-- Nobody does anything, for a hundred days.
+#TRACE `repair some day, or replace by day 14` AT 0 WITH
+    (WAITUNTIL 100)
+
+GIVETH A DEONTIC Actor Action
+`repair or replace, by day 14` MEANS
+    EXPIRES ON 14
+        (PARTY `Ms Ng` MUST `Repair the washing machine`)
+        ROR
+        (PARTY `Ms Ng` MUST `Replace the washing machine`)
+
+#TRACE `repair or replace, by day 14` AT 0 WITH
+    (WAITUNTIL 100)
+
+
+-- ====================================================================
+-- Now you try.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`paint the wall, or pay for it` MEANS
+    (PARTY  Alice
+     MUST   `Paint the wall`
+     WITHIN 30
+     LEST   BREACH BY Alice BECAUSE "the wall was not painted")
+    ROR
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 200)
+     WITHIN 30
+     LEST   BREACH BY Alice BECAUSE "the $200 was not paid")
+
+-- Nobody does anything.
+#TRACE `paint the wall, or pay for it` AT 0 WITH
+    (WAITUNTIL 31)
+
+-- Alice pays.
+#TRACE `paint the wall, or pay for it` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 200 AT 12
