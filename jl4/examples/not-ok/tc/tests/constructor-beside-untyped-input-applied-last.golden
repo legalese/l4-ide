@@ -8,7 +8,7 @@ File: constructor-beside-untyped-input-applied-last.l4
   Severity: DiagnosticSeverity_Information
   Code: check/outside-meaning-not-taken
   Message:
-    `foo` here is an input of this rule, for which no type is written.
+    `foo` here is an input for which no type is written.
     So L4 did not look for another meaning of it outside this rule. There is:
 
       the constructor `foo` of `R` (defined at constructor-beside-untyped-input-applied-last.l4:5:5-8)

@@ -504,7 +504,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- say at the name what would give it up. Only beside an error.
                 keptNotes
                   | not (Map.null s.keptNames), any ((== SError) . severity) others =
-                      keptNameNotes env rprog s.keptNames
+                      keptNameNotes env s'.substitution rprog s.keptNames
                   | otherwise = []
             in MkCheckResult
               { program = zonkDecodeTargets s'.substitution typeParams rprog
@@ -535,11 +535,13 @@ doCheckProgramWithDependencies checkState checkEnv program =
 -- function's type on the name, and following the definitions to find out can
 -- take a time exponential in their number.
 keptNameNotes
-  :: CheckEnv -> Module Resolved -> Map (SrcRange, RawName) KeptName -> [CheckErrorWithContext]
-keptNameNotes env rprog kept =
-  [ MkCheckErrorWithContext (OutsideMeaningNotTaken (MkOutsideNote k.written (keptAsOf k) (meaningsOf k))) None
+  :: CheckEnv -> Substitution -> Module Resolved -> Map (SrcRange, RawName) KeptName -> [CheckErrorWithContext]
+keptNameNotes env subst rprog kept =
+  [ MkCheckErrorWithContext (OutsideMeaningNotTaken (MkOutsideNote k.written (keptAsOf k) outside)) None
   | ((range, _), k) <- Map.toList kept
   , range.moduleUri == env.moduleUri
+  , let outside = meaningsOf k
+  , not (null outside)
   ]
   where
     exprs = Optics.toListOf (gplate @(Expr Resolved) Optics.% cosmosExpr) rprog
@@ -572,8 +574,11 @@ keptNameNotes env rprog kept =
       List.sortOn (\ m -> (fmap (.moduleUri) m.at /= Just env.moduleUri, m.at)) $
         mapMaybe meaningOf (Map.elems k.others)
 
+    -- A definition further down the file was still of unknown type where the
+    -- name was met, so it was taken down as one that could be applied. By now
+    -- its type is known, and one that is no function is no meaning to offer.
     meaningOf r = case Map.lookup (getUnique r) env.entityInfo of
-      Just (_, KnownTerm t tk) ->
+      Just (_, KnownTerm t tk) | mayBeFunction env (substituteInfVars subst t) ->
         Just MkOutsideMeaning { sort = tk, ofType = belongsTo tk t, at = rangeOf (getOriginal r) }
       _ -> Nothing
 
@@ -11348,7 +11353,7 @@ prettyCheckError (OutsideMeaningNotTaken note)              =
     thatOne = if several then "one of those" else "that one"
     (what, advice) = case note.keptAs of
       KeptInput ->
-        ( "an input of this rule, for which no type is written"
+        ( "an input for which no type is written"
         , orWriteType "the input" "" ("GIVEN " <> prettyLayout note.usedName <> " IS A ...")
         )
       KeptDefinition ->

@@ -1093,7 +1093,7 @@ DECIDE `is ready` IS TRUE
 **Note** (severity Information), beside one or more errors:
 
 ```text
-`notice` here is an input of this rule, for which no type is written.
+`notice` here is an input for which no type is written.
 So L4 did not look for another meaning of it outside this rule. There is:
 
   the constructor `notice` of `Reason` (defined at reasons.l4:2:5-11)
