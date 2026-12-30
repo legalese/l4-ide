@@ -11,7 +11,7 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, jsonDateText, jsonTimeText, jsonDatetimeText)
+import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, givenDatetime, jsonDateText, jsonTimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import L4.Refusal (PlanDecline, planDecline)
@@ -557,7 +557,7 @@ wireFormError mi ty0 val = case val of
 -- path reads its inputs with: a BOOLEAN is true or false, a NUMBER a number,
 -- a STRING a string, and a DATE, a TIME or a DATETIME a string that
 -- JSONDECODE's own reader reads ('jsonDateText', 'jsonTimeText',
--- 'jsonDatetimeText'). The direct path passed anything else to the rule as
+-- 'parseDatetimeText'). The direct path passed anything else to the rule as
 -- it stood, so "TRUE" for a BOOLEAN stopped on an internal type error, 5 for
 -- a STRING was answered 5, and a number for a DATE was answered as that
 -- number (assumed, not ruled; review of #779, 2026-11-21). Anything
@@ -579,7 +579,7 @@ scalarFormError ty val
   | isTypeUnique TypeCheck.timeUnique ty =
       temporal "TIME" "\"14:30:00\" or \"14:30\"" (isJust . jsonTimeText)
   | isTypeUnique TypeCheck.datetimeUnique ty =
-      temporal "DATETIME" "\"2026-01-31T14:30:00Z\"" (isJust . jsonDatetimeText)
+      temporal "DATETIME" "\"2026-01-31T14:30:00Z\"" (isJust . parseDatetimeText)
   | otherwise = Nothing
   where
     -- a string that does not parse is quoted, in the words the wrapper used
@@ -684,24 +684,7 @@ nonEitherValue mi ty = \case
         Right (App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
                  , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
-    -- A DATETIME is the instant JSONDECODE reads: in the zone the string names
-    -- by name, as written there, and otherwise in UTC. An offset ("+08:00")
-    -- used to stop as an unknown timezone, and a fraction of a second was
-    -- dropped.
-    | isTypeUnique TypeCheck.datetimeUnique ty, Just (utc, named) <- jsonDatetimeText s ->
-        let (zone, written) = case named of
-              Just (z, lt) -> (z, lt)
-              Nothing -> ("UTC", Time.utcToLocalTime Time.utc utc)
-            (y, m, d) = Time.toGregorian (Time.localDay written)
-            tod = Time.localTimeOfDay written
-        in Right (App emptyAnno TypeCheck.datetimeFromDTZRef
-                    [ App emptyAnno TypeCheck.dateFromDMYRef
-                        [numLit d, numLit m, Lit emptyAnno (NumericLit emptyAnno (fromInteger y))]
-                    , App emptyAnno TypeCheck.timeFromHMSRef
-                        [ numLit (Time.todHour tod), numLit (Time.todMin tod)
-                        , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ]
-                    , Lit emptyAnno (StringLit emptyAnno zone)
-                    ])
+    | isTypeUnique TypeCheck.datetimeUnique ty, isJust (parseDatetimeText s) -> Right (givenDatetime s)
     -- Otherwise treat as a plain STRING literal.
     | otherwise -> Right (Lit emptyAnno (StringLit emptyAnno s))
   FnArray xs ->

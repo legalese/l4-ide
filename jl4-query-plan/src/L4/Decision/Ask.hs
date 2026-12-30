@@ -48,7 +48,7 @@ import L4.Annotation (emptyAnno)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.EvaluateLazy.Machine as Machine
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..), resolvedNameText)
-import L4.EvaluateLazy.Machine (jsonDateText, jsonDatetimeText, jsonForMessage, jsonTimeText)
+import L4.EvaluateLazy.Machine (givenDatetime, jsonDateText, jsonForMessage, jsonTimeText, parseDatetimeText)
 import L4.Export.ModuleInfo
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -703,9 +703,7 @@ valueExpr mi notGiven ty0 v
         | is TC.stringUnique -> Right (Lit emptyAnno (StringLit emptyAnno s))
         | is TC.dateUnique, Just day <- jsonDateText s -> Right (date day)
         | is TC.timeUnique, Just tod <- jsonTimeText s -> Right (time tod)
-        | is TC.datetimeUnique, Just (utc, named) <- jsonDatetimeText s ->
-            let (zone, written) = fromMaybe ("UTC", Time.utcToLocalTime Time.utc utc) named
-            in Right (App emptyAnno TC.datetimeFromDTZRef [date (Time.localDay written), time (Time.localTimeOfDay written), Lit emptyAnno (StringLit emptyAnno zone)])
+        | is TC.datetimeUnique, isJust (parseDatetimeText s) -> Right (givenDatetime s)
         | Just cases <- lookupEnum mi ty, Just c <- lookup s cases -> Right (App emptyAnno c [])
         | Just (_, ctors) <- lookupTagged mi ty, Just c <- listToMaybe [ c | (name, c, []) <- ctors, name == s ] -> Right (App emptyAnno c [])
       Aeson.Object o

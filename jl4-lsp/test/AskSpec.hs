@@ -82,6 +82,12 @@ spec = describe "Interview" $ do
     answer' `shouldBe` Just False
     asked' `shouldNotContain` ["loan / the day it was due"]
 
+  it "reads a DATETIME by the time zone of the file, or by its own" $ do
+    let onTime sent = (.determined) <$> ask "`the book came back in time`" ("{\"the moment of return\": \"" <> sent <> "\"}") Map.empty
+    onTime "2026-01-31T23:30:00" `shouldReturn` Just True
+    onTime "2026-01-31T23:30:00Z" `shouldReturn` Just False
+    onTime "2026-01-31 23:30:00 Europe/London" `shouldReturn` Just True
+
   it "asks a type whose cases have fields as a case and its fields" $ do
     r <- ask deposit "{}" Map.empty
     fmap typeOf r.next `shouldBe` Just (Just (Ask.AskVariant [("waived", []), ("paid", [("amount", Ask.AskNumber)])]))
@@ -548,6 +554,13 @@ loans = T.unlines
   , "    CONSIDER deposit"
   , "        WHEN waived THEN TRUE"
   , "        WHEN paid amount THEN amount AT LEAST 20"
+  , ""
+  , "TIMEZONE IS \"Asia/Singapore\""
+  , ""
+  , "GIVEN `the moment of return` IS A DATETIME"
+  , "GIVETH A BOOLEAN"
+  , "`the book came back in time` `the moment of return` MEANS"
+  , "    DATE_SERIAL (DATETIME_DATE `the moment of return`) AT MOST DATE_SERIAL (DATE_FROM_DMY 31 1 2026)"
   , ""
   , "GIVEN member IS A Member"
   , "GIVETH A BOOLEAN"
