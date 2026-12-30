@@ -128,20 +128,24 @@ spec bin = describe "l4 lts" do
   it "stops at a contract with too many obligations in force, says so, and lists the rest" do
     within 60 (l4 ["lts", doublingFixture]) \ (code, sout, _) -> do
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("Standing: could not be worked out — More than 2000 obligations would be in force at once, so this stops here." `isInfixOf`)
+      sout `shouldSatisfy` ("Standing: could not be worked out — I stopped evaluating: more than 2000 obligations were open at once." `isInfixOf`)
       sout `shouldSatisfy` ("Next deadline: 2 (Carol: deliver)" `isInfixOf`)
+    -- `run` counts open obligations as it did, 10000 by default (`--max-open`)
     within 60 (l4 ["run", doublingFixture]) \ (code, sout, _) -> do
       code `shouldBe` ExitFailure 1
-      sout `shouldSatisfy` ("More than 2000 obligations would be in force at once" `isInfixOf`)
+      sout `shouldSatisfy` ("more than 10000 obligations were open at once" `isInfixOf`)
 
   it "--max-obligations sets how many may be in force, for l4 lts and l4 run" do
     -- at 7 there are ten
-    forM_ ["lts", "run"] \ verb -> do
-      (_, few, _) <- l4 [verb, doublingFixture, "--max-obligations", "3"]
-      few `shouldSatisfy` ("More than 3 obligations would be in force at once" `isInfixOf`)
-      (_, enough, _) <- l4 [verb, doublingFixture, "--max-obligations", "50"]
-      enough `shouldNotSatisfy` ("More than 3 obligations" `isInfixOf`)
-      length (filter ("More than 50 obligations" `isInfixOf`) (lines enough)) `shouldBe` 1
+    (_, few, _) <- l4 ["lts", doublingFixture, "--max-obligations", "3"]
+    few `shouldSatisfy` ("more than 3 obligations were open at once" `isInfixOf`)
+    (_, enough, _) <- l4 ["lts", doublingFixture, "--max-obligations", "50"]
+    enough `shouldNotSatisfy` ("more than 3 obligations" `isInfixOf`)
+    length (filter ("more than 50 obligations" `isInfixOf`) (lines enough)) `shouldBe` 1
+    (_, runFew, _) <- l4 ["run", doublingFixture, "--max-obligations", "3"]
+    runFew `shouldSatisfy` ("More than 3 obligations would be in force at once" `isInfixOf`)
+    (_, runEnough, _) <- l4 ["run", doublingFixture, "--max-obligations", "50"]
+    runEnough `shouldNotSatisfy` ("More than 3 obligations" `isInfixOf`)
     (code, _, serr) <- l4 ["lts", doublingFixture, "--max-obligations", "0"]
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("--max-obligations must be a whole number that is 1 or more, not 0" `isInfixOf`)

@@ -12,6 +12,7 @@ module L4.Cli.Common
   , EvalLimits(..)
   , evalLimitsParser
   , evalLimitsParserNoting
+  , evalLimitsParserObligations
   , evalLimitsParserStepsDefault
   , memoryLimitParser
   , warnWithoutMemoryStatistics
@@ -36,6 +37,7 @@ module L4.Cli.Common
   , noteLeftOut
   , depthOption
   , obligationsOption
+  , obligationsOptionGiven
   , hasBlockingError
   , refuseUnlessClosureChecks
 
@@ -77,7 +79,7 @@ import qualified Data.Aeson as Aeson
 import Control.Monad (unless)
 import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as TextEncoding
-import Data.Maybe (catMaybes, isNothing)
+import Data.Maybe (fromMaybe, catMaybes, isNothing)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import GHC.Stats (getRTSStatsEnabled)
 import Data.Bifunctor (first)
@@ -199,13 +201,19 @@ evalLimitsParser = evalLimitsParserNoting ""
 -- command with another flag that a reader could take for it (@l4 lts
 -- --steps@, the step log).
 evalLimitsParserNoting :: String -> Options.Parser EvalLimits
-evalLimitsParserNoting = evalLimitsParserWith Nothing
+evalLimitsParserNoting = evalLimitsParserWith Nothing Nothing
+
+-- | 'evalLimitsParserNoting' for @l4 lts@, whose limit on open obligations is
+-- @--max-obligations@ unless @--max-open@ says otherwise ('obligationsOptionGiven').
+evalLimitsParserObligations :: String -> Options.Parser EvalLimits
+evalLimitsParserObligations =
+  evalLimitsParserWith (Just ("--max-obligations, " <> show maximumObligations)) Nothing
 
 -- | 'evalLimitsParserNoting' for a command whose own default for @--max-steps@
 -- is this number (@l4 coverage@): the help says that one, and not the evaluator's.
 -- The flag is read the same way, and @none@ still removes the limit.
 evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
-evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+evalLimitsParserStepsDefault = evalLimitsParserWith Nothing . Just
 
 -- | The memory one evaluation may use, in megabytes, unless @--max-memory-mb@
 -- says otherwise (legalese/l4-ide#1322: a rule that calls itself for ever took
@@ -247,13 +255,13 @@ readMemoryMB s = case reads s of
   [(n, "")] | n > 0 -> Right (Just n)
   _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
-evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
-evalLimitsParserWith stepsDefault stepsNote = EvalLimits
+evalLimitsParserWith :: Maybe String -> Maybe Int -> String -> Options.Parser EvalLimits
+evalLimitsParserWith openDefault stepsDefault stepsNote = EvalLimits
   <$> optional (option countReader
         ( long "max-open"
         <> metavar "N|none"
         <> help ("Stop any one evaluation (an #EVAL, #ASSERT or #TRACE, or one input or trace the command tries) that has more than N obligations open at once, or joins more than N failures into one breach, as an error on that one (default "
-                 <> show maximumOpenObligations <> "; none: no limit)")
+                 <> fromMaybe (show maximumOpenObligations) openDefault <> "; none: no limit)")
         ))
   <*> optional (option countReader
         ( long "max-steps"
@@ -533,17 +541,27 @@ depthOption = option (eitherReader readDepth)
 
 -- | @--max-obligations@, for the commands that run contracts.
 obligationsOption :: Options.Parser Int
-obligationsOption = option (eitherReader readMost)
+obligationsOption = option (eitherReader readMostObligations)
   ( long "max-obligations"
  <> metavar "N"
  <> Options.value maximumObligations
  <> Options.showDefault
  <> help "Stop a contract that has more than N obligations in force at once"
   )
- where
-  readMost s = case reads s of
-    [(n, "")] | n > 0 -> Right n
-    _ -> Left ("--max-obligations must be a whole number that is 1 or more, not " <> s)
+
+-- | @--max-obligations@ as @l4 lts@ reads it: 'Nothing' where it is not given, so
+-- that @--max-open@ can stand in for its default.
+obligationsOptionGiven :: Options.Parser (Maybe Int)
+obligationsOptionGiven = optional $ option (eitherReader readMostObligations)
+  ( long "max-obligations"
+ <> metavar "N"
+ <> help ("Stop a contract that has more than N obligations in force at once (default: " <> show maximumObligations <> ", unless --max-open says another number)")
+  )
+
+readMostObligations :: String -> Either String Int
+readMostObligations s = case reads s of
+  [(n, "")] | n > 0 -> Right n
+  _ -> Left ("--max-obligations must be a whole number that is 1 or more, not " <> s)
 
 -- | The recorder a command collects the pipeline's log with, as text, without
 -- its Debug-priority messages.
