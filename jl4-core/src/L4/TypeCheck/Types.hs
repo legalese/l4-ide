@@ -937,6 +937,15 @@ data CheckWarning
     -- makes its own record, so the ledger holds one for each: ruled by Meng
     -- 2026-12-24 (NORM-LOG-SPEC N19), a @RECALL ALL@ lists them all. A
     -- warning: two copies may be meant.
+  | ListHoldsOnlyBullets (Maybe SrcRange) [Text]
+    -- ^ @LIST@ with nothing after it but a block of @•@ bullets: the bullets
+    -- are a list already, so the @LIST@ makes a list that holds that one list
+    -- (smucclaw\/l4-ide#1603). The range is the @LIST@ expression, and the
+    -- texts the bullets' items as the printer writes them, to show the
+    -- bullets alone. A warning and not a refusal, because a list of one list
+    -- is a list, and no answer changes (decided by Claude 2026-12-30, pending
+    -- Meng's review; the plain list, without the warning, was the other
+    -- reading and is Meng's to rule).
   | PercentReachChanged PercentReachChange
     -- ^ A @%@ written after the last input of a call: an application, or a
     -- call of a rule that starts with a word, at the top of a phrase or as an
@@ -1682,6 +1691,8 @@ checkWarningCode = \ case
     BanEndsWithTerm {}   -> "lint/ban-ends-with-the-term"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
+  -- decided by Claude 2026-12-30, pending Meng's review (smucclaw/l4-ide#1603)
+  ListHoldsOnlyBullets {}         -> "lint/list-of-bullets"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   RenamedLifecycleNoun {}         -> "lint/renamed-lifecycle-noun"
   DatedTimeOfTheAction {}         -> "lint/dated-time-of-the-action"
@@ -1837,6 +1848,7 @@ instance HasSrcRange CheckError where
   rangeOf (WithalRemoved info) = info.range <|> rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (CheckWarning (PercentReachChanged c)) = c.range
+  rangeOf (CheckWarning (ListHoldsOnlyBullets r _)) = r
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (RenamedLifecycleNoun r _ _)) = r
   rangeOf (CheckWarning (DatedTimeOfTheAction r _ _ _)) = r

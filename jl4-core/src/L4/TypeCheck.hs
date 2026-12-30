@@ -8133,6 +8133,7 @@ inferExpr' expected g =
       t <- inferLit l
       pure (Lit ann l, t)
     List ann es -> do
+      warnListHoldsOnlyBullets ann es
       v <- fresh (NormalName "list")
       res <- traverse (\ e -> checkExpr ExpectHomogeneousListContext e v) es
       pure (List ann res, list v)
@@ -8891,6 +8892,36 @@ supplyUpdateFields r allOnts = go allOnts
           (_i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | @LIST@ followed by nothing but a block of @•@ bullets (smucclaw\/l4-ide#1603).
+--
+-- The bullets are a list already ('L4.Parser.bulletBlock' makes the same 'List'
+-- node a @LIST@ literal does, without the word), so @LIST@ above them makes a
+-- list that holds one list, and @count@ of it is 1. Nobody who writes it means
+-- that: the list of one list is written @LIST (LIST 1, 2)@. The test is made on
+-- what was written, not on the tree: the inner list has no @LIST@ word and its
+-- items begin with a bullet, so a @LIST@ in brackets, or a list that comes from
+-- somewhere else, is not warned about. Decided by Claude 2026-12-30, pending
+-- Meng's review.
+warnListHoldsOnlyBullets :: Anno -> [Expr Name] -> Check ()
+warnListHoldsOnlyBullets ann = \ case
+  [List innerAnn items]
+    | written Lexer.TKList ann
+    , not (written Lexer.TKList innerAnn)
+    , not (null items)
+    , all (\ i -> bulleted (getAnno i)) items ->
+        addWarning (ListHoldsOnlyBullets (rangeOf ann) (singleLines items))
+  _ -> pure ()
+ where
+  tokensOf :: Anno -> [Lexer.TokenType]
+  tokensOf a = [ t.payload | AnnoCsn _ c <- a.payload, t <- allClusterTokens c ]
+  written kw a = Lexer.TKeywords kw `elem` tokensOf a
+  bulleted a = Lexer.TSymbols Lexer.TBullet `elem` tokensOf a
+  -- The items as the printer writes them, when each fits on one line: the
+  -- message shows the bullets alone only then.
+  singleLines items =
+    let texts = map prettyLayout items
+    in if any (Text.any (== '\n')) texts then [] else texts
 
 -- | A @LET@ that gives a name the section it is in has as an input
 -- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: "a @LET@
@@ -13075,6 +13106,18 @@ prettyCheckWarning = \ case
       atWrite = case c.writeSite of
         Just rng -> " (" <> c.writeVerb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> c.writeVerb <> ")"
+  ListHoldsOnlyBullets _ items ->
+    [ "LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets."
+    , "A rule that counts the members of it, or asks something of each of them, sees one member."
+    , ""
+    , "If the list of the bullets is what you meant, take out the word LIST and write the bullets alone"
+        <> (if null items then "." else ":")
+    ]
+      <> (if null items then [] else "" : map ("  • " <>) items)
+      <>
+    [ ""
+    , "If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...)."
+    ]
   PercentReachChanged c ->
     [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
     , "Value may change, unless what the call gives is a fixed multiple of that input."

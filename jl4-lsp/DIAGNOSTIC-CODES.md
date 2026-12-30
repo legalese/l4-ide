@@ -203,6 +203,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                        |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                     |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                              |
+| `lint/list-of-bullets`                 | `check`  | `LIST` above a block of bullets: a list that holds one list.                                 |
 | `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.                 |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                               |
 | `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.     |

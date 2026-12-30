@@ -1,0 +1,22 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+list-of-bullets.l4:5:25-7:6:
+  I found a problem while checking the definition of `one list of two`:
+    LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets.
+    A rule that counts the members of it, or asks something of each of them, sees one member.
+    
+    If the list of the bullets is what you meant, take out the word LIST and write the bullets alone:
+    
+      • 1
+      • 2
+    
+    If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
+list-of-bullets.l4:9:1-30:
+  1
+list-of-bullets.l4:16:1-26:
+  2
+list-of-bullets.l4:21:1-39:
+  1
+list-of-bullets.l4:26:1-29:
+  2

@@ -28,6 +28,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
 - [A percent sign after the last input of a call](#a-percent-sign-after-the-last-input-of-a-call)
 - [Arithmetic over several lines that the layout groups otherwise](#arithmetic-over-several-lines-that-the-layout-groups-otherwise)
+- [LIST above bullets](#list-above-bullets)
 
 **Types**
 
@@ -746,6 +747,45 @@ Where `PLUS` and `MINUS` are overloaded (the union and difference of sets, a dat
 ```
 
 See [A sum over several lines](../operators/arithmetic/README.md#a-sum-over-several-lines).
+
+---
+
+<a id="lint-list-of-bullets"></a>
+
+### LIST above bullets
+
+**Warning:**
+
+```
+LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets.
+A rule that counts the members of it, or asks something of each of them, sees one member.
+
+If the list of the bullets is what you meant, take out the word LIST and write the bullets alone:
+
+  • 1
+  • 2
+
+If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
+```
+
+**What you wrote:**
+
+```l4
+IMPORT prelude
+
+numbers MEANS LIST
+  • 1
+  • 2
+
+#EVAL count numbers
+```
+
+**What went wrong:** The bullets are a list already, so `LIST` above them makes a list of one list, and `count numbers` is 1, not 2.
+The warning is for `LIST` with nothing after it but a block of bullets.
+`LIST` with its items on the same line, `LIST 1, 2`, and a `LIST` in brackets around a list of bullets, `LIST (LIST 1, 2)`, are not warned about.
+
+**How to fix it:** Take out the word `LIST` and write the bullets alone, as the warning shows.
+If a list that holds one list is what you want, write `LIST (LIST 1, 2)`.
 
 ---
 

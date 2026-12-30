@@ -1,0 +1,26 @@
+IMPORT prelude
+
+-- LIST with nothing after it but bullets holds one list: the list of the
+-- bullets. It is a warning, and count is 1 (smucclaw/l4-ide#1603).
+`one list of two` MEANS LIST
+  • 1
+  • 2
+
+#EVAL count `one list of two`
+
+-- The bullets alone are the list: count is 2, and there is no warning.
+`two numbers` MEANS
+  • 1
+  • 2
+
+#EVAL count `two numbers`
+
+-- A list that holds one list is written with the inner LIST in brackets: no warning.
+`a list that holds a list` MEANS LIST (LIST 1, 2)
+
+#EVAL count `a list that holds a list`
+
+-- LIST with its items on the line, and with several items, one of them bullets: no warning.
+`the plain list` MEANS LIST 1, 2
+
+#EVAL count `the plain list`
