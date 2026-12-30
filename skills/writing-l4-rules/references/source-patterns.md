@@ -180,6 +180,7 @@ wanting a savings provision to reach past a `REFUSE`, the `REFUSE` was wrong.**
 - **5.16** ["must not be required to" — a route that avoids the act, not a prohibition](source-patterns/05-duties-powers-consequences.md#e5-16)
 - **5.17** ["continues until", "may terminate", "survives termination" — the end of a contract, and what outlasts it](source-patterns/05-duties-powers-consequences.md#e5-17)
 - **5.18** ["shall maintain", "shall keep", "at all times" — a duty that something is so](source-patterns/05-duties-powers-consequences.md#e5-18)
+- **5.19** ["may … or must …", "must … or may …" — an "or" that is seldom an `ROR`](source-patterns/05-duties-powers-consequences.md#e5-19)
 
 ### 6. Parties and things
 

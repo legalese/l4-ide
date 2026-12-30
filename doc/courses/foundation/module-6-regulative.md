@@ -221,6 +221,10 @@ GIVETH A DEONTIC `Contract Party` `Sale Action`
 
 The seller can choose either option. Only if both fail is the contract breached.
 
+Both sides here are duties.
+If one side is a permission, as in "may cancel within 10 days, or must pay within 30", `ROR` is seldom what the text means: a permission that nobody uses is fulfilled when its time is over, and that fulfils the whole `ROR`.
+[When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) shows what to write instead.
+
 ---
 
 ## Ending a Contract with UNTIL and EXPIRES

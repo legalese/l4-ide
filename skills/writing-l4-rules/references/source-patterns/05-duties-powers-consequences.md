@@ -1591,3 +1591,71 @@ The library answers the first "no", and takes your word for the others in `if it
 It answers `FULFILLED` on day 2 and says nothing about the 200 days without cover that follow (probe, T1).
 
 **See** `doc/reference/libraries/lasting.md`, "What it does not do", before you rely on it for two policies or a running balance; [regulative.md](../regulative.md#a-duty-that-something-is-so-lasting-target-unstable).
+
+---
+
+<a id="e5-19"></a>
+
+## 5.19 "may … or must …", "must … or may …" — an "or" that is seldom an `ROR`
+
+**Target `unstable`** for the rows with `UNTIL` or `EXPIRES`.
+`main` 1.7.126 gives the same answers as `unstable` for the wrong `ROR`, for the `LEST` of the permission and for the `ROR` of two `MUST`s (2026-12-30); the other rows were not run on it.
+
+**If the source says**
+
+> `"If the flat is flooded, the Landlord may end the lease within 20 days, or must repair the flat within 60 days."`
+>
+> — invented for this entry: no real contract's wording is reproduced here
+
+**It is doing** one of several things, and the word "or" does not say which.
+`ROR` is the obvious translation and is usually wrong: a `MAY` that nobody uses is `FULFILLED` when its time is over, an `ROR` is `FULFILLED` as soon as one side is, so when nobody acts the lapse of the permission settles the clause and the duty is never owed.
+L4 reads that as written (Meng, 2026-12-30), so the encoder has to choose the right shape.
+
+**Ask of the sentence, in this order:**
+
+1. If nobody does anything, is somebody in breach? If not, `ROR` with the `MAY` is right.
+2. If so, what is the permission there to do: call the duty off, do the same job another way, apply only on some fact, or open only once the duty is missed?
+3. Where both `UNTIL` and `LEST` look possible: does doing the duty early count? Under `UNTIL` it does; in the `LEST` of a permission the duty has not begun, so an early act is passed over and the party is in breach later.
+
+**Write**
+
+| What the text says                                             | What to write                                                     | If nobody acts                           |
+| -------------------------------------------------------------- | ----------------------------------------------------------------- | ---------------------------------------- |
+| may end the lease in 20 days, or must repair in 60             | `UNTIL PARTY p DOES … WITHIN 20` over the duty                    | breach on day 60                         |
+| the same, and the repair is not owed before day 20             | the duty as the `LEST` of the `MAY`, `WITHIN 60 OF THE ARMING`    | breach on day 60                         |
+| must repair the machine, or may replace it instead             | `ROR`, with `MUST` on both sides                                  | breach                                   |
+| must return the deposit, or may set it against what is owed    | an input for what is owed, an `IF`, and the amount that is left   | breach, unless the whole of it is owed   |
+| must hand back or shred, but may keep what the law says        | `IF` for the exception; `ROR` of two `MUST`s for the first "or"   | breach, except for those                 |
+| must pay in 30 days, or with a fee in 14 more                  | `LEST` ([5.6](#e5-6))                                             | breach on day 44                         |
+| the tenant must pay, or the guarantor if the tenant does not   | `LEST`                                                            | breach by the guarantor                  |
+| the tenant or the guarantor must pay, whichever is asked       | `ROR`, with `MUST` on both sides                                  | breach by both                           |
+| must pay, or the other side may end the lease                  | `UNTIL … PROVIDED EVER FAILED (…)` over the duty ([5.17](#e5-17)) | breach                                   |
+| must take the next sailing, or may ask for the fare back       | `ROR`, with the `MAY` ([5.16](#e5-16))                            | no breach                                |
+| may confirm, change or cancel                                  | `ROR`, with `MAY` on every side                                   | no breach                                |
+| must pay, and the other side may visit                         | `RAND`                                                            | breach                                   |
+| must repair, or must replace in 14 days (no day for the first) | ask for the day; `EXPIRES ON` if one day is meant for both        | never a breach until there is a last day |
+
+```l4
+GIVETH A DEONTIC Actor Action
+`repair, until the lease is ended` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` WITHIN 20
+        PARTY  `Ms Ng`
+        MUST   `Repair the flat`
+        WITHIN 60
+        LEST   BREACH BY `Ms Ng` BECAUSE "the flat was not repaired"
+```
+
+Nobody acting is a breach on day 60; ended on day 10 it is `FULFILLED`; repaired on day 10 it is `FULFILLED`; ended on day 30 it is still a breach on day 60.
+(`doc/tutorials/obligations/when-the-text-says-or.l4` in the l4-ide repository runs every row but the two guarantors' and the one with `EVER FAILED`, a build of `unstable`, 2026-12-30.)
+On `main`, which has no `UNTIL` line and no `OF THE ARMING`, write the `LEST` form with the days that are left (`WITHIN 40`), and say in `NOTES.md` that an early repair is not taken.
+
+**Test** each such clause with the trace in which nobody acts, `(WAITUNTIL …)` past the last date, before any other.
+
+**Not** `(PARTY p MAY … WITHIN 20) ROR (PARTY p MUST … WITHIN 60)`.
+It is `FULFILLED` in all of those histories.
+`l4 check` warns of it (`lint/exit-by-ror`), but not where the permission has a duty in its `HENCE` or is used by its name, and it also warns where the answer to question 1 is "no" and the `ROR` is right.
+
+**Not** the `MAY` with its `WITHIN` taken off.
+The permission then stays open for ever, and the missed duty is dropped from the answer without a breach.
+
+**See** `doc/tutorials/obligations/when-the-text-says-or.md`, one recipe for each row; `doc/reference/regulative/consequences.md`, "RAND and ROR"; [regulative.md](../regulative.md#ending-a-contract-until-and-expires-target-unstable).

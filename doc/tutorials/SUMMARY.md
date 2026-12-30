@@ -28,6 +28,7 @@
 - [One Obligation](obligations/one-obligation.md)
 - [What Follows](obligations/what-follows.md)
 - [How a Contract Ends](obligations/how-a-contract-ends.md)
+- [When the Text Says Or](obligations/when-the-text-says-or.md)
 - [Keeping Something So](obligations/keeping-something-so.md)
 - [Several Parties](obligations/several-parties.md)
 - [What Is Coming](obligations/what-is-coming.md)

@@ -426,6 +426,7 @@ Six arrangements of one debt have now appeared across this page and the last, an
 | a guarantor ([What Follows](what-follows.md), Steps 4–5) | yes, in sequence                   | `LEST` (pays only after default) or `ROR` (may be pursued first) | nothing                                                 |
 
 Read the last column as the agenda for [What Is Coming](what-is-coming.md).
+Every side of every `ROR` in the map is a duty; for an "or" with a permission in it, see [When the Text Says Or](when-the-text-says-or.md).
 
 ---
 
