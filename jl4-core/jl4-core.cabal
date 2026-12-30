@@ -293,6 +293,8 @@ test-suite jl4-core-test
     TemporalContextSpec
     UnifySpec
     WarningViableForkSpec
+    BuiltinOverloadsSpec
+    BuiltinBesideScaleSpec
     DeprecatedAssumeSpec
     DeprecatedTypicallySpec
     PresumptionSpec

@@ -64,6 +64,8 @@ Bare `EQUALS` on two sets is a compile-time ambiguity error, **on purpose**. Bui
 (setFromList (LIST 2, 1, 1)) `set equals` (setFromList (LIST 1, 2))   -- TRUE
 ```
 
+Where nothing says what either side of `PLUS`, `MINUS` or `EQUALS` is, the set meaning does not by itself make it ambiguous: see [a sum of inputs with no stated type](../operators/arithmetic/README.md#a-sum-of-inputs-with-no-stated-type).
+
 ### Known limit: the quotient is one level deep
 
 Order/duplicate-insensitivity applies to a set's **elements**, compared with builtin structural equality. It does not compose:

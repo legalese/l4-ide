@@ -12,6 +12,77 @@ The arithmetic operators work on `NUMBER`. Each has a word form and a symbol for
 
 **Example file:** [arithmetic-example.l4](arithmetic-example.l4)
 
+## A sum of inputs with no stated type
+
+A module other than your file can give `PLUS` and `MINUS` further meanings.
+Among the libraries these are the prelude, for [sets](../../libraries/sets.md), and `daydate` and `time`, for dates and times.
+Where nothing says what either side is, the number meaning is read, unless a further meaning also takes a number in one of the two places:
+
+```l4
+IMPORT prelude
+
+`total` MEANS
+  GIVEN x, y
+  YIELD x + y        -- x and y are numbers
+```
+
+The set meanings and the time library's `TIME - TIME` take no number.
+`daydate` does.
+It has `DATE + NUMBER`, `NUMBER + DATE` and `DATE + DATE`, and `DATE - NUMBER`, `NUMBER - DATE` and `DATE - DATE`.
+So a sum or difference of two inputs with no stated type is reported as ambiguous in any file that imports `daydate`, directly or through one of these libraries, which import it: `actus`, `actus-daycount`, `actus-schedule`, `calendar`, `datetime`, `excel-date`, `holdings`, `lasting`, `legal-persons`, `periods` and `stretches`.
+Declare the inputs with `GIVEN` there.
+
+A `+` or `-` that another module of your own defines is treated the same way.
+A definition in the file you are checking is not: it stays in the running, and the sum is ambiguous.
+
+A further meaning is read where one side is known to be of its type: with `s` declared `SET OF NUMBER`, `s + y` is a union, and `y` is a set.
+
+A rule with no stated types has one type for each input in the whole file.
+Reading the operator as the one on numbers therefore settles those inputs, even for a call further down:
+
+```
+IMPORT time
+
+`gap` MEANS
+  GIVEN x, y
+  YIELD x - y
+
+#EVAL `gap` 7 3
+#EVAL `gap` (`Time` 10) (`Time` 9)     -- refused
+```
+
+The last line is a type error, on each input.
+The message for the first one, in a file called `gap.l4`, is:
+
+```
+The first input of function
+
+  gap (defined at gap.l4:3:1-6)
+
+is expected to be of type
+
+  NUMBER
+
+but is here of type
+
+  TIME
+
+`gap` states no type for this input, so the `-` in it was read as the one on numbers.
+```
+
+Declare the inputs (`GIVEN x IS A TIME`, `y IS A TIME`) if the rule is about times.
+Today a call written above the rule can settle its inputs, so the same file may load in one order and not in the other.
+That is a fault ([#1653](https://github.com/legalese/l4-ide/issues/1653)), not a way to write the rule: declare the inputs.
+
+The same reading can settle which of your own definitions of another name applies.
+With `describe` defined both on a `NUMBER` and on a `SET OF NUMBER`, `describe (x + y)` is the one on numbers, and a call on two sets is a type error.
+
+`EQUALS` takes any type, so here the file has to say what at least one side is: declare the inputs.
+If nothing does, or what it says is a set, the `EQUALS` is reported as ambiguous.
+Some tools reprint a module without its `#EVAL` lines, so do not leave the type to a `#EVAL` alone.
+
+The comparisons (`LESS THAN` and the others) have a meaning each for numbers, text and truth values, so on two inputs with no stated type they are reported as ambiguous.
+
 ## Exact numbers
 
 Arithmetic is exact: `(1 / 3) * 3 = 1` and `0.1 + 0.2 = 0.3` are both TRUE.

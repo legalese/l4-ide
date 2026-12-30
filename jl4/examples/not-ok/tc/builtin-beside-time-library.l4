@@ -1,0 +1,43 @@
+IMPORT time
+
+§ `A rule read as numbers, then used on times`
+
+-- legalese/l4-ide#1526. Nothing says what the inputs of `gap` are, so the `-`
+-- is the one on numbers (ok/builtin-beside-time-library.l4). The call on two
+-- times is then a mismatch, and the message says which operator settled it.
+
+`gap` MEANS
+  GIVEN x, y
+  YIELD x - y
+
+#EVAL `gap` 7 3
+#EVAL `gap` (`Time` 10) (`Time` 9)
+
+-- The operator can be in a rule below the one that declares the inputs.
+
+`gap in a WHERE` MEANS
+  GIVEN from, to
+  YIELD span
+    WHERE
+      span MEANS to - from
+
+#EVAL `gap in a WHERE` (`Time` 9) (`Time` 10)
+
+-- An input can get its type by going to a rule that states none, below the
+-- rule that declares it or beside it.
+
+`wrapped gap` MEANS
+  GIVEN a, b
+  YIELD `gap` a b
+
+#EVAL `wrapped gap` (`Time` 10) (`Time` 9)
+
+`gap by a helper` MEANS
+  GIVEN a, b
+  YIELD `helper` a b
+  WHERE
+    `helper` MEANS
+      GIVEN p, q
+      YIELD p - q
+
+#EVAL `gap by a helper` (`Time` 10) (`Time` 9)

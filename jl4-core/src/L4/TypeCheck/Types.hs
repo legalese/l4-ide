@@ -15,6 +15,7 @@ import L4.Lint.Endings (EndingNotice (..))
 import L4.Lint.SiblingReads (CopiesOfARule (..), SiblingRead (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
 import L4.Syntax
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TypeCheck.With
 import qualified L4.Utils.IntervalMap as IV
 import L4.Mixfix (MixfixInfo(..))
@@ -145,6 +146,22 @@ data CheckState =
     -- ^ The bare reads of a field whose input the checker did not find
     -- under the input's name ('L4.TypeCheck.checkOpenedRead'), reported
     -- once the module is checked. Not part of 'stateKey' either.
+    , libraryChoices :: ![Maybe SrcRange]
+    -- ^ Where THIS branch of the nondeterministic search gave a built-in name
+    -- its meaning from another module, where the built-in one was also in the
+    -- running ('resolveTermFilteredIn'). 'prune' compares how many there are,
+    -- as it compares 'deferredChoices', and reads the places to tell which of
+    -- the 'builtinChoices' were contested. Not part of 'stateKey': outcomes
+    -- that differ only here bind alike, so both meanings fit the operands, and
+    -- 'reachesRival' holds wherever either took the built-in one.
+    , builtinChoices :: ![BuiltinChoice]
+    -- ^ The times this branch took the built-in meaning instead, latest first,
+    -- since the 'prune' it is in was entered.
+    , defaultedBuiltins :: ![BuiltinChoice]
+    -- ^ The 'builtinChoices' of the outcomes that 'prune' took because they
+    -- gave the fewest names a meaning from another module. A later declaration
+    -- can still say what an input is, so they are checked again once the module
+    -- is ('unsettledBuiltinChoice'). Not part of 'stateKey'.
     , deferralMemo :: !(Maybe ((Int, Int), Bool))
     -- ^ The last answer of 'deferralPossible', with the sizes of
     -- 'sectionPaths' and of the environment's entity table it was found at
@@ -154,6 +171,88 @@ data CheckState =
     -- outcome that lacks it finds it again.
     }
   deriving stock (Generic)
+
+-- | One use of a built-in name that another module also gives a meaning, where
+-- the branch took the built-in one.
+data BuiltinChoice = MkBuiltinChoice
+  { used       :: !Name
+  , candidates :: ![(Resolved, Type' Resolved)]
+    -- ^ every meaning that was in the running, for the report
+  , operands   :: ![Type' Resolved]
+    -- ^ the types the built-in meaning gives its inputs, as this branch knows
+    -- them
+  , rivals     :: ![Type' Resolved]
+    -- ^ the types of the meanings from other modules
+  , at         :: !CheckErrorContext
+  , decided    :: !Bool
+    -- ^ whether taking the built-in meaning settled something: another viable
+    -- outcome of the same 'prune' took a meaning from another module here
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | Where the expression being checked is: how one use of an operator is told
+-- from another, since the operator's own name has no place in the source.
+operatorSite :: CheckErrorContext -> Maybe SrcRange
+operatorSite = \ case
+  WhileCheckingExpression e _ -> rangeOf e
+  WhileCheckingDecide _ up -> operatorSite up
+  WhileCheckingDeclare _ up -> operatorSite up
+  WhileCheckingAssume _ up -> operatorSite up
+  WhileCheckingPattern _ up -> operatorSite up
+  WhileCheckingType _ up -> operatorSite up
+  None -> Nothing
+
+-- | The head of a type, through type synonyms: the type it is at the outermost
+-- level, or nothing where that is not yet known or is one of @wild@.
+operandTypeHead :: EntityInfo -> Substitution -> Set Unique -> Type' Resolved -> Maybe Unique
+operandTypeHead entities subst wild = go (64 :: Int) . substituteInfVars subst
+  where
+    go 0 _ = Nothing
+    go n (TyApp _ r args)
+      | getUnique r `Set.member` wild = Nothing
+      | Just (_, KnownType _ params (Just body)) <- Map.lookup (getUnique r) entities =
+          go (n - 1) $ substituteInfVars subst $
+            substituteType (Map.fromList (zip (map getUnique params) args)) body
+      | otherwise = Just (getUnique r)
+    go _ _ = Nothing
+
+-- | Does one of the other meanings take, at some position, the type that the
+-- built-in choice has there? Such a meaning is not passed over: @DATE + NUMBER@
+-- and @NUMBER + DATE@ each share a number with the built-in @+@, so where
+-- nothing else says what the operands are the name stays ambiguous, while a
+-- meaning on two sets shares nothing with it. An input of a meaning that takes
+-- any type counts as shared with anything.
+reachesRival :: EntityInfo -> Substitution -> BuiltinChoice -> Bool
+reachesRival entities subst c = any reaches c.rivals
+  where
+    reaches = go Set.empty
+    go wild (Forall _ ns t) = go (wild <> Set.fromList (map getUnique ns)) t
+    go wild (Fun _ params _) =
+      length params == length c.operands
+        && or (zipWith fits [ t | MkOptionallyNamedType _ _ t <- params ] c.operands)
+      where
+        fits p o = case operandTypeHead entities Map.empty wild p of
+          Nothing -> True
+          h -> operandTypeHead entities subst Set.empty o == h
+    go _ _ = False
+
+-- | A built-in choice that 'prune' made and that the finished module does not
+-- bear out: an operand turned out to be what another meaning takes, or nothing
+-- ever said what it is.
+unsettledBuiltinChoice :: EntityInfo -> Substitution -> BuiltinChoice -> Bool
+unsettledBuiltinChoice entities subst c =
+  reachesRival entities subst c || any unknown c.operands
+  where
+    unknown o = case substituteInfVars subst o of
+      InfVar {} -> True
+      _ -> False
+
+-- | The inputs of rules that state no type for them, whose type came from
+-- reading an operator as the built-in one where a library also gives it a
+-- meaning (legalese/l4-ide#1526), keyed by the rule and the input's position
+-- from 1, with the words that say how, for a mismatch at a use.
+type OperatorInputs = Map (Unique, Int) Text
 
 data CheckErrorWithContext =
   MkCheckErrorWithContext
@@ -203,6 +302,9 @@ data CheckError =
     -- of 'OutOfScopeError', and none of an implicit input to an @\@export@.
   | KindError Kind [Type' Name]
   | TypeMismatch ExpectationContext (Type' Resolved) (Type' Resolved) -- expected, given
+  | DefaultedInputMismatch Text Resolved ExpectationContext (Type' Resolved) (Type' Resolved)
+    -- ^ A 'TypeMismatch' on an input of a rule that states no type for it,
+    -- which the built-in operator named first settled ('OperatorInputs')
   | InconsistentNameInSignature Name (Maybe Name)
   | InconsistentNameInAppForm Name (Maybe Name)
   | ClausePatternCountMismatch (Maybe SrcRange) Name Int Int
@@ -1412,6 +1514,7 @@ checkErrorCode = \ case
   NameHasNoValueHere {}          -> "check/unknown-identifier"
   KindError {}                   -> "check/wrong-type-argument-count"
   TypeMismatch {}                -> "check/type-mismatch"
+  DefaultedInputMismatch {}      -> "check/type-mismatch"
   InconsistentNameInSignature {} -> "check/name-not-in-definition"
   InconsistentNameInAppForm {}   -> "check/name-not-in-signature"
   ClausePatternCountMismatch {}  -> "check/clause-pattern-count"
@@ -1903,6 +2006,8 @@ data CheckEnv =
     -- out reads the value from here instead of reporting it missing
     -- (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 and W5). Unlike 'functionTypeSigs'
     -- this accumulates: a @WHERE@ body can still see its enclosing rules'.
+    , importedOperatorInputs :: !OperatorInputs
+    -- ^ 'OperatorInputs' of the imported modules.
     , importedImplicitReaders :: !(Set Unique)
     -- ^ Definitions in IMPORTED modules whose read-set is non-empty: they take
     -- section binders as parameters once their own module is discharged, and
@@ -2099,8 +2204,8 @@ data ActionPatternPos
 -- 'RawName' and unioning it across modules could conflate same-named
 -- record types; the cost is error-message quality only (see the notes in
 -- the exhaustiveness design doc).
-unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> Set Unique -> InputDefaults -> UntypedAssumeReaders -> CheckEnv
-unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depImplicitReaders depInputDefaults depUntypedAssumeReaders =
+unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> OperatorInputs -> Set Unique -> InputDefaults -> UntypedAssumeReaders -> CheckEnv
+unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depOperatorInputs depImplicitReaders depInputDefaults depUntypedAssumeReaders =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
@@ -2114,6 +2219,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depI
     , sectionBinderNames = mempty
     , sectionBinderDecls = mempty
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
+    , importedOperatorInputs = Map.union accEnv.importedOperatorInputs depOperatorInputs
     , importedImplicitReaders =
         Set.union accEnv.importedImplicitReaders depImplicitReaders
     , importedUntypedAssumeReaders =
@@ -2237,6 +2343,8 @@ data CheckResult =
     -- 'CheckEnv.visibleInputDefaults', which is what lets a named application of an
     -- imported rule, or a construction of an imported record, leave a defaulted
     -- input or field out (TYPICALLY-ONE-BEHAVIOUR-SPEC.md W4 and W5).
+    , operatorInputs :: !OperatorInputs
+    -- ^ This module's 'OperatorInputs' and those of its imports.
     , implicitReaders :: !(Set Unique)
     -- ^ Definitions with a non-empty read-set: this module's own, plus those
     -- it inherited from its dependencies, so a chain of imports carries them
@@ -2887,8 +2995,8 @@ resolveTermFilteredIn shadowing p viab n kont = do
   -- this restriction, but it stays among the candidates when the restriction
   -- applies: it competes, by type, with whatever the name resolves to without
   -- it, and so does not shadow a function that the rule applies.
-  let localCandidates = [ c | c@(_, _, u, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
-      isKept (_, isVal, u, _) = u `Set.member` locals || case shadowing of
+  let localCandidates = [ c | c@(_, _, u, _, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
+      isKept (_, isVal, u, _, _) = u `Set.member` locals || case shadowing of
         LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
       candidates0
@@ -2914,11 +3022,11 @@ resolveTermFilteredIn shadowing p viab n kont = do
       -- fully typed), so this never perturbs cross-module overloads.
       prox u = ancestorProximity curUri current paths u
       wildValueAncestorProx =
-        case [ d | (k, isVal, u, _) <- candidates0
+        case [ d | (k, isVal, u, _, _) <- candidates0
                  , isVal, isInfVarKey k, Just d <- [prox u] ] of
           [] -> Nothing
           ds -> Just (minimum ds)
-      keepCand (_, isVal, u, _) =
+      keepCand (_, isVal, u, _, _) =
         case (wildValueAncestorProx, prox u) of
           (Just w, Just d) | isVal -> d <= w
           _                        -> True
@@ -2961,15 +3069,15 @@ resolveTermFilteredIn shadowing p viab n kont = do
       -- @Fun [STRING] _@ must not shadow a farther @Fun [NUMBER] BOOLEAN@
       -- that type-direction would have selected.
       hasValueAncestor =
-        or [ isVal && isJust (prox u) | (_, isVal, u, _) <- candidates0 ]
+        or [ isVal && isJust (prox u) | (_, isVal, u, _, _) <- candidates0 ]
       isDeferred (k, isVal, u) =
         isVal && hasInfVarKey k && u.moduleUri == curUri
           && isNothing (prox u) && hasValueAncestor
       markDeferred (t', act)
         = (t', modifying #deferredChoices (+ 1) >> act)
       candidates =
-        [ (k, u, (deferred, if deferred then markDeferred a else a))
-        | (k, isVal, u, a) <- filter keepCand candidates0
+        [ (k, u, (deferred, (u, r), if deferred then markDeferred a else a))
+        | (k, isVal, u, r, a) <- filter keepCand candidates0
         , let deferred = isDeferred (k, isVal, u) ]
   skipD <- asks (.skipDeferred)
   case selectByProximityPerType curUri current paths candidates of
@@ -2978,12 +3086,51 @@ resolveTermFilteredIn shadowing p viab n kont = do
       n' <- setAnnResolvedType v Nothing n
       rn <- outOfScopeTerm n' v
       kont (rn, v)
-    [(_deferred, (_t, x))] -> x >>= kont
-    flagged ->
+    [(_deferred, _, (_t, x))] -> x >>= kont
+    flagged -> do
+      ctx <- asks (.errorContext)
       let
-        xs = map snd flagged
-        keptF = [ (d, (t', x)) | (d, (t', x)) <- flagged, viab t' ]
-        keptT = map snd keptF
+        xs = [ (d, a) | (d, _, a) <- flagged ]
+        xs' = map snd xs
+        running = [ (d, o, a) | (d, o, a@(t', _)) <- flagged, viab t' ]
+        keptF = [ (d, a) | (d, _, a) <- running ]
+        -- A built-in name that another module also gives a meaning: each
+        -- branch notes which it took, and 'prune' prefers the built-in one
+        -- where nothing says the operands are what the other takes.
+        isBuiltin u = u.moduleUri == builtinUri
+        isLibrary u = not (isBuiltin u) && u.moduleUri /= curUri
+        rivalTypes = [ t' | (_, (u, _), (t', _)) <- running, isLibrary u ]
+        defaultable =
+          not (null rivalTypes) && any (\ (_, (u, _), _) -> isBuiltin u) running
+        noted (_, (u, _), (t', x))
+          | not defaultable = (t', x)
+          | isLibrary u = (t', modifying #libraryChoices (operatorSite ctx :) >> x)
+          | isBuiltin u = (t', takeBuiltin x)
+          | otherwise = (t', x)
+        takeBuiltin x = do
+          (rn, pt) <- x
+          pt' <- case pt of
+            Forall _ ns body -> do
+              sub <- traverse
+                (\ q -> let (u, o) = getUniqueName q in (u,) <$> fresh (rawName o))
+                ns
+              pure (substituteType (Map.fromList sub) body)
+            _ -> pure pt
+          case pt' of
+            Fun _ params _ ->
+              modifying #builtinChoices
+                (MkBuiltinChoice
+                  { used = n
+                  , candidates =
+                      [ (sectionQualifiedWith paths r, t') | (_, (_, r), (t', _)) <- flagged ]
+                  , operands = [ t' | MkOptionallyNamedType _ _ t' <- params ]
+                  , rivals = rivalTypes
+                  , at = ctx
+                  , decided = False
+                  } :)
+            _ -> pure ()
+          pure (rn, pt')
+        keptT = map noted running
         kept0 = map snd keptT
         -- Several candidates remain in the running: remember, on each branch,
         -- which one it chose and what the others were, so that a named site can
@@ -3012,11 +3159,10 @@ resolveTermFilteredIn shadowing p viab n kont = do
         fallback = do
           v <- fresh (rawName n)
           n' <- setAnnResolvedType v Nothing n
-          xs' <- sequenceA (snd <$> xs)
-          rn <- ambiguousTerm n' xs'
+          ys <- sequenceA (snd <$> xs')
+          rn <- ambiguousTerm n' ys
           pure (rn, v)
-      in
-        forkWithLazyFallback runs fallback kont
+      forkWithLazyFallback runs fallback kont
   where
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
@@ -3027,10 +3173,10 @@ resolveTermFilteredIn shadowing p viab n kont = do
     -- which governs forward-reference shadowing (see above). The fully
     -- substituted type is returned alongside each candidate's action so that
     -- the viability pre-filter can inspect it without re-running 'applySubst'.
-    proc :: (Unique, Name, CheckEntity) -> Check (Maybe (TypeKey, Bool, Unique, (Type' Resolved, Check (Resolved, Type' Resolved))))
+    proc :: (Unique, Name, CheckEntity) -> Check (Maybe (TypeKey, Bool, Unique, Resolved, (Type' Resolved, Check (Resolved, Type' Resolved))))
     proc (u, o, KnownTerm t tk) | p tk = do
       t' <- applySubst t
-      pure $ Just . (typeKey t', isValueBinding tk, u,) . (t',) $ do
+      pure $ Just . (typeKey t', isValueBinding tk, u, Ref n u o,) . (t',) $ do
         n' <-  setAnnResolvedType t (Just tk) n
         pure (Ref n' u o, t)
     proc _                             = pure Nothing
@@ -3625,7 +3771,7 @@ prune m = do
       -- counted relative to the state the prune was entered with
       -- ('fromEntry').
       candidates :: [(With CheckErrorWithContext a, CheckState)]
-      candidates = expandPlural (runCheck m env (fromEntry s0))
+      candidates = expandPlural (runCheck m env (fromEntry s0) { builtinChoices = [], libraryChoices = [] })
 
       -- Lexical scoping across a forward reference (spec §12, FIX D). A
       -- branch that resolved a name to a not-yet-inferred binding OFF its
@@ -3643,8 +3789,23 @@ prune m = do
           let least = minimum [ st.deferredChoices | (_, st) <- viable ]
           in case [ c | c@(_, st) <- viable, st.deferredChoices == least ] of
                [c] -> Just c
-               _   -> Nothing
+               cs  -> preferBuiltin cs
         _ -> Nothing
+
+      -- A built-in name that another module also gives a meaning
+      -- (legalese/l4-ide#1526): of the outcomes left, the one that gave the
+      -- fewest names the other meaning, if exactly one did and none of the
+      -- built-in meanings it took shares an input type with another meaning
+      -- ('reachesRival'). Where one does, both stand and the name is ambiguous.
+      preferBuiltin cs =
+        let fewest = minimum [ length st.libraryChoices | (_, st) <- cs ]
+            taken = Set.fromList [ p | (_, st) <- cs, p <- st.libraryChoices ]
+            contested c = c { decided = c.decided || operatorSite c.at `Set.member` taken }
+        in case [ c | c@(_, st) <- cs, length st.libraryChoices == fewest ] of
+             [(w, st)]
+               | not (any (reachesRival env.entityInfo st.substitution) st.builtinChoices) ->
+                   Just (w, st { defaultedBuiltins = map contested st.builtinChoices <> st.defaultedBuiltins })
+             _ -> Nothing
 
       proc []       = [] -- should never occur
       proc [a]      = [a]
@@ -3680,7 +3841,11 @@ prune m = do
       -- by the consumer that made it), and goes back as it came. A top-level
       -- declaration is entered with no flag, so its state goes on to the next
       -- declaration with none. (main 61c16b618.)
-      map (\ (w, st) -> (w, st { plural = s0.plural })) $
+      map (\ (w, st) -> (w, st
+        { plural = s0.plural
+        , builtinChoices = s0.builtinChoices
+        , libraryChoices = st.libraryChoices <> s0.libraryChoices
+        })) $
         case leastDeferred of
           Just c  -> [c]
           Nothing -> proc candidates
@@ -4056,6 +4221,7 @@ extendEnv cis env0 =
     , sectionBinderNames = e.sectionBinderNames
     , sectionBinderDecls = e.sectionBinderDecls
     , visibleInputDefaults = e.visibleInputDefaults
+    , importedOperatorInputs = e.importedOperatorInputs
     , importedImplicitReaders = e.importedImplicitReaders
     , importedUntypedAssumeReaders = e.importedUntypedAssumeReaders
     , inNonexhaustiveDecide = e.inNonexhaustiveDecide

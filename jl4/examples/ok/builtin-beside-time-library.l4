@@ -1,0 +1,21 @@
+IMPORT time
+
+§ `A difference with no stated types beside the time library`
+
+-- legalese/l4-ide#1526. The time library's `-` takes two times and nothing
+-- else, so it shares no input with the built-in `-`, and where nothing says
+-- what either side is the built-in one is read.
+
+`gap` MEANS
+  GIVEN x, y
+  YIELD x - y
+
+#EVAL `gap` 7 3
+
+§§ `A call above the rule says the inputs are times`
+
+#EVAL `later gap` (`Time` 10) (`Time` 9)
+
+`later gap` MEANS
+  GIVEN x, y
+  YIELD x - y
