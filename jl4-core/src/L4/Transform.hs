@@ -204,27 +204,29 @@ inlineLocalBindingsWhere wanted = transformOf (gplate @(Expr Resolved)) step
         cands  = Map.fromList [ p | LocalDecide _ d <- ds, Just p <- [unfoldableDecide d] ]
         usable = closeUnder (pruneRecursive cands)
         body'  = unfoldOnce usable body
-        -- A usable binding is dropped only once nothing refers to it any more. For
-        -- a zero-arity binding that is always, because every reference has arity
-        -- zero, so nothing is looked at to tell: a chain of them, each used twice
-        -- by the next, is exponential to walk once put in place. A parameterised
-        -- one can still be referenced at another arity.
+        -- A usable binding is dropped only once nothing refers to it any more. A
+        -- zero-arity one is put in place wherever it is called from the body, so
+        -- only a declaration that stays (and is not rewritten) can still name it,
+        -- and only those are looked at: walking what comes out is exponential for a
+        -- chain of them, each used twice by the next. A parameterised one can also
+        -- still be referenced at another arity.
         survivors =
           [ d
           | d <- ds
           , case d of
               LocalDecide _ dec
                 | Just (u, MkUnfoldable params _) <- unfoldableDecide dec
-                , Map.member u usable -> not (null params) && u `Set.member` stillReferenced
+                , Map.member u usable ->
+                    u `Set.member` if null params then foldMap callees kept else stillReferenced
               _ -> True
           ]
+        kept = [ e | LocalDecide _ dec <- ds
+                   , Just (u, MkUnfoldable _ e) <- [unfoldableDecide dec]
+                   , not (Map.member u usable) ]
+               ++ [ e | LocalDecide _ dec <- ds, Nothing <- [unfoldableDecide dec]
+                      , MkDecide _ _ _ e <- [dec] ]
         stillReferenced = grow (callees body' <> foldMap callees kept)
           where
-            kept = [ e | LocalDecide _ dec <- ds
-                       , Just (u, MkUnfoldable _ e) <- [unfoldableDecide dec]
-                       , not (Map.member u usable) ]
-                   ++ [ e | LocalDecide _ dec <- ds, Nothing <- [unfoldableDecide dec]
-                          , MkDecide _ _ _ e <- [dec] ]
             grow seen =
               let more = foldMap (\ (MkUnfoldable _ e) -> callees e)
                                  (Map.restrictKeys usable seen)
