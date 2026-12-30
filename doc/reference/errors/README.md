@@ -2677,6 +2677,40 @@ Not said of these, which lapse in the same way and give `FULFILLED` when nobody 
 - a duty that exists only in the `LEST` of the other side;
 - an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
 
+#### What `l4 run` says
+
+`l4 check` reads the one written shape above, and none of the shapes in the list just above.
+`l4 run` sees the thing itself, so it speaks of those shapes too, at the run in which they happen.
+Where an `ROR` is fulfilled because a permission lapsed unused, or a ban was kept, and another side would be a breach if it stood alone and nobody acted, the run prints a note beside the answer:
+
+```
+The ROR at line 27 was fulfilled at 20 by a permission at line 27 that nobody used, so the duty of Landlord to repair by 5 (line 27), which was missed at 5, fell away with it; on its own that duty would be a breach if nobody acted.
+```
+
+The note names the instant, the side that fulfilled the `ROR`, and each duty that fell away.
+The other side may be in one of three states, and the note says which: its duty is still open when the `ROR` is fulfilled; its duty was missed before the permission lapsed; or it was missed and the remedy after it (its `LEST`) is still open.
+The note covers a permission with a duty after it (`HENCE`), a side that is called by name, a side under an `IF`, a side under an `EXPIRES`, and a ban that was kept.
+Where the miss and the lapse fall on the same day, as in "the deposit is returned or applied, each within 30 days", the note says that the duty was missed on that day, and that is what the author has to read.
+The answer, the exit status and every value are as they were without the note.
+
+The note stays silent where:
+
+- the `ROR` is fulfilled by an act, also when a permission lapses later;
+- every other side is a permission or a ban, because then nothing falls away;
+- the permission has a `LEST` written, `LEST FULFILLED` included, because then the lapse is meant;
+- the permission has no time, because it never lapses in a run.
+
+The note reads what the run has seen, and it has limits:
+
+- A side that has not started and is a call with arguments is not read, and the note is silent about it.
+- A run that is cut into calls, as a service client cuts it, gives the same note except for the line numbers, which a later call may not have, as long as the first call ends no later than the duty's own deadline.
+  A first call that ends after the duty's miss and before the permission lapses leaves the second call with the permission alone, because an answer leaves out a side that is lost while the other still waits, and the second call prints no note.
+  If the remedy of the missed duty is still running, the second call names only the remedy.
+  The file below holds both traces with their present answers.
+
+[When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) says what to write for each kind of clause.
+The file [ror-exit-note.l4](../../../jl4/examples/ok/ror-exit-note/ror-exit-note.l4) runs each case and each silence.
+
 ---
 
 <a id="eval-too-many-open-obligations"></a>
