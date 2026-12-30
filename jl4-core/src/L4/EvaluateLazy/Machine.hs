@@ -11345,11 +11345,17 @@ jsonValueToWHNF jsonValue = case jsonValue of
 
 -- | JSON as aeson reads it, unless a number in it has a power of ten too long
 -- for a machine integer, which aeson reads as another power
--- ('powerOverflows').
+-- ('powerOverflows'). The text is parsed first and looked at for such a power
+-- only when it is JSON: a text that is not JSON is a 'Left', whatever it has in
+-- it. (Decided by Claude 2026-12-30, pending Meng's review: this departs from
+-- main, which looks at the text before it is parsed and so refuses `error id
+-- 3e1234567890`, which is not JSON, where this gives a 'Left'.)
 decodeJsonText :: Text -> Machine (Either String Aeson.Value)
-decodeJsonText json = case overflowing json of
-  Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
-  Nothing -> pure (Aeson.eitherDecodeStrict' (TE.encodeUtf8 json))
+decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
+  Left err -> pure (Left err)
+  Right value -> case overflowing json of
+    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+    Nothing -> pure (Right value)
  where
   overflowing t = case Text.uncons next of
     Nothing -> Nothing

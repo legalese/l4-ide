@@ -15,6 +15,7 @@ not `is a number` with 5E-18446744073709551617
 `decode number` with 5e18446744073709551617
 `decode list` with [1, 2.5E-18446744073709551617]
 `decode text` with "5e18446744073709551617"
+`decode number` with error id 3e1234567890
 `TRUNC` with 12.987 and 1024
 `TRUNC` with 12.987 and -1024
 `TRUNC` with 12.987 and 1025
