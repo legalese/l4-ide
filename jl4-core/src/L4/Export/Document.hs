@@ -53,7 +53,6 @@ import qualified Data.List as List
 import Data.List.Split (chunksOf)
 import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
-import Data.Time (fromGregorianValid)
 import qualified Data.Set as Set
 import Optics (cosmosOf, gplate, toListOf, (%), (^.))
 
@@ -69,6 +68,7 @@ import L4.Syntax
 import L4.Names (isSectionBinderElaboration, sectionGivenNames, stripSectionBinderElaborations)
 import L4.TypeCheck.Environment (booleanUnique, datetimeUnique, dateUnique, listUnique, maybeUnique, numberUnique, stringUnique, timeUnique)
 import L4.TypeCheck.Types (CheckInfo (..), FunTypeSig (..), MixfixRegistry (..))
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio (prettyRatio)
 
 -- ----------------------------------------------------------------------------
@@ -3251,8 +3251,7 @@ dateFromArgs [d, m, y]
   -- day outside 1 to 31 are refused as the Integers they are, before they are
   -- converted; the year is an Integer to Data.Time and does not wrap.
   | Just di <- intLit d, Just mi <- intLit m, Just yi <- intLit y
-  , mi >= 1, mi <= 12, di >= 1, di <= 31
-  , isJust (fromGregorianValid yi (fromInteger mi) (fromInteger di)) =
+  , isJust (calendarDay yi mi di) =
       Just (showInt di <> " " <> monthName mi <> " " <> showInt yi)
 dateFromArgs _ = Nothing
 
