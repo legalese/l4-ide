@@ -2,7 +2,7 @@
 """Run `l4 run` on cases, read what it printed, and compare it with the oracle (sim.py).
 
   python3 etc/norm-log-oracle/run.py large --l4 L4 [--jobs N] [--family NAME ...] [--work DIR]
-      the large run: every family of families.json at its full size (3,695 contracts), then the table,
+      the large run: every family of families.json at its full size (3,785 contracts), then the table,
       the checks and the known differences.  CI does not run it.
   python3 etc/norm-log-oracle/run.py show CASE [--l4 L4] [--read N] [--wrong RULE]
       one case: its L4 text, and for each read the oracle's answer, its flags and, with --l4, what l4

@@ -1,5 +1,5 @@
 {
-  "about": "The families of contracts (gen.py). A contract is named family:seed; its shape is shapes[(seed - base) mod the number of shapes]. \"ci\" lists the seeds of the fast set, \"large\" the range of the large run. refused_when_measured is the percentage of the reads that l4 refused on the build of 28 December 2026, of the reads that the oracle can answer; refused_at_most, the bound, is that plus five percentage points, rounded up.",
+  "about": "The families of contracts (gen.py). A contract is named family:seed; its shape is shapes[(seed - base) mod the number of shapes]. \"ci\" lists the seeds of the fast set, \"large\" the range of the large run. refused_when_measured is the percentage of the reads that l4 refused on the build of 28 December 2026 (the family records: 30 December 2026), of the reads that the oracle can answer; refused_at_most, the bound, is that plus five percentage points, rounded up.",
   "regressions": {
     "about": "The hand-written cases of regressions/.",
     "refused_when_measured": 13.8,
@@ -118,12 +118,12 @@
       "large": {
         "first_seed": 19100000,
         "contracts": 90,
-        "refused_when_measured": 0,
-        "refused_at_most": 13
+        "refused_when_measured": 10.7,
+        "refused_at_most": 16
       },
       "ci": {
-        "refused_when_measured": 0,
-        "refused_at_most": 13,
+        "refused_when_measured": 10.6,
+        "refused_at_most": 16,
         "seeds": [
           19100000, 19100001, 19100002, 19100003, 19100004, 19100005, 19100006,
           19100007, 19100008, 19100009, 19100010, 19100011, 19100012, 19100013,
