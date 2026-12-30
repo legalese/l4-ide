@@ -536,7 +536,9 @@ What is still not worked out is listed as untried (exit 2), and the reason in br
   An `OF` anchor that reads a section's `GIVEN` that a `WITH` supplies is not worked out, and that is a change: on `unstable` the explorer works one out, and explores ``WITHIN 5 OF `the start` `` under ``WITH `the start` IS 10 PLUS 5`` to the deadline 35, exit 0, where the run's deadline is 20 (`anchored deal` in the same file; measured 2026-11-29 on unstable-20261126-1be4053).
   A `WITHIN` naming a rule that reads one has the reason above that names the rule (`jl4/tests-cli/fixtures/explore-deadlines/section-reader.l4`), and in a file where no `WITH` names the `GIVEN` that reason still says "which a `WITH` can supply", although nothing does: the untried comes from the rule, not from a supply.
   The cost, ruled by Meng 2026-11-29 (card S1, Explore Deadline Rulings): a deadline whose `GIVEN` nothing supplies, in a file in which a `WITH` elsewhere names it, is untried as well (`the plain deal` in `jl4/tests-cli/fixtures/explore-deadlines/section-given.l4`, measured 2026-11-29);
-- an `AFTER` written as a name (``AFTER `five days` WITHIN 10``): the window's opening is not worked out, and so neither is its deadline (`the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here`).
+- an `AFTER` that reads one of the things above: neither the window's opening nor a deadline that counts from it is known, and the line names both.
+  An `AFTER` that names a date or a closed name is worked out, and so is a `BEFORE` date, where the trace starts at a date or at the serial of one (legalese/l4-ide#1650).
+  Until 2026-12-30 neither was, and an `AFTER` was left out without a word.
 
 A deadline whose working out is stopped at a limit is not listed as untried: the explorer refuses the contract and exits 1 (`the evaluator stopped at a limit working out a deadline: I stopped evaluating: it took more than 20000 steps, …` under `--max-steps 20000`, measured 2026-11-25), because a graph without that deadline's tick would be missing positions.
 The memory limit of `--max-memory-mb` is such a limit: `jl4/tests-cli/fixtures/explore-memory/closed.l4`, a `WITHIN` that never ends, is refused with `I stopped evaluating: it used more than 2048 MB of memory.` and exit status 1 (legalese/l4-ide#1433).
@@ -1008,7 +1010,7 @@ These are sorted by which signal carries them.
   The coverage line has `REFUSED n` and the text before it names the variable, its type and the field.
   On the dinner fixture whose record of Bob's purchase carries its time: `` `act` of type Act, constructor `ledger records Bob's purchase` (its field `recorded at` is a NUMBER, and a NUMBER has no finite set of values) `` (`jl4/examples/explore/brief/refused-number.l4`, 3 states, 4 transitions, exit 2).
 - **Untried (exit 2).** A move was offered and could not be run.
-  A `BEFORE` date in a contract explored from `AT 0` gave `UNTRIED 2` (measured 2026-10-26), because 0 is not a date serial.
+  A `BEFORE` date in a contract explored from `AT 0` gives `UNTRIED 2` (measured 2026-12-30), because 0 is not a date serial.
   The run had 1 state and 0 transitions, and the same line says `frontier exhausted`.
   Nothing beyond the outset was explored.
   A move whose run stopped because the two sides of a compound read each other's records in an order L4 cannot settle is untried too, and the reason in brackets is that error, naming the record and both sides ([Deadlines and consequences](consequences.md)).
@@ -1090,6 +1092,13 @@ These are sorted by which signal carries them.
     The line names the acts and the instants that could put such a tie in reach (`ties through chains of acts, for PARTY U DOES u, …`), and says `--chains` tries them.
     `jl4/tests-cli/fixtures/explore-instants/room.l4` gives 344 states and `UNTRIED 5` by default (the chain, and four norms behind a breach) and 407 states and `UNTRIED 4` under `--chains` (measured 2026-12-22; they were 308 and 366, measured 2026-11-23 and again 2026-12-22, until a state kept which failure decides its breach).
     This is a change to say plainly: the explorer before these changes printed `nothing untried` and exited 0 on that file (244 states, measured 2026-11-23).
+- **A rule or a property reads the day as a value (exit 2).** `HENCE IF THE JOIN EQUALS 3 THEN …` does one thing on day 3 and another on every other day, and by default the explorer tries an act only on the days when a deadline or an opening changes something.
+  The line has `UNTRIED` and `the instants a rule reads`, and names what the contract reads: `THE JOIN`, `THE DEADLINE`, `THE ARMING` or `THE TIME OF THE ACTION`, or a cell in which it records one and that a rule or a property reads.
+  `--grid 1` tries every whole day up to a deadline or `--until`, and is the way out; `--grid 2` and wider skip days, and say the same.
+  A deadline whose length depends on the day counts too, and so does a sum with the day in it: `WITHIN (IF THE DEADLINE EQUALS 6 THEN 12 ELSE 2)`, `WITHIN (THE DEADLINE PLUS 1)`.
+  Nothing is said where every whole day of every window was tried, where the day is only what a deadline counts from (`WITHIN 5 OF THE JOIN`), or where no rule that the contract reaches, and no property asked, reads the cell.
+  It errs towards saying so: it does not check that another day would give another answer.
+  Until 2026-12-30 it was silent, and `--by`, `--always` and `--never` could be wrong with exit 0 (legalese/l4-ide#1645).
 - **A property is violated (exit 4)**, or **unknown (exit 5)**: every liveness property, and any path that fails its replay.
 - **An option names nothing (exit 1).** A property that is not a rule in the file or its imports; one that takes no inputs, or that reads a ledger itself (a `RECALL` inside it would read nothing, outside a run); a `--contract` that is not a rule with no inputs; a `--fair` that names no act; an `--until` earlier than the outset (`--until 0 is before the outset at 64800, so no act could fire`); a property, `--emit` or `--fair` asked of a file with no `#TRACE` and no `--contract`.
   A property reads a ledger itself if a rule it names does, however it names it: with its inputs in order, with `WITH`, as a genitive, or through another rule, in the file or a file it imports.
@@ -1252,24 +1261,24 @@ These are all in the output, on the coverage line or the property's own line, an
   The cure is to write it in, as `explore-example.l4` does.
 - **The times in a counterexample.** See above: the order is real and the clock times are the outset's.
 - **Where the region scheme stops being exact.** Positions that differ only in the clock are merged under `time by regions` when the same deadlines have passed and the deadlines and openings come in the same order, and an act is tried only at the instants where something can change.
-  Both are right while no guard reads the clock arithmetically, or compares it against a value the contract recorded, and the explorer does not check that none does.
-  The line names the scheme and that is all it does.
+  Both are right while no guard reads the clock arithmetically, or compares it against a value the contract recorded.
+  Where one does the line says so ("A rule or a property reads the day as a value", above).
   What it does say, loudly (exit 2): a tie that needs a chain of acts (above), a deadline or window opening that is not a whole number, and a state that needs more instants than the cap.
-  What it does not say: an act whose behaviour changes at some instant for a reason that is neither a deadline nor a window opening, and a window opening the explorer cannot read (an `AFTER` that names a date).
+  What it does not say: an act whose behaviour changes at some instant for a reason that is neither a deadline, nor a window opening, nor a rule that reads the day.
   Three cases were silent and are now handled, and are listed so that the next one is looked for in the same places; a review found the first two (2026-11-23).
   A deadline started by a lapse (a `LEST` that arms a cure) is not started by an act, so no act's own offset named the tie it makes.
   Ticks are now read the way an act's successors are: what a lapse arms is learned at the tick that reveals it, and the acts tried in that state are tied with it, whether the deadline that lapsed was started by an act or was fixed at the outset (a second review found the fixed case still silent, 2026-11-23).
   A tie that needs a chain of acts through a lapse is named by default and searched by `--chains`, like any other chain.
   A deadline that only the successor holds, after an act in a position with no deadline and with no `--until`: nothing tried the act after that deadline, until the instant past the last one was added (2026-12-17, the section "What the explorer tries").
-  An act whose own deadline lapses is tied with the cure that lapse arms, in the chain note as in its instants: the cure exists only if the act is never done, unless the act's continuation arms the same deadline and the same cure again, and then the tie is real and only a chain reaches it (a case a review found, `succ4.l4`).
-  The explorer cannot tell the two apart without one more step of lookahead, so the note is raised for both and `--chains` clears the one that is not real: a loud false alarm, chosen over a silent miss (`own-lapse.l4` is the one that is not real).
+  An act whose own deadline lapses is tried at the tie with the cure that lapse arms: the cure exists only if the act is never done, unless the act's continuation arms the same deadline and the same cure again, and then the tie is real (a case a review found, `succ4.l4`).
+  The explorer cannot tell the two apart without one more step of lookahead, so it tries both, and the one that is not real costs a run and says nothing (`own-lapse.l4`).
   Checked against the enumeration of every act at every whole instant, by default and under `--chains`: the lapse of a deadline fixed at the outset (the cure of a lapse at 6 that an act ties with, including inside an `EVERY` fork and an `EVERY` barrier, a cure anchored to `THE DEADLINE`, and an act whose continuation arms the same deadline and the same cure again), and two lapses in a row from one when the act is done after the first lapse.
   Checked under `--chains` (by default the chain it needs is named, exit 2): a lapse of a deadline an act started, a recurring rent with a guarantor's cure, and an outset that is a literal date serial.
-  Not checked, and silent: (1) two lapses in a row from a deadline fixed at the outset when the act is done BEFORE the first lapse, because the tie is with the cure of the second lapse, which no state the act is tried in has seen yet: an instant is never tried, so the merged-clock entry cannot see it; (2) a lapse whose cure reads the clock arithmetically.
-  For (1) the graph misses positions and the coverage line says `nothing untried`, by default and under `--chains`. The exception is a contract in which a chain is also left out: its note then says that `--chains` does not reach them and that `--grid 1` tries every whole instant up to a deadline or `--until`, but a contract without such a chain gets no warning. On the contracts that showed it `--grid 1` missed none (measured 2026-11-23).
+  Two or more lapses in a row, with an act done before the first of them, were missed without a word until 2026-12-30 (legalese/l4-ide#1651): the tie is with a cure that no state the act is tried in has seen yet.
+  The explorer now looks for such ties when it has drawn the graph, and draws it again with the instants it missed, up to three times; if some are still missing after that the line says so.
   Two positions with one state key can be at different clocks, and a deadline anchored in absolute time prints the same at every clock, so the later one first found stood for the earlier one, which can still do more: a state reached again at an earlier clock is explored again from there.
   The converse is not covered: a state first reached at an earlier clock and again at a later one is not explored again, and the two can differ when a day fixed in absolute time is still ahead; that is the entry "[positions that differ only in the clock](#loud-the-exit-status-is-not-0-and-the-line-says-why)".
-  (Read from the code, not measured, 2026-11-22: a deadline the explorer cannot read is listed as untried, so that case is loud; an opening it cannot read is left out without a word.)
+  A deadline or an opening that the explorer cannot read is listed as untried, so that case is loud.
   The exact graph, for a contract small enough, is `--grid 1`.
 
 ## What the graph is not

@@ -170,7 +170,7 @@ GIVETH A LIST OF `Die Art des Fristbeginns`
 
 -- § 187 Abs. 1: der Tag, in den das Ereignis fällt, wird NICHT mitgerechnet,
 -- die Frist läuft also ab dem Folgetag. NICHT nach `on day` greifen —
--- daydate.l4:644-645 setzt die GEGENTEILIGE Konvention um (d + n − 1, der
+-- daydate.l4:652-653 setzt die GEGENTEILIGE Konvention um (d + n − 1, der
 -- Auslösetag zählt als Tag 1).
 GIVEN f IS A Fristfall
 GIVETH A DATE

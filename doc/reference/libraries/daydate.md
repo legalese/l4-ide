@@ -36,6 +36,16 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 | `January` day year, ...                | DATE       | The date in that month: `March 1 2025`                                       |
 
 When the day is past the end of the month, or the month is past 12, `Date day month year` rolls forward: `Date 29 2 2025` is 1 March 2025, and `Date 7 28 2026` is 7 April 2028.
+A day below 1 rolls back into the month before: `Date 0 3 2025` is 28 February 2025.
+A month below 1 rolls back into the year before, as a month past 12 rolls on into the year after.
+Month 0 is December of the year before, month -1 is November of the year before, and month -11 is January of the year before.
+So `Date 10 0 2026` is 10 December 2025, and `Date 10 (2 MINUS 3) 2026`, three months before February, is 10 November 2025.
+A month with a fraction is rounded down first, so a month of 0.5 is month 0, which is December of the year before.
+A build released before the change that made a month below 1 roll back (issue 1625) reads a month below 1 as January of the same year: there `Date 10 0 2026` is 10 January 2026.
+To tell which kind of build you have, run `#EVAL Date 10 0 2026`: it gives 10 December 2025 on a build with this change and 10 January 2026 on one without.
+A rule that must give the same date on old and new builds uses `` `add months` `` and not `Date` with a month that can fall below 1.
+`` `add months` `` keeps the day inside the month it lands in, where `Date` rolls it into the next month: from 31 May 2026, three months back is 28 February 2026 by `` `add months` `` and 3 March 2026 by `Date`.
+`YMD` refuses a month that does not exist, so it suits a date written out, not one counted from another.
 `Days to date` is another name for `Date`.
 
 `Date` text reads what [`DATEVALUE`](../builtins/README.md) reads, and otherwise what [`TODATETIME`](datetime.md#the-text-a-datetime-is-read-from) reads; any other text gives `NOTHING`.
@@ -69,7 +79,7 @@ The model refuses to answer:
   YMD: the year is not a whole number
 ```
 
-(`Date 1 7 2026.5` stops with an internal error, "DATE_FROM_DMY expects integer year", where `YMD` refuses.)
+(`Date 1 7 2026.5` stops with an error, "DATE_FROM_DMY expects integer year, but got: 2026.5", where `YMD` refuses.)
 `YMD` checks the month first, then the year, then the day, and gives the reason of the first that is wrong.
 A wrong month gives the month's reason, even when the year or the day is wrong too, and a wrong year gives the year's reason, even when the day is wrong too.
 `Year month day` is another name for `YMD`.
@@ -92,24 +102,24 @@ If one does not, `Date` is not read as the library's but as it is written, like 
 
 ## Reading a date
 
-| Function                                     | Gives   | What it does                                          |
-| -------------------------------------------- | ------- | ----------------------------------------------------- |
-| `Day` date                                   | NUMBER  | The date's day number; `Date to days` is another name |
-| `Weekday of` date                            | NUMBER  | 1 for Monday to 6 for Saturday, 0 for Sunday          |
-| `Week of the year` date                      | NUMBER  | The ISO week number                                   |
-| `Month of the year` date                     | NUMBER  | 1 to 12                                               |
-| `Name of month` date                         | STRING  | `"February"`                                          |
-| `Name of weekday` date                       | STRING  | `"Monday"`                                            |
-| `is weekend` date                            | BOOLEAN | Saturday or Sunday                                    |
-| `is weekday` date                            | BOOLEAN | Monday to Friday                                      |
-| `is leap year` year (or date)                | BOOLEAN | 366 days in the year                                  |
-| `Days in month` month year (or date)         | NUMBER  | 28 to 31                                              |
-| `Days in year` year (or date)                | NUMBER  | 365 or 366                                            |
-| `Weeks in year` year (or date)               | NUMBER  | 52 or 53 ISO weeks                                    |
-| `Weekday of 1st day of month` month year     | NUMBER  | The weekday of the 1st of the month                   |
-| `Weekday of 1st day of year` year            | NUMBER  | The weekday of 1 January                              |
-| `Months since year start to days` month year | NUMBER  | The days in the year before that month begins         |
-| `Years to days` year                         | NUMBER  | The day number of 1 January of that year              |
+| Function                                     | Gives   | What it does                                                                     |
+| -------------------------------------------- | ------- | -------------------------------------------------------------------------------- |
+| `Day` date                                   | NUMBER  | The date's day number; `Date to days` is another name                            |
+| `Weekday of` date                            | NUMBER  | 1 for Monday to 6 for Saturday, 0 for Sunday                                     |
+| `Week of the year` date                      | NUMBER  | The ISO week number                                                              |
+| `Month of the year` date                     | NUMBER  | 1 to 12                                                                          |
+| `Name of month` date                         | STRING  | `"February"`                                                                     |
+| `Name of weekday` date                       | STRING  | `"Monday"`                                                                       |
+| `is weekend` date                            | BOOLEAN | Saturday or Sunday                                                               |
+| `is weekday` date                            | BOOLEAN | Monday to Friday                                                                 |
+| `is leap year` year (or date)                | BOOLEAN | 366 days in the year                                                             |
+| `Days in month` month year (or date)         | NUMBER  | 28 to 31                                                                         |
+| `Days in year` year (or date)                | NUMBER  | 365 or 366                                                                       |
+| `Weeks in year` year (or date)               | NUMBER  | 52 or 53 ISO weeks                                                               |
+| `Weekday of 1st day of month` month year     | NUMBER  | The weekday of the 1st of the month                                              |
+| `Weekday of 1st day of year` year            | NUMBER  | The weekday of 1 January                                                         |
+| `Months since year start to days` month year | NUMBER  | The days from 1 January to the first of that month; negative for a month below 1 |
+| `Years to days` year                         | NUMBER  | The day number of 1 January of that year                                         |
 
 To read the day, month or year of a date as a number, use the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`, or [date-compat](#date-compat).
 

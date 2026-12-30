@@ -230,7 +230,7 @@ the whole story. Types below are as the compiler printed them, either from a `#C
 | name                                  | signature                                | note                                                           |
 | ------------------------------------- | ---------------------------------------- | -------------------------------------------------------------- |
 | `YMD year month day`                  | `NUMBER AND NUMBER AND NUMBER TO DATE`   | big-endian and bounds-checked; write literals with this        |
-| `Date day month year`                 | `NUMBER AND NUMBER AND NUMBER TO DATE`   | little-endian and lenient — it rolls and clamps                |
+| `Date day month year`                 | `NUMBER AND NUMBER AND NUMBER TO DATE`   | little-endian and lenient — it rolls, forward or back          |
 | `Date days`                           | `NUMBER TO DATE`                         | a day count back to a date                                     |
 | `Date str`                            | `STRING TO MAYBE OF DATE`                | one of `Date`'s five definitions; `Date dt` takes a `DATETIME` |
 | `Day date`                            | `DATE TO NUMBER`                         | a date to its day count                                        |
@@ -269,8 +269,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:631:1-15) of type FUNCTION FROM DATE TO BOOLEAN
-  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:621:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:639:1-15) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is leap year` (defined at daydate.l4:629:1-15) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK`.

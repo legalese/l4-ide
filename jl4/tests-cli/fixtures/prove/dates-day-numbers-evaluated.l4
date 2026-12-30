@@ -60,11 +60,11 @@ IMPORT daydate
 -- Date counts month 26 as February
 #ASSERT DATE_MONTH (Date (1) (26) (2000)) EQUALS 2
 
--- Date reads month 0 as January
-#ASSERT DATE_MONTH (Date (1) (0) (2023)) EQUALS 1
+-- Date reads month 0 as December of the year before
+#ASSERT DATE_MONTH (Date (1) (0) (2023)) EQUALS 12
 
--- Date reads month -5 as January
-#ASSERT DATE_YEAR (Date (1) (-5) (2023)) EQUALS 2023
+-- Date reads month -5 as July of the year before
+#ASSERT DATE_YEAR (Date (1) (-5) (2023)) EQUALS 2022
 
 -- Date reads day 0 as the day before
 #ASSERT DATE_DAY (Date (0) (3) (2024)) EQUALS 29

@@ -11,7 +11,8 @@ Decision `date at a month`  (library-date.l4:6:1-13:18)
 
   Buckets (32 combinations: 7 witnessed, 25 proved impossible, none undecided):
     c0 c1 c2 c3 c4   status
-    F  F  F  F  F    witnessed by 6 inputs; L4 answers FALSE
+    F  F  F  F  F    witnessed by 7 inputs; L4 answers FALSE
+          m = -1 gives FALSE
           m = 14 gives FALSE
           m = 24 gives FALSE
           m = 26 gives FALSE
@@ -21,7 +22,8 @@ Decision `date at a month`  (library-date.l4:6:1-13:18)
     F  F  F  F  T    proved impossible: no input makes these conditions hold together
     F  F  F  T  F    proved impossible: no input makes these conditions hold together
     F  F  F  T  T    proved impossible: no input makes these conditions hold together
-    F  F  T  F  F    proved impossible: no input makes these conditions hold together
+    F  F  T  F  F    witnessed by 1 input; L4 answers FALSE
+          m = 0 gives FALSE
     F  F  T  F  T    proved impossible: no input makes these conditions hold together
     F  F  T  T  F    proved impossible: no input makes these conditions hold together
     F  F  T  T  T    proved impossible: no input makes these conditions hold together
@@ -46,14 +48,12 @@ Decision `date at a month`  (library-date.l4:6:1-13:18)
     T  F  T  F  T    proved impossible: no input makes these conditions hold together
     T  F  T  T  F    proved impossible: no input makes these conditions hold together
     T  F  T  T  T    proved impossible: no input makes these conditions hold together
-    T  T  F  F  F    witnessed by 2 inputs; L4 answers FALSE
-          m = -1 gives FALSE
+    T  T  F  F  F    witnessed by 1 input; L4 answers FALSE
           m = 1 gives FALSE
     T  T  F  F  T    proved impossible: no input makes these conditions hold together
     T  T  F  T  F    proved impossible: no input makes these conditions hold together
     T  T  F  T  T    proved impossible: no input makes these conditions hold together
-    T  T  T  F  F    witnessed by 1 input; L4 answers FALSE
-          m = 0 gives FALSE
+    T  T  T  F  F    proved impossible: no input makes these conditions hold together
     T  T  T  F  T    proved impossible: no input makes these conditions hold together
     T  T  T  T  F    proved impossible: no input makes these conditions hold together
     T  T  T  T  T    proved impossible: no input makes these conditions hold together

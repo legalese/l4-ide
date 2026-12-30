@@ -2604,15 +2604,15 @@ spec = describe "l4 explore" do
       holdsEvery "a lapse of a deadline FIXED at the outset, with --chains" lapseFixedSrc regions {eoChains = True} Nothing 4 9
       honest "a lapse of a deadline FIXED at the outset" lapseFixedSrc regions Nothing 4 9
       -- the act that discharges a deadline is not tied with the cure its lapse arms
-      it "the act whose own lapse arms a cure is tied with it in the chain note: a loud false alarm that --chains clears" do
+      it "the act whose own lapse arms a cure is tried at the tie with it, which is not real, and nothing is said" do
         g <- exploreSrc ownLapseSrc "own" regions []
-        coverageComplete g.gCoverage `shouldBe` False
-        coverageLine g.gCoverage `shouldSatisfy` Text.isInfixOf "ties through chains of acts, for PARTY T DOES t"
+        coverageComplete g.gCoverage `shouldBe` True
         c <- exploreSrc ownLapseSrc "own" regions {eoChains = True} []
         coverageComplete c.gCoverage `shouldBe` True
       holdsEvery "an act and the cure its own lapse would arm" ownLapseSrc regions Nothing 3 16
       -- a chain tie with the cure of an act's own lapse that its continuation re-arms is real
       honest "a chain tie with the cure of an act's own lapse, re-armed" succ4Src regions Nothing 3 17
+      holdsEvery "a chain tie with the cure of an act's own lapse, re-armed, by default" succ4Src regions Nothing 3 17
       holdsEvery "a chain tie with the cure of an act's own lapse, re-armed, with --chains" succ4Src regions {eoChains = True} Nothing 3 17
       holdsEvery "an act that re-arms its own lapse, by default" succ2Src regions Nothing 3 16
       holdsEvery "an act that re-arms its own lapse, with --chains" succ2Src regions {eoChains = True} Nothing 3 16
@@ -4155,6 +4155,105 @@ spec = describe "l4 explore" do
       second' <- endOf "two"
       isJust first' `shouldBe` True
       first' `shouldBe` second'
+
+  describe "22. a breach is not missed without a word (legalese/l4-ide#1645, #1650, #1651, #1663)" do
+    let header = ["DECLARE Person IS ONE OF Ann, Ben", "DECLARE Act IS ONE OF a, b, c"]
+        contract body = Text.unlines (header <> ["GIVETH A DEONTIC Person Act", "`it` MEANS"] <> body)
+        traced at body = contract body <> Text.unlines ["#TRACE `it` AT " <> at <> " WITH", "  WAITUNTIL " <> at]
+        byDay = defaultExploreOptions {eoTime = Grid 1}
+        blamed g = nub (sort [ names | st <- g.gStates, Just names <- [st.snBlame] ])
+        readsInstants g = [ n | n <- g.gCoverage.cvUntried, n.unWhat == "the instants a rule reads" ]
+    describe "a tie with a deadline that a second or third lapse in a row arms (#1651)" do
+      let lapses n = contract
+            [ "  (PARTY Ann MUST a WITHIN 4 HENCE PARTY Ann MUST c WITHIN " <> Text.pack (show (5 * n - 3 :: Int)) <> ")"
+            , "  ROR (" <> Text.intercalate " LEST " (replicate n "PARTY Ben MUST b WITHIN 5") <> ")" ]
+      forM_ [2, 3, 4] \ n ->
+        it (show n <> " deadlines: the breach that names both is found, by default and by --chains, as --grid 1 finds it") do
+          g <- exploreSrc (lapses n) "it" defaultExploreOptions []
+          c <- exploreSrc (lapses n) "it" defaultExploreOptions {eoChains = True} []
+          d <- exploreSrc (lapses n) "it" byDay []
+          blamed d `shouldSatisfy` elem ["Ann", "Ben"]
+          (blamed g, blamed c) `shouldBe` (blamed d, blamed d)
+          map (.gCoverage.cvUntried) [g, c] `shouldBe` [[], []]
+    describe "a rule or a property that reads an instant as a value (#1645)" do
+      let clerk = contract
+            [ "  PARTY Ann MAY a WITHIN 4"
+            , "  HENCE IF THE JOIN EQUALS 3 THEN BREACH BY Ben BECAUSE \"no clerk\" ELSE PARTY Ben MUST b WITHIN 5" ]
+          recorded = contract ["  PARTY Ann MAY a WITHIN 9 HENCE COMMIT `paid on` IS THE JOIN HENCE FULFILLED"]
+          untriedIn src opts keep = readsInstants <$> exploreSrc src "it" opts keep
+      it "is said to be untried, in the states where an act was not tried at every instant" do
+        g <- exploreSrc clerk "it" defaultExploreOptions []
+        map (.unAt) (readsInstants g) `shouldBe` [Just [0, 1]]
+      it "is said for THE TIME OF THE ACTION in a guard, and for an instant handed to a rule" do
+        guarded <- untriedIn (contract ["  PARTY Ann MUST a PROVIDED THE TIME OF THE ACTION EQUALS 3 WITHIN 9"]) defaultExploreOptions []
+        handed <- untriedIn (Text.unlines (header <>
+          [ "GIVEN t IS A NUMBER", "GIVETH A DEONTIC Person Act", "`next` MEANS IF t EQUALS 3 THEN BREACH BY Ben ELSE FULFILLED"
+          , "GIVETH A DEONTIC Person Act", "`it` MEANS PARTY Ann MUST a WITHIN 9 HENCE `next` THE JOIN" ])) defaultExploreOptions []
+        (length guarded, length handed) `shouldBe` (1, 1)
+      it "is said for a recorded instant only where something reads the cell" do
+        alone <- untriedIn recorded defaultExploreOptions []
+        kept <- untriedIn recorded defaultExploreOptions [("paid on", False)]
+        (length alone, length kept) `shouldBe` (0, 1)
+      -- the length of Cy's deadline turns on the day that Ben missed, and the lapse measures it at once
+      it "is said for a deadline whose length turns on the day, on a duty that a lapse brings in" do
+        chosen <- untriedIn (contract
+          [ "  PARTY Ann MUST a WITHIN 6"
+          , "    HENCE PARTY Ben MUST b WITHIN 3"
+          , "      LEST ((PARTY Ann MUST c WITHIN (IF THE DEADLINE EQUALS 6 THEN 12 ELSE 2) LEST BREACH BY Ann)"
+          , "            RAND (PARTY Ben MUST a WITHIN 5 LEST BREACH BY Ben))" ]) defaultExploreOptions []
+        summed <- untriedIn (contract
+          [ "  PARTY Ann MUST a WITHIN 6 HENCE PARTY Ben MUST b WITHIN 3 LEST (PARTY Ann MUST c WITHIN (THE DEADLINE PLUS 1) LEST BREACH BY Ann)" ]) defaultExploreOptions []
+        (length chosen, length summed) `shouldBe` (1, 1)
+      it "is not said for a recorded instant that only a rule the contract does not reach reads" do
+        g <- exploreSrc (recorded <> Text.unlines ["GIVETH A MAYBE NUMBER", "`the day` MEANS RECALL `paid on`"]) "it" defaultExploreOptions []
+        length (readsInstants g) `shouldBe` 0
+      it "is not said by --grid 1, nor where every instant was tried, nor for an anchor; it is by --grid 2" do
+        grid <- untriedIn clerk byDay []
+        short <- untriedIn (contract ["  PARTY Ann MUST a WITHIN 1 HENCE IF THE JOIN EQUALS 1 THEN BREACH BY Ben ELSE FULFILLED"]) defaultExploreOptions []
+        anchor <- untriedIn (contract ["  PARTY Ann MUST a WITHIN 9 HENCE PARTY Ben MUST b WITHIN 5 OF THE JOIN"]) defaultExploreOptions []
+        coarse <- untriedIn clerk defaultExploreOptions {eoTime = Grid 2} []
+        map length [grid, short, anchor, coarse] `shouldBe` [0, 0, 0, 1]
+    describe "a deadline or an opening that is a date (#1650)" do
+      let june d = "(DATE_FROM_DMY " <> d <> " 6 2026)"
+      it "the lapse of a BEFORE is a tick, and its breach is found" do
+        g <- exploreTraced (traced (june "1") ["  PARTY Ann MUST a BEFORE " <> june "10"]) defaultExploreOptions
+        (blamed g, g.gCoverage.cvUntried) `shouldBe` ([["Ann"]], [])
+      it "an AFTER opens the window: the act is tried from that day on" do
+        g <- exploreTraced (traced (june "1") ["  PARTY Ann MUST a AFTER " <> june "5" <> " WITHIN 3"]) defaultExploreOptions
+        (blamed g, g.gCoverage.cvUntried) `shouldBe` ([["Ann"]], [])
+        [ st.snClock | st <- g.gStates, isNothing st.snBlame, st.snDepth > 0 ] `shouldSatisfy` all (>= 740136)
+      it "an AFTER counted from a date opens the window" do
+        g <- exploreTraced (traced (june "1") ["  PARTY Ann MUST a AFTER 2 OF " <> june "5" <> " WITHIN 3"]) defaultExploreOptions
+        (blamed g, g.gCoverage.cvUntried) `shouldBe` ([["Ann"]], [])
+      -- Ann's day is past when Ben's lapse brings her duty in, unless he acted on the first day: she
+      -- fails as the duty begins, so no state holds the day, and two histories that differ in it are one state
+      it "a duty whose date is past when it begins is counted among the days that the clock can tell apart" do
+        g <- exploreTraced (traced (june "1") ["  PARTY Ben MUST b WITHIN 2 HENCE (PARTY Ben MUST c WITHIN 3 LEST (PARTY Ann MUST a BEFORE " <> june "4" <> "))"]) defaultExploreOptions
+        map (.unWhat) g.gCoverage.cvUntried `shouldBe` ["positions that differ only in the clock"]
+      it "an AFTER that cannot be read is said to be untried" do
+        g <- exploreSrc (contract ["  PARTY Ann MUST a WITHIN 9 HENCE PARTY Ben MUST b AFTER (THE JOIN PLUS 1) WITHIN 20"]) "it" defaultExploreOptions []
+        [ n.unWhat | n <- g.gCoverage.cvUntried ] `shouldSatisfy` elem "the opening of the window for b"
+    it "two positions where a different member of a group still owes something, a record, are two states (#1663)" do
+      let src person = Text.unlines (
+            [ "DECLARE Who IS ONE OF Ann, Bob" ] <> person <>
+            [ "DECLARE Act IS ONE OF", "  pick HAS w IS A Who", "  sign", "  look"
+            , "GIVEN w IS A Who", "GIVETH A Person", "chosen w MEANS IF w EQUALS Ann THEN ann ELSE bob"
+            , "GIVETH A DEONTIC Person Act"
+            , "`it` MEANS (PARTY clerk MUST look WITHIN 5) RAND (PARTY clerk MUST pick w WITHIN 20 HENCE (EVERY Person t IN LIST (chosen w) MUST sign WITHIN 10))" ])
+          records = src ["DECLARE Person HAS name IS A STRING", "ann MEANS Person \"Ann\"", "bob MEANS Person \"Bob\"", "clerk MEANS Person \"Clerk\""]
+          names = Text.replace "EVERY Person t" "EVERY t" (src ["DECLARE Person IS ONE OF ann, bob, clerk"])
+      sizes <- forM [records, names] \ s' -> length . (.gStates) <$> exploreSrc s' "it" defaultExploreOptions []
+      sizes `shouldBe` [52, 52]
+    -- each of two members brings in a duty of their own boss, a record: who picked is all that tells them apart
+    it "and so are two where the person is chosen by who acted, and not by the act (#1663)" do
+      let src = Text.unlines
+            [ "DECLARE Person HAS name IS A STRING", "ann MEANS Person \"Ann\"", "bob MEANS Person \"Bob\"", "xav MEANS Person \"Xav\"", "yol MEANS Person \"Yol\"", "clerk MEANS Person \"Clerk\""
+            , "DECLARE Act IS ONE OF pick, sign, look"
+            , "GIVEN p IS A Person", "GIVETH A Person", "boss MEANS IF p EQUALS ann THEN xav ELSE yol"
+            , "GIVETH A DEONTIC Person Act"
+            , "`it` MEANS (PARTY clerk MUST look WITHIN 5) RAND (EVERY Person p IN LIST ann, bob MUST pick WITHIN 20 UPON EACH HENCE (EVERY Person t IN LIST (boss p) MUST sign WITHIN 10))" ]
+      g <- exploreSrc src "it" defaultExploreOptions []
+      length g.gStates `shouldBe` 476
 
   where
     decisionArgsText store = do

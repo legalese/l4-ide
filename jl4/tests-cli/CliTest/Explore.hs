@@ -1118,25 +1118,23 @@ spec bin = describe "l4 explore" $ do
       Output _ wout _ <- runL4 bin ["explore", instants </> "cap-re.l4", "--max-instants", "4"]
       lastLine wout `shouldSatisfy` (not . ("past the instant cap" `isInfixOf`))
 
-    it "own-lapse.l4: the act whose own lapse arms a cure is tied with it in the chain note, a loud false alarm that --chains clears (exit 2, then exit 0)" $ do
+    it "own-lapse.l4: the act whose own lapse arms a cure is tried at the tie with it, by default and by --chains (exit 0)" $ do
       Output code sout _ <- runL4 bin ["explore", instants </> "own-lapse.l4"]
-      code `shouldBe` ExitFailure 2
-      lastLine sout `shouldSatisfy` ("ties through chains of acts, for PARTY T DOES t" `isInfixOf`)
+      code `shouldBe` ExitSuccess
+      lastLine sout `shouldSatisfy` ("nothing untried" `isInfixOf`)
       Output ccode csout _ <- runL4 bin ["explore", instants </> "own-lapse.l4", "--chains"]
       ccode `shouldBe` ExitSuccess
       lastLine csout `shouldSatisfy` ("nothing untried" `isInfixOf`)
 
-    it "succ4.l4: a chain tie with the cure of an act's own lapse, which the act's continuation re-arms, is named by default (exit 2) and --chains reaches it" $ do
-      Output code sout _ <- runL4 bin ["explore", instants </> "succ4.l4"]
-      code `shouldBe` ExitFailure 2
-      lastLine sout `shouldSatisfy` ("ties through chains of acts, for PARTY T DOES t" `isInfixOf`)
-      Output ccode csout _ <- runL4 bin ["explore", instants </> "succ4.l4", "--chains"]
-      -- exit 2 for the cure armed behind a breach (#1087), named and not readable: not for a chain
-      ccode `shouldBe` ExitFailure 2
-      lastLine csout `shouldSatisfy` ("(unread)" `isInfixOf`)
-      lastLine csout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
-      let tAtTwo = [ l | l <- lines (filter (/= '\r') csout), "PARTY T DOES t AT 2" `isInfixOf` l ]
-      tAtTwo `shouldSatisfy` (not . null)
+    it "succ4.l4: a chain tie with the cure of an act's own lapse, which the act's continuation re-arms, is reached by default and by --chains" $ do
+      forM_ [[], ["--chains"]] \ flags -> do
+        Output code sout _ <- runL4 bin (["explore", instants </> "succ4.l4"] <> flags)
+        -- exit 2 for the cure armed behind a breach (#1087), named and not readable: not for a chain
+        code `shouldBe` ExitFailure 2
+        lastLine sout `shouldSatisfy` ("(unread)" `isInfixOf`)
+        lastLine sout `shouldSatisfy` (not . ("ties through chains" `isInfixOf`))
+        let tAtTwo = [ l | l <- lines (filter (/= '\r') sout), "PARTY T DOES t AT 2" `isInfixOf` l ]
+        tAtTwo `shouldSatisfy` (not . null)
 
     it "cap-shift.l4: a state reached again at a LATER window says the shortfall of the larger visit, whichever came first" $ do
       let need k = do
@@ -1173,7 +1171,7 @@ spec bin = describe "l4 explore" $ do
       code `shouldBe` ExitFailure 2
       let occurrences needle hay = length [ () | i <- [0 .. length hay - length needle], needle `isPrefixOf` drop i hay ]
       occurrences "no WITHIN: the obligation has no deadline to tick past" (lastLine sout) `shouldBe` 1
-      occurrences "the BEFORE date was never evaluated" (lastLine sout) `shouldBe` 1
+      occurrences "the WITHIN reads a ledger with RECALL" (lastLine sout) `shouldBe` 1
 
     it "cap-re.l4 --max-instants 2: a state reached again at an earlier clock says the shortfall it has there, the larger" $ do
       Output _ sout _ <- runL4 bin ["explore", instants </> "cap-re.l4", "--max-instants", "2"]
@@ -1678,10 +1676,8 @@ spec bin = describe "l4 explore" $ do
       out `shouldSatisfy` ("Bob MUST ship \8212 due by 12 (`ten days` from now)" `isInfixOf`)
       out `shouldSatisfy` ("Next deadline: 12 (Bob: ship)" `isInfixOf`)
 
-    it "armed.l4 and ledger.l4: a named AFTER, and a name that reads a ledger, are not worked out" $ do
-      Output code out _ <- explored "named after" "armed.l4"
-      code `shouldBe` ExitFailure 2
-      out `shouldSatisfy` ("time runs out on ship, in 1 state: the AFTER was never evaluated and is not a literal" `isInfixOf`)
+    it "armed.l4 and ledger.l4: a named AFTER is worked out as its literal twin, and a name that reads a ledger is not" $ do
+      _ <- twins "armed.l4" "after literal" "named after"
       Output lcode lout _ <- explored "ledger read" "ledger.l4"
       lcode `shouldBe` ExitFailure 2
       lout `shouldSatisfy` ("the WITHIN reads `recorded period`, which reads a ledger, so it is worked out only in a run and its deadline is not known here" `isInfixOf`)
