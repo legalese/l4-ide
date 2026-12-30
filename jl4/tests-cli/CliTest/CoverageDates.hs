@@ -43,10 +43,10 @@ import CliTest.Coverage (scrubSolverVersion)
 fixtures :: [FilePath]
 fixtures =
   [ dir </> f
-  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "own-local-no-date.l4", "own-local-no-date-all.l4", "own-local-date-all.l4", "own-top-level-calls.l4", "rungs-own-connectives.l4", "branch-complements.l4", "inert-text-context.l4", "prelude-ladder.l4", "lazy-field-date.l4", "record-literal-date.l4"
+  | f <- [ "ladder.l4", "year-ladder.l4", "record.l4", "unread.l4", "built-date.l4", "two-dates.l4", "three-dates.l4", "refuse.l4", "refused.l4", "own-order.l4", "own-order-forms.l4", "own-order-unrelated.l4", "own-local-order.l4", "own-local-equality.l4", "own-local-operators.l4", "own-local-floor.l4", "own-local-structure.l4", "own-local-no-date.l4", "own-local-no-date-all.l4", "own-local-date-all.l4", "own-top-level-calls.l4", "rungs-own-connectives.l4", "rungs-own-connectives-let.l4", "branch-complements.l4", "inert-text-context.l4", "prelude-ladder.l4", "lazy-field-date.l4", "record-literal-date.l4"
          , "expected/ladder.txt", "expected/year-ladder.txt", "expected/record.txt", "expected/built-date.txt"
          , "expected/two-dates.txt", "expected/three-dates.txt", "expected/refuse.txt", "expected/refused.txt"
-         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/own-local-no-date.txt", "expected/own-local-no-date-all.txt", "expected/own-local-date-all.txt", "expected/own-top-level-calls.txt", "expected/rungs-own-connectives.txt", "expected/branch-complements.txt", "expected/inert-text-context.txt", "expected/prelude-ladder.txt", "expected/lazy-field-date.txt", "expected/record-literal-date.txt" ] ]
+         , "expected/own-order.txt", "expected/own-order-forms.txt", "expected/own-order-unrelated.txt", "expected/own-local-order.txt", "expected/own-local-equality.txt", "expected/own-local-operators.txt", "expected/own-local-floor.txt", "expected/own-local-structure.txt", "expected/own-local-no-date.txt", "expected/own-local-no-date-all.txt", "expected/own-local-date-all.txt", "expected/own-top-level-calls.txt", "expected/rungs-own-connectives.txt", "expected/rungs-own-connectives-let.txt", "expected/branch-complements.txt", "expected/inert-text-context.txt", "expected/prelude-ladder.txt", "expected/lazy-field-date.txt", "expected/record-literal-date.txt" ] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-dates"
@@ -147,8 +147,12 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- `L4.Coverage.Rungs` still splits a decision's body by the SPELLING of `__AND__` and `__NOT__`. The six forms in which a file's own definition of them can reach that
     -- split (locals of a WHERE and lambdas of a LET, each with and without a date; top-level over a DATE; top-level over a record) are each refused, and none is covered
     -- with a claim (checked 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
-    it "refuses a decision that calls a file's own __AND__ and __NOT__, in each of the six forms that reach the split of the rungs by spelling" $ withZ3 $
+    it "refuses a decision that calls a file's own __AND__ and __NOT__, in each of the four forms here (the two LET forms are the next test) that reach the split of the rungs by spelling" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
+    -- Forms 2 and 4 of the six, a LET-bound `__AND__` and `__NOT__`, are in a file of their own: a LET over the name of a rule of the same file is refused by the checker
+    -- (smucclaw/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file (decided by Claude 2026-12-30, pending Meng's review).
+    it "refuses a decision whose `__AND__` and `__NOT__` are lambdas that a LET binds, by name" $ withZ3 $
+      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
     -- A BRANCH whose first two guards are `d LESS THAN e` and `d AT LEAST e` over two dates (the library's overloads, calls, not the built-in's nodes): the diagram does not
     -- take them for complements, which it does for numbers, and the report is the one it was (the same two decisions, in a file that imports daydate).
     it "reports a BRANCH over the complementary guards of two dates and of two numbers alike, the same as the earlier build did" $ withZ3 $

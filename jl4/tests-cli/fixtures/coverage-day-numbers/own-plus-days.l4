@@ -3,8 +3,8 @@
 -- file's `__PLUS__`, which here adds one day more than it is asked (the library's adds exactly `n`). The first decision calls
 -- the file's top-level definition, which is lowered by its body, so the combination that the library's reading would
 -- realise (31 December 2023, one day after, is on or before 1 January 2024) is proved impossible: two days after it is not.
--- The second and third decisions define the same operator as a local that takes parameters and as a function that a LET
--- binds, which are refused by name, so neither is covered.
+-- The second decision defines the same operator as a local that takes parameters, which is refused by name, so it is not covered.
+-- The same operator as a function that a LET binds is in `own-plus-days-let.l4`: a LET over the name of a rule of the same file is refused by the checker (smucclaw/l4-ide#1587).
 GIVEN a IS A DATE
       b IS A NUMBER
 GIVETH A DATE
@@ -29,10 +29,3 @@ GIVETH A BOOLEAN
           b IS A NUMBER
     GIVETH A DATE
     `__PLUS__` a b MEANS DATE_FROM_SERIAL (DATE_SERIAL a PLUS b PLUS 1)
-
-GIVEN d IS A DATE
-      n IS A NUMBER
-GIVETH A BOOLEAN
-`a let plus` d n MEANS
-  LET `__PLUS__` BE GIVEN a, b YIELD DATE_FROM_SERIAL (DATE_SERIAL a PLUS b PLUS 1)
-  IN DATE_SERIAL (d PLUS n) AT MOST DATE_SERIAL (DATE_FROM_DMY 1 1 2024) AND n EQUALS 1

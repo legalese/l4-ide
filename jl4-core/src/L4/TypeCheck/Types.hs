@@ -479,6 +479,11 @@ data CheckError =
     -- name, which says nothing about the cause, and a section input given
     -- twice was not refused at all (smucclaw\/l4-ide#1577).
   | LetOverSectionInput Name
+  | LetOverFileDefinition Name
+    -- ^ A @LET@ that gives a name of its own to a rule or an @ASSUME@ that this
+    -- file defines at the top level or in a section the @LET@ is inside. R9 (specs\/todo\/IMPLICIT-PROPS-DESIGN.md §11.13) keeps a @LET@ over a
+    -- name in scope an error (decided by Claude 2026-12-30, pending Meng's
+    -- review: this case, per GM's reading of R9).
     -- ^ A @LET@ that gives a section input's name a value of its own
     -- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: \"a @LET@
     -- shadowing a name in scope stays an error\"). It was refused only over a
@@ -1589,6 +1594,7 @@ checkErrorCode = \ case
   -- decided by Claude 2026-12-30, pending Meng's review
   DuplicateNamedInput {}         -> "check/duplicate-named-input"
   LetOverSectionInput {}         -> "check/let-over-section-input"
+  LetOverFileDefinition {}       -> "check/let-over-file-definition"
   UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
@@ -1874,6 +1880,7 @@ instance HasSrcRange CheckError where
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (DuplicateNamedInput n _)         = rangeOf n
   rangeOf (LetOverSectionInput n)           = rangeOf n
+  rangeOf (LetOverFileDefinition n)         = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf (OpenedFieldCaptured c)           = rangeOf c.fieldRead

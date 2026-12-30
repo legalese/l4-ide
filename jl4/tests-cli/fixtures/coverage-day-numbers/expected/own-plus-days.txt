@@ -60,7 +60,4 @@ Decision `the file's own plus`  (own-plus-days.l4:13:1-19:68)
 Decision `a local plus`  (own-plus-days.l4:21:1-31:72)
   NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
 
-Decision `a let plus`  (own-plus-days.l4:33:1-38:88)
-  NOT COVERED: out of fragment: a call to `__PLUS__`.
-
-Coverage: 1 decision covered (3 cover points, 8 buckets); 6 witnessed by 39 inputs, at most 8 per bucket; 2 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; NOT COVERED: `a local plus`, `a let plus`; 1 decision with no condition to branch on not listed; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.
+Coverage: 1 decision covered (3 cover points, 8 buckets); 6 witnessed by 39 inputs, at most 8 per bucket; 2 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; NOT COVERED: `a local plus`; 1 decision with no condition to branch on not listed; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.

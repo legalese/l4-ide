@@ -8938,8 +8938,30 @@ refuseLetOverSectionInput ds = do
   decls <- asks (.sectionBinderDecls)
   here  <- asks (.sectionStack)
   let inScope n = any (\ d -> d.sectionPath `List.isPrefixOf` here) (Map.findWithDefault [] (rawName n) decls)
+  curUri <- asks (.moduleUri)
+  locals <- asks (.localBindings)
+  paths  <- use #sectionPaths
+  mixfixWords <- asks (.mixfixRegistry.keywordUniverse)
   for_ (concatMap letNames ds) \ n ->
-    when (inScope n) $ addError (LetOverSectionInput n)
+    if inScope n
+      then addError (LetOverSectionInput n)
+      else do
+        cands <- lookupRawNameInEnvironment (rawName n)
+        -- A rule or an ASSUME of this file, at the top or in a section that the
+        -- LET is inside. A word of a mixfix rule is not a name that a call reads
+        -- by itself, so it is left out, as are the constructors and the fields
+        -- of a DECLARE: a LET named like a field is common and hides nothing
+        -- that a rule called from the body reads.
+        let hit = or
+              [ True
+              | (u, _, KnownTerm _ tk) <- cands
+              , tk == Computable || tk == Assumed
+              , u.moduleUri == curUri
+              , not (u `Set.member` locals)
+              , Map.findWithDefault [] u paths `List.isPrefixOf` here
+              , not (rawName n `Set.member` mixfixWords)
+              ]
+        when hit $ addError (LetOverFileDefinition n)
  where
   letNames = \ case
     LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ _) _) -> [n]
@@ -12044,6 +12066,16 @@ prettyCheckError (LetOverSectionInput name) =
   , "  `the rule` WITH " <> quotedName name <> " IS 2"
   , ""
   , "Or give the LET a name that is not an input of the section."
+  ]
+prettyCheckError (LetOverFileDefinition name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also a rule or an ASSUME that this file defines."
+  , "A LET does not reach the rules that this rule calls: they still read the file's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
+  , ""
+  , "  `the rule` WITH " <> quotedName name <> " IS 2"
+  , ""
+  , "Or give the LET a name that the file does not define."
   ]
 prettyCheckError (DuplicateNamedInput name isField) =
   [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."

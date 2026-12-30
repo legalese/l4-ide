@@ -25,7 +25,7 @@
 -- the parser reads back the same.
 module MultiClausePrintSpec (spec) where
 
-import Control.Monad (forM_)
+import Control.Monad (forM_, unless)
 import Data.Char (isDigit)
 import Data.List (partition)
 import qualified Data.Map.Strict as Map
@@ -140,11 +140,22 @@ refusedWhenUnreadable src =
         case checkWithImports (vfsFromList []) printed of
           Left errs -> Text.unlines errs `shouldSatisfy` Text.isInfixOf "unexpected '⟪'"
           Right _ -> expectationFailure ("the printed module read back:\n" <> Text.unpack printed)
-      it "unmarked, would read back and answer differently" $ do
+      -- Unmarked, a made-up name is a LET over the drafter's own rule of that
+      -- spelling. Since smucclaw/l4-ide#1587 the checker refuses that with
+      -- @check/let-over-file-definition@ (decided by Claude 2026-12-30, pending
+      -- Meng's review), so the failure the marks turn loud is already loud
+      -- there. A printed module that is not refused answers differently, as
+      -- it did before.
+      it "unmarked, would read back and answer differently, or be refused as a LET over the file's own rule" $ do
         (printed, fromSource) <- checkAndPrint (\ r -> prettyLayout (filterIdeDirectives (unreadable r.tcdModule))) src
-        (_, fromPrinted) <- checkAndRun (printed <> "\n" <> snd (splitEvals src))
-        length fromPrinted `shouldBe` length fromSource
-        fromPrinted `shouldNotBe` fromSource
+        let again = printed <> "\n" <> snd (splitEvals src)
+            refused = case checkWithImports (vfsFromList []) again of
+              Right r -> any ((== "check/let-over-file-definition") . checkErrorCode . (.kind)) r.tcdErrors
+              Left _ -> False
+        unless refused $ do
+          (_, fromPrinted) <- checkAndRun again
+          length fromPrinted `shouldBe` length fromSource
+          fromPrinted `shouldNotBe` fromSource
   where
     -- 'L4.Print.writtenClauses' reads each clause's patterns from the matrix.
     dropMatrix :: Module Resolved -> Module Resolved

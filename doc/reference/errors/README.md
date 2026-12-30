@@ -48,6 +48,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [An input given twice in one WITH](#an-input-given-twice-in-one-with)
 - [A LET over an input of the section](#a-let-over-an-input-of-the-section)
+- [A LET over a definition of the file](#a-let-over-a-definition-of-the-file)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
@@ -1161,12 +1162,16 @@ A field given twice in a `BUT WITH` has its own message: `check/duplicate-update
 
 ### A LET over an input of the section
 
-**Error:** `This LET gives `rate`a value of its own, but`rate` is also an input of the section this rule is in.`
+**Error:**
+
+```
+This LET gives `rate` a value of its own, but `rate` is also an input of the section this rule is in.
+```
 
 A `LET` that gives a name which the section has as an input (a `GIVEN` on the section heading) does not change what the rules called from here read.
 They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
 A `LET` that gives a name which the rule has as one of its own inputs, or which an outer `LET` or a `WHERE` already gives, is refused the same way, with a different message.
-A `LET` over a name defined elsewhere in the file is not refused.
+A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a library the file imports is not.
 
 **What you wrote:**
 
@@ -1185,6 +1190,42 @@ GIVETH A NUMBER
 
 **How to fix it:** To work out a rule that is called here with another value, write it with `WITH` at the call: `` `the fee` WITH rate IS 2 ``.
 Or give the `LET` a name that is not an input of the section.
+
+---
+
+<a id="check-let-over-file-definition"></a>
+
+### A LET over a definition of the file
+
+**Error:**
+
+```
+This LET gives `the rate` a value of its own, but `the rate` is also a rule or an ASSUME that this file defines.
+```
+
+A `LET` that gives a name which the file defines does not change what the rules called from here read.
+They read the file's definition, so the rule would use two different values of `the rate` side by side: the `LET`'s own in its body, and the file's in everything it calls.
+The definition is a rule (`DECIDE` or `MEANS`) or an `ASSUME`, at the top of the file or in a section that the `LET` is inside.
+A definition in a section that the `LET` is not inside does not count.
+Four kinds of name are not refused: a name from a library that the file imports (a `LET` over `sum`), a constructor of a `DECLARE`, a field of a `DECLARE`, and a word of one of the file's mixfix rules.
+A `LET` named like a field is common, and it hides nothing that a rule called from its body reads.
+This is the ruling R9 of `specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.13, that a `LET` shadowing a name in scope stays an error, applied to the file's own definitions.
+Decided by Claude 2026-12-30, pending Meng's review: that this case is refused, and its code and wording.
+
+**What you wrote:**
+
+```l4
+GIVETH A NUMBER
+`the rate` MEANS 100
+
+GIVETH A NUMBER
+`the late fee` MEANS
+  LET `the rate` MEANS 2
+  IN  `the rate` PLUS 1
+```
+
+**How to fix it:** Give the `LET` a name that the file does not define.
+To work out a rule that is called here with another value of an input, write it with `WITH` at the call.
 
 ---
 
