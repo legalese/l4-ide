@@ -1,0 +1,6 @@
+-- A module of the author's own that is called periods, with its own months:
+-- thirty days each, a NUMBER. It is not the periods library, and a fraction of
+-- its months is its author's business.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+n `months` MEANS n TIMES 30

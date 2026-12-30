@@ -16,6 +16,13 @@ IMPORT daydate
 -- month (`add months` in daydate). The language itself counts nothing: the
 -- function a period is built from does all of it.
 --
+-- A period of months or years counts whole months or years (card U5, option
+-- A, ruled 2026-12-02: a month's length depends on the month, so a part of
+-- one has no day to end on). A count written out that is not whole is a check
+-- error ('check/period-count-not-whole'); a count worked out that is not whole
+-- refuses when the period is counted, with the reason in the REFUSE below.
+-- Days and weeks take a fraction, as they always did.
+--
 -- The words are Meng's choice of 2026-12-04 (card PW, option D). Each has a
 -- singular, an alias of its plural, and either goes with any count, so
 -- `1 month`, `1 months`, `3 month` and `3 months` all count months; nothing
@@ -60,7 +67,12 @@ n `week` MEANS n `weeks`
 GIVEN n IS A NUMBER
 GIVETH A PERIOD
 @nlg a period of %n% months
-n `months` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add months` d n)
+n `months` MEANS
+    PERIOD_COUNTED_BY
+        GIVEN d YIELD
+            IF n EQUALS FLOOR n
+            THEN `add months` d n
+            ELSE REFUSE "a period of months counts whole months, and this count is not whole"
 
 GIVEN n IS A NUMBER
 GIVETH A PERIOD
@@ -70,7 +82,12 @@ n `month` MEANS n `months`
 GIVEN n IS A NUMBER
 GIVETH A PERIOD
 @nlg a period of %n% years
-n `years` MEANS PERIOD_COUNTED_BY (GIVEN d YIELD `add years` d n)
+n `years` MEANS
+    PERIOD_COUNTED_BY
+        GIVEN d YIELD
+            IF n EQUALS FLOOR n
+            THEN `add years` d n
+            ELSE REFUSE "a period of years counts whole years, and this count is not whole"
 
 GIVEN n IS A NUMBER
 GIVETH A PERIOD

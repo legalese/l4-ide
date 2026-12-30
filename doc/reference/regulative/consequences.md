@@ -55,7 +55,7 @@ GIVETH A DEONTIC Party Action
   A rule that names itself after `LEST` with `WITHIN 1` answers an event 500,000 windows late in seconds, using about 200 MB, and stops with a [stack overflow error](../errors/README.md#infinite-loop-detected) for one 1,000,000 windows late.
   If the rule names itself on both sides of a `RAND` or an `ROR` after `LEST`, the work doubles with each window: an event 18 windows late takes seconds and one 22 windows late takes tens of seconds, and both stop at the limit on steps ([It took more than so many steps](../errors/README.md#it-took-more-than-so-many-steps)) at about 26 windows, after about a minute and 1.5 to 2 GB of memory on a busy machine.
   Choose a unit of time that keeps the count of windows small: far below a million for the first rule, and under about twenty for the second.
-- A rule that names itself after `LEST`, or a prohibition that names itself after `HENCE`, with a window that is never open, `WITHIN 0` or a negative `WITHIN`, never reaches an open window.
+- A rule that names itself after `LEST`, or a prohibition that names itself after `HENCE`, with a window that is never open, `WITHIN 0` or a negative `WITHIN` that is worked out (one written out is a check error), never reaches an open window.
   L4 stops it with an error that begins "A chain of HENCE or LEST continuations has stalled" and gives the time of the event, not the name of the rule.
 - A rule whose `WITHIN` computes below zero was past its deadline when it became active. It fails at that moment, not before it existed, and the rule that follows counts from there.
 
