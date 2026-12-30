@@ -1,7 +1,8 @@
 -- legalese/l4-ide#1567. Where a name has inputs after it, an input or local of
--- that name that cannot be applied does not hide a constructor of that name:
--- only the constructor can be meant. Everywhere else the input or local is
--- what the name says. Decided by Claude 2026-12-29, pending Meng's review.
+-- that name whose written type is not a function's does not hide a constructor
+-- of that name: only the constructor can be meant. Everywhere else the input or
+-- local is what the name says. Decided by Claude 2026-12-31, pending Meng's
+-- review.
 
 DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
 
@@ -30,6 +31,7 @@ GIVETH A `Day of a holiday`
 GIVETH A `Day of a holiday`
 `beside a local` MEANS `the holiday` (`the day of` `the holiday`)
     WHERE
+        GIVETH A Holiday
         `the holiday` MEANS `Labour Day`
 
 #EVAL `beside an input` `New Year`

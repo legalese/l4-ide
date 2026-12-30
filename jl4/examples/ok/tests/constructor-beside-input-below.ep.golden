@@ -8,6 +8,7 @@
 GIVETH A `Day of a holiday`
 `beside a local` MEANS `the holiday` (`the day of` `the holiday`)
     WHERE
+        GIVETH A Holiday
         `the holiday` MEANS `Labour Day`
 
 -- the same, written with WITH

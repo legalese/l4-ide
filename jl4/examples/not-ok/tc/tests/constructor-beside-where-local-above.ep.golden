@@ -1,7 +1,6 @@
--- legalese/l4-ide#1567. Twin of -below, with the rule read defined above. Its
--- type is known here, but the file is treated as -below is, so that moving a
--- definition does not change whether a file loads. A GIVETH on the local, or on
--- the rule it reads, lets the constructor be applied.
+-- legalese/l4-ide#1567. Twin of -below, with the rule read defined above: refused
+-- too, so moving a definition does not change whether a file loads. A GIVETH on
+-- the local lets the constructor be applied (ok/local-giveth-beside-ctor-*).
 
 DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
 DECLARE `Day of a holiday` IS ONE OF

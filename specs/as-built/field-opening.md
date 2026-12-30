@@ -42,8 +42,8 @@ For B5 to B8, go outwards from the read to the first rule that binds the name (a
 
 - B5. If that rule binds it, the read is that, silently, whatever the types: a local `age MEANS "x"` where a number is wanted is `check/type-mismatch`.
   The one exception, #1567: a constructor where only it fits, as `main` loads such files today.
-  Built (2026-12-30; decided by Claude 2026-12-30, pending Meng's review): where the name is applied to inputs, an input or local that cannot be applied is no candidate, and the outside meanings are chosen among by type ([SECTION-LEXICAL-SCOPING-SPEC](../done/SECTION-LEXICAL-SCOPING-SPEC.md), "Head of an application").
-  Not built: a constructor where only it fits but the name has no inputs after it.
+  Built (2026-12-31; decided by Claude 2026-12-31, pending Meng's review): where the name is applied to inputs, an input or local whose written type is not a function's is no candidate, and the outside meanings are chosen among by type ([SECTION-LEXICAL-SCOPING-SPEC](../done/SECTION-LEXICAL-SCOPING-SPEC.md), "Head of an application").
+  Not built: a constructor where only it fits but the name has no inputs after it, or where the local has no `GIVETH`.
 - B6. If two of its inputs open it, the read is refused whatever the types: `check/opened-field-collision-at-read` at the read, `check/opened-field-collision-at-opening` at the later input.
   So `main` will refuse `sum (map age ps)` with two `Person` inputs, which it answers today; no file of `main` or Commons does this.
 - B7. If one input opens it, the field is weighed against every meaning from outside the rule: a definition, a constructor, or an enclosing rule's input, local, lambda input or pattern variable; not an enclosing rule's field, which it beats.

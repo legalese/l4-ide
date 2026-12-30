@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. An input with no type keeps its name, whatever a rule
+-- written above has already called it with. The twin is -caller-below.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+`c` MEANS `r` 5
+
+GIVEN foo
+`r` foo MEANS foo 3
+
+#EVAL `c`

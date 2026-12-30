@@ -1,0 +1,30 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: constructor-beside-local-no-giveth.l4
+  Hidden: no
+  Range: 10:11-10:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-a-function
+  Message:
+    You are giving 1 input to
+
+      foo (defined at constructor-beside-local-no-giveth.l4:11:11-14) of type NUMBER
+
+    but it is not a function, so it takes none.
+
+File: constructor-beside-local-no-giveth.l4
+  Hidden: no
+  Range: 10:11-10:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The type of this definition must match its type signature at constructor-beside-local-no-giveth.l4:9:8-12, namely
+
+      R
+
+    but is here of type
+
+      NUMBER

@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. A WHERE local with no GIVETH keeps its name, even where
+-- it plainly is no function: what counts is the type that is written. With
+-- GIVETH A NUMBER on the local, `foo 3` is the constructor.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH AN R
+`r` MEANS foo 3
+    WHERE foo MEANS 7
+
+#EVAL `r`

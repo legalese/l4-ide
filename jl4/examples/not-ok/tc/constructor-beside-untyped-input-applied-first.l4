@@ -1,0 +1,15 @@
+-- legalese/l4-ide#1567. An input with no type keeps its name. The local that
+-- applies it is written before the one that adds to it; the twin, -applied-last,
+-- has them the other way round, and both are refused.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN foo
+`r` foo MEANS b
+    WHERE
+        b MEANS foo 3
+        a MEANS foo + 1
+
+#EVAL `r` 5

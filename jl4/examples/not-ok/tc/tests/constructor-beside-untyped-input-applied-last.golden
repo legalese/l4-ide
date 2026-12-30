@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: constructor-beside-untyped-input-applied-last.l4
+  Hidden: no
+  Range: 11:17-11:22
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-a-function
+  Message:
+    You are giving 1 input to
+
+      foo (defined at constructor-beside-untyped-input-applied-last.l4:8:5-8) of type NUMBER
+
+    but it is not a function, so it takes none.
