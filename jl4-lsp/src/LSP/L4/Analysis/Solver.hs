@@ -10,6 +10,7 @@ module LSP.L4.Analysis.Solver
   ( Solver (..)
   , runEitherWay
   , SolverKind (..)
+  , kindArgs
   , kindName
   , kindEnv
   , readSolverKind
@@ -87,13 +88,13 @@ kindEnv = \case
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
 --
--- 'runBounded' keeps the time. z3 is told to stop by itself 'secondsToSpare'
--- later, for when this program is killed while it waits: nobody would stop z3
--- then, and it would work on.
+-- 'runBounded' keeps the time. Each solver is told to stop by itself
+-- 'secondsToSpare' later, for when this program is killed while it waits:
+-- nobody would stop it then, and it would work on (legalese/l4-ide#1275).
 kindArgs :: SolverKind -> Maybe Int -> Int -> [String]
 kindArgs k limit secs = case k of
   Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ] <> ["-T:" <> show (secs + secondsToSpare)]
-  Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+  Cvc5 -> ["--lang=smt2", "--dag-thresh=0", "--tlimit=" <> show ((secs + secondsToSpare) * 1000)]
 
 secondsToSpare :: Int
 secondsToSpare = 5

@@ -13,7 +13,7 @@ import LSP.L4.Analysis.Coverage (CoverageConfig (..))
 import LSP.L4.Analysis.Obligations (ObligationsConfig (..))
 import LSP.L4.Analysis.Protocol
 import LSP.L4.Analysis.Prove (ProveConfig (..))
-import LSP.L4.Analysis.Solver (SolverKind (..))
+import LSP.L4.Analysis.Solver (SolverKind (..), kindArgs)
 import LSP.L4.Analysis.Verify (VerifyConfig (..))
 
 import Test.Hspec
@@ -52,6 +52,9 @@ spec = describe "the analysis requests' parameters" do
       fmap (\c -> (c.decisions, c.maxNodes, c.coalesceAtoms))
         (verifyWith ["decisions" .= ["eligible" :: Text], "maxNodes" .= (10 :: Int), "coalesceAtoms" .= False])
         `shouldBe` Right (["eligible"], 10, False)
+    it "takes failOnMayRefuse, which is off unless it is given" do
+      fmap (.failOnMayRefuse) (verifyWith []) `shouldBe` Right False
+      fmap (.failOnMayRefuse) (verifyWith ["failOnMayRefuse" .= True]) `shouldBe` Right True
     it "refuses a maxNodes below 1" do
       refusal (verifyWith ["maxNodes" .= (0 :: Int)])
         `shouldBe` Just "maxNodes must be a positive whole number, not 0"
@@ -60,6 +63,13 @@ spec = describe "the analysis requests' parameters" do
       fmap (.effort) (verifyWith ["effort" .= (10 :: Int)]) `shouldBe` Right 10
       refusal (verifyWith ["effort" .= (0 :: Int)])
         `shouldBe` Just "effort must be a positive whole number, not 0"
+
+  -- A solver whose caller is killed by a signal it cannot catch stops by itself.
+  describe "what each solver is run with" do
+    it "tells z3 and cvc5 to stop by themselves, some seconds after the limit kept here" do
+      kindArgs Z3 Nothing 10 `shouldBe` ["-smt2", "-in", "-T:15"]
+      kindArgs Z3 (Just 2048) 10 `shouldBe` ["-smt2", "-in", "-memory:2048", "-T:15"]
+      kindArgs Cvc5 Nothing 10 `shouldBe` ["--lang=smt2", "--dag-thresh=0", "--tlimit=15000"]
 
   describe "l4/coverage" do
     it "reads --all as all" do
