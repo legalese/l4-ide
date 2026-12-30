@@ -16,10 +16,10 @@ a silent contract needs its note in `silentNotes` (named here, its text printed 
 scope: full (L4_EXPLORE_RUN_SCOPE=full): every contract of the generator's lists that does not take a number, every non-decreasing choice of three and of four instants from 0 to 3 for the shapes
 contracts of this run with an anchor, by anchor: THE ARMING 61, THE JOIN 3, THE DEADLINE 3
 explore against run: 818 explorations of 752 contracts
-histories (every prefix counted once): 733718, walked to a state: 726995, refused by the evaluator: 1317, not walked because the history before them had no state: 2921
-edges drawn: 182794, replayed against the run (those that are not the first path to their state): 136595, refused by the evaluator: 0, not replayed because the event is not a history of the graph (earlier than the clock of its source, or at it for the tick that settles a breach, or a tick that crosses no deadline on that path): 4
-edges that disagree with their own target and pass only because another target of their label agrees: 1 (a state is visited again at an earlier clock, so a label can have several targets; a rise is an edge to a wrong state or a second visit of a state: look at the edges before updating the file)
-states drawn: 46976, of them waiting and compared with the run's print of the waiting position: 23613; ledger cells they keep, compared with the run's: 93
+histories (every prefix counted once): 733718, walked to a state: 727629, refused by the evaluator: 1317, not walked because the history before them had no state: 2741
+edges drawn: 182917, replayed against the run (those that are not the first path to their state): 136617, refused by the evaluator: 0, not replayed because the event is not a history of the graph (earlier than the clock of its source, or at it for the tick that settles a breach, or a tick that crosses no deadline on that path): 6
+edges that disagree with their own target and pass only because another target of their label agrees: 2 (a state is visited again at an earlier clock, so a label can have several targets; a rise is an edge to a wrong state or a second visit of a state: look at the edges before updating the file)
+states drawn: 47075, of them waiting and compared with the run's print of the waiting position: 23650; ledger cells they keep, compared with the run's: 95
 with a missed deadline: 385622, with a late act: 148414, with two events at one instant: 549371
 runs by verdict: fulfilled 260064, breached 191893, waiting 280444, error 1317
 contracts with a history that ends: fulfilled 566, breached 455, waiting 656
@@ -39,9 +39,7 @@ regions	an edge: what it waits on, or what the ledgers hold, differs	0	49	0	5	-	
 regions	no step: the run is breached	407	0	0	36	-	-	BREACH BY RAND MUST after PARTY P2 DOES a2 AT 7
 regions	no step: the run is fulfilled	4	0	0	2	-	-	MAY repeats, OF THE ARMING after PARTY P0 DOES awrong AT 2 PARTY P0 DOES awrong AT 3
 regions	no step: the run is waiting	464	0	0	33	-	-	MAY ROR EVERY SHANT (2), no join line after PARTY P2 DOES a2 AT 5 PARTY P2 DOES a2 AT 5 PARTY P3 DOES a2 AT 5
-regions	one state, two futures: after the same act the run is breached and the state's own path is breached, the breach is the same, final in the run and provisional in the state	0	0	66	1	#1457 class 2: the same, when the two duties lapse and no BREACH is declared after PARTY dave DOES r AT 0 PARTY gus DOES lenient AT 0 PARTY carol DOES a AT 0 PARTY erin DOES z AT 0	-	-
-regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	0	0	40	2	#1457 class 3: a live side of an ROR is not kept after PARTY carol DOES pay AT 0 PARTY carol DOES sign AT 2 PARTY dave DOES withdraw AT 2 PARTY carol DOES resell AT 2	-	-
-regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides	688	0	34	37	#1457 class 1: a breached position forgets a side lost inside what still runs after PARTY dave DOES r AT 0 PARTY carol DOES a AT 1 PARTY erin DOES z AT 1	-	#1457 class 4: a barrier that breaches by its HENCE, in an ROR after PARTY alice DOES stopB AT 0 PARTY alice DOES go AT 1 PARTY alice DOES stopA AT 1 PARTY erin DOES quit AT 1
+regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides	234	0	34	34	#1457 class 1: a breached position forgets a side lost inside what still runs after PARTY dave DOES r AT 0 PARTY carol DOES a AT 1 PARTY erin DOES z AT 1	-	#1457 class 4: a barrier that breaches by its HENCE, in an ROR after PARTY alice DOES stopB AT 0 PARTY alice DOES go AT 1 PARTY alice DOES stopA AT 1 PARTY erin DOES quit AT 1
 regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides, after an act no edge offers	262	0	0	29	-	-	BREACH BY RAND MUST after PARTY P2 DOES awrong AT 8 PARTY P2 DOES a2 AT 9
 regions	the graph has fewer states than the same contract written out	0	0	1	1	#1192: an act that is an input of the rule, against the same written out after 	-	-
 regions	the graph has more edges than the same contract written out	1	0	0	1	-	-	#1383: computed fields of the parties, against the same written out after 
@@ -53,9 +51,6 @@ regions	what it waits on, or what the ledgers hold, differs	0	119	0	5	-	MUST LES
 regions	what it waits on, or what the ledgers hold, differs, after an act no edge offers	0	24	0	4	-	MAY ROR MUST HENCE ATTEST HENCE MUST after PARTY P2 DOES a2 AT 4 PARTY P2 DOES a2 AT 5 PARTY P2 DOES a2 AT 6	-
 
 what the key left out of each silent kind, by silent contract (the note's text is in `silentNotes` and is printed by a run: it says whether the evaluator hands the fact over, as read on the day it was written):
-regions	one state, two futures: after the same act the run is breached and the state's own path is breached, the breach is the same, final in the run and provisional in the state	note: #1457 class 2 [#1457 class 2: the same, when the two duties lapse and no BREACH is declared]
-regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	note: #1457 class 2 [#1457 class 2: the same, when the two duties lapse and no BREACH is declared]
-regions	one state, two futures: after the same act the run is breached and the state's own path is breached, who fails or in what order differs	note: #1457 class 3 [#1457 class 3: a live side of an ROR is not kept]
 regions	the breach differs in who fails, in what order, over which duty or deadline, or who decides	note: #1457 class 1 [#1457 class 1: a breached position forgets a side lost inside what still runs]
 regions	the graph has fewer states than the same contract written out	note: #1192 [#1192: an act that is an input of the rule, against the same written out]
 

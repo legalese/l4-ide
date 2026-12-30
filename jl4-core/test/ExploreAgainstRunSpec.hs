@@ -31,7 +31,9 @@
 -- The table ('goldenFile') counts each kind in those three classes, with the smallest contract that shows it in each.
 -- It is pinned: a count that goes up, a kind that turns from loud or said to silent, or a kind that disappears without its row being taken out fails the test.
 -- For each silent contract the table names a note, and a run prints its text: which fact the key leaves out and whether the evaluator hands it over, as read on the day the note was written.
--- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for classes 1, 2 and 3 of #1457, and the findings of those kinds went in this test; no mend was built, and none was measured on the corpus.
+-- A reviewer added each such fact to the key in a scratch copy (2026-12-28) for classes 1, 2 and 3 of #1457, and the findings of those kinds went in this test.
+-- Classes 2 and 3 are mended: the key holds where the operands that each waiting duty is inside are written, and all of them together say which side of an @ROR@ each is on and how they are joined; their notes and rows are gone.
+-- Class 1 is not mended: a position in breach does not say which side a failure was on, so the order of the names it gives can still be another history's.
 -- The fifth shape of class 1 (a failure revealed by an act that a bare variable matched, which the step log never reads) was mended afterwards (legalese/l4-ide#1528); its contracts stay, and its row is gone from the table.
 -- The same was done for #1489, under @--grid@, and was then built: the kinds that @armex@ and @armed@ showed are gone from the table (legalese/l4-ide#1489),
 -- and so are the rows that three repeating contracts (@DO@, @MUST@ and @MAY repeats, OF THE ARMING@) gave under @--grid@, the "no step: waiting" one (3 histories) and the "one state, two futures" ones (3):
@@ -1252,12 +1254,6 @@ silentNotes =
   [ ( "#1457 class 1"
     , ["the breach differs in who fails"]
     , "a side lost inside what still runs, once the position is in breach (legalese/l4-ide#1457 section 1): lostFailureEntries answers [] for a breached residual (L4/Lts/Explore.hs); a reviewer's trial of asking it for a breached residual too took this kind's findings away in this test (2026-12-28), so the evaluator hands the fact over; no mend was built" )
-  , ( "#1457 class 2"
-    , ["one state, two futures: after the same act the run is breached and the state's own path is breached"]
-    , "how the duties that still wait are joined, and on which side each is (legalese/l4-ide#1457 section 2): the side of a waiting norm is in the log (nkSides, EvaluateLazy/DeonticStep.hs); a reviewer's trial of adding the nkSides of each waiting step took its findings away in this test (2026-12-28); that the log says how the duties are joined was not checked" )
-  , ( "#1457 class 3"
-    , ["one state, two futures: after the same act the run is breached and the state's own path is breached"]
-    , "which side what is left is on (legalese/l4-ide#1457 section 3): the key names the side of a lost failure and not of what remains; the side of each waiting norm is in the log (nkSides, EvaluateLazy/DeonticStep.hs); a reviewer's trial of adding it to the key took the finding away in this test (2026-12-28)" )
   , ( "#1457 class 4"
     , ["the breach differs in who fails", "one state, two futures"]
     , "the side of a BREACH a barrier declares (legalese/l4-ide#1457 section 4); whether the log hands it over was not checked" )
