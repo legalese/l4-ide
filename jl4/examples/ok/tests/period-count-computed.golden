@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+period-count-computed.l4:29:1-30:40:
+  FULFILLED
+period-count-computed.l4:33:1-34:40:
+  The model refuses to answer:
+    a period of months counts whole months, and this count is not whole
+period-count-computed.l4:37:1-38:40:
+  The model refuses to answer:
+    a period of years counts whole years, and this count is not whole
+period-count-computed.l4:41:1-42:40:
+  FULFILLED

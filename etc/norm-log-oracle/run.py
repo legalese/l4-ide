@@ -2,7 +2,7 @@
 """Run `l4 run` on cases, read what it printed, and compare it with the oracle (sim.py).
 
   python3 etc/norm-log-oracle/run.py large --l4 L4 [--jobs N] [--family NAME ...] [--work DIR]
-      the large run: every family of families.json at its full size (3,695 contracts), then the table,
+      the large run: every family of families.json at its full size (3,785 contracts), then the table,
       the checks and the known differences.  CI does not run it.
   python3 etc/norm-log-oracle/run.py show CASE [--l4 L4] [--read N] [--wrong RULE]
       one case: its L4 text, and for each read the oracle's answer, its flags and, with --l4, what l4
@@ -156,12 +156,26 @@ REFUSALS = [
 ]
 
 
-def classify(rec):
+# What l4 says, and only for the family whose parties are records (family `records`), of a read about a
+# party that is a definition bound to a record and that no event has met: the machine knows it only as it
+# was written, and says so (legalese/l4-ide#1594, NORM-LOG-SPEC N7 rule 4).  A name is known when the norm is armed.
+# The words are not enough: `compare` asks the oracle whether that party has a norm that no event has met.
+UNMET = "a record party that no event has met"
+RECORD_REFUSALS = [(UNMET, ("is only known as written", "a read that filters by party cannot place it"))]
+
+
+def party_as_written(rec):
+    """Whom a refusal of the kind UNMET is about: "... is only known as written (Bob), ..."."""
+    m = re.search(r"is only known as written \((.*?)\),", " ".join(rec["result"].split()))
+    return m.group(1) if m else None
+
+
+def classify(rec, records=False):
     """("T"|"F", None), ("R", the refusal's name) or ("?", the text) for a stop that is no known refusal."""
     if rec["result"].startswith(WENT_THROUGH):
         return ("T" if rec["exercised"] else "F"), None
     text = " ".join(rec["result"].split())
-    for name, words in REFUSALS:
+    for name, words in (REFUSALS + RECORD_REFUSALS if records else REFUSALS):
         if all(w in text for w in words):
             return "R", name
     return "?", text[:300] or "(an empty result)"
@@ -179,7 +193,8 @@ def compare(cases, texts):
     rows = []
     for case in cases:
         recs = parse_output(texts[case["id"]])
-        exp = sim.simulate(case)
+        unmet = {}
+        exp = sim.simulate(case, unmet)
         for i in range(len(case["probes"])):
             value, flags = exp[i]
             row = {"case": case["id"], "family": family_of(case["id"]), "shape": case.get("shape"), "read": i, "oracle": value,
@@ -189,7 +204,7 @@ def compare(cases, texts):
             elif i not in recs:
                 row.update(kind="broken", why="l4 printed no result for this read")
             else:
-                act, what = classify(recs[i])
+                act, what = classify(recs[i], bool(case.get("records")))
                 if act == "?":
                     row.update(kind="broken", why="l4 stopped with a text that is no known refusal: " + what)
                 elif value is None:
@@ -200,6 +215,8 @@ def compare(cases, texts):
                     ok = "guard-asof-in-future" in flags
                     row.update(kind="refused" if ok else "broken",
                                why="after the clock, in a PROVIDED of the contract" if ok else "refused as a read after the clock, which it is not")
+                elif act == "R" and what == UNMET and party_as_written(recs[i]) not in unmet[i]:
+                    row.update(kind="broken", why="refused because no event has met the party %s, but every norm of theirs that the read can be about has met one" % party_as_written(recs[i]))
                 elif act == "R":
                     row.update(kind="refused", why=what)
                 else:
@@ -392,7 +409,7 @@ def cmd_show(a):
         if value is not None and flags:
             line += "   flags: " + ", ".join(sorted(flags))
         if recs is not None:
-            act, what = classify(recs[i]) if i in recs else ("?", "no result")
+            act, what = classify(recs[i], bool(case.get("records"))) if i in recs else ("?", "no result")
             line += "\n    l4:     " + {"T": "True", "F": "False", "R": "refused: %s" % what, "?": "stopped: %s" % what}[act]
         print(line)
     return 0

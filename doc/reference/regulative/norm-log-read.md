@@ -12,7 +12,7 @@ His note: "Against B on greppability grounds. I know `\b` but most people appare
 **On card STATES he set no mark and wrote:** "Let's build B first with comprehensive tests. Then we build C and then rebuild B as a product on top of C's primitives."
 So this page has one word for each state the record keeps, and nothing else yet (no order, no chains, no causes).
 The tests that every word keeps its meaning against every kind of rule are in `jl4-core/test/NormLogSpec.hs` and `NormLogReadSpec.hs` ("STATES B"), and are what the later rebuild on the pattern language has to pass.
-Nothing on this page is in a released `l4` until the branch that builds it is merged.
+The words are in the prereleases of `l4` made from `unstable` since 2026-12-26, and in no release made from `main`.
 
 ## Words used here
 
@@ -57,6 +57,8 @@ EVER FAILED (PARTY _ MUST pay _ UNDER LEST)
 ```
 
 - `PARTY patron` is a bearer written as in a rule; `PARTY _` matches any bearer.
+  Where a party is a record, such as `Person "Alice"`, the answers can be wrong with no error: a duty that was done is not found as `PERFORMED` under its party's name, and a failure that was put right stays `UNCURED`, also under `PARTY _` (legalese/l4-ide#1594).
+  Use parties that are bare names, texts or numbers.
 - The modal is `MUST`, `MAY` or `SHANT`.
 - The action is the **name** of an action, with one `_` for each of its fields: a read matches a norm by the name of its action and does not compare the arguments.
   `pay _` matches every `pay` whatever the amount.
@@ -81,7 +83,10 @@ The clock is kept for the whole run and after it, so a read made outside any run
 A read written with no `AS OF` in a guard asks at the event's own instant, which is never in the future.
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
 To share a read between guards, give the rule the instant it asks at as an input, and pass the time of the action from each guard, as `pending` below does: a rule cannot reach that time itself.
-A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed (a constructor with arguments, such as `PARTY (Person "Alice" 30)`, is still only known as written); with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
+A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed.
+A party that is a record (`PARTY (Person "Alice" 30)`) is told by its whole value, `Person OF "Alice", 30`, wherever a read asks about it and wherever the log shows whose a norm is, so the answer does not depend on how far the machine had worked the party out when the norm was written.
+The line for a declared breach is an exception: where `BREACH BY` names a record, the log can show a number for each of its fields (`Person OF &159@…`), which means nothing to a reader.
+The machine works out a party when the norm meets an event, and a read works out what is left of the parties of norms that have met one; a norm that has met none, and has a party that is worked out (a rule input, a call), has not met its party yet, and the read stops, as described below.
 
 ```l4
 GIVETH A DEONTIC Person Action
@@ -145,7 +150,8 @@ Loud, each a named error and never a quiet "no":
   A read at an event that has its stamp to itself, and a shared stamp where nothing has decided, are answered.
 - The two windows above (a barrier's group deadline, a declared `BREACH` logged early) refuse every word and every pattern, although only `OUTSTANDING`, `UNCURED` and `REPAIRED` were found answering wrongly in them: a read of `PERFORMED` as at an instant in the barrier's window is refused too (run, 2026-12-27).
   An independent review of these checks the same day found no quiet wrong answer, and this the one wider refusal that a run confirmed; narrowing it is legalese/l4-ide#1450.
-- A read that runs with the record switched off, which can happen only for a read in an imported module (below).
+- A read in a value that a record holds, when the value was not worked out as the record was made (its first 10,000 steps were not enough).
+  It would be worked out after the run, when there is no norm log to read, so it is refused by name.
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 
@@ -249,7 +255,7 @@ Those are `l4 explore` in every mode, `l4 lts`, and the instance ledger of `jl4-
 ## When the record is kept
 
 L4 keeps the record only for a contract that reads it: running a module that contains a read switches it on.
-A read written in a module that is imported does not switch it on, so the read stops with an error naming it.
+A read written in a module that is imported switches it on too: a contract that the importing file runs keeps the record, and the read is answered from it.
 Each contract run in one directive (two `EVALTRACE`s in one `#EVAL`) keeps its own record: a read in the second does not see the first's norms, whether or not the first saw an event.
 A run that goes on from an earlier one, `EVALTRACE` applied to what an earlier `EVALTRACE` returned (a trace cut in two calls), does not have that run's record either, and a read there would answer "no" about what the first call did.
 So a read in such a run is refused by name ("this run goes on from an earlier one, whose record it does not have") when the earlier record holds an entry for an action and modal the read matches; where it holds none, for example a rule armed only in this run, the read is answered (decided by Claude 2026-12-26, pending Meng's review: telling whether the answer could turn on the earlier record exactly would cost more than comparing the action and modal, so it is refused whenever it might).

@@ -2954,7 +2954,7 @@ spec = describe "l4 explore" do
         `shouldMatchList` [ Just [(Just "Ann", Just "MUST", Just "pay", Just True, Just 0)], Just [(Just "Ben", Just "MUST", Just "ship", Just True, Just 0)] ]
     it "a party the machine had not forced is reported as written and not known; a key is elided, a name is known" do
       let key = MkNormKey
-            { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
+            { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerKey = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
             , nkModal = DMustNot, nkMember = Nothing, nkAction = Just "stay", nkOrigin = Nothing, nkActionHead = Nothing, nkSides = [], nkEnclosing = [], nkResumes = Nothing, nkPower = False, nkAside = False }
       lapseOfKey 2 key
         `shouldBe` MkLapse {lpParty = Nothing, lpAsWritten = Just "the tenant", lpKnown = False, lpModal = DMustNot, lpAction = "stay", lpRank = 2}
@@ -3998,6 +3998,164 @@ spec = describe "l4 explore" do
       g <- exploreSrc halfAway "deal" defaultExploreOptions []
       [ (t.tnLabel, to.snClock, provisionalOf to) | (t, from, to) <- settleEdges g, from.snClock == 3 ]
         `shouldBe` [("the breach becomes final (WAITUNTIL 3.25)", 13 / 4, False)]
+
+  describe "21. which side of an ROR a waiting duty is on is part of the state (legalese/l4-ide#1457)" do
+    -- what the graph says of the breach at the end of a walk, and what the run says of the same history
+    let bothSay src name walk = do
+          g <- exploreSrc src name defaultExploreOptions []
+          rig <- rigOfSource src
+          (graph, run, _) <- walkSays rig g walk
+          pure (graph, run)
+        agreeAndName src name walk parties = do
+          (graph, run) <- bothSay src name walk
+          (graph, run) `shouldBe` (Just (map Just parties), Just (map Just parties))
+    -- class 3: after either history the same prohibition is all that is left, on one side or the other
+    let commonSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave"
+          , "DECLARE Step IS ONE OF sign, pay, withdraw, resell"
+          , "GIVETH A DEONTIC Person Step"
+          , "`common` MEANS"
+          , "       (PARTY carol MUST sign WITHIN 1 HENCE (PARTY carol SHANT resell WITHIN 10))"
+          , "  ROR  (PARTY dave MAY withdraw WITHIN 10 HENCE BREACH BY dave BECAUSE \"withdrew\")"
+          , "  ROR  (PARTY carol MUST pay WITHIN 1 HENCE (PARTY carol SHANT resell WITHIN 10))" ]
+    it "tells apart two histories that leave one prohibition on different sides" do
+      let walk first = ["PARTY carol DOES " <> first <> " AT 0", "WAITUNTIL OF 2", "PARTY dave DOES withdraw AT 2", "PARTY carol DOES resell AT 2"]
+      agreeAndName commonSrc "common" (walk "pay") ["dave", "carol"]
+      agreeAndName commonSrc "common" (walk "sign") ["carol", "dave"]
+    -- class 2: after either choice the same two duties wait behind carol's breach, joined by RAND or by ROR
+    let pendSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF carol, dave, erin, gus"
+          , "DECLARE Step IS ONE OF strict, lenient, a, r, z"
+          , "GIVETH A DEONTIC Person Step"
+          , "`dave's` MEANS PARTY dave MAY r WITHIN 10 HENCE BREACH BY dave BECAUSE \"r\""
+          , "GIVETH A DEONTIC Person Step"
+          , "`erin's` MEANS PARTY erin MAY z WITHIN 10 HENCE BREACH BY erin BECAUSE \"z\""
+          , "GIVETH A DEONTIC Person Step"
+          , "`pend` MEANS"
+          , "  PARTY gus MAY x PROVIDED x EQUALS strict OR x EQUALS lenient WITHIN 10 HENCE"
+          , "    ((PARTY carol MAY a WITHIN 10 HENCE BREACH BY carol BECAUSE \"a\")"
+          , "      RAND (IF x EQUALS strict THEN (`dave's` RAND `erin's`) ELSE (`dave's` ROR `erin's`)))" ]
+    it "tells apart duties that wait behind a breach joined by RAND and by ROR" do
+      let walk choice = ["PARTY gus DOES " <> choice <> " AT 0", "PARTY carol DOES a AT 0", "PARTY dave DOES r AT 0"]
+      agreeAndName pendSrc "pend" (walk "strict") ["carol", "dave"]
+      agreeAndName pendSrc "pend" (walk "lenient") ["carol"]
+    -- class 2 again: one rule used for three parties, so the places are the same whoever stands where
+    let partiesSrc = Text.unlines
+          [ "IMPORT prelude"
+          , "DECLARE Person IS ONE OF carol, dave, erin, fay, gus"
+          , "DECLARE Step IS ONE OF strict, lenient, a, r"
+          , "GIVEN p IS A Person"
+          , "GIVETH A DEONTIC Person Step"
+          , "`q` MEANS PARTY p SHANT r WITHIN 2"
+          , "GIVEN u IS A Person"
+          , "      v IS A Person"
+          , "      w IS A Person"
+          , "GIVETH A DEONTIC Person Step"
+          , "`g` MEANS (`q` u RAND `q` v) ROR `q` w"
+          , "GIVETH A DEONTIC Person Step"
+          , "`pend` MEANS"
+          , "  PARTY gus MAY x PROVIDED x EQUALS strict OR x EQUALS lenient WITHIN 3 HENCE"
+          , "    ((PARTY carol SHANT a WITHIN 2)"
+          , "      RAND (IF x EQUALS strict THEN `g` dave erin fay ELSE `g` fay erin dave))" ]
+    it "tells apart which party is on which side of one rule used for several" do
+      -- carol's breach leaves the same three duties waiting after either choice
+      g <- exploreSrc partiesSrc "pend" defaultExploreOptions []
+      rig <- rigOfSource partiesSrc
+      let endOf choice = do
+            (_, _, end) <- walkSays rig g ["PARTY gus DOES " <> choice <> " AT 0", "PARTY carol DOES a AT 0"]
+            pure end
+      strictly <- endOf "strict"
+      leniently <- endOf "lenient"
+      (isJust strictly, isJust leniently) `shouldBe` (True, True)
+      strictly `shouldNotBe` leniently
+    -- class 2 with no ROR: the same two duties wait, in the other order
+    it "tells apart the order of duties joined only by RAND" do
+      let src = Text.unlines
+            [ "DECLARE Person IS ONE OF dave, erin, gus"
+            , "DECLARE Step IS ONE OF one, two, r"
+            , "GIVETH A DEONTIC Person Step"
+            , "`dave's` MEANS PARTY dave SHANT r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`erin's` MEANS PARTY erin SHANT r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`c` MEANS"
+            , "  PARTY gus MAY x PROVIDED x EQUALS one OR x EQUALS two WITHIN 3 HENCE"
+            , "    (IF x EQUALS one THEN (`dave's` RAND `erin's`) ELSE (`erin's` RAND `dave's`))" ]
+          walk choice = ["PARTY gus DOES " <> choice <> " AT 0", "PARTY dave DOES r AT 0", "PARTY erin DOES r AT 0"]
+      agreeAndName src "c" (walk "one") ["dave", "erin"]
+      agreeAndName src "c" (walk "two") ["erin", "dave"]
+    -- class 2 through a fold: one helper rule used at two depths, so two duties have the same
+    -- places once a repeat is taken out of each duty's list alone
+    it "tells apart the sides of one rule used at two depths of a fold" do
+      let src = Text.unlines
+            [ "DECLARE Person IS ONE OF carol, dave, erin, fay, hal, gus"
+            , "DECLARE Step IS ONE OF one, two, a, r"
+            , "GIVETH A DEONTIC Person Step"
+            , "`dave's` MEANS PARTY dave SHANT r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`erin's` MEANS PARTY erin SHANT r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`fay's` MEANS PARTY fay MUST r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`hal's` MEANS PARTY hal MUST r WITHIN 2"
+            , "GIVEN x IS A DEONTIC Person Step"
+            , "      y IS A DEONTIC Person Step"
+            , "GIVETH A DEONTIC Person Step"
+            , "`either` MEANS x ROR y"
+            , "GIVEN l IS A LIST OF DEONTIC Person Step"
+            , "GIVETH A DEONTIC Person Step"
+            , "`all of` MEANS"
+            , "  CONSIDER l"
+            , "    WHEN EMPTY THEN FULFILLED"
+            , "    WHEN h FOLLOWED BY t THEN (h RAND (`all of` t))"
+            , "GIVETH A DEONTIC Person Step"
+            , "`c` MEANS"
+            , "  PARTY gus MAY x PROVIDED x EQUALS one OR x EQUALS two WITHIN 3 HENCE"
+            , "    (`all of` (LIST (PARTY carol SHANT a WITHIN 2), (`either` `dave's` (IF x EQUALS one THEN `erin's` ELSE `fay's`)), (`either` `hal's` (IF x EQUALS one THEN `fay's` ELSE `erin's`))))" ]
+          walk choice = ["PARTY gus DOES " <> choice <> " AT 0", "PARTY carol DOES a AT 0", "PARTY erin DOES r AT 0", "PARTY dave DOES r AT 0"]
+      agreeAndName src "c" (walk "one") ["carol", "dave", "erin"]
+      agreeAndName src "c" (walk "two") ["carol"]
+    -- the members of an EVERY, called in one order or the other: a breach names them in the order of the roll
+    it "tells apart two orders of the members of an EVERY, inside a RAND and on its own" do
+      let src body = Text.unlines
+            [ "DECLARE Person IS ONE OF carol, dave, erin, gus"
+            , "DECLARE Step IS ONE OF one, two, a, r"
+            , "GIVEN l IS A LIST OF Person"
+            , "GIVETH A DEONTIC Person Step"
+            , "`all` MEANS EVERY t IN l SHANT r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`c` MEANS"
+            , "  PARTY gus MAY x PROVIDED x EQUALS one OR x EQUALS two WITHIN 3 HENCE"
+            , "    (" <> body <> ")" ]
+          members = "IF x EQUALS one THEN `all` (LIST dave, erin) ELSE `all` (LIST erin, dave)"
+          walk choice acts = ["PARTY gus DOES " <> choice <> " AT 0"] <> [ "PARTY " <> act <> " AT 0" | act <- acts ]
+          inRand = src ("(PARTY carol SHANT a WITHIN 2) RAND (" <> members <> ")")
+      agreeAndName inRand "c" (walk "one" ["carol DOES a", "dave DOES r", "erin DOES r"]) ["carol", "dave", "erin"]
+      agreeAndName inRand "c" (walk "two" ["carol DOES a", "dave DOES r", "erin DOES r"]) ["carol", "erin", "dave"]
+      agreeAndName (src members) "c" (walk "one" ["dave DOES r", "erin DOES r"]) ["dave", "erin"]
+      agreeAndName (src members) "c" (walk "two" ["dave DOES r", "erin DOES r"]) ["erin", "dave"]
+    it "keeps one state for two choices written in two places, with no ROR and nothing held apart" do
+      let src = Text.unlines
+            [ "DECLARE Person IS ONE OF dave, erin, gus"
+            , "DECLARE Step IS ONE OF one, two, r"
+            , "GIVETH A DEONTIC Person Step"
+            , "`dave's` MEANS PARTY dave MAY r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`erin's` MEANS PARTY erin MAY r WITHIN 2"
+            , "GIVETH A DEONTIC Person Step"
+            , "`c` MEANS"
+            , "  PARTY gus MAY x PROVIDED x EQUALS one OR x EQUALS two WITHIN 3 HENCE"
+            , "    (IF x EQUALS one THEN (`dave's` RAND `erin's`) ELSE (`dave's` RAND `erin's`))" ]
+      g <- exploreSrc src "c" defaultExploreOptions []
+      rig <- rigOfSource src
+      let endOf choice = do
+            (_, _, end) <- walkSays rig g ["PARTY gus DOES " <> choice <> " AT 0"]
+            pure end
+      first' <- endOf "one"
+      second' <- endOf "two"
+      isJust first' `shouldBe` True
+      first' `shouldBe` second'
+
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

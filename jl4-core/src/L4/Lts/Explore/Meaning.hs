@@ -206,7 +206,9 @@ instants walk env ps
 -- marker it makes for a join (@s@), and either local or a section @GIVEN@.
 varies :: Walk -> Unique -> Bool
 varies walk u =
-  u.sort `notElem` ['b', 'l', 's']
+  -- 'r' is the mark an environment carries when a module it holds reads the norm log
+  -- ('normLogImportedUnique'): no definition, and no value a join reads
+  u.sort `notElem` ['b', 'l', 's', 'r']
     && (not (Set.member u walk.wkScope.scTopLevel) || Set.member u walk.wkScope.scRebound)
 
 -- | Whether a name is a top-level term of the modules that another is spelled

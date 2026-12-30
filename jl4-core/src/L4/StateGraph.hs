@@ -80,6 +80,7 @@ import Data.Ratio (denominator, numerator)
 
 import L4.Annotation (HasSrcRange (..))
 import L4.Parser.SrcSpan (SrcRange)
+import L4.PeriodWords (periodWords)
 import L4.Syntax
   ( Expr(..)
   , Lit(..)
@@ -465,16 +466,6 @@ calendarPeriodOf = \ case
           }
   _ -> Nothing
  where
-  -- Each word of the periods library, singular or plural, and the unit it
-  -- counts. The singular is the library's alias for the plural
-  -- (@n \`day\` MEANS n \`days\`@), so the call resolves to its own name,
-  -- @_ day@, and must be listed here too, or it gets no timer and a note that
-  -- blames its unit; so
-  -- must @calendar days@ and @calendar day@, the aliases of @days@ (card
-  -- PW2, 2026-12-04).
-  periodWords =
-    [ (w, plural) | plural <- ["days", "weeks", "months", "years"], w <- [plural, Text.dropEnd 1 plural] ]
-      <> [("calendar days", "days"), ("calendar day", "days")]
   wholeCount = \ case
     Lit _ (NumericLit _ r) | denominator r == 1, r >= 0 -> Just (numerator r)
     _ -> Nothing

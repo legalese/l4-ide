@@ -190,9 +190,9 @@ under the same `os/` path. Validation run performed by the researcher [E]:
 over `examples/{compactified,normalized}/*.lrml`, 30/30 pass.
 
 **Repo files, read directly [E]:** `specs/done/APP-LIBS-SPEC.md:360` (sole LegalRuleML mention, a
-"Related Work" bullet); `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:188`,
+"Related Work" bullet); `specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md:192`,
 `paper/icail/l4-icail.bib:370`, `doc/concepts/legal-modeling/actor-actions.bib:286`,
-`jl4-proleg/docs/burden-of-proof.md:254` (all cite Governatori 2005 RuleML, not LegalRuleML);
+`jl4-proleg/docs/burden-of-proof.md:260` (all cite Governatori 2005 RuleML, not LegalRuleML);
 `specs/todo/SUBJECT-TO-NOTWITHSTANDING-SPEC.md` §5.2 and its status header confirming the
 override constructs are unimplemented. **There is no prior LegalRuleML awareness in this repo
 beyond one bibliography line.**

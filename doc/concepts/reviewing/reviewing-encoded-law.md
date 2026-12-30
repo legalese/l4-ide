@@ -135,6 +135,7 @@ The JSON report's `ok` is then false, and its `failOnMayRefuse` says which way t
 Removing a condition can change when a rule that may refuse refuses, so for such a rule the finding that a condition adds nothing, admits nothing new or can be deleted holds “where the rule answers”, and says so; so do the two findings that say what the rule evaluates to.
 A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is, because `YMD` refuses a month or a day that does not exist, and a year that is not a whole number, and `l4 verify` reads what is written, not what the inputs are.
 It is analysed and marked like any other, with each of the three reasons `YMD` can refuse with, such as `YMD: that month has no such day in that year`.
+The same holds for a deadline counted in `months` or `years` from the `periods` library, even with a whole count written, as `WITHIN 2 months` is, because those two words refuse a count that is not whole: the reasons are `a period of months counts whole months, and this count is not whole` and the same for years.
 The prelude's `TBD`, the placeholder for a rule not yet written, is the exception, by ruling R7: a refusal is reported per reason, with `TBD` excluded and warned separately.
 A rule whose only refusal in reach is `TBD` is not marked.
 Every rule that reaches `TBD`, whether or not it was analysed, gets a warning that it reaches a placeholder which refuses with `TBD: this rule has not been written yet`.

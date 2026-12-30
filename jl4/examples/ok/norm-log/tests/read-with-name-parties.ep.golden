@@ -1,0 +1,121 @@
+-- A read of the norm log where the parties are NAMES: the twin of read-with-record-parties.l4,
+-- which is this file with a record `Person HAS name IS A STRING` for the type below.
+-- Every program of that file is here, with the same traces and the same answers.
+
+DECLARE Person IS ONE OF alice, clerk, dan, ann, bob
+
+DECLARE Act IS ONE OF pay, fine, look, sign, use
+
+-- 1. PERFORMED. Alice paid, so the clerk may look: FULFILLED.
+GIVETH A DEONTIC Person Act
+receipt MEANS (PARTY alice MUST pay WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY alice MUST pay))
+#TRACE receipt AT 0 WITH
+  PARTY alice DOES pay AT 3
+  PARTY clerk DOES look AT 4
+
+-- 2. PERFORMED, the one who did not. Dan did not pay, so the read is FALSE and the clerk's duty stays open.
+GIVETH A DEONTIC Person Act
+`no receipt` MEANS (PARTY alice MUST pay WITHIN 10) RAND (PARTY dan MUST pay WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY dan MUST pay))
+#TRACE `no receipt` AT 0 WITH
+  PARTY alice DOES pay AT 3
+  PARTY clerk DOES look AT 4
+
+-- 3. PERFORMED, any party. Alice paid, so PARTY _ finds her: FULFILLED.
+GIVETH A DEONTIC Person Act
+`any receipt` MEANS (PARTY alice MUST pay WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY _ MUST pay))
+#TRACE `any receipt` AT 0 WITH
+  PARTY alice DOES pay AT 3
+  PARTY clerk DOES look AT 4
+
+-- 4. REPAIRED, any party. Alice missed her payment and put it right at 13 with the fine: FULFILLED.
+GIVETH A DEONTIC Person Act
+debt MEANS PARTY alice MUST pay WITHIN 10 LEST (PARTY alice MUST fine WITHIN 5)
+GIVETH A DEONTIC Person Act
+cured MEANS debt RAND (PARTY clerk MUST look PROVIDED REPAIRED (PARTY _ MUST pay))
+#TRACE cured AT 0 WITH
+  PARTY alice DOES fine AT 13
+  PARTY clerk DOES look AT 14
+
+-- 5. REPAIRED, named party. The same, asked about Alice: FULFILLED.
+GIVETH A DEONTIC Person Act
+`cured alice` MEANS debt RAND (PARTY clerk MUST look PROVIDED REPAIRED (PARTY alice MUST pay))
+#TRACE `cured alice` AT 0 WITH
+  PARTY alice DOES fine AT 13
+  PARTY clerk DOES look AT 14
+
+-- 6. EVER FAILED. Alice's payment failed at 10, so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`failed once` MEANS debt RAND (PARTY clerk MUST look PROVIDED EVER FAILED (PARTY alice MUST pay))
+#TRACE `failed once` AT 0 WITH
+  PARTY alice DOES fine AT 13
+  PARTY clerk DOES look AT 14
+
+-- 7. UNCURED. Alice failed at 10 and has not put it right by 12 (her fine is owed until 15; dan's look at 11 is the event that shows the failure, and nobody waits for him), so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`left unpaid` MEANS debt RAND (PARTY clerk MUST look PROVIDED UNCURED (PARTY alice MUST pay))
+#TRACE `left unpaid` AT 0 WITH
+  PARTY dan DOES look AT 11
+  PARTY clerk DOES look AT 12
+
+-- 8. OUTSTANDING, AS OF. Nobody has paid at 3, so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`still owed` MEANS (PARTY alice MUST pay WITHIN 10) RAND (PARTY clerk MUST look PROVIDED OUTSTANDING (PARTY alice MUST pay) AS OF 3)
+#TRACE `still owed` AT 0 WITH
+  PARTY clerk DOES look AT 3
+
+-- 9. EXERCISED. Alice used her permission at 2, so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`used it` MEANS (PARTY alice MAY use WITHIN 10) RAND (PARTY clerk MUST look PROVIDED EXERCISED (PARTY alice MAY use))
+#TRACE `used it` AT 0 WITH
+  PARTY alice DOES use AT 2
+  PARTY clerk DOES look AT 3
+
+-- 10. LAPSED. Alice did not use her permission before 10, so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`let it lapse` MEANS (PARTY alice MAY use WITHIN 10) RAND (PARTY clerk MUST look PROVIDED LAPSED (PARTY alice MAY use))
+#TRACE `let it lapse` AT 0 WITH
+  PARTY clerk DOES look AT 11
+
+-- 11. VIOLATED. Alice did what she shall not at 3, so the read is TRUE: the clerk's look is performed (the fine she owes stays open).
+GIVETH A DEONTIC Person Act
+`did it` MEANS (PARTY alice SHANT use WITHIN 10 LEST (PARTY alice MUST fine WITHIN 5)) RAND (PARTY clerk MUST look PROVIDED VIOLATED (PARTY alice SHANT use))
+#TRACE `did it` AT 0 WITH
+  PARTY alice DOES use AT 3
+  PARTY clerk DOES look AT 4
+
+-- 12. KEPT. Alice did not do it before 10, so the read is TRUE: FULFILLED.
+GIVETH A DEONTIC Person Act
+`kept off` MEANS (PARTY alice SHANT use WITHIN 10) RAND (PARTY clerk MUST look PROVIDED KEPT (PARTY alice SHANT use))
+#TRACE `kept off` AT 0 WITH
+  PARTY clerk DOES look AT 11
+
+-- 13. A group. Ann and Bob each sign, and a sibling asks whether Ann's signature was performed: FULFILLED.
+GIVETH A DEONTIC Person Act
+group MEANS (EVERY t IN LIST ann, bob MUST sign WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY ann MUST sign))
+#TRACE group AT 0 WITH
+  PARTY ann DOES sign AT 1
+  PARTY bob DOES sign AT 2
+  PARTY clerk DOES look AT 3
+
+-- 14. A group, the one who did not. Bob did not sign, so the read about Bob is FALSE and the clerk's duty stays open.
+GIVETH A DEONTIC Person Act
+`group short` MEANS (EVERY t IN LIST ann, bob MUST sign WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY bob MUST sign))
+#TRACE `group short` AT 0 WITH
+  PARTY ann DOES sign AT 1
+  PARTY clerk DOES look AT 3
+
+-- 15. A group over two EQUAL members written apart, and one act of Ann's. Which member this is belongs to the group,
+-- and whose act it was to the log: the one act performs both members' duties (two FATE lines, activations 1 and 2),
+-- PERFORMED (PARTY ann MUST sign) is TRUE (the clerk's look is performed) and the group is FULFILLED.
+GIVETH A DEONTIC Person Act
+apart MEANS (EVERY t IN LIST ann, ann MUST sign WITHIN 10) RAND (PARTY clerk MUST look PROVIDED PERFORMED (PARTY ann MUST sign))
+#TRACE apart AT 0 WITH
+  PARTY ann DOES sign AT 1
+  PARTY clerk DOES look AT 2
+
+-- 16. The same, asked whether the duty is OUTSTANDING after the act: FALSE (both members performed), so the clerk's duty stays open.
+GIVETH A DEONTIC Person Act
+`apart outstanding` MEANS (EVERY t IN LIST ann, ann MUST sign WITHIN 10) RAND (PARTY clerk MUST look PROVIDED OUTSTANDING (PARTY ann MUST sign) AS OF 2)
+#TRACE `apart outstanding` AT 0 WITH
+  PARTY ann DOES sign AT 1
+  PARTY clerk DOES look AT 2

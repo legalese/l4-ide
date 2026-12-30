@@ -166,6 +166,9 @@ Certain operations benefit from expected type information:
 
 #### 4.1 JSONDECODE
 
+> For a reader who starts from `main` (checked 2026-12-29): what `main` answers wrongly here in silence, and what `unstable` refuses, is in [small refusals and warnings](../as-built/small-refusals.md), D2, R1, R2 and R6.
+> As built, on both, the result is an `EITHER STRING α`, and not the `MAYBE α` that this section writes.
+
 **Signature**:
 
 ```haskell

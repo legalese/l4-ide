@@ -1,0 +1,42 @@
+IMPORT prelude
+IMPORT daydate
+IMPORT periods
+
+-- A count of months or years that is worked out, and is not whole, is refused
+-- when the period is counted, with a reason (card U5, option A, ruled
+-- 2026-12-02; legalese/l4-ide#1573). A count written out that is not whole is
+-- a check error instead (not-ok/tc/period-count-not-whole.l4).
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Action IS ONE OF pay
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Action
+`pay within n months` n MEANS
+  PARTY Ann MUST pay WITHIN n months
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Action
+`pay within n years` n MEANS
+  PARTY Ann MUST pay WITHIN n years
+
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Person Action
+`pay within n weeks` n MEANS
+  PARTY Ann MUST pay WITHIN n weeks
+
+-- Two months from 15 January end on 15 March: a payment on the last day is in time.
+#TRACE `pay within n months` 2 AT (YMD 2026 1 15) WITH
+  PARTY Ann DOES pay AT (YMD 2026 3 15)
+
+-- A month and a half is not counted as one month.
+#TRACE `pay within n months` 1.5 AT (YMD 2026 1 15) WITH
+  PARTY Ann DOES pay AT (YMD 2026 2 20)
+
+-- Nor is a year and a half counted as one year.
+#TRACE `pay within n years` 1.5 AT (YMD 2026 1 15) WITH
+  PARTY Ann DOES pay AT (YMD 2027 2 20)
+
+-- A week and a half is ten and a half days: a fraction of a week is allowed.
+#TRACE `pay within n weeks` 1.5 AT (YMD 2026 6 1) WITH
+  PARTY Ann DOES pay AT (YMD 2026 6 11)

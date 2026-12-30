@@ -648,6 +648,12 @@ data KeyUse
     -- ^ a @RECALL@ that names nobody, while this party acts
   | KeyOwnWrite WHNF WHNF Environment (Maybe (Expr Resolved)) (Maybe SrcRange)
     -- ^ this party's own @RECORD@: the cell, the value and the rest of 'Record2'
+  | KeyBearers [WHNF] ReadWord Rational BearerPattern DeonticModal Resolved ReadBranch (Maybe SrcRange)
+    -- ^ the bearers of the norms of the log that the machine has forced and not worked out,
+    -- which a read works out before it is answered, one after the other ('readNormForcing')
+  | KeyNormRead ReadWord Rational DeonticModal Resolved ReadBranch (Maybe SrcRange)
+    -- ^ a read of the norm log that asks about this party: the rest of 'ReadNorm2'.
+    -- The party is keyed as the log keys a bearer ('peekBearer'), and nobody is registered
   deriving stock Show
 
 -- | The machine's dynamic state that frames save and restore around a
@@ -1475,6 +1481,35 @@ flushArmedFinal l = do
   pending <- liftIO (readIORef l.dlPendingArmed)
   liftIO (writeIORef l.dlPendingArmed [])
   for_ (reverse pending) \ (norm, _, handoff, path) -> tellFate (writtenOn path (armedEntry norm Nothing handoff))
+  when l.dlWriteFates (completeBearers l)
+
+-- | What one norm's entries know of its party, every one of them says: an entry written
+-- before the machine had worked the party out (the armed one, as a rule) is given the party
+-- that a later entry of the same norm carries, so that the listing names the party once, and
+-- not once as written and once as the party it is. The run's own entries only, as the
+-- reads see them. A norm that no entry knows the party of stays as it was.
+completeBearers :: DeonticLog -> Eval ()
+completeBearers l = do
+  start <- liftIO (readIORef l.dlRunStart)
+  parties <- liftIO (readIORef l.dlParties)
+  learned <- Map.fromList . catMaybes <$> traverse (\ (key, v) -> fmap ((,) key . KnownBearer) <$> peekBearer v) (Map.toList parties)
+  store <- asks (.envLedger)
+  liftIO $ modifyIORef' store \ s ->
+    let (before, run) = splitAt start (toList s.normLedger)
+        keyOf r = (r.nrSite, r.nrActivation)
+        known = Map.union learned $ Map.fromListWith (\ _ old -> old)
+          [ (keyOf r, b) | Fate e <- run, Just r <- [e.neNorm], b@(KnownBearer _) <- [e.neBearer] ]
+        unknown = \ case { KnownBearer _ -> False; WrittenBearer _ -> True; UnknownBearer -> True; NobodyBearer -> False }
+        fill = \ case
+          Fate e -> Fate e
+            { neBearer = case e.neNorm >>= (`Map.lookup` known) . keyOf of
+                Just b | unknown e.neBearer -> b
+                _                           -> e.neBearer
+            , neOrigin = fmap (\ o -> case Map.lookup (keyOf o.noParent) known of
+                Just b | unknown o.noParentBearer -> o {noParentBearer = b}
+                _                                 -> o) e.neOrigin }
+          other -> other
+    in if Map.null known then s else s { normLedger = DList.fromList (before <> map fill run) }
 
 -- | The operand path the machine is on now: which operands of which
 -- compounds, innermost first (the sibling-read check's 'ssPath', which
@@ -2119,6 +2154,14 @@ peekWholeNFWithin budget w0 = do
 peekName :: WHNF -> Eval (Maybe Text)
 peekName v = fmap prettyLayout <$> peekWholeNF v
 
+-- | The text the norm log keeps for a party that is a norm's bearer: the party's
+-- 'partyKey' (the key of its ledger), made from the whole value, so that a party has
+-- one text however it was reached. 'Nothing' unless every field has been forced, and
+-- never a text that holds a heap address; peeks, never forces. 'wholeParty' makes the
+-- text a read asks about the same way.
+peekBearer :: WHNF -> Eval (Maybe Text)
+peekBearer v = fmap partyKey <$> peekWholeNF v
+
 -- | The event key for a scrutiny, from the pieces the frame holds. The
 -- stamp is always in hand (it is what the deadline was compared with);
 -- the party is passed when the frame holds it forced, and is then keyed
@@ -2196,7 +2239,7 @@ armNormKey :: Bool -> Bool -> Environment -> MaybeEvaluated -> RAction Resolved 
 armNormKey isPower isAside env party act = do
   mlog <- asks (.deonticLog)
   let site   = rangeOf act
-      arrived = either (const Nothing) (Just . partyKeyWHNF) party
+      arrived = either (const Nothing) (Just . memberKey) party
       -- the party as written: syntax, so rendering it forces nothing (O1).
       -- A party that arrived as a value (an EVERY member) has no written
       -- form here, and its bearer is known anyway.
@@ -2206,10 +2249,14 @@ armNormKey isPower isAside env party act = do
   -- what an ending in this run has kept is the norm it was
   let kept = if Map.member lifecycleKeptUnique env then left else Nothing
       resumes = if isJust kept then Nothing else left
-  (activation, member, name, constant) <- case mlog of
-    Nothing -> pure (0, Nothing, Nothing, Nothing)
+  (activation, member, name, constant, bearerKey) <- case mlog of
+    Nothing -> pure (0, Nothing, Nothing, Nothing, Nothing)
     Just l  -> do
       n <- maybe (liftIO (bumpCounter l.dlActivations site)) pure kept
+      -- a party that arrived as a value (an EVERY member) is kept for a read to work out, as
+      -- one the machine meets is ('naming')
+      for_ (either (const Nothing) Just party) \ p -> when l.dlWriteFates $
+        liftIO (modifyIORef' l.dlParties (Map.insert (site, n) p))
       m <- case arrived of
         Nothing -> pure Nothing
         Just b  -> liftIO (Map.lookup (site, b) <$> readIORef l.dlMembers)
@@ -2224,7 +2271,10 @@ armNormKey isPower isAside env party act = do
       -- takes nothing has its key from the line above, and its name is
       -- learned there too
       nm <- either (const (pure Nothing)) peekName party
-      pure (n, m, nm, constant)
+      -- the text of the party as a whole value, if all of it is in hand; a party that
+      -- arrived with its fields not worked out has none until the machine works them out
+      key <- maybe (either (const (pure Nothing)) peekBearer party) peekBearer constant
+      pure (n, m, nm, constant, key)
   let bearer = maybe arrived (Just . partyKeyWHNF) constant
       -- a party known as a value has no use for its written form
       source' = if isJust constant then Nothing else source
@@ -2250,7 +2300,7 @@ armNormKey isPower isAside env party act = do
       _                           -> enclosingNow l
     _ -> pure []
   pure MkNormKey
-    { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerName = name
+    { nkSite = site, nkActivation = activation, nkBearer = bearer, nkBearerKey = bearerKey, nkBearerName = name
     , nkBearerSource = source', nkModal = act.modal, nkMember = member
     , nkAction = Just (prettyLayout act.action), nkOrigin = origin
     , nkActionHead = actionHeadOf act.action, nkSides = sides, nkEnclosing = enclosing, nkResumes = resumes, nkPower = isPower, nkAside = isAside }
@@ -2357,17 +2407,23 @@ enclosingNow l = do
 bearing :: WHNF -> NormKey -> NormKey
 bearing v k = k {nkBearer = Just (partyKeyWHNF v)}
 
--- | Refresh a key's bearer AND its comparable name, at a site where the
+-- | Refresh a key's bearer AND the two texts made from the whole party, its
+-- key in the norm log and its comparable name, at a site where the
 -- machine has (or may have) forced the party's fields: after the party
--- equality, and at 'ResolveParty'. The name is peeked, never forced, and a
--- name already known is kept if this peek finds a thunk. With the log off
--- this is 'bearing': nothing reads the name.
+-- equality, and at 'ResolveParty'. The two are peeked, never forced, and one
+-- already known is kept if this peek finds a thunk. With the log off this is
+-- 'bearing': nothing reads them.
 naming :: WHNF -> NormKey -> Eval NormKey
 naming v k = asks (.deonticLog) >>= \ case
   Nothing -> pure (bearing v k)
   Just _  -> do
-    name <- peekName v
-    pure (bearing v k) {nkBearerName = name `mplus` k.nkBearerName}
+    whole <- peekWholeNF v
+    -- what a read works out if the party is not whole yet
+    whenDeonticLog \ l -> when l.dlWriteFates $
+      liftIO (modifyIORef' l.dlParties (Map.insert (k.nkSite, k.nkActivation) v))
+    pure (bearing v k)
+      { nkBearerKey = (partyKey <$> whole) `mplus` k.nkBearerKey
+      , nkBearerName = (prettyLayout <$> whole) `mplus` k.nkBearerName }
 
 -- | The site an @EVERY@'s join steps are keyed by: the join line when there
 -- is one, else the whole rule.
@@ -2391,7 +2447,7 @@ armJoinKey kept env d = do
     Just l | l.dlWriteFates -> enclosingNow l
     _                       -> pure []
   pure MkNormKey
-    { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerName = Nothing
+    { nkSite = site, nkActivation = activation, nkBearer = Nothing, nkBearerKey = Nothing, nkBearerName = Nothing
     , nkBearerSource = Nothing, nkModal = d.action.modal, nkMember = Nothing
     , nkAction = Nothing, nkOrigin = origin, nkActionHead = Nothing, nkSides = [], nkEnclosing = enclosing, nkResumes = Nothing, nkPower = False, nkAside = False }
 
@@ -2404,7 +2460,7 @@ registerCast ctx kind members = whenDeonticLog \ l -> liftIO do
       jsite = joinSiteOf ctx.deonton
       total = length members
       entries =
-        [ ((site, partyKeyWHNF mval), MkMemberOf {moJoin = kind, moIndex = i, moTotal = total, moJoinSite = jsite, moJoinRef = normRefOf ctx.norm})
+        [ ((site, memberKey mval), MkMemberOf {moJoin = kind, moIndex = i, moTotal = total, moJoinSite = jsite, moJoinRef = normRefOf ctx.norm})
         | (i, (_, mval)) <- zip [1 ..] members ]
   modifyIORef' l.dlMembers (\ m -> foldl' (\ acc (k, v) -> Map.insert k v acc) m entries)
   modifyIORef' l.dlJoinDone (Map.insert jsite 0)
@@ -3668,6 +3724,28 @@ readNormForcing :: ReadWord -> Rational -> BearerPattern -> DeonticModal -> Reso
 readNormForcing word d who modal con branch site = do
   mlog <- asks (.deonticLog)
   case mlog of
+    -- the parties of the norms that the machine forced and did not work out: a read asks
+    -- whose a norm is, and a party the log knows only as written cannot be told from
+    -- another. The log never forces; the read is the place that may
+    Just l | l.dlWriteFates -> do
+      parties <- liftIO (readIORef l.dlParties)
+      stuck <- filterM (fmap isNothing . peekBearer) (Map.elems parties)
+      bearersWorkedOut stuck word d who modal con branch site
+    _ -> readNormClocks word d who modal con branch site
+
+-- | Work out the parties of norms of the log one after the other, then go on with the read.
+bearersWorkedOut :: [WHNF] -> ReadWord -> Rational -> BearerPattern -> DeonticModal -> Resolved -> ReadBranch -> Maybe SrcRange -> Machine Config
+bearersWorkedOut todo word d who modal con branch site = case todo of
+  []     -> readNormClocks word d who modal con branch site
+  p : ps -> keyParty p (KeyBearers ps word d who modal con branch site)
+
+isBearers :: KeyUse -> Bool
+isBearers = \ case { KeyBearers {} -> True; _ -> False }
+
+readNormClocks :: ReadWord -> Rational -> BearerPattern -> DeonticModal -> Resolved -> ReadBranch -> Maybe SrcRange -> Machine Config
+readNormClocks word d who modal con branch site = do
+  mlog <- asks (.deonticLog)
+  case mlog of
     Just l | l.dlWriteFates -> do
       pending <- liftIO (readIORef l.dlPendingArmed)
       unforced <- firstUnforced (reverse pending)
@@ -3700,6 +3778,8 @@ finishNormRead word d who modal con branch site = do
       -- grows between two guards at one instant: a thunk that holds a read
       -- must not be served at a later guard (R12; 'crNormRead' vetoes 'validFor')
       noteCtxRead noReads { crNormRead = True }
+      -- every entry of a norm says the party that any of them, or the machine, knows
+      completeBearers l
       -- a read inside an operand of RAND, ROR or EVERY is answered from the
       -- log as the operands left it at earlier events, deadlines settled
       -- first (NORM-LOG-SPEC N20), and refused by name where a sibling's entry
@@ -3765,7 +3845,12 @@ finishNormRead word d who modal con branch site = do
       case answerReadWith drops word d pat entries of
         Left r  -> userException (UserError ("a norm-log read (" <> readWordText word <> ") cannot be answered: " <> NormRead.prettyRefusal r))
         Right b -> continueBackward (ValBool b)
-    _ -> userException (UserError ("a norm-log read (" <> readWordText word <> ") ran with the norm log switched off, so it would see no norms"))
+    _ -> readEvalRef (.moment) >>= \ case
+      -- worked out again as of a record, after the run: the log of the run is not there
+      Just _  -> userException (UserError ("a norm-log read (" <> readWordText word <> ") is in a value that a record holds, and the value was not worked out when the record was made"
+        <> " (its first " <> Text.textShow recordingSteps <> " steps were not enough), so the question is asked now, after the run, when there is no norm log to read."
+        <> " Ask the question where the record is made, or earlier in the run."))
+      Nothing -> userException (UserError ("a norm-log read (" <> readWordText word <> ") ran with the norm log switched off, so it would see no norms"))
 
 -- | Read the /current acting party's/ own ledger (M1.5 @RECALL@ semantics).
 currentLedgerEval :: Eval Ledger
@@ -3864,11 +3949,18 @@ wholeParty party todo left next = case todo of
         ("I cannot tell whose record this is: the party has more than " <> Text.textShow maximumPartyParts <> " parts.")
   [] -> do
     whole <- liftIO (readWhole party) >>= maybe (internalException (RuntimeTypeError "a party was not evaluated whole")) pure
-    when (hasNoEquality whole) $ userException $ UserError $ Text.unwords
-      [ "I cannot tell whose record this is: the party,", partyKey whole <> ","
+    when (hasNoEquality whole && not (isBearers next)) $ userException $ UserError $ Text.unwords
+      [ case next of { KeyNormRead {} -> "I cannot tell which party this is:"; _ -> "I cannot tell whose record this is:" }
+      , "the party,", partyKey whole <> ","
       , "holds a value that EQUALS cannot compare, such as a function." ]
-    key <- registerParty whole
-    keyKnown key next
+    case next of
+      -- the text the log keeps for a bearer is made from the whole party the same way
+      -- ('peekBearer'), and a question registers nobody: no ledger is the party's
+      KeyNormRead word d modal con branch site -> readNormForcing word d (BearerIs (partyKey whole)) modal con branch site
+      KeyBearers rest word d who modal con branch site -> bearersWorkedOut rest word d who modal con branch site
+      _ -> do
+        key <- registerParty whole
+        keyKnown key next
   r : rest -> readThunk r >>= \ case
     WHNF v -> wholeParty party (toList v <> rest) (left - 1) next
     _      -> do
@@ -3891,6 +3983,8 @@ keyKnown key = \ case
   KeyOwnWrite cellVal val env mHence site -> do
     acting
     runRecord cellVal val False env mHence Nothing site
+  KeyNormRead word d modal con branch site -> readNormForcing word d (BearerIs key) modal con branch site
+  KeyBearers rest word d who modal con branch site -> bearersWorkedOut rest word d who modal con branch site
   where
     -- the next read or write of this party finds the key
     acting = putCurrentParty (Just (ValString key))
@@ -6333,9 +6427,9 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
         continueExpr env p
     _ -> userException (UserError "the instant of a norm-log read did not evaluate to a number")
   Just (ReadNorm2 word d modal con branch site) ->
-    readNormForcing word d (BearerIs (partyKeyWHNF val)) modal con branch site
+    keyParty val (KeyNormRead word d modal con branch site)
   Just (ReadNorm3 word d who modal con branch site) ->
-    readNormForcing word d who modal con branch site
+    readNormClocks word d who modal con branch site
   Just (EndNormRun before) -> do
     endNormRun before
     continueBackward val
@@ -7481,6 +7575,8 @@ backwardContractFrame val = \ case
           stamp <- assertTime time
           ev <- eventKeyAt stamp (Just ev'party) ev'act
           logStep l (plainStep (Just stamp) (Just ev) (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) named PartyMismatch)
+        -- an event that no duty was waiting for moves the clock of the contract too
+        noteHorizon time
         newTime <- allocateValue time
         tryNextEvent ScrutinizeEvents {party = Right party, time = newTime, norm = named, ..} events
       -- whether the event's party is the obligation's depends on an
@@ -9911,9 +10007,19 @@ anchorInstant = \ case
 unreachableAnchor :: Anchor Resolved -> Machine Config
 unreachableAnchor a = userException (UserError (lifecycleRefusal a))
 
--- | A party as a text, without evaluating any more of it: what the step log knows it
--- by. A field that is not a constant prints as its heap address, evaluated or not, so
--- this is a ledger's key ('keyParty') only for a party with no fields.
+-- | Which member of an @EVERY@ a party is, in the cast register: the value as it stands,
+-- with the heap address of each field. It is an identity of that value and never a party's
+-- text: the roll call files it before any field has been worked out, and the member's own
+-- obligation, armed with the same value, finds it again whatever has been worked out since.
+-- Two equal records written apart are two members; two equal constants are one.
+-- It is compared with no text of the log ('peekBearer').
+memberKey :: WHNF -> Text
+memberKey = partyKeyWHNF
+
+-- | A party as a text, without evaluating any more of it. A field that is not a constant
+-- prints as its heap address, evaluated or not, so this is the text of a party with no
+-- fields only: it is no party's key (see 'peekBearer', 'keyParty'), and a text of the norm
+-- log is never made with it.
 partyKeyWHNF :: WHNF -> Text
 partyKeyWHNF = \ case
   ValString t -> t
@@ -10358,6 +10464,8 @@ patternMatchFailure = withPoppedFrame $ \ case
         v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
       ev <- eventKeyAt stamp (Just ev'party) ev'act
       logStep l (plainStep (Just stamp) (Just ev) (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) norm ActionMismatch)
+    -- an act that is not the one that is owed moves the clock of the contract too
+    noteHorizon time
     newTime <- allocateValue time
     pushFrame $ ContractFrame $ Contract1 ScrutinizeEvents {party = Right party, time = newTime, ..}
     continueRef events
@@ -12825,6 +12933,13 @@ wholeRecord what value
               | mine.crLedgerWrite -> pure $ GivenUp case e of
                   UserEvalException DisplayBudgetExhausted -> UserEvalException (UserError (recordsLate what))
                   _                                        -> e
+              -- the steps that are taken when a record is made ran out: the part is worked out
+              -- when it is wanted, whatever it read before that
+              | UserEvalException DisplayBudgetExhausted <- e               -> pure NotNow
+              -- a read of the norm log that was refused was refused by the log as it stood
+              -- when the record was made. Worked out again after the run there is no log, and
+              -- what it would say is not why it failed
+              | mine.crNormRead                                             -> pure (GivenUp e)
               | otherwise                                                   -> pure NotNow
 
 -- | Why a part of a recorded value that records in its turn was not worked out.

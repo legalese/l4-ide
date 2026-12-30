@@ -1,0 +1,119 @@
+-- What `l4 check` says of a line that ends a part of a contract: under "Said", the shortest
+-- rule that brings each message, with its code; under "Not said", near neighbours that
+-- bring none. The file passes. specs/as-built/until-and-expires.md, B15.
+
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF
+    deliver
+    pay
+    repair
+    claim
+    cancel
+    `return the deposit`
+
+§ `Said`
+
+-- lint/ending-act-is-forbidden
+GIVETH A DEONTIC Party Act
+`forbidden` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Buyer SHANT cancel
+
+-- lint/ending-drops-a-duty
+GIVETH A DEONTIC Party Act
+`a price` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MUST deliver HENCE PARTY Buyer MUST pay
+
+-- lint/ending-drops-an-instalment
+GIVETH A DEONTIC Party Act
+`a second step` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST repair HENCE PARTY Seller MUST pay
+
+-- lint/ending-drops-what-follows
+GIVETH A DEONTIC Party Act
+`inner and outer` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    UNTIL PARTY Seller DOES cancel
+      PARTY Seller MUST deliver
+    HENCE PARTY Seller MUST pay
+
+-- lint/ending-keeps-the-next-round
+GIVETH A DEONTIC Party Act
+`rounds` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a round`
+
+GIVETH A DEONTIC Party Act
+`a round` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST `a round`
+
+-- lint/ending-names-no-act
+GIVETH A DEONTIC Party Act
+`a misspelt act` MEANS
+  UNTIL PARTY Buyer DOES cancle
+    PARTY Seller MUST deliver
+
+-- lint/time-on-an-ending-line (information)
+GIVETH A DEONTIC Party Act
+`a time` MEANS
+  UNTIL PARTY Buyer DOES cancel WITHIN 5
+    PARTY Seller MUST deliver
+
+-- lint/ban-ends-with-the-term (information)
+GIVETH A DEONTIC Party Act
+`a ban` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller SHANT claim
+
+-- lint/duty-after-the-last-day
+GIVETH A DEONTIC Party Act
+`too late` MEANS
+  EXPIRES ON 10
+    PARTY Seller MUST deliver WITHIN 11
+
+-- lint/exit-by-ror
+GIVETH A DEONTIC Party Act
+`a way out` MEANS
+  (PARTY Seller MUST deliver) ROR (PARTY Buyer MAY cancel)
+
+§ `Not said`
+
+GIVETH A DEONTIC Party Act
+`the seller's own next step` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MUST deliver HENCE PARTY Seller MUST repair
+
+GIVETH A DEONTIC Party Act
+`after a permission` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MAY deliver HENCE PARTY Buyer MUST pay
+
+GIVETH A DEONTIC Party Act
+`the next round after the remedy` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    `a late round`
+
+GIVETH A DEONTIC Party Act
+`a late round` MEANS
+  PARTY Seller MUST deliver WITHIN 5 LEST PARTY Seller MUST pay HENCE `a late round`
+
+GIVETH A DEONTIC Party Act
+`each round with its ending` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MUST deliver WITHIN 5 LEST `each round with its ending`
+
+GIVETH A DEONTIC Party Act
+`any act` MEANS
+  UNTIL PARTY Buyer DOES anything PROVIDED TRUE
+    PARTY Seller MUST deliver
+
+GIVETH A DEONTIC Party Act
+`a ban with its own ending` MEANS
+  PARTY Seller SHANT claim UNTIL PARTY Buyer DOES cancel
+
+GIVETH A DEONTIC Party Act
+`a remedy with no last day before it` MEANS
+  EXPIRES ON 10
+    PARTY Seller MUST deliver LEST PARTY Seller MUST pay

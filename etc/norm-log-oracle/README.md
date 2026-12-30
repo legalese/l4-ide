@@ -41,6 +41,7 @@ The run fails, and names the family or the read, when:
 - a read differs and none of its flags has a row in `known.json`;
 - `l4` refuses more of a family's reads than that family's own bound in `families.json`;
 - `l4` stops with a text that is no known refusal (`REFUSALS` in `run.py`), gives no result, or refuses the file;
+- `l4` says that it knows a record party only as it was written, where every norm of that party that the read can be about has met an event;
 - a hand-written case that was answered is now refused;
 - a row of `known.json` no longer differs;
 - a rule of the oracle can be made wrong and no read notices, and `known.json` does not list it.
@@ -98,10 +99,11 @@ A few cannot be told from the right rule; `known.json` lists them with the reaso
 A contract is named `family:seed`, and the same name always gives the same contract and trace (`gen.py`, `families.json`).
 The reads are aimed with the oracle, at norms that exist at that point of the trace, so a change to the oracle can move some of them.
 
-The fast set has 397 contracts from ten families and the hand-written cases of `regressions/`.
+The fast set has 415 contracts from eleven families and the hand-written cases of `regressions/`.
 It was chosen on 28 December 2026 in two steps.
 The first is the first few seeds of each shape of each family, 331 contracts.
 The second is a greedy cover: contracts were added, from the large run and from further seeds of the shapes in question, aiming at four reads of three contracts for each rule in `mutants.py`.
+The family `records` was added on 30 December 2026, with the first two seeds of each of its nine shapes, 18 contracts.
 A few rules that no family reaches with an answered read are noticed only by hand-written cases.
 The least that any rule has, of those that can be noticed, is three reads of two contracts.
 
@@ -110,12 +112,12 @@ Each read has the oracle's answer, and says whether `l4` answers it, refuses it 
 `rules-the-families-do-not-reach.json` holds cases for rules, not for faults.
 To add a case, copy a file, write the answer from the documents, and run the selftest.
 
-Each family's bound on refused reads is the share measured on the build of 28 December 2026 plus five percentage points, rounded up.
+Each family's bound on refused reads is the share measured on the build of 28 December 2026 (for `records`, 30 December 2026) plus five percentage points, rounded up.
 Raise one only with the reason for the new refusals in the pull request.
 
 ## The large run
 
-`run.py large` runs all ten families at full size: 3,695 contracts and 126,410 reads, about four minutes with four processes on a laptop.
+`run.py large` runs all eleven families at full size: 3,785 contracts and 129,110 reads, about four minutes with four processes on a laptop.
 CI does not run it.
 Run it after a change to how a contract runs, to the norm log or to the oracle.
 On 28 December 2026, on a build of `unstable` with the fix for #1479, it gave:
@@ -135,6 +137,10 @@ On 28 December 2026, on a build of `unstable` with the fix for #1479, it gave:
 | all            |     3,695 | 126,410 |           6,223 |  111,729 | 111,725 |      4 |   8,458 |  7.0% |        24,004 |
 
 All 4 differences belong to the row for #1481.
+
+The family `records` is later than that table.
+On 30 December 2026 its 90 contracts gave 2,700 reads put, 134 of them after the clock, 2,292 answered, all of which agree (500 of them flagged), and 274 refused, 10.7%.
+Of the refused reads, 38 ask about a record party that no event has met: `l4` knows such a party only as it was written, where it knows a name from the start.
 
 ## What it does not cover
 

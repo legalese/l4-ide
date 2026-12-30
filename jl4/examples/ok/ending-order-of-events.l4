@@ -1,0 +1,262 @@
+-- Which event counts first when a part of a contract is ended, and what follows the ending.
+-- specs/as-built/until-and-expires.md, B6 to B11.
+--
+-- The comment above each trace says what it is to give.
+
+DECLARE Party IS ONE OF Seller, Buyer
+DECLARE Act IS ONE OF
+    deliver
+    pay
+    repair
+    claim
+    cancel
+    `return the deposit`
+
+§ `The act and a duty on one day`
+
+GIVETH A DEONTIC Party Act
+sale MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller MUST deliver WITHIN 10
+  HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+
+GIVETH A DEONTIC Party Act
+secret MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Seller SHANT claim
+
+GIVETH A DEONTIC Party Act
+`no cancelling` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    PARTY Buyer SHANT cancel
+
+GIVETH A DEONTIC Party Act
+`cancelling watched from beside` MEANS
+  (UNTIL PARTY Buyer DOES cancel
+     PARTY Seller MUST deliver WITHIN 10)
+  RAND PARTY Buyer SHANT cancel WITHIN 20
+
+-- FULFILLED: all was done before the act, so nothing follows, and a note says so
+#TRACE sale AT 0 WITH
+  PARTY Seller DOES deliver AT 10
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 15: the delivery is let go, and the deposit is not returned
+#TRACE sale AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  PARTY Seller DOES deliver AT 10
+  WAITUNTIL 100
+
+-- two breaches: the delivery, day 10, and the deposit, day 16
+#TRACE sale AT 0 WITH
+  PARTY Buyer DOES cancel AT 11
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE sale AT 0 WITH
+  PARTY Buyer DOES cancel AT 11
+  PARTY Seller DOES `return the deposit` AT 12
+  WAITUNTIL 100
+
+-- breach, day 10
+#TRACE secret AT 0 WITH
+  PARTY Seller DOES claim AT 10
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED
+#TRACE secret AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  PARTY Seller DOES claim AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: the act that ends the ban is not judged by it
+#TRACE `no cancelling` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach, day 10: what stands beside the part sees the act
+#TRACE `cancelling watched from beside` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+§ `Whose act, and when`
+
+GIVETH A DEONTIC Party Act
+`sale, once paid` MEANS
+  PARTY Buyer MUST pay WITHIN 20
+  HENCE (UNTIL PARTY Buyer DOES cancel WITHIN 5
+           PARTY Seller SHANT claim
+         HENCE PARTY Seller MUST `return the deposit` WITHIN 5)
+
+-- breach, day 10: the seller cannot end it
+#TRACE sale AT 0 WITH
+  PARTY Seller DOES cancel AT 5
+  WAITUNTIL 100
+
+-- breach, day 6: an act before the part began ends nothing
+#TRACE `sale, once paid` AT 0 WITH
+  PARTY Buyer DOES cancel AT 3
+  PARTY Buyer DOES pay AT 4
+  PARTY Seller DOES claim AT 6
+  WAITUNTIL 100
+
+-- breach, day 14: five days from the beginning of the part
+#TRACE `sale, once paid` AT 0 WITH
+  PARTY Buyer DOES pay AT 4
+  PARTY Buyer DOES cancel AT 9
+  WAITUNTIL 100
+
+-- breach, day 11: too late to end it
+#TRACE `sale, once paid` AT 0 WITH
+  PARTY Buyer DOES pay AT 4
+  PARTY Buyer DOES cancel AT 10
+  PARTY Seller DOES claim AT 11
+  WAITUNTIL 100
+
+§ `The last day`
+
+GIVETH A DEONTIC Party Act
+lease MEANS
+  EXPIRES ON 10
+    PARTY Seller SHANT claim
+  HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+
+GIVETH A DEONTIC Party Act
+job MEANS
+  EXPIRES ON 10
+    PARTY Seller MUST deliver
+  HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`job, nothing after` MEANS
+  EXPIRES ON 10
+    PARTY Seller MUST deliver
+
+GIVETH A DEONTIC Party Act
+`job, once paid` MEANS
+  PARTY Buyer MUST pay WITHIN 20
+  HENCE (EXPIRES ON 10
+           PARTY Seller MUST deliver
+         HENCE PARTY Seller MUST `return the deposit` WITHIN 5)
+
+GIVETH A DEONTIC Party Act
+`ten days, once paid` MEANS
+  PARTY Buyer MUST pay WITHIN 20
+  HENCE (EXPIRES AFTER 10
+           PARTY Seller MUST deliver)
+
+-- breach, day 10: the last day is inside
+#TRACE lease AT 0 WITH
+  PARTY Seller DOES claim AT 10
+  PARTY Seller DOES `return the deposit` AT 11
+  WAITUNTIL 100
+
+-- breach, day 15: the deposit is due once the last day is over, and the ban has ended
+#TRACE lease AT 0 WITH
+  PARTY Seller DOES `return the deposit` AT 10
+  PARTY Seller DOES claim AT 11
+  WAITUNTIL 100
+
+-- breach, day 15: the last day comes although all was done
+#TRACE job AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  WAITUNTIL 100
+
+-- FULFILLED at once
+#TRACE `job, nothing after` AT 0 WITH
+  PARTY Seller DOES deliver AT 4
+  WAITUNTIL 5
+
+-- two breaches: the delivery, day 10, and the deposit, day 15
+#TRACE `job, once paid` AT 0 WITH
+  PARTY Buyer DOES pay AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: over before it began, and a note says so
+#TRACE `job, once paid` AT 0 WITH
+  PARTY Buyer DOES pay AT 11
+  WAITUNTIL 100
+
+-- breach, day 14: counted from the beginning of the part
+#TRACE `ten days, once paid` AT 0 WITH
+  PARTY Buyer DOES pay AT 4
+  WAITUNTIL 100
+
+§ `Several endings of one part`
+
+GIVETH A DEONTIC Party Act
+`three ways out` MEANS
+  UNTIL PARTY Buyer DOES cancel HENCE (PARTY Buyer MUST pay WITHIN 5)
+  UNTIL PARTY Seller DOES cancel HENCE (PARTY Seller MUST `return the deposit` WITHIN 5)
+  EXPIRES ON 10 HENCE (PARTY Seller MUST repair WITHIN 5)
+    PARTY Seller SHANT claim
+
+-- breach by the buyer, day 9: the act written first
+#TRACE `three ways out` AT 0 WITH
+  PARTY Buyer DOES cancel AT 4
+  PARTY Seller DOES cancel AT 4
+  WAITUNTIL 100
+
+-- breach by the seller, day 9: the deposit
+#TRACE `three ways out` AT 0 WITH
+  PARTY Seller DOES cancel AT 4
+  PARTY Buyer DOES cancel AT 4
+  WAITUNTIL 100
+
+-- breach by the buyer, day 15: an act on the last day comes before its end
+#TRACE `three ways out` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach by the seller, day 15: the repair
+#TRACE `three ways out` AT 0 WITH
+  PARTY Buyer DOES cancel AT 11
+  WAITUNTIL 100
+
+§ `A part inside a part`
+
+GIVETH A DEONTIC Party Act
+project MEANS
+  UNTIL PARTY Buyer DOES cancel
+    UNTIL PARTY Seller DOES cancel
+      PARTY Seller SHANT claim
+    HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+  HENCE PARTY Buyer MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`one act for both` MEANS
+  UNTIL PARTY Buyer DOES cancel
+    UNTIL ANY PARTY DOES cancel
+      PARTY Seller SHANT claim
+    HENCE PARTY Seller MUST `return the deposit` WITHIN 5
+  HENCE PARTY Buyer MUST pay WITHIN 5
+
+GIVETH A DEONTIC Party Act
+`a side of an ROR` MEANS
+  (UNTIL PARTY Buyer DOES cancel
+     PARTY Seller MUST deliver WITHIN 20)
+  ROR (PARTY Seller MUST repair WITHIN 30)
+
+-- breach by the buyer, day 15: the deposit is let go
+#TRACE project AT 0 WITH
+  PARTY Seller DOES cancel AT 8
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- two breaches: the deposit, day 9, and the price, day 15
+#TRACE project AT 0 WITH
+  PARTY Seller DOES cancel AT 4
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- breach by the buyer, day 15: only what follows the outer ending begins
+#TRACE `one act for both` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100
+
+-- FULFILLED: the part was ended, and that side is chosen
+#TRACE `a side of an ROR` AT 0 WITH
+  PARTY Buyer DOES cancel AT 10
+  WAITUNTIL 100

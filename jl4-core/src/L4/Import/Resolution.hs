@@ -308,6 +308,7 @@ data TypeCheckWithDepsResult = TypeCheckWithDepsResult
   , tcdSectionPaths :: SectionPaths
     -- ^ Where each visible binding was defined, section-wise, including those
     -- reached through imports. See 'L4.TypeCheck.Types.SectionPaths'.
+  , tcdOperatorInputs :: TypeCheck.OperatorInputs
   , tcdImplicitReaders :: Set Unique
     -- ^ Definitions with a non-empty read-set, this module's and its imports'.
     -- See 'L4.TypeCheck.Types.CheckResult.implicitReaders'.
@@ -462,6 +463,7 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
                 , tcdResolvedImports = resolvedImports
                 , tcdUri = uri
                 , tcdSectionPaths = result.sectionPaths
+                , tcdOperatorInputs = result.operatorInputs
                 , tcdImplicitReaders = result.implicitReaders
                 , tcdUntypedAssumeReaders = result.untypedAssumeReaders
                 , tcdInputDefaults = result.inputDefaults
@@ -498,6 +500,9 @@ combineResolvedImports uri imports =
         , TypeCheck.overloadedCallees = Map.empty
         , TypeCheck.openedPhraseReads = Set.empty
         , TypeCheck.openedCaptures = []
+        , TypeCheck.libraryChoices = []
+        , TypeCheck.builtinChoices = []
+        , TypeCheck.defaultedBuiltins = []
         , TypeCheck.deferralMemo = Nothing
         }
     , finalEnv
@@ -539,9 +544,12 @@ combineResolvedImports uri imports =
              , TypeCheck.overloadedCallees = Map.empty
              , TypeCheck.openedPhraseReads = Set.empty
              , TypeCheck.openedCaptures = []
+             , TypeCheck.libraryChoices = []
+             , TypeCheck.builtinChoices = []
+             , TypeCheck.defaultedBuiltins = []
              , TypeCheck.deferralMemo = Nothing
              }
-         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.implicitReaders r.inputDefaults r.untypedAssumeReaders
+         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.operatorInputs r.implicitReaders r.inputDefaults r.untypedAssumeReaders
          )
 
 -- | Update a module's import declarations with resolved URIs.

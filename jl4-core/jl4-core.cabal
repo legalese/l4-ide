@@ -256,6 +256,7 @@ library
     L4.Yscript.Emit
     L4.Utils.IntervalMap
     L4.Utils.RevList
+    L4.PeriodWords
     L4.Utils.Ratio
     L4.Coverage.Rungs
     L4.Crypto.SHA1
@@ -292,6 +293,8 @@ test-suite jl4-core-test
     TemporalContextSpec
     UnifySpec
     WarningViableForkSpec
+    BuiltinOverloadsSpec
+    BuiltinBesideScaleSpec
     DeprecatedAssumeSpec
     DeprecatedTypicallySpec
     PresumptionSpec

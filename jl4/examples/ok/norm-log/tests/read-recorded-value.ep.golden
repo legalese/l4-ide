@@ -1,0 +1,16 @@
+-- A question inside a recorded value, with a record as the party (legalese/l4-ide#1595). The listing of `owed`
+-- used to say that the question "ran with the norm log switched off", which is not why it was refused: it was
+-- worked out again after the run. Alice's payment is still owed at 3, so the answer is TRUE and is recorded.
+
+DECLARE Person HAS name IS A STRING
+DECLARE Act IS ONE OF pay, look
+alice MEANS Person "Alice"
+clerk MEANS Person "Clerk"
+
+c MEANS
+  (PARTY alice MUST pay)
+  RAND (PARTY clerk MUST look
+        HENCE COMMIT `owed` IS (LIST (OUTSTANDING (PARTY alice MUST pay) AS OF 3)) HENCE FULFILLED)
+
+#TRACE c AT 0 WITH
+  PARTY clerk DOES look AT 3

@@ -1,0 +1,7 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+builtin-beside-time-library.l4:13:1-16:
+  4
+builtin-beside-time-library.l4:17:1-41:
+  3600

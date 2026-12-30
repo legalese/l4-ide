@@ -113,6 +113,7 @@ import L4.Parser.ResolveAnnotation (pickDesc)
 import L4.Parser.SrcSpan (inRange, prettySrcRange, prettySrcRangeM, SrcPos (..), SrcRange (..), zeroSrcPos)
 import L4.Print (clauseBodies, docText, hasInferenceVariable, prettyLayout, prettyTypeForDisplay, printActionPattern, quotedName)
 import Data.Ratio (denominator)
+import L4.PeriodWords (periodWords)
 import L4.Utils.Ratio (prettyRatio, prettyRatioExact)
 import L4.Instant (isDatedStart)
 import L4.Syntax
@@ -172,6 +173,9 @@ mkInitialCheckState substitution =
     , overloadedCallees = Map.empty
     , openedPhraseReads = Set.empty
     , openedCaptures = []
+    , libraryChoices = []
+    , builtinChoices = []
+    , defaultedBuiltins = []
     , deferralMemo = Nothing
     }
 
@@ -190,6 +194,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
     , visibleInputDefaults = Map.empty
+    , importedOperatorInputs = Map.empty
     , importedImplicitReaders = Set.empty
     , importedUntypedAssumeReaders = Map.empty
     , inNonexhaustiveDecide = False
@@ -356,10 +361,18 @@ doCheckProgramWithDependencies checkState checkEnv program =
         (errs, (rprog, topEnv, localMixfixRegistry)) = runWith w
       in
         -- might be nicer to be able to do this within the inferProgram call / at the end of it
-        case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs)) checkEnv s of
+        let env = extendEnv topEnv checkEnv
+            -- A built-in meaning that was taken because nothing said what an
+            -- input was (legalese/l4-ide#1526) is checked again now that the
+            -- whole module has had its say.
+            defaultErrors =
+              [ MkCheckErrorWithContext (AmbiguousTermError c.used c.candidates) c.at
+              | c <- reverse s.defaultedBuiltins
+              , unsettledBuiltinChoice env.entityInfo s.substitution c
+              ]
+        in case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs ++ defaultErrors)) checkEnv s of
           (w', s') ->
             let (moreErrs, substErrs) = runWith w'
-                env = extendEnv topEnv checkEnv
                 -- Combine mixfix registry from imports with this module's local definitions
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
@@ -436,6 +449,8 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   [ MkCheckErrorWithContext (CheckWarning (EndingRemark n)) None
                   | n <- endingNotices MkRender {expr = prettyLayout, pat = docText . printActionPattern, fulfilled = fulfilRef, constructor = isDeclared} rprog
                   ]
+                operatorInputs =
+                  defaultedInputs rprog s.defaultedBuiltins checkEnv.importedOperatorInputs
                 isDeclared r = case Map.lookup (getUnique r) env.entityInfo of
                   Just (_, KnownTerm _ Constructor) -> True
                   _ -> False
@@ -485,13 +500,14 @@ doCheckProgramWithDependencies checkState checkEnv program =
                            ++ [ MkCheckErrorWithContext (EndsBecauseNoted n) None | n <- notes ]
             in MkCheckResult
               { program = zonkDecodeTargets s'.substitution typeParams rprog
+              , operatorInputs
               , implicitReaders =
                   Discharge.implicitReaders checkEnv.importedImplicitReaders rprog
               , untypedAssumeReaders =
                   Export.untypedAssumeReaders checkEnv.importedUntypedAssumeReaders rprog
               , inputDefaults =
                   Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
-              , errors = others ++ cycleWarns
+              , errors = map (noteDefaultedInput env.entityInfo operatorInputs) (others ++ cycleWarns)
               , substitution = s'.substitution
               , environment = env.environment
               , entityInfo = env.entityInfo
@@ -1280,6 +1296,121 @@ combineEnvironmentEntityInfo env ei =
     (_, ce) <- ei Map.!? unique
     pure $ Map.singleton rn [ce]
   catUnq a b = nub $ a <> b -- if there are multiple of the same checkEntity, throw them out
+
+-- | The 'OperatorInputs' of a module and of its imports: for each @+@ or @-@
+-- that was read as the built-in one because nothing said what its operands
+-- were, the inputs that stand as an operand of it and state no type; and the
+-- inputs with no type that a rule passes, as they are, to one of those.
+defaultedInputs :: Module Resolved -> [BuiltinChoice] -> OperatorInputs -> OperatorInputs
+defaultedInputs program choices imported = passedOn (Map.union direct imported)
+  where
+    direct =
+      Map.fromList
+        [ (key, "the `" <> symbol <> "` in it was read as the one on numbers.")
+        | c <- choices
+        , c.decided
+        , Just symbol <- [operator (rawName c.used)]
+        , Just at <- [rangeOf =<< innermost c.at]
+        , operand <- Map.findWithDefault [] at operands
+        , (_, key) <- declaring operand
+        ]
+    -- follow the calls until no further input is found
+    passedOn known
+      | Map.null known || Map.size next == Map.size known = known
+      | otherwise = passedOn next
+      where
+        next =
+          Map.union known $ Map.fromList
+            [ ( key
+              , "it goes to " <> quotedName callee <> ", where the type was settled by reading an operator as the one on numbers."
+              )
+            | App _ f args <- exprs
+            , (j, arg) <- zip [1 ..] args
+            , Map.member (getUnique f, j) known
+            , let callee = getActual f
+            , operand <- bare arg
+            , (_, key) <- declaring operand
+            ]
+    -- the rule inputs with no type that have this 'Unique', with their rule's
+    -- name: the rule may enclose the one that uses it (a @WHERE@)
+    declaring operand = Map.findWithDefault [] operand declarations
+    declarations =
+      Map.fromListWith (<>)
+        [ (operand, [(name, (getUnique name, i))])
+        | MkDecide _ (MkTypeSig _ (MkGivenSig _ headed) _) (MkAppForm _ name args _) body <- decides
+          -- the inputs are written at the head of the rule, or, where it has none
+          -- there, by the @GIVEN .. YIELD@ that is its body
+        , let givens
+                | null headed, null args = yielded body
+                | otherwise = headed
+        , (i, input) <- zip [1 ..] (if null args then map givenName givens else args)
+        , let operand = getUnique input
+        , and [ unwritten t | g@(MkOptionallyTypedName _ _ t _) <- givens, getUnique (givenName g) == operand ]
+        ]
+    -- the @GIVEN .. YIELD@ of a body, which a @WHERE@ can stand around
+    yielded = \ case
+      Lam _ (MkGivenSig _ givens) _ -> givens
+      Where _ e _ -> yielded e
+      LetIn _ _ e -> yielded e
+      _ -> []
+    decides = Optics.toListOf (gplate @(Decide Resolved) Optics.% Optics.cosmosOf (gplate @(Decide Resolved))) program
+    exprs = Optics.toListOf (gplate @(Expr Resolved) Optics.% cosmosExpr) program
+    -- the operands of every operator, by where it is written
+    operands =
+      Map.fromListWith (<>)
+        [ (at, names)
+        | e <- exprs
+        , let names = operandsOf e
+        , not (null names)
+        , Just at <- [rangeOf e]
+        ]
+    givenName (MkOptionallyTypedName _ n _ _) = n
+    -- no type, or the variable that 'inferLamGivens' gives an input with none
+    unwritten = \ case
+      Nothing -> True
+      Just InfVar {} -> True
+      _ -> False
+    operator = \ case
+      n | n == rawName plusName -> Just "+"
+        | n == rawName minusName -> Just "-"
+      _ -> Nothing
+    -- the operator's own expression
+    innermost = \ case
+      WhileCheckingExpression e _ -> Just e
+      WhileCheckingDecide _ up -> innermost up
+      WhileCheckingDeclare _ up -> innermost up
+      WhileCheckingAssume _ up -> innermost up
+      WhileCheckingPattern _ up -> innermost up
+      WhileCheckingType _ up -> innermost up
+      None -> Nothing
+    operandsOf = \ case
+      Plus _ a b -> bare a <> bare b
+      Minus _ a b -> bare a <> bare b
+      App _ _ [a, b] -> bare a <> bare b
+      _ -> []
+    bare = \ case
+      Var _ n -> [getUnique n]
+      App _ n [] -> [getUnique n]
+      _ -> []
+
+-- | Turn a mismatch at a use of one of the 'OperatorInputs' into the one that
+-- names the operator.
+noteDefaultedInput :: EntityInfo -> OperatorInputs -> CheckErrorWithContext -> CheckErrorWithContext
+noteDefaultedInput entities inputs err@(MkCheckErrorWithContext kind ctx) = case kind of
+  TypeMismatch ec@(ExpectAppArgContext False rule i) expected given
+    | Just op <- Map.lookup (getUnique rule, i) inputs -> noted op rule ec expected given
+  TypeMismatch ec@(ExpectNamedArgContext rule input) expected given
+    | Just (_, KnownTerm ty _) <- Map.lookup (getUnique rule) entities
+    , Just i <- List.elemIndex (Just (rawName (getActual input))) (inputNames ty)
+    , Just op <- Map.lookup (getUnique rule, i + 1) inputs -> noted op rule ec expected given
+  _ -> err
+  where
+    noted op rule ec expected given =
+      MkCheckErrorWithContext (DefaultedInputMismatch op rule ec expected given) ctx
+    inputNames = \ case
+      Forall _ _ t -> inputNames t
+      Fun _ params _ -> [ rawName . getActual <$> n | MkOptionallyNamedType _ n _ <- params ]
+      _ -> []
 
 -- | Can be used to apply the final substitution after type-checking, expanding
 -- inference variables whenever possible.
@@ -4206,7 +4337,10 @@ checkEndingAct partyT actionT given (MkEndingAct ann who action opens due) = do
 checkLastDay :: LastDay Name -> Check (LastDay Resolved)
 checkLastDay day = case day of
   OnDay ann e       -> OnDay ann <$> oneOf e [number, date]
-  AfterLength ann e -> AfterLength ann <$> oneOf e [number, period]
+  AfterLength ann e -> do
+    eR <- oneOf e [number, period]
+    checkWrittenCount EdgeAfter eR
+    pure (AfterLength ann eR)
   where
     oneOf e ts = softprune $ errorContext (WhileCheckingExpression e) do
       (re, rt) <- inferExpr e
@@ -4512,6 +4646,7 @@ checkDeadline pos = onLine . \ case
             `orElseKeepAll` checkExpr (durationCtx ma) d number
       JoinLineDeadline -> checkExpr (durationCtx ma) d number
     maR <- traverse (checkAnchor EdgeWithin pos) ma
+    checkWrittenCount EdgeWithin dR
     pure (MkDeadline dann dR maR)
   edge@(MkBefore dann e) -> do
     case pos of
@@ -4555,12 +4690,65 @@ checkOpening (MkOpening oann d ma) = do
     pure (re', t)
   maR <- traverse (checkAnchor EdgeAfter ActDeadline) ma
   when (plainTypeEq dT date) $ forM_ ma (addError . AbsoluteEdgeAnchored)
+  checkWrittenCount EdgeAfter dR
   pure (MkOpening oann dR maR)
   where
     accept :: Type' Resolved -> Type' Resolved -> Check (Type' Resolved)
     accept t rt = do
       ok <- unify t rt
       if ok then pure t else empty
+
+-- | The count of an edge's duration, when the edge writes it out: a number
+-- (@AFTER -3@, @WITHIN 30@), or the one number given to a period word of the
+-- periods library (@WITHIN 2 months@). With the word, in the library's own
+-- spelling of it (@months@, @month@, @weeks@, @day@, @calendar days@, …). A
+-- count that is computed (@AFTER (0 MINUS 3)@, a name) is none of these, and
+-- no check can read it. The number itself is given beside the word, for the
+-- range of an error.
+--
+-- The word is the one the library's definition has, found by where the
+-- function was defined and not by how the call is spelled: a function of one's
+-- own that is also called @months@ is not the library's, and counts what its
+-- author says it counts.
+writtenCount :: Expr Resolved -> Maybe (Maybe Text, Expr Resolved, Rational)
+writtenCount = \ case
+  e | Just r <- written e -> Just (Nothing, e, r)
+  App _ f [e] | Just r <- written e -> (\w -> (Just w, e, r)) <$> libraryPeriodWord f
+  AppNamed _ f [MkNamedExpr _ _ e] _ | Just r <- written e -> (\w -> (Just w, e, r)) <$> libraryPeriodWord f
+  _ -> Nothing
+  where
+    -- a number, or a percentage of one (@150% months@ is a month and a half)
+    written = \ case
+      Lit _ (NumericLit _ r) -> Just r
+      Percent _ (Lit _ (NumericLit _ r)) -> Just (r / 100)
+      _ -> Nothing
+    -- 'libraryFile', not a file name: a module of the author's own that is
+    -- called @periods.l4@ is not the library (decided by Claude 2026-12-29,
+    -- pending Meng's review; the library read from a place 'libraryFile' does
+    -- not know keeps the refusal at run time, in @periods.l4@).
+    libraryPeriodWord f = do
+      word <- Text.stripPrefix "_ " (unqualifiedNameToText (getOriginal f))
+      guard (word `elem` map fst periodWords)
+      guard (libraryFile (getUnique f).moduleUri == Just "periods.l4")
+      pure word
+
+-- | Card A8 (EVERY-EACH-QUANTIFIER-SPEC §2.6, ruled 2026-09-21): a negative
+-- count written out after @AFTER@ or @WITHIN@ is refused, on both edges; and
+-- card U5 (DATE-LIBRARY-SPEC R-D3, option A, ruled 2026-12-02): a count of
+-- months or years that is not a whole number is refused. A count that is
+-- worked out is not read here: the periods library refuses a fractional one
+-- when the contract runs (legalese/l4-ide#1573).
+--
+-- Card A8 speaks of the two edges of a window; the count after @EXPIRES AFTER@
+-- is held to it as well, a term that ends before it begins being the same slip
+-- (decided by Claude 2026-12-29, pending Meng's review).
+checkWrittenCount :: EdgeWord -> Expr Resolved -> Check ()
+checkWrittenCount edge e = case writtenCount e of
+  Just (word, count, r)
+    | r < 0 -> addError (NegativeWindowOffset edge count r)
+    | Just w <- word, w `elem` ["months", "month", "years", "year"], denominator r /= 1 ->
+        addError (NonWholePeriodCount count w r)
+  _ -> pure ()
 
 -- | The empty-window check (EVERY-EACH-QUANTIFIER-SPEC §5.1.2.2, RULED
 -- 2026-09-16): it applies ONLY to the explicitly anchored closing edge.
@@ -11353,6 +11541,12 @@ prettyCheckError (KindError k ts)                          =
   ]
 prettyCheckError (TypeMismatch ec expected given)          =
   prettyTypeMismatch ec expected given
+prettyCheckError (DefaultedInputMismatch why rule ec expected given) =
+  prettyTypeMismatch ec expected given
+  ++
+  [ ""
+  , quotedName (getActual rule) <> " states no type for this input, so " <> why
+  ]
 prettyCheckError (InconsistentNameInSignature n Nothing)   =
   [ "The names in a type signature must match those in the definition."
   , ""
@@ -12320,6 +12514,24 @@ prettyCheckError (EmptyWindow _ d1 d2) =
   , "for d2 after that — the window [a+d1, a+d1+d2] — drop the anchor from the"
   , "WITHIN: bare AFTER d1 WITHIN d2 counts the WITHIN from the instant the"
   , "window opened. To keep both edges on one anchor, make d2 at least d1."
+  ]
+prettyCheckError (NegativeWindowOffset edge _ r) =
+  [ edgeWordText edge <> " counts forward, so the count written after it cannot be negative: this one is " <> prettyRatio r <> "."
+  , ""
+  , "A window opens, and a deadline falls, a count after the day it is counted from."
+  , "If the minus sign is a slip, write the count without it. If the sign comes"
+  , "from the facts of a case, give the count as a name, and the rule that works"
+  , "it out says what it is, and the window then opens, or the deadline falls,"
+  , "before the day it is counted from."
+  ]
+prettyCheckError (NonWholePeriodCount _ word r) =
+  [ "A period of " <> Text.dropWhileEnd (== 's') word <> "s counts whole " <> Text.dropWhileEnd (== 's') word <> "s: " <> prettyRatioExact r <> " is not a whole number."
+  , ""
+  , "A month or a year is not a fixed number of days, so a part of one has no agreed"
+  , "last day, and a deadline that quietly counted only the whole ones would be a"
+  , "different deadline from the one written. Write a whole count (2 months, or 18"
+  , "months in place of 1.5 years), or count days (WITHIN 45 days), where a fraction"
+  , "is allowed."
   ]
 prettyCheckError (BeforeOnJoinLine _) =
   [ "BEFORE <date> is not accepted on a join line (ONCE … / UPON EACH …) —"

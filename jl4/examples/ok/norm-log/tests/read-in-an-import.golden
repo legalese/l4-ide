@@ -1,0 +1,10 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-in-an-import.l4:8:1-9:29:
+  (PARTY Alice MUST pay WITHIN 7 HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 3
+  Norm log:
+    FATE armed MUST pay   [bearer=Alice, effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Clerk, effective=0, observed=0, activation=1]
+    FATE performed MUST look   [bearer=Clerk, effective=3, observed=3, activation=1]

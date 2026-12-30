@@ -1,9 +1,9 @@
 # Ladder Diagrams 2026 — Design Document
 
-Status, checked 2026-12-29 against `unstable` 3e958e4345: much of this is built on `unstable`: the layout (`ts-shared/ladder-core`, §5) and the drawing for any web page (`ts-shared/ladder-svg`), which two of the demonstration sites use.
-The editor does not use `ladder-svg`: it draws with the view in `ts-shared/l4-ladder-visualizer`, which is `main`'s but for a few lines and lays out with `ladder-core`.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: much of this is built on `unstable`: the layout (`ts-shared/ladder-core`, §5) and the drawing for any web page (`ts-shared/ladder-svg`), which two of the demonstration sites use; for a reader who starts from `main`: [the ladder on any web page](../../as-built/ladder-and-compiled-backend.md).
+The editor does not use `ladder-svg`: it draws with the view in `ts-shared/l4-ladder-visualizer`, which is `main`'s but for some lines and has a layout of its own (`look.ts`); from `ladder-core` it takes the tree and its values.
 Dagre, which the text below calls current, is in neither tree.
-`main` has `ladder-core` and not `ladder-svg`.
+`main` has neither `ladder-svg` nor the layout: its `ladder-core` is the tree, its decoding and its values.
 
 **Status:** Draft v1, written design-first; much of it has since been built. §14 is the status board, and §22, §24's I-b and I-d, §25's "What was built", §26 and §27 each say what shipped; §28 describes the code in the change that adds it.
 **Branch:** `mengwong/ladder-diagrams-3` · worktree `~/src/legalese/l4wt/ladder-diagrams-3`
@@ -1011,7 +1011,7 @@ NNF as the second view.
 
 A leaf's value has a **provenance** the ladder should show: did it come from the user
 (or real data), or is it riding a **rebuttable presumption** the user hasn't confirmed?
-This is L4's **TYPICALLY** — `x IS A BOOLEAN TYPICALLY TRUE` — and the box-model.pdf's
+This was L4's **TYPICALLY** — `x IS A BOOLEAN TYPICALLY TRUE`, refused since 2026-12-26 (#1448), so that no L4 sends a presumed value now — and the box-model.pdf's
 default model `type Default = Either (Maybe Bool) (Maybe Bool)`, where **`Left` = a
 default (system-supplied, no user input)** and **`Right` = user-given**. The four cells
 map straight onto render:

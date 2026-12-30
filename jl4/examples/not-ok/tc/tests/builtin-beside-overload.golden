@@ -1,0 +1,63 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from builtin-beside-overload.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from builtin-beside-overload.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: builtin-beside-overload.l4
+  Hidden: no
+  Range: 22:19-22:41
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      described (defined at builtin-beside-overload.l4:17:1-12)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      SET OF NUMBER
+
+    `described` states no type for this input, so the `+` in it was read as the one on numbers.
+
+File: builtin-beside-overload.l4
+  Hidden: no
+  Range: 22:42-22:64
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      described (defined at builtin-beside-overload.l4:17:1-12)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      SET OF NUMBER
+
+    `described` states no type for this input, so the `+` in it was read as the one on numbers.
+
+File: builtin-beside-overload.l4
+  Hidden: no
+  Range: 31:20-31:23
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The third input of function 
+
+      forced (defined at builtin-beside-overload.l4:27:1-9)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      STRING
