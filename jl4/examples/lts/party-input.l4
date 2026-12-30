@@ -227,7 +227,7 @@ GIVETH DEONTIC Side Action
 
 #TRACE (`deadline in the party` alice 7) AT 0 WITH
 
--- and the same rule without the party reading it, where the deadline is not known yet
+-- and the same rule without the party reading it
 #TRACE (`deadline only` alice 7) AT 0 WITH
 
 -- parties that hold a part that cannot be written, and a time of day with 60 seconds

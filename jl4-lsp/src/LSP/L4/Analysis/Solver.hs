@@ -8,6 +8,7 @@
 -- z3 is given a memory limit, 'z3MemoryMB' unless @Z3_MEMORY_MB@ sets another.
 module LSP.L4.Analysis.Solver
   ( Solver (..)
+  , runEitherWay
   , SolverKind (..)
   , kindName
   , kindEnv
@@ -24,7 +25,8 @@ module LSP.L4.Analysis.Solver
 
 import Base
 import qualified Base.Text as Text
-import Control.Concurrent (forkIOWithUnmask)
+import Control.Concurrent (forkIOWithUnmask, threadDelay)
+import Control.Concurrent.Async (waitEither, wait, withAsync)
 import Control.Concurrent.MVar (MVar, modifyMVar, newEmptyMVar, newMVar, putMVar, readMVar)
 import Control.Exception (IOException, SomeException, mask, onException, throwIO, try)
 import Data.Char (isDigit)
@@ -46,6 +48,21 @@ data Solver = Solver
   , solverRun     :: Int -> Text -> IO (Either Text Text)
     -- ^ seconds, script; 'Left' names a timeout or a crash
   }
+
+-- | Ask one question written in two ways: the second way too, where the first
+-- has no answer after a second. Which of the two is quicker is luck, and the
+-- first answer stops the other.
+runEitherWay :: Solver -> Int -> Text -> Text -> IO (Either Text Text)
+runEitherWay solver secs one other =
+  withAsync (solver.solverRun secs one) \a ->
+    withAsync (threadDelay 1000000 *> solver.solverRun (secs - 1) other) \b ->
+      waitEither a b >>= \case
+        Left out | answers out || secs <= 1 -> pure out
+                 | otherwise -> wait b <&> \out' -> if answers out' then out' else out
+        Right out | answers out -> pure out
+                  | otherwise -> wait a
+ where
+  answers = either (const False) (\out -> any (`Text.isPrefixOf` out) ["sat", "unsat"])
 
 -- | The solvers the analyses can ask (smucclaw/l4-ide#1098).
 data SolverKind = Z3 | Cvc5

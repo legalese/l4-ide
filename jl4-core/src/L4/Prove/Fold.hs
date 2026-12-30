@@ -15,6 +15,8 @@ module L4.Prove.Fold
   , sPlus, sMinus, sTimes, sDivide, sModulo, sCompare
   , sFloor, sCeiling, sTruncate, sIsInt
   , toReal, intView, intLit, floorInt
+  , intOffset, intOffsetOf, intPlus
+  , Range, rangeOfInt, byRange
   , isConstant
   , symbolsIn
   ) where
@@ -131,6 +133,8 @@ floorInt :: SExpr -> SExpr
 floorInt e
   | Just r <- readRational e = intLit (floor r)
   | Just i <- intView e = i
+  | SList [Atom op, a, b] <- e, op == "+" || op == "-", Just i <- intView b = SList [Atom op, floorInt a, i]
+  | SList [Atom "+", a, b] <- e, Just i <- intView a = intPlus i (floorInt b)
   | SList [Atom "/", a, k] <- e
   , Just i <- intView a, Just r <- readRational k, r > 0
   = if denominator r == 1
@@ -156,12 +160,14 @@ sIsInt :: SExpr -> SExpr
 sIsInt e
   | Just r <- readRational e = boolean (denominator r == 1)
   | isJust (intView e) = tru
+  | SList [Atom op, a, b] <- e, op == "+" || op == "-", isJust (intView b) = sIsInt a
+  | SList [Atom "+", a, b] <- e, isJust (intView a) = sIsInt b
   | otherwise = SList [Atom "is_int", e]
 
 sPlus, sMinus, sTimes, sDivide, sModulo :: SExpr -> SExpr -> SExpr
 sPlus a b = case (readRational a, readRational b) of
   (Just x, Just y) -> realLit (x + y)
-  (Just 0, _) -> b
+  (Just x, _) -> offset b x
   (_, Just y) -> offset a y
   _ -> SList [Atom "+", a, b]
 sMinus a b = case (readRational a, readRational b) of
@@ -204,6 +210,79 @@ offset a c = case a of
     | r == 0 = x
     | r > 0 = SList [Atom "+", x, realLit r]
     | otherwise = SList [Atom "-", x, realLit (negate r)]
+
+-- | An @Int@ term plus so many.
+intOffset :: SExpr -> Integer -> SExpr
+intOffset a k
+  | Just r <- readRational a = intLit (numerator r + k)
+  | k == 0 = a
+  | k > 0 = SList [Atom "+", a, intLit k]
+  | otherwise = SList [Atom "-", a, intLit (negate k)]
+
+intPlus :: SExpr -> SExpr -> SExpr
+intPlus a b
+  | Just x <- readRational a = intOffset b (numerator x)
+  | Just y <- readRational b = intOffset a (numerator y)
+  | otherwise = SList [Atom "+", a, b]
+
+-- | What an @Int@ term adds a constant to, and the constant.
+intOffsetOf :: SExpr -> (SExpr, Integer)
+intOffsetOf = \case
+  SList [Atom "+", a, k] | Just n <- whole k -> (a, n)
+  SList [Atom "-", a, k] | Just n <- whole k -> (a, negate n)
+  a -> (a, 0)
+
+-- | A constant that is a whole number.
+whole :: SExpr -> Maybe Integer
+whole k = readRational k >>= \r -> numerator r <$ guard (denominator r == 1)
+
+-- | The least and the most a whole number can be.
+type Range = (Integer, Integer)
+
+-- | ... given that of the names it reads.
+rangeOfInt :: (Text -> Maybe Range) -> SExpr -> Maybe Range
+rangeOfInt named = go
+ where
+  go e = case e of
+    _ | Just k <- whole e -> Just (k, k)
+    Atom name -> named name
+    SList [Atom "+", a, b] -> (\(l, h) (l', h') -> (l + l', h + h')) <$> go a <*> go b
+    SList [Atom "-", a, b] -> (\(l, h) (l', h') -> (l - h', h - l')) <$> go a <*> go b
+    SList [Atom "*", a, b] | Just k <- whole a -> times k <$> go b
+                           | Just k <- whole b -> times k <$> go a
+    SList [Atom "div", a, b] | Just k <- positive b -> bimap (`div` k) (`div` k) <$> go a
+    SList [Atom "mod", _, b] | Just k <- positive b -> Just (0, k - 1)
+    SList [Atom "ite", _, a, b] -> (\(l, h) (l', h') -> (min l l', max h h')) <$> go a <*> go b
+    _ -> Nothing
+  times k (l, h) = (min (k * l) (k * h), max (k * l) (k * h))
+
+positive :: SExpr -> Maybe Integer
+positive k = whole k >>= \n -> n <$ guard (n > 0)
+
+-- | A term as far as the ranges of whole numbers decide it: 0 for a month less
+-- one, divided by 12.
+byRange :: (SExpr -> Maybe Range) -> SExpr -> SExpr
+byRange range e = case e of
+  SList [Atom "div", a, b] | Just (q, _) <- quotient a b -> intLit q
+  SList [Atom "mod", a, b] | Just (q, k) <- quotient a b -> intOffset a (negate (q * k))
+  SList [Atom op, a, b] | Just (l, h) <- range (SList [Atom "-", a, b]) -> case op of
+    "<" | h < 0 -> tru
+        | l >= 0 -> fls
+    "<=" | h <= 0 -> tru
+         | l > 0 -> fls
+    ">" | l > 0 -> tru
+        | h <= 0 -> fls
+    ">=" | l >= 0 -> tru
+         | h < 0 -> fls
+    "=" | h < 0 || l > 0 -> fls
+    _ -> e
+  _ -> e
+ where
+  quotient a b = do
+    k <- positive b
+    (l, h) <- range a
+    guard (l `div` k == h `div` k)
+    pure (l `div` k, k)
 
 -- | @<@, @<=@, @>@ or @>=@ of two numbers.
 sCompare :: Text -> SExpr -> SExpr -> SExpr

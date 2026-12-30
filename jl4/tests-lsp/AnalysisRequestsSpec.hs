@@ -381,7 +381,7 @@ spec = describe "the analysis requests" do
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 3) `shouldReturn` Just ("proved", 4)
         wasAsked server `shouldReturn` False
         -- and an edit to it is proved anew
-        change server "rules" 3 (Text.replace "PLUS 1" "PLUS 2" hoverRules)
+        change server "rules" 3 (Text.replace "PLUS 1 ABOVE `the amount`" "TIMES `the amount` AT LEAST 0" hoverRules)
         _ <- awaitChecked server "rules" (ofVersion 3)
         proveAssertion server 4 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)

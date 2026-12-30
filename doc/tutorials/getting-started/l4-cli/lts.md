@@ -68,14 +68,15 @@ l4 lts lts-list-example.l4
 
 ## Options
 
-| Option             | What it does                                                                                   |
-| ------------------ | ---------------------------------------------------------------------------------------------- |
-| `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
-| `--all`            | also shows every contract that no `#TRACE` runs, at the start                                  |
-| `--ahead N`        | how many situations to look at for **Looking further ahead** (40; 0 leaves it out)             |
-| `--steps`          | adds what happened at each event                                                               |
-| `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
-| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                       |
+| Option                | What it does                                                                                   |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| `--contract NAME`     | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
+| `--all`               | also shows every contract that no `#TRACE` runs, at the start                                  |
+| `--ahead N`           | how many situations to look at for **Looking further ahead** (40; 0 leaves it out)             |
+| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (2000)                     |
+| `--steps`             | adds what happened at each event                                                               |
+| `--json`              | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
+| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use                                                       |
 
 ## Exit status
 

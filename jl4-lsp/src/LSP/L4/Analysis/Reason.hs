@@ -9,6 +9,8 @@ module LSP.L4.Analysis.Reason
   , reasonText
   , reasonJson
   , ignoredNote
+  , countedAs
+  , countedElse
   ) where
 
 import Base
@@ -16,7 +18,8 @@ import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
 
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
-import L4.Prove.Lower (Gap (..), Obligation (..))
+import qualified Data.Set as Set
+import L4.Prove.Lower (Counted (..), Gap (..), Obligation (..))
 
 import LSP.L4.Analysis.Report
 
@@ -27,6 +30,18 @@ data Reason = Reason
     -- ^ what to change to get further; empty where nothing would help
   }
   deriving stock (Eq)
+
+-- | How the rules count a day that a month does not have, and what would be if
+-- they counted it the other way.
+countedAs, countedElse :: Set.Set Counted -> Text
+countedAs ways = "a day that a month does not have, such as 31 February, " <> case Set.toList ways of
+  [LastOfMonth] -> "counts as the last day of the month"
+  [IntoNextMonth] -> "runs on into the next month"
+  _ -> "counts as the rules say"
+countedElse ways = "if it counted " <> case Set.toList ways of
+  [LastOfMonth] -> "as the first day of the next month"
+  [IntoNextMonth] -> "as the last day of the month"
+  _ -> "the other way"
 
 -- | What a question depends on that the solver is told nothing about, given the
 -- depth that was asked for.

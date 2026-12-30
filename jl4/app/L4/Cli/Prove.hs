@@ -57,26 +57,30 @@ proveBound =
     , "           spot-checks the proof at up to 64 points."
     , "           A note is added where the proof says nothing about the rules:"
     , "           the condition before IMPLIES is never TRUE, or the #ASSERT holds"
-    , "           whatever the rules it calls answer."
-    , "  refuted  the solver found values where it fails, and the evaluator,"
-    , "           run at those values, agrees; they are shown."
+    , "           whatever the rules it calls answer; or it holds only as the rules"
+    , "           count a day that a month does not have, such as 31 February."
+    , "  refuted  it fails at the values shown: the evaluator agrees, or found"
+    , "           them itself among the ones it tries first."
     , "  partial  proved within the limits the row names (a rule calls itself more"
     , "           often than --depth, or it REFUSEs), with an input past them."
     , "           A rule that walks a list is first tried for every length: where"
     , "           the #ASSERT holds for the empty list, and for one more item"
     , "           whenever it holds without it, it is proved."
     , "  unknown  neither, with every reason and what to change: something no"
-    , "           solver can work out, a timeout, or the solver out of memory."
+    , "           solver can work out, a timeout, or running out of memory."
     , "  DEFECT   the solver and the evaluator disagree: a bug in l4 prove, not a"
     , "           fact about the rules. Please report it."
     , ""
     , "  A rule is written out where it is called: BOOLEAN, NUMBER (exact), DATE,"
-    , "  STRING, MAYBE, LIST, records, enumerations, WHERE and LET, and rules that"
-    , "  call themselves, --depth times. A square root, joined text, the clock,"
-    , "  FETCH, POST or an obligation may be anything, so an #ASSERT is still"
-    , "  proved where it does not depend on one. A field no rule reads is ignored,"
-    , "  and named. Not attempted: the #ASSERTs of imported files, and #ASSERT"
-    , "  REFUSED."
+    , "  TIME, DATETIME, STRING, MAYBE, LIST, records, enumerations, WHERE and"
+    , "  LET, and rules that call themselves, --depth times. In an #ASSERT that"
+    , "  reads an ASSUME, NOW, TODAY and CURRENTTIME are any time, or that of"
+    , "  --fixed-now; any other #ASSERT is tested at the time of the run. A"
+    , "  DATETIME that is given is in the file's TIMEZONE, or in UTC if it sets"
+    , "  none. A square root, joined text, FETCH, POST or an obligation may be"
+    , "  anything, so an #ASSERT is still proved where it does not depend on one."
+    , "  A field no rule reads is ignored, and named. Not attempted: the #ASSERTs"
+    , "  of imported files, and #ASSERT REFUSED."
     , ""
     , "  A part of the file with an error, and what reads it, is left out and"
     , "  named; the rest is still decided."
@@ -117,6 +121,7 @@ data ProveOptions = ProveOptions
   , proveEmitSmt  :: Maybe FilePath
   , proveSolvers  :: [SolverKind]
     -- ^ as given to @--solver@, in order; empty for the default
+  , proveSolverFirst :: Bool
   , proveJson     :: Bool
   , proveColor    :: ColorMode
   , proveFixedNow :: FixedNowOpt
@@ -148,6 +153,7 @@ proveOptionsParser = ProveOptions
            <> help "Ask this solver, z3 or cvc5; give two to ask the second only where the first has no answer (default: z3, then cvc5 if installed)"
             )
         )
+  <*> switch (long "solver-first" <> internal <> help "For testing l4 prove: ask the solver before any value is tried")
   <*> switch (long "json" <> help "Emit a JSON report instead of text")
   <*> colorOption
   <*> fixedNowParser
@@ -181,6 +187,7 @@ proveCmd opts = do
             , depth = opts.proveDepth
             , everyRule = opts.proveAll
             , solvers = opts.proveSolvers
+            , solverFirst = opts.proveSolverFirst
             , surface = cliSurface
             }
       case opts.proveEmitSmt of

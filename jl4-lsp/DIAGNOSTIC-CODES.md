@@ -145,6 +145,7 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/result`                  | The result of a directive.                                  |
 | `eval/stack-overflow`          | Evaluation went too deep.                                   |
 | `eval/stuck`                   | Evaluation needs the value of an ASSUME'd term.             |
+| `eval/too-many-obligations`    | A contract has more obligations in force than the limit.    |
 | `eval/unsupported-equality`    | Equality on values that do not support it.                  |
 | `eval/user-error`              | A user-facing evaluation error, such as a missing TIMEZONE. |
 | `eval/value-too-deep`          | An #ASSERT REFUSED value too deep to read: undecided.       |

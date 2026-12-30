@@ -14,6 +14,15 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 - **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
 - **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
+- **Check a limit or a deadline.** Where a condition turns on an amount, a date or a time, the report shows the two values between which it changes. Is the last day still in time? Is "more than" what the law says, or "at least"?
+
+  ```text
+  the edge of c1, at the notice = 15 January 2025
+    the reply = 14 February 2025  T  gives "in time"
+    the reply = 15 February 2025  F  gives "late"
+  ```
+
+- **Decide what a missing day means.** One month after 31 January, or the 18th birthday of someone born on 29 February, is a day that may not exist. When your rule depends on how such a day is counted, the report shows an example, so that you can check what the law intends.
 - **Cover the conditions that are `left out`.** The report names them. It leaves some out when a rule has more than 12, or when they are inside a local definition or function with inputs of its own. Move them to a rule of their own to cover them all.
 - **Look at longer lists.** When the report says that a combination may be missing, raise `--depth`.
 - **Cover a rule that is `not covered`.** The report says why, and what to change.
@@ -28,7 +37,7 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 | `--timeout SECONDS` | how long the solver may take for each question (10)         |
 | `--json`            | prints the report as JSON                                   |
 | `--color WHEN`      | `auto`, `always` or `never`                                 |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use                    |
+| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use; without it, any   |
 
 ## Exit status
 

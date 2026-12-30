@@ -78,6 +78,9 @@ No findings is a good sign, not a proof. What `verify` cannot work out, such as 
                         the income = 50000  gives 10000
                         the income = 49999  gives 9999.8
     F  F    witnessed   the income = 0  gives 0  (+2 more)
+    the edge of c1
+      the income = 50000  F  gives 10000
+      the income = 50001  T  gives 15000.3
 ```
 
 `c1` and `c2` are the rule's conditions, and each row is one combination of them: `T` for true, `F` for false. A `–` means that the condition has no value there, for example because it divides by zero.
@@ -85,6 +88,8 @@ No findings is a good sign, not a proof. What `verify` cannot work out, such as 
 - **witnessed:** an input that gets there, and the rule's answer. Is it the answer the law intends? Here, earning 1 more than 50,000 raises the tax from 10,000 to 15,000.30.
 - **impossible:** no input gets there. Here, no income is above 50,000 but not above 10,000.
 - **UNDECIDED:** it could not be worked out, and the report says why.
+
+**The edge** of a condition is where it changes. Here, someone with exactly 50,000 still pays the lower rate. Is that what the law says?
 
 ---
 

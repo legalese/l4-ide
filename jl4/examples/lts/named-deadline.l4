@@ -1,5 +1,5 @@
--- A deadline written as a name is worked out by the machine at the first event
--- the obligation looks at. Before that, `l4 lts` says it is not known.
+-- A deadline written as a name is listed as one written as a number, before the
+-- first event and after it.
 
 DECLARE Party IS ONE OF Tenant, Landlord
 DECLARE Action IS ONE OF
@@ -18,9 +18,9 @@ GIVETH DEONTIC Party Action
 
 `the grace period` MEANS 7
 
--- the deadline is a name no event has made the machine work out
+-- before any event
 #TRACE `rent` AT 0 WITH
 
--- one event on, the machine has worked it out
+-- one event on
 #TRACE `rent` AT 0 WITH
   PARTY Landlord DOES `issue receipt` AT 1

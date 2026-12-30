@@ -109,7 +109,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
-import L4.Utils.Calendar (calendarDay)
+import L4.Utils.Calendar (calendarDay, formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
 import qualified Data.IntMap.Strict as IntMap
@@ -199,6 +199,7 @@ data EvalState =
     , safeMode   :: !Bool          -- when True, HTTP operations return errors
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
+    , maxObligations :: !Int       -- see 'maximumObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , reofferedEvents :: !(IORef (Map Address Reoffered))
@@ -1717,8 +1718,27 @@ sameObject a b = do
 -- | The residual @l op r@ (NOTE [One residual for the same operand twice]).
 -- The environment is not part of it, because an operand already evaluated
 -- ('Right') never reads it.
+--
+-- One with more than 'maximumObligations' in force raises. They are counted as
+-- a reader would, each as often as it is listed: a HENCE or LEST that leads
+-- back to two obligations doubles that each time round, though what the machine
+-- holds is shared and stays small.
 internResidual :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
 internResidual env op l r = do
+  residual <- residualOf env op l r
+  most <- asks (.maxObligations)
+  when (exceeds most [residual]) $ userException (TooManyObligations most)
+  pure residual
+ where
+  exceeds :: Int -> [WHNF] -> Bool
+  exceeds left = \ case
+    [] -> False
+    ValObligation {} : more -> left == 0 || exceeds (left - 1) more
+    ValROp _ _ a b : more -> exceeds left (toList a <> toList b <> more)
+    _ : more -> exceeds left more
+
+residualOf :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
+residualOf env op l r = do
   memoR <- asks (.contractMemo)
   liftIO do
     l' <- Control.Exception.evaluate l
@@ -3878,11 +3898,6 @@ coerceToString val = case val of
         userException $ UserError $
           "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
-formatDateIso :: Time.Day -> Text
-formatDateIso day =
-  let (year, month, dayOfMonth) = Time.toGregorian day
-  in formatDateParts (fromIntegral year) (fromIntegral month) (fromIntegral dayOfMonth)
-
 isDateConstructor :: Resolved -> Bool
 isDateConstructor con =
   Text.toUpper (nameToText (TypeCheck.getName con)) == "DATE"
@@ -3893,16 +3908,6 @@ runDateToString dayNum monthNum yearNum = do
   monthInt <- expectWhole "Expected an integer month" monthNum
   yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-formatDateParts :: Integer -> Integer -> Integer -> Text
-formatDateParts year month day =
-  pad 4 year <> "-" <> pad 2 month <> "-" <> pad 2 day
-  where
-    pad width v =
-      let raw = Text.textShow v
-      in if Text.length raw >= width
-           then raw
-           else Text.replicate (width - Text.length raw) "0" <> raw
 
 -- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
 -- which nobody acted in, is written as NOTHING is, null.

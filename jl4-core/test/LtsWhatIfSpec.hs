@@ -136,7 +136,7 @@ spec = describe "the what-if" do
       length (passedOver es) `shouldBe` 0
 
   describe "6. a deadline written as a name" do
-    it "is listed with the reason when no event has made the machine work it out" do
+    it "is worked out before any event has made the machine do so" do
       es <- enabledAt 0 (Text.unlines
         [ "DECLARE Person IS ONE OF Alice"
         , "DECLARE Action IS ONE OF deliver"
@@ -145,10 +145,20 @@ spec = describe "the what-if" do
         , "period MEANS 7"
         , "#TRACE c AT 0 WITH"
         ])
+      [ k | (k, _) <- outcomes es ] `shouldBe` ["act deliver", "tick past 7.0"]
+    it "is listed with the evaluator's reason when it has no value" do
+      es <- enabledAt 0 (Text.unlines
+        [ "DECLARE Person IS ONE OF Alice"
+        , "DECLARE Action IS ONE OF deliver"
+        , "GIVETH DEONTIC Person Action"
+        , "c MEANS PARTY Alice MUST deliver WITHIN period"
+        , "period MEANS 7 DIVIDED BY 0"
+        , "#TRACE c AT 0 WITH"
+        ])
       [ k | (k, _) <- outcomes es ] `shouldBe` ["act deliver", "no tick for deliver"]
       [ why | o <- es.esOutcomes, NoTick _ <- [o.ocCandidate.cdKind], Left why <- [o.ocCandidate.cdHypothetical] ]
         `shouldSatisfy` \ whys -> case whys of
-          [w] -> "not a literal" `Text.isInfixOf` w
+          [w] -> "its deadline could not be worked out; the evaluator says: Division by zero" `Text.isInfixOf` w
           _   -> False
     it "is known once an event has made the machine work it out" do
       es <- enabledAt 0 (Text.unlines
@@ -235,7 +245,7 @@ spec = describe "the what-if" do
         (tr : _) -> do
           pos <- position rig tr >>= maybe (fail "no position") pure
           pos.posClock `shouldBe` Just 4
-          deadlines <- mapM (deadlineOf pos) (maybe [] liveObligations pos.posResidual)
+          deadlines <- mapM (deadlineOf rig pos) (maybe [] liveObligations pos.posResidual)
           deadlines `shouldBe` [Right 10]
         [] -> expectationFailure "no trace"
 
@@ -284,7 +294,7 @@ spec = describe "the what-if" do
         (tr : _) -> do
           pos <- position rig tr >>= maybe (fail "no position") pure
           pos.posClock `shouldBe` Just 3
-          deadlines <- mapM (deadlineOf pos) (maybe [] liveObligations pos.posResidual)
+          deadlines <- mapM (deadlineOf rig pos) (maybe [] liveObligations pos.posResidual)
           deadlines `shouldBe` [Right 7]
         [] -> expectationFailure "no trace"
     it "ticks past the deadline the machine holds" do

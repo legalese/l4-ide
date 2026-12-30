@@ -158,6 +158,7 @@ library
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Print
+    L4.Prove.Calendar
     L4.Prove.Fold
     L4.Prove.Lower
     L4.Prove.Sample
@@ -256,6 +257,7 @@ test-suite jl4-core-test
     MixfixDefinitionSpec
     WarningViableForkSpec
     NegationAsFailureSpec
+    ProveCalendarSpec
     ProveSampleSpec
     ProveSmtSpec
     SafetySpec
@@ -281,4 +283,5 @@ test-suite jl4-core-test
     megaparsec,
     optics,
     text,
-    time
+    time,
+    tz

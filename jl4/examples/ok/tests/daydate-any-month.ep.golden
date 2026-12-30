@@ -1,0 +1,16 @@
+-- `Date` takes any number for the day and the month, and counts on from there:
+-- month 13 is January of the next year, and month 0 December of the year before.
+
+IMPORT daydate
+
+#ASSERT Date 15 13 2026 EQUALS Date 15 1 2027
+#ASSERT Date 15 26 2026 EQUALS Date 15 2 2028
+#ASSERT Date 15 0 2026 EQUALS Date 15 12 2025
+#ASSERT Date 15 (0 MINUS 12) 2026 EQUALS Date 15 12 2024
+
+-- the day too, so that day 0 is the last day of the month before
+#ASSERT Date 0 3 2024 EQUALS Date 29 2 2024
+#ASSERT Date 32 12 2026 EQUALS Date 1 1 2027
+#ASSERT Date 0 1 2026 EQUALS Date 31 12 2025
+
+#EVAL Date 31 (DATE_MONTH (Date 31 1 2026) MINUS 1) 2026

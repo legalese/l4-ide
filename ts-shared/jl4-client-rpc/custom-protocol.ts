@@ -254,6 +254,9 @@ export type AskReply = {
   result?: { value: unknown } | null
   /** For a rule that works out a value, why it cannot be worked out with what is given. */
   fails?: string | null
+  /** The reason of the REFUSE that what is given leads to: the rule's outcome, and nothing
+   *  more is asked. */
+  refuses?: string | null
 }
 
 /**
@@ -277,8 +280,8 @@ export const RuleLadderRequestType = makeL4RpcRequestType<
 >('l4/ruleLadder')
 
 /**
- * The Interview: the next question for a rule, from the inputs given so far. A rule that may refuse
- * to answer is declined.
+ * The Interview: the next question for a rule, from the inputs given so far. (A language server
+ * from before rules that may refuse were asked declines such a rule.)
  */
 export const AskRequestType = makeL4RpcRequestType<
   AskRequestParams,

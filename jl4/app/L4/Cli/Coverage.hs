@@ -21,7 +21,7 @@ import System.Exit (ExitCode (..), exitWith)
 import L4.EvaluateLazy (EvalConfig (..))
 
 import LSP.L4.Analysis.Coverage
-import LSP.L4.Analysis.Load (Loaded (..), loadUnevaluated)
+import LSP.L4.Analysis.Load (Loaded (..), load)
 import LSP.L4.Analysis.Solver (lookForZ3)
 
 import L4.Cli.Common
@@ -54,6 +54,14 @@ coverageBound =
     , "              bucket."
     , "  impossible  the solver proved no input realises it (its claim alone)"
     , "  UNDECIDED   neither, with the reason; never counted as covered"
+    , ""
+    , "  Where a condition changes with a number, a date or a time, its edge is"
+    , "  shown: the two values next to each other between which it changes. Where"
+    , "  it depends on how the rules count a day that a month does not have, such"
+    , "  as 31 February, an input at which it does is shown."
+    , ""
+    , "  NOW, TODAY and CURRENTTIME are inputs like the others, unless --fixed-now"
+    , "  gives the time."
     , ""
     , "  An input no condition reads is tried at one value only, so where the"
     , "  answer could vary with it the report names it. A call to another rule"
@@ -148,7 +156,7 @@ coverageCmd opts = do
         , surface = cliSurface
         }
   source <- readSource opts.covFile
-  loadForAnalysis evalConfig opts.covFile (loadUnevaluated evalConfig) >>= \case
+  loadForAnalysis evalConfig opts.covFile (load evalConfig) >>= \case
     Left errs -> do
       putDiagnostics errs
       stop (file <> " could not be checked, as it cannot be read as L4, so nothing was covered")
