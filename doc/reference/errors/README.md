@@ -46,6 +46,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [An input given twice in one WITH](#an-input-given-twice-in-one-with)
+- [A LET over an input of the section](#a-let-over-an-input-of-the-section)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
@@ -1113,6 +1114,37 @@ GIVETH A NUMBER
 To work out the same rule at two values, write two calls.
 
 A field given twice in a `BUT WITH` has its own message: `check/duplicate-update-field`, "The field ... is given twice in this BUT WITH".
+
+---
+
+<a id="check-let-over-section-input"></a>
+
+### A LET over an input of the section
+
+**Error:** `This LET gives `rate`a value of its own, but`rate` is also an input of the section this rule is in.`
+
+A `LET` that gives a name which the section has as an input (a `GIVEN` on the section heading) does not change what the rules called from here read.
+They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
+A `LET` that gives a name which the rule has as one of its own inputs, or which an outer `LET` or a `WHERE` already gives, is refused the same way, with a different message.
+A `LET` over a name defined elsewhere in the file is not refused.
+
+**What you wrote:**
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+GIVETH A NUMBER
+`the late fee` MEANS
+  LET rate MEANS 2
+  IN  `the fee` PLUS rate
+```
+
+**How to fix it:** To work out a rule that is called here with another value, write it with `WITH` at the call: `` `the fee` WITH rate IS 2 ``.
+Or give the `LET` a name that is not an input of the section.
 
 ---
 

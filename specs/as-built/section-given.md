@@ -78,7 +78,7 @@ Meng ruled on 2026-09-04: `ASSUME` is deprecated; B1; B3; "all positional or all
 On 2026-09-05: computed fields; B10's refusal.
 On 2026-09-07: B6's type check; values are to cross an `IMPORT` (not built).
 
-Our build departs from rulings: a question without a `WITH` may read two of one name; a `LET` may hide a section input (legalese/l4-ide#1587); a rule may repeat another section's.
+Our build departs from rulings: a question without a `WITH` may read two of one name; a rule may repeat another section's.
 Chosen in building: B1's limit to `DECLARE` and `ASSUME`; B8's rule as a value.
 
 ## What it touches: questions to ask

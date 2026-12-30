@@ -20,6 +20,22 @@ File: field-captured-by-nearer-name.l4
 
 File: field-captured-by-nearer-name.l4
   Hidden: no
+  Range: 23:7-23:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-section-input
+  Message:
+    This LET gives `applicant` a value of its own, but `applicant` is also an input of the section this rule is in.
+    A LET does not reach the rules that this rule calls: they still read the section's `applicant`, so the two would be used side by side with different values.
+
+    To work out a rule that is called here with another value of `applicant`, write it with WITH at the call:
+
+      `the rule` WITH `applicant` IS 2
+
+    Or give the LET a name that is not an input of the section.
+
+File: field-captured-by-nearer-name.l4
+  Hidden: no
   Range: 24:10-24:18
   Source: check
   Severity: DiagnosticSeverity_Error

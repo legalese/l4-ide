@@ -478,6 +478,13 @@ data CheckError =
     -- review). A call to a rule's own input used to be refused as an unknown
     -- name, which says nothing about the cause, and a section input given
     -- twice was not refused at all (smucclaw\/l4-ide#1577).
+  | LetOverSectionInput Name
+    -- ^ A @LET@ that gives a section input's name a value of its own
+    -- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: \"a @LET@
+    -- shadowing a name in scope stays an error\"). It was refused only over a
+    -- name of the same rule; over a section input it was accepted, hid the
+    -- input from the @LET@'s own body and left the rules it calls reading the
+    -- supplied one (smucclaw\/l4-ide#1587). The name is the @LET@'s.
   | DuplicateUpdateField Name
     -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
@@ -1572,6 +1579,7 @@ checkErrorCode = \ case
   DuplicateUpdateField {}        -> "check/duplicate-update-field"
   -- decided by Claude 2026-12-30, pending Meng's review
   DuplicateNamedInput {}         -> "check/duplicate-named-input"
+  LetOverSectionInput {}         -> "check/let-over-section-input"
   UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
@@ -1853,6 +1861,7 @@ instance HasSrcRange CheckError where
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
   rangeOf (DuplicateNamedInput n _)         = rangeOf n
+  rangeOf (LetOverSectionInput n)           = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf (OpenedFieldCaptured c)           = rangeOf c.fieldRead

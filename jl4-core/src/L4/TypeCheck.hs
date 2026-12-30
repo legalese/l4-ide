@@ -4097,6 +4097,7 @@ checkExprWith pr ec (Where ann e ds) t = pr $ do
 checkExprWith pr ec (LetIn ann ds e) t
   | any isClausesBinding ds = pr $ checkClausesLet ec ann ds e t
 checkExprWith pr ec (LetIn ann ds e) t = pr $ do
+  refuseLetOverSectionInput ds
   let
     preScanDecl = mapMaybeM scanTyDeclLocalDecl
     scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8148,6 +8149,7 @@ inferExpr' expected g =
         extendKnownMany (dedupCheckInfos (concat extends)) $ inferExpr e
       pure (Where ann re rds, t)
     LetIn ann ds e -> do
+      refuseLetOverSectionInput ds
       let
         preScanDecl = mapMaybeM scanTyDeclLocalDecl
         scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8889,6 +8891,28 @@ supplyUpdateFields r allOnts = go allOnts
           (_i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | A @LET@ that gives a name the section it is in has as an input
+-- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: "a @LET@
+-- shadowing a name in scope stays an error"; smucclaw\/l4-ide#1587).
+--
+-- Only the inputs of the sections the @LET@ is inside, or of the file's top
+-- level heading, count: those are the ones a rule here can read. A sibling
+-- section's input of the same spelling is not in scope here and is left alone,
+-- as is a name of the file or an imported name, which the ruling's wording
+-- would also cover and which Meng has not been asked about
+-- (decided by Claude 2026-12-30, pending Meng's review).
+refuseLetOverSectionInput :: [LocalDecl Name] -> Check ()
+refuseLetOverSectionInput ds = do
+  decls <- asks (.sectionBinderDecls)
+  here  <- asks (.sectionStack)
+  let inScope n = any (\ d -> d.sectionPath `List.isPrefixOf` here) (Map.findWithDefault [] (rawName n) decls)
+  for_ (concatMap letNames ds) \ n ->
+    when (inScope n) $ addError (LetOverSectionInput n)
+ where
+  letNames = \ case
+    LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ _) _) -> [n]
+    LocalAssume _ (MkAssume _ _ (MkAppForm _ n _ _) _ _) -> [n]
 
 -- | The written inputs of a @WITH@ (or fields of a record being built) with the
 -- second and later mention of a name taken out, each of those reported as
@@ -11979,6 +12003,16 @@ prettyCheckError (UpdateHeadTypeUnknown _) =
   , ""
   , "Give the value a type: write IS A ... after its name in the GIVEN,"
   , "or write a GIVETH on the definition it comes from."
+  ]
+prettyCheckError (LetOverSectionInput name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also an input of the section this rule is in."
+  , "A LET does not reach the rules that this rule calls: they still read the section's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
+  , ""
+  , "  `the rule` WITH " <> quotedName name <> " IS 2"
+  , ""
+  , "Or give the LET a name that is not an input of the section."
   ]
 prettyCheckError (DuplicateNamedInput name isField) =
   [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
