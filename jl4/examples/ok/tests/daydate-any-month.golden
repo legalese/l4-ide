@@ -1,0 +1,19 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+daydate-any-month.l4:6:1-46:
+  assertion satisfied
+daydate-any-month.l4:7:1-46:
+  assertion satisfied
+daydate-any-month.l4:8:1-46:
+  assertion satisfied
+daydate-any-month.l4:9:1-57:
+  assertion satisfied
+daydate-any-month.l4:12:1-44:
+  assertion satisfied
+daydate-any-month.l4:13:1-45:
+  assertion satisfied
+daydate-any-month.l4:14:1-45:
+  assertion satisfied
+daydate-any-month.l4:16:1-57:
+  DATE OF 31, 12, 2025
