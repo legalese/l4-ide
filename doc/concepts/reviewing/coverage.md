@@ -88,8 +88,8 @@ Coverage: 1 decision covered (4 cover points, 16 buckets); 16 witnessed by 72 in
   ```
 
   Only an error that a rule's author can cause is named as one that L4 raises.
-  An internal error of the evaluator, such as the refusal of a `FETCH` in the safe mode that `l4 coverage` runs in, is not named, except a day, month or year given to `DATE_FROM_DMY` that is not a whole number, and the row of one that is not named says `L4 produced no Catala-renderable value at a witness`.
-  An hour given to `TIME_FROM_HMS` that is not a whole number is an internal error that is not named, and its row says `L4 produced no Catala-renderable value at a witness`, which is a limit: the status, undecided, is right, and naming it would print `Internal error ... report this as a bug` for a fault of the rule's author.
+  An internal error of the evaluator, such as the refusal of a `FETCH` in the safe mode that `l4 coverage` runs in, is not named, and its row says `L4 produced no Catala-renderable value at a witness`.
+  A day, month or year given to `DATE_FROM_DMY`, or an hour or minute given to `TIME_FROM_HMS`, that is not a whole number is an ordinary error of the rule's author, and is named like any other.
   A rule that calls itself without end at such an input stops at one of L4's limits, and which one decides what the report says.
   With the step bound on, which is the default, it stops at `--max-steps` first, whether it adds to the answer of its own call or its answer is the answer of its own call: the answer at that input is left out of its bucket, and the report says so (see the bound, below).
   With `--max-steps none`, one that adds to the answer of its own call, such as one that sums the numbers from its input down to zero, called with a number below zero, stops at L4's limit on depth, and that counts as an error: `L4 raises an error at n = -1: "Stack overflow: …"`.
