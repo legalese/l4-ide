@@ -21,6 +21,7 @@ data BinOp =
   | BinOpIndexOf         -- STRING → STRING → NUMBER
   | BinOpSplit           -- STRING → STRING → LIST OF STRING
   | BinOpCharAt          -- STRING → NUMBER → STRING
+  | BinOpDatetimeFromText -- STRING → STRING → MAYBE DATETIME (text, time zone)
   | BinOpTrunc           -- NUMBER → NUMBER → NUMBER (truncate with digits)
   | BinOpWhenLast        -- DATE → (DATE → BOOLEAN) → MAYBE DATE
   | BinOpWhenNext        -- DATE → (DATE → BOOLEAN) → MAYBE DATE

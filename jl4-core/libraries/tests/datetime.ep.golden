@@ -195,20 +195,18 @@ GIVETH A MAYBE DATETIME
 `Datetime` MEANS
     TODATETIME str
 
--- Datetime str tz  -> parse ISO-8601 string with explicit display timezone
+-- Datetime str tz  -> parse ISO-8601 string, with tz in place of the document TIMEZONE
 GIVEN str IS A STRING
       tz  IS A STRING
 GIVETH A MAYBE DATETIME
-@nlg the moment in %tz% with the same clock reading as %str% has in the zone it names, or else in the document's time zone, if it can be read
+@nlg the moment stated in %str%, expressed in %tz%, if it can be read
 `Datetime` MEANS
-    CONSIDER TODATETIME str
-    WHEN JUST dt THEN JUST (DATETIME_FROM_DTZ (DATETIME_DATE dt) (DATETIME_TIME dt) tz)
-    WHEN NOTHING THEN NOTHING
+    DATETIME_FROM_TEXT str tz
 
 -- In the zone dt tz  -> the same instant, read on the clock of the zone tz
--- (decided by Claude 2026-12-05, pending Meng's review). Unlike Datetime str tz,
--- which keeps the clock reading and so changes the instant, this keeps the
--- instant and changes the clock. tz is looked up in the list of zones compiled
+-- (decided by Claude 2026-12-05, pending Meng's review). Datetime str tz
+-- reads a text; this takes a DATETIME, keeps its instant and changes the
+-- clock. tz is looked up in the list of zones compiled
 -- into the program, so it may come from request text.
 GIVEN dt IS A DATETIME
       tz IS A STRING

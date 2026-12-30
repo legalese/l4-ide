@@ -1,4 +1,4 @@
--- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N]@ — for every
+-- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-obligations N]@ — for every
 -- @#TRACE@ in the file, what the contract owes after the trace's events,
 -- what would discharge it, what would breach it, and the next deadline.
 -- A plain list, for a reader who does not program.
@@ -29,9 +29,9 @@ import System.Exit (ExitCode (..), exitWith)
 import System.IO (stderr, stdout)
 import Text.Read (readMaybe)
 
-import L4.EvaluateLazy (EvalConfig)
+import L4.EvaluateLazy (EvalConfig (..))
 
-import LSP.L4.Analysis.Load (loadUnevaluated)
+import LSP.L4.Analysis.Load (load)
 import LSP.L4.Analysis.Obligations
 import LSP.L4.Analysis.Report (cliSurface)
 
@@ -48,6 +48,7 @@ data LtsOptions = LtsOptions
   , ltsContracts :: [Text.Text]
   , ltsAll       :: Bool
   , ltsAhead     :: Int
+  , ltsMost      :: Int
   , ltsFixedNow  :: FixedNowOpt
   }
 
@@ -69,6 +70,7 @@ ltsOptionsParser = LtsOptions
         <> showDefault
         <> help "For a contract in progress, look at up to N situations it can still come to, for a way it ends fulfilled and for steps after which it can only end in breach; 0 does not look (more is slower)"
         )
+  <*> obligationsOption
   <*> fixedNowParser
  where
   defaults = defaultObligationsConfig cliSurface
@@ -82,11 +84,11 @@ ltsOptionsParser = LtsOptions
 
 ltsCmd :: LtsOptions -> IO ()
 ltsCmd opts = do
-  evalConfig <- makeEvalConfig opts.ltsFixedNow
+  evalConfig <- (\c -> c { maxObligations = opts.ltsMost }) <$> makeEvalConfig opts.ltsFixedNow
   ltsWith opts evalConfig
 
 ltsWith :: LtsOptions -> EvalConfig -> IO ()
-ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (loadUnevaluated evalConfig) >>= \case
+ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (load evalConfig) >>= \case
   Left errs -> do
     putDiagnostics errs
     stop (Text.pack opts.ltsFile <> " could not be checked, as it cannot be read as L4, so nothing was listed")

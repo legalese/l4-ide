@@ -47,7 +47,7 @@ Every keyword, operator, type, directive and annotation in L4, with a one-line m
 | **NUMBER**     | Whole numbers and exact fractions                                 | [Types](types/README.md)                     |
 | **STRING**     | Text                                                              | [Types](types/README.md)                     |
 | **BOOLEAN**    | `TRUE` or `FALSE`                                                 | [Types](types/README.md)                     |
-| **DATE**       | A calendar date                                                   | [Types](types/README.md)                     |
+| **DATE**       | A calendar date, with no time zone                                | [Types](types/README.md)                     |
 | **TIME**       | A time of day, with no date or time zone                          | [Types](types/README.md)                     |
 | **DATETIME**   | A moment in time, with a time zone                                | [Types](types/README.md)                     |
 | **LIST**       | A list of values of one type; also writes a list: `LIST 1, 2, 3`  | [Types](types/README.md)                     |

@@ -565,6 +565,7 @@ printUserEvalExceptionShort (NonExhaustivePatterns (Just g) _) = "no clause of "
 printUserEvalExceptionShort (MissingField field _ _)        = "no field " <> pretty (quotedName (MkName emptyAnno field))
 printUserEvalExceptionShort (WaitUntilPartUsed part _)      = "the " <> pretty part <> " of a WAITUNTIL used as a value"
 printUserEvalExceptionShort (StackOverflow _)               = "stack overflow"
+printUserEvalExceptionShort (TooManyObligations _)          = "too many obligations"
 printUserEvalExceptionShort (DivisionByZero _)              = "division by zero"
 printUserEvalExceptionShort (NotAnInteger _ _)              = "not an integer"
 printUserEvalExceptionShort (Stuck _)                       = "stuck"
@@ -578,6 +579,7 @@ printUserEvalExceptionShort (OverBudget b)                  = case b of
   TimeLimit _             -> "stopped: time limit"
   MemoryLimit _ _         -> "stopped: memory limit"
 printUserEvalExceptionShort (NotEvaluated _ _)              = "not evaluated: the run stopped"
+printUserEvalExceptionShort (RequestNotMade _)              = "a request that is not made"
 -- 'ValueTooDeep' is the outcome of an #ASSERT REFUSED, not of an evaluation,
 -- and a trace carries the evaluation's, so no trace holds it.
 printUserEvalExceptionShort ValueTooDeep                    = "value deeper than read"

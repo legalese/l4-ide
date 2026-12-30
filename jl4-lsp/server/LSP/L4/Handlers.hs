@@ -955,7 +955,7 @@ handlers evalConfig slots proofs recorder =
         analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           (mLoaded, mToks) <- runAction "l4/coverage" ide $
-            (,) <$> Load.loadUnevaluated safely nuri <*> use GetLexTokens nuri
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
           case mLoaded of
             Just loaded -> case Coverage.unknownCoverDecisions cfg loaded of
               [] -> Solver.lookForZ3 >>= \case
@@ -990,7 +990,7 @@ handlers evalConfig slots proofs recorder =
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ObligationsMethodName)) $ \ide params ->
         analysisRequest slots Analysis.obligationsConfigFrom params \(p :: Analysis.ObligationsParams) cfg -> do
           mLoaded <- runAction "l4/obligations" ide $
-            Load.loadUnevaluated safely (toNormalizedUri p.textDocument._uri)
+            Load.load safely (toNormalizedUri p.textDocument._uri)
           case mLoaded of
             Just loaded -> Obligations.listObligations cfg safely loaded <&> \case
               Left why -> Left (BadParams why)

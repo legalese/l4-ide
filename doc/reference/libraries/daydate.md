@@ -36,6 +36,7 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 | `January` day year, ...                | DATE       | The date in that month: `March 1 2025`                                       |
 
 When the day is past the end of the month, or the month is past 12, `Date day month year` rolls forward: `Date 29 2 2025` is 1 March 2025, and `Date 7 28 2026` is 7 April 2028.
+It rolls back in the same way: `Date 0 3 2024` is 29 February 2024, and `Date 15 0 2026` is 15 December 2025.
 `Days to date` is another name for `Date`.
 
 `Date` text reads what [`DATEVALUE`](../builtins/README.md) reads, and otherwise what [`TODATETIME`](datetime.md#the-text-a-datetime-is-read-from) reads; any other text gives `NOTHING`.

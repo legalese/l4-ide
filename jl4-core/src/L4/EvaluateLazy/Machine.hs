@@ -247,6 +247,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
+import L4.Utils.Calendar (formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
@@ -967,6 +968,7 @@ data EvalState =
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , readWholeAnswer :: !Bool     -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
+    , maxObligations :: !Int       -- see 'maximumObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     }
 
@@ -5363,7 +5365,25 @@ leftOpenWith scope env op l r = do
   mark <- instantCarrier (ValNumber (fromIntegral scope))
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref (leaveScope mark scope))
-  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op l r)
+  let residual = ValROp (Map.insert lifecycleScopeUnique mark env) op l r
+  most <- asks (.maxObligations)
+  when (moreObligationsThan most residual) $ userException (TooManyObligations most)
+  pure residual
+
+-- | Whether a residual holds more than this many obligations in force. They
+-- are counted as a reader would, each as often as it is listed: a HENCE or LEST
+-- that leads back to two obligations doubles that each time round, though what
+-- the machine holds is shared and stays small (legalese/l4-ide#1659,
+-- 'maximumObligations').
+moreObligationsThan :: Int -> WHNF -> Bool
+moreObligationsThan most = go most . pure
+ where
+  go :: Int -> [WHNF] -> Bool
+  go left = \ case
+    [] -> False
+    ValObligation {} : more -> left == 0 || go (left - 1) more
+    ValROp _ _ x y : more -> go left ([ v | Right v <- [x, y] ] <> more)
+    _ : more -> go left more
 
 -- | What an alternative that refused is, in the residual of an @ROR@ whose
 -- events ended with it held and another alternative still owed (card S1,
@@ -11545,7 +11565,7 @@ runPost :: WHNF -> WHNF -> WHNF -> Machine Config
 runPost urlVal headersVal bodyVal = do
   safe <- getSafeMode
   if safe
-    then internalException (RuntimeTypeError "POST is disabled in safe mode (no HTTP requests allowed)")
+    then userException (RequestNotMade "POST")
     else do
       url <- expectString urlVal
       headersStr <- expectString headersVal
@@ -11627,11 +11647,6 @@ coerceToString val = case val of
         userException $ UserError $
           "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
-formatDateIso :: Time.Day -> Text
-formatDateIso day =
-  let (year, month, dayOfMonth) = Time.toGregorian day
-  in formatDateParts (fromIntegral year) (fromIntegral month) (fromIntegral dayOfMonth)
-
 isDateConstructor :: Resolved -> Bool
 isDateConstructor con =
   Text.toUpper (nameToText (TypeCheck.getName con)) == "DATE"
@@ -11642,16 +11657,6 @@ runDateToString dayNum monthNum yearNum = do
   monthInt <- expectWhole "Expected an integer month" monthNum
   yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-formatDateParts :: Integer -> Integer -> Integer -> Text
-formatDateParts year month day =
-  pad 4 year <> "-" <> pad 2 month <> "-" <> pad 2 day
-  where
-    pad width v =
-      let raw = Text.textShow v
-      in if Text.length raw >= width
-           then raw
-           else Text.replicate (width - Text.length raw) "0" <> raw
 
 -- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
 -- which nobody acted in, is written as NOTHING is, null.
@@ -11779,7 +11784,7 @@ runBuiltin es op mTy = do
     UnaryFetch -> do
       safe <- getSafeMode
       if safe
-        then internalException (RuntimeTypeError "FETCH is disabled in safe mode (no HTTP requests allowed)")
+        then userException (RequestNotMade "FETCH")
         else do
           url <- expectString es
           let (url', options) = Text.breakOn "?" url
@@ -12014,6 +12019,10 @@ runBuiltin es op mTy = do
     valInt :: Integer -> WHNF
     valInt = ValNumber . toRational
 
+unknownZone :: Text -> UserEvalException
+unknownZone zone = UserError $ "Unknown timezone: '" <> zone <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+
+
 runTernaryBuiltin :: TernaryBuiltinFun -> WHNF -> WHNF -> WHNF -> Machine Config
 runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
@@ -12071,7 +12080,7 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
-      userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+      userException (unknownZone tzName)
 runTernaryBuiltin TernaryEverBetween startVal endVal predicate =
   startEverBetween startVal endVal predicate
 runTernaryBuiltin TernaryAlwaysBetween startVal endVal predicate =
@@ -12204,6 +12213,18 @@ runBinOp BinOpDatetimeInTz (ValDateTime utc _) (ValString tzName) =
             "DATETIME_IN_TZ does not give the local time in " <> tzName <> " after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks."
               <> " The program cannot work out local time in this zone after 2037 however the zone is given."
       | otherwise -> continueBackward $ ValDateTime utc tzName
+-- DATETIME_FROM_TEXT with a zone: STRING → STRING → MAYBE DATETIME. The one
+-- reader of a DATETIME from text ('readDatetime'), with the zone given in place
+-- of the document's: it says which moment a text with no zone and no offset is,
+-- and which zone the DATETIME carries when the text names none
+-- (legalese/l4-ide#1662).
+runBinOp BinOpDatetimeFromText (ValString text) (ValString zone)
+  | isNothing (tryLoadTZPure zone) = userException (unknownZone zone)
+  | otherwise = case readDatetime (Just zone) text of
+      Right (utc, tzName) -> do
+        dtRef <- allocateValue (ValDateTime utc tzName)
+        continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
+      Left _ -> continueBackward $ ValConstructor TypeCheck.nothingRef []
 runBinOp op          v1 v2
   | isJust (unknownTerm v1) || isJust (unknownTerm v2)           = binOpOnUnknown op v1 v2
 runBinOp op          v1               v2
@@ -14103,6 +14124,7 @@ builtinBinOps =
       , (BinOpValueAt,    [TypeCheck.valueAtUnique])
       -- DATETIME_IN_TZ
       , (BinOpDatetimeInTz, [TypeCheck.datetimeInTzUnique])
+      , (BinOpDatetimeFromText, [TypeCheck.datetimeFromTextInZoneUnique])
       ]
   , unique <- uniques
   ]

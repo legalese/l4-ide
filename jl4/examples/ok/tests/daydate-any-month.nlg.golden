@@ -1,0 +1,8 @@
+the date 15/13/2026 is equal to 15 January 2027
+the date 15/26/2026 is equal to 15 February 2028
+the date 15/0/2026 is equal to 15 December 2025
+the date 15/(0 minus 12)/2026 is equal to 15 December 2024
+the date 0/3/2024 is equal to 29 February 2024
+the date 32/12/2026 is equal to 1 January 2027
+the date 0/1/2026 is equal to 31 December 2025
+the date 31/((`DATE_MONTH` with 31 January 2026) minus 1)/2026

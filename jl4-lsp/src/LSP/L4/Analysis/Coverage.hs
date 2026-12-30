@@ -35,6 +35,11 @@
 -- where its input is not confirmed, that value may be why, and the report says
 -- what it depends on.
 --
+-- For a condition that a date, a time or a number decides the report also has the
+-- two values between which it changes ('edgesOf'); and for one that would be
+-- another if a day that a month does not have were counted another way, an input
+-- at which it would ('missingDayOf').
+--
 -- __More than 'atomLimit' cover points__ are too many to combine. Then those in
 -- the decision's answers are left out, and named; and if there are still too
 -- many, the decision is covered at rung level, its conditions as written.
@@ -59,29 +64,33 @@ module LSP.L4.Analysis.Coverage
 
 import Base
 import Control.Applicative ((<|>))
+import Control.Concurrent.Async (mapConcurrently)
+import Control.Concurrent.MVar (MVar, modifyMVar, newMVar, withMVar)
+import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
 import Data.Functor ((<&>))
+import Data.Ord (Down (..))
 import qualified Base.Text as Text
 import Data.Bits (shiftR, xor)
 import Data.Word (Word64)
-import Control.Exception (AllocationLimitExceeded (..), Exception, evaluate, finally, throwIO, try)
+import Control.Exception (Exception, bracket_, evaluate, throwIO, try)
 import Data.Int (Int64)
+import Data.Time (UTCTime, getCurrentTime)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.Types as Aeson (Pair)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
 import System.Exit (ExitCode (..))
-import System.Mem (disableAllocationLimit, enableAllocationLimit, setAllocationCounter)
-import System.Timeout (timeout)
 
 import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Coverage.Rungs (Condition (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
+import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
 import L4.Desugar (carameliseExpr)
-import L4.Evaluate.ValueLazy (NF (..), Value (..))
+import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Exceptions (Refusal (..), prettyEvalException)
 import L4.EvaluateLazy.Machine (pattern ValBool)
@@ -94,10 +103,11 @@ import L4.Syntax
 import qualified L4.TypeCheck as TC
 import qualified L4.Viz.GuardedRows as GR
 
+import LSP.L4.Analysis.Limits
 import LSP.L4.Analysis.Load
 import LSP.L4.Analysis.Reason
 import LSP.L4.Analysis.Report
-import LSP.L4.Analysis.Solver (Solver (..), chunksOf)
+import LSP.L4.Analysis.Solver (Solver (..), askingAtOnce, chunksOf)
 
 ----------------------------------------------------------------------------
 -- Configuration, inputs and a run
@@ -159,17 +169,28 @@ ruleName r = prettyLayout (getOriginal r.called)
 
 -- | Cover the decisions the configuration asks for.
 coverModule :: CoverageConfig -> CoverageInputs -> IO CoverageReport
-coverModule cfg inp = do
-  let tc = inp.loaded.checked
+coverModule cfg inp0 = do
+  now <- getCurrentTime
+  let -- a rule that reads the clock is covered for any time, unless one is given;
+      -- what else reads it does so at one time
+      inp = inp0 { evalConfig = inp0.evalConfig { evalTime = inp0.evalConfig.evalTime <|> Just now } }
+      tc = inp.loaded.checked
       wanted = cfg.decisions
       fields = extractConstructorFieldNames tc.entityInfo
-      program = programOf tc
-      ce = CoverEnv
+      program = maybe id atTime inp0.evalConfig.evalTime (programOf tc)
+  decisions <- newQSem =<< askingAtOnce
+  solvers <- newQSem =<< askingAtOnce
+  turn <- newMVar ()
+  clocks <- newMVar Map.empty
+  let ce = CoverEnv
         { ceConfig = cfg
         , ceInputs = inp
         , ceProgram = program
-        , ceAnswer = \nf -> oneLine (Text.strip (prettyLayoutNF fields nf)) }
-  es <- for [ r | r <- rulesOf tc, null wanted || any (`isCalled` ruleName r) wanted ] \r -> do
+        , ceAnswer = \nf -> oneLine (Text.strip (prettyLayoutNF fields nf))
+        , ceSolvers = solvers
+        , ceTurn = turn
+        , ceClocks = clocks }
+  es <- flip mapConcurrently [ r | r <- rulesOf tc, null wanted || any (`isCalled` ruleName r) wanted ] \r -> oneOf decisions do
     result <- case targetOf cfg program r of
       Left why -> pure (NotCovered why)
       Right t -> either NotCovered Covered <$> coverTarget ce t
@@ -183,17 +204,22 @@ coverModule cfg inp = do
     , leftOut = inp.loaded.leftOut
     }
 
+-- | As one of so many at once.
+oneOf :: QSem -> IO a -> IO a
+oneOf slots = bracket_ (waitQSem slots) (signalQSem slots)
+
 inputName :: Input -> Text
 inputName i = maybe "?" (nameToText . getOriginal) (listToMaybe i.inNames)
 
 -- | What a rule branches on, or every reason it cannot be covered.
 targetOf :: CoverageConfig -> ProveEnv -> Rule -> Either [Reason] CoverTarget
 targetOf cfg program r
-  | null conditions = Left [noCondition]
+  | null conditions, null apart = Left [noCondition]
   | not (null why) = Left why
-  | otherwise = Right (CoverTarget r conditions rungs)
+  | otherwise = Right (CoverTarget r conditions rungs apart)
  where
-  conditions = nubOrdOn conditionKey (conditionsOf returnsBoolean r.body)
+  -- one that is also written elsewhere is counted there
+  (conditions, apart) = List.partition ((< Apart) . (.place)) (nubOrdOn conditionKey (sortOn ((== Apart) . (.place)) (conditionsOf returnsBoolean r.body)))
   rungs = rungsOf returnsBoolean r.body
   returnsBoolean = case r.returns of
     Just (TyApp _ t []) -> getUnique t == TC.booleanUnique
@@ -206,6 +232,7 @@ targetOf cfg program r
     <> [ Reason ("its input `" <> inputName i <> "` has no type") Nothing "write its type in the GIVEN" | (i, Nothing) <- r.inputs ]
     <> [ Reason (tshow (length rungs) <> " conditions, past the limit of " <> tshow atomLimit) Nothing
            "give some of them a rule of their own, and cover each" | length rungs > atomLimit, length conditions > atomLimit ]
+    <> [ Reason ("every condition is in " <> partWithInputs) Nothing apartAdvice | null conditions ]
   assumed = nubOrd [ maybe "?" nameOfAssume (Map.lookup u program.peAssumes) | u <- assumesReadBy program r.body ]
   nameOfAssume (MkAssume _ _ (MkAppForm _ n _ _) _ _) = nameToText (getOriginal n)
   performsIO = any GR.hasEffectfulNode (reachedBodies program r)
@@ -240,6 +267,16 @@ atomLimit = 12
 candidateLimit :: Int
 candidateLimit = 4096
 
+-- | So many of them are always tried, and show what an input costs: the others
+-- are tried as far as 'candidateAllocation' reaches.
+candidatesFirst :: Int
+candidatesFirst = 512
+
+-- | About what working out the conditions at the candidates may allocate. Not a
+-- time, so that the same inputs are tried on every machine.
+candidateAllocation :: Int64
+candidateAllocation = 4 * 1024 * 1024 * 1024
+
 -- | At most this many witnesses per bucket, in candidate order. More than one,
 -- because the candidates for a number include the literal a condition compares
 -- with as well as one either side of it, and only a witness AT the literal
@@ -258,11 +295,9 @@ givingUpAfter = 3
 -- picks its own inputs, and at one of them a recursive rule can run with no
 -- end: a countdown from @-1@ loops forever, and an accumulating helper from
 -- @-1@ grows its numbers by gigabytes in seconds, long before the
--- evaluator's own backstop of a million frames. A thread cannot keep more
--- than it allocates, so this bounds the memory as well as the work, and,
--- unlike a time or a memory reading, gives up on the same evaluations on
--- every machine. The evaluations of the example corpus allocate a few MiB
--- each; a recursion of about 180,000 steps reaches the limit.
+-- evaluator's own backstop of a million frames. The evaluations of the example
+-- corpus allocate a few MiB each; a recursion of about 180,000 steps reaches
+-- the limit.
 evalAllocationLimit :: Int64
 evalAllocationLimit = 1024 * 1024 * 1024
 
@@ -271,6 +306,14 @@ data CoverEnv = CoverEnv
   , ceInputs  :: CoverageInputs
   , ceProgram :: ProveEnv
   , ceAnswer  :: NF -> Text
+  , ceSolvers :: QSem
+    -- ^ for the solvers that run at once
+  , ceTurn    :: MVar ()
+    -- ^ one evaluation at a time, since another's work would use up the time
+    -- it has
+  , ceClocks  :: MVar (Map.Map UTCTime Environment)
+    -- ^ what the imported files come to at each time that was tried, as they may
+    -- read the clock too
   }
 
 -- | One decision to cover, and what it branches on.
@@ -280,6 +323,8 @@ data CoverTarget = CoverTarget
     -- ^ each once
   , ctRungs      :: [Condition]
     -- ^ as they are written, without those in an answer
+  , ctApart      :: [Condition]
+    -- ^ those that are not counted ('Apart')
   }
 
 data Level
@@ -309,6 +354,14 @@ data Row = Row
   }
   deriving stock (Eq)
 
+-- | Where a condition changes: which one, which input was moved, and the inputs
+-- on either side, with what the condition is there.
+data Edge = Edge Int Int [(Row, Bool)]
+
+-- | Where it matters how a day is counted that a month does not have: to which
+-- condition, at which inputs, what it is there, and how the rules count it.
+data MissingDayAt = MissingDayAt Int [Text] Bool (Set.Set Counted)
+
 -- | What the decision gives at a witness.
 data Answer
   = Answer Text
@@ -334,14 +387,24 @@ data Bucket = Bucket
 
 data Cover = Cover
   { cvLevel   :: Level
+  , cvInputs  :: [Text]
+    -- ^ what a witness gives a value: the inputs, and NOW or TODAY where the
+    -- rule reads the clock and no time was given
   , cvPoints  :: [CoverPoint]
   , cvBuckets :: [Bucket]
     -- ^ every combination of TRUE and FALSE, the first cover point varying
     -- fastest, then those some input realises where one has no value
+  , cvEdges   :: [Edge]
+  , cvMissingDay :: Maybe MissingDayAt
   , cvLeftOut :: [Text]
     -- ^ the conditions in the decision's answers, where they are not covered
+  , cvApart   :: [Text]
+    -- ^ the conditions left out, as they are in a part with inputs of its own
+  , cvMissing :: Maybe Text
+    -- ^ why there may be more combinations where a condition has no value
   , cvOpen    :: [Reason]
-    -- ^ what the undecided ones depend on that no solver can work out
+    -- ^ what the undecided ones, and those that may be missing, depend on that
+    -- no solver can work out
   , cvIgnored :: [(Text, Text)]
     -- ^ fields of the inputs that the solver is told nothing of and nothing
     -- here reads
@@ -365,10 +428,14 @@ newtype ConditionsExhausted = ConditionsExhausted Text
   deriving stock (Show)
 instance Exception ConditionsExhausted
 
--- | The two give-up counters of one decision.
+-- | What one decision has cost so far.
 data Spent = Spent
   { solverTimeouts :: IORef Int
   , evalsExhausted :: IORef Int
+  , allocated      :: IORef Int64
+    -- ^ by its evaluations
+  , evalSecs       :: Int
+    -- ^ how long each may take
   }
 
 -- | Cover one decision. 'Left' says why not even the rungs could be covered.
@@ -379,7 +446,7 @@ coverTarget ce t = try (coverTargetWith ce t) <&> \case
 
 coverTargetWith :: CoverEnv -> CoverTarget -> IO (Either [Reason] Cover)
 coverTargetWith ce t = do
-  spent <- Spent <$> newIORef 0 <*> newIORef 0
+  spent <- Spent <$> newIORef 0 <*> newIORef 0 <*> newIORef 0 <*> pure secs
   let tooMany = [ tshow (length ps) <> " separate conditions, past the limit of " <> tshow atomLimit | ps <- [points], length ps > atomLimit ]
       attempts lvs = case lvs of
         [] -> \why -> pure (Left [ Reason w Nothing "" | w <- take 1 why ])
@@ -393,11 +460,12 @@ coverTargetWith ce t = do
   tc = ce.ceInputs.loaded.checked
   source = ce.ceInputs.source
   secs = ce.ceConfig.timeout
+  zone = clocksOf ce.ceProgram
   params = map fst t.ctRule.inputs
 
   points = map pointOf t.ctConditions
   outside = if any inAnswerOf points then filter (not . inAnswerOf) points else []
-  inAnswerOf p = p.cpCondition.inAnswer
+  inAnswerOf p = p.cpCondition.place == InAnswer
 
   pointOf c = CoverPoint
     { cpCondition = c
@@ -410,22 +478,39 @@ coverTargetWith ce t = do
   level :: Level -> Spent -> [CoverPoint] -> IO (Either Text Cover)
   level lv spent pts = case lowered lowerAtoms of
     Left why -> pure (Left why)
-    Right space -> search spent pts space (lowered lowerAtomsLoosely) <&> \buckets -> Right Cover
+    Right space -> do
+     (buckets, missing, examples) <- search spent pts space (lowered lowerAtomsLoosely)
+     edges <- edgesOf spent pts examples
+     missingDay <- missingDayOf spent pts (lowered lowerMissingDay)
+     pure $ Right Cover
       { cvLevel = lv
+      , cvInputs = map inputName params <> [ fv.fvName | fv <- drop (length params) space.asSpace.obFree ]
       , cvPoints = pts
       , cvBuckets = buckets
+      , cvEdges = edges
+      , cvMissingDay = missingDay
       , cvLeftOut = [ p.cpText | lv /= LeafLevel, p <- points, inAnswerOf p ]
-      , cvOpen = if any (\b -> case b.bkStatus of Undecided _ -> True; _ -> False) buckets then gapReasons ce.ceConfig.surface ce.ceConfig.depth space.asSpace else []
+      , cvApart = map ((.cpText) . pointOf) t.ctApart
+      , cvMissing = missing
+      , cvOpen = if isJust missing || any (\b -> case b.bkStatus of Undecided _ -> True; _ -> False) buckets then gapReasons ce.ceConfig.surface ce.ceConfig.depth space.asSpace else []
       , cvIgnored = space.asSpace.obIgnored
       , cvUnread = [ inputName i | i <- params, not (any (`Set.member` foldMap (.cpReads) points) (map getUnique i.inNames)) ] }
    where
     lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) (map (inScope . (.cpCondition)) pts)
 
   search spent pts space loosely' = do
-    let vals = samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ]
+    let (few, others) = splitAt candidatesFirst (samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ])
         n = length pts
-    patterns <- patternsAt pts vals
-    let tried = Map.map (take perCombination . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
+    before <- readIORef spent.allocated
+    patterns1 <- patternsAt spent pts few
+    cost <- subtract before <$> readIORef spent.allocated
+    let more' = take (fromIntegral ((candidateAllocation - cost) `div` max 1 (cost `div` max 1 (fromIntegral (length few))))) others
+        vals = few <> more'
+    patterns <- (patterns1 <>) <$> patternsAt spent pts more'
+    let tried' = Map.map (take perCombination . sortOn (not . null . nearerYears zone) . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
+        nearer = [ (bs, args') | (bs, args : _) <- Map.toList tried', args' <- nearerYears zone args ]
+    readable <- patternsAt spent pts (map snd nearer)
+    let tried = Map.unionWith (\new old -> take perCombination (take 1 new <> old)) (Map.fromListWith (flip (<>)) [ (bs, [args]) | ((bs, args), v) <- zip nearer readable, v == bs ]) tried'
         combos = [ [ Just (odd (k `div` (2 ^ i))) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
     solved <- viaSolver spent pts space loosely' [ bs | bs <- combos, not (Map.member bs tried) ]
     (more, unsure) <- withoutValue spent pts space (filter (any isNothing) (Map.keys tried))
@@ -433,19 +518,20 @@ coverTargetWith ce t = do
     open <- case unsure of
       Nothing -> pure Map.empty
       Just why -> hiding spent space why (filter (any isNothing) (Map.keys reached)) [ bs | bs <- combos, not (Map.member bs reached), Just (Left Impossible) <- [Map.lookup bs solved] ]
-    let found = [ (bs, r)
+    found <- inEasyValues spent pts space
+                [ (bs, r)
                 | bs <- combos <> filter (any isNothing) (Map.keys reached)
                 , let r = case (Map.lookup bs reached, Map.lookup bs open) of
                         (Just argss, _) -> Right argss
                         (_, Just why) -> Left (Undecided why)
                         _ -> map (, True) <$> Map.findWithDefault (Left (Undecided "not asked")) bs solved ]
-        -- The decision's answers, every bucket's first witness before any
+    let -- The decision's answers, every bucket's first witness before any
         -- bucket's second: when the give-up count is reached, each bucket
         -- has had its turn.
         jobs = sortOn (\(i, j, _) -> (j, i))
           [ (i, j, args) | (i, (_, Right ws)) <- zip [0 :: Int ..] found, (j, (args, _)) <- zip [0 :: Int ..] ws ]
     answers <- Map.fromList <$> for jobs \(i, j, args) -> ((i, j),) <$> answerAt spent args
-    pure
+    pure $ (, unsure, [ (bs, args) | (bs, Right ((args, _) : _)) <- found ])
       [ Bucket bs case r of
           Left status -> status
           Right ws -> Witnessed
@@ -455,13 +541,72 @@ coverTargetWith ce t = do
             | (j, (args, fromSolver)) <- zip [0 :: Int ..] ws ]
       | (i, (bs, r)) <- zip [0 :: Int ..] found ]
 
+  -- For each condition, where it changes: from an example of what it is, one
+  -- date, time or number after another is moved in steps that double until the
+  -- condition is another, and then the two values next to each other are found
+  -- between which it changes. Small steps are tried from every example before
+  -- larger ones, to find the nearest such place, and those come first that have
+  -- the fewest values to move, which are the easiest to read, too.
+  edgesOf spent pts examples = do
+    -- how far to go: not where a condition took too long once
+    tooFar <- newIORef maxBound
+    let tried power act = try act >>= either (\(ConditionsExhausted _) -> Nothing <$ modifyIORef' tooFar (min power)) pure
+    fmap catMaybes . for (zip [0 ..] pts) $ \(i, p) ->
+      firstOf [ (powers, b, args) | powers <- [[0 .. 2], [3 .. 7], [8 .. 13], [14 .. 20], [21 .. 32 :: Int]], b <- [True, False]
+                                  , args <- take 2 [ args | (bs, args) <- simplest, join (bs !? i) == Just b ] ] \(powers, b, args) -> do
+        let least = minimum powers
+        near <- (least <) <$> readIORef tooFar
+        if near then tried least (edgeFrom i p b args powers) else pure Nothing
+   where
+    simplest = sortOn (length . concatMap (movable zone) . snd) examples
+    edgeFrom i p b args powers = do
+      let -- at which of these it is another
+          is steps = do
+            let (ns, there) = unzip [ (n, args') | (n, Just args') <- zip [0 :: Int ..] steps ]
+            was <- patternsAt spent { evalSecs = 1 } [p] there
+            let turned = Set.fromList [ n | (n, bs) <- zip ns was, join (listToMaybe bs) == Just (not b) ]
+            pure [ Set.member n turned | (n, _) <- zip [0 ..] steps ]
+          -- the last date first, and of two the later input: it is usually the
+          -- day that is looked at
+          ways = take 30 . map snd $ sortOn fst
+            [ ((day, Down k), (k, fmap (\v -> take k args <> [v] <> drop (k + 1) args) . by))
+            | (k, (arg, column)) <- zip [0 :: Int ..] (zip args columns), readsColumn p column, (day, by) <- movable zone arg ]
+          narrowed step near far
+            | abs (far - near) <= 1 = pure (near, far)
+            | otherwise = do
+                let between = filter (`notElem` [near, far]) (nubOrd [ near + (far - near) * m `quot` 64 | m <- [1 .. 63] ])
+                was <- is (map step between)
+                let (same, other) = span (not . fst) (zip was between)
+                narrowed step (maybe near snd (listToMaybe (reverse same))) (maybe far snd (listToMaybe other))
+          tries = [ (way, n) | way <- ways, power <- powers, n <- [2 ^ power, negate (2 ^ power)] ]
+      turned <- is [ step n | ((_, step), n) <- tries ]
+      for (listToMaybe [ try' | (True, try') <- zip turned tries ]) \((k, step), far) -> do
+        (near, far') <- narrowed step (far `quot` 2) far
+        let ends = catMaybes [ (, v) <$> step n | (n, v) <- sortOn fst [(near, b), (far', not b)] ]
+        Edge i k <$> for ends \(args', v) -> (\answer -> (Row (map showValue args') answer True, v)) <$> answerAt spent args'
+  firstOf xs f = foldr (\x more -> f x >>= maybe more (pure . Just)) (pure Nothing) xs
+
+  -- An input at which a condition is not the same where a day that a month does
+  -- not have is counted as the first of the next month, if there is one.
+  missingDayOf spent pts = \case
+    Just md | Just solver <- ce.ceInputs.solver -> do
+      out <- run solver briefly (renderScript md.mdScript)
+      case parseSExprs <$> out of
+        Right (Right (answer : SList pairs : _)) | Just CsSat <- readCheckSat answer, Right args <- valuesIn md.mdSpace pairs -> do
+          let turns = [ v == Atom "true" | SList [_, v] <- drop (length md.mdSpace.obFree) pairs ]
+              said = [ (i, was) | (i, [True, was]) <- zip [0 ..] (chunksOf 2 turns) ]
+          was <- patternsAt spent pts [args]
+          pure (listToMaybe [ MissingDayAt i (map showValue args) b md.mdCounted | (i, b) <- said, [bs] <- [was], join (bs !? i) == Just b ])
+        _ -> pure Nothing
+    _ -> pure Nothing
+
   -- The decision's answer at a witness. An error is an answer too: the bucket
   -- is reached, and what the rules do there is worth seeing.
   answerAt spent args = do
     given <- readIORef spent.evalsExhausted
     if given >= givingUpAfter
       then pure NotEvaluated
-      else evalExpr (App emptyAnno t.ctRule.called args) >>= \case
+      else evalExpr spent (timeIn (zip columns args)) (App emptyAnno t.ctRule.called (zipWith const args params)) >>= \case
         Right nf -> pure (Answer (ce.ceAnswer nf))
         Left (Raised why) -> pure (Raises why)
         Left (RefusedWith why) -> pure (Refuses why)
@@ -478,14 +623,12 @@ coverTargetWith ce t = do
   viaSolver spent pts space loosely' combos = case ce.ceInputs.solver of
     Nothing -> pure (Map.fromList [ (bs, Left (Undecided "no candidate realises it, and no SMT solver was found (install z3, or set Z3_EXE)")) | bs <- combos ])
     Just _ -> do
-      strict <- askAll spent space [ (bs, Exactly bs) | bs <- combos ]
+      strict <- askAll spent secs space [ (bs, Exactly bs) | bs <- combos ]
       loose <- case loosely' of
-        Right space' | space.asSpace.obCautious -> askAll spent space' [ (bs, Exactly bs) | (bs, NoInput) <- strict ]
+        Right space' | space.asSpace.obCautious -> askAll spent secs space' [ (bs, Exactly bs) | (bs, NoInput) <- strict ]
         _ -> pure []
-      let models = [ (bs, args) | (bs, Input' args _) <- strict <> loose ]
-      confirmed <- patternsAt pts (map snd models)
-      let reached = Map.fromList [ (bs, args) | ((bs, args), v) <- zip models confirmed, v == bs ]
-          again = Map.fromList loose
+      reached <- confirmed spent pts (strict <> loose)
+      let again = Map.fromList loose
       pure $ Map.fromList
         [ (bs, ) case (Map.lookup bs reached, answer, Map.lookup bs again) of
             (Just args, _, _) -> Right [args]
@@ -498,21 +641,39 @@ coverTargetWith ce t = do
               | otherwise -> Left (Undecided "whether an input realises it depends on what no solver can work out")
         | (bs, answer) <- strict ]
 
+  -- The solver's inputs at which the conditions are what they were asked to be,
+  -- in years near today where they still are.
+  confirmed spent pts replies = do
+    let models = [ (bs, args') | (bs, Input' args _) <- replies, args' <- nearerYears zone args <> [args] ]
+    was <- patternsAt spent pts (map snd models)
+    pure (Map.fromListWith (\_ first' -> first') [ (bs, args) | ((bs, args), v) <- zip models was, v == bs ])
+
+  -- The solver's inputs once more with values that are easy to read, for those
+  -- that are not, where there are such values and it takes no time to find them.
+  inEasyValues spent pts space found = case ce.ceInputs.solver of
+    Just solver | odd'@(_ : _) <- [ bs | (bs, Right [(args, True)]) <- found, not (all isPlain args) ] -> do
+      replies <- concat <$> for (chunksOf 64 odd') (inOneScript solver (100 :: Int) space (inPlainValues space.asSpace) . map Exactly)
+      easy <- confirmed spent pts (zip odd' replies)
+      pure [ (bs, maybe r (\args -> Right [(args, True)]) (Map.lookup bs easy)) | (bs, r) <- found ]
+    _ -> pure found
+
   -- What the conditions can be besides, where one has no value: an input for
   -- each such combination the solver finds, and why there may be others.
   withoutValue spent pts space known
     | space.asAlways || isNothing ce.ceInputs.solver = pure (Map.empty, Nothing)
-    | otherwise = go (0 :: Int) known Map.empty (if space.asSpace.obCautious then Just unread else Nothing)
+    | otherwise = go (0 :: Int) known Map.empty [] (if space.asSpace.obCautious then Just unread else Nothing)
    where
-    go n seen found unsure
-      | n >= atMost = pure (found, unsure <|> Just ("there are more than " <> tshow atMost <> " ways in which a condition has no value"))
-      | otherwise = askAll spent space [((), NoneOf seen)] >>= \case
+    -- the solver took an input for one of these combinations, and it is not
+    go n seen found doubtful unsure
+      | n >= atMost = done (Just ("there are more than " <> tshow atMost <> " ways in which a condition has no value"))
+      | otherwise = askAll spent briefly space [((), NoneOf seen)] >>= \case
           [(_, Input' args said)] -> do
-            actual <- concat <$> patternsAt pts [args]
+            actual <- concat <$> patternsAt spent pts [args]
             go (n + 1) (said : seen) (if actual `elem` known then found else Map.insertWith (\_ old -> old) actual args found)
-              (unsure <|> if actual == said then Nothing else Just unread)
-          [(_, NoInput)] -> pure (found, unsure)
-          rs -> pure (found, unsure <|> listToMaybe [ why | (_, Unsure why) <- rs ])
+              (if actual == said then doubtful else said : doubtful) unsure
+          [(_, NoInput)] -> done Nothing
+          rs -> done (listToMaybe [ why | (_, Unsure why) <- rs ])
+     where done why = pure (found, unsure <|> why <|> if all (\p -> p `elem` known || Map.member p found) doubtful then Nothing else Just unread)
     unread = "where a condition has a value could not be worked out in full"
     atMost = 64
 
@@ -520,53 +681,65 @@ coverTargetWith ce t = do
   -- far may agree with, at which a condition has no value: they are not to be
   -- read as impossible.
   hiding spent space why known combos = do
-    replies <- askAll spent space [ (bs, WhereGiven (catMaybes bs) known) | bs <- combos ]
+    replies <- askAll spent briefly space [ (bs, WhereGiven (catMaybes bs) known) | bs <- combos ]
     pure (Map.fromList [ (bs, "impossible where every condition has a value; one may have none here, and " <> why) | (bs, reply) <- replies, not (isNo reply) ])
    where isNo = \case NoInput -> True; _ -> False
 
+  -- the seconds for a question about conditions without a value: there can be
+  -- many, and what is not known of them leaves the rest of the report as it is
+  briefly = max 1 (secs `div` 3)
+
   -- All of them in a few scripts, since starting a solver takes longer than
-  -- most of these questions do; and one by one those it had no answer to.
-  askAll :: Spent -> AtomSpace -> [(k, Meeting)] -> IO [(k, Reply)]
-  askAll spent space questions = case ce.ceInputs.solver of
+  -- most of these questions do, each with a fortieth of the time, so that a
+  -- hard one does not keep the others from being asked; and one by one, with all
+  -- of the time, those it had no answer to: as many at once as may still run
+  -- out of time, which asks the same ones as waiting for each would.
+  askAll :: Spent -> Int -> AtomSpace -> [(k, Meeting)] -> IO [(k, Reply)]
+  askAll spent within space questions = case ce.ceInputs.solver of
     Nothing -> pure [ (k, Unsure "no SMT solver was found (install z3, or set Z3_EXE)") | (k, _) <- questions ]
     Just solver -> fmap concat $ for (chunksOf 64 questions) \chunk -> do
-      out <- if length chunk == 1 then pure (Left "") else solver.solverRun secs (script (map snd chunk))
-      let together = either (const []) repliesIn out
-      for (zip chunk (map Just together <> repeat Nothing)) \((k, q), reply) -> (k,) <$> case reply of
-        Just r | not (isUnsure r) -> pure r
-        _ -> askOne solver q
+      out <- if length chunk == 1 then pure [] else inOneScript solver (within * 25) space [] (map snd chunk)
+      let together = [ if isUnsure r then Nothing else Just r | r <- out ] <> repeat Nothing
+      alone <- askEach solver [ q | ((_, q), Nothing) <- zip chunk together ]
+      pure (zip (map fst chunk) (filledIn together alone))
    where
-    askOne solver q = do
+    askEach _ [] = pure []
+    askEach solver qs = do
       times <- readIORef spent.solverTimeouts
-      if times >= givingUpAfter
-        then pure (Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision"))
-        else solver.solverRun secs (script [q]) >>= \case
-          Left why -> do
-            when ("timeout" `Text.isPrefixOf` why) (modifyIORef' spent.solverTimeouts (+ 1))
-            pure (Unsure ("the solver gave no answer: " <> why))
-          Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn txt)))
+      let (now, later) = splitAt (givingUpAfter - times) qs
+      if null now
+        then pure [ Unsure ("not asked: the solver already timed out on " <> tshow times <> " combinations of this decision") | _ <- qs ]
+        else (<>) <$> mapConcurrently (askOne solver) now <*> askEach solver later
+    askOne solver q = run solver within (scriptFor space [] [] [q]) >>= \case
+      Left why -> do
+        when ("timeout" `Text.isPrefixOf` why) (atomicModifyIORef' spent.solverTimeouts (\n -> (n + 1, ())))
+        pure (Unsure ("the solver gave no answer: " <> why))
+      Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn space txt)))
+    filledIn (Just r : more) alone = r : filledIn more alone
+    filledIn (Nothing : more) (r : alone) = r : filledIn more alone
+    filledIn _ _ = []
     isUnsure = \case Unsure _ -> True; _ -> False
-    script qs = preamble <> renderScript (concat [ [SList [Atom "push", Atom "1"]] <> space.asScript q <> [SList [Atom "pop", Atom "1"]] | q <- qs ])
-    preamble = renderScript space.asSpace.obPreamble
-    -- each answer is followed by the values, or by the error of asking for
-    -- them where there are none
-    repliesIn txt = go (either (const []) id (parseSExprs txt))
-     where
-      go = \case
-        answer : rest | Just r <- readCheckSat answer -> case (r, rest) of
-          (CsSat, SList pairs : more) -> either Unsure (`Input'` patternIn pairs) (valuesIn pairs) : go more
-          (CsUnsat, more) -> NoInput : go (dropError more)
-          (CsUnknown, more) -> Unsure ("the solver said unknown" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear) : go (dropError more)
-          _ -> []
+
+  -- the questions with so many milliseconds for each, and with this to hold besides
+  inOneScript solver millis space besides qs = either (const []) (repliesIn space) <$>
+    run solver (2 * secs) (scriptFor space [SList [Atom "set-option", Atom ":timeout", Atom (tshow millis)]] besides qs)
+
+  scriptFor space options besides qs = renderScript space.asSpace.obPreamble <> renderScript (options <> concat [ [SList [Atom "push", Atom "1"]] <> [ SList [Atom "assert", x] | x <- besides ] <> space.asScript q <> [SList [Atom "pop", Atom "1"]] | q <- qs ])
+
+  -- each answer is followed by the values, or by the error of asking for
+  -- them where there are none
+  repliesIn space txt = go (either (const []) id (parseSExprs txt))
+   where
+    go = \case
+      answer : rest | Just r <- readCheckSat answer -> case (r, rest) of
+        (CsSat, SList pairs : more) -> either Unsure (`Input'` patternIn pairs) (valuesIn space.asSpace pairs) : go more
+        (CsUnsat, more) -> NoInput : go (dropError more)
+        (CsUnknown, more) -> Unsure ("the solver said unknown" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear) : go (dropError more)
         _ -> []
+      _ -> []
     dropError = \case
       SList (Atom "error" : _) : more -> more
       more -> more
-    valuesIn pairs =
-      let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
-       in for space.asSpace.obFree \fv ->
-            maybe (Left ("the solver gave no value for " <> fv.fvName)) (liftModelValue space.asSpace fv.fvSort)
-                  (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
     -- what each condition is there, after the values of the inputs
     patternIn pairs = two (drop (length space.asSpace.obFree) [ v == Atom "true" | SList [_, v] <- pairs ])
      where
@@ -574,48 +747,71 @@ coverTargetWith ce t = do
         given : value : more -> (if given then Just value else Nothing) : two more
         _ -> []
 
+  -- the script is written before the solver's time starts
+  run solver limit text = evaluate text >>= oneOf ce.ceSolvers . solver.solverRun limit
+
+  valuesIn ob pairs =
+    let values = Map.fromList [ (Text.dropAround (== '|') name, v) | SList [Atom name, v] <- pairs ]
+     in for ob.obFree \fv ->
+          maybe (Left ("the solver gave no value for " <> fv.fvName)) (liftModelValue ob fv.fvSort)
+                (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
+
   -- What each condition is at each of these inputs, by the evaluator. Each is
   -- worked out once for each value of the inputs that it reads, in batches, one
   -- module evaluation for each, and a batch in which one has no value by halves.
   -- An input at which one runs past its budget ends the decision's coverage
   -- ('ConditionsExhausted').
-  patternsAt :: [CoverPoint] -> [[Expr Resolved]] -> IO [Pattern']
-  patternsAt pts cands = fmap List.transpose . for pts $ \p -> do
-    let itsPart c = [ x | x@(_, (i, _)) <- c, any (`Set.member` p.cpReads) (map getUnique i.inNames) ]
+  patternsAt :: Spent -> [CoverPoint] -> [[Expr Resolved]] -> IO [Pattern']
+  patternsAt spent pts cands = fmap List.transpose . for pts $ \p -> do
+    let itsPart c = [ x | x@(_, (i, _)) <- c, readsColumn p i ]
         parts = Map.fromList [ (map fst part, map snd part) | part <- map itsPart numbered ]
-    values <- concat <$> for (chunksOf 128 (Map.elems parts)) (valuesOf (inJust p.cpCondition))
-    let at = Map.fromList (zip (Map.keys parts) values)
+        byTime = Map.fromListWith (flip (<>)) [ (timeIn part, [(key, part)]) | (key, part) <- Map.toList parts ]
+    at <- fmap (Map.fromList . concat) . for (Map.toList byTime) $ \(now, some) ->
+      zip (map fst some) . concat <$> for (chunksOf 128 (map snd some)) (valuesOf now (inJust p.cpCondition))
     pure (map (\c -> join (Map.lookup (map fst (itsPart c)) at)) numbered)
    where
     -- every value with a number of its own, as comparing terms takes long
     numbered = foldr (zipWith (:)) (map (const []) cands)
       [ [ (Map.findWithDefault 0 v numbers, (i, v)) | v <- vs ]
-      | (i, vs) <- zip params (List.transpose cands), let numbers = Map.fromList (zip vs [1 :: Int ..]) ]
-    valuesOf e batch = evalExpr (List emptyAnno [ LetIn emptyAnno (concatMap (uncurry bind) c) e | c <- batch ]) >>= \case
+      | (i, vs) <- zip columns (List.transpose cands), let numbers = Map.fromList (zip vs [1 :: Int ..]) ]
+    valuesOf now e batch = evalExpr spent now (List emptyAnno [ LetIn emptyAnno (concatMap (uncurry bind) c) e | c <- batch ]) >>= \case
       Right nf | Just vs <- listOf nf, length vs == length batch -> pure (map boolOf vs)
-      Left (Exhausted why) | [c] <- batch -> throwIO (ConditionsExhausted (why <> " at " <> Text.intercalate ", " [ inputName i <> " = " <> showValue v | (i, v) <- c ]))
-                           | otherwise -> concat <$> for batch (valuesOf e . pure)
+      Left (Exhausted why) | [c] <- batch -> throwIO (ConditionsExhausted (why <> " at " <> Text.intercalate ", " [ maybe "the time" inputName i <> " = " <> showValue v | (i, v) <- c ]))
+                           | otherwise -> concat <$> for batch (valuesOf now e . pure)
       _ | length batch <= 1 -> pure [ Nothing | _ <- batch ]
-        | (xs, ys) <- splitAt (length batch `div` 2) batch -> (<>) <$> valuesOf e xs <*> valuesOf e ys
+        | (xs, ys) <- splitAt (length batch `div` 2) batch -> (<>) <$> valuesOf now e xs <*> valuesOf now e ys
+
+  -- What a candidate gives a value: the inputs, and then the time, if a rule
+  -- reads the clock and none was given.
+  columns = map Just params <> [Nothing]
+  readsColumn p = maybe True (any ((`Set.member` p.cpReads) . getUnique) . (.inNames))
+  timeIn values = listToMaybe [ now | (Nothing, v) <- values, Just now <- [clockAt ce.ceProgram v] ]
 
   bind i v =
     [ LocalDecide emptyAnno
         (MkDecide emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing)
                   (MkAppForm emptyAnno r [] Nothing) v)
-    | r <- i.inNames ]
+    | r <- maybe [] (.inNames) i ]
 
   -- One evaluation, within its time and its allocation. The result is forced
   -- inside both, so no work escapes them.
-  evalExpr e = do
-    res <- try $ withAllocationLimit evalAllocationLimit $ timeout (secs * 1000000) $ crashSaid $
-      execEvalExprInContextOfModule ce.ceInputs.evalConfig tc.entityInfo e (ce.ceInputs.loaded.importEnv, tc.module') >>= evaluate . force
+  evalExpr spent now e = do
+    let config = maybe id (\time c -> c { evalTime = Just time }) now ce.ceInputs.evalConfig
+    imported <- case now of
+      Nothing -> pure ce.ceInputs.loaded.importEnv
+      Just time -> modifyMVar ce.ceClocks \known -> case Map.lookup time known of
+        Just env -> pure (known, env)
+        Nothing -> (\env -> (Map.insert time env known, env)) <$> withMVar ce.ceTurn (\_ -> evaluateImports config id tc)
+    (res, used) <- withMVar ce.ceTurn \_ -> allocating evalAllocationLimit (fromIntegral spent.evalSecs) $ crashSaid $
+      execEvalExprInContextOfModule config tc.entityInfo e (imported, tc.module') >>= evaluate . force
+    modifyIORef' spent.allocated (+ used)
     pure case res of
-      Left AllocationLimitExceeded ->
+      Left OutOfMemory ->
         Left (Exhausted "it ran past the 1 GiB an evaluation may allocate (a recursion with no end?)")
-      Right Nothing -> Left (Exhausted ("it did not finish within " <> tshow secs <> "s"))
-      Right (Just (Left crash)) -> Left (Raised ("the evaluator " <> crash))
-      Right (Just (Right Nothing)) -> Left (Raised "the evaluator gave no result")
-      Right (Just (Right (Just d))) -> case d.result of
+      Left OutOfTime -> Left (Exhausted ("it did not finish within " <> tshow spent.evalSecs <> "s"))
+      Right (Left crash) -> Left (Raised ("the evaluator " <> crash))
+      Right (Right Nothing) -> Left (Raised "the evaluator gave no result")
+      Right (Right (Just d)) -> case d.result of
         Reduction (Reduced nf) -> Right nf
         Reduction (ReducedErrored exc) -> Left (Raised (clipText 120 (oneLine (Text.unlines (prettyEvalException exc)))))
         Reduction (ReducedRefused why)
@@ -641,14 +837,6 @@ data Reply
   | Input' [Expr Resolved] Pattern'
     -- ^ and what the conditions are there, where that was asked
   | Unsure Text
-
--- | Run with this thread's allocation limited to so many bytes; past it, the
--- thread gets 'AllocationLimitExceeded'.
-withAllocationLimit :: Int64 -> IO a -> IO a
-withAllocationLimit bytes act = do
-  setAllocationCounter bytes
-  enableAllocationLimit
-  act `finally` disableAllocationLimit
 
 -- | A condition in its author's words where the source can be read, as
 -- printed where not.
@@ -700,10 +888,10 @@ statusOf es
   covers = [ c | Entry { enResult = Covered c } <- es ]
   coarse e = case e.enResult of
     NotCovered _ -> True
-    Covered c -> c.cvLevel /= LeafLevel
+    Covered c -> c.cvLevel /= LeafLevel || not (null c.cvApart)
 
 hasUndecided :: Cover -> Bool
-hasUndecided c = or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
+hasUndecided c = isJust c.cvMissing || or [ True | Bucket _ (Undecided _) <- c.cvBuckets ]
 
 ----------------------------------------------------------------------------
 -- The text report
@@ -756,7 +944,9 @@ renderEntry style cfg e = case e.enResult of
       <> [ "    " <> yellow style "covered by its conditions as written: " <> why | RungLevel why <- [c.cvLevel] ]
       <> [ "    " <> yellow style ("covered without the conditions in its answers: " <> why) | OutsideAnswers why <- [c.cvLevel] ]
       <> [ "    " <> yellow style "left out: " <> Text.intercalate ", " c.cvLeftOut | not (null c.cvLeftOut) ]
-      <> [ "    " <> yellow style "not read by any condition, so tried at one value: " <> Text.intercalate ", " c.cvUnread
+      <> [ "    " <> yellow style ("left out, in " <> partWithInputs <> ": ") <> Text.intercalate ", " c.cvApart | not (null c.cvApart) ]
+      <> [ "    " <> dim style ("  " <> apartAdvice) | not (null c.cvApart) ]
+      <> [ "    " <> yellow style "not read by any condition below, so tried at one value: " <> Text.intercalate ", " c.cvUnread
          | not (null c.cvUnread) ]
       <> [ "    " <> dim style (padRight idWidth (pointId i)) <> "  " <> p.cpText
            <> maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) p.cpRange
@@ -765,7 +955,10 @@ renderEntry style cfg e = case e.enResult of
       <> concatMap (bucketLines style cfg shownInputs idWidth) (shownBuckets cfg c)
       <> [ "    " <> dim style (noValueMark <> "  the condition has no value there: it raises, REFUSEs, or is about what is not there") | any (any isNothing . (.bkAssignment)) c.cvBuckets ]
       <> omitted style cfg c
-      <> [ "    " <> l | not (null c.cvOpen), l <- "what is undecided depends on:" : reasonLines style c.cvOpen ]
+      <> concatMap (edgeLines style c.cvInputs) c.cvEdges
+      <> [ "    " <> l | Just m <- [c.cvMissingDay], l <- missingDayLines style c.cvInputs m ]
+      <> [ "    " <> yellow style ("a combination with " <> noValueMark <> " may be missing: ") <> why | Just why <- [c.cvMissing] ]
+      <> [ "    " <> l | not (null c.cvOpen), l <- (if isJust c.cvMissing then "that depends on:" else "what is undecided depends on:") : reasonLines style c.cvOpen ]
  where
   at = maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) e.enRange
   idWidth = case e.enResult of
@@ -776,8 +969,13 @@ renderEntry style cfg e = case e.enResult of
   shownInputs = case e.enResult of
     Covered c ->
       let pointTexts = Set.fromList [ stripBackticks p.cpText | p <- c.cvPoints ]
-       in [ if Set.member n pointTexts then Nothing else Just n | n <- e.enParams ]
+       in [ if Set.member n pointTexts then Nothing else Just n | n <- c.cvInputs ]
     _ -> map Just e.enParams
+
+-- | What the conditions that are not counted are in, and what to do about it.
+partWithInputs, apartAdvice :: Text
+partWithInputs = "a local definition or function with inputs of its own"
+apartAdvice = "make that a rule of its own to have it covered"
 
 pointId :: Int -> Text
 pointId i = "c" <> tshow i
@@ -817,6 +1015,34 @@ answerKey r = case r.rowAnswer of
   Refuses _ -> "a refusal"
   NoAnswer _ -> "no answer"
   NotEvaluated -> "not evaluated"
+
+-- | What the decision gives at a witness.
+gives :: Style -> Row -> Text
+gives style r = case r.rowAnswer of
+  NotEvaluated -> dim style "not evaluated (the decision ran past its budget too often)"
+  Answer a -> dim style "gives " <> a
+  Raises e -> dim style "gives " <> red style ("an error: " <> e)
+  Refuses why -> dim style "gives " <> cyan style ("a refusal: " <> why)
+  NoAnswer why -> dim style "gives " <> yellow style ("no answer: " <> why)
+
+-- | Where a condition changes: what the other inputs are, and then the last
+-- value of the one that is moved before the change, and the first after it, with
+-- what the condition and the decision are.
+edgeLines :: Style -> [Text] -> Edge -> [Text]
+edgeLines style params (Edge i k rows) =
+  ("    " <> dim style "the edge of " <> pointId (i + 1) <> (if null others then "" else dim style ", at " <> Text.intercalate ", " others))
+    : [ "      " <> padRight width v <> "  " <> (if b then green style "T" else red style "F") <> "  " <> gives style r | ((r, b), v) <- zip rows moved ]
+ where
+  others = [ n <> " = " <> v | (r, _) <- take 1 rows, (j, (n, v)) <- zip [0 ..] (zip params r.rowArgsText), j /= k ]
+  moved = [ n <> " = " <> v | (r, _) <- rows, (n, v) <- take 1 (drop k (zip params r.rowArgsText)) ]
+  width = maximum (0 : map Text.length moved)
+
+missingDayLines :: Style -> [Text] -> MissingDayAt -> [Text]
+missingDayLines style params (MissingDayAt i args b way) =
+  [ yellow style (pointId (i + 1) <> " depends on a day that does not exist") <> ", at " <> Text.intercalate ", " [ n <> " = " <> v | (n, v) <- zip params args ]
+  , dim style ("  " <> truth b <> ", as " <> countedAs way <> "; " <> truth (not b) <> ", " <> countedElse way) ]
+ where
+  truth x = if x then "TRUE" else "FALSE"
 
 -- | TRUE first, then FALSE, then no value.
 inOrder :: [Bucket] -> [Bucket]
@@ -865,14 +1091,8 @@ bucketLines style cfg params idWidth b = case b.bkStatus of
  where
   -- the witness, then what the decision gives there
   shown r = case witnessText r of
-    "" -> gives r
-    w -> w <> "  " <> gives r
-  gives r = case r.rowAnswer of
-    NotEvaluated -> dim style "not evaluated (the decision ran past its budget too often)"
-    Answer a -> dim style "gives " <> a
-    Raises e -> dim style "gives " <> red style ("an error: " <> e)
-    Refuses why -> dim style "gives " <> cyan style ("a refusal: " <> why)
-    NoAnswer why -> dim style "gives " <> yellow style ("no answer: " <> why)
+    "" -> gives style r
+    w -> w <> "  " <> gives style r
   row = "    " <> Text.unwords [ padRight idWidth (case x of Just True -> green style "T"; Just False -> red style "F"; Nothing -> yellow style noValueMark) | x <- b.bkAssignment ] <> "   "
   indent = Text.replicate (4 + length b.bkAssignment * (idWidth + 1) - 1 + 3 + Text.length "witnessed" + 3) " "
   extra n = if n > 1 && not cfg.showAll then dim style ("  (+" <> tshow (n - 1) <> " more)") else ""
@@ -898,6 +1118,8 @@ summaryLine style es
                <> [ red style (tshow errors <> " with an error") | errors > 0 ]
                <> [ yellow style (tshow noAnswers <> " with no answer") | noAnswers > 0 ]
                <> [ yellow style (tshow rung <> " by conditions as written") | rung > 0 ]
+               <> [ yellow style (tshow apart <> " with a condition left out") | apart > 0 ]
+               <> [ yellow style (tshow missing <> " with a combination that may be missing") | missing > 0 ]
                <> [ yellow style (tshow partly <> " without the conditions in " <> (if partly == 1 then "its" else "their") <> " answers") | partly > 0 ] )
         <> notCovered
  where
@@ -910,6 +1132,8 @@ summaryLine style es
   errors = length (filter givesError statuses)
   noAnswers = length (filter givesNoAnswer statuses)
   rung = length [ () | c <- covers, RungLevel _ <- [c.cvLevel] ]
+  apart = length [ () | c <- covers, not (null c.cvApart) ]
+  missing = length [ () | c <- covers, isJust c.cvMissing ]
   partly = length [ () | c <- covers, OutsideAnswers _ <- [c.cvLevel] ]
   notCovered = case [ e | e@Entry { enResult = NotCovered _ } <- es ] of
     [] -> ""
@@ -941,7 +1165,8 @@ entryJson e = case e.enResult of
     , "covered" .= True
     , "level" .= (case c.cvLevel of LeafLevel -> "leaf" :: Text; OutsideAnswers _ -> "outside answers"; RungLevel _ -> "rung")
     , "levelReason" .= (case c.cvLevel of LeafLevel -> Nothing; OutsideAnswers why -> Just why; RungLevel why -> Just why)
-    , "conditionsLeftOut" .= c.cvLeftOut
+    , "conditionsLeftOut" .= (c.cvLeftOut <> c.cvApart)
+    , "mayBeMissing" .= c.cvMissing
     , "inputs" .= e.enParams
     , "inputsNoConditionReads" .= c.cvUnread
     , "undecidedDependsOn" .= map reasonJson c.cvOpen
@@ -951,8 +1176,29 @@ entryJson e = case e.enResult of
             [ "id" .= pointId i, "text" .= p.cpText
             , "at" .= fmap (\r -> Aeson.object ["line" .= r.start.line, "column" .= r.start.column]) p.cpRange ]
         | (i, p) <- zip [1 :: Int ..] c.cvPoints ]
-    , "buckets" .= [ bucketJson e.enParams b | b <- inOrder c.cvBuckets ]
+    , "buckets" .= [ bucketJson c.cvInputs b | b <- inOrder c.cvBuckets ]
+    , "edges" .=
+        [ Aeson.object
+            [ "coverPoint" .= pointId (i + 1), "input" .= listToMaybe (drop k c.cvInputs)
+            , "between" .= [ Aeson.object (("is" .= b) : witnessJson c.cvInputs row) | (row, b) <- rows ] ]
+        | Edge i k rows <- c.cvEdges ]
+    , "missingDay" .= fmap (\(MissingDayAt i args b way) -> Aeson.object
+        [ "coverPoint" .= pointId (i + 1), "inputs" .= inputsJson c.cvInputs args
+        , "is" .= b, "otherwise" .= not b
+        , "counted" .= [ case w of { LastOfMonth -> "lastOfMonth" :: Text; IntoNextMonth -> "intoNextMonth" } | w <- Set.toList way ] ]) c.cvMissingDay
     ]
+
+inputsJson :: [Text] -> [Text] -> Aeson.Value
+inputsJson params args = Aeson.object [ Key.fromText n .= v | (n, v) <- zip params args ]
+
+witnessJson :: [Text] -> Row -> [Aeson.Pair]
+witnessJson params r =
+  [ "inputs" .= inputsJson params r.rowArgsText
+  , "answer" .= case r.rowAnswer of Answer a -> Just a; _ -> Nothing
+  , "error" .= case r.rowAnswer of Raises e -> Just e; _ -> Nothing
+  , "refusal" .= case r.rowAnswer of Refuses why -> Just why; _ -> Nothing
+  , "noAnswer" .= case r.rowAnswer of NoAnswer why -> Just why; _ -> Nothing
+  , "evaluated" .= (r.rowAnswer /= NotEvaluated) ]
 
 bucketJson :: [Text] -> Bucket -> Aeson.Value
 bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bkStatus of
@@ -961,14 +1207,7 @@ bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bk
   Witnessed rows ->
     [ "status" .= ("witnessed" :: Text)
     , "witnesses" .=
-        [ Aeson.object
-            [ "inputs" .= Aeson.object [ Key.fromText n .= v | (n, v) <- zip params r.rowArgsText ]
-            , "answer" .= case r.rowAnswer of Answer a -> Just a; _ -> Nothing
-            , "error" .= case r.rowAnswer of Raises e -> Just e; _ -> Nothing
-            , "refusal" .= case r.rowAnswer of Refuses why -> Just why; _ -> Nothing
-            , "noAnswer" .= case r.rowAnswer of NoAnswer why -> Just why; _ -> Nothing
-            , "evaluated" .= (r.rowAnswer /= NotEvaluated)
-            , "foundBySolver" .= r.rowFromSolver ]
+        [ Aeson.object (witnessJson params r <> [ "foundBySolver" .= r.rowFromSolver ])
         | r <- rows ]
     ])
 

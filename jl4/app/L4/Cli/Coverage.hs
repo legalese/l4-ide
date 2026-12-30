@@ -21,7 +21,7 @@ import System.Exit (ExitCode (..), exitWith)
 import L4.EvaluateLazy (EvalConfig (..))
 
 import LSP.L4.Analysis.Coverage
-import LSP.L4.Analysis.Load (Loaded (..), loadUnevaluated)
+import LSP.L4.Analysis.Load (Loaded (..), load)
 import LSP.L4.Analysis.Solver (lookForZ3)
 
 import L4.Cli.Common
@@ -44,7 +44,8 @@ coverageBound =
     , "  that has no value there, as it raises, REFUSEs, or is about something"
     , "  that is not there. Past 12 points those in the answers are left out and"
     , "  named, and if there are still too many, the conditions are taken as"
-    , "  they are written."
+    , "  they are written. Those in a local definition or a function that has"
+    , "  inputs of its own are always left out and named."
     , ""
     , "  witnessed   an input realises the bucket, and the evaluator agrees; the"
     , "              decision's answer there is shown. Inputs come from a fixed"
@@ -54,12 +55,21 @@ coverageBound =
     , "  impossible  the solver proved no input realises it (its claim alone)"
     , "  UNDECIDED   neither, with the reason; never counted as covered"
     , ""
+    , "  Where a condition changes with a number, a date or a time, its edge is"
+    , "  shown: the two values next to each other between which it changes. Where"
+    , "  it depends on how the rules count a day that a month does not have, such"
+    , "  as 31 February, an input at which it does is shown."
+    , ""
+    , "  NOW, TODAY and CURRENTTIME are inputs like the others, unless --fixed-now"
+    , "  gives the time."
+    , ""
     , "  An input no condition reads is tried at one value only, so where the"
     , "  answer could vary with it the report names it. A call to another rule"
     , "  is one cover point. A rule that calls itself is written out --depth"
-    , "  times for the solver. A decision is listed as not covered, with every"
-    , "  reason, when it reads an ASSUME, performs I/O (FETCH, POST), or has an"
-    , "  input with no type."
+    , "  times for the solver, and the report says where more of them may add a"
+    , "  bucket with -. A decision is listed as not covered, with every reason,"
+    , "  when it reads an ASSUME, performs I/O (FETCH, POST), or has an input"
+    , "  with no type."
     , ""
     , "  A part of the file with an error, and what reads it, is left out and"
     , "  named; the rest is still covered."
@@ -75,7 +85,7 @@ coverageBound =
     , "  1  the file cannot be read, or part of it has an error (the rest is"
     , "     still reported), --decision names no decision, Z3_EXE names no file,"
     , "     or Z3_MEMORY_MB is no number of MB"
-    , "  2  some bucket undecided"
+    , "  2  some bucket undecided, or perhaps missing"
     , "  3  none undecided, but some decision covered without some of its"
     , "     conditions, or not at all, or nothing to cover"
     ]
@@ -113,7 +123,7 @@ coverageOptionsParser = CoverageOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give each solver call, and each evaluation, this many seconds (1 to 86400)"
+       <> help "Give each question to the solver, and each evaluation, at most this many seconds (1 to 86400)"
         )
   <*> depthOption
   <*> colorOption
@@ -146,7 +156,7 @@ coverageCmd opts = do
         , surface = cliSurface
         }
   source <- readSource opts.covFile
-  loadForAnalysis evalConfig opts.covFile (loadUnevaluated evalConfig) >>= \case
+  loadForAnalysis evalConfig opts.covFile (load evalConfig) >>= \case
     Left errs -> do
       putDiagnostics errs
       stop (file <> " could not be checked, as it cannot be read as L4, so nothing was covered")

@@ -25,6 +25,7 @@ module L4.EvaluateLazy.Exceptions
 , maximumTracedClosureApplications
 , maximumDisplaySteps
 , maximumTimeSteps
+, maximumObligations
 )
 where
 
@@ -117,6 +118,8 @@ data UserEvalException =
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
+  | TooManyObligations Int
+    -- ^ More of a contract's obligations were in force at once than this.
   | DivisionByZero BinOp
   | NotAnInteger BinOp Rational
   | Stuck (NonEmpty Term)
@@ -139,6 +142,9 @@ data UserEvalException =
     -- it is caught per row and shown in the row's value column; showing the
     -- ledger must not change whether a run ends.
   | UserError Text -- ^ general user-facing error (e.g. missing TIMEZONE declaration)
+  | RequestNotMade Text
+    -- ^ A FETCH or a POST, whichever it says, where none is made ('safeMode'). It
+    -- says nothing of the rule that asks for it.
   | ValueTooDeep
     -- ^ An @#ASSERT REFUSED@ of a value that goes deeper than a directive
     -- reads ('maximumStackSize'): whether it refuses below that depth is not
@@ -175,6 +181,7 @@ evalExceptionCode = \ case
     MissingField {}              -> "eval/missing-field"
     WaitUntilPartUsed {}         -> "eval/waituntil-part-used"
     StackOverflow _              -> "eval/stack-overflow"
+    TooManyObligations _         -> "eval/too-many-obligations"
     DivisionByZero {}            -> "eval/division-by-zero"
     NotAnInteger {}              -> "eval/not-an-integer"
     Stuck {}                     -> "eval/stuck"
@@ -186,6 +193,7 @@ evalExceptionCode = \ case
     -- Meng's review)
     DisplayBudgetExhausted       -> "eval/too-many-steps-to-show"
     UserError {}                 -> "eval/user-error"
+    RequestNotMade {}            -> "eval/request-not-made"
     ValueTooDeep                 -> "eval/value-too-deep"
     -- codes decided by Claude 2026-11-22, pending Meng's review
     OverBudget b                 -> budgetCode b
@@ -412,6 +420,10 @@ prettyUserEvalException = \ case
     [ "Stack overflow: "
     , "Recursion depth of " <> Text.textShow depth
     , "exceeded." ]
+  TooManyObligations most ->
+    [ "More than " <> Text.textShow most <> " obligations would be in force at once, so this stops here."
+    , "A HENCE or LEST that leads back to two obligations can double them each time round."
+    , "If the contract is meant to have more, give `l4 lts` or `l4 run` a higher --max-obligations." ]
   DivisionByZero op ->
     [ "Division by zero in the operation:"
     , prettyLayout op
@@ -442,6 +454,8 @@ prettyUserEvalException = \ case
       <> Text.textShow maximumDisplaySteps <> " steps." ]
   UserError msg ->
     [ msg ]
+  RequestNotMade verb ->
+    [ "This needs a request (" <> verb <> "), and no request is made here." ]
   ValueTooDeep ->
     [ "The value goes deeper than a directive reads, so whether it refuses below that depth is not known." ]
   -- Wording decided by Claude 2026-11-21, pending Meng's review; the flag names are provisional.
@@ -591,3 +605,10 @@ maximumStackSize = 200
 -- sets another, so that a test can reach the limit without a million frames.
 maximumFrameDepth :: Int
 maximumFrameDepth = 1_000_000
+
+-- | How many obligations of a contract may be in force at once. A contract that
+-- people wrote to be kept has a handful; one whose obligations double each time
+-- round has millions after a few dozen, and no list of them can be read, or
+-- held in memory.
+maximumObligations :: Int
+maximumObligations = 2_000

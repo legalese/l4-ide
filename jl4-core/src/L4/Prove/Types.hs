@@ -3,13 +3,16 @@
 --
 -- No type is refused. A type with parameters (@LIST OF NUMBER@, @MAYBE DATE@,
 -- a @DECLARE@ with a @GIVEN@) is one datatype for each set of parameters it is
--- used at. A type the solver has no counterpart for (a function, a time of
--- day) is 'SOther': its values can be held, passed on and told apart, and
+-- used at. A type the solver has no counterpart for (a function, an
+-- obligation) is 'SOther': its values can be held, passed on and told apart, and
 -- nothing else is known of them, so a record with such a field is still a
 -- record, and a field no rule reads never stands in the way.
 module L4.Prove.Types
   ( ProveEnv (..)
   , mkProveEnv
+  , atTime
+  , FileZone (..)
+  , clocksOf
   , TypeDef (..)
   , assumesReadBy
   , Sort (..)
@@ -27,8 +30,10 @@ import Base
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
+import qualified Data.Time as Time
 
 import L4.Annotation (emptyAnno)
+import L4.Print (tryLoadTZPure)
 import L4.Syntax
 import L4.TypeCheck.Types (EntityInfo)
 import qualified L4.TypeCheck.Environment as TC
@@ -48,7 +53,31 @@ data ProveEnv = ProveEnv
   , peSels     :: !(Map Unique (Unique, Unique, Int))
     -- ^ field selector → its type, its constructor, and its position
   , peEntities :: !EntityInfo
+  , peTimezone :: !FileZone
+    -- ^ the time zone the file sets, by which TODAY and CURRENTTIME are read off
+    -- the clock
+  , peNow :: !(Maybe Time.UTCTime)
+    -- ^ the time that NOW is, where it is not any time ('atTime')
+  , peOtherwise :: !Bool
+    -- ^ whether a day that a month does not have is counted the other way than
+    -- the rules count it ('L4.Prove.Lower.Counted')
   }
+
+-- | The program at this time: NOW is then one time, and TODAY one day.
+atTime :: Time.UTCTime -> ProveEnv -> ProveEnv
+atTime now penv = penv { peNow = Just now }
+
+-- | The time zone that a file sets, if it does: it may be written in a way that
+-- is not worked out here, or be none that there is.
+data FileZone = NoZone | Zone !Text | UnclearZone
+  deriving stock (Eq, Show)
+
+-- | The time zone of a moment that names none: the file's, or UTC.
+clocksOf :: ProveEnv -> Maybe Text
+clocksOf penv = case penv.peTimezone of
+  NoZone -> Just "Etc/UTC"
+  Zone zone -> Just zone
+  UnclearZone -> Nothing
 
 -- | A type's parameters, and what it stands for.
 data TypeDef
@@ -56,13 +85,10 @@ data TypeDef
   | Choices Resolved [Unique] [(Resolved, [(Maybe Resolved, Type' Resolved)])]
     -- ^ its name, and each constructor with its fields
 
+-- | ... of a file, which comes first, and those it imports.
 mkProveEnv :: [Module Resolved] -> EntityInfo -> ProveEnv
 mkProveEnv mods entities = ProveEnv
-  { peDecides = Map.fromList
-      [ (getUnique r, d)
-      | m <- mods
-      , d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) m
-      ]
+  { peDecides = decides
   , peAssumes = Map.fromList
       [ (getUnique r, a)
       | m <- mods
@@ -78,8 +104,26 @@ mkProveEnv mods entities = ProveEnv
       , (i, (Just f, _)) <- zip [0 ..] fs
       ]
   , peEntities = entities
+  , peTimezone = case nubOrd [ zoneIn e | MkModule _ _ top <- take 1 mods, Timezone _ e <- declarations top ] of
+      [] -> NoZone
+      [Just zone] | isJust (tryLoadTZPure zone) -> Zone zone
+      _ -> UnclearZone
+  , peNow = Nothing
+  , peOtherwise = False
   }
  where
+  decides = Map.fromList
+    [ (getUnique r, d)
+    | m <- mods
+    , d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) m
+    ]
+  -- written out, or by the name of a text, as those of the timezone library:
+  -- the evaluator takes no other
+  zoneIn = \case
+    Lit _ (StringLit _ zone) -> Just zone
+    App _ r [] | Just (MkDecide _ _ _ (Lit _ (StringLit _ zone))) <- Map.lookup (getUnique r) decides -> Just zone
+    _ -> Nothing
+  declarations (MkSection _ _ _ _ ds) = concatMap (\case Section _ inner -> declarations inner; d -> [d]) ds
   types = Map.fromList (builtinTypes <> concatMap declared mods)
   declared m =
     [ (getUnique r, def)

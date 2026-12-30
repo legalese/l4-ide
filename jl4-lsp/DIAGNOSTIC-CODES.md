@@ -245,6 +245,8 @@ Severity Information for `eval/result` and `eval/assertion-passed`, Warning for 
 | `eval/over-memory-limit`         | A directive allocated more than `--max-eval-memory-mb`; the run stops.                                                                   |
 | `eval/over-time-limit`           | A directive ran longer than `--eval-timeout`; the run stops.                                                                             |
 | `eval/refused`                   | A rule reached a REFUSE: it declined to answer.                                                                                          |
+| `eval/request-not-made`          | A FETCH or POST in a run that makes no web requests.                                                                                     |
+| `eval/too-many-obligations`      | A contract has more obligations in force than the limit.                                                                                 |
 | `eval/result`                    | The result of a directive.                                                                                                               |
 | `eval/stack-overflow`            | Evaluation went too deep.                                                                                                                |
 | `eval/stuck`                     | Evaluation needs the value of an ASSUME'd term.                                                                                          |

@@ -312,6 +312,21 @@ describe('AskModel', () => {
     })
   })
 
+  it('shows the reason of a REFUSE as the outcome, and asks nothing more', async () => {
+    const { backend } = backendOf((v) => ({
+      ...loan({}),
+      refuses: at(v, rare.path) === true ? 'Rare books are not lent.' : null,
+    }))
+    const m = new AskModel(backend)
+    await m.refresh()
+    expect(m.state).toMatchObject({ kind: 'asking' })
+    await m.answer(true)
+    expect(m.state).toEqual({
+      kind: 'refused',
+      reason: 'Rare books are not lent.',
+    })
+  })
+
   it('shows a decline, and an error', async () => {
     const decline: QueryPlanDecline = {
       kind: 'declined',

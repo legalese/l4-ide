@@ -336,7 +336,7 @@ renderReport withSteps rp = Text.unlines $
       InProgress     -> "Standing: in progress."
       Fulfilled      -> "Standing: FULFILLED — nothing more is owed."
       InBreach b     -> "Standing: BREACHED — " <> blameLine inst b <> "."
-      NotEvaluated t -> "Standing: could not be worked out — " <> Text.strip t
+      NotEvaluated t -> "Standing: could not be worked out — " <> Text.replace "\n" "\n    " (Text.strip t)
 
     owedBlock = case rp.rpStanding of
       InProgress | null rp.rpOwed -> ["", "  Owed now: nothing."]

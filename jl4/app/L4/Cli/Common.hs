@@ -35,6 +35,7 @@ module L4.Cli.Common
   , loadForAnalysis
   , noteLeftOut
   , depthOption
+  , obligationsOption
   , hasBlockingError
   , refuseUnlessClosureChecks
 
@@ -136,6 +137,7 @@ import L4.EvaluateLazy
   , EvalLimits(..)
   , applyEvalLimits
   , withRunStop
+  , maximumObligations
   )
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
@@ -528,6 +530,20 @@ depthOption = option (eitherReader readDepth)
   readDepth s = case reads s of
     [(n, "")] | n > 0 && n <= maxDepth -> Right n
     _ -> Left ("--depth must be a whole number between 1 and " <> show maxDepth <> ", not " <> s)
+
+-- | @--max-obligations@, for the commands that run contracts.
+obligationsOption :: Options.Parser Int
+obligationsOption = option (eitherReader readMost)
+  ( long "max-obligations"
+ <> metavar "N"
+ <> Options.value maximumObligations
+ <> Options.showDefault
+ <> help "Stop a contract that has more than N obligations in force at once"
+  )
+ where
+  readMost s = case reads s of
+    [(n, "")] | n > 0 -> Right n
+    _ -> Left ("--max-obligations must be a whole number that is 1 or more, not " <> s)
 
 -- | The recorder a command collects the pipeline's log with, as text, without
 -- its Debug-priority messages.

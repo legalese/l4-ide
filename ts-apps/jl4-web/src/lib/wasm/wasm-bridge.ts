@@ -150,9 +150,8 @@ export interface L4WasmExports {
 
   /**
    * The Interview: the next question for a rule, given the values of its inputs (a JSON object by
-   * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, the
-   * decline for a rule that may refuse to answer, or an error object. Absent from older
-   * builds.
+   * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, or an
+   * error object. Absent from older builds.
    */
   l4_ask?(
     source: string,
@@ -624,8 +623,7 @@ export class L4WasmBridge {
 
   /**
    * The Interview's next question for a rule (`l4_ask`).
-   * @returns parsed AskReply, the decline for a rule that may refuse to answer
-   *   (QueryPlanDecline), or an error object
+   * @returns parsed AskReply, or an error object
    */
   async ask(
     source: string,

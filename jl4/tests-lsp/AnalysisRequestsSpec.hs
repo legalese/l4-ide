@@ -795,7 +795,7 @@ spec = describe "the analysis requests" do
           , "#TRACE `the notice` AT 0 WITH"
           ])
         t <- textOf server 2 "calls"
-        t `shouldSatisfy` ("safe mode" `Text.isInfixOf`)
+        t `shouldSatisfy` ("This needs a request (FETCH), and no request is made here." `Text.isInfixOf`)
     it "refuses a file that reads the norm log, as l4 lts does" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "log" 1 (Text.unlines
@@ -1070,7 +1070,7 @@ spec = describe "the analysis requests" do
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 3) `shouldReturn` Just ("proved", 4)
         wasAsked server `shouldReturn` False
         -- and an edit to it is proved anew
-        change server "rules" 3 (Text.replace "PLUS 1" "PLUS 2" hoverRules)
+        change server "rules" 3 (Text.replace "PLUS 1 ABOVE `the amount`" "TIMES `the amount` AT LEAST 0" hoverRules)
         _ <- awaitChecked server "rules" (ofVersion 3)
         proveAssertion server 4 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
