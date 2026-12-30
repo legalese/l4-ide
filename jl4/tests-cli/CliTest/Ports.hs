@@ -8,6 +8,7 @@ import Data.Aeson (Value)
 import Data.List (isInfixOf, isPrefixOf)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.Timeout (timeout)
 import Test.Hspec
 
 import CliTest.Common
@@ -103,5 +104,24 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       length [ () | l <- lines out, "is older than" `isInfixOf` l ] `shouldBe` 1
       out `shouldSatisfy` ("z3 4.8.12 is older than" `isInfixOf`)
       out `shouldNotSatisfy` ("raise --timeout" `isInfixOf`)
+  -- N11: a module that reads the norm log is refused, and says so. A what-if
+  -- builds no log, so every read would find nothing.
+  it "lts: refuses a module that reads the norm log" $ do
+    (code, _, err) <- run Nothing ["lts", "examples/ok/norm-log/treaty-article-4.l4"]
+    code `shouldBe` ExitFailure 1
+    err `shouldSatisfy` ("l4 lts does not support that yet" `isInfixOf`)
+
+  -- N12: a listing shows no ledger row, so it works out no recorded value.
+  -- One that does takes well over a minute here: it works the value out again
+  -- at each situation it looks into.
+  it "lts: does not work out a ledger row that it never shows" $ do
+    done <- timeout (40 * 1000000) (run Nothing ["lts", fixtureDir </> "ports-lts-ledger-display.l4"])
+    fmap (\(code, _, _) -> code) done `shouldBe` Just ExitSuccess
+
+  -- L-traps: the look-ahead reads a deadline written as a name, with the
+  -- readers the what-if reads it with. Unread, no act was found to end it.
+  it "lts: looks ahead past a deadline written as the name of an imported rule" $ do
+    (_, out, _) <- run Nothing ["lts", fixtureDir </> "ports-lts-named-deadline.l4"]
+    out `shouldSatisfy` ("it can end fulfilled: buyer does pay now (at 0), then nothing happens by 10" `isInfixOf`)
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]

@@ -54,6 +54,7 @@ module L4.Lts.List
   , Standing (..)
   , reportOf
   , reportOfWith
+  , reportWith
   , reportFrom
     -- * A trace that is not in the file
   , freshTrace
@@ -172,14 +173,20 @@ data Standing
 -- written as a name or an expression is worked out when it is closed
 -- ('closedIn', smucclaw/l4-ide#1107), as @l4 explore@ works it out.
 reportOf :: Int -> Rig -> Trace -> IO (Maybe TraceReport)
-reportOf ahead rig tr = enabledSetWith (closedIn rig) rig tr >>= traverse \es -> do
+reportOf ahead rig = reportWith (closedIn rig) ahead rig
+
+-- | 'reportOf' with the deadline reader given, for the answers here and for
+-- every situation the look ahead comes to: @l4 lts@ gives 'closedInWith' the
+-- modules the file imports, so that a deadline naming an imported rule is held
+-- to what that rule reads.
+reportWith :: Closed -> Int -> Rig -> Trace -> IO (Maybe TraceReport)
+reportWith closed ahead rig tr = enabledSetWith closed rig tr >>= traverse \es -> do
   let rp = reportFrom tr es
   case rp.rpStanding of
-    InProgress | ahead > 0 -> (\a -> rp { rpAhead = Just a }) <$> lookAhead ahead rig tr es
+    InProgress | ahead > 0 -> (\a -> rp { rpAhead = Just a }) <$> lookAhead closed ahead rig tr es
     _ -> pure rp
 
--- | 'reportOf' with the deadline reader given: @l4 lts@ gives
--- 'closedInWith' the modules the file imports, once for all its traces.
+-- | 'reportWith' with no look ahead.
 reportOfWith :: Closed -> Rig -> Trace -> IO (Maybe TraceReport)
 reportOfWith closed rig tr = fmap (reportFrom tr) <$> enabledSetWith closed rig tr
 
