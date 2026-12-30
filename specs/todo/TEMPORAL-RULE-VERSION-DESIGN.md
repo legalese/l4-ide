@@ -1,6 +1,12 @@
 # TEMPORAL-RULE-VERSION-DESIGN — reconciled decision doc
 
-- **Status**: DECIDED (design) / Phase 0 spike specified below
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built on `unstable`: `` `RULES EFFECTIVE DATE` ``, the date on which the rules are read, set with `` `EVAL UNDER RULES EFFECTIVE AT` `` (§5; `jl4/examples/ok/temporal-rule-version-spike.l4`).
+Not built: `@effective` (Phase 2; it is ignored, with a warning), `EVAL RETROACTIVE TO` (§4, Phase 1, item 3) and `l4 diff-eval` (Phase 3).
+`EVAL UNDER COMMIT` is rejected here (§2.1, §4, Phase 4).
+Item 1 of Phase 1 is built: with no date set, `` `RULES EFFECTIVE DATE` `` is the date of `` `EVAL UNDER VALID TIME` ``, and without that today's; items 2, 4 and 5 were not checked.
+`main` has removed these built-ins on purpose (`../done/BUILTIN-NAMING-SPEC.md`), and which way to go is discussed in legalese/l4-ide#1564.
+
+- **Status (older)**: DECIDED (design) / Phase 0 spike specified below
 - **Date**: 2026-07-08
 - **Base**: `origin/unstable` @ `55bd0452` (includes PR#58 thunk-leak fix, PR#80
   deontic/temporal unwind hardening, and the T6 context-fingerprint cache)

@@ -176,10 +176,15 @@ The stable release, `main`, still reads it so, as of 2026-12-17.
 - On one line, `NOT a AND b` would read as `NOT (a AND b)`. From build 114 `main` refuses a `NOT` followed on its own line by `AND`, `OR` or `IMPLIES` for that reason (`check/negation-reaches-over-connective`). Builds up to 113 accept it and read it as `NOT (a AND b)`, with no message.
 - On several lines the columns decide, on `main` as before: a connective that starts further right than the `NOT` is inside it, and one that starts in the `NOT`'s column or further left is not.
 
-One thing changes meaning between the two: a `NOT a` with an `AND`, `OR`, `IMPLIES` or `UNLESS` on a later line that starts further right than the `NOT`.
+What changes meaning between the two is a `NOT a` with an `AND`, `OR`, `IMPLIES` or `UNLESS` on a later line that starts further right than the `NOT`.
 On `main` that connective is inside the `NOT`; on `unstable` it is outside.
 `unstable` warns on every such `NOT` (`lint/not-reach-changed`) and shows both readings; see [A NOT with a connective on a deeper line](../errors/README.md#a-not-with-a-connective-on-a-deeper-line).
 The warning is a one-release transition aid.
+
+Two rare layouts change meaning too, and neither `main` nor `unstable` says so ([#1597](https://github.com/legalese/l4-ide/issues/1597)):
+
+- `NOT a AND b` on one line, before a `WHERE` that starts further right than the `NOT`;
+- a `NOT` before a comparison of two conditions and a connective, such as `NOT a EQUALS b AND` with `c` on the next line.
 
 To mean the same on both, write the brackets: `NOT (a AND b)` for the group, `(NOT a) AND b` for the single operand.
 

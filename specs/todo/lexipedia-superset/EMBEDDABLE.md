@@ -1,5 +1,9 @@
 # The embeddable ladder — Track E
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: two parts are built: E0, the code that handles clicks, pan and zoom without a framework (`ts-shared/ladder-svg/src/controller.ts`, §3), and the service route that gives a rule's ladder as data (`GET …/functions/{name}/ladder`, §5.2).
+Not built: the element `<l4-ladder>` and all that comes after it (§4, §5, and E1a to E3 of §7).
+`main` has none of it; what is built, for a reader who starts there: [the ladder on any web page](../../as-built/ladder-and-compiled-backend.md).
+
 _Scoped 2026-07-27; revised 2026-07-27 after a three-lens adversarial review (disposition
 in §11). Track E of [SPEC.md](./SPEC.md). Companion to
 [`../ladder-diagrams-2026/E1-IDE-INTEGRATION.md`](../ladder-diagrams-2026/E1-IDE-INTEGRATION.md)
@@ -47,7 +51,7 @@ The logic half of the first two already shipped at ladder Step 3:
 And the vanilla code that does exist **is not in any package**.
 `ts-shared/ladder-svg/tsconfig.build.json` pins `rootDir: "./src"` / `include: ["src"]`, and
 `package.json` ships `files: ["dist"]` with `exports: {".": "./dist/index.js"}`. So
-`standalone/app.ts` typechecks and nothing can import it. E1-IDE-INTEGRATION.md:104's
+`standalone/app.ts` typechecks and nothing can import it. E1-IDE-INTEGRATION.md:108's
 instruction to "port the FLIP from `ladder-svg/standalone/app.ts:96`", followed literally,
 produces a **third** copy.
 
@@ -244,14 +248,14 @@ for; §4.6 makes it a test rather than a hope.
 §4.6 excludes the carriers — they are in the CLI producer, E2b.)
 
 > **EK2 (locked). Track E never imports `l4-ladder-visualizer`.** That package is the
-> SvelteFlow path; E1-IDE-INTEGRATION.md:108 deletes `displayers/flow/**`, `layout-ir/**`,
+> SvelteFlow path; E1-IDE-INTEGRATION.md:112 deletes `displayers/flow/**`, `layout-ir/**`,
 > `algebraic-graphs/**` and `data/viz-expr-to-lir.ts` at Step 8, and SPEC.md K2 kills
 > `node-paths-selection.ts` with them. A widget that imported across that seam would either
 > block the deletion or break at it. See §6 for the one thing Track E does want out of that
 > package and how it gets it.
 
 > **EK3 (locked, and restated). The string sink is correct here — pre-emptively, not as a
-> strike.** Nobody ever recorded **seam S5** as a Track E dependency; E1-IDE-INTEGRATION.md:55
+> strike.** Nobody ever recorded **seam S5** as a Track E dependency; E1-IDE-INTEGRATION.md:59
 > records it as blocking **Step 6b chrome, in the IDE**. The reason it is worth writing down
 > anyway is that a reader porting the IDE plan onto the widget would inherit it by reflex.
 > S5's stated reason is that `{@html}` "cannot host Svelte children (bits-ui menus need real
@@ -264,7 +268,7 @@ row (now amended):
 
 - **Seam S6 — pan/zoom.** ✅ **CLOSED in ladder Step 4** (`e720e3da`). It was open and total
   (§0), and the R1 layout spike measured p99 width 2882px, max 4372px
-  (E1-IDE-INTEGRATION.md:214-220), which in a wiki column is not optional. It is now
+  (E1-IDE-INTEGRATION.md:218-224), which in a wiki column is not optional. It is now
   hand-rolled `viewBox` pan/zoom/fit in `ladder-svg` — pure arithmetic in `src/viewport.ts`,
   listeners in `controller.ts`, **no dependency**, and a plain wheel deliberately left to the
   page **unless the ladder has focus**, exactly as §3.3 words it (and note that a click
@@ -275,7 +279,7 @@ row (now amended):
   without remounting it, and `DARK_PALETTE` is the proof — so a widget pasted into
   a host page whose colours we do not control no longer has to read as a foreign white
   rectangle. What remains with ladder Step 2 is the CSS-custom-property emit and
-  `theme="auto"` (E1-IDE-INTEGRATION.md:102). **R8 is answered** — it does not gate E1.
+  `theme="auto"` (E1-IDE-INTEGRATION.md:106). **R8 is answered** — it does not gate E1.
 
 And one that is half-open in an interesting direction: **seam S4**'s model half already
 shipped — `ladder-model.ts:184` returns `Map<NodeId, ElicitationMark>` — while the render half
@@ -426,7 +430,7 @@ Three constraints fall out of the code as it stands:
 
 1. **One delegated listener, not per-node.** `standalone/app.ts:156-169` re-queries and
    re-attaches on every render. That is O(nodes) listener churn per click and it leaks across
-   the `innerHTML` swap. E1-IDE-INTEGRATION.md:104 already specifies "**one** delegated click";
+   the `innerHTML` swap. E1-IDE-INTEGRATION.md:108 already specifies "**one** delegated click";
    the controller is where that lands, once, for all three consumers.
 2. **Metrics are injected, and the default is `canvasMetrics()`.** Load-bearing precisely
    because `render(vs)` calls `layout`. Both demos are on the wrong backend today
@@ -441,7 +445,7 @@ Three constraints fall out of the code as it stands:
 
 ### 3.3 Pan/zoom — the only genuinely new code
 
-~60 lines, no dependency (E1-IDE-INTEGRATION.md:104 is right that this is simpler than
+~60 lines, no dependency (E1-IDE-INTEGRATION.md:108 is right that this is simpler than
 `svg-pan-zoom` under the webview CSP, and the same reasoning applies doubly to a host page
 whose CSP we do not control). Mechanics:
 
@@ -924,7 +928,7 @@ freezes is not.
 
 ## 6. What dies, and Track E's relationship to the deletion
 
-SPEC.md K2 and E1-IDE-INTEGRATION.md:108 delete, at ladder Step 8: `displayers/flow/**`,
+SPEC.md K2 and E1-IDE-INTEGRATION.md:112 delete, at ladder Step 8: `displayers/flow/**`,
 `layout-ir/**`, `algebraic-graphs/**`, `data/viz-expr-to-lir.ts` (the last `expandImplies` call
 site), `node-paths-selection.ts`, and five dependencies (`@dagrejs/dagre`, `@xyflow/svelte`,
 `graphology*`, `array-keyed-map`, `@repo/layout-ir`).
@@ -940,7 +944,7 @@ package being gutted** (EK2). Three consequences:
    the embed — and it is a better fit there than in the IDE, since a wiki reader gets a list
    that reads aloud and survives print without a DAG.
 3. **`LadderModel` must move — but it is not the element's brain.** It is the intended IDE
-   brain (E1-IDE-INTEGRATION.md:89-90: "the one thing not to do: build `LadderSvg` on top of
+   brain (E1-IDE-INTEGRATION.md:93-94: "the one thing not to do: build `LadderSvg` on top of
    `LirContext`"), it is framework-free, it is tested — and it is **not exported**
    (`grep -n 'model' ts-shared/l4-ladder-visualizer/src/lib/index.ts` → no match; the file
    exports `viz-expr-to-lir`, `ladder-env`, `query-plan-override`, `@repo/layout-ir`,
@@ -1099,12 +1103,12 @@ Criteria 8 and 9 do **not** gate M2 or M3 (§1.3). They gate the distribution cl
   diagram **today**, without `auto`; and `LadderController.setTheme` lets it change its mind
   later without remounting, which is what a host-side dark-mode toggle actually needs. What is still missing is the CSS-custom-property emit (a
   host restyling without a re-render) and `theme="auto"` itself (§4.2); both stay with ladder
-  Step 2, and `auto` still waits on them. The exhibit-churn risk E1-IDE-INTEGRATION.md:102
+  Step 2, and `auto` still waits on them. The exhibit-churn risk E1-IDE-INTEGRATION.md:106
   flags is **discharged**: default output is byte-identical, guarded by a source scan in
   `ladder-svg/test/palette.test.ts` that fails if any colour is ever re-baked into `svg.ts`.
 - **R9 — leaf-label wrapping.** The ladder R1 spike found 17 of the 22 widest diagrams have
   exactly ONE leaf, max 4372px, because non-boolean constructs collapse to a source-text ribbon
-  (E1-IDE-INTEGRATION.md:220-238). GuardedRows (D0, merged) removes the _typical_ case; the tail
+  (E1-IDE-INTEGRATION.md:224-242). GuardedRows (D0, merged) removes the _typical_ case; the tail
   remains. Pan/zoom makes a wide ribbon navigable, not readable. Does E1 need the Step-2
   wrapping, or does the mirror corpus simply avoid the shapes that trigger it? Leaning: measure
   the Reg CF corpus specifically before deciding.

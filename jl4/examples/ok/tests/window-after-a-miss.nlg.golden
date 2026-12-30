@@ -1,0 +1,10 @@
+executing contract `missed, the deadline` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, the arming` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, day 20` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, a window` at 0 with the following events: party `Bob` did `ship` at 12 `WAITUNTIL` with 100
+executing contract `missed, a window` at 0 with the following events: party `Bob` did `ship` at 13
+executing contract `broken, the join` at 0 with the following events: party `Ann` did `smoke` at 4 `WAITUNTIL` with 100
+executing contract `broken, the deadline` at 0 with the following events: party `Ann` did `smoke` at 4 `WAITUNTIL` with 100
+executing contract `broken, a window of the join` at 0 with the following events: party `Ann` did `smoke` at 4 `WAITUNTIL` with 100
+executing contract `kept, the join` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `kept, a window` at 0 with the following events: `WAITUNTIL` with 100

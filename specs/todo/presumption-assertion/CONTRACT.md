@@ -1,6 +1,10 @@
 # Presumption and assertion: the contract for evaluators and exporters
 
-**Status:** proposed, 2026-10-09, revised the same day after four rounds of Opus adversarial review (§14 says what each changed); nothing in this document is built.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: two small parts are built: the mark `@nonassertable` on a definition (§6), which is read, kept and printed and on which nothing acts yet, and the choice between a soft and a hard reading of an input that was left out, as `--presumption` of `l4 batch` and `presumption` of a service request (§1 only names it; `../TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.1 describes it).
+Not built: a request that asserts a named step, the `asserted` list in the answer (§4), and a presumption on a named step (§7).
+`main` has none of it.
+
+**Status:** proposed, 2026-10-09, revised the same day after four rounds of Opus adversarial review (§14 says what each changed); nothing in this document is built (older; see the line above).
 It is the normative statement of a design whose measurements are in `../PRESUMPTION-SCENARIOS.md` and whose founding ruling is §7 there (Meng, 2026-10-09, in chat): named derived nodes may be asserted by a request, default-open, opted out by `@nonassertable`, with an `asserted` list in the answer.
 That ruling is recorded in `UNKNOWN-EVALUATION-SPEC.md` §5 (2026-10-09, the revision that carries this document), so by repo `CLAUDE.md` §4 it is decided; what it decides, and what it leaves assumed or proposed, is stated there.
 The bench "Presumption and Assertion" (`claude.ai/artifact/M9L8KvYihHAoUgwHrqWevm`) has since ruled cards C1 to C6b, 2026-10-10 to 2026-10-12, and each is recorded where its question is owned: C1 in §5.4, C2 in §7, C3 in §13, C4 in §4.1, C5 in §8, C6 and C6b in §3.
@@ -9,7 +13,7 @@ Where a sentence describes what the tree does today it says _today_ and cites a 
 
 **Who this is for.** Anyone implementing an evaluator that answers requests (jl4-core, jl4-service, `l4 batch`, jl4-mlir, the ladder) or an exporter that projects L4 into another system.
 The ladder diagram is the reference **model** for what an assertion and a presumption are: §2 maps every concept here onto the ladder's own, and says which parts of the ladder are semantics and which are only drawing.
-The ladder is not the authority on **values**: U10b (`UNKNOWN-EVALUATION-SPEC.md:1294`) holds the ladder's `nodeValue` to the Haskell evaluator and lists where they diverge, and this document keeps that.
+The ladder is not the authority on **values**: U10b (`UNKNOWN-EVALUATION-SPEC.md:1323`) holds the ladder's `nodeValue` to the Haskell evaluator and lists where they diverge, and this document keeps that.
 
 **Owning documents this touches.** `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` (T1, T3, T4, T6, TU-wire-b), `IMPLICIT-PROPS-DESIGN.md` §11.5 (R8), `SURFACE-SUGAR-CLUSTER-2026-09.md` (D7.3), `UNKNOWN-EVALUATION-SPEC.md` (§5, U8, U9, U10), `UNKNOWNS-BACKEND-CONTRACT.md` (a description of the tree), `RUNTIME-INPUT-STATE-SPEC.md`, `ladder-diagrams-2026/DESIGN.md` (§19, §22, §26, §27), `WHERE-INLINING-SPEC.md` (§7, §10).
 §12 lists which of their sentences this document supersedes.
@@ -256,7 +260,7 @@ Refused by name, naming every offender in one message as `missingFieldsMessage` 
 - a key that is no published address and, parsed as an L4 expression in the exported rule's scope, does not parse, does not check, or keys to no atom of the unfolding; each is answered with the canonical label it most likely meant (§3.1);
 - an assertion sent as `null` on a node whose type is not a `MAYBE`.
 
-In the service these are **422**, as a missing, `null` or unknown input is today (`DataPlane.hs:764–776`; `UNKNOWNS-BACKEND-CONTRACT.md:108`, `:121`); in `l4 batch` they are row errors with `status: error`; `--validate-only` reports them without evaluating.
+In the service these are **422**, as a missing, `null` or unknown input is today (`DataPlane.hs:764–776`; `UNKNOWNS-BACKEND-CONTRACT.md:116`, `:121`); in `l4 batch` they are row errors with `status: error`; `--validate-only` reports them without evaluating.
 
 ### 5.4 A left-out input is an unknown, and what that stacks on
 
@@ -297,24 +301,26 @@ This document does not change that; it notes that a fill taken at a named site i
 
 ### 5.6 The ladder's evaluators and the query planner
 
-Neither evaluator over the ladder tree honours a value on a group today: `eval.ts` reads its assignment only at a `UBoolVar` (`l4-ladder-visualizer/src/lib/eval/eval.ts:99`) and evaluates every `And`/`Or` child (`:165`, `:190`), and the query planner's `BoolExpr` has only variable atoms (`UNKNOWN-EVALUATION-SPEC.md:205`).
+Neither evaluator over the ladder tree honours a value on a group today: `eval.ts` reads its assignment only at a `UBoolVar` (`l4-ladder-visualizer/src/lib/eval/eval.ts:99`) and evaluates every `And`/`Or` child (`:165`, `:190`), and the query planner's `BoolExpr` has only variable atoms (`UNKNOWN-EVALUATION-SPEC.md:215`).
 U10b replaces `eval.ts` with a call to the Haskell evaluator, so this document asks nothing of it.
 An assertion reaches the ladder as a `valuation` entry on the node, which `ladder-core`'s `nodeValue` already treats as an override (`layout.ts:244–249`), plus the `asserted` set of §2 for drawing.
 For the planner an asserted node is an atom with a fixed value; that is future work and not specified here.
 
 ## 6. The annotation
 
+> What is built of it, for a reader who starts from `main` (checked 2026-12-29): [the mark, on which nothing acts](../../as-built/writing-forms.md).
+
 ```l4
 @nonassertable
 `offence made out` MEANS `did the act` AND `had the intent` AND NOT `has a defence`
 ```
 
-- **Placement.** On a definition: a module- or section-level `MEANS`/`DECIDE`, or a `WHERE` local (which parses today, per the review's probe).
+- **Placement.** On a definition: a module- or section-level `MEANS`/`DECIDE`, or a `WHERE` local (which parses today, per the review's probe; as built, the mark is ignored there, with a warning).
   On anything else (a `DECLARE`, a `GIVEN`, an `ASSUME`, a directive) it is a check error: "`@nonassertable` marks a named step; `x` is an input".
 - **Lexing and parsing.** Its **own** token and its own field on the definition's annotation.
   It must not be modelled on `@nonexhaustive`, which the parser folds into the `@desc` text and `Export.isNonexhaustiveDecide` recognises by its leading word (`Parser.hs:189–198`; `Export.hs:165–166`); copying that would let `@desc nonassertable …` mark a node silently (the review measured the same with `@desc nonexhaustive`, and `@desc nonassertable` on a `WHERE` local checks today).
   Exactprint round-trips it.
-- **Checking.** The placement check above, and the schema omission (§4.3); the refusal (§5.3) is the request decoder's.
+- **Checking.** The placement check above (built), and the schema omission (§4.3); the refusal (§5.3) is the request decoder's (neither is built).
 - **The root** is nonassertable by construction in our evaluators; the annotation on it is permitted and redundant, not an error.
 - **Projection.** The annotation travels with the program.
   To s(CASP) and Blawx it means the node is not `#abducible`; today only inputs are declared abducible (`BlawxAssumeSpec.hs:159–168`), and §8 says what default-open does there.

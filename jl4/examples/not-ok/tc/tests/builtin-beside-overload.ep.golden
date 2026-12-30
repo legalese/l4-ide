@@ -1,0 +1,31 @@
+IMPORT prelude
+
+§ `A rule read as numbers, then used on sets`
+
+-- legalese/l4-ide#1526. The `+` in `described` is the one on numbers, since
+-- nothing says otherwise, and so `describe` is the one on numbers. The call on
+-- two sets is a mismatch that names the `+`.
+
+GIVEN n IS A NUMBER
+GIVETH A STRING
+`describe` MEANS "a number"
+
+GIVEN s IS A SET OF NUMBER
+GIVETH A STRING
+`describe` MEANS "a set"
+
+`described` MEANS
+  GIVEN x, y
+  YIELD `describe` (x + y)
+
+#EVAL `described` 1 2
+#EVAL `described` (setFromList (LIST 1)) (setFromList (LIST 2))
+
+-- `a` is a number because of the TIMES, not because of the `+`, so the
+-- mismatch on it does not mention one.
+
+`forced` MEANS
+  GIVEN x, y, a, b
+  YIELD IF (a + b) TIMES 2 > 0 THEN x + y ELSE x + y
+
+#EVAL `forced` 1 2 "a" 2

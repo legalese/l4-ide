@@ -1,0 +1,27 @@
+executing contract `sale` at 0 with the following events: party `Seller` did `deliver` at 10 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `sale` at 0 with the following events: party `Buyer` did `cancel` at 10 party `Seller` did `deliver` at 10 `WAITUNTIL` with 100
+executing contract `sale` at 0 with the following events: party `Buyer` did `cancel` at 11 `WAITUNTIL` with 100
+executing contract `sale` at 0 with the following events: party `Buyer` did `cancel` at 11 party `Seller` did `return the deposit` at 12 `WAITUNTIL` with 100
+executing contract `secret` at 0 with the following events: party `Seller` did `claim` at 10 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `secret` at 0 with the following events: party `Buyer` did `cancel` at 10 party `Seller` did `claim` at 10 `WAITUNTIL` with 100
+executing contract `no cancelling` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `cancelling watched from beside` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `sale` at 0 with the following events: party `Seller` did `cancel` at 5 `WAITUNTIL` with 100
+executing contract `sale, once paid` at 0 with the following events: party `Buyer` did `cancel` at 3 party `Buyer` did `pay` at 4 party `Seller` did `claim` at 6 `WAITUNTIL` with 100
+executing contract `sale, once paid` at 0 with the following events: party `Buyer` did `pay` at 4 party `Buyer` did `cancel` at 9 `WAITUNTIL` with 100
+executing contract `sale, once paid` at 0 with the following events: party `Buyer` did `pay` at 4 party `Buyer` did `cancel` at 10 party `Seller` did `claim` at 11 `WAITUNTIL` with 100
+executing contract `lease` at 0 with the following events: party `Seller` did `claim` at 10 party `Seller` did `return the deposit` at 11 `WAITUNTIL` with 100
+executing contract `lease` at 0 with the following events: party `Seller` did `return the deposit` at 10 party `Seller` did `claim` at 11 `WAITUNTIL` with 100
+executing contract `job` at 0 with the following events: party `Seller` did `deliver` at 4 `WAITUNTIL` with 100
+executing contract `job, nothing after` at 0 with the following events: party `Seller` did `deliver` at 4 `WAITUNTIL` with 5
+executing contract `job, once paid` at 0 with the following events: party `Buyer` did `pay` at 10 `WAITUNTIL` with 100
+executing contract `job, once paid` at 0 with the following events: party `Buyer` did `pay` at 11 `WAITUNTIL` with 100
+executing contract `ten days, once paid` at 0 with the following events: party `Buyer` did `pay` at 4 `WAITUNTIL` with 100
+executing contract `three ways out` at 0 with the following events: party `Buyer` did `cancel` at 4 party `Seller` did `cancel` at 4 `WAITUNTIL` with 100
+executing contract `three ways out` at 0 with the following events: party `Seller` did `cancel` at 4 party `Buyer` did `cancel` at 4 `WAITUNTIL` with 100
+executing contract `three ways out` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `three ways out` at 0 with the following events: party `Buyer` did `cancel` at 11 `WAITUNTIL` with 100
+executing contract `project` at 0 with the following events: party `Seller` did `cancel` at 8 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `project` at 0 with the following events: party `Seller` did `cancel` at 4 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `one act for both` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a side of an ROR` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100

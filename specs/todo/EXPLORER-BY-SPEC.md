@@ -1,6 +1,12 @@
 # `l4 explore --by NAME`: what a party can bring about
 
-**Status:** written 2026-12-23, with the pull request that adds the flag; it is not on `unstable` until that merges.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built and on `unstable`: `l4 explore FILE --by NAME`.
+Only the printing of the route by which the party gets there (§6) is not built.
+`main` has no `l4 explore`.
+
+> What is built, for a reader who starts from `main` (checked 2026-12-30): [what one party can bring about](../as-built/explore.md#part-2-what-one-party-can-bring-about).
+
+**Status (older):** written 2026-12-23, with the pull request that adds the flag (since merged into `unstable`).
 Checked against the code at the head of that pull request by function name and file, and against the tests it adds (34 examples in the CLI block `l4 explore --by says what a party can bring about`, 20 in `LtsCureSpec`).
 What is built is marked **built**, what is written down and not built is marked **not built**.
 The rulings in §2 are Meng's, relayed by GM (a Claude session) on 2026-12-22; the default goal (§2, "The default goal") is not one of them.
@@ -72,6 +78,7 @@ Then the next state is reached and the others move again.
   The fixpoint is run twice, once reading every open state (§4) as good for NAME and once reading it as bad, and the answers must agree.
   For a goal never to be in a bad state the two runs also differ in whether a cycle of NAME's own acts that has no tick on it counts as a way to go on for ever: it does in the run that reads open states as good, and does not in the other, so a rent paid again and again, which shows no time passing, is not settled.
   A verdict that is provisional, and a decisive failure that names nobody, are each read both ways in the same manner, and the answers of all the readings must agree.
+  (So the build says `unknown`, exit status 5, for Ben in `(PARTY Ann SHANT tell WITHIN 4) RAND (PARTY Ben MUST pay WITHIN 7)`, who need only pay: #1647, checked 2026-12-30.)
 
 `LtsCureSpec` has hand-built graphs for the cases the bench names (the porch light the others switch on and off for ever, the rent, open states, an open state that was drawn with moves, a circle that runs through the goal) and 1500 small games, drawn the same way each run, against a reference that does not share its method: for a goal to reach, the nested fixpoint that the rules state outright (the party wins when the goal is reached or when it moves only finitely often), with no components and no circle rule in it; for a goal never to be in a bad state, the greatest set that keeps itself in, found by trying every subset of the states.
 That agreement shows the fixpoints compute the closure they are meant to; the semantics are checked by §5.

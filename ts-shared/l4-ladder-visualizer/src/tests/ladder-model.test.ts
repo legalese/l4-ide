@@ -459,3 +459,27 @@ describe('LadderModel — uniques the server makes up', () => {
     expect(Date.now() - t).toBeLessThan(500)
   })
 })
+
+describe('LadderModel — a call of elem is drawn as the editor words it', () => {
+  it('the backticks that quote names go from the phrase, as they do from a label', () => {
+    const leaf: IRExpr = {
+      ...ubool(4, 40, 'elem OF x, `ASEAN founders`'),
+      phrase: {
+        member: "applicant's `nationality`",
+        words: 'is one of',
+        list: '`ASEAN founders`',
+        items: ['Singapore', '`Brunei Darussalam`'],
+      },
+    } as IRExpr
+    const fn: VizFunDecl = { ...seamFn, body: and(3, [leaf]) }
+    const drawn = new LadderModel(fn, deps).drawn.body
+    const phrase = (drawn as unknown as { args: { phrase: unknown }[] })
+      .args[0]!.phrase
+    expect(phrase).toEqual({
+      member: "applicant's nationality",
+      words: 'is one of',
+      list: 'ASEAN founders',
+      items: ['Singapore', 'Brunei Darussalam'],
+    })
+  })
+})

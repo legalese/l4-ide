@@ -70,6 +70,7 @@ import System.Timeout (timeout)
 import L4.Lts.Explore
 import L4.Lts.Marking (BlameEntry (..))
 import L4.Lts.Explore.Check
+import L4.Lts.Explore.By (ByResult (..), byGraph)
 import L4.EvaluateLazy.DeonticStep (NormKey (..))
 import L4.Syntax (DeonticModal (..))
 import L4.Lts.WhatIf
@@ -3372,8 +3373,10 @@ spec = describe "l4 explore" do
       -- side's own running duty was carried too); `l4 run` carries it. The count is this suite's own, and it moves when
       -- the key does: it explores with the default options and no library.
       g <- exploreSrc src "stale" json []
-      -- (142 became 132 when a lost side's duties were let go as soon as time went on, legalese/l4-ide#1200)
-      length g.gStates `shouldBe` 132
+      -- (142 became 132 when a lost side's duties were let go as soon as time went on, legalese/l4-ide#1200;
+      -- 132 became 148 when a provisional breach got its tick, legalese/l4-ide#1503: the clock leaving the instant
+      -- of the provisional states reaches 16 states that were not in the graph)
+      length g.gStates `shouldBe` 148
       [ v | s <- g.gStates, Just v <- [s.snVerdict], map (.beParty) v.bvFailures == [Just "erin", Just "alice"] ] `shouldSatisfy` (not . null)
     it "over the corpus files where a merge could have lost the order: every breached state has the evaluator's verdict on its path" do
       listing <- Text.readFile (root </> "jl4/examples/explore/breach-order/corpus-files.txt")
@@ -3827,6 +3830,22 @@ spec = describe "l4 explore" do
       (isJust (followIn g (sharedNameAfter "0")), isJust (followIn g (sharedNameAfter "1"))) `shouldBe` (True, True)
       followIn g (sharedNameAfter "0") `shouldNotBe` followIn g (sharedNameAfter "1")
       (servedOn3 g (sharedNameAfter "0"), servedOn3 g (sharedNameAfter "1")) `shouldBe` (False, True)
+    -- the instants in the state are read off the machine, and the start of the trace is the one instant it may
+    -- not have worked out yet: a contract started on a date draws as many states as it draws from 0
+    let handOnSrc at = Text.unlines
+          [ "DECLARE Who IS ONE OF P, Q"
+          , "DECLARE Step IS ONE OF x, y, z, w"
+          , "GIVETH A DEONTIC Who Step"
+          , "e MEANS"
+          , "  PARTY P MAY z WITHIN 3"
+          , "    HENCE (PARTY P MUST x WITHIN 4 HENCE (PARTY Q MUST y WITHIN 6 OF THE ARMING))"
+          , "    LEST (PARTY Q MAY w WITHIN 4)"
+          , "#TRACE e AT " <> at <> " WITH"
+          , "  WAITUNTIL " <> at ]
+    it "draws as many states from a trace started on a date as from one started at 0" do
+      zero <- exploreTraced (handOnSrc "0") defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 20}
+      dated <- exploreTraced (handOnSrc "(DATE_FROM_DMY 1 1 2026)") defaultExploreOptions {eoTime = Grid 1, eoUntil = Just 740000}
+      (length zero.gStates, length dated.gStates) `shouldBe` (44, 44)
   describe "19. an act that no rule reads is told apart by its field (legalese/l4-ide#1528)" do
     -- carol may not do any act (a bare variable matches whatever she does) within 2 days, nor may
     -- gus; dave may stop. Carol pays 7 or 5, dave stops, gus pays 5, all on day 0: every side is lost,
@@ -3868,9 +3887,9 @@ spec = describe "l4 explore" do
           , "`par` MEANS"
           , "       ((PARTY carol SHANT x WITHIN 2) RAND (PARTY carol MUST stop WITHIN 2))"
           , "  ROR  (PARTY dave MAY stop WITHIN 2 HENCE BREACH BY dave BECAUSE \"y\")" ]
-    it "keeps the acts of one party at one instant in the line: 58 states, where a line that names none of them gives 52" do
+    it "keeps the acts of one party at one instant in the line: 64 states, where a line that names none of them gives 61" do
       g <- exploreSrc twoActsSrc "par" defaultExploreOptions []
-      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (58, True)
+      (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (64, True)
     -- carol holds a prohibition with a bare variable, which any act of hers violates, and two duties that stay live
     -- after it. She pays seven (which violates the prohibition and is no duty of hers), and then does the other two
     -- acts at day 0 in either order. The log does not say which of the three showed the failure of a lost side, and the
@@ -3917,6 +3936,68 @@ spec = describe "l4 explore" do
     it "does not tell two acts apart by a coin that the breach after them never prints: 19 states" do
       g <- exploreSrc declaredSrc "via" defaultExploreOptions []
       (length g.gStates, coverageComplete g.gCoverage) `shouldBe` (19, True)
+  describe "20. a breach that may still grow is settled by the clock leaving its instant (legalese/l4-ide#1503)" do
+    -- ann may not tell for 4 days and ben must pay within 7. Ann tells on day 0: the contract is breached, and
+    -- ben's duty is still open, so another failure may turn out to have happened at that same instant and the
+    -- breach is provisional. A run says the breach is final once an event is at a later instant, though no
+    -- deadline is crossed; the graph draws that as one more tick.
+    let dealSrc = Text.unlines
+          [ "DECLARE Person IS ONE OF ann, ben"
+          , "DECLARE Act IS ONE OF tell, pay"
+          , "GIVETH A DEONTIC Person Act"
+          , "`deal` MEANS"
+          , "  (PARTY ann SHANT tell WITHIN 4)"
+          , "  RAND"
+          , "  (PARTY ben MUST pay WITHIN 7)" ]
+        provisionalOf st = maybe False (.bvProvisional) st.snVerdict
+        settleEdges g = [ (t, from, to) | t <- g.gTransitions, isSettleTickLabel t.tnLabel
+                                         , from <- g.gStates, from.snId == t.tnFrom, to <- g.gStates, to.snId == t.tnTo ]
+    it "draws one tick from a provisional breach to the same breach, final, and from no other state" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions []
+      let edges = settleEdges g
+          provisional = [ st | st <- g.gStates, provisionalOf st ]
+      (length edges, length provisional) `shouldBe` (3, 3)
+      -- each provisional breach has its tick, which leads to the breach it was, no longer provisional, one instant on
+      sort [ from.snId | (_, from, _) <- edges ] `shouldBe` sort [ st.snId | st <- provisional ]
+      [ (provisionalOf to, fmap (.bvDecisive) to.snVerdict == fmap (.bvDecisive) from.snVerdict, to.snClock > from.snClock, t.tnKind == EdgeTick) | (t, from, to) <- edges ]
+        `shouldBe` replicate 3 (False, True, True, True)
+    it "draws it a point of the grid on, with the clock in the state" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions {eoTime = Grid 2, eoUntil = Just 12} []
+      [ (from.snClock, to.snClock, provisionalOf to) | (_, from, to) <- settleEdges g, from.snClock == 0 ] `shouldBe` [(0, 2, False)]
+    it "is no move of `--by`: its answer on a graph is the same with the settle edges taken out, even where one is a state's only edge" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions []
+      let isSettle t = isSettleTickLabel t.tnLabel
+          without gr = gr {gTransitions = filter (not . isSettle) gr.gTransitions}
+          -- the first provisional state with nothing else to do: it has no act and no deadline
+          stuck = case [ st.snId | st <- g.gStates, provisionalOf st ] of
+            i : _ -> g {gTransitions = [ t | t <- g.gTransitions, t.tnFrom /= i || isSettle t ]}
+            [] -> g
+          answer gr = let r = byGraph "ann" Nothing gr in (r.brClass, r.brOpen, r.brRests, r.brWhy)
+      answer g `shouldBe` answer (without g)
+      answer stuck `shouldBe` answer (without stuck)
+    it "does not draw it past the clock bound, and says so" do
+      g <- exploreSrc dealSrc "deal" defaultExploreOptions {eoUntil = Just 0} []
+      length (settleEdges g) `shouldBe` 0
+      -- 4 of these are deadlines' ticks, and the fifth is the settle tick that was not taken
+      (g.gCoverage.cvBeyondClock, coverageComplete g.gCoverage) `shouldBe` (5, True)
+    -- both deadlines are 4, so where ann tells at 4 the tick past ben's deadline goes to the instant that
+    -- settles the breach: it is the one edge, and it says whose duty lapsed
+    it "does not draw it where a deadline's tick goes to the same instant: that tick settles the breach and names the lapse" do
+      let onDeadline = Text.replace "WITHIN 7" "WITHIN 4" dealSrc
+      g <- exploreSrc onDeadline "deal" defaultExploreOptions []
+      let atFour = [ st | st <- g.gStates, provisionalOf st, st.snClock == 4 ]
+      null atFour `shouldBe` False
+      forM_ atFour \ st ->
+        [ (t.tnLabel, provisionalOf to) | t <- g.gTransitions, t.tnFrom == st.snId, t.tnKind == EdgeTick, to <- g.gStates, to.snId == t.tnTo ]
+          `shouldBe` [("time passes the deadline 4 (WAITUNTIL 5)", False)]
+      -- and it is still drawn from the breach that no deadline's tick settles
+      null (settleEdges g) `shouldBe` False
+    -- ann tells at 3, her last instant, and ben's deadline is half a unit on: the edge goes half way to it
+    it "draws it half way to a deadline that is less than a unit away" do
+      let halfAway = Text.replace "tell WITHIN 4" "tell WITHIN 3" (Text.replace "WITHIN 7" "WITHIN 3.5" dealSrc)
+      g <- exploreSrc halfAway "deal" defaultExploreOptions []
+      [ (t.tnLabel, to.snClock, provisionalOf to) | (t, from, to) <- settleEdges g, from.snClock == 3 ]
+        `shouldBe` [("the breach becomes final (WAITUNTIL 3.25)", 13 / 4, False)]
   where
     decisionArgsText store = do
       r <- either (fail . show) pure (checkWithImports (vfsFromList []) (lateSrc "FULFILLED"))

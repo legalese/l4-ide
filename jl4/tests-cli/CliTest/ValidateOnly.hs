@@ -41,8 +41,11 @@ importsFixture = "tests-cli" </> "fixtures" </> "validate-only-imports.l4"
 libFixture :: FilePath
 libFixture = "tests-cli" </> "fixtures" </> "validateonlylib.l4"
 
+twiceFixture :: FilePath
+twiceFixture = "tests-cli" </> "fixtures" </> "validate-only-section-given-twice.l4"
+
 fixtures :: [FilePath]
-fixtures = [fixture, directivesFixture, importsFixture, libFixture]
+fixtures = [fixture, directivesFixture, importsFixture, libFixture, twiceFixture]
 
 -- | One row to send to an export: the export's entry name, the row as JSON
 -- text, whether the run is expected to accept it, and whether validation is
@@ -127,6 +130,59 @@ spec bin = describe "l4 batch --validate-only calls a row valid exactly when the
       finished <- getCurrentTime
       map (field "status") (rowsOf val.outStdout) `shouldBe` [Just (String "valid"), Just (String "valid")]
       (diffUTCTime finished started < 20) `shouldBe` True
+
+  -- --validate-only writes the input record that a run writes, so a module
+  -- whose record does not check (two section GIVENs of one name, one reached
+  -- from the other's section) refuses the case with the checker's errors, in
+  -- a run and here (legalese/l4-ide#1559, the batch guide's list of what is
+  -- refused)
+  it "refuses a case for two section GIVENs of one name that one rule reaches, as the run does" $
+    withSystemTempDirectory "l4-validate-only" \ work -> do
+      let rows = work </> "rows.json"
+      writeFile rows "[{\"b\":0,\"r\":5}]"
+      run <- runL4 bin ["batch", twiceFixture, "-e", "outer", "-i", rows, "-c"]
+      val <- runL4 bin ["batch", twiceFixture, "-e", "outer", "-i", rows, "-c", "--validate-only"]
+      map (field "status") (rowsOf run.outStdout) `shouldBe` [Just (String "error")]
+      map (field "status") (rowsOf val.outStdout) `shouldBe` [Just (String "invalid")]
+      (run.outExit, val.outExit) `shouldBe` (ExitFailure 1, ExitFailure 1)
+      let said = any ("There are multiple definitions for the identifier" `isInfixOf`)
+      said (concatMap (texts . field "diagnostics") (rowsOf run.outStdout)) `shouldBe` True
+      said (concatMap (texts . field "errors") (rowsOf val.outStdout)) `shouldBe` True
+
+  -- validation decodes a row and reads none of it out, so a long list that the
+  -- rule never reads does not make it go over a memory limit that the run stays
+  -- under, and a bad row after it is still reported (legalese/l4-ide#1559)
+  it "does not count the reading out of a long list against --max-eval-memory-mb, so it says what the run says" $
+    withSystemTempDirectory "l4-validate-only" \ work -> do
+      let rules = work </> "rules.l4"
+          rows = work </> "rows.json"
+          long = "[" <> intercalate "," (map show [1 .. 3000 :: Int]) <> "]"
+      writeFile rules "IMPORT prelude\n\n@export default Maybe add up\nGIVEN wanted IS A BOOLEAN\n      prices IS A LIST OF NUMBER\nGIVETH A NUMBER\n`add up` MEANS IF wanted THEN sum prices ELSE 0\n"
+      writeFile rows ("[{\"wanted\":false,\"prices\":" <> long <> "},{\"wanted\":false,\"prices\":[\"x\"]},{\"wanted\":true,\"prices\":[1,2]}]")
+      let args extra = ["batch", rules, "-i", rows, "-c", "--max-eval-memory-mb", "5"] <> extra
+      run <- runL4 bin (args [])
+      val <- runL4 bin (args ["--validate-only"])
+      map (field "status") (rowsOf run.outStdout) `shouldBe` [Just (String "success"), Just (String "error"), Just (String "success")]
+      map (field "status") (rowsOf val.outStdout) `shouldBe` [Just (String "valid"), Just (String "invalid"), Just (String "valid")]
+      val.outStderr `shouldNotSatisfy` ("stopped at row" `isInfixOf`)
+
+  -- `valid` says the case can be read as the rule's inputs, and nothing of what
+  -- the rule then costs: the limits are the run's, so a valid case can still
+  -- stop the run at one (legalese/l4-ide#1559)
+  it "calls a case valid that then goes over --max-eval-memory-mb when it is run" $
+    withSystemTempDirectory "l4-validate-only" \ work -> do
+      let rules = work </> "rules.l4"
+          rows = work </> "rows.json"
+          long = "[" <> intercalate "," (replicate 100000 "7") <> "]"
+      writeFile rules "IMPORT prelude\n\n@export default Add up\nGIVEN prices IS A LIST OF NUMBER\nGIVETH A NUMBER\n`add up` MEANS sum prices\n"
+      writeFile rows ("[{\"prices\":" <> long <> "}]")
+      let args extra = ["batch", rules, "-i", rows, "--max-eval-memory-mb", "1"] <> extra
+      val <- runL4 bin (args ["--validate-only"])
+      run <- runL4 bin (args [])
+      map (field "status") (rowsOf val.outStdout) `shouldBe` [Just (String "valid")]
+      val.outExit `shouldBe` ExitSuccess
+      map (field "status") (rowsOf run.outStdout) `shouldBe` [Just (String "error")]
+      run.outStderr `shouldSatisfy` ("stopped at row 1" `isInfixOf`)
 
   forM_ cases \ (Case entry row accepted sameWords) ->
     it ((if accepted then "accepts " else if sameWords then "refuses, with the run's own words, " else "refuses ") <> row <> " for " <> entry) $

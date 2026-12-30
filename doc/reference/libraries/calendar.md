@@ -160,7 +160,8 @@ WITHIN 10
 ```
 
 A Saturday service does not count, and the next event is tried.
-The act carries its day here too, because a `PROVIDED` cannot read the time the act happened (the number after `AT` in a `#TRACE`).
+The act carries its day here too, and the condition is judged on the day it carries.
+A `PROVIDED` can also read the time at which the act happened, the one after `AT` in a `#TRACE`: see [Counting from the act itself](#counting-from-the-act-itself-without-carrying-a-day).
 
 **A condition on the act does not move the deadline.**
 If the ten days end on a Saturday, the `PROVIDED` condition refuses the Saturday service and the deadline still passes that Saturday: a service on Monday is late.
@@ -204,13 +205,15 @@ With such a build, carry the day in the notice, as in the first example.
 **`THE JOIN` inside the next obligation's `PROVIDED` is the previous act.**
 ``HENCE PARTY Buyer MUST pay PROVIDED `is a business day` `weekdays only` THE JOIN`` reads as "the payment must be made on a business day", and what it tests is the day of the notice.
 A notice on Friday and a payment on Saturday passes it.
-No word names the time of the act being tested, so to put a condition on the payment's own day the payment has to carry it.
+The payment's own day is [`THE TIME OF THE ACTION`](../regulative/consequences.md#the-time-of-the-action), which can be read only inside a `PROVIDED`: ``PROVIDED `is a business day` `weekdays only` (THE TIME OF THE ACTION)``.
+It is a day number too, so the `#TRACE` has to give dates or their day numbers.
+With that condition the payment on Saturday does not count, and one on the Monday after it does.
 
 ## Limits
 
 These are the places where the library, or the way it is used, can give a wrong answer without saying so.
 
-- **An act refused by a business-day `PROVIDED` condition leaves no trace in `l4 run`.** It is passed over like any act whose `PROVIDED` is false. A party who acted on a holiday and believes it counted sees no message. [`l4 lts --steps`](../regulative/lts-list.md) does list it: _the act matched but its condition did not hold; passed over_.
+- **An act refused by a business-day `PROVIDED` condition can leave no trace in `l4 run`.** It is passed over like any act whose `PROVIDED` is false. If the `#TRACE` ends `FULFILLED` all the same, `l4 run` says so in a note, `HISTORY EVENTS PASSED OVER`. If it ends in a breach, or the duty is still open, there is no note, and a party who acted on a holiday and believes it counted sees no message. [`l4 lts --steps`](../regulative/lts-list.md) lists it in every case: _the act matched but its condition did not hold; passed over_.
 - **The day an act carries is not checked against the time the act is placed at (the number after `AT`).** `PARTY Landlord DOES serve <Monday> AT <Saturday>` is judged on the Monday it carries, and counts.
 - **A holiday list that runs out answers silently.** A calendar says `TRUE` or `FALSE` for every day, so a list for 2026 calls every weekday of 2027 a business day. A holiday module should say which years it covers, as `feiertage.l4` does.
 - **A day number is just a number.** The day-number forms refuse a number below 365, which is what a `#TRACE` that starts `AT 0` produces: a count of days, not a date. They cannot tell a date from a count of days since the contract began, if that count happens to be large, and they cannot tell L4's day numbers from a spreadsheet's (see [above](#day-numbers-for-now-for-the-join)): a spreadsheet's 46325, the Friday 30 October 2026, passes the test and is read as a Saturday.

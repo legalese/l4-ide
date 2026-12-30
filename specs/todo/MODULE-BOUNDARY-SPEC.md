@@ -1,7 +1,12 @@
 # Module Boundary Specification
 
-> **Status (2026-09-05): PARTLY IMPLEMENTED.** §4 (structure-preserving import) is built and
-> measured on this branch. §5 (the implicit prelude) is **measured but NOT built** — the
+Status, checked 2026-12-29 against `unstable` 3e958e4345: §4 is built: where an imported file has one name in two sections, the error lists each with its section, `` `Part A`.x ``, so that the reader can write the one they mean.
+§5, a prelude that needs no `IMPORT`, is not built.
+An `IMPORT` inside a `§` section, which is never read, is not treated here: `unstable` refuses it ([small refusals](../as-built/small-refusals.md), R3).
+On `main` `` `Part A`.x `` works too, but the error lists only `x`, twice.
+
+> **Status (older, 2026-09-05): PARTLY IMPLEMENTED.** §4 (structure-preserving import) is built, and was
+> measured on the branch that built it. §5 (the implicit prelude) is **measured but NOT built** — the
 > measurement is in §5 and the ruling that stops it is R3. Nothing in §5 describes the tree.
 >
 > This document owns ruling **D8 of the 2026-09-05 rulings sheet**, bench card

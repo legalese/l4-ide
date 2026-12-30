@@ -392,6 +392,7 @@ The three flag names, the naming of an event no obligation took and the refusals
 Each obligation, permission or prohibition in force offers its own act, done by the party it names, and for each distinct deadline there is one move to just past it, which this page calls a _tick_.
 These are the same candidates `l4 lts` tries, and [that page](lts-list.md#the-sections-and-when-each-appears) says which.
 An event that no obligation in force offers is never tried: the graph is the graph of what the contract's own rules allow.
+There is one move that no obligation offers and that `l4 lts` does not list: the tick that settles a breach that may still grow ([below](#a-breached-state-says-which-failure-decides-it)).
 
 **Acts the rule leaves open.**
 When a rule leaves part of the act open, as in `MAY act` or `MUST payment amount`, `l4 lts` runs one example act and says so ([Acts the rule leaves open](lts-list.md#acts-the-rule-leaves-open)).
@@ -492,6 +493,7 @@ The cost is the whole window: `--grid 1` on an obligation that is `WITHIN 365` t
 Exploration is breadth first and every move is a full re-run of the contract, so a large contract takes time in proportion to its states.
 `--until T` bounds the clock: no event later than T, and a tick past T is not taken.
 `--max-depth N` (default 100) stops expanding states reached by more than N events, and `--max-states N` (default 10000) stops adding states.
+The edge by which a breach becomes final is a step too, so a low `--max-depth` set by hand can be reached sooner because of it.
 
 ### A deadline written as a name
 
@@ -667,6 +669,15 @@ A breached state in `--json` says which failures decide it, in three keys that c
   The breach stands: what may still change is which failures decide it.
   A part of the contract is still open, so another failure may turn out to have happened at that same instant and join the deciding ones.
   An event at a later instant settles it, or the open part coming to an end; another event at the same instant does not.
+  The graph draws that: a state whose breach is provisional has an edge `the breach becomes final (WAITUNTIL n)` to the state where the clock has left that instant and the breach is final (`provisional` is gone) (legalese/l4-ide#1503, ruled 2026-12-29).
+  `n` is one unit later, or the next point of a `--grid`, or half way to a deadline less than a unit away.
+  The edge is not drawn where a deadline's tick goes to that same instant, because that tick settles the breach and says whose duty lapsed.
+  A deadline that the explorer could not read has no tick, so this edge can pass it without saying so.
+  Where the graph says a duty is `(unread)`, the state this edge leads to can therefore name fewer parties than a run does.
+  On `(BREACH BY ann) RAND (PARTY ben MUST pay WITHIN 3)` the graph ends with a final breach that names ann alone, says that ben's duty is unread, and exits 2; `l4 run` with `WAITUNTIL 4` names ann and ben.
+  The edge has none of the keys a tick past a deadline has, and under `--until` it is counted among the ticks past the clock bound that were not taken.
+  A state can have two of these edges with different `n`, because histories with different clocks can reach one state.
+  To replay the state's `first reached by` history with `l4 run`, use an `n` later than the last instant in it: with an `n` equal to it, the run still says `BREACHED, PROVISIONALLY`.
 
 On the contract above (`sold2`, written seller first, with the buyer's deadline on day 2 and the seller's on day 5), the state that blames both says:
 
@@ -687,6 +698,41 @@ Had both deadlines been day 5 it would be `[0, 1]`.
 Where which duty lapses first depends on when the acts that armed them were done, the three orders (alice's first, bob's first, both together) print the same breach and are three states, not one: `two clocks` in `jl4/examples/explore/breach-order/breach-order.l4`, which also has an `ROR`, a barrier and a breach that is still provisional.
 The text output and `--dot` mark it too: a state whose breach names several parties but is decided by fewer has a line `breach decided by …` under its number in the text output, and `decided by …` in its label in `--dot`; a failure that names nobody is written `(nobody named)`; and a provisional state says `may still grow`.
 A state where every failure decides, and nothing is open, says nothing.
+
+Here is part of what `l4 explore` prints for `fidelity clause` in [the wedding vows](../../courses/foundation/wedding-vows-example.l4); the output is cut.
+
+```
+s1  depth 1, residual r1
+    breach may still grow
+    first reached by:
+      PARTY Spouse1 DOES `be unfaithful` AT 0
+    ledgers: nothing kept
+s5  depth 2, residual r4
+    first reached by:
+      PARTY Spouse1 DOES `be unfaithful` AT 0
+      WAITUNTIL OF 1
+    ledgers: nothing kept
+
+  s1 -> s3  PARTY Spouse2 DOES `be unfaithful`
+  s1 -> s4  PARTY Spouse2 DOES `be unfaithful`
+  s1 -> s5  the breach becomes final (WAITUNTIL 1)
+  s5 -> s4  PARTY Spouse2 DOES `be unfaithful`
+
+  r1  DEONTIC BREACHED, PROVISIONALLY:
+        BREACH
+        BY Spouse1
+        BECAUSE "was unfaithful"
+        [still waiting on: Spouse2 SHANT `be unfaithful`]
+  r4  DEONTIC BREACHED:
+        BREACH
+        BY Spouse1
+        BECAUSE "was unfaithful"
+        [still waiting on: Spouse2 SHANT `be unfaithful`]
+```
+
+A state in breach that says `breach may still grow` is provisional.
+A state in breach that does not say so is final.
+In `s1`, Spouse1 has broken the vow and Spouse2 may yet break it on the same day; in `s5` that day is over.
 
 A contract that is not in breach can hold failures too.
 When one side of an `ROR` is lost, the evaluator takes it out of the contract it prints, and keeps who lost it, and the duties of that side that are still running, because what the `ROR`'s breach names depends on them.
@@ -738,6 +784,7 @@ Then the others move again.
 NAME is sure of the goal only if it can get there however the others play.
 The others going round in circles for ever, switching a porch light on and off, do not stop NAME: NAME can act at any point on the circle.
 Waiting is NAME's own choice, so a party can always let a deadline pass.
+The tick that settles a breach (`the breach becomes final`) is no deadline's, so the game does not take it for a move of the clock, and a graph that draws it gives the same answer as one that does not.
 
 ### Choosing the goal
 
@@ -826,7 +873,7 @@ One act can match a `MUST` and a `SHANT` at once, so read the whole list.
 An act before a window opens does not match that window's obligation, and an act that comes after the deadline of the obligation it names no longer matches that obligation (it can still match what the lapse leads to, such as a cure on the same act, so `modals` can be non-empty beside a `whose` that names the same act).
 Such a late act lapses the duty, as a tick does, and its edge then carries `whose` too.
 An act edge has no `known`: its `party` is spelled as its label spells it, which for a party the evaluator had not evaluated is the expression as written.
-A tick edge carries `deadline` (the number its label prints), `first` and `whose`.
+A tick edge carries `deadline` (the number its label prints), `first` and `whose`; the tick that settles a breach (`the breach becomes final`) carries none of them, because it is no deadline's.
 `first` is true on the tick with the earliest deadline among those the explorer offered at the state, in the visit that took it.
 `whose` lists every duty of a party that the evaluator lapsed at the tick, earliest deadline first.
 It is read from the evaluator's own record of the event, so a tick lists the duties its stamp passes, not only those of the deadline it is named for, and a cure that a lapse arms and that itself lapses within the same tick is listed too.
@@ -1137,7 +1184,7 @@ These are all in the output, on the coverage line or the property's own line, an
   Two histories with the same acts at that instant in the same order show the failure by the same act, and two with other acts or another order are two states, even where the order cannot matter: the graph can have more states than a contract that was written out, never fewer.
   A declared `BREACH` prints a party and a reason and not the act that led to it, so the line of a failure that led to one holds the machine's text of the act, as it did before, and not the path's: where the machine had read the act, two acts that differ in a value are two states, and where it had not (a bare variable matched it), two histories that differ only in which act it was are one state there, and the side tells the failures apart.
   Where the path has no act at that instant to go by and the machine's text of the act holds a heap address, the act is left out of the line, and where it is one that the breach prints the graph says so with `UNTRIED` and `a failure of a lost side that an act with a field revealed` (exit 2).
-  Where the machine never read the act either, its text is `an unforced act` and holds no address, so nothing is said and two such failures are one line.
+  Where the machine never read the act either, its text is `an unforced act`, which the line keeps; two such failures are one line, and where the act is one that the breach prints the graph says so with the same `UNTRIED`.
   No contract that the author or the reviewer tried reaches either case (a history's times are made numbers before the path is read, and a tick has no address); the code stays for one that does.
   Where the contract reaches two `BREACH` sites that may print the same party and reason, or one site that runs twice, and a position holds a declared failure of a lost side, the graph still says so, with `UNTRIED` and `lost-side failures whose BREACH sites print alike` (exit 2, `lost-alike.l4`), as it did before the key held the side: the lines do not yet tell everything apart (below), and a contract of that kind is where a reader found that they do not.
   A site runs twice when the rule that holds it is called from two places (`lost-twice.l4`, `lost-named.l4`), or sits in a local rule (`lost-where.l4`), or is called in a lambda (`lost-fold.l4`), or is passed as a value (`lost-passed.l4`).

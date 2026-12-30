@@ -134,7 +134,8 @@ That has four consequences worth knowing before you rely on it:
   **So moving a noun between an obligation and a `WHERE` name changes what it means, and nothing reports it.**
   Below, the tenant signs at 4 and the landlord acknowledges at 10, and `k` is attached under the acknowledgement's `HENCE`.
   Written as it is, `k`'s `THE JOIN` is the acknowledgement, so the refund is due at 15.
-  Write the same deadline as `WITHIN 0 OF t WHERE t MEANS THE JOIN PLUS 5`, with the `WHERE` inside `k`'s definition, and `t` is a number fixed where `k` is defined, in the `HENCE` of the tenant's obligation: it is the signature plus 5, and the refund is due at 9.
+  Write the same deadline as `WITHIN 0 OF t`, with `WHERE t MEANS THE JOIN PLUS 5` on a line of its own under it, no further in than `PARTY`, and `t` is a number fixed where `k` is defined, in the `HENCE` of the tenant's obligation: it is the signature plus 5, and the refund is due at 9.
+  On the same line as the `WITHIN`, or further in than `PARTY`, that `WHERE` belongs to the `WITHIN`, which is inside the obligation, and the refund is due at 15.
 
   ```l4
   PARTY Tenant MUST sign WITHIN 30
@@ -224,15 +225,15 @@ A `DATE` anchor is lowered to its serial (what `DATE_SERIAL` computes), so `WITH
 Start the trace at a date, `AT (YMD 2026 6 1)`, and write each event's time as a date (`IMPORT daydate` for `YMD`): that is a [dated trace](dated-traces.md), which counts in days and prints every instant as a date in text output.
 A trace started `AT (DATE_SERIAL (YMD 2026 6 1))`, with its events stamped the same way, counts on the same day numbers and prints them as numbers.
 The one-word spelling of the same deadline is `BEFORE (YMD 2026 6 30)`, [below](#before).
-A trace that starts at a number does not declare which scale it is on; what the machine does instead is refuse to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, 365, which is every trace that starts `AT 0` — naming the edge and the date, rather than counting from a serial in the hundreds of thousands silently, as it did before 2026-09-16.
-A number trace that starts at 365 or above is not caught.
+A trace that starts at a number does not declare which scale it is on; what the machine does instead is refuse to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, 365, as at the start of a trace `AT 0` — naming the edge and the date, rather than counting from a serial in the hundreds of thousands silently, as it did before 2026-09-16.
+On a number trace, an obligation entered at 365 or later is not caught, even if the trace started `AT 0`.
 
 ### Where an anchor is refused
 
 The type checker refuses a lifecycle anchor where the position it names does not exist, and says so:
 
 - `THE JOIN` and `THE DEADLINE` on an obligation that is not inside any `HENCE` or `LEST` — there is no enclosing obligation. `THE ARMING` is allowed there: it is the obligation's own arming, which is the default.
-- `THE JOIN` under `LEST` — the enclosing obligation was not completed, so its join never fired.
+- `THE JOIN` under the `LEST` of a `MUST`, `DO` or `MAY` — the enclosing obligation was not completed, so its join never fired. Under the `LEST` of a `SHANT` it is allowed, and is the act that broke the prohibition.
 - `THE DEADLINE` where the enclosing obligation has no `WITHIN` at all.
 - An `OF` expression that is neither a `NUMBER` nor a `DATE`.
 
@@ -303,7 +304,7 @@ GIVETH A DEONTIC Person Action
   PARTY Buyer DOES pay 100 AT (DATE_SERIAL (YMD 2026 6 4))
 ```
 
-**The limit.** A date lands on the trace's clock only when the trace is stamped in date serials, as above. Nothing yet declares a contract's scale, so an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)` — every trace that starts `AT 0` — has its `BEFORE` refused by name at run time rather than silently compared against a serial in the hundreds of thousands; a floating trace that starts at 365 or above is not caught. The [AFTER](AFTER.md#the-absolute-forms-after-date-before-date) page has the same sentence for `AFTER date`.
+**The limit.** A date lands on the trace's clock only when the trace is stamped in date serials, as above. Nothing yet declares a contract's scale, so an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, 365, has its `BEFORE` refused by name at run time rather than silently compared against a serial in the hundreds of thousands; one entered at 365 or later is not caught, even if the trace started `AT 0`. The [AFTER](AFTER.md#the-absolute-forms-after-date-before-date) page has the same sentence for `AFTER date`.
 
 ## HENCE and LEST
 
@@ -465,7 +466,7 @@ Earlier versions gave such a keyword to another rule, with no error.
 The ruling on card F1 also keeps the first sentence of **What is refused**, the refusal of a keyword whose rule already has that slot used, which came with legalese/l4-ide#825.
 
 - Card F1, Clause Layout Rulings: option A, accepted by Meng on 2026-11-22 at 13:48Z, with no note; conditions as printed: (1) Accepted limit, stated in the PR body and in the page’s “What is refused”: where the nested rule is an infix operator’s right operand (in the fuzz: `ROR`, `RAND`, `OR`, `PLUS`, `AND`, `EQUALS`), the value in `f WITH x IS …`, or under a user-defined infix operator, the refusal is bare and names no rule: at the operator, at `WITH`, or at `PARTY` respectively (18 of the 78 fuzz changes; K1). With the whole `HENCE` body in brackets and an unbracketed `RAND` inside, the bare error moves from the second `LEST` to the `RAND`. (2) A follow-up issue, owner […], to make the refusal survive the parser’s backtracking so those cases name the rule. Not on this branch. (3) Ruling A also keeps #825’s guard (a keyword whose rule’s slot is used is refused, not passed on), which was “[decided by Claude, pending Meng’s review]”; record it with this ruling in `consequences.md`’s “What is refused”, since no spec under `specs/` owns clause layout (a grep for `ownsAt` and #1068 there finds none). (4) On `main` this reaches users only if it is folded into #828 or ported after it lands: […]; https://claude.ai/artifact/E5mW1wi86puTKtE7FPC218 (collection l4-sidedoor-1119).
-- Card F3, Clause Layout Rulings: option A, accepted by Meng on 2026-11-22 at 13:48Z, with no note; conditions as printed: (1) The same commit amends `consequences.md:392`, step 4, so that a keyword at or left of the column where its definition starts ends the definition rather than going to the outer rule, and A’s new sentence keeps the exception the parser has: an earlier clause of that rule at that column makes the keyword the rule’s. The page and the parser then agree. (2) The page sentence A adds, and the PR body, say where the error stays bare, as on `unstable`: measured, when the rule is a `RAND` or `ROR` operand; by the code (A skips the refusal wherever `standAside` is set), also another operator’s operand, a `WITH` value, a function’s argument, and the value of a `RECORD`, `COMMIT` or `ATTEST`. (3) The wording can be tightened in review. Every column the message gives must, when followed, be accepted with the keyword on the rule named, except where the keyword’s body is on the next line and moving the keyword alone breaks its indentation; that exception is stated in the PR body, and “move the body too” goes to the follow-up list. (4) If F3 is ported to `main` (folded into #828: […]), its refusal carries the code #828’s body promises, `parse/unexpected-LEST` or `-HENCE`, or #828’s body is corrected to say `parse/syntax-error`; https://claude.ai/artifact/E5mW1wi86puTKtE7FPC218 (collection l4-sidedoor-1119).
+- Card F3, Clause Layout Rulings: option A, accepted by Meng on 2026-11-22 at 13:48Z, with no note; conditions as printed: (1) The same commit amends `consequences.md:393`, step 4, so that a keyword at or left of the column where its definition starts ends the definition rather than going to the outer rule, and A’s new sentence keeps the exception the parser has: an earlier clause of that rule at that column makes the keyword the rule’s. The page and the parser then agree. (2) The page sentence A adds, and the PR body, say where the error stays bare, as on `unstable`: measured, when the rule is a `RAND` or `ROR` operand; by the code (A skips the refusal wherever `standAside` is set), also another operator’s operand, a `WITH` value, a function’s argument, and the value of a `RECORD`, `COMMIT` or `ATTEST`. (3) The wording can be tightened in review. Every column the message gives must, when followed, be accepted with the keyword on the rule named, except where the keyword’s body is on the next line and moving the keyword alone breaks its indentation; that exception is stated in the PR body, and “move the body too” goes to the follow-up list. (4) If F3 is ported to `main` (folded into #828: […]), its refusal carries the code #828’s body promises, `parse/unexpected-LEST` or `-HENCE`, or #828’s body is corrected to say `parse/syntax-error`; https://claude.ai/artifact/E5mW1wi86puTKtE7FPC218 (collection l4-sidedoor-1119).
 
 ### When the next clock starts
 
@@ -877,6 +878,10 @@ So an `ROR` whose sides are both lost runs on to the end of the trace while eith
 So which failures the breach names depends on when the failures took effect, not on which events showed them: a tick that nobody acts on does not change it.
 Two sides that are the same obligation are not merged, so a rule that starts itself again on both sides of an `ROR` doubles what it waits on each time.
 Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
+
+A `MAY` with a `WITHIN` or a `BEFORE` that nobody uses is fulfilled when its time is over, so as a side of an `ROR` beside a duty it fulfils the `ROR`, and the duty goes with it: `(PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)` is `FULFILLED` when nobody acts, though the repair was due on day 60.
+`l4 check` says so ([A contract that is left by an ROR](../errors/README.md#lint-exit-by-ror)), and prints ways to write it instead, according to whether the duty begins only when the permission has lapsed or runs from the start.
+Where the duty is not one plain `WITHIN`, or the permission lasts as long as the duty, or longer, it prints only the second; in the second case the duty as the `LEST` of the permission would begin after its own last day.
 
 A side of an `ROR` that refuses does not end the run when it is reached (card S1 of the Semantics Rulings bench, NORM-LOG-SPEC §6.1).
 The side that refused takes no more events, and the others go on.

@@ -1,6 +1,9 @@
 # Specification: Interactive Partial Evaluation Visualizer (Revised)
 
-**Status:** 📋 Draft (rewrite)
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the calculation is built, on `unstable` and on `main`: the rule is compiled once to a decision diagram (`ts-shared/boolean-analysis/src/robdd.ts`), and each answer narrows it (`ts-shared/l4-ladder-visualizer/src/lib/eval/partial-eval.ts`).
+The three named groups of inputs ("Not Asked", "Still Needed", "Don't Care") are not in the code under those names.
+
+**Status (older):** 📋 Draft (rewrite)
 **Related Issue:** #638
 **Parent Spec:** [BOOLEAN-MINIMIZATION-SPEC.md](./BOOLEAN-MINIMIZATION-SPEC.md)
 

@@ -1745,11 +1745,25 @@ generateDecodeCheck funName givenParams reads' defaults (firstPayload : morePayl
     ( decodingPreamble givenParams reads' defaults firstPayload
       ++ [ "DECIDE `l4 batch --validate-only: the call a row makes` IS" ]
       ++ rowCall funName givenParams reads'.suppliedBinders
-      ++ [ "", "#EVAL decodeArgs inputJson" ]
+      ++ [ "" ] ++ decodedDirective "inputJson"
       ++ concat
-           [ [ "", "DECIDE " <> name <> " IS " <> escapeAsL4String payload, "#EVAL decodeArgs " <> name ]
+           [ [ "", "DECIDE " <> name <> " IS " <> escapeAsL4String payload ] ++ decodedDirective name
            | (k, payload) <- zip [2 :: Int ..] morePayloads
            , let name = "`l4 batch --validate-only: the payload of row " <> Text.pack (show k) <> " of the chunk`" ] )
+
+-- | The directive that decodes a payload and asks nothing more of it than
+-- whether it decoded. The decoder builds the whole value, and refuses it, as it
+-- is built, so this finds every refusal the run's decoder gives; the answer is
+-- one word, so a time or memory limit is counted against the decoding and not
+-- also against reading every cell of the record out, which a run does not do
+-- unless its rule reads them (legalese/l4-ide#1559).
+decodedDirective :: Text -> [Text]
+decodedDirective payload =
+  [ "#EVAL"
+  , "  CONSIDER decodeArgs " <> payload
+  , "    WHEN RIGHT args THEN TRUE"
+  , "    OTHERWISE FALSE"
+  ]
 
 -- | Bind one read ASSUME to its field of the decoded row. Only the
 -- @RIGHT@ branch is needed: the @#EVAL@ directive decodes the row first

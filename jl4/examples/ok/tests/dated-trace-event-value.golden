@@ -1,0 +1,25 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+dated-trace-event-value.l4:13:1-14:24:
+  FULFILLED
+dated-trace-event-value.l4:16:1-17:47:
+  FULFILLED
+dated-trace-event-value.l4:19:1-20:26:
+  DEONTIC BREACHED:
+    party
+      Bob
+    who did action
+      ship
+    at
+      2026-06-15, Monday, 12:00 UTC
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST ship
+    before their deadline, which was at
+      2026-06-15, Monday
+dated-trace-event-value.l4:25:1-26:11:
+  FULFILLED
+dated-trace-event-value.l4:29:1-30:19:
+  This #TRACE's events must be written in date order: an event at 0000-01-07, Friday is written after 2026-06-01, Monday, the trace's start or an event before it. An event this early is usually an EVENT built outside the #TRACE with a number as its time, which a #TRACE that starts at a date reads as a day number: write that time as DATE_SERIAL (YMD year month day).

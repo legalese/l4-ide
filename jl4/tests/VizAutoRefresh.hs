@@ -130,7 +130,7 @@ decideType (MkDecide anno _ _ _) =
 firstAtomCanInline :: V.IRExpr -> Maybe Bool
 firstAtomCanInline = go
   where
-    go (V.UBoolVar _ _ _ ci _ _ _) = Just ci
+    go (V.UBoolVar _ _ _ ci _ _ _ _) = Just ci
     go (V.And _ es) = listToMaybe (mapMaybe go es)
     go (V.Or _ es) = listToMaybe (mapMaybe go es)
     go (V.Not _ e) = go e
@@ -157,6 +157,7 @@ partialTypeCheckResult r =
     , dependencies = unused "dependencies"
     , mixfixRegistry = unused "mixfixRegistry"
     , sectionPaths = unused "sectionPaths"
+    , operatorInputs = unused "operatorInputs"
     , implicitReaders = unused "implicitReaders"
     , untypedAssumeReaders = unused "untypedAssumeReaders"
     , inputDefaults = unused "inputDefaults"

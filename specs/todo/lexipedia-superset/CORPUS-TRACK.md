@@ -310,7 +310,7 @@ next paragraph proposed a `LEST` whose only new content is a construct PROCESS-T
 says **does** map to BPMN. Both cannot be true. What is true:
 
 - **A `LEST` arm maps to a timer boundary interrupting event.** Conceded outright;
-  PROCESS-TRACK.md:65 is explicit ("a deadline-carrying `LEST` is exactly a timer boundary
+  PROCESS-TRACK.md:74 is explicit ("a deadline-carrying `LEST` is exactly a timer boundary
   event"). A Camunda author draws it by hand.
 - **What survives is criterion 1, not representability.** BPMN's boundary event is a
   _picture_ of the deadline. It does not consume an event stream and return a verdict. The
@@ -536,7 +536,7 @@ printed it. The claim is threefold and each part is checkable:
    (`"…" ... expr`) rides the asyndetic AND/OR operators (`Lexer.hs:149-150`), which are
    boolean-only. `investment limit` is `GIVETH A NUMBER` (**308**) and carries no inert
    prose — it cannot. So each dated arm's authority can only be a `--` comment.
-   Phase 2's `@label` (`TEMPORAL-RULE-VERSION-DESIGN.md:326-336`) is what that gap is for.
+   Phase 2's `@label` (`TEMPORAL-RULE-VERSION-DESIGN.md:332-342`) is what that gap is for.
 5. **THE CLOSURE TRAP — dating _some_ of the constants a function reads is worse than
    dating none.** This is the trap that actually bit: the previous draft's §5.2/§6.1
    instructed that "only `income or net worth cut point` (86) and `minimum permitted
@@ -752,7 +752,7 @@ predicates, which is exactly the shape the ROBDD wants.
 | **`@desc` on every field** | The only source of question text                                                                                                                               | **0.** And Reg CF field names are verbatim statutory prose — the one at `regcf.l4:161` is 184 characters — so every one needs plain English                                                                                        |
 | **`@export`**              | Schema, evaluation and query-plan all key off it                                                                                                               | **0.** `tests/regcf.schema.golden` reads `No @export annotations found in file`                                                                                                                                                    |
 | **A boolean top-level**    | `/query-plan` 400s otherwise                                                                                                                                   | **Have** — `regcf.l4:642-649`                                                                                                                                                                                                      |
-| **`TYPICALLY` priors**     | v2 info-gain ordering; on **boolean binders only** — `QUESTION-ORDERING-SPEC.md:96` names mapping `age TYPICALLY 18` to `P(age >= 18)` as the correctness trap | **0.** Corpus-wide, `TYPICALLY` appears only in `ok/typically-basic.l4` and four `not-ok` fixtures. **No legal corpus uses it.** Reg CF would be its first real use                                                                |
+| **`TYPICALLY` priors**     | v2 info-gain ordering; on **boolean binders only** — `QUESTION-ORDERING-SPEC.md:99` names mapping `age TYPICALLY 18` to `P(age >= 18)` as the correctness trap | **0.** Corpus-wide, `TYPICALLY` appears only in `ok/typically-basic.l4` and four `not-ok` fixtures. **No legal corpus uses it.** Reg CF would be its first real use                                                                |
 | **Textual statute order**  | `collectVarOrder` is first-occurrence DFS, so the ROBDD variable order _is_ reading order — a free isomorphism                                                 | **Have.** Do not reorder to "tidy"                                                                                                                                                                                                 |
 | **The rule date as input** | §2.4's parameterised façade — **and the bearer of the M5 argument**, since criterion 3 (arbitrary inputs) is invisible in a golden file                        | **Have**, as of C2a: `investment limit under the rules effective on` takes `rule date IS A DATE`. Temporal closure landed first, so the gate below was cleared, not bypassed. ~~new. **Gated on temporal closure** (§2.4 trap 5)~~ |
 
@@ -793,7 +793,7 @@ was built, four wire facts this survey did not have, and where C2c stops._
 **Reuse as-is.** The five-part façade recipe; the generic schema→widget renderer
 (`ts-apps/housing-wizard/src/lib/schema/{types,classify,build-tree,form-logic,labels}.ts`
 plus `components/FieldRenderer.svelte` and `widgets/*` — ~230 LOC of pure TS, unit-tested);
-the four Phase-0 wire facts (`specs/todo/housing-act-citizen-wizard-demo.md:156-171` —
+the four Phase-0 wire facts (`specs/todo/housing-act-citizen-wizard-demo.md:159-174` —
 per-function schema endpoint, `contents.result.value.<Type>` envelope, spaced-key arguments,
 `x-sanitized-name`); `config.ts`'s three env vars; the entire query-plan stack including
 TYPICALLY priors.
@@ -808,7 +808,7 @@ deployment. Also: `toArguments`'s return type (`form-logic.ts:97-101`) is cast t
 
 Two known traps: `l4 batch` is **unusable with a spaced backtick entry-point name** (its
 wrapper codegen mis-parses `` `assess …` `` as five identifiers,
-`housing-act-citizen-wizard-demo.md:167-169`); and stringified numbers are a verified 422.
+`housing-act-citizen-wizard-demo.md:170-172`); and stringified numbers are a verified 422.
 
 ### 3.6 What C2b built, and where C2c stops — 2026-08-02
 

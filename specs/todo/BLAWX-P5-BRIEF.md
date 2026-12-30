@@ -1,5 +1,9 @@
 # L4.Blawx P5 — implementation brief (import: Parse, Lift, and the IR extension)
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: done: this was the order for work that was finished in August 2026, and nothing in it is waiting to be built.
+The command is now `l4 import blawx FILE`, the code is in `jl4-core/src/L4/Blawx/`, and what was built is described in `BLAWX-EXPORT-SPEC.md` §10.
+`main` has none of it.
+
 _Working brief for Blawx phase P5, 2026-08-19. Authority chain:
 `specs/todo/BLAWX-EXPORT-SPEC.md` (R14 as ruled: `l4 blawx --import`; XML is the canonical
 parse source; the block IR is the pivot; "the Blawx project drives [SUBJECT-TO] work

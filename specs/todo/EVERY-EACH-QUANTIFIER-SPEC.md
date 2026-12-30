@@ -1,4 +1,9 @@
-> **Status (re-audited 2026-09-08 on `lang/every-runtime`, cut from `unstable` `6e9b57bb`):**
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: one duty for each member of a group (`EVERY Tenant t IN tenants`), narrowed by `WHO` or `WHOSE`, with a joint continuation (`ONCE ALL HAVE`) or a separate one (`UPON EACH`); windows with two edges and an anchor (`AFTER`, `BEFORE`, `WITHIN … OF`); traces that start on a date; and periods (`WITHIN 2 months`).
+Not built: a count of the group (`ONCE SOME m OF`, §2.2.7.4), and `NO` as a word for a group.
+Read §2.4 and §2.5 for the words, §3 for their meaning, §5.1.1 to §5.2 for time, and §11.0 to §11.0.2 for what the build does.
+`main` has none of this, except the days that a bare `WITHIN` counts from (§5.1, §5.2), which are the same there.
+
+> **Status (older; re-audited 2026-09-08 on `lang/every-runtime`, cut from `unstable` `6e9b57bb`):**
 > the **FRONT END IS MERGED** — `every/build-1` landed on `unstable` as PR #360 (merge `734b8015`,
 > 2026-09-07), so the lexer, parser, name resolution, type checker, printers, NLG, document export
 > and state graph all carry `EVERY` and the join line on `unstable` today. **EVALUATION IS BUILT**
@@ -20,8 +25,8 @@
 >
 > - **FALSE since #360 (2026-09-07).** `EVERY`, `WHO`, `ONCE`, `HAVE`, `SOME`, `ALL` and `UPON`
 >   are lexer keywords on `unstable` — `SOME` included (`Lexer.hs:350`), even though §2.2.7.4's
->   count join is not built. `EACH` is matched by spelling and is still not a keyword; `NO` and
->   `WHOSE` are still not keywords. The bullet as written described `unstable` before the merge:
+>   count join is not built. `EACH` is matched by spelling and is still not a keyword; nor is `NO`. (`WHOSE`
+>   has become one since: §13.6.) The bullet as written described `unstable` before the merge:
 >   `EVERY`, `EACH`, `NO`, `ONCE`, `HAVE`, `WHO`, `WHOSE` and `SOME` are not lexer keywords (the keyword
 >   table in `jl4-core/src/L4/Lexer.hs`; `identifierOrKeyword` at `Lexer.hs:670-675` (since #360; `:654-659` before it) is an exact map
 >   lookup, so there are no soft keywords). `ALL` is `TKAll` (`Lexer.hs:317`), consumed by `FOR ALL`
@@ -52,7 +57,7 @@
 >   the anchor slot ruled to become a trace expression (§5.1.3, direction only, not built)**, and
 >   **the roll call, how a run gets its cast (§11.0, ANSWERED and BUILT)**, and
 >   **the roll said outright, `EVERY Cast v IN xs` (§11.0.2, RULED by Meng and BUILT)**.
->   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1, none built, and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
+>   The Time Units in Deontics bench was ruled on 2026-12-02: U1–U4 at the end of §5.1.2.1 (U1, U2 and U4 are built since; U3, a module of holidays for each jurisdiction, is not in this repository), and U5 under `DATE-LIBRARY-SPEC.md` R-D3.
 >   Card S2 of the Semantics Rulings bench was ruled on 2026-12-15 (a `RAND`'s or a barrier's breach is final once reported): at the end of §6.1.2; condition (1), the provisional mark, is built, and so is the other operand's obligations running on, in one run and across calls (2026-12-23); an error or refusal beside the breach is not.
 >   Card S4 of the Semantics Rulings bench was ruled on 2026-12-16: it amends R-T3 for `ROR`, so that a lost `ROR` names only the sides that decide it; recorded in `NORM-LOG-SPEC.md` §6.1 after card S1, built by the S2 build's S4 change (status in §2.2.7.8).
 >   Under R-Q1 there is
@@ -64,7 +69,7 @@
 
 # EVERY/EACH Quantifier Specification
 
-**Status:** Draft
+**Status (older):** Draft
 **Authors:** Meng Wong, with analysis from concurrency-legal-modeling agent
 **Date:** 2025-01-26
 **Branch:** mengwong/every-each
@@ -103,6 +108,10 @@ CSL's trace-based semantics descend primarily from **CSP** (Hoare), not CCS (Mil
 L4's quantifiers should maintain this CSP lineage while adding legal-domain extensions (blame attribution, deadline handling, multi-party modeling).
 
 ## 2. Syntax
+
+> **What is built, for a reader who starts from `main`: [`specs/as-built/every.md`](../as-built/every.md)** (checked 2026-12-29).
+> Where this section differs from it, that page is right.
+> In §2.2 a rule that uses `EACH` as its first word, or an `EVERY` whose `HENCE` or `LEST` has no `ONCE ALL HAVE` or `UPON EACH` line before it, is the design before 2026-09-07 and does not check.
 
 ### 2.1 Basic Quantified Obligation
 
@@ -355,13 +364,14 @@ CONF(p) = (work.p → CONF(p))  -- disclose.p is simply not offered
 EVERY p_x
     SHANT  solicit_employees_of p_y
     WHO    differs_from p_x p_y      -- WHO, not WHERE (R-Q4, 2026-09-07); p_y is bound by an
+                                     -- (as built, WHO stands before SHANT, not after it)
                                      -- enclosing EVERY, as in §2.3
 ```
 
 (Until 2026-09-07 this example wrote `EACH p_x … WHERE …`; it was the only `WHERE` filter in the
 document against nine `WHO` spellings, and R-Q1 retired `EACH` as a quantifier word.)
 
-**`NO` as sugar over the prohibition — RULED 2026-09-07 (R-Q3, §2.5).** The contract idiom "No
+**`NO` as sugar over the prohibition — RULED 2026-09-07 (R-Q3, §2.5).** (Ruled; not built on 2026-12-29: `NO t MAY …` is a parse error, and so are the forms below that are to be refused by name.) The contract idiom "No
 tenant may sublet" is admitted, as sugar and not as a third prohibition mechanism:
 
 ```l4
@@ -1038,12 +1048,15 @@ Join ::= 'ONCE' Threshold [TemporalConstraint]
 Quantifier ::= 'EVERY'                -- R-Q1: EACH is not a quantifier; R-Q2: nor is ALL; R-Q3: nor is NO
 
 NoProhibition ::= 'NO' Pattern [Filter] 'MAY' Action [TemporalConstraint] [Join]
+                                      -- ruled, NOT BUILT (checked 2026-12-29)
                                       -- R-Q3: sugar for  EVERY Pattern [Filter] SHANT Action … , with the
                                       -- Join fixed to UPON EACH; NO … MUST, NO … SHANT and
                                       -- NO … MUST NOT are refused with a naming message (§2.2.3)
 
 Pattern ::= Constructor Variable      -- EVERY Tenant t   : the primary form; the constructor selects the cast
-          | Variable                  -- EVERY t          : the unfiltered case; every value of the actor type
+          | Variable                  -- EVERY t          : the unfiltered case; every entry of the IN list
+                                      -- (it was "every value of the actor type"; with no list a run refuses,
+                                      -- §11.0, also where that type is a plain enumeration)
 
 Roll ::= 'IN' Expr                    -- RULED and BUILT 2026-09-08 (§11.0.2): the LIST the group is
                                       -- drawn from, of the party type. Read ONCE for the whole group,
@@ -1056,7 +1069,7 @@ Roll ::= 'IN' Expr                    -- RULED and BUILT 2026-09-08 (§11.0.2): 
 Filter ::= 'WHO' Expr                 -- R-Q4: a Boolean expression in which the bound variable is free;
 
                                       -- WHERE is not a filter word (it opens a where-block, Parser.hs:1334-1338).
-                                      -- 'WHOSE' Expr is PROPOSED, not ruled (§2.5, R-Q4; open questions in §13.6)
+                                      -- 'WHOSE' Expr is ruled and built since 2026-09-21 (§13.6.1)
 
 DeonticModal ::= ('MUST' ['NOT'] | 'MAY' | 'SHANT' | 'DO') ['DO']
                                       -- 'DO' added 2026-09-07 (R-Q2; §2.2.7.4's house style). MUST NOT
@@ -1119,7 +1132,7 @@ pattern form as primary, EVERY Tenant t, with EVERY t as the unfiltered case."_
 `Tenant` is not a type but a **constructor** of `Actor`, so the word before the variable is a
 _pattern_ that selects the cast — exactly as `Pay t theLandlord amount` is a pattern over actions —
 and not a type annotation. The bare `EVERY t` therefore ranges over every value of the actor type,
-landlord included, until a `WHO` filter narrows it. Both spellings fit one production, `Quantifier
+landlord included, until a `WHO` filter narrows it (as built, over every entry of its `IN` list; with no list it checks but does not run, §11.0). Both spellings fit one production, `Quantifier
 Pattern`, and the variable stays last, as in the unmerged upstream draft `970a8705`. Measured
 2026-09-07 on `unstable`: this document wrote the bare form on 28 code lines (typed from the
 `DEONTIC` signature) and the pattern form on 2 (§2.2.7.6); the upstream draft wrote `EVERY Person p`
@@ -1210,7 +1223,9 @@ HENCE` fires when the permission is exercised (`Machine.hs:1669-1671`), so a dra
   checked); and removing a working capability as a side effect of a spelling ruling is exactly the
   kind of silent narrowing this document exists to prevent. Both of the build's refuters reached the
   same reading independently. So `UPON EACH WITHIN 30` is legal: each continuation fires on its own
-  member's act, and the whole is bounded by day thirty. Were this ever reversed, the fix is one
+  member's act, and the whole is bounded by day thirty. (As built, not so: beside an act's own
+  `WITHIN` the fork's is ignored, and where it stands alone it bounds each member's act and not what
+  follows; checked 2026-12-29.) Were this ever reversed, the fix is one
   alternative in `L4.Parser.joinLine` and one field.
 
 - **R-Q2.** `ALL` already has two jobs (`Parser.hs:1244-1245`, `:2375`) and R-T1's `ONCE ALL HAVE`
@@ -1244,7 +1259,8 @@ HENCE` fires when the permission is exercised (`Machine.hs:1669-1671`), so a dra
   cannot type its own `WHO a AND b` example, and the recommended example of the first draft did not
   compile either (a trailing `WHERE` cannot see the binder — probed, §2.1). Meng's note proposes
   `WHOSE`; searched and not found in any commit of this repository's history, in the upstream drafts,
-  or in any upstream issue (refuters, `git log --all -S`). Recorded as **PROPOSED, not ruled
+  or in any upstream issue (refuters, `git log --all -S`). (Ruled and built since, in another form: only the first
+  word of each part is read as a field, §13.6.1. What follows is the proposal of 2026-09-07.) Recorded as **PROPOSED, not ruled
   syntax**: a filter in which the payload field names of the pattern's constructor resolve as
   projections of the bound variable —
 
@@ -1265,8 +1281,8 @@ HENCE` fires when the permission is exercised (`Machine.hs:1669-1671`), so a dra
   never sees it. Whether the capture extends into the action and continuations (as the first example
   assumes) is the one open design choice. Per Meng's note the elaboration is the **field-opening**
   logic of the section-givens work: `IMPLICIT-PROPS-DESIGN.md` §11.7 R5, "Field-opening is lexical
-  only", RULED 2026-09-04 (`IMPLICIT-PROPS-DESIGN.md:701`) and **not built**
-  (`IMPLICIT-PROPS-DESIGN.md:1539`); `WHOSE` is therefore sequenced after R5 lands, and shares its
+  only", RULED 2026-09-04 (`IMPLICIT-PROPS-DESIGN.md:713`) and **not built**
+  (`IMPLICIT-PROPS-DESIGN.md:1557`); `WHOSE` is therefore sequenced after R5 lands, and shares its
   lexical-only rule. Cost: one keyword (`WHOSE` has 0 corpus uses, comments included), the scoping
   rule, nothing in the machine.
 
@@ -1284,7 +1300,7 @@ HENCE` fires when the permission is exercised (`Machine.hs:1669-1671`), so a dra
   later-stamped event _reveals_ the miss, and the breach carries that event's stamp
   (`Machine.hs:1522`, `:1601-1606`), so "at the deadline" is a change to the stamp; time alone
   breaches nothing. Success time by modal (`MUST`/`DO` at the last performance; `SHANT`/`MAY` at the
-  deadline) is what R-Q7's anchor needs.
+  deadline; as built, `MAY` at the last performance too, see §3.4) is what R-Q7's anchor needs.
 - **R-Q6.** R-T6's row is not scoped to `SOME m OF`, and `EVERY` is `ALL OF` plus one continuation
   (§2.2.7.3), so the freeze already reached `EVERY` on a literal reading; §4.1's `boParties` and
   §6.1's `bo.parties` are fields captured at arming, and §3.4's `pending` only shrinks — the document
@@ -1449,7 +1465,7 @@ true. Nothing below describes a planned state as present.
 | W    | `WHOSE`                                                                                              | the positional form, now; the opened-field surface backlogged                                                                                                                                                                                                     | **built**                                                                                                                                                                                                                                 | §13.6.1, §13.6.2   |
 | S    | `LEST BREACH BY EVERY t`                                                                             | **deferred** — until a fork's `LEST` wants "everyone who failed" as a value. Meng: _"i am thinking about a user persona who doesn't know the default."_                                                                                                           | nothing to build                                                                                                                                                                                                                          | §2.2.7.5 point 4   |
 
-**B4 depends on B1, measured.** B4 rules that the drafter, not the language, writes the default for
+**B4 depends on B1, measured** (true on 2026-09-21; B1 is built since, see the next paragraph). B4 rules that the drafter, not the language, writes the default for
 an anchor that may have no value. The natural default is the arming — and on 2026-09-21
 `WITHIN 5 OF (fromMaybe THE ARMING (RECALL `notice served`))` is a parse error (`unexpected THE`),
 as is `(THE ARMING)` alone in the anchor slot, and `THE ARMING PLUS 3` parses and then fails with an
@@ -1516,13 +1532,14 @@ Rulings on the build, recorded 2026-10-25:
 **Business-day clauses: reading (a) deferred, 2026-10-24 (assumed, not ruled; the library is a draft, its function names ruled).**
 A clause that mentions business days or public holidays is either (a) a condition on the act ("service may not be effected on a Sunday") or (b) arithmetic on the deadline ("if the fifth day falls on a Saturday, the next business day").
 B6 already puts (b) in a library, and `jl4-core/libraries/calendar.l4` now is that library (its function names were ruled on 2026-10-24, card CAL, option A as revised; `ACT-TIME-GUARD-SPEC.md` §7).
-Reading (a) is writable today as an act-carried day under `PROVIDED`, which is already house style; no act-time noun or binder is built.
+Reading (a) is writable today as an act-carried day under `PROVIDED`, which is already house style; no act-time noun or binder is built (true in October 2026; since then `THE TIME OF THE ACTION` is: [its page](../as-built/what-became-of-a-duty.md); the library: [business days](../as-built/day-libraries.md#business-days-and-holidays)).
 Evidence: `EVERY-EACH-WINDOW-CORPUS-EVIDENCE-2026-09-16.md` §5 counts "weekend / holiday / period rollover" at 22 (contracts) and 16 (legislation) of 1,520 sampled hits per register, and business-, working-, trading- or banking-day units at 242 and 83.
 Two single-labeller re-reads of the 3,040 sampled contexts found no case of reading (a) (reported by the design panel, not re-run here).
 The limit is the instrument's: it samples deadline phrases, so it cannot see a stand-alone prohibition such as "no service on a Sunday", and reading (a) is unmeasured, not absent.
 **Trigger for revisiting:** build an act-time noun or binder when two independent encodings need reading (a) and the act-carried day is unacceptable for them, and rule its spelling on a bench.
 **Precondition for any `AT name` clause:** `Parser.hs:1066-1072` parses `#CONTRACT expr [STARTING] AT expr WITH`, so an `AT name` suffix on an action inside a contract expression is ambiguous with the directive's own `AT`; the directive head must be guarded first.
 **Open, for a ruling:** should an act passed over by a false `PROVIDED` leave a run-time note?
+(Since then `l4 run` prints a note, `HISTORY EVENTS PASSED OVER`, that says a guard was false, but only under a trace that ends `FULFILLED`; under one that ends in a breach, or still runs, it says nothing: run 2026-12-29.)
 Today it is silent in `l4 run` (measured 2026-10-24, `jl4/examples/ok/calendar-rollover.l4`) and `l4 lts --steps` lists it as "passed over", while an early act under `AFTER` gets a note (R-X6).
 Detail, the fixtures and what was measured: `ACT-TIME-GUARD-SPEC.md`.
 
@@ -1535,6 +1552,8 @@ cross-rule channel until reads can be ordered by the trace (§6.1.2's last parag
 ordering is still not available).
 
 ## 3. Semantics Overview
+
+> What is built: [`specs/as-built/every.md`](../as-built/every.md), rules B4 to B14.
 
 ### 3.1 EVERY: The Barrier Model
 
@@ -1668,6 +1687,8 @@ attaches to, then by the modal**:
 - **Success time**, which R-Q7's anchor needs (§5.1): a `MUST`/`DO` barrier achieves at the last
   performance (`t_last`, as the diagram has it); a `SHANT` or `MAY` barrier achieves at the deadline,
   because for those modals the machine's success event is expiry (`Machine.hs:1592-1600`).
+  (As built, true of `SHANT` and not of `MAY`, checked 2026-12-29: a `MAY` member is done at the act,
+  so the `HENCE` counts from the last act, and a permission that runs out ends the group without it.)
 
 What "at the deadline" costs, measured by the refuters and recorded in §5.2: today a `MUST` breaches
 only when a later-stamped event **reveals** the miss, and the breach carries the revealing event's
@@ -1842,6 +1863,8 @@ t=25: HENCE spawns with reference time = 25
 ```
 
 #### 5.1.1 The anchor's spelling — RULED 2026-09-07 (R-Q7A, R-Q7B, R-Q7C); BUILT 2026-09-15
+
+What is built of §5.1.1 to §5.2 is on one page, `specs/as-built/windows-and-dated-traces.md`, checked against `unstable` 3e958e4345 on 2026-12-29; where this record differs, that page is right.
 
 §5.1 above ruled the anchor's **mechanism** and its **defaults** and left its **spelling** open.
 Three cards — the Anchor Bench, an artifact of 2026-09-07, **not in the tree**
@@ -2150,13 +2173,13 @@ line moves the deadline EARLIER than leaving it off. The adversarial pass raised
 the refuters upheld the semantics (they are this rule); the doc page now contrasts the two lines.
 
 **Refusals — build decisions, RULED 2026-09-21 (§2.6): 1, 3 and 4 ratified by card B1, 5 by B4;
-2 narrowed by A3 — under `LEST` a `SHANT`'s `THE JOIN` is the violating stamp, not refused (not
-built)** (`checkAnchor`, `TypeCheck.hs:2046`;
+2 narrowed by A3 — under `LEST` a `SHANT`'s `THE JOIN` is the violating stamp, not refused (built
+2026-10-09)** (`checkAnchor`, `TypeCheck.hs:2046`;
 `AnchorRefusal`, `Types.hs:414`; the enclosing obligation is a `CheckEnv` field set with `local`
 around each continuation, `Types.hs:785`, `TypeCheck.hs:2095`):
 
 1. `THE JOIN` and `THE DEADLINE` with no enclosing obligation (top level) — refused.
-2. `THE JOIN` under `LEST` — refused: the join did not fire. This is the conservative reading of
+2. `THE JOIN` under `LEST` — refused: the join did not fire. (Not under a `SHANT`'s `LEST`, since 2026-10-09: there it is the forbidden act.) This is the conservative reading of
    the question this section left open; the alternative (bind it to the revealing stamp, the
    unanchored `LEST` clock of the time) was not taken because it would give the name a meaning
    §5.2 was about to take away from the default — and did, on 2026-09-16 (§5.2.1).
@@ -2214,6 +2237,8 @@ OPENING` (declined); `SOME m OF`. Also not done: a residual re-armed on a SECOND
 `l4 run` does this) would resolve an unevaluated anchor at its second arming, not its first.
 
 #### 5.1.2 `AFTER` and `BEFORE`: the window's two edges — MODIFIED 2026-09-07 (R-X5); the early act RULED (R-X6); the origin the absolute forms needed RULED 2026-09-09 (T1, §5.1.2.1); **`AFTER … WITHIN` RE-ANCHORS, RULED 2026-09-16 (R-X5 amended, §5.1.2.2)**; BUILT 2026-09-16
+
+What is built is in part 1 of `specs/as-built/windows-and-dated-traces.md`; from here on, the design record.
 
 This section answers the question in R-Q7A's note ("Shall we try to sketch a design for that now?").
 R-X6 is ruled and R-X5 is a design Meng modified and asked to have worked through; both are
@@ -2550,7 +2575,7 @@ computed, not a literal) is not on the date-serial scale, and the date is refuse
 edge, the date, the clock's reading, and what to do instead (witnesses `by june` and `from june`
 `AT 0`). That catches every `AT 0` trace in the corpus and lets every `AT (DATE_SERIAL …)` trace
 through; a floating trace that starts at 365 or above is not caught, and the doc page says so in
-one sentence. (b) — parse and refuse always, naming T1 — was rejected because it would have
+one sentence. (Nor is a trace that starts at 0, where the obligation is entered at 365 or later: the test reads the clock at entry. Run 2026-12-29.) (b) — parse and refuse always, naming T1 — was rejected because it would have
 left `WITHIN 0 OF (YMD …)` silently running on the same floating trace while the one-word spelling
 of the same deadline refused; (c) — not parsing the absolute forms — because R-X5's table is
 type-directed and the absolute column is half of it. **A deviation the reviewer may reverse:** the
@@ -2705,6 +2730,10 @@ the scratch `FINDINGS-round2.md`). In past tense, one line each:
 
 ##### 5.1.2.1 The absolute forms need an origin, and now have one — RULED 2026-09-09 (T1); Time Units bench U1–U4 RULED 2026-12-02, not built
 
+(Built since that heading was written: U1, periods, `WITHIN 2 months`; U2, the calendar library; and U4, a trace that starts on a date.)
+
+What is built is in part 2 of `specs/as-built/windows-and-dated-traces.md`; from here on, the design record.
+
 **The mark.** Bench card `T1`, collection `time-rulings`, artifact "Contract Time Model". Meng's
 words: _"I prefer a and b."_ Recorded as **b**, because b's text is "**Also** make date, duration and
 instant distinct sorts" — it contains a's epoch rather than competing with it. So the ruling is:
@@ -2772,9 +2801,9 @@ type — a date is refused on a clock that no calendar date has a serial for —
 
 **Time Units in Deontics bench, ruled 2026-12-02** (Meng; bench https://claude.ai/artifact/RVgwe8LAx2ye2sWuha8gA4, collection `l4-timeunits-1119`; every mark was made after the recommendation was opened).
 An accept binds the card's recommendation as printed, with every condition; U1 to U4 are recorded here, each with its accepted recommendation word for word from the published bench page (version 5), which is the authority.
-Line numbers inside the quoted cards are of `unstable` at 2a731d6d3, where the bench page measured them, and some have moved since (for example, the cards' `consequences.md:195` is `:199` at fbff37ed0).
+Line numbers inside the quoted cards are of `unstable` at 2a731d6d3, where the bench page measured them, and some have moved since (for example, the cards' `consequences.md:196` is `:199` at fbff37ed0).
 In the cards, `#914` and `#961` are smucclaw/l4-ide issues and `#744` is a legalese/l4-ide pull request; "the study" is the company-law study the bench's evidence names.
-Nothing these five rulings ask to be built is built in this repository on the date of this record; what already held is said under U5.
+Nothing these five rulings ask to be built is built in this repository on the date of this record; what already held is said under U5. (True on 2026-12-02. Built since: U4, U1 and U2's library. Not built: U3, the tables of holidays; U5's conditions 2 and 4; and T1.)
 
 - **U4, marked accept.** The accepted recommendation:
   - **Accept: build the dated-trace slice now, without the wire change.**
@@ -2786,7 +2815,7 @@ Nothing these five rulings ask to be built is built in this repository on the da
   - 5. A trace started at a number is untouched: ~~no existing golden moves~~ (that held until legalese/l4-ide#1149, 2026-12-21: a number trace's residual now prints one added line beside it in the text, `NOTE: the clock stands at N`, and 35 goldens moved by that line and nothing else; its events, deadlines, `--json` value and `l4 explore` keys are as they were), and the 365 test stays for those traces. The 74 hand-written `DATE_SERIAL`/`Day` stamp lines keep working as they are.
   - 6. Not in this slice: the service’s wire format and the MLIR runtime, the ledger’s Unix-second clock, `COMMENCING`, and what a decision with no trace does. They go to T1’s own bench, with a syntax dossier and #914’s question. So a dated trace exists under `l4 run`, `l4 lts` and the editor only; over `jl4-service` nothing changes, and a client still sends and receives numbers.
   - 7. `THE JOIN`, `THE DEADLINE` and `THE ARMING` stay day numbers in this slice (the date’s serial), so the anchor-slot form and the calendar library’s day-number entry forms (card U2) work unchanged; T1 re-types them.
-  - 8. The same PR adds the doc page and updates `consequences.md:195`, `AFTER.md:68-80` and the skill’s date-stamp guidance, and the `l4-plugin` bundle is regenerated after it lands.
+  - 8. The same PR adds the doc page and updates `consequences.md:196`, `AFTER.md:68-80` and the skill’s date-stamp guidance, and the `l4-plugin` bundle is regenerated after it lands.
   - 9. If card U1 is marked B, a period’s last day is printed the same way.
 - **U4, a choice made in building it, accepted by Meng 2026-12-03, provisional: a dated trace’s events must be written in date order.** An event dated before the trace’s start, or before an event written above it, stops the run, whether or not the contract still reads it; a trace started at a number is not checked. Condition: provisional, pending a more considered approach to multitemporality and trace semantics; it is the fail-closed choice until then, not a ruling that out-of-order events are wrong. Meng’s note, verbatim as he corrected it at 09:29:49Z ("s/withour/with our/"): _"Out-of-order events are interesting because there could be interaction with our multitemporal treatment of valid times changing against system time. But I'm okay to refuse them for now pending a more considered approach to multitemporality and trace semantics."_ Where such an approach would start (none of these plans one): `specs/done/STATE-AS-LEDGER-SPEC.md`, `doc/reference/regulative/ledger.md`, `doc/tutorials/multi-temporal-modeling/multi-temporal-rule-modeling.md`, `specs/todo/NORM-LOG-SPEC.md`. Recorded in the pull request that builds U4.
 - **U4, two choices made in building it, decided by Claude 2026-12-03, pending Meng’s review.** (1) A `TYPICALLY` default that only working out a dated trace’s dates reads has a `NOTE:` line of its own, when that work shows a date (`TYPICALLY-ONE-BEHAVIOUR-SPEC.md` §4.4, item 8). (2) Under a policy that traces it, a trace refused for its date order says so at its trace’s root, in place of a refusal or a result not yet known that its run met there, as its result does; the REPL’s `:trace` and `:traceascii` trace every directive of a loaded file, a `#TRACE` among them (measured 2026-12-03). Recorded in the pull request that builds U4.
@@ -2800,7 +2829,7 @@ Nothing these five rulings ask to be built is built in this repository on the da
   - 5. Library periods follow B6's counting rule (the day counted from is not counted, the last day is) and say so; the language states no second rule.
   - 6. ANSWERED 2026-12-04 by Meng, in chat at 17:21 UTC, for the one golden that moved (choice (3), below). The first step is a probe branch. If any existing golden moves, or the checker cannot tell a period from a number without annotations, the work stops and comes back to you.
   - 7. Exports: a period of days or weeks maps to an ISO timer as a bare number does today, with the same note. A period of months, years or business days gets no timer and a blocking note, because no engine’s timer has been measured against the month-end rule or a holiday calendar. MLIR fails closed on every period.
-  - 8. ANSWERED 2026-12-04 by cards PW, PW2, PW3 and PW4 (recorded below, after the choices made in building U1). The period words are proposed to you as a list on the PR, as the roll names were on card CAL. Migration (Reg CF in `legalese/commons` first, then the canon mirror; `regcf-denovo.l4:2362`; its `AT 0` traces; the skill at `05-duties-powers-consequences.md:380-410`; `consequences.md:242-244`; the spec row `:1439`; the `l4-plugin` bundle) is in the same change.
+  - 8. ANSWERED 2026-12-04 by cards PW, PW2, PW3 and PW4 (recorded below, after the choices made in building U1). The period words are proposed to you as a list on the PR, as the roll names were on card CAL. Migration (Reg CF in `legalese/commons` first, then the canon mirror; `regcf-denovo.l4:2362`; its `AT 0` traces; the skill at `05-duties-powers-consequences.md:380-410`; `consequences.md:243-245`; the spec row `:1439`; the `l4-plugin` bundle) is in the same change.
   - 9. The study does not wait: it writes form A, which is built.
   - Not measured: the size of the compiler change. The estimate is one to two weeks.
 - **U1, six choices made in building it, decided by Claude 2026-12-04, pending Meng’s review; (3) has since been ruled.** (1) `PERIOD` is a built-in type with one constructor, `PERIOD_COUNTED_BY`, which takes the function from the day counted from to the last day; the period words are library code (`jl4-core/libraries/periods.l4`). (2) On the act, `WITHIN` is checked as a `NUMBER`, then as a `PERIOD`, then as a `NUMBER` again, so a duration whose type is not yet known is still a number and every mismatch is reported in the words it was before; a join line’s `WITHIN` takes a `NUMBER` only. (3) Condition 6: one existing golden moved, by a heap address alone (`run-lifecycle-values.golden`, `&1436@` to `&1437@`, because the new constructor is allocated at start-up), and the work went on. **Ruled by Meng 2026-12-04, in chat at 17:21 UTC: this move counts as passing condition 6.** The ruling covers condition 6 only; the other five choices here are still pending his review. (4) Condition 7’s “with the same note” is read as a note of the same severity: a period of days or weeks gets a new advisory `P-DEADLINE-PERIOD`, because the bare number’s `P-DEADLINE-UNIT` says the deadline carries no unit; a week is drawn as seven days (`P21D` for three), as a bare number’s timer is days and XML Schema’s duration has no week designator; and a period of no days gets no timer, because a timer of zero ends at once while L4 counts an act stamped with that day’s date as in time. (5) The BPMN export takes a period word for the library’s only from the library as the DMN export judges it: the copy compiled into `l4`, or a file in the `JL4_LIBRARY_PATH` folder with that copy’s text and whose imports are library files too, and in either case only when it type-checks with the modules it imports; a word from a `periods.l4` that is not the library gets no timer and a blocking note that names the file. (6) `l4 lts` does not count a period its closed evaluation has not reached; it lists that deadline as not known, with the reason, and shows the date once an event has made the run count it. Recorded in the pull request that builds U1.
@@ -2808,7 +2837,7 @@ Nothing these five rulings ask to be built is built in this repository on the da
   - **PW, accept, option D** ("B and C together": B adds the singulars `day`, `week`, `month` and `year`; C spells `days` as `calendar days`), amended by the note so that `days` stays, as an alias of `calendar days`. The reading followed, stated with the mark on 2026-12-04 and not itself a ruling: a singular means what its plural means, either goes with any count with no agreement check, and business days are a later form of their own. Meng's note, verbatim: _"can we have "days" be an alias for "calendar days" and let "business days" be a special case? accept the creole-english Jamaican form of N (day|days|month|months) etc"_
   - **PW2, accept, option A**: `` `calendar days` `` is accepted in backticks (``3 `calendar days` ``) beside bare `3 days` and `3 day`, with no parser change. No note.
   - **PW3, accept, option A**: nothing in Reg CF changes in the U1 PR; its deadlines move when business days arrive (U2, U3) and the service has a dated clock (T1). Meng's note, verbatim: _"i thought we had a time units ruling somewhere to allow `business days` as a sibling to `calendar days`?"_
-  - **PW4, accept, option A**: keep the singulars; the clash with `excel-date`'s `day`, `month` and `year` (a file that imports both libraries fails to check those calls) and its workaround, the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`, are documented on `doc/reference/regulative/periods.md` and `doc/reference/libraries/excel-date.md`; the checker fix is its own issue, smucclaw/l4-ide#1137. No note.
+  - **PW4, accept, option A**: keep the singulars; the clash with `excel-date`'s `day`, `month` and `year` (a file that imports both libraries fails to check those calls; true on 2026-12-04: on 2026-12-29 `month d` and its two neighbours check and run beside `IMPORT periods`, and what still fails is a function of your own with such a name that takes a number, a value of such a name written after another name, and such a call on a name defined further down with no `GIVETH`) and its workaround, the built-ins `DATE_DAY`, `DATE_MONTH` and `DATE_YEAR`, are documented on `doc/reference/regulative/periods.md` and `doc/reference/libraries/excel-date.md`; the checker fix is its own issue, smucclaw/l4-ide#1137. No note.
   - The rest of condition 8's migration, carried out in the U1 PR: `doc/reference/regulative/consequences.md` ("Counting days"); the skill's `05-duties-powers-consequences.md`, `04-dates-and-periods.md` (4.3, 4.9, 4.10) and `regulative.md`; the B6 row (`:1440`). The `l4-plugin` bundle follows the PR (choice (0) below).
   - Three choices made in building it, decided by Claude 2026-12-04, pending Meng's review: (0) the `l4-plugin` bundle, which condition 8 puts in the same change, is regenerated after the PR lands instead, because the bundle is generated from a landed l4-ide commit (`CLAUDE.md` §1.0); (1) `` `calendar day` `` is accepted as the singular of `` `calendar days` ``, by PW's rule for singulars; (2) the `@nlg` sentences of both say "days", which means the same, because `singularUnit` in `L4.Nlg` makes a bare unit word singular after a count of one and "calendar days" would print "1 calendar days".
 - **U2, marked accept, option B.** The accepted recommendation:
@@ -2891,7 +2920,7 @@ Two-offset explicitly `WITHIN … OF THE JOIN`."_ So:
    is always _"within d2 after the end of the ⟨named⟩ period"_. Neither wild form is
    `AFTER d1 WITHIN d2`, so isomorphism cannot pick the bare reading; the cost argument does: under
    re-anchor the other shape needs an anchor that exists (`OF THE JOIN`); under two-offset it needs a
-   noun that was declined or arithmetic on lifecycle values that is not built (§5.1.3 bench, B1).
+   noun that was declined or arithmetic on lifecycle values that was not built then (§5.1.3 bench, B1; built 2026-10-24, §2.6).
 
 **Footnote 1 — misgivings about the word `JOIN`, recorded at Meng's request.** Meng, 2026-09-16:
 _"I have been racking my brains to find a better phrasing. 'Of the event'? 'Of the trigger'? Let's
@@ -2934,8 +2963,8 @@ So §5.1.2's `WITHIN 30 OF THE OPENING` is **not** the ruled spelling.
 > B7).** The re-anchored window has no noun because no tradition read has one — MTL's interval
 > endpoint, TPTL's second bound on one frozen variable, Symboleo's `Date.add`, BPMN's token arrival,
 > statute's defined term — and because it is written without one: since 2026-09-16 by `AFTER d1
-WITHIN d2`, which re-anchors (§5.1.2.2), and once the lifecycle nouns are values (card B1, ruled,
-> not built) by arithmetic on `THE JOIN`. The opening instant does not dangle: it is computed from
+WITHIN d2`, which re-anchors (§5.1.2.2), and once the lifecycle nouns are values (card B1, ruled
+> then, built 2026-10-24) by arithmetic on `THE JOIN`. The opening instant does not dangle: it is computed from
 > the join and exists whenever the join does, and only the join can fail to fire, which is R-Q7B's
 > question (all seven prior-art reports of `EVERY-EACH-ANCHOR-SLOT-BENCH-2026-09-15.md`). Measurement, re-taken 2026-09-15 on
 > `unstable` `388f8605`: 0 deontic encodings of a re-anchored window; 2 inert ones in
@@ -2964,6 +2993,8 @@ That subsumes three things this document has been carrying separately:
 - **`THE OPENING` itself**, which needs no keyword once the opening edge is a time point the trace
   already knows.
 
+(Built of this by 2026-12-29: the slot takes any expression that gives a `NUMBER` or a `DATE`, the three nouns among them. An event or a point of another rule still cannot be named: §2.6, B3.)
+
 **What is ruled here is the direction. None of it is ruled in detail, and one thing is now harder.**
 The question that killed the simple `THE OPENING` — what a reference means when the referenced event
 never occurs — does not go away under a general scheme; it gets worse, because an arbitrary
@@ -2977,6 +3008,8 @@ structures and causal models, MTL and TPTL — the freeze quantifier in particul
 algebra, and timed process calculi. This section carries the findings before anything is spelled.
 
 ### 5.2 LEST Reference Time
+
+The days as built are in the first table of `specs/as-built/windows-and-dated-traces.md` (B1); `main`, release 1.7.126, counts a bare `WITHIN` from the same days.
 
 **RULED 2026-09-07 (R-Q7 for the anchor, R-Q5 for the failure time; §2.5) — and recorded as a
 CHANGE from what the tree does.** When `LEST` fires, an unanchored continuation deadline is relative
@@ -3805,7 +3838,9 @@ The deontic step log reports a breached join's `winner` as the deciding side, `b
 The first (2026-09-28) rejected the proposal as then worded — take the compound's clock from the whole flat list, earliest missed deadline for `RAND`, latest for `ROR` — on three measured counts: wrong under nesting, wrong for an obligation entered after its deadline (`WITHIN 3 OF THE ARMING` under a `HENCE` that fires at 4, where `THE ARMING` is the enclosing obligation's), and the constructor tie survives a time on `BREACH`. It proposed the two instants, the tree, the decisive set.
 The second, a concurrency review (2026-09-29), accepted that algebra on four conditions, all built: card A3 lands with it (an idle `WAIT UNTIL 6` before `WAIT UNTIL 10` flipped a kept `SHANT`'s follow-up from pending to breached), the decisive set is built up the tree, the observed instant comes from the decisive entries, and the clock at `App1` is forced (its own partial build peeked it and got `run-blame.l4` §8 wrong). It measured that the obligation's own arming is reachable where the miss is found (`Machine.hs`, the `armed` field), which settled the first review's open worry.
 
-**RULED 2026-12-15, not built: a `RAND`'s or a barrier's breach is final once reported (card S2 of the Semantics Rulings bench, marked accept, option A, with conditions).** The breach's instant and verdict never change; a later error or refusal is reported beside the breach, not in place of it; failures revealed later still join its list; and while an operand is still open at the breach instant the blame is marked provisional, as CSL's potential verdict is; conditions: (1) blame is provisional only while no event in the trace is later than the breach's effective instant, which is CSL's test (Hvitved's thesis, Thm 2.3.8(3)), so, with `px` P's obligation due at 5, `qy10` Q's due at 10, `qyErrLate` Q's whose guard divides by zero when Q acts, `pNoX` P's prohibition of x within 10 and `qy5` Q's obligation due at 5 (the probe names of the card's evidence), `px RAND qy10` on a tick at 6, the same on ticks at 6 and 11, and `px RAND qyErrLate` on a tick at 6 are final, and only `pNoX RAND qy5` with P doing x at 5 is provisional; (2) it is decided per event, not per operand step: an error or refusal met at the revealing event or later goes beside the breach, in both operand orders; (3) the same rule holds for an `EVERY … ONCE ALL HAVE` barrier; the build restates law L4 of `jl4-core/test/BreachClocksSpec.hs`, where SEESAW's laws are stated, so that a decisive set marked provisional may grow, adds `pNoX RAND qy5` with P doing x at 5 as a provisional case and `px RAND qyErrLate` with a tick at 6 and Q's act at 7 as a case of L4, rewords `doc/reference/regulative/consequences.md:634`, `doc/reference/regulative/EVERY.md:557` and this spec's notes at `:3479-3486` and `:4253-4255` (line numbers at `a960ced3f5`), and carries the surviving operand's error or refusal beside the breach as a new field that the service's wire form must mirror, which for a refusal crosses the invariant that card S1 crosses (NORM-LOG-SPEC §6.1); the recommendation as printed adds that the Strategy session's Lean comparison also recommends A, read as the verdict fixed at the breach instant with the other obligations running on and their later failures listed without changing it, resting that on a legal ground whose authorities it has not checked (in `(supply RAND lease)` one pair's breach should not end an unrelated pair's obligations) and naming option C as reworded (CSL's rule, under which the settled breach ends the other conjunct) the defensible alternative, cheaper formally and closer to `l4`; its conditions on A: a trace ending at the breach instant prints a breach marked provisional; later failures are listed as accrued, not decisive; a later error is reported beside the breach (not modelled in Lean); an `ROR` reads a settled verdict as a breach (tested, not proved) (source: l4-in-lean `docs/RECOMMENDATION-S2.md`, a repository with no remote); GM routes the build to whoever owns `RAND` evaluation; Meng's note: "How pure is this solution? If repeated runs can return different answers that would feel like a code smell. Or a logic design smell."; https://claude.ai/artifact/LKkUEAzritbDb5RddKJs2k (collection `l4-semantics-1213`).
+**RULED 2026-12-15, not built: a `RAND`'s or a barrier's breach is final once reported (card S2 of the Semantics Rulings bench, marked accept, option A, with conditions).** The breach's instant and verdict never change; a later error or refusal is reported beside the breach, not in place of it; failures revealed later still join its list; and while an operand is still open at the breach instant the blame is marked provisional, as CSL's potential verdict is; conditions: (1) blame is provisional only while no event in the trace is later than the breach's effective instant, which is CSL's test (Hvitved's thesis, Thm 2.3.8(3)), so, with `px` P's obligation due at 5, `qy10` Q's due at 10, `qyErrLate` Q's whose guard divides by zero when Q acts, `pNoX` P's prohibition of x within 10 and `qy5` Q's obligation due at 5 (the probe names of the card's evidence), `px RAND qy10` on a tick at 6, the same on ticks at 6 and 11, and `px RAND qyErrLate` on a tick at 6 are final, and only `pNoX RAND qy5` with P doing x at 5 is provisional; (2) it is decided per event, not per operand step: an error or refusal met at the revealing event or later goes beside the breach, in both operand orders; (3) the same rule holds for an `EVERY … ONCE ALL HAVE` barrier; the build restates law L4 of `jl4-core/test/BreachClocksSpec.hs`, where SEESAW's laws are stated, so that a decisive set marked provisional may grow, adds `pNoX RAND qy5` with P doing x at 5 as a provisional case and `px RAND qyErrLate` with a tick at 6 and Q's act at 7 as a case of L4, rewords `doc/reference/regulative/consequences.md:635`, `doc/reference/regulative/EVERY.md:557` and this spec's notes at `:3479-3486` and `:4253-4255` (line numbers at `a960ced3f5`), and carries the surviving operand's error or refusal beside the breach as a new field that the service's wire form must mirror, which for a refusal crosses the invariant that card S1 crosses (NORM-LOG-SPEC §6.1); the recommendation as printed adds that the Strategy session's Lean comparison also recommends A, read as the verdict fixed at the breach instant with the other obligations running on and their later failures listed without changing it, resting that on a legal ground whose authorities it has not checked (in `(supply RAND lease)` one pair's breach should not end an unrelated pair's obligations) and naming option C as reworded (CSL's rule, under which the settled breach ends the other conjunct) the defensible alternative, cheaper formally and closer to `l4`; its conditions on A: a trace ending at the breach instant prints a breach marked provisional; later failures are listed as accrued, not decisive; a later error is reported beside the breach (not modelled in Lean); an `ROR` reads a settled verdict as a breach (tested, not proved) (source: l4-in-lean `docs/RECOMMENDATION-S2.md`, a repository with no remote); GM routes the build to whoever owns `RAND` evaluation; Meng's note: "How pure is this solution? If repeated runs can return different answers that would feel like a code smell. Or a logic design smell."; https://claude.ai/artifact/LKkUEAzritbDb5RddKJs2k (collection `l4-semantics-1213`).
+
+**Amended 2026-12-30 by cards OR1 and OR2 (`NORM-LOG-SPEC.md` §6.1), not built:** the breach's instant and verdict still never change; an error or a refusal earlier than the breach goes beside it too, decided per day and not per event; and a failure revealed later leaves the breach's list for the list under the answer.
 
 **RULED 2026-12-15, built in legalese/l4-ide#1149 (2026-12-21): a number trace's residual says where its clock stands (item 3 of smucclaw/l4-ide#1167, option A, narrowed after an adversarial read; tracked as legalese/l4-ide#1135).** `l4 run`'s text prints the clock beside the residual, as `l4 lts` does ("the clock stands at 1"), and adds no new L4 form (`BEFORE 10` on a number trace is a type error); the bench card, its conditions, what the adversarial read narrowed, Meng's note and the bench link are not in #1135 and so are not recorded here. Built as one `NOTE: the clock stands at N` line inside the result in the text surfaces, not in `l4 run --json` or `l4 explore` (the form is decided by Claude 2026-12-21, pending Meng's review: the other home is the `Notes:` block of `l4 run`'s text); where a trace with no event says its start and where obligations that disagree say none are Claude's too.
 
@@ -3859,6 +3894,8 @@ A contractual MAY is meaningful precisely because it imposes obligations on coun
 
 ### 7.2 Correlative Structure
 
+(In the words of 2025. As built: `EVERY Partner x … UPON EACH HENCE EVERY Partner y WHO NOT (y EQUALS x) …`, `jl4/examples/ok/every/nested.l4`.)
+
 ```l4
 EACH p_x
     MAY   terminate
@@ -3889,6 +3926,8 @@ Total: 3 permissions, each with 2 correlative obligations = 3 + 6 = 9 deontic at
 
 ### 8.1 Nesting Quantifiers
 
+(As designed. As built, the outer rule needs a line before its `HENCE`: with `ONCE ALL HAVE` the inner rule cannot name `s`, and a run refuses it; with `UPON EACH` it can, and one inner rule starts for each seller.)
+
 ```l4
 EVERY seller s MUST deliver(s)
     HENCE EVERY buyer b MUST pay(amount_for s b) WITHIN 30
@@ -3897,7 +3936,7 @@ EVERY seller s MUST deliver(s)
 The inner barrier spawns when the outer barrier achieves, with:
 
 - `entryTime = outer.achievementTime`
-- Scope chain captures `s` binding for inner body
+- Scope chain captures `s` binding for inner body (as built, only under `UPON EACH`)
 
 ### 8.2 With IF/THEN/ELSE
 
@@ -3984,9 +4023,12 @@ GIVEN parties IS A LIST OF Party
                               HENCE `sign in order` rest
 ```
 
+(In L4 as it is, the two patterns are `EMPTY` and `p FOLLOWED BY rest`.)
 Recursion over lists to build sequential HENCE chains. This is already expressible in L4 without new syntax.
 
 ## 9. Comparison: EVERY (Barrier) vs EACH (Fork)
+
+(In the words used until 2026-09-07. As built, read `EACH p … HENCE` as `EVERY p … UPON EACH HENCE`, and `EVERY p … HENCE` as `EVERY p … ONCE ALL HAVE HENCE`; without that line the rule is refused.)
 
 ### 9.1 EACH: Fork Expansion
 
@@ -4055,7 +4097,7 @@ Verification is decidable under:
 
 ### 10.3 Static Analysis
 
-At contract analysis time, check for:
+At contract analysis time, check for (a plan; not built in this form):
 
 - **Deadlock**: Cyclic dependencies between barriers
 - **Temporal impossibility**: Conflicting deadlines
@@ -4066,6 +4108,8 @@ At contract analysis time, check for:
 ## 11. Implementation Notes
 
 ### 11.0 The roll call: where the cast comes from — ANSWERED 2026-09-08
+
+> What is built: [`specs/as-built/every.md`](../as-built/every.md), rules B2, B3, B12 and B13.
 
 **The question §4.2 left open.** The denotational semantics reads
 `parties = { p | p ∈ P, pred(p) }` — a comprehension over the party type. That set is not
@@ -4204,7 +4248,9 @@ the fourteen round-1 and four round-2 findings.
 - **The residual of an unfinished barrier** is the outstanding members' obligations — with their
   deadlines correctly decremented, and carrying the machine's two sentinels in their `HENCE` and
   `LEST` slots (they print as `` `the join` `` and `` `the join fails` ``) — but WITHOUT the join
-  line. Feeding that residual more events would run the members and not the join. Nothing in
+  line. Feeding that residual more events would run the members and not the join (true in September
+  2026; since then an `EVALTRACE` on the answer of another goes on with the group, join included,
+  checked 2026-12-29). Nothing in
   `l4 run` does that (a residual is the final answer), but a service that resumed a contract would
   need §11.1's `BarrierRuntime` to be a real value.
 - **The performer/actor agreement check per member.** `TypeCheck.checkDeonton` said phase 2 would
@@ -4248,6 +4294,7 @@ later reader knows these were found by attack, not by design:
   decremented one — thirteen days out on a fourteen-day obligation with thirteen days elapsed —
   because the frame kept the pre-scan obligation rather than the residual the scan produced.
 
+(Mended since, legalese/l4-ide#1181: what follows now sees the events after the last of the acts in the history, `ok/every/run-tie.l4`.)
 **One imprecision left in, deliberately, because fixing it needs machinery this build does not
 have.** When two or more members complete at the **same instant**, the join's firing time is right
 but the event stream handed to the continuation is the one belonging to whichever of them the roll
@@ -5439,7 +5486,8 @@ other conjunct, so the variable cannot be taken out of scope there. Witnesses:
 > `.hs`. The build carries the barrier's state in an evaluator FRAME
 > (`L4.EvaluateLazy.ContractFrame.BarrierStepFrame`) rather than in a value, which is why an
 > unfinished barrier's residual loses its join line (§11.0.1): a frame does not survive the answer
-> being returned. A resumable contract — a service that stores a running barrier and feeds it more
+> being returned. (True in September 2026; an unfinished group is now kept with the answer, and a later
+> call goes on with it.) A resumable contract — a service that stores a running barrier and feeds it more
 > events later — is what would need this record to become real.
 
 ```haskell
@@ -5456,6 +5504,8 @@ data BarrierRuntime = BarrierRuntime
 
 ### 11.2 Desugaring Strategy
 
+(As designed; how it was built is §11.0.1.)
+
 1. **Parse** quantified deonton
 2. **Expand** to barrier structure (not simple conjunction)
 3. **Track** completion state at runtime
@@ -5463,6 +5513,8 @@ data BarrierRuntime = BarrierRuntime
 5. **Propagate** reference time to continuation
 
 ### 11.3 Scope Handling
+
+(A sketch; not built in this shape.)
 
 For nested quantifiers, maintain scope chain:
 
@@ -5479,6 +5531,8 @@ resolve v scope = case Map.lookup v (scopeBindings scope) of
 ```
 
 ## 12. Examples
+
+(Written in 2025, and not L4 as built: §12.1 to §12.3 lack the line before a `HENCE` or `LEST` and the `IN` list, and use `EACH`; §12.4 needs the patterns `EMPTY` and `d FOLLOWED BY rest`. Examples that run are in `jl4/examples/ok/every/` and `doc/reference/regulative/`.)
 
 ### 12.1 Mutual NDA
 
@@ -5555,6 +5609,8 @@ one (`Syntax.hs:361-371`).
 
 ### 13.2 Partial Completion Visibility
 
+(Open; not built.)
+
 Should intermediate completion state be observable to other parts of the contract?
 
 ```l4
@@ -5564,6 +5620,8 @@ IF (count_completed parties action) >= quorum THEN ...
 **Recommendation:** Yes, via accessor functions on barrier state.
 
 ### 13.3 Synchronization Modifiers
+
+(Open; not built.)
 
 For complex coordination, consider explicit sync:
 
@@ -5627,7 +5685,7 @@ the refuter's memory, unverified).
 
 **Scope, and R-T6's escape hatch (stated here because §2.2.7.8 did not state it).** The rule bites
 only on **computed casts** — a `WHO` filter, a `GIVEN` list, a ledger read; for a closed actor type the
-bare `EVERY t` form makes it a no-op. And a population written as a cast filter is **frozen**, but a
+bare `EVERY t` form makes it a no-op (as built, that form does not run without an `IN` list, for a closed type either). And a population written as a cast filter is **frozen**, but a
 **measure over the ledger** (`ONCE sum OF amount …`, a count over the member list) is **live** by
 construction, so two spellings a drafter reads as synonyms answer differently — the s 177 quorum of
 §2.2.7.3 can be written either way with no cue which you got. The page that introduces the join must
@@ -5784,6 +5842,9 @@ member resolving to a top-level binding of the same name — is untouched, as th
 would be. It is a scoping matter shared with the join line and survives the ruling.
 
 ### 13.6 `WHOSE`, and the R-Q4 problem it does not escape — RULED and BUILT 2026-09-21, see §13.6.1
+
+> What is built, `WHO` and `WHOSE` together: [`specs/as-built/every.md`](../as-built/every.md), Part 2.
+> Outside §13.6.1 this section is the argument before the ruling; "today" and "proposed" mean 8 and 9 September 2026.
 
 > **Meng's mark, 2026-09-08, after the synthesis below was written:** _"Then my layout proposal fades
 > back into existing conjunctive/disjunctive over multiple lines, compatible with inert style. I
@@ -6207,7 +6268,7 @@ join ::= 'ONCE' threshold [temporal_constraint]
 quantifier ::= 'EVERY'              (* EACH, ALL, NO are not quantifiers: R-Q1, R-Q2, R-Q3 *)
 
 no_prohibition ::= 'NO' pattern [filter] 'MAY' action_expr [temporal_constraint] [join]
-                                    (* sugar for EVERY pattern [filter] SHANT …, join fixed to
+                                    (* ruled, NOT BUILT, 2026-12-29; sugar for EVERY pattern [filter] SHANT …, join fixed to
                                        UPON EACH; R-Q3, §2.2.3 *)
 
 pattern ::= constructor variable | variable
@@ -6220,7 +6281,7 @@ roll ::= 'IN' list_expr             (* the LIST the group is drawn from, of the 
                                        the IN clause and the conjunct merely narrows. *)
 
 filter ::= 'WHO' boolean_expr       (* the bound variable is free in boolean_expr; R-Q4 *)
-                                    (* 'WHOSE' boolean_expr: proposed, not ruled; §2.5 R-Q4 *)
+                                    (* 'WHOSE' boolean_expr: ruled and built 2026-09-21; §13.6.1 *)
 
 deontic_modal ::= 'MUST' | 'MAY' | 'SHANT' | 'DO'
 

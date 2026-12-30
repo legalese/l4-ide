@@ -1,12 +1,18 @@
 # L4 ⇄ Blawx: expressive-domain overlap and transpiler spec
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, both ways: `l4 export blawx FILE` and `l4 import blawx FILE` (§6, §8, §10); the text below calls them by their first names, `l4 blawx` and `l4 blawx --import`.
+What is open is listed further down in the status of 2026-09-02, which was not checked again.
+`main` has no `l4 export`.
+What is built, for a reader who starts from `main`: [Blawx, both ways](../as-built/export-docassemble-catala-blawx.md#part-3-blawx-both-ways).
+From here on: the design record. Where it differs from that page, the page is right.
+
 \_Status: **shipped and merged; this file is retained as the ruling record.** Design written
 2026-08-16 (merged as PR #261); rulings R1–R14 answered by Meng 2026-08-18; all five phases of
 §10 built and merged over 2026-08-18…08-19 — the shared relational middle-end
 `L4.Relational.{IR,Lower,Debug}` first, Blawx-driven per R2 (PR #272), then
-`L4.Blawx.{IR,Lower,Emit}` plus the `l4 blawx` CLI verb mirroring the OpenFisca backend
+`L4.Blawx.{IR,Lower,Emit}` plus the `l4 blawx` CLI verb (now `l4 export blawx`) mirroring the OpenFisca backend
 (#273), `EmitXml` and the re-save fixpoint (#277), the P4 showcase ladder (#278), and the
-`Parse`/`Lift` pair for import behind `l4 blawx --import`, R14 (#279). Per-phase evidence is
+`Parse`/`Lift` pair for import behind `l4 blawx --import` (now `l4 import blawx`), R14 (#279). Per-phase evidence is
 recorded inline in §10; reader-facing documentation landed as PR #280
 (`doc/concepts/neighbours/blawx-and-scasp.md`, `doc/tutorials/blawx/l4-to-blawx.md`).
 **Verified against this branch on 2026-09-02** (`mengwong/blawx-integrated`, the integration of
@@ -308,7 +314,7 @@ Verdicts: **CLEAN** (structure-preserving), **RESTRICTED** (maps under a side co
 | -------------------------------------------------------- | ---------------------------------------------------------------- | ------------------------------------------ | ----- | ---- |
 | `DECLARE X HAS …` (record)                               | category + typed attributes                                      | CLEAN                                      | §4.1  |
 | `DECLARE X IS ONE OF …` (no payloads)                    | category + object declarations per constructor                   | CLEAN                                      | §4.1  |
-| enums with payloads                                      | — (no ADT blocks)                                                | OUT (v1)                                   | §4.1  |
+| enums with payloads                                      | — (no ADT blocks; see the note in §4.1)                          | OUT (v1)                                   | §4.1  |
 | `MAYBE` field                                            | attribute optionality (absent fact)                              | EMULATED                                   | §4.1  |
 | boolean `@export` decision over subject record           | boolean (unary) attribute + attributed rules                     | CLEAN                                      | §4.2  |
 | value-returning decision                                 | binary attribute, result as last argument                        | CLEAN                                      | §4.2  |
@@ -347,7 +353,7 @@ becomes an **attribute** with the corresponding Blawx value type (`BOOLEAN` → 
 value type is the field's category). Payload-free enums become a category plus one declared
 object per constructor. Enums _with_ payloads have no block-representable counterpart — s(CASP)
 compound terms would run but could not be drawn or edited, violating R12 — so they are OUT in
-v1 with a named diagnostic. A `MAYBE T` field maps to attribute _optionality_: `NOTHING` = no
+v1 with a named diagnostic. (As built, only a `CONSIDER` that reads the field is refused. An input of such a type is taken and its fields are dropped without a word, so `circle 1 EQUALS circle 2` is a yes.) A `MAYBE T` field maps to attribute _optionality_: `NOTHING` = no
 fact asserted, `JUST v` = the fact — with the §4.3 caveat that "absent" and "unknown" are
 different states in Blawx's three-valued world; the lowering must pick per R5.
 
@@ -579,7 +585,8 @@ recurse (`aggregates.py` **[E]**). Policy (R9): structural recursion over lists 
 definition. The aggregation combinators (`sum`/`length`/`min`/`max`/average patterns over a
 projection) are _recognised_ and lowered to the more idiomatic `findall` + `*_blawx_list`
 goals, which also keeps them visible to Blawx's block palette. General `map`/`filter` with
-literal lambdas lower to emitted auxiliary recursive predicates. Non-structural recursion
+literal lambdas lower to emitted auxiliary recursive predicates.
+(As designed. As built, `sum`, `count`, `maximum` and `minimum` are taken, of a list or of a `map`; a `map` elsewhere and every `filter` are refused. A rule of any imported file with one of those four names is taken for the standard one: legalese/l4-ide#1626.) Non-structural recursion
 (no argument strictly decreasing on list structure) is OUT in v1 — s(CASP) is goal-directed
 with loop detection but arithmetic-driven recursion can still diverge; widening this is a
 measured follow-up, not a default. Higher-order arguments beyond recognised combinator
@@ -727,7 +734,7 @@ accumulated, `Lower.hs:76-79` **[E]**):
   field and an assumed input alike. Before that this paragraph's "in the emitted header" was not true:
   the middle end computed the note for an `ASSUME` and nothing printed it. The `.blawx` YAML is a
   fixture stream with no header and is left unchanged.
-- **Strings-as-computation** (§4.7), **payload enums** (§4.1), **higher-order and
+- **Strings-as-computation** (§4.7), **payload enums** (§4.1 — as built not always, see the note there), **higher-order and
   non-structural recursion** (§4.8).
 
 ### 5.2 Reverse direction (Blawx → L4): feasibility assessment
@@ -920,7 +927,9 @@ first-order, monomorphic `GIVEN`/`GIVETH`/`MEANS`/`DECIDE` decisions over
 combinators; `STRING` literals in equality position; top-level `ASSUME`d inputs, subject to the
 arity/category condition of §6.1; `@export`/`@desc`/`@ref`/`@nlg` annotations; `#EVAL`/`#ASSERT`.
 
-Everything else — string computation, payload enums, non-structural recursion, function-typed
+(As built, `DATE` is refused, and so is `MAYBE` as an input or an answer.)
+
+Everything else — string computation, payload enums (not always, see the note in §4.1), non-structural recursion, function-typed
 parameters, `DEONTIC`/`PARTY`, `#TRACE`, ledger/effect keywords, temporal pins — is rejected with a `LowerError` naming the construct and
 its source range, all errors in one batch, following `Cli/OpenFisca.hs`'s "cannot compile these
 decisions" presentation **[E]**.
@@ -1089,7 +1098,7 @@ validation `^[a-z]\w*$`, not ending `_\d+`, silently auto-rewritten by the UI si
 categories; fields → attributes per §4.1; payload-free enums → category + objects; mangle L4
 names (mixfix, backticks, Unicode) to conforming snake*case atoms with an injectivity check
 that rejects collisions, reserving Blawx's library predicate names
-(`holds`, `according_to`, `blawx**`, `date_compare`, …) and Prolog keywords. **Cost.** Mangled
+(`holds`, `according_to`, `blawx**`, `date_compare`, …) and Prolog keywords (as built, not the predicates that Prolog defines itself, such as `length/2`: a field `length` leaves its rule with no model, legalese/l4-ide#1626). **Cost.** Mangled
 names lose L4's mixfix elegance in the *predicate\* position (recovered in the NLG position,
 R10). **Against.** Quoted atoms would preserve names exactly — but the blocks do no quoting and
 the UI validator would rewrite them on first edit, breaking the fixpoint. **Not decided.**
@@ -1468,6 +1477,7 @@ outside the artifact preserves independence. **Not decided.** Whether `#ASSERT` 
 emit as `false :-` constraints (runtime-checked both sides).
 
 **ANSWERED 2026-08-18 (Meng).** As proposed — and yes: `#ASSERT`s additionally emit as `false :-` constraints, runtime-checked on both sides.
+(As built, a directive that cannot be written is left out; the note about it, `R-DIRECTIVE`, is not printed.)
 
 **Amended 2026-09-02 (§11 W1): the flattening is one object per _occurrence_, and that is now a
 stated limit rather than an unstated one.** `skolemise` mints a constant per `(rqId, rvId)` — per
@@ -2107,7 +2117,7 @@ earmark in R10, not a deliverable).
 - **P5 — import.** R14's `Parse`/`Lift`; `lift . emit = id` property on the v1 fragment;
   one genuine Blawx-authored example (e.g. `bird.yaml`, defeat and all) lifted to L4, its
   tests re-expressed as `#EVAL`s, and both engines agreeing on every query. Exit: the bird
-  example round-trips Blawx → L4 → Blawx with the fixpoint intact.
+  example round-trips Blawx → L4 → Blawx with the fixpoint intact. (The way back to Blawx was not reached: what the import writes has no `@export`, and the export refuses what reads its `MAYBE` fields, legalese/l4-ide#1626.)
 
   _**EXECUTED 2026-08-19.** The IR extension (P5-1: overrules, applies/holds/according_to,
   `brInapplicable`, path section refs, goal-list queries, object declarations, test

@@ -1,8 +1,15 @@
 # Retire the CONSIDER-exhaustiveness bug family
 
+What is built, for a first reader: `specs/as-built/consider-coverage.md`. Where this file differs from it, that page is right.
+
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the check is built: a `CONSIDER` that leaves a case out gets the warning `lint/non-exhaustive-match`, also inside a `WHERE`, for `BOOLEAN`, for lists, for `MAYBE` and for a type from an imported file.
+The promotion of that warning to an error (D7.4 below, ruled on 2026-09-06) is not built: such a file still checks and runs.
+An author can say that a rule is partial on purpose with `@nonexhaustive`.
+`main` warns inside a `WHERE` and for `BOOLEAN`, but not for an imported type, nor where a case of a list or a `MAYBE` itself is left out (it does list the missing `WHEN JUST Green`), and has no `@nonexhaustive`.
+
 ## Status: IMPLEMENTED (via entityInfo-sourcing, not the split-field design below)
 
-> ## D7.4 — `PatternMatchesMissing` is promoted to a check ERROR. RULED 2026-09-06, ACCEPT-SUBJECT-TO-SCAN.
+> ## D7.4 — `PatternMatchesMissing` is promoted to a check ERROR. RULED 2026-09-06, ACCEPT-SUBJECT-TO-SCAN. Not built.
 >
 > Rulings-bench card `D7-small-language-cluster`, sub-item D7.4 (upstream #909), marked **accept**
 > by Meng 2026-09-06. **The false-positive-freeness result this document carries is its
@@ -39,7 +46,7 @@
 > reversal. It was not chosen; it was also not considered when the issue was written.
 >
 > **What already agrees with the promotion:** two surfaces treat the warning as fatal today
-> (`API.hs:232-233`, WASM `QueryPlanWasm.hs:42`), so promotion makes the surfaces consistent rather
+> (`API.hs:232-233`, WASM `QueryPlanWasm.hs:42`; true in September 2026, and of neither surface on 2026-12-29, on `unstable` or `main`), so promotion makes the surfaces consistent rather
 > than stricter; the `@nonexhaustive` opt-out exists, is exercised, and covers `WHERE`-locals — and
 > its own fixture still says "fails to typecheck" (`nonexhaustive-decorator.l4:4-5`), wording
 > written under a fatal regime and true again once this lands.
@@ -87,6 +94,8 @@ maps (their only remaining readers).
 
 ### Deliberately scoped OUT (see follow-ups)
 
+(As of the first round. `LIST` was enabled in round 2 below, and `EVENT` since, smucclaw/l4-ide#905; only `DEONTIC` is left out now.)
+
 - Builtin `LIST`/`CONTRACT`/`EVENT` are excluded from the oracle
   (`builtinNonExhaustiveTypeUniques`) because their scanned constructor set is
   **incomplete**: `LIST`'s `cons` is tagged `Computable` (so the scan yields only
@@ -118,7 +127,9 @@ live engine bugs that jumped the queue:
    match-alls (blocking false redundancy on `WHEN JUST 5 / WHEN JUST x`;
    false-negative exhaustiveness). The analysis now stands down for any
    CONSIDER containing them. The principled fix (opaque refutable guards) is
-   deferred — see T3e below.
+   deferred — see T3e below. (Built since: numbers and text are now counted, also
+   inside another pattern; only `EXACTLY` of something worked out stops the check
+   over a type with cases: an enumeration, a record, `BOOLEAN`, `MAYBE`, a list.)
 3. **T1b** — `isPrimitiveType` compared type NAMES, so a user enum named
    `NUMBER` (reachable via constructor inference) silently skipped analysis.
    Now compares builtin `Unique`s.
@@ -182,7 +193,7 @@ fixed):**
 - **T3d `FrameLocal`/`InScope` newtypes** — no live enumeration reader of any
   frame-local map remains; the newtype would churn every CheckEnv consumer to
   guard a hypothetical. Revisit if an enumeration-style consumer is added.
-- **T3e literal-aware LYG constraints** — the principled successor to T1d's
+- **T3e literal-aware LYG constraints** (built since, see the note at T1d) — the principled successor to T1d's
   bail-out: opaque refutable guards for `PatLit`, constructor-valued
   `EXACTLY` as constructor patterns. Would restore true positives for
   genuinely-partial literal matches and could eventually subsume the
@@ -207,7 +218,7 @@ fixed):**
   Affects the `checkWithImports` consumers (wasm/actus-analyzer/API), not the
   CLI/LSP Shake path. **Issue to file**, with a pending ImportResolutionSpec
   diamond case.
-- **EVENT type-name shadowing (NEW, out of scope)** — see
+- **EVENT type-name shadowing (NEW, out of scope; fixed since, smucclaw/l4-ide#905, and `EVENT` is checked)** — see
   `consider-exhaustiveness-builtin-containers.md`; blocks the (otherwise
   sound) EVENT exhaustiveness enablement. **Issue to file.**
 - Smaller notes: `isStringCoercible` still matches by type NAME (same
@@ -237,6 +248,8 @@ was still suppressed. Closed 2026-10-06; see §14.7's "What changed 2026-10-06".
 ---
 
 ## Historical: the split-field proposal (NOT implemented — superseded above)
+
+Nothing from here to the end of the file was built; "will", "must" and the change list describe the dropped plan.
 
 Draft proposal. Superseded the interim union fix and subsumed the imported-enum
 follow-up. Retained for the record.

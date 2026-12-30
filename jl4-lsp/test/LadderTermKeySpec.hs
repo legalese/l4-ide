@@ -103,7 +103,7 @@ leavesWith deep = go
       V.Or _ xs -> concatMap go xs
       V.Not _ x -> go x
       V.Implies _ p q _ -> go p <> go q
-      V.UBoolVar _ nm _ _ a _ x -> MkLeaf nm.label nm.unique a : inside x
+      V.UBoolVar _ nm _ _ a _ x _ -> MkLeaf nm.label nm.unique a : inside x
       V.App _ nm args a x -> MkLeaf nm.label nm.unique a : concatMap go args <> inside x
       _ -> []
     inside x = if deep then foldMap go x else []

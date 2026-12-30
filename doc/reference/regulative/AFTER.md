@@ -84,8 +84,8 @@ BEFORE (YMD 2026 6 30)       -- opens three days after arming, closes on 30 June
 **The limit.** A date is lowered to its serial (what `DATE_SERIAL` computes), which lands on the trace's clock only when the trace counts in days.
 Start the trace at a date, `AT (YMD 2026 6 1)`, and write each event's time as a date (`IMPORT daydate` for `YMD`), and it does: that is a [dated trace](dated-traces.md), which also prints every instant, both edges of a window included, as a date in text output (the JSON outputs and `l4 explore` print day numbers).
 A trace started `AT (DATE_SERIAL (YMD 2026 6 1))`, with its events stamped the same way, counts on the same day numbers and prints them as numbers.
-A trace that starts at a number does not declare which scale it is on; the machine refuses to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, which is 365, i.e. every trace that starts `AT 0` — and says so by name, instead of counting from a serial in the hundreds of thousands.
-A number trace that happens to start at 365 or above is not caught: that is the one sentence this page owes you.
+A trace that starts at a number does not declare which scale it is on; the machine refuses to lower a date onto a clock that no calendar date has a serial for — an obligation entered when the clock read less than `DATE_SERIAL (YMD 1 1 1)`, which is 365, as at the start of a trace `AT 0` — and says so by name, instead of counting from a serial in the hundreds of thousands.
+On a number trace, an obligation entered at 365 or later is not caught, even if the trace started `AT 0`.
 The same refusal now protects `WITHIN d OF date`.
 
 ## Order

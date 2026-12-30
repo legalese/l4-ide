@@ -9,6 +9,7 @@ module L4.Viz.VizExpr
   , VersionedDocId(..)
   , FunDecl(..)
   , IRExpr(..)
+  , MemberPhrase(..)
   , irExceeds
   , negateIR
   , InertContext(..)
@@ -127,14 +128,44 @@ data IRExpr
   | Or ID [IRExpr]
   | Not ID IRExpr
   | Implies ID IRExpr IRExpr Text          -- ^ id scope requirement seam
-  | UBoolVar ID Name UBoolValue Bool Text (Maybe Bool) (Maybe IRExpr)
-    -- ^ id name value canInline atomId typically expansion
+  | UBoolVar ID Name UBoolValue Bool Text (Maybe Bool) (Maybe IRExpr) (Maybe MemberPhrase)
+    -- ^ id name value canInline atomId typically expansion phrase
   | App ID Name [IRExpr] Text (Maybe IRExpr)
     -- ^ id fnName args atomId expansion
   | TrueE ID Name
   | FalseE ID Name
   | InertE ID Text InertContext            -- ^ id text context
   deriving stock (Show, Eq, Generic)
+
+-- | A call of the prelude's @elem@, read as the phrase it is: the member, the
+-- words the prelude gives it ("is one of") and the list, in the words the
+-- source uses for them. A note on the call's box ('UBoolVar'), the JSON field
+-- @phrase@, present only when there is one: the box is still the call, with
+-- its own label and atom, and its answer is the call's. The viewer draws the
+-- phrase in its place and never asks, evaluates or gives an id to what is in it.
+data MemberPhrase = MkMemberPhrase
+  { member :: Text
+    -- ^ the first argument as written, on one line
+  , words  :: Text
+    -- ^ the prelude's own words for the call
+  , list   :: Maybe Text
+    -- ^ the list as written, when it is named or worked out; not when it is
+    -- written out in the call
+  , items  :: Maybe [Text]
+    -- ^ each item as written, when the list is written out, in the call or in
+    -- the definition of the name it is given; not when it is worked out or
+    -- an input
+  }
+  deriving stock (Show, Eq, Generic)
+
+instance Aeson.ToJSON MemberPhrase where
+  toJSON p = Aeson.object $
+    ["member" .= p.member, "words" .= p.words]
+      <> maybe [] (\l -> ["list" .= l]) p.list
+      <> maybe [] (\is -> ["items" .= is]) p.items
+instance Aeson.FromJSON MemberPhrase where
+  parseJSON = Aeson.withObject "MemberPhrase" $ \o ->
+    MkMemberPhrase <$> o .: "member" <*> o .: "words" <*> o .:? "list" <*> o .:? "items"
 
 instance Aeson.ToJSON IRExpr where
   toJSON = \case
@@ -143,9 +174,10 @@ instance Aeson.ToJSON IRExpr where
     Not uid negand -> Aeson.object ["$type" .= ("Not" :: Text), "id" .= uid, "negand" .= negand]
     Implies uid scope requirement seam -> Aeson.object
       ["$type" .= ("Implies" :: Text), "id" .= uid, "scope" .= scope, "requirement" .= requirement, "seam" .= seam]
-    UBoolVar uid name value canInline atomId typically expansion -> Aeson.object $
+    UBoolVar uid name value canInline atomId typically expansion phrase -> Aeson.object $
       ["$type" .= ("UBoolVar" :: Text), "id" .= uid, "name" .= name, "value" .= value, "canInline" .= canInline, "atomId" .= atomId, "typically" .= typically]
       <> expansionField expansion
+      <> maybe [] (\p -> ["phrase" .= p]) phrase
     App uid fnName args atomId expansion -> Aeson.object $
       ["$type" .= ("App" :: Text), "id" .= uid, "fnName" .= fnName, "args" .= args, "atomId" .= atomId]
       <> expansionField expansion
@@ -161,7 +193,7 @@ instance Aeson.FromJSON IRExpr where
       "Or"       -> Or <$> o .: "id" <*> o .: "args"
       "Not"      -> Not <$> o .: "id" <*> o .: "negand"
       "Implies"  -> Implies <$> o .: "id" <*> o .: "scope" <*> o .: "requirement" <*> (fromMaybe "IMPLIES" <$> o .:? "seam")
-      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId" <*> o .:? "typically" <*> o .:? "expansion"
+      "UBoolVar" -> UBoolVar <$> o .: "id" <*> o .: "name" <*> o .: "value" <*> o .: "canInline" <*> o .: "atomId" <*> o .:? "typically" <*> o .:? "expansion" <*> o .:? "phrase"
       "App"      -> App <$> o .: "id" <*> o .: "fnName" <*> o .: "args" <*> o .: "atomId" <*> o .:? "expansion"
       "TrueE"    -> TrueE <$> o .: "id" <*> o .: "name"
       "FalseE"   -> FalseE <$> o .: "id" <*> o .: "name"
@@ -217,7 +249,7 @@ boolPriorsFromBody = Map.fromList . go
  where
   go :: IRExpr -> [(Unique, Double)]
   go = \case
-    UBoolVar _ nm _ _ _ (Just b) _ ->
+    UBoolVar _ nm _ _ _ (Just b) _ _ ->
       [(nm.unique, if b then typicallyTrueWeight else typicallyFalseWeight)]
     UBoolVar{} -> []
     And _ xs   -> concatMap go xs

@@ -94,6 +94,22 @@ function forDisplay(fn: FunDecl): FunDecl {
         return {
           ...e,
           label: displayLabel(e.label),
+          // A call of `elem` says its words as the label does, without the backticks.
+          ...('phrase' in e && e.phrase
+            ? {
+                phrase: {
+                  ...e.phrase,
+                  member: displayLabel(e.phrase.member),
+                  words: displayLabel(e.phrase.words),
+                  ...(e.phrase.list !== undefined
+                    ? { list: displayLabel(e.phrase.list) }
+                    : {}),
+                  ...(e.phrase.items
+                    ? { items: e.phrase.items.map(displayLabel) }
+                    : {}),
+                },
+              }
+            : {}),
           ...(e.chipCase
             ? {
                 chipCase: {

@@ -1,5 +1,8 @@
 # VS Code Sidebar — Marketplace Publish Implementation Spec
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: not built: neither `unstable` nor `main` has the panel for publishing a deployment (`deployment-publish-popover.svelte`), its messages or the extension code described here.
+Whether the platform addresses named below still answer was not checked.
+
 Implementation spec for the l4-ide changes that let a publisher take a cloud
 deployment to the marketplace from the sidebar. The marketplace platform and
 site specs it refines are kept outside this repo.

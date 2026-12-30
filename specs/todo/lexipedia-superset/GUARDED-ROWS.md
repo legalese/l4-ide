@@ -1,5 +1,9 @@
 # `GuardedRows` — one normaliser, two consumers
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `L4.Viz.GuardedRows` turns `IF`, `BRANCH` and `CONSIDER` into rows, for the ladder (§4), the DMN export (§7) and, since, `l4 verify`, `l4 coverage` and the export to Blawx.
+§1 describes the ladder before it.
+`main` has the module too, for `l4 verify` and `l4 coverage`.
+
 _Scoped 2026-07-25. Track D0/D1 of [SPEC.md](./SPEC.md). Fixes the R1 spike finding recorded
 in [`../ladder-diagrams-2026/E1-IDE-INTEGRATION.md`](../ladder-diagrams-2026/E1-IDE-INTEGRATION.md) §6._
 
@@ -7,20 +11,20 @@ in [`../ladder-diagrams-2026/E1-IDE-INTEGRATION.md`](../ladder-diagrams-2026/E1-
 
 ## 1. The problem
 
-`translateExpr`'s `go` in `jl4-core/src/L4/Viz/Ladder.hs` ends at line 442 with
+Before this was built, `translateExpr`'s `go` in `jl4-core/src/L4/Viz/Ladder.hs` ended at line 442 with
 
 ```haskell
       _ -> leafFromExpr e
 ```
 
 and `leafFromExpr` labels the resulting box with `prettyLayout expr` — the whole
-expression's own source text. Three constructs fall through it:
+expression's own source text. Three constructs fell through it:
 
-| L4 surface                            | AST                                  | rendered today |
-| ------------------------------------- | ------------------------------------ | -------------- |
-| `IF c THEN t ELSE e`                  | `IfThenElse Anno Expr Expr Expr`     | opaque box     |
-| `BRANCH IF g₁ THEN b₁ … OTHERWISE b₀` | `MultiWayIf Anno [GuardedExpr] Expr` | opaque box     |
-| `CONSIDER s WHEN p₁ THEN b₁ …`        | `Consider Anno Expr [Branch]`        | opaque box     |
+| L4 surface                            | AST                                  | rendered then |
+| ------------------------------------- | ------------------------------------ | ------------- |
+| `IF c THEN t ELSE e`                  | `IfThenElse Anno Expr Expr Expr`     | opaque box    |
+| `BRANCH IF g₁ THEN b₁ … OTHERWISE b₀` | `MultiWayIf Anno [GuardedExpr] Expr` | opaque box    |
+| `CONSIDER s WHEN p₁ THEN b₁ …`        | `Consider Anno Expr [Branch]`        | opaque box    |
 
 The R1 corpus spike measured the consequence: **17 of the 22 widest diagrams have exactly
 one leaf**, and the widest is 4372px — one box holding 247 characters of raw L4. Thirty-eight

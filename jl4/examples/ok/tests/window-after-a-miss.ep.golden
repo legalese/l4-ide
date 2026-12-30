@@ -1,0 +1,93 @@
+-- What OF counts from after a missed duty, after a broken prohibition and after
+-- a kept one (windows-and-dated-traces.md, B4 and B5). Ann's duty
+-- begins on day 0 and her last day is 10. Every run ends in Bob's breach, and
+-- the comment gives his last day. THE JOIN after a missed duty is refused:
+-- not-ok/tc/anchor-lest-join.l4.
+
+DECLARE Person IS ONE OF Ann, Bob
+DECLARE Act IS ONE OF pay, ship, smoke
+
+-- After the LEST of a MUST: Ann never pays.
+
+GIVETH A DEONTIC Person Act
+`missed, the deadline` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 5 OF THE DEADLINE
+
+#TRACE `missed, the deadline` AT 0 WITH    -- 15
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`missed, the arming` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 12 OF THE ARMING
+
+#TRACE `missed, the arming` AT 0 WITH      -- 12
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`missed, day 20` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 5 OF 20
+
+#TRACE `missed, day 20` AT 0 WITH          -- 25
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`missed, a window` MEANS
+  PARTY Ann MUST pay WITHIN 10
+  LEST PARTY Bob MUST ship AFTER 3 WITHIN 5
+
+#TRACE `missed, a window` AT 0 WITH        -- 18; an act on 12 is too early and changes nothing
+  PARTY Bob DOES ship AT 12
+  (WAITUNTIL 100)
+
+#TRACE `missed, a window` AT 0 WITH        -- FULFILLED: 13 is the first day of the window
+  PARTY Bob DOES ship AT 13
+
+-- After the LEST of a SHANT: Ann smokes on day 4.
+
+GIVETH A DEONTIC Person Act
+`broken, the join` MEANS
+  PARTY Ann SHANT smoke WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 5 OF THE JOIN
+
+#TRACE `broken, the join` AT 0 WITH        -- 9
+  PARTY Ann DOES smoke AT 4
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`broken, the deadline` MEANS
+  PARTY Ann SHANT smoke WITHIN 10
+  LEST PARTY Bob MUST ship WITHIN 5 OF THE DEADLINE
+
+#TRACE `broken, the deadline` AT 0 WITH    -- 15
+  PARTY Ann DOES smoke AT 4
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`broken, a window of the join` MEANS
+  PARTY Ann SHANT smoke WITHIN 10
+  LEST PARTY Bob MUST ship AFTER 3 WITHIN 5 OF THE JOIN
+
+#TRACE `broken, a window of the join` AT 0 WITH    -- 9
+  PARTY Ann DOES smoke AT 4
+  (WAITUNTIL 100)
+
+-- After the HENCE of a SHANT: Ann never smokes.
+
+GIVETH A DEONTIC Person Act
+`kept, the join` MEANS
+  PARTY Ann SHANT smoke WITHIN 10
+  HENCE PARTY Bob MUST ship WITHIN 5 OF THE JOIN
+
+#TRACE `kept, the join` AT 0 WITH          -- 15
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Person Act
+`kept, a window` MEANS
+  PARTY Ann SHANT smoke WITHIN 10
+  HENCE PARTY Bob MUST ship AFTER 3 WITHIN 5
+
+#TRACE `kept, a window` AT 0 WITH          -- 18
+  (WAITUNTIL 100)

@@ -319,8 +319,8 @@ us or from a wrong answer.
   - **OpenFisca** and the **relational / Blawx** path refuse by name. On the relational path this
     matters more than elsewhere: its whole surface is propositional, so a refusal admitted as an
     atom would be something Prolog could assert or negate.
-  - **MLIR / WASM** marks the export unsupported, which routes the request to the fallback
-    evaluator — and that one raises the refusal properly.
+  - **MLIR / WASM** marks the export unsupported and does not run it (`jl4-mlir run` prints the
+    reason and exits 1). Send the request to jl4-service, which raises the refusal properly.
 
   The full per-backend image is `specs/todo/PROPS-REDTEAM-2026-09-03.md` §6 item 6, as amended by
   `specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.9.1 for DMN.

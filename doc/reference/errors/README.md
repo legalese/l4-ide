@@ -79,6 +79,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [Non-exhaustive pattern match](#non-exhaustive-pattern-match)
 - [Redundant pattern match branch](#redundant-pattern-match-branch)
 - [Non-exhaustive patterns at runtime](#non-exhaustive-patterns-at-runtime)
+- [A field the value does not have](#a-field-the-value-does-not-have)
 
 **Regulative rules**
 
@@ -95,6 +96,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A contract that is left by an ROR](#a-contract-that-is-left-by-an-ror)
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
+- [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -2053,6 +2055,7 @@ What the check covers:
 - A NUMBER, a STRING or a DATE has no end of values, so a CONSIDER over one is complete only with an OTHERWISE, and the warning suggests it. A WHEN with a number or a piece of text, and an `EXACTLY` of one or of a value of an enumeration, matches that value, as in a [rule written as clauses](#multi-clause-decide-does-not-cover-all-cases). A CONSIDER written by hand reads numbers, pieces of text and `EXACTLY` exactly as the clauses do, so the two spellings of one rule warn alike. A keyed gap inside a pattern is suggested as a WHEN, with the key as the branches spell it, and a number repeated in another spelling is a redundant branch.
 - The builtin container types MAYBE, EITHER and LIST are checked, constructors and contents alike: a CONSIDER over a `MAYBE` with no `WHEN NOTHING` branch is warned about, and so is one over a `LIST` with no `WHEN EMPTY`. `WHEN JUST Red` over a `MAYBE Colour` asks for `WHEN JUST Green` and `WHEN JUST Blue`. A number or a piece of text nested in a pattern (`WHEN JUST 1`, `WHEN "a" FOLLOWED BY rest`) is read the same way.
 - A CONSIDER over an enumeration declared in an imported file gives no missing-case warning at all.
+- Branches for every party, or for every action, of an EVENT leave out a `WAITUNTIL`, which nobody acted in. The warning then asks for ``WHEN EVENT `_` `_` `_` THEN``; an OTHERWISE does as well. This is found even for parties of a type declared in an imported file. It is not added to a list that says it shows only the first of more. See [EVENT](../regulative/EVENT.md#event-as-a-type).
 - Past 64 missing branches to list, a CONSIDER with a number or a piece of text in a branch, written out or as the value of an `EXACTLY`, is told only what the branches without one leave open, as clauses are, and gets no warning when that list is too long as well.
   A CONSIDER with no such branch lists its first 128 missing branches instead, each a case that really is missing, where the check can read all its branches.
   The warning says when it lists only the first of more, and that adding them may not be enough: the check follows at most 128 cases still uncovered and gives up without a warning past that, which many added branches, or a CONSIDER of branches that each test several fields, can reach.
@@ -2101,7 +2104,7 @@ The value
   Withdrawn
 reached a CONSIDER that has no branch for it.
 Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
-The typechecker's exhaustiveness warning lists all missing branches.
+If the CONSIDER has a warning, it lists the branches still needed.
 ```
 
 **What went wrong:** Evaluation reached a CONSIDER whose branches do not cover the actual value of the scrutinee (shown in the message). Either the [warning](#non-exhaustive-pattern-match) was ignored, or the check could not see the gap: a missing value of an enumeration declared in another file gets no warning. A directive that stops this way makes `l4 run` exit with an error.
@@ -2123,6 +2126,38 @@ Add a clause for this case, or end the clauses with one that matches every input
 Here `label` has a clause for `Active` and one for `Closed`, and was asked about `Suspended`. Add a clause for the missing case (the warning [Multi-clause DECIDE does not cover all cases](#multi-clause-decide-does-not-cover-all-cases) lists the clauses still needed), or end the list with a clause whose pattern matches anything. A rule with only one clause says "The only clause of `label` does not match these inputs." instead.
 
 A value that nobody supplied never produces this message: a `CONSIDER` on it stops with [Needed the value of an assumed term](#needed-the-value-of-an-assumed-term) instead, `OTHERWISE` or not.
+
+---
+
+<a id="eval-missing-field"></a>
+
+### A field the value does not have
+
+**Error:**
+
+```text
+`delivery` has no field `amount`: only `payment` has.
+Use a CONSIDER with a branch for `payment`, and say what the answer is for the others.
+```
+
+A value of an enumeration can have fields that the others do not. `l4 check` lets you read such a field of any of them, and reading it stops with this error when the value turns out to be another one.
+
+**How to fix it:** Take the field in a CONSIDER, and give an answer for the rest:
+
+```l4
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN action IS AN Action
+GIVETH A NUMBER
+`the amount paid` action MEANS
+  CONSIDER action
+  WHEN payment amount THEN amount
+  OTHERWISE 0
+
+#EVAL `the amount paid` delivery
+```
 
 ---
 
@@ -2228,6 +2263,17 @@ The warning prints the clause to write beside the part, so that the price outlas
      PARTY Seller MUST deliver WITHIN 10)
   RAND PARTY Seller MAY deliver WITHIN 10 HENCE (PARTY Buyer MUST pay WITHIN 30)
 ```
+
+The clause is a `MAY`, and not the `MUST` of the duty it waits for.
+The duty itself stays in the part, as the example shows.
+A `MUST` beside the part would still be owed when the part has ended, and breached when its time was over, so that the buyer's terminating before delivery would be a breach of the seller's duty.
+The warning says so under the clause.
+
+An ending before the duty is done drops the duty, with the clause as without it, as long as the duty is not then done afterwards.
+The clause is not ended with the part, so a duty done after the end, inside the clause's own time, makes the price owed: the buyer ends the contract on day 3, the seller delivers on day 5, and the price is owed and breached.
+
+Where the duty it waits for is a side of an `ROR` in the part, the warning adds that the clause is not a side of it: when the other side of the `ROR` is done as well, the `ROR` is fulfilled and the duty the warning shows goes with it, but beside the part that duty is owed after the performance, whatever the other side does.
+The warning says this only where the duty it waits for starts a side of the `ROR`; where that duty is deeper in a side, in a `HENCE`, the clause differs in the same way and the warning does not say so.
 
 Under the clause the warning says what it does not do by itself:
 
@@ -2541,7 +2587,7 @@ See [UNTIL and EXPIRES](../regulative/UNTIL.md).
 
 ### A contract that is left by an ROR
 
-**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`
+**Warning:** `This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten`, or, for a permission that has a time, `This permission is one side of an ROR, and it has a time.`
 
 ```l4
 DECLARE Party IS ONE OF Buyer, Seller
@@ -2556,6 +2602,74 @@ An `ROR` is fulfilled as soon as one side is, so when the buyer terminates, the 
 
 **How to fix it:** if the permission is meant to end the contract, write it as a heading over the other side: `UNTIL PARTY Buyer DOES terminate`.
 See [UNTIL and EXPIRES](../regulative/UNTIL.md).
+
+#### A permission with a time
+
+A permission that has a `WITHIN` or a `BEFORE`, with no `HENCE` or `LEST` of its own, does more than count as performing when it is used.
+If nobody uses it by then, it lapses, and a permission that lapses is fulfilled.
+An `ROR` is fulfilled as soon as one side is, so the lapse fulfils the whole `ROR`, and the duty on the other side goes with it, even a duty that falls due before the permission's time is over:
+
+```l4
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF terminate, repair
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)
+```
+
+With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused, and the repair that was due on day 60 is never owed.
+The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
+A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
+
+**How to fix it:** the ways differ in when the duty begins.
+
+If the duty begins only when the permission has lapsed (the landlord may terminate within 20 days, and otherwise must repair within 60), write the duty as the `LEST` of the permission, and count its time from the start with `OF THE ARMING`:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  PARTY Landlord MAY terminate WITHIN 20 HENCE FULFILLED
+    LEST PARTY Landlord MUST repair WITHIN 60 OF THE ARMING
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 gives `FULFILLED`.
+A repair done after day 20 and by day 60 is taken, and one done before day 20 is not: the duty has not begun, so it is breached on day 60.
+The warning offers this form only where the other side is one duty with `WITHIN` and a plain number of days, and nothing else: no `AFTER`, no `BEFORE`, no `HENCE`, no `LEST` of its own, and a time.
+Where the permission's time is a plain number smaller than the duty's, it prints the form.
+Where the permission's time is not a plain number, it says the form in words, and adds that the permission has to lapse before the duty's last day.
+For any other duty it prints the heading below alone.
+
+If the duty runs from the start, and using the permission ends it, so that doing the duty early counts, write the permission as a heading over the duty, with the same time, and the duty indented under it:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES terminate WITHIN 20
+    PARTY Landlord MUST repair WITHIN 60
+```
+
+With nobody acting, the repair is breached on day 60.
+Terminating by day 20 ends the duty, and terminating after day 20 ends nothing.
+A repair done at any time by day 60 is taken, before day 20 as well.
+The duty goes indented under the heading: written at the same column, it does not parse (`parse/indentation`).
+`l4 check` notes that a time on an ending line does not end the part by itself ([A time on an ending line](#lint-time-on-an-ending-line)); here the time is the time to do the act in, which is what is meant, and the note can be left.
+
+For a duty that the `LEST` suits, where the permission lasts as long as the duty, or longer, the warning prints only the heading, and says why it does not offer the `LEST`: the permission lasts as long as the duty, or longer, so the duty would begin after its own last day.
+Both times have to be plain numbers for this, with an `AFTER` on the permission counted into its time.
+With the permission to day 80 and the repair due on day 60, a `LEST` written by hand begins the repair on day 80, with its day long past, so that nobody can perform it: nobody acting is a breach, and so is a repair on day 50, 80 or 85.
+A termination in time, which uses the permission, is the only run that is not a breach.
+The heading breaches on day 60 whatever is done after it, so that a termination on day 70 is too late, and a repair on day 50 is taken.
+The file [exit-by-ror-with-a-date.l4](../../../jl4/examples/ok/exit-by-ror-with-a-date.l4) runs both forms, with `WITHIN` and with `BEFORE`.
+
+Not said of these, which lapse in the same way and give `FULFILLED` when nobody acts:
+
+- a permission with a `HENCE` that is a duty, or a name that means `FULFILLED`;
+- a permission with a `LEST` of its own: a `LEST FULFILLED` fulfils the `ROR` all the same, but a `LEST` that is a duty starts that duty at the lapse, so that nobody acting is a breach;
+- a permission called by name, in an `EVERY`, under an `IF`, in a `RAND` with another permission, or under its own `UNTIL`;
+- a duty that exists only in the `LEST` of the other side;
+- an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
 
 ---
 
@@ -2611,6 +2725,22 @@ A breach names every failure that caused it, and a breach of a `RAND`, or of an 
 Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. `--max-open N` sets this limit and the one on obligations open at once together, and `--max-open none` removes both.
 
 **How to fix it:** Joining a breach with itself repeats its failures, so join different obligations instead. If the list really is meant to be that long, raise the limit with `--max-open`.
+
+---
+
+<a id="eval-waituntil-part-used"></a>
+
+### The party or action of a WAITUNTIL
+
+**Error:**
+
+```text
+The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an operand of PLUS. Only a comparison with EQUALS, or a pattern, can read the action of a WAITUNTIL, and it is equal to no action of yours.
+```
+
+A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted.
+
+**How to fix it:** Use the party or action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a `WAITUNTIL`. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
 
 ---
 

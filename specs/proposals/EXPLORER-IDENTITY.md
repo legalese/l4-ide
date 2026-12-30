@@ -1,6 +1,11 @@
 # `l4 explore`: stop finding things by how they print
 
-**Status:** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built in part: items 1 to 3 of §7, as they say there; the structural key for a state (§3, first row) is not built, and the other rows of §3 were not checked again.
+Of the faults it names, #1180, #1181, #1193 and #1194 are closed, and #1191 and #1192 are open.
+`main` has no `l4 explore`.
+What a position is, as built: [E2 and E3](../as-built/explore.md#the-rules).
+
+**Status (older):** Proposal, written 2026-12-22 and accepted in part 2026-12-22 by GM (a Claude session), pending Meng's review.
 Accepted: items 1 to 5 of "What remains to land" below, in that order.
 Not accepted, kept as a later option: the structural state key (row 1 of the table in §3).
 Nothing in §2 or §3 is built except the rows marked **fixed**; the first item (the rule-use test family, `jl4-core/test/RuleUseSpec.hs` and `jl4/examples/explore/rule-use/`) landed with this file, in #1213.
@@ -104,6 +109,8 @@ In this order (accepted in part 2026-12-22 by GM, pending Meng's review):
 2. #1180, the one wrong verdict that is known and open (closed by legalese/l4-ide#1200: the graph was right, and `l4 run` now agrees with it);
 3. the index rows (done in #1213, except as the table says): `sameNorm` and `sameHeld` (#1194 and G2) fixed; `rawFor` fixed; `carryBreach` and `keysFor` (#1191) fixed for a use armed by an act, and still open for a prohibition (`shant`), a use beside a plain obligation (`mixed`), a permission (`may`) and one rule used twice for the same party (`same-bearer`), which stay pending and loud;
 4. probe the rows marked "not probed", the checker's decision names first, because a shared label there could give a wrong verdict; fix the ones that confuse something, and mark the rest "probed, sound" in the table;
-5. then #1192, the cause of #1181, and #1193.
+5. then #1192, the cause of #1181, and #1193;
+6. #1503, a breach that may still grow is final in `l4 run` once the clock leaves its instant, and the graph had no edge for that: ruled 2026-12-29 ("Yes to all ten", typed by Meng in the GM session; item 9 of the list GM relayed: "Settled breaches in `l4 explore`: add the new point to the map"), built as a tick edge from a state whose breach is provisional (not drawn where a deadline's tick goes to the same instant), drawn by `expand` in `jl4-core/src/L4/Lts/Explore.hs`, and held by the explore-against-run table, which lost the rows "the breach is the same, final in the run and provisional in the state": two in the table of the CI scope and four in that of the full scope.
+   The row "one state, two futures: … the breach is the same, final in the run and provisional in the state" stays; it is a case of class 2 of #1457.
 
 This table is kept current as rows close.

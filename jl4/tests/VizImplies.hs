@@ -114,7 +114,7 @@ spec = describe "IMPLIES is a seam, not sugar (ladder DESIGN §25a)" $ do
   -- is already a NOT cancels (L4.Viz.VizExpr.negateIR), so it reads a OR b.
   it "a NESTED implication whose scope is NOT a reads a OR b, not NOT (NOT a) OR b" $
     case vizBody False nestedNegatedSrc of
-      V.And _ [_, V.Or _ [V.UBoolVar _ a _ _ _ _ _, V.UBoolVar _ b _ _ _ _ _]] ->
+      V.And _ [_, V.Or _ [V.UBoolVar _ a _ _ _ _ _ _, V.UBoolVar _ b _ _ _ _ _ _]] ->
         (a.label, b.label) `shouldBe` ("a", "b")
       other -> expectationFailure $ "expected c AND (a OR b), got: " <> show other
 
@@ -160,7 +160,7 @@ findDecide nm m =
 -- | The atom labels under a node, in source order.
 atomsOf :: V.IRExpr -> [Text]
 atomsOf = \case
-  V.UBoolVar _ nm _ _ _ _ _ -> [nm.label]
+  V.UBoolVar _ nm _ _ _ _ _ _ -> [nm.label]
   V.And _ es -> concatMap atomsOf es
   V.Or _ es -> concatMap atomsOf es
   V.Not _ e -> atomsOf e

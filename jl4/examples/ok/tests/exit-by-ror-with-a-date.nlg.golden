@@ -1,0 +1,22 @@
+executing contract `lapse fulfils the ROR` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty begins at the lapse` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty begins at the lapse` at 0 with the following events: party `Landlord` did `terminate` at 10 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse` at 0 with the following events: party `Landlord` did `repair` at 30 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse` at 0 with the following events: party `Landlord` did `repair` at 10 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse` at 0 with the following events: party `Landlord` did `terminate` at 30 `WAITUNTIL` with 100
+executing contract `duty runs from the start` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty runs from the start` at 0 with the following events: party `Landlord` did `terminate` at 10 `WAITUNTIL` with 100
+executing contract `duty runs from the start` at 0 with the following events: party `Landlord` did `repair` at 30 `WAITUNTIL` with 100
+executing contract `duty runs from the start` at 0 with the following events: party `Landlord` did `repair` at 10 `WAITUNTIL` with 100
+executing contract `duty runs from the start` at 0 with the following events: party `Landlord` did `terminate` at 30 `WAITUNTIL` with 100
+executing contract `lapse fulfils the ROR, permission longer` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty begins at the lapse, permission longer` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty begins at the lapse, permission longer` at 0 with the following events: party `Landlord` did `terminate` at 70 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse, permission longer` at 0 with the following events: party `Landlord` did `repair` at 50 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse, permission longer` at 0 with the following events: party `Landlord` did `repair` at 80 `WAITUNTIL` with 100
+executing contract `duty begins at the lapse, permission longer` at 0 with the following events: party `Landlord` did `repair` at 85 `WAITUNTIL` with 100
+executing contract `duty runs from the start, permission longer` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `duty runs from the start, permission longer` at 0 with the following events: party `Landlord` did `terminate` at 70 `WAITUNTIL` with 100
+executing contract `duty runs from the start, permission longer` at 0 with the following events: party `Landlord` did `repair` at 50 `WAITUNTIL` with 100
+executing contract `dated lapse` at 1 January 2027 with the following events: `WAITUNTIL` with 1 June 2027
+executing contract `dated heading` at 1 January 2027 with the following events: `WAITUNTIL` with 1 June 2027

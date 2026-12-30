@@ -1,0 +1,29 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+waituntil-warning-limits.l4:17:3-20:39:
+  I found a problem while checking the definition of `instalment`:
+    The following branches still need to be considered:
+    
+      WHEN Pair (EVENT `_` `_` `_`) `_` THEN
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a branch that names a party or an action does not match it.
+waituntil-warning-limits.l4:26:1-28:24:
+  I found a problem while checking the definition of `instalment as clauses`:
+    This multi-clause definition does not cover all cases. The following clauses are still needed:
+    
+      DECIDE `instalment as clauses` (EVENT `_` `_` `_`) n IS
+    
+    A WAITUNTIL is an event too. Nobody acted in it, so a clause that names a party or an action does not match it.
+waituntil-warning-limits.l4:131:3-132:20:
+  I found a problem while checking the definition of `only empty`:
+    The following branches still need to be considered:
+    
+      WHEN `_` FOLLOWED BY `_` THEN
+    
+waituntil-warning-limits.l4:134:1-24:
+  The value
+    LIST 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, ...
+  reached a CONSIDER that has no branch for it.
+  Add a WHEN branch for this case, or a catch-all OTHERWISE branch.
+  If the CONSIDER has a warning, it lists the branches still needed.

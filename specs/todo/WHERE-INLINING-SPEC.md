@@ -1,5 +1,11 @@
 # Referential transparency for the static analyses — inlining local `WHERE`/`LET` bindings
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 verify` reads through local names (§5) and through calls to other rules (§9), and the ladder can open a call in place (§10), also a named or polymorphic one (§10.7).
+The rulings that §10.1 marks "not built" were not checked again.
+`main` has a later `l4 verify` of its own, which `unstable` is to take (#1548); it also reads through a call, but does not see that `WHEN sale` in a called rule and `k EQUALS sale` in the caller are one condition (#1638), and it can give a dead condition the line of a living one (#1642).
+The two are compared in [the analyses on both branches](../as-built/analyses-on-both-branches.md) (2026-12-30), with two limits of the pass in §5 (#1638): a condition of a definition that is used twice is called redundant though the rule needs it, and fifteen local definitions that each read the one before three times take more than a minute.
+The ladders of the two were not compared.
+
 _Status: **implemented** for `l4 verify` — zero-arity local bindings on 2026-08-27 (branch
 `mengwong/where-inlining`), and on 2026-09-29 parameterised local bindings and calls to other
 boolean rules (branch `feat/verify-beta-reduction`, §9, merged into `unstable` on 2026-10-06 by PR #561). The ladder default view and the
@@ -10,7 +16,7 @@ Server: `afffcb6e5` (expansions on the wire) and `56e978951` (opt-in per request
 Client: `ec7cae39e` (call panels) and `ab06af184` (real fixture, the IDE's click spreading, folded answers drive current).
 §10's line citations are to the tree at `e6e037d81`._
 
-_§10.7, named and polymorphic calls (smucclaw/l4-ide#1033), is built on branch `mengwong/ladder-dustpan`, not merged when this was written._
+_§10.7, named and polymorphic calls (smucclaw/l4-ide#1033), was built on branch `mengwong/ladder-dustpan` and merged into `unstable` on 2026-10-12 (legalese/l4-ide#612)._
 
 **One-line summary.** `x WHERE x MEANS e` and `e` mean the same thing to the evaluator and
 different things to the analyser. This spec makes them mean the same thing to the analyser too:
@@ -372,6 +378,8 @@ The whole Penal Code deposit, 36 files run one after another: 147 s → 263 s.
 ## 10. Expanding calls in the ladder (2026-10-05)
 
 _Merged into `unstable` on 2026-10-06 by PR #561; see the status header._
+_What a drawing shows of a call: [the ladder on any web page](../as-built/ladder-and-compiled-backend.md), B4._
+_`main`'s language server and WebAssembly build send `expansion` unasked with a call of a BOOLEAN rule of the file, up to a budget of size and not for a definition in a `WHERE`; its service sends none. `unstable`'s language server sends it when asked, and its WebAssembly build and service send none (run on 2026-12-30; the services read, not run)._
 
 **What prompted it.** Meng saw a hand-built page on 2026-10-05 (session `ed4dacbb`'s scratchpad, `ladder/foldable-ladder.html`) in which a call to another rule opens in place, inside a box named after the call, and folds back.
 He asked for the infrastructure under it to be made real and internally consistent, stacked on #520.
@@ -388,7 +396,7 @@ How a panel and a NOT's bubble are drawn was ruled the same day and is recorded 
 
 Ruling, 2026-10-07, asked inline in session `ladder-ref-trans`: option "C1's term key", over "the printed label, as built" and "no sharing across copies"; condition: the key stays stable across recompiles and the ladder and the query plan agree on it (#935); Meng's note: "seems like we should be prioritizing correctness over ease of implementation".
 What prompted the rule is Meng's question of 2026-10-05, quoted above ("clicking in one term should toggle all instances to match"), and its basis is the evaluator's identity ruling, C1 of `UNKNOWN-EVALUATION-SPEC.md` (bench card C1, accepted by Meng 2026-10-01, recorded at `:1171`), of which R3 is the ladder's projection.
-C1 keys every term by its structure: "an input, a field path, a built-in operation over terms, a join, an assumed call, and a comparison over any of these" (`UNKNOWN-EVALUATION-SPEC.md:472`).
+C1 keys every term by its structure: "an input, a field path, a built-in operation over terms, a join, an assumed call, and a comparison over any of these" (`UNKNOWN-EVALUATION-SPEC.md:487`).
 A call to a rule the module defines is not an atom there; it is unfolded, so `older 18` leaves no trace of `older` (`:308-309`).
 The ladder keeps the call as a box, because that is what the reader wrote, but the call's expansion is that unfolding, and R3 gives each of its leaves the key it would have if the caller had written the argument in place.
 

@@ -6,7 +6,9 @@
 
 # Specification: Relaxed LIST Literal Syntax
 
-**Status:** 📋 Proposed
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, on `unstable` and on `main`: after `LET x IS LIST` the items may stand one to a line.
+
+**Status (older):** 📋 Proposed
 **Priority:** Low (Quality of Life)
 **Effort:** Small (Parser change + tests)
 

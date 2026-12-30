@@ -1,6 +1,8 @@
 # Specification: Asyndetic Disjunction (`..`) and Ellipsis Linting
 
-**Status:** Planned
+Status, checked 2026-12-29 against `unstable` 3e958e4345: built, on `unstable` and on `main`: `..` between lines is an `OR`, `...` is an `AND`, and a mix of the two kinds in one column gets the warning `lint/and-or-same-indentation`.
+
+**Status (older):** Planned
 **Related:** [Asyndetic Conjunction](20-basic-syntax.md#asyndetic-conjunction-)
 
 ## Summary

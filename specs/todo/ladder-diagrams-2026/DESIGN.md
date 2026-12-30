@@ -1,5 +1,10 @@
 # Ladder Diagrams 2026 — Design Document
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: much of this is built on `unstable`: the layout (`ts-shared/ladder-core`, §5) and the drawing for any web page (`ts-shared/ladder-svg`), which two of the demonstration sites use; for a reader who starts from `main`: [the ladder on any web page](../../as-built/ladder-and-compiled-backend.md).
+The editor does not use `ladder-svg`: it draws with the view in `ts-shared/l4-ladder-visualizer`, which is `main`'s but for some lines and has a layout of its own (`look.ts`); from `ladder-core` it takes the tree and its values.
+Dagre, which the text below calls current, is in neither tree.
+`main` has neither `ladder-svg` nor the layout: its `ladder-core` is the tree, its decoding and its values.
+
 **Status:** Draft v1, written design-first; much of it has since been built. §14 is the status board, and §22, §24's I-b and I-d, §25's "What was built", §26 and §27 each say what shipped; §28 describes the code in the change that adds it.
 **Branch:** `mengwong/ladder-diagrams-3` · worktree `~/src/legalese/l4wt/ladder-diagrams-3`
 **Author of record:** Meng (design), drafted with Claude
@@ -11,11 +16,11 @@
 
 We have been through three iterations of the AND/OR ("ladder logic") visualizer:
 
-| #                                                            | Stack                                                      | Layout method                                                                                                        | Centers?        |
-| ------------------------------------------------------------ | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
-| 1. Haskell `ladder-diagram` (`insert-ladder-diagram` branch) | Svelte + npm `ladder-diagram`, fed `RuleNode`/`AndOr` JSON | the library's relay-circuit renderer                                                                                 | n/a — dead IR   |
-| 2. **layman** (`~/src/legalese/sandbox/mengwong/layman`)     | Next.js + React Flow                                       | hand-rolled **two-pass recursive**: lay children naively → measure bbox → `pos = (bbox − child)/2` on the cross-axis | ✅ intrinsic    |
-| 3. **current** (`ts-shared/l4-ladder-visualizer`)            | SvelteFlow (xyflow) + **Dagre**                            | general DAG layout; OR-branches sandwiched with invisible source/sink "bundling" nodes                               | ❌ right-aligns |
+| #                                                              | Stack                                                      | Layout method                                                                                                        | Centers?        |
+| -------------------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- | --------------- |
+| 1. Haskell `ladder-diagram` (`insert-ladder-diagram` branch)   | Svelte + npm `ladder-diagram`, fed `RuleNode`/`AndOr` JSON | the library's relay-circuit renderer                                                                                 | n/a — dead IR   |
+| 2. **layman** (`~/src/legalese/sandbox/mengwong/layman`)       | Next.js + React Flow                                       | hand-rolled **two-pass recursive**: lay children naively → measure bbox → `pos = (bbox − child)/2` on the cross-axis | ✅ intrinsic    |
+| 3. **current in July 2026** (`ts-shared/l4-ladder-visualizer`) | SvelteFlow (xyflow) + **Dagre**                            | general DAG layout; OR-branches sandwiched with invisible source/sink "bundling" nodes                               | ❌ right-aligns |
 
 **Root cause of the right-alignment infelicity (iteration 3):** Dagre is a general layered-graph drawer with no notion of "center this AND/OR nest under its parent." Nesting is faked with invisible bundling nodes. On top of that, `displayers/flow/layout.ts` converts Dagre's center-anchor to SvelteFlow's top-left anchor by subtracting `w/2, h/2` for normal nodes **but skips that shift for bundling nodes** — so group containers sit half a box off from their contents. The code comment already concedes "the anchor positions for the grouping nodes were indeed not being set correctly."
 
@@ -532,7 +537,7 @@ the IMPLIES seam (§25), the `ladder-svg` split, the R1 spike, and **E1 Steps 1 
 [#96](https://github.com/legalese/l4-ide/pull/96) merged earlier. The
 `mengwong/ladder-diagrams-3` worktree is now merged + stale (0-ahead / 55-behind unstable);
 **E1 Step 4+ resume on a fresh branch off `origin/unstable`.** The one uncrossed seam: the
-production IDE still renders Dagre, so a user still sees the bare-TRUE §25f bug — that is
+production IDE still renders Dagre (true in July 2026, not now), so a user still sees the bare-TRUE §25f bug — that is
 the gap between built and shipped, and it is exactly E1 Step 4→8._
 
 **✅ Call panels and the NOT output bubble (§27): merged into `unstable` on 2026-10-06 by PR #561 (`e6e037d81`).**
@@ -1006,7 +1011,7 @@ NNF as the second view.
 
 A leaf's value has a **provenance** the ladder should show: did it come from the user
 (or real data), or is it riding a **rebuttable presumption** the user hasn't confirmed?
-This is L4's **TYPICALLY** — `x IS A BOOLEAN TYPICALLY TRUE` — and the box-model.pdf's
+This was L4's **TYPICALLY** — `x IS A BOOLEAN TYPICALLY TRUE`, refused since 2026-12-26 (#1448), so that no L4 sends a presumed value now — and the box-model.pdf's
 default model `type Default = Either (Maybe Bool) (Maybe Bool)`, where **`Left` = a
 default (system-supplied, no user input)** and **`Right` = user-given**. The four cells
 map straight onto render:

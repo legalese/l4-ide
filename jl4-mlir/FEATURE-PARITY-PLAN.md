@@ -1,5 +1,7 @@
 # jl4-mlir → jl4-service feature parity plan
 
+This is a plan of 2026, and the goal is not reached: contracts and query plans are not there, traces differ from the service's, and no caller of the backend was found; it stays (Meng, 2026-12-30), and [its state in December 2026, with what it needs next](../specs/as-built/ladder-and-compiled-backend.md), is on a page of its own.
+
 Goal: bring the L4→MLIR→WASM compiler to the point where it can serve as the
 evaluation engine behind the deployment API in place of the Haskell
 `jl4-service`, with results we can trust for legal/financial computation.

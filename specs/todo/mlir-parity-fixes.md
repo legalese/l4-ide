@@ -1,18 +1,23 @@
 # jl4-mlir parity & correctness fixes
 
+Status, checked 2026-12-29 against `unstable` 3e958e4345: the "quick wins" are merged, and the lowering on `unstable` has them.
+The boxes of the later sections were not checked again: an open one may be done.
+`main` has an earlier state of `jl4-mlir`, without these repairs.
+What it runs, what it refuses and how it was compared, for a reader who starts from `main`: [the compiled backend](../as-built/ladder-and-compiled-backend.md).
+
 Tracking doc for the action items surfaced by the adversarial review
 (`jl4-mlir/MLIR-REVIEW.md`, branch `mlir-review`). We're tackling these directly
 rather than via GitHub issues.
 
 **Status legend:** ⬜ todo · 🔄 in progress (background agent) · ✅ done · ⏸ deferred (needs decision)
 
-Working branch for fixes: `mlir-review` (warm cabal cache). File ownership is
+The working branch for these fixes was `mlir-review` (warm cabal cache). File ownership is
 partitioned so the quick-win agents never edit the same file concurrently:
 Haskell → QW1, JS runtime → QW2, docs → QW3.
 
 ---
 
-## Quick wins (DONE — uncommitted on `mlir-review`)
+## Quick wins (DONE, and merged)
 
 Combined verification on the merged working tree: `cabal build jl4-mlir` clean
 under `-Wall -Werror -Wunused-packages`; **22/22 Haskell tests pass**; all 3 JS
@@ -537,12 +542,12 @@ that go red now (falsifying the "DONE" claim) and green when realized:
 
 ### Hygiene / scope
 
-- ⬜ **String-op fidelity** — code-point vs UTF-16 in length/substring/indexOf;
+- ⬜ **String-op fidelity** — code-point vs UTF-16 in length/substring/indexOf (done, see Ledger #12 above);
   `TOSTRING`/`JSON_ENCODE` formatting for small fractions & big ints; add
   missing `SPLIT`.
 - ⬜ **CLI/runtime gaps** — DEONTIC unrunnable via CLI (`startTime`/`events`
   never forwarded, Main.hs:356-361); `--wasmtime`/`--wasmer` are stubs;
-  `supported:false` functions run anyway with no fallback routing; `-k` no-op;
+  `supported:false` functions run anyway with no fallback routing (since repaired: `run` prints the reason and exits 1); `-k` no-op;
   `bundleVersion` hardcoded `"0.1.0"`.
 - ⬜ **Delete/quarantine dead code** — `BoxKind` (ABI.hs), `Dialect/CF.hs`,
   `Dialect/MemRef.hs`, `scf.while`, unused `LLVM.hs` struct builders,

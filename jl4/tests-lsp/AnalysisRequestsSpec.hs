@@ -41,7 +41,7 @@ import GHC.Clock (getMonotonicTime)
 import System.Directory (copyFile, createDirectoryIfMissing, doesDirectoryExist, doesFileExist, exeExtension, findExecutable, listDirectory, makeAbsolute, removeFile)
 import System.Environment (lookupEnv)
 import System.FilePath ((<.>), (</>))
-import System.IO (hClose)
+import System.IO (hClose, hPutStrLn, stderr)
 import qualified System.Info as Info
 import System.Process (callProcess, getPid, getProcessExitCode, readProcessWithExitCode)
 import System.Timeout (timeout)
@@ -383,6 +383,74 @@ settingsRequest server = readChan server.inbox >>= maybe (settingsRequest server
     when (method /= "workspace/configuration" || sections /= ["jl4"]) (fail "another message")
     o .: "id"
 
+-- | How many times slower than a quiet machine this one is now, from how long
+-- a small @l4/prove@ of the same kind of file takes on a server with a real z3.
+-- A time that is fixed for the example that reaches the evaluator's recursion
+-- depth is a measure of the machine it was set on: on a loaded host the
+-- evaluator's own time-out came first, and said so, with the same verdict.
+-- The same is done for the service's examples in jl4-service-test
+-- (legalese/l4-ide#873, @fastCaseSeconds@ in its IntegrationSpec), which this
+-- suite cannot import; here the fast case is a prove of 'bigMonth' with the
+-- month at which it fails brought down to a hundred, so that the evaluator
+-- checks the solver's counterexample and the whole run is short.
+-- The first prove is not counted, because it pays for what the first analysis
+-- of a server does once; of the two after it the slower counts.
+-- A prove that does not say what it says for this file (one proved, one
+-- refuted) is no reading: it fails the example, by name, so that an unknown
+-- from a solver that did not answer is not taken for a slow machine.
+-- Never under 1, so a quiet machine keeps the limits it has, and never over
+-- 'proveSlowdownCap'.
+proveSlowdown :: Server -> IO Double
+proveSlowdown server = do
+  when (small 1 == bigMonth) $
+    fail "calibrating by a small l4/prove: bigMonth no longer holds the month 999999 that the calibration brings down, so it would run the full month of a million"
+  _ <- timedProve 1
+  slowest <- maximum <$> traverse timedProve [2, 3]
+  let slowdown = min proveSlowdownCap (max 1 (slowest / quietProveSeconds))
+  -- so that a failure in the log says what the limits were and why
+  hPutStrLn stderr $
+    "a small l4/prove takes " <> show (fromIntegral (round (slowest * 100) :: Int) / 100 :: Double)
+      <> " s here now, so this machine is " <> show (fromIntegral (round (slowdown * 100) :: Int) / 100 :: Double)
+      <> " times slower than a quiet one"
+  pure slowdown
+ where
+  -- the month differs from one call to the next, so that a server that came to
+  -- keep what it proved could not make the second and third readings nothing
+  -- (@l4/prove@ keeps nothing today; a hover does)
+  small :: Int -> Text
+  small n = Text.replace "999999" (Text.pack (show (100 - n))) bigMonth
+  timedProve :: Int -> IO Double
+  timedProve n = do
+    let file = "calibration" <> show n
+        asked = 100 + n
+    start <- getMonotonicTime
+    open server file 1 (small n)
+    requestOn server file asked "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
+    answered <- nextAnswer server 300
+    end <- getMonotonicTime
+    case answered of
+      Just (m, answer) | m == asked ->
+        if maybe False ("1 proved, 1 refuted" `Text.isInfixOf`) (reportText answer)
+          then pure (end - start)
+          else fail ("calibrating by a small l4/prove: expected \"1 proved, 1 refuted\", got " <> show (reportText answer))
+      other -> fail ("calibrating by a small l4/prove: expected its answer within 300 s, not " <> show other)
+
+-- | The most 'proveSlowdown' may read for the machine to count as quiet: 0.3 s. On
+-- nye on 2026-12-29, at a host load of 4 to 6, it read 0.20, 0.22 and 0.26 s in
+-- three runs, and 0.40 s in a fourth (a one-minute load of 6, a fifteen-minute load of 25). At a
+-- host load of 20 to 33 it read 0.36 s, with ten CPU hogs added to a load of about
+-- 40 0.37 s, at a load of 83 to 97 0.44 s, and with thirty hogs added 0.81 s. 0.3
+-- is a bound over the quiet readings with room for jitter, not a measured limit.
+-- A machine that reads 0.3 s or less keeps the limits it has; one that reads more
+-- gets larger ones.
+quietProveSeconds :: Double
+quietProveSeconds = 0.3
+
+-- | The most 'proveSlowdown' will say: a request of 120 s becomes 720 s, and the
+-- wait of 300 s for its answer 1800 s.
+proveSlowdownCap :: Double
+proveSlowdownCap = 6
+
 -- | The text report of an analysis's result.
 reportText :: Value -> Maybe Text
 reportText = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "text"))
@@ -675,17 +743,23 @@ spec = describe "the analysis requests" do
 
     it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
       withRealSolver \server -> do
+        -- 120 s for the request and 300 s for its answer on a quiet machine, and
+        -- more in step with how slow this one is now ('proveSlowdown')
+        slowdown <- proveSlowdown server
+        let seconds n = ceiling (slowdown * fromIntegral (n :: Int)) :: Int
         open server "rules" 1 bigMonth
-        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (120 :: Int)]
-        answer <- nextAnswer server 300
+        request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= seconds 120]
+        answer <- nextAnswer server (seconds 300)
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
         report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
         -- the editor's report says DEFECT where l4 prove says ENCODING DEFECT
         report `shouldSatisfy` maybe False (not . ("DEFECT" `Text.isInfixOf`))
         -- the stop is the recursion depth: on truenas, 2026-12-19, the whole
-        -- example took 19 s; the request allows 120 s, so that a slower
-        -- machine reaches the depth before the editor's own time-out
+        -- example took 19 s; the request allows 120 s, and more where the
+        -- machine is slower, so that the depth is reached before the editor's
+        -- own time-out: that stop leaves the verdict as it is and gives another
+        -- reason (legalese/l4-ide#1556)
         report `shouldSatisfy` maybe False ("the evaluator stopped at a limit there before it could say: Stack overflow" `Text.isInfixOf`)
 
   describe "l4/obligations" do

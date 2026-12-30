@@ -1,12 +1,118 @@
 # Record Update for L4 — `alice BUT WITH age IS 31`
 
+## What is built
+
+Checked against `unstable` 3e958e4345 on 2026-12-29: that commit's code and fixtures, and runs of an `l4` built from `unstable` earlier the same day.
+`main` (release 1.7.126) has none of it: it reads `BUT` as a name that nothing defines, and the type checker refuses `alice BUT WITH age IS 31`.
+
+`BUT WITH` makes a copy of a record with some fields changed.
+The author names an existing record and writes only the fields that differ; the others are copied, and the first record stays as it was.
+It is for stating a case and its variations ("the same applicant, three years later") without writing every field again.
+
+```l4
+DECLARE Person HAS
+  name  IS A STRING
+  age   IS A NUMBER
+
+alice MEANS Person WITH name IS "Alice", age IS 30
+
+#EVAL alice BUT WITH age IS 31    -- Person OF "Alice", 31
+#EVAL alice                       -- Person OF "Alice", 30
+```
+
+### The rules
+
+Most are shown by `ok/record-update.l4` and `not-ok/tc/record-update-errors.l4`, under `jl4/examples/`.
+
+- B1. `<record> BUT WITH <field> IS <value>, …` equals the same record written out in full with the new values.
+  At least one field is written, in any order; the list is laid out as after `WITH`, with commas or one field to a line.
+- B2. The record is a name (of a definition, an input or a local) or a bracketed expression: `(alice BUT WITH age IS 31) BUT WITH name IS "Al"`.
+  Unbracketed, a field read (`team's lead BUT WITH …`) and a second `BUT WITH` are parse errors.
+  So are `f alice BUT WITH …` and `f (alice) BUT WITH …`: a function's input, and an act after `MUST`, need brackets round the whole copy, `f (alice BUT WITH age IS 31) bob`.
+  After an operator only the name beside it is copied: `alice EQUALS alice BUT WITH age IS 30` is `TRUE`.
+- B3. A value runs to the next comma or line: `age IS 31 PLUS 1` gives 32.
+  A bare field name in it is never the copied record's field: `alice BUT WITH age IS age PLUS 1` is refused (`check/type-mismatch`); write `alice's age`.
+  On `unstable` a rule with a record as input reads a bare `age` as that input's field, so there `p BUT WITH age IS age PLUS 1` works; `main` refuses it.
+- B4. The type must have one set of fields: a record, a synonym for one, or an `IS ONE OF` whose only alternative has fields.
+  Any other type is refused (`check/update-base-not-record`).
+  So is a record whose type the checker has not settled before it reaches the copy (`check/update-base-type-unknown`, no fixture): an input with no type, or a definition further down with no `GIVETH` (see _Known faults_).
+  Where a name has two meanings, the fields written choose, or it is refused (`check/ambiguous-identifier`).
+  The copy has the same type.
+- B5. Each field written must belong to the record (`check/unknown-identifier`), get a value of its type (`check/type-mismatch`) and be written once (`check/duplicate-update-field`).
+- B6. A computed field is worked out again from the copy's fields, and cannot be written (`check/supplied-computed-field`).
+- B7. Three things are refused until they are bracketed (`check/update-needs-brackets`):
+  a `BUT WITH` list with a comma, ending the value of a field of a `BUT WITH` or a `WITH`;
+  a `WITH` list with a comma, ending the value of a field of a `BUT WITH`;
+  and a `BUT WITH` that is itself an input after `OF`.
+  How the outer list is separated does not matter: Meng ruled on 2026-12-11 that they are refused even where it is one field to a line, and reads only one way.
+  A comma that follows counts as the inner list's.
+
+  ```l4
+  -- refused: whose status is it?
+  invoice BUT WITH payment IS Payment WITH amount IS 100, status IS "paid"
+  invoice BUT WITH payment IS (invoice's payment) BUT WITH amount IS 1, status IS "paid"
+  -- accepted: no comma follows
+  invoice BUT WITH status IS "paid", payment IS (invoice's payment) BUT WITH amount IS 1
+  ```
+
+  Accepted, and changing that item only: a copy deeper inside an input after `OF`, an input given by name if no comma follows, the last item of a `LIST`.
+
+- B8. The copied record is evaluated at most once, and not at all if every field is written; an unread field is not evaluated.
+- B9. `BUT` is a reserved word; in backticks it is still a name.
+- B10. `l4 format`, `nlg`, `render`, the diagrams, `export bpmn` and the editor show the `BUT WITH` as written.
+  The other exports and `l4 prove` read the full record; `#EVALTRACE` shows both.
+
+### When `main` has a check of who performs an act
+
+`unstable` refuses an act by a party who is not its performer (`check/regulative-actor-mismatch`), but only where both are known values of the party type (the first after `DEONTIC`).
+The performer of a copy is its first field of that type, in declared order, once the written values are in place: with `to IS Carol`, a copy of Alice's message is still Alice's act.
+Unknown, and so accepted: a copied record that is an input, a field read, an `IF` or from another file, and a performer that has to be worked out; and, by mistake, an act that is itself a `BUT WITH` (legalese/l4-ide#1566).
+Fixtures: `ok/record-update-actor.l4`, `not-ok/tc/record-update-actor.l4`.
+
+### Who decided, and what it needs
+
+Meng ruled the spelling (R2, 2026-08-19) and B7's brackets (2026-12-11), and waived the experiment that was to test R1, whether to have the feature (2026-09-06).
+The record of August 2026 already had B2's name or bracket, B4 but for two meanings, B5, B6, B7's first refusal, B8's single evaluation, and printing as written; it calls most of these "ruled" and names nobody.
+Claude chose the rest, "pending Meng's review" (§9.1).
+It needs nothing that `main` lacks.
+
+### What it touches: questions to ask
+
+- Checker: does every analysis go into the copied record and the new values?
+- Evaluator: does a file without `BUT WITH` cost what it did? Ours first rewrote every module before each evaluation, and 24 service tests ran out of memory.
+- Printer: does what it prints read back as the same thing? Fields laid out one to a line need brackets once printed with commas.
+- `prove`, `coverage`, `verify`, ladder: is `(b BUT WITH age IS b's age PLUS 1)'s age GREATER THAN b's age` proved?
+- Service, `batch`, exports: is the output that of the full record? A translator may say nothing of an expression it does not know.
+- Editor: does hovering over `BUT` answer? Does the highlighter know the word (`jl4/tests/KeywordList.hs`)?
+
+### Known faults
+
+- A definition further down the file, or in a `WHERE`, cannot be copied unless it has a `GIVETH`: `young MEANS base BUT WITH age IS 1` is refused above `base MEANS Person WITH …`, where the full record is accepted (legalese/l4-ide#1568).
+- B6's refusal goes by the field's name alone (after `WITH` too, and on `main`): an imported record's computed field is called unknown, and a field that only another record computes is called computed. Not filed.
+- `l4 export dmn` drops the change where a rule is called on a changed record, or on any changed input, with an advisory note (legalese/l4-ide#1493, the row on `D-PARAM-AS-INPUT`).
+- `l4 nlg`, unlike `render`, puts no brackets round a copy in a list, a field's value, a branch or the right side of a comparison. Not filed.
+
+### Tests to take
+
+These use nothing else that `main` lacks (with the updates cut out, they pass `l4 check` there): `ok/record-update.l4`; `ok/record-update-import.l4`, a record type from another file; `not-ok/tc/record-update-errors.l4`; `lsp/hover/record-update-hover.l4`; `lsp/semantic-tokens/record-update.l4`; and `doc/reference/types/record-update-example.l4`.
+
+These need more: `ok/record-update-section-given.l4`, a `GIVEN` under a section heading; `jl4/tests-cli/CliTest/RecordUpdate.hs`, that and `l4 export`, except its part on `l4 render`.
+
+---
+
+From here on: the design record. Where it differs from _What is built_, the first section is right.
+
+It was written in August 2026, before the feature existed, and "today", "proposed" and "under the proposal" mean August 2026, except in §9.1 and in notes with a later date.
+Its `file:line` citations and file paths are those of `unstable` at `afcef88f` and have not been repaired; several of the encodings it cites under `jl4/examples/legal/` are now under `jl4/examples/canon/`.
+Notes in italics that say "as built", "built", "not built" or "done" were added on 2026-12-29.
+
 > **Status (2026-12-20): BUILT, and merged into `unstable` in legalese/l4-ide#995 on 2026-12-11.**
-> §9 steps 1 to 6 are implemented.
+> §9 steps 1 to 6 are implemented, except the newtype and the second projection of step 3 (§9.1).
 > The fixtures are `jl4/examples/ok/record-update*.l4` and `jl4/examples/not-ok/tc/record-update*.l4`, and the user page is `doc/reference/types/record-update.md`.
 > §9.1 says where the build differs from the design below, and which choices were made in building that no ruling covers.
-> The status paragraphs below are kept as written: their measurements and `file:line` citations are of August 2026 and no longer match the tree.
+> The status paragraphs below are kept as written, but for notes added on 2026-12-29: their measurements and `file:line` citations are of August 2026 and no longer match the tree.
 >
-> **Status (2026-08-18): PROPOSED, NOT IMPLEMENTED.** No code in this repo implements record update;
+> **Status (2026-08-18, true until 2026-12-11): PROPOSED, NOT IMPLEMENTED.** No code in this repo implements record update;
 > `alice WITH age IS 31` is a type error on `unstable` today (`IllegalAppNamed`, reproduced in §1.2).
 > Every measurement below was taken on `origin/unstable` @ `afcef88f` using the installed
 > `~/.local/bin/l4`, and every `file:line` was opened. Sections marked **MEASURED** are runs whose
@@ -27,9 +133,10 @@
 > machine crashes on `Nothing` (`EvaluateLazy/Machine.hs:856-858`).
 >
 > **Seed:** a user question — "in haskell if i want to update a record i give the name of the
-> existing record and i give overrides in braces. in l4 is there a similar syntax?" The answer today
-> is no, and `skills/writing-l4-rules/references/drafting-patterns.md:511` documents that as a
+> existing record and i give overrides in braces. in l4 is there a similar syntax?" The answer in
+> August 2026 was no, and `skills/writing-l4-rules/references/drafting-patterns.md:511` documented that as a
 > **gotcha** with two workarounds. This spec asks whether the gotcha should become a feature.
+> _(It has: that page now teaches `BUT WITH`.)_
 
 ---
 
@@ -39,7 +146,7 @@ Give L4 an update form whose head is a **value** of record type, spelled with a 
 
 ```l4
 alice MEANS Person WITH name IS "Alice", age IS 30, email IS "a@x.com"   -- construction (today)
-older MEANS alice BUT WITH age IS 31                                     -- update (proposed)
+older MEANS alice BUT WITH age IS 31                                     -- update (proposed here; built, B1)
 ```
 
 The seed request (smucclaw#438) was for the bare `alice WITH age IS 31`. R2 rules against that and
@@ -52,6 +159,8 @@ subset; everything else carries through from the base).
 ---
 
 ## 1. What exists today — MEASURED
+
+_(August 2026. Re-run on 2026-12-29: what §1.2 to §1.7 show about `WITH` still holds, on `main` 1.7.126 and on `unstable`; only the wording of two refusals has changed on `unstable`.)_
 
 ### 1.1 The parse already succeeds; the type checker is what refuses
 
@@ -114,7 +223,8 @@ $ l4 check partial.l4          # alice MEANS Person WITH name IS "Alice"   (age 
 ```
 
 That is `IncompleteAppNamed`, raised by `supplyAppNamed` (`TypeCheck.hs:2978-2980`). Construction
-and update **disagree about completeness**, and §4 (R4) has to say where that fork lives.
+and update **disagree about completeness**, and §7 (R4) has to say where that fork lives.
+_(As built, a `BUT WITH` list has a check of its own, and a `WITH` list is still required to be complete.)_
 
 ### 1.4 L4 already resolves same-named `WITH` heads by field-name set — MEASURED
 
@@ -140,6 +250,7 @@ Both `Person`s are in term scope simultaneously; the `{name, age}` field set sel
 constructor and the `{n}` field set selects the function. **The disambiguation channel the proposal
 needs already exists and already works.** It also means update becomes one more candidate in that
 fork, which is a cost — see §7.
+_(As built it is no candidate there: the word `BUT` decides in the parser, R2.1.)_
 
 ### 1.5 Computed fields re-derive; the value stores only stored fields — MEASURED
 
@@ -184,10 +295,12 @@ The second is a direct consequence of the field list being **open-tailed** — s
 `jl4-core/src/L4/Print.hs:835`, `AppNamed{} -> True  -- \`R WITH a IS 1\` — open field list`. A
 trailing `WITH` cannot attach because the comma-separated field list keeps consuming. R5 must rule
 on whether either is worth changing.
+_(It ruled that neither is, except with brackets: B2.)_
 
 ### 1.7 The directive `WITH` does not collide — MEASURED
 
-`Parser.hs:613` uses `TKWith` in `#CONTRACT <expr> AT <expr> WITH <events>`. A parenthesised
+`Parser.hs:613` uses `TKWith` in `#CONTRACT <expr> AT <expr> WITH <events>`
+_(only `#TRACE` is read now; `#CONTRACT` is a parse error on `main` and on `unstable`, 2026-12-29)_. A parenthesised
 `AppNamed` inside a `#TRACE` is unambiguous today:
 
 ```l4
@@ -263,6 +376,8 @@ And the file **already apologises for the absence in a comment** — `jl4-core/l
 ```l4
 -- Note: L4 constructs new records rather than updating in place.
 ```
+
+_(Reworded on 2026-12-10: it now says that the file was written before `BUT WITH`. The functions still spell every field, `STF_IP` among them.)_
 
 A shipped stdlib file carrying an apology for a missing language feature is good qualitative
 evidence — but **discount it, and here is why.** `actus.l4` is the _umbrella_ module, and **nothing
@@ -347,6 +462,7 @@ readability that is the whole reason L4 has named record fields**, and it does s
 scenario/fixture sections a lawyer is most likely to read.
 
 Under the proposal the same scenario keeps its labels, and one canonical base replaces N factories:
+_(this example is in the spelling of 2026-08-18; as ruled and built it is `BUT WITH`, on a record named `an appeal` and not on the rule of that name quoted above)_
 
 ```l4
 `a UK-born child` MEANS PersonProfile WITH ...19 fields, once...
@@ -405,7 +521,9 @@ right throughout.)
 > **R3.1** that node is elaborated by a _late_ pass, so every row below except `Print.hs` and
 > `TypeCheck.hs` (which checks `Update` itself and hosts §5.7's `subjectOfActionExpr` arm) still
 > only ever _sees_ the total `AppNamed` it already handles. The arms are one-liners; the
-> behaviour is unchanged. The rightmost column is kept in the bare-`WITH` framing because that is the
+> behaviour is unchanged.
+> _(As built that is not so. The evaluator expands the node itself, and `Nlg.hs`, `Export/Document.hs`, `Desugar.hs` and `Viz/AtomKey.hs` also have cases for it that do real work; §9.1.)_
+> The rightmost column is kept in the bare-`WITH` framing because that is the
 > analysis that produced R3.1, and R3.1 is the reason the radius collapses — except two cells
 > corrected 2026-08-20 (`Nlg`, `Export/Document`) where the bare-`WITH` claim would actively mislead
 > under R3.1.
@@ -435,6 +553,8 @@ right throughout.)
 
 Two of these deserve emphasis because they are the ones a reviewer will assume are blockers:
 
+_(As built, the DMN exporter first expands the copy into the full record, so the guard below is met and the copy is written as a FEEL context; R7.)_
+
 **DMN is not a blocker; it fails safe.** `jl4-core/src/L4/Dmn/Lower.hs:1980-1984` gates the
 record-construction lowering on a three-way conjunction:
 
@@ -448,8 +568,10 @@ AppNamed _ r nes _
 An update head is not in `neRecordCtors` and its field list is partial, so it fails all three
 independently and falls through to `verbatim e`, reported **Blocking**. It cannot silently emit a
 context with missing entries — which the comment above that arm says was the whole point of the
-guard ("a missing entry would answer null where L4 has a value"). R6 rules on whether to do better
+guard ("a missing entry would answer null where L4 has a value"). R7 rules on whether to do better
 than Blocking.
+
+_(The next paragraph is about the bare `WITH` that R2 rejected. As built, `prettyLayout` has a case for `BUT WITH` and puts in brackets where the printed line needs them, §9.1; the exact printer did not change.)_
 
 **Neither printer changes.** CLAUDE.md §3.2 warns that `L4.Print.prettyLayout` must re-parse and
 re-type-check across ~300 files with **no exclusion list permitted**. Because update prints as
@@ -503,12 +625,13 @@ The answer is that the two are **not competitors**: the ledger records _that a c
 whom, when_; record update names _a different value_. `older` is not `alice` mutated — it is a
 second value that happens to agree with `alice` on two fields out of three. §6/R7 requires the
 documentation to say this in one sentence at the point of introduction.
+_(No ruling in §7 does. The user's page says it all the same: "it never edits the first one".)_
 
 ### 4.3 The argument that survives: scenario variation, and it is the one L4 is _for_
 
 L4's pitch rests on scenarios-as-tests — each party naming the dozen situations it cares about, and
 those becoming runnable tests across drafts. §1.5 measured what makes that cheap: changing one
-**stored** field re-derives every **computed** field beneath it. `alice WITH \`as at year\` IS 2030`
+**stored** field re-derives every **computed** field beneath it. ``alice BUT WITH `as at year` IS 2030``
 is a counterfactual, evaluated, with the derivation intact.
 
 Today each counterfactual costs a full record respelling, which is why the corpus reaches for
@@ -526,6 +649,7 @@ and not going away. And it is not alone: the live legal corpus carries the same 
 `jl4/examples/legal/charities-cleanroom/charity-test.l4:678`, _"Full record literals: L4 has no
 record-update operator, so each scenario spells every field."_ (Found 2026-08-20 while verifying
 §2.2's citation of that file.)
+_(On 2026-12-29 the first comment is reworded, see §2.1. The second still stands, in `jl4/examples/canon/je/charities-2014/charity-test.l4`, and is no longer true.)_
 
 ---
 
@@ -558,10 +682,12 @@ p MEANS Pair WITH x IS alice WITH y IS 2          -- inner WITH attaches to `ali
 **Today this mis-parse is caught — but only because the OUTER construction is total.**
 `IncompleteAppNamed` is the sole diagnostic standing between the drafter and a silently swallowed
 field.
+_(On 2026-12-29 both `main` and `unstable` also report that `alice` is not a function.)_
 
 **Predicted (not measured — update does not exist yet):** when the outer head is itself an _update_,
 the field list is partial by design, so a slurped field is simply not updated and **nothing is
 reported**. `claim WITH x IS alice WITH y IS 2` would silently drop the `y` update.
+_(As built nothing is dropped: an inner list with commas is refused, B7, and with one field there is no comma to lose.)_
 
 **Disposition (2026-08-19): survives R2, and is answered by R6.** A keyword does not stop the slurp —
 `x IS y BUT WITH f IS v, z IS 3` still lets the inner list eat the comma — but because `BUT WITH` is a
@@ -596,6 +722,7 @@ to "update a NUMBER".
 `Person BUT WITH …` is unambiguously an update of the local and construction is spelled
 `Person WITH …`. The finding is retained because it is the single sharpest argument for the keyword
 and would return immediately if the bare-`WITH` surface were revived.
+_(Re-run on 2026-12-29: `unstable` still refuses the program above, and `main` 1.7.126 accepts it.)_
 
 This corrects the optimistic reading in §1.4: **top-level** same-named definitions resolve fine by
 field set (measured there), but a **`GIVEN`/local** binder shadows the constructor entirely
@@ -635,6 +762,7 @@ and `Owed` disagree about the field set. R4 must restrict update heads to values
 quoted. Under R2 they read `red BUT WITH …` and `p BUT WITH …`, and the keyword does **not** help
 here — this is the one major hazard a keyword leaves entirely untouched, which is why R4's
 single-constructor gate is load-bearing rather than belt-and-braces.)
+_(As built both are refused, `check/update-base-not-record`, B4.)_
 
 ### 5.4 The totality argument — raised as fatal, and it does NOT survive
 
@@ -672,22 +800,23 @@ The six are `EULER`, `TAN_EPSILON`, `Month`, `foo`, `baz` (none record types —
 So the collision is a theoretical hazard at **measured frequency zero**, and the safe tweak costs
 nothing: **keep today's ambiguity error whenever a name resolves to both a constructor and a value.**
 That is the status quo, so nothing regresses and nothing is silently chosen.
+_(Not needed once R2 chose a keyword.)_
 
 ### 5.5 The ledger collides on the pun, not on the semantics
 
-`specs/done/STATE-AS-LEDGER-SPEC.md:52` says, verbatim:
+`specs/done/STATE-AS-LEDGER-SPEC.md:147` says, verbatim:
 
 > `RECORD`/`COMMIT` also name the append-only semantics honestly — you do not _update_ a record,
 > you add to it (D2).
 
 and Decision **D2** at `:92` is a **CONFIRMED, shipped** ruling. Taken at face value this reads as a
-standing prohibition. It is not: D2 governs **ledger state cells**, and the _same sentence_ cites
+standing prohibition. _(`main` has no ledger and none of its words, 2026-12-29.)_ It is not: D2 governs **ledger state cells**, and the _same sentence_ cites
 `Foo WITH field IS value` **approvingly**, as the model for the ledger's own syntax. "Record" there
 is the ledger sense (a record _of what happened_), not the data-type sense.
 
 So the collision is **terminological, and therefore an optics risk rather than a design bar** — but
 it is a real one, because the sentence a lawyer will read says "you do not update a record". Any
-documentation must disambiguate the two senses at the point of introduction.
+documentation must disambiguate the two senses at the point of introduction. _(The user's page does not, 2026-12-29.)_
 
 The stronger form of the objection — that the two would sit "one token apart in the same visual
 slot" — is **false, and measured false**. The ledger write requires a _quoted cell name_:
@@ -703,12 +832,14 @@ slot" — is **false, and measured false**. The ledger write requires a _quoted 
     expecting String Literal, quoted cell name, or space token
 ```
 
-`RECORD <party>'s "<cell>"` names a **party and a cell**; `<value> WITH <field> IS v` names a
+`RECORD <party>'s "<cell>"` names a **party and a cell**; `<value> BUT WITH <field> IS v` names a
 **value and a field**. They are not substitutable, today or under the proposal.
 
 ### 5.6 ⚠️ Precedent: the last feature that touched this machinery was reverted
 
-This is the risk with a track record. `specs/todo/TYPICALLY-DEFAULTS-SPEC.md:14-41`:
+_(Under R2 the keyword adds no candidate anywhere, R3. `TYPICALLY` itself has since been removed from `unstable`, legalese/l4-ide#1448, and `main` has no such word.)_
+
+This is the risk with a track record. `specs/todo/TYPICALLY-DEFAULTS-SPEC.md:18-45`:
 
 > An initial full implementation of TYPICALLY was attempted on branch `mengwong/635` but was
 > **reverted due to a critical heisenbug in the type checker's name disambiguation logic.** … The bug
@@ -728,7 +859,7 @@ candidate would widen `cands` at every `WITH` site** — which is the shape of c
 the revert, and which the review's `appnamed-fork-blowup` finding independently flags against the
 measured smucclaw#929 exponential (CLAUDE.md notes that history).
 
-**§6/R3 rules against ever doing that**, and §1.4 plus `resolveTerm'` show why it is unnecessary.
+**§7/R3 rules against ever doing that**, and §1.4 plus `resolveTerm'` show why it is unnecessary.
 
 ### 5.7 The deontic subject is recovered from the fields written at the call site
 
@@ -754,7 +885,7 @@ The real hazard is narrower and survives: **this traversal only sees the fields 
 site.** A partial update that _omits_ the party field — the common case, since the party is exactly
 the thing you would carry through unchanged — leaves no party-typed value in `nes` at all, and the
 subject becomes unrecoverable. Any implementation must consult the base value's fields here, not
-just the written ones. (Predicted, not measured: update does not exist yet.)
+just the written ones. (Predicted, not measured: update did not exist yet.)
 
 **Disposition (2026-08-19): OPEN, and re-opened deliberately.** The first R3.1 dissolved this by
 elaborating inside the checker, so this traversal only ever saw a total `AppNamed`. The re-ruled
@@ -763,6 +894,7 @@ R3.1 elaborates **late**, and `subjectOfActionExpr` runs **during** checking —
 fidelity, and it is one function.
 
 **ANSWERED 2026-12-10, see §9.1.**
+_(As built, see "When `main` has a check of who performs an act". The function is now `performerOfExpr`. An act that is itself a `BUT WITH`, with no name of its own, is still not read (legalese/l4-ide#1566).)_
 
 ---
 
@@ -815,7 +947,7 @@ The corrected demand (§2.2: 43 factories, 588 field lines spelled to vary 154, 
 concentrated in `bna.l4`/`regcf-denovo.l4`/the Jersey charities files) plus §2.3 (the workaround
 **destroys named fields**, degrading call sites to `` `an appeal` TRUE FALSE FALSE FALSE ``) clears
 the bar. The blast radius is small (§3): 18 modules match `AppNamed`, and under R2+R3.1 all but two
-need only one-line `-Werror` arms. _(Corrected 2026-08-20: this sentence originally said the surface
+need only one-line `-Werror` arms _(as built more than two do real work, see the note in §3)_. _(Corrected 2026-08-20: this sentence originally said the surface
 was "byte-identical to construction, so neither printer nor the exact-printer changes at all" — true
 of the superseded bare-`WITH` surface only. Under R2 the lexer, the parser and `prettyLayout` all
 change, deliberately — §9 calls the printer arm "the point".)_
@@ -859,6 +991,8 @@ one, and it dissolves rather than mitigates:
 | `comma-slurp` (§5.1)            | R6's rule modifies the **existing** `WITH` production            | R6's rule applies to a **new** production, so it _cannot_ break an existing file — structurally zero churn, not measured-zero |
 | §5.4's residual legibility cost | a reader must resolve the head to know whether the list is total | **dissolved** — total and partial are visibly different syntax                                                                |
 
+_(As built the second row is true only between a copy and a construction. A name with two meanings, a `Person` and a `Dog`, is still settled by trying each with the fields written, B4; checking `n BUT WITH k IS JUST (n BUT WITH …)` on such a name took 0.3 s nested 12 deep, 1.1 s at 14 and 4.0 s at 16, on 2026-12-29.)_
+
 The last row is worth pausing on, because §5.4 spent a lot of effort measuring the collision
 frequency at zero in order to argue the legibility cost away. A keyword makes the argument
 unnecessary: you can see which one you are reading.
@@ -884,13 +1018,16 @@ That sentence is `BUT WITH`.
 | `BUT` in the lexer keyword table (`Lexer.hs:245-332`) | **free**                                                                                                                                                                                                                                                      |
 | uppercase `BUT` in the 749 `.l4` files                | 10 occurrences — **all** inside `--` comments or backticked `§§` titles                                                                                                                                                                                       |
 | `BUT` as a **bare token** anywhere in the corpus      | **0**                                                                                                                                                                                                                                                         |
-| `<expr> BUT WITH …` today                             | **already a parse error** — and the error lands on `WITH`, with `BUT` consumed as an identifier                                                                                                                                                               |
+| `<expr> BUT WITH …` today                             | **already a parse error** — and the error lands on `WITH`, with `BUT` consumed as an identifier _(not so on `main` now, see below)_                                                                                                                           |
 | claimed by any sibling spec                           | **no** — `SUBJECT-TO-NOTWITHSTANDING-SPEC.md` enumerates `SUBJECT TO`, `NOTWITHSTANDING`, `DESPITE`, `EXCEPT WHEN`, `WITHOUT AFFECTING`, `QUALIFIED BY`, `PROVIDED`, `UNLESS`; `BUT` appears nowhere, and its §512 moves _away_ from more connective keywords |
 
 The fourth row is the one that matters for compatibility: because any program containing
 `<expr> BUT WITH` **already fails to parse**, reserving `BUT` cannot silently change the meaning of
 a program that compiles today. It can only break a bare-token use of `BUT` as an identifier, and
 there are none.
+_(True at `afcef88f` and no longer true of `main`.
+On `main` 1.7.126 names in a row are read as a call, so `alice BUT WITH age IS 31` parses and the type checker refuses it; and where a file defines a function `BUT`, `f BUT WITH x IS 1` parses, checks and gives an answer.
+Reserving the word still changes no answer silently, because the definition of `BUT` then fails to parse.)_
 
 **House style fits.** L4 already builds multi-word constructs from individually reserved words —
 `GREATER`+`THAN`, `AT`+`LEAST`/`MOST`, `FOLLOWED`+`BY` (`Lexer.hs:301-311`). `BUT`+`WITH` is that
@@ -933,6 +1070,7 @@ That is the honest price, and R2.1 is the argument that it is worth paying. Unde
 those 19 arms are trivial — the node is elaborated away before anything downstream can see it — so
 the cost is 17 one-line cases, two real arms (`Print.hs`; `TypeCheck.hs`, per R3.1), and a forced
 read of each consumer, not 19 real ports.
+_(As built the count was higher and the read was not forced: see the notes in §3 and at R3.)_
 
 #### The rival that nearly won: auto-derived withers
 
@@ -971,11 +1109,12 @@ over the constructor-factory workaround is that the factory's call sites decay i
 positional arguments; a wither chain decays the same way.
 
 **Held as a designed, demand-triggered fallback**: if R3's resolution knobs regress anything
-(§8.2/§8.3), withers are the retreat, and this paragraph is the design.
+(§8.2/§8.3), withers are the retreat, and this paragraph is the design. _(Not built.)_
 
 Also ruled: **`#438`'s second ask, "support for colons please", is already shipped** —
 `Parser.hs:689`, `separator = spacedKeyword_ TKIs <|> hidden (spacedSymbol_ TColon)`; verified,
 `Person WITH name: "Alice", age: 30` evaluates. The issue should be updated to say so.
+_(Done: it was closed on 2026-12-11 with a comment that says so. A colon works in a `BUT WITH` list too.)_
 
 ### R3 — Disambiguation lives in the PARSER. New AST node, elaborated LATE. Ruled 2026-08-19.
 
@@ -989,7 +1128,10 @@ Also ruled: **`#438`'s second ask, "support for colons please", is already shipp
   (`Syntax.hs:248`). **Not a flag.** A flag would compile silently in all 18 consumers of §3; a new
   constructor makes `-Wall -Werror` turn each into a forced question. The sharpest instance is
   `Dmn/Lower.hs:1980-1984`, whose record→FEEL guard is a totality conjunction: a partial `AppNamed`
-  fails it silently and emits pretty-printed L4 inside a FEEL literal, and no test catches that. _(Naming ruled
+  fails it silently and emits pretty-printed L4 inside a FEEL literal, and no test catches that.
+  _(As built the compiler does not force the question everywhere: most code that looks at the shape of an expression ends in a catch-all case, so a consumer that forgets a `BUT WITH` still compiles; §9.1.
+  The constructor has a fourth part, which record it rebuilds.)_
+  _(Naming ruled
   2026-08-24: earlier drafts called the node `Restate` — the judge's rejected keyword imported into
   the compiler. R2.2's register argument applies internally too: constructor names leak into `Show`
   output, diagnostics and contributor vocabulary, and `RESTATED WITH` is the named fallback surface,
@@ -998,7 +1140,7 @@ Also ruled: **`#438`'s second ask, "support for colons please", is already shipp
   because `RECORD` already carries the ledger sense in L4 and appears in traces (§5.5); a third
   sense of "record" would compound the pun.)_
 - **Type checker.** `Update` gets a real `inferExpr` case — it has to, for R4's gates — and
-  **survives into the returned module**. It is elaborated by a later pass; see R3.1, which was
+  **survives into the returned module**. It is elaborated by a later pass _(as built, the evaluator does without the pass, see R3.1)_; see R3.1, which was
   re-ruled on 2026-08-19 and is the ruling that pays for everything else.
 - **Head resolution.** The head resolves as an ordinary term, then must be a **value binding of
   single-constructor record type** (R4). A `TermKind`/type filter is still wanted here, and
@@ -1007,7 +1149,7 @@ Also ruled: **`#438`'s second ask, "support for colons please", is already shipp
   filters had to be tuned so as not to regress programs that compile today; here they cannot regress
   anything, because **no existing program uses this syntax**. That removes §8's second and third kill
   criteria outright. R3.2 holds the measured witness for why the filter is wanted, and the `InfVar`
-  fail-safe.
+  fail-safe. _(As built there is no filter: it was not needed, §9.1.)_
 
 **What this ruling no longer needs.** The 2026-08-18 design turned on three knobs at the `AppNamed`
 head — `LocalsSpareSelectors`, the smucclaw#929 `viab` filter, and the `TermKind` predicate — chosen
@@ -1015,13 +1157,15 @@ specifically to avoid widening the overload fork, because the last change to tha
 (`TYPICALLY`, §5.6) was reverted for a heisenbug. **Under `BUT WITH` there is no fork to widen**, so
 the precedent in §5.6 stops being a live risk rather than being mitigated. The knobs are recorded
 here as the road not taken, and because they are exactly what a future bare-`WITH` revival would
-need.
+need. _(As built there is no fork between a copy and a construction, but a name with two meanings still makes one; see the note in R2.1.)_
 
 #### R3.1 — Elaborate update LATE, not in the checker. Re-ruled 2026-08-19.
 
 > **This reverses the first R3.1**, which elaborated inside `checkProgram` so that
 > `CheckResult.program` contained no `Update` at all. That was wrong in a way the earlier draft did
 > not notice, and the whole of Q3 was a symptom of it.
+
+_(As designed. As built, `Update` does survive in the checked module, but there is no second projection: each translator runs the pass on the module it is handed, and the evaluator expands a copy when it reaches it; §9.1.)_
 
 **The ruling.** `Update` **survives into `CheckResult.program`**. A dedicated pass —
 `elaborateUpdates :: Module Resolved -> Module Resolved` — produces a _second_ projection, and the
@@ -1065,6 +1209,8 @@ not hypothetical either: the computed-field desugar runs at that placement and i
 | `jl4-mlir` slot layout                                                      | fed a partial field list                       | fed the complete list it already assumes                           |
 | `Export/Document`, `Nlg`, `StateGraph`, `OpenFisca`, `EvaluateLazy/Machine` | each needs a partial-aware arm                 | **unchanged — the shape they see is unchanged**                    |
 
+_(As built the last row is wrong of `Export/Document`, `Nlg`, the state diagrams and the evaluator: the first three take the `BUT WITH` as written and the evaluator has a case for it. The next paragraph's count is wrong for the same reason.)_
+
 Of §3's 18 `AppNamed` consumers, exactly **two** get real `Update` arms: `Print.hs`, and
 `TypeCheck.hs` — which by R3's own terms checks `Update` (`inferExpr`) and hosts §5.7's
 `subjectOfActionExpr` arm. _(Corrected 2026-08-20: an earlier draft said "exactly one — `Print.hs`",
@@ -1088,18 +1234,19 @@ question never arises — the printer prints the `Update` it was given.
 Caramelisation remains worth building **later, for a different payoff**: it would re-sugar the **40
 hand-written identity-copy sites** already in the corpus (§2), so `l4 batch` on `actus.l4` would emit
 `BUT WITH` for code written before the feature existed. That is decoupled from correctness, and it is
-filed as such.
+filed as such. _(Not built.)_
 
 **The cost, stated plainly.** Three things get worse than under early elaboration:
 
 1. **A second projection on `CheckResult`, and the discipline to use the right one.** Make that a
    type error rather than a convention — a newtype around the elaborated module, produced only by
    `elaborateUpdates`, and demanded by the evaluator and backend entry points.
+   _(Neither the projection nor the newtype was built, §9.1.)_
 2. **§5.7 re-opens.** `subjectOfActionExpr` (`TypeCheck.hs:1683`) recovers the deontic party from the
    fields written at the call site, and it runs **during** checking — before any elaboration. So it
    needs a real `Update` arm that consults the base's declaration when the party field is carried
    rather than written. Early elaboration would have dissolved this; late elaboration does not, and
-   pretending otherwise is exactly the drift CLAUDE.md §1 warns about.
+   pretending otherwise is exactly the drift CLAUDE.md §1 warns about. _(Built, see "When `main` has a check of who performs an act".)_
 3. **Human-facing backends verbalize the elaboration, not the delta** _(added 2026-08-20)_. `Nlg`
    renders `AppNamed` as `<head> "where" <fields>` (`Nlg.hs:209`), so the bare-`WITH` design would
    have read "alice where age is 31". Under R3.1, `Nlg` and `Export/Document` consume the elaborated
@@ -1107,7 +1254,7 @@ filed as such.
    and email is alice's email" — the author's delta framing is lost precisely in the renderings
    meant for lawyers. **Accepted for v1.** If it grates in practice, feed those two consumers the
    unelaborated projection instead; the price is a real `Update` arm in each, and nothing else
-   changes.
+   changes. _(That is what was built: both show the `BUT WITH` as written, B10.)_
 
 **Three obligations on the check and the elaboration, all easy to miss** _(rewritten 2026-08-20: an
 earlier draft listed two obligations here that belonged to the superseded bare-`WITH` design — the
@@ -1134,6 +1281,9 @@ bare-`WITH` material now lives, reframed, in R3.2)_:
    gets no such help, so `elaborateUpdates` must compute the permutation itself — trivially
    `Just [0..n-1]` if it spells fields in declaration order, but forgetting it is a crash on the
    first evaluated update, not a type error.
+
+_(As built all three are met: B8, then B5 and B6, then the order slot, filled in declaration order.
+For the second, the check does call `findOptionallyNamedType`, for the unknown field and the computed one, and so has its fault too: see "Known faults".)_
 
 #### R3.2 — Head resolution: the two-bindings witness, and the `InfVar` fail-safe. Added 2026-08-20.
 
@@ -1166,12 +1316,12 @@ at risk, which is precisely R2.1's point. The live question is the head of `acme
 Company function.** That is what R3's `TermKind`/type filter at the head is for —
 `resolveTermFilteredIn`'s `viab` knob, aimed the opposite way from construction's (keep value-typed
 candidates, not `Fun`-typed ones) — and R4's single-constructor gate then applies to the type it
-selects. Because no existing program parses as `BUT WITH`, no tuning of this filter can regress a
+selects. _(As built the head does resolve to the Person, giving `Person OF "Acme Person", 31`, and with no such filter; §9.1.)_ Because no existing program parses as `BUT WITH`, no tuning of this filter can regress a
 program that compiles today.
 
 **Fail safe on `InfVar`.** When the head's type is still an inference variable at the `Update`
 check, reject with the new named diagnostic ("cannot update a value whose type is not yet known —
-annotate the head") rather than guessing a constructor. This follows the convention already in the
+annotate the head") rather than guessing a constructor _(built, in other words: `check/update-base-type-unknown`; it also refuses a definition further down the file that has no `GIVETH`, which nobody foresaw here, see "Known faults")_. This follows the convention already in the
 file — `isPrimitiveType` has `InfVar{} -> False -- Unknown type, don't skip analysis`
 (`TypeCheck.hs:2933-2936`). Update fires only on a concrete record type. _(The earlier draft said
 "keep today's `IllegalAppNamed`" here — a bare-`WITH`-ism: that error's text, "you are trying to
@@ -1198,8 +1348,9 @@ unambiguously an update.)_
   16→20, `adult` FALSE→TRUE) and the value carries only stored fields. The
   `SuppliedComputedField` diagnostic already exists and already fires clearly:
   _"The field `age` is a computed field and cannot be supplied in a record constructor."_ Reuse it
-  verbatim, adjusting the wording for update.
-- **A sibling computed field cannot be an update base.** `Desugar.hs:351-352` rewrites only `nes` and
+  verbatim, adjusting the wording for update. _(As built it says "cannot be given a value here", after `WITH` too; `main` still has the old words.)_
+- _(As built the next point is not so: a sibling field can be copied, as `after the move` in `record-update.l4` does; §9.1.)_
+  **A sibling computed field cannot be an update base.** `Desugar.hs:351-352` rewrites only `nes` and
   passes the head `n` through untouched, so `home WITH city IS "Zurich"` inside a computed-field body
   fails. It fails _loudly_ (twice), and it fails identically today, so this is a **documentation
   obligation**, not a defect — but the current message says "this is most likely an internal error",
@@ -1212,7 +1363,7 @@ general head was AST-shaped: `AppNamed`'s head is a `Name` (`Syntax.hs:248`), an
 `Expr` would have touched exact-printing, `prettyLayout`'s 300-file round-trip (CLAUDE.md §3.2,
 **no exclusion list permitted**), the lazy machine, `Dmn/Lower` and `OpenFisca/Lower`. R3 dissolved
 all of that: `Update`'s head is **already `Expr n`**, and R3.1 keeps the node out of every one of
-those consumers. What actually remains is a **grammar** question — an unparenthesised general head
+those consumers _(not as built: `prettyLayout` has a case for the node, and so has the evaluator, §9.1)_. What actually remains is a **grammar** question — an unparenthesised general head
 (`alice's spouse BUT WITH age IS 31`) needs a precedence ruling for `'s` against `BUT WITH`, and
 nobody has designed or measured one. The restriction is therefore kept for v1 on grammar grounds,
 not AST grounds; loosening it later is Q4.
@@ -1276,6 +1427,8 @@ So the rule **must not** be "a nested `WITH` may not consume commas" — that wo
 because the inner `WITH` legitimately consumes _its own_ comma list. The outer list here is separated
 by **layout**, not commas (`lsepBy1` = `someLines`, `Parser.hs:1226-1233`), so nothing is ambiguous.
 
+_(As built the rule is wider: the checker does not look at how the enclosing list is separated, and two more places need brackets. Meng ruled on 2026-12-11 that it stays as built; B7, §9.1.)_
+
 **The rule bites only when the _enclosing_ field list is itself comma-separated.** Scanned for
 exactly that — a nested unparenthesised `WITH` whose enclosing field list also uses commas:
 **0 sites in 749 files.** The churn is genuinely zero, and now for a reason that will survive
@@ -1286,6 +1439,7 @@ someone re-checking it.
 > **Superseded in part by R3.1.** Backends consume the _elaborated projection_, so **no backend sees
 > an update at all**, and this whole ruling collapses to "nothing to do". What follows is the fallback if
 > R3.1 is not adopted — and the gap between the two columns is the best argument for adopting it.
+> _(As built there is one thing to do in each: call `elaborateUpdates` first. A translator that does not call it still compiles; §9.1.)_
 
 - **DMN**: the guard at `Dmn/Lower.hs:1980-1984` is a three-way conjunction (head ∈ `neRecordCtors` ∧
   arity ∧ exact field set). Without elaboration an update fails **all three independently** and falls
@@ -1299,7 +1453,7 @@ someone re-checking it.
 - **The deontic subject** (§5.7): `TypeCheck.hs:1683` recovers the party from the fields written at
   the call site, and it runs **during** checking, ahead of `elaborateUpdates`. So it needs a real
   `Update` arm that consults the **base value's** fields. This is the one consumer that late
-  elaboration does _not_ spare, and the one place where "carry through silently" is not safe.
+  elaboration does _not_ spare, and the one place where "carry through silently" is not safe. _(Built, see "When `main` has a check of who performs an act".)_
 
 ---
 
@@ -1314,7 +1468,7 @@ Stated so the spec is falsifiable. If any of these turns out to hold, R1 flips t
    (`:660,687,717,746,776`; the file's other two factories build `AdoptionCase`), rewrite
    the scenario block against one canonical base, and have a knowledge engineer who did not write
    either version say which they would maintain. This is cheap and should be done **before** the
-   implementation, not after. Materials and protocol: `RECORD-UPDATE-EXPERIMENT.md` beside this
+   implementation, not after. _(Waived by Meng on 2026-09-06 and never run, §9.)_ Materials and protocol: `RECORD-UPDATE-EXPERIMENT.md` beside this
    spec (prepared 2026-08-24; Version A extracted verbatim, Version B to be hand-written in the
    proposed syntax — the role assignment is recorded there).
 2. ~~**If the `LocalsSpareSelectors` switch at the `AppNamed` head regresses anything.**~~
@@ -1324,7 +1478,7 @@ Stated so the spec is falsifiable. If any of these turns out to hold, R1 flips t
 3. ~~**If the `viab` pre-filter reintroduces the smucclaw#929 exponential.**~~ **RETIRED 2026-08-19
    by R2**, for the same reason. Note what this buys: the §5.6 `TYPICALLY` precedent — the reverted
    name-disambiguation heisenbug — stops being a live risk rather than a mitigated one, because
-   nothing in this design touches overload resolution.
+   nothing in this design touches overload resolution. _(Not so as built: a copy of a name with two meanings goes through it, and costs what an overloaded call costs; see the note in R2.1.)_
 4. ~~**If the bracketing rule (R6) costs corpus churn.**~~ **RETIRED 2026-08-19 by R2**: the rule
    attaches to a new production, so no existing file can be affected. The §R6 measurement is kept as
    what a bare-`WITH` revival would have to re-establish.
@@ -1334,17 +1488,19 @@ Stated so the spec is falsifiable. If any of these turns out to hold, R1 flips t
 
 ## 9. Implementation order
 
+_(Carried out: built in legalese/l4-ide#995, merged into `unstable` on 2026-12-11. Where the build differs from this plan is in §9.1 and in the notes below.)_
+
 Deliberately staged so the risky thing is provable before anything irreversible happens.
 
-| #   | step                                                                              | why here                                                                 |
-| --- | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------ |
-| 0   | ~~The §8.1 readability experiment on `bna.l4`~~ **WAIVED 2026-09-06**             | see the note below; R1 stands unfalsified and step 1 may start           |
-| 1   | Lexer: reserve `BUT`; parser: the `BUT WITH` alternative beside `namedApp`        | R2/R3 — the discriminator, before any semantics                          |
-| 2   | `Update` AST node + the 19 forced `Expr` arms; real `inferExpr` case + R4's gates | `-Werror` turns each consumer into a read; 17 of the arms are one-liners |
-| 3   | `elaborateUpdates` + the newtype'd second `CheckResult` projection                | R3.1 — late, so the printer and LSP keep the written form                |
-| 4   | `Update` arm in `subjectOfActionExpr` (§5.7)                                      | runs during checking, so late elaboration does not cover it              |
-| 5   | R3.1's obligations 1–3: head `LET`-binding, field-list checks, order slot         | correctness, not polish — see R3.1's obligations                         |
-| 6   | R6 bracketing rule; R5 parenthesised head                                         | both attach to the new production only                                   |
+| #   | step                                                                              | why here                                                                                        |
+| --- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
+| 0   | ~~The §8.1 readability experiment on `bna.l4`~~ **WAIVED 2026-09-06**             | see the note below; R1 stands unfalsified and step 1 may start                                  |
+| 1   | Lexer: reserve `BUT`; parser: the `BUT WITH` alternative beside `namedApp`        | R2/R3 — the discriminator, before any semantics                                                 |
+| 2   | `Update` AST node + the 19 forced `Expr` arms; real `inferExpr` case + R4's gates | `-Werror` turns each consumer into a read _(it did not, see R3)_; 17 of the arms are one-liners |
+| 3   | `elaborateUpdates` + the newtype'd second `CheckResult` projection _(not built)_  | R3.1 — late, so the printer and LSP keep the written form                                       |
+| 4   | `Update` arm in `subjectOfActionExpr` (§5.7)                                      | runs during checking, so late elaboration does not cover it                                     |
+| 5   | R3.1's obligations 1–3: head `LET`-binding, field-list checks, order slot         | correctness, not polish — see R3.1's obligations                                                |
+| 6   | R6 bracketing rule; R5 parenthesised head                                         | both attach to the new production only                                                          |
 
 **Step 0 was WAIVED by Meng, 2026-09-06** (rulings-bench card `D7-small-language-cluster`,
 sub-item D7.2, marked accept). His words, verbatim:
@@ -1362,7 +1518,7 @@ rather than a verdict.
 said R2's `BUT WITH` had "never been marked by Meng" — following the adversarial verdict, which had
 counted `(marked accept)` strings and found 0 in this file against 6 in `IMPLICIT-PROPS-DESIGN.md`.
 **That was a house-style difference read as a missing ruling.** `BUT WITH` **is** ruled, by him:
-`:822` records R2 as ruled 2026-08-19, and the commit that wrote it, `4193c42c`, is under his name,
+R2 above is recorded as ruled 2026-08-19, and the commit that wrote it, `4193c42c`, is under his name,
 titled "rule `alice BUT WITH age IS 31`, reversing R2", and carries both halves of the reasoning.
 Meng, 2026-09-06: _"BUT WITH was agreed; I thought it was settled."_ Nothing is owed. (Reserving
 `BUT` breaks **0** of 907 `.l4` files; the 5 grep hits are inside backticked section headings, which
@@ -1370,7 +1526,9 @@ are opaque to keywords.)
 
 **Also owed before step 2, and not done here:** §3's consumer census is stale — 18 `AppNamed`
 consumers when written, **21** now, including the new `dischargeModule` pass, whose order against
-`elaborateUpdates` is unruled.
+`elaborateUpdates` is unruled. _(Written 2026-09-06. As built the discharge comes first, §9.1.)_
+
+_(The next paragraph is the plan. As built the evaluator has a case that expands a copy when it is reached, each translator runs the pass itself, and `Nlg` and `Export/Document` have cases of their own; §9.1.)_
 
 **No step for the evaluator, and no step for any backend.** That is R3.1's dividend: elaboration
 happens before the checked module is returned, so `EvaluateLazy/Machine.hs`, `Dmn/Lower`, `jl4-mlir`,
@@ -1382,12 +1540,13 @@ expanded field set, DMN expansion-at-export, and the §5.7 deontic base-consulta
 `l4 batch` and the REPL re-emit `BUT WITH` as written; CLAUDE.md §3.2's 300-file round-trip then
 holds naturally, because the printed text is the text that parsed. `ExactPrint` is generic over the
 `Anno` (`ExactPrint.hs`, 42 lines, no per-constructor case), so `l4 format` needs no change at all.
+_(As built the round trip did not hold by itself: the printer writes the fields on one line with commas, and so has to add brackets that the author did not need; §9.1.)_
 
 **Optional, and deliberately not on this list:** the printer-side _caramelisation_ described in
 R3.1. It buys nothing for correctness now that elaboration is late; its payoff is re-sugaring the 40
 hand-written identity-copy sites already in the corpus. If it is ever built, CLAUDE.md §3.2.1's
 evaluation differential is a **hard gate**, not a nicety — that section exists because a printer-side
-rewrite once rendered two different expressions as the same string.
+rewrite once rendered two different expressions as the same string. _(Not built.)_
 
 Per CLAUDE.md §3.2.1, run the **evaluation differential** after step 3 even though no printer delta
 is expected — the property that matters is that a printed module still _means_ the same thing, and
@@ -1412,7 +1571,7 @@ Running the pass over the whole module before each evaluation, as R3.1 describes
 The printers, the editor, the ladder and state diagrams, `l4 format`, `l4 nlg` and `l4 render` take the module as written, which also discharges R3.1's cost 3.
 The checker's own analyses, the termination warnings among them, read the module as written too: their traversals go into the base and the fields of an update.
 `CliTest.RecordUpdate` requires the DMN export, the Catala export and the SMT scripts of a module with updates to equal those of the same module with the records written out.
-A trace shows the update as written and then the construction it stands for, with the name `_updateBase` where a base was bound.
+A trace shows the update as written and then the construction it stands for, with the name `_updateBase` where a base was bound _(so do the comments that `l4 export dmn-md` writes for what it leaves out)_.
 Most code that looks at the shape of an expression ends in a catch-all, so a new consumer that forgets to call the pass is not a compile error.
 
 **Order against `L4.Discharge`.**
@@ -1422,15 +1581,17 @@ Discharge turns a reference to a rule that reads a section `GIVEN` into a call, 
 **The performer of an action (§5.7).**
 It is the first actor in the base's fields with the written values put in their places, so an update that rewrites only a later actor field leaves the performer where it was. **(Claude)**
 An earlier reading, "the written fields win", would have made `aliceToBob BUT WITH to IS Carol` Carol's act.
-The base's fields are read in the order `subjectOfActionExpr` already reads a construction.
+The base's fields are read in the order `subjectOfActionExpr` already reads a construction _(since 2026-12-14 it is `performerOfExpr`)_.
 Where the base cannot be read (it is the result of a rule), the fields are taken in declared order and the check is given up at the first field carried over that could hold a party. **(Claude)**
+_(Since 2026-12-14 the check reads through a rule of the same file; a base that is an input, a field read, an `IF` or from another file still cannot be read, and is treated as this sentence says.
+A written performer that has to be worked out is not known either, and is not refused.)_
 Fixtures: `ok/record-update-actor.l4` and `not-ok/tc/record-update-actor.l4`.
 
 **R6.**
 The type checker refuses it (`check/update-needs-brackets`), so the rest of the module is still checked.
 It refuses an unbracketed `BUT WITH` that ends a field's value and separates its fields with commas.
 That includes the case where the enclosing list is laid out one field per line, which R6 says is not ambiguous: the checker does not look at the enclosing list. **(Claude)**
-An inner update with one field, or with one field per line, needs no brackets.
+An inner update with one field, or with one field per line, needs no brackets _(unless a comma follows it, which then counts as its own, B7)_.
 
 **Two more places that need brackets. (Claude)**
 In each, the first build parsed, checked and ran a program as something other than what the line appears to say.
@@ -1439,7 +1600,7 @@ Both are refused with the same code, each with its own message.
 - A record's `WITH` list that uses commas and ends the value of a field of a `BUT WITH`.
   In `inv BUT WITH payment IS Payment WITH amount IS 100, status IS "paid"` the new payment took `status`, and the invoice's own was left as it was.
   This is §5.1's path, which R6 as ruled does not cover.
-  Inside a record being built nothing changes: the outer record is then missing the field and says so, except where that field has a `TYPICALLY` value, which it takes silently, as it did before this change.
+  Inside a record being built nothing changes: the outer record is then missing the field and says so, except where that field has a `TYPICALLY` value, which it takes silently, as it did before this change _(`TYPICALLY` has since been removed)_.
 - A `BUT WITH` written as an input after `OF`.
   In `f OF a, b BUT WITH …` it changed `b` only.
   Only an input that is itself the update is refused.
@@ -1453,6 +1614,7 @@ A field value whose text would end in an update's comma list is bracketed, in a 
 `l4 nlg` and `l4 render` bracket an update where a field is read from it, where it is compared and where it is an input to a call, and they bracket a call that an update copies.
 `l4 render` also brackets one that is an item of a list; `l4 nlg` does not, so there its wording does not show where the update ends.
 `l4 nlg` brackets only the left side of a comparison, the side that words follow.
+_(Nor does `l4 nlg` bracket one that is the value of a field or a branch of an `IF`, 2026-12-29.)_
 The error for giving a computed field a value now says it "cannot be given a value here", for a construction as well as for an update.
 The new diagnostic codes are `check/update-base-not-record`, `check/update-base-type-unknown`, `check/duplicate-update-field` and `check/update-needs-brackets`.
 
@@ -1465,21 +1627,22 @@ A sibling field can be the base of an update inside a computed field, because th
 
 **The bracketed base.**
 The parser looks for `BUT` after it has read the bracket, instead of trying the update first and reading the bracket again when there is none.
+_(Added 2026-12-22: only the first item of a row can be copied this way, so in a call such as `` `combined age` (applicant BUT WITH age IS 44) applicant `` the row goes on after the bracket.)_
 
 **`BUT` as a name.**
 A search of every `.l4` file for `BUT` outside comments, strings, backticks and annotations found none before this change: this repository (`jl4/examples`, `jl4-core/libraries` and the rest), and `legalese/commons` at `4e6c48aec` (10,888 files).
 
-**Not done.**
+**Not done** _(and still not done on 2026-12-29)_**.**
 The comments in `jl4/experiments/`, `paper/case-studies/` and the vendored `jl4/examples/canon/` mirror that say L4 has no record update are unchanged.
 The canon ones have to be changed in `legalese/commons`.
 
 ## 10. Prior art in-tree
 
-- **smucclaw/l4-ide#438**, _"syntax for record updates (e.g. RecordInstance WITH)"_ — open since
-  2025-05-19, labelled `enhancement, language design, ready-to-start`. **This spec is that issue.**
+- **smucclaw/l4-ide#438**, _"syntax for record updates (e.g. RecordInstance WITH)"_ — open from
+  2025-05-19 to 2026-12-11, when it was closed as built; labelled `enhancement, language design, ready-to-start`. **This spec is that issue.**
   Its example is `NewRecord MEANS OldRecord WITH bar IS 40` — i.e. the **bare** form. **R2 rules
   against the issue as filed**, for `NewRecord MEANS OldRecord BUT WITH bar IS 40`; when this lands,
-  update the issue with §R2.1/§R2.2 rather than closing it as asked-and-delivered. `kosmikus`
+  update the issue with §R2.1/§R2.2 rather than closing it as asked-and-delivered _(done)_. `kosmikus`
   commented: _"We could make this simpler by disallowing type-changing updates."_ R4's
   single-constructor gate and R3's concrete-type requirement together implement that suggestion; a
   type-changing update is not expressible under either.
@@ -1489,19 +1652,21 @@ The canon ones have to be changed in `legalese/commons`.
   presumptive evaluation). The two are complementary, not competing: defaults reduce what you must
   write at a _construction_; update reduces what you must write given an _existing value_. Neither
   subsumes the other, and #420's own status note says its `stateupdate` motivation is still blocked.
+  _(That was August 2026. `TYPICALLY` has since been removed from `unstable`, and `main` never had it. #420 was closed on 2026-12-17 when issues moved to another repository, not because it was settled.)_
 - `specs/done/STATE-AS-LEDGER-SPEC.md` D1/D2 — the append-only ledger. §5.5: terminological overlap
   only; D1 cites `Foo WITH field IS value` approvingly as the register to match.
 - `skills/writing-l4-rules/references/drafting-patterns.md:511` — documents the absence as a gotcha
   with the two workarounds. **Update this in the same PR as any implementation** (CLAUDE.md §4).
+  _(Done: it now teaches `BUT WITH`.)_
 - `jl4-core/libraries/actus.l4:70` — `-- Note: L4 constructs new records rather than updating in
 place.` Delete this comment when the feature lands; it is the file's own apology for its absence.
-  (Reworded 2026-12-10, §9.1.)
+  (Reworded 2026-12-10.)
 
 ## 11. Open questions
 
-| #   | question                                                                                          | what would settle it                                                                                                                                                                                                                                                                        |
-| --- | ------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Q1  | Should update be allowed to _widen_ to a supertype, or strictly preserve the head's type?         | kosmikus's #438 comment says disallow type-changing; R4 follows, but no one has tested whether a widening case exists in the corpus                                                                                                                                                         |
-| Q2  | Does the trace/provenance layer need an explicit node for carried-through fields?                 | `inherited-fields-have-no-trace-node` was **refuted** (derived values have no ledger entry today either), but no one has looked at what `#EVALTRACE` _prints_ for a chained update                                                                                                          |
-| Q3  | Should `l4 batch`/the REPL print an update back as `BUT WITH`, or as its elaborated construction? | **RESOLVED 2026-08-19 by the re-ruled R3.1.** As `BUT WITH`: elaboration is late, so the printer is handed the `Update` the author wrote. The alternative — a printer-side caramelisation recovering the surface from a construction — is described in R3.1 and deferred as optional sugar. |
-| Q4  | Should an unparenthesised projection head (`alice's spouse BUT WITH …`) be admitted later?        | Added 2026-08-20 (review). The AST already permits it — `Update`'s head is `Expr n` — so this is purely a precedence ruling for `'s` against `BUT WITH`; a designed precedence plus the §5.1 slurp analysis re-run against it would settle it. R5 holds the v1 restriction.                 |
+| #   | question                                                                                          | what would settle it                                                                                                                                                                                                                                                                                                                                                          |
+| --- | ------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Q1  | Should update be allowed to _widen_ to a supertype, or strictly preserve the head's type?         | kosmikus's #438 comment says disallow type-changing; R4 follows, but no one has tested whether a widening case exists in the corpus _(as built the type is preserved, B4)_                                                                                                                                                                                                    |
+| Q2  | Does the trace/provenance layer need an explicit node for carried-through fields?                 | `inherited-fields-have-no-trace-node` was **refuted** (derived values have no ledger entry today either), but no one has looked at what `#EVALTRACE` _prints_ for a chained update _(looked at on 2026-12-29: it prints the `BUT WITH`, then the full record, then the reading of each copied field that is needed; a bracketed record appears under the name `_updateBase`)_ |
+| Q3  | Should `l4 batch`/the REPL print an update back as `BUT WITH`, or as its elaborated construction? | **RESOLVED 2026-08-19 by the re-ruled R3.1.** As `BUT WITH`: elaboration is late, so the printer is handed the `Update` the author wrote. The alternative — a printer-side caramelisation recovering the surface from a construction — is described in R3.1 and deferred as optional sugar.                                                                                   |
+| Q4  | Should an unparenthesised projection head (`alice's spouse BUT WITH …`) be admitted later?        | Added 2026-08-20 (review). The AST already permits it — `Update`'s head is `Expr n` — so this is purely a precedence ruling for `'s` against `BUT WITH`; a designed precedence plus the §5.1 slurp analysis re-run against it would settle it. R5 holds the v1 restriction. _(Still open; a parse error on 2026-12-29, B2.)_                                                  |

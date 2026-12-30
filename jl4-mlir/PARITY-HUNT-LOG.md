@@ -5,6 +5,9 @@ say _what_ each fix does; this says _why the bugs existed_, _how they were found
 _what was tried and rejected_, and _what is still open_. Read this first, then the
 commits.
 
+The counts below are of June and July 2026 and were not all measured again; the state in December 2026, for a reader who starts from `main`, is in [the compiled backend](../specs/as-built/ladder-and-compiled-backend.md).
+Since October 2026 no answer is "byte-identical", because the service adds a field (`presumed`) that this backend does not; the values are equal.
+
 | commit     | what                                                                                                           |
 | ---------- | -------------------------------------------------------------------------------------------------------------- |
 | `7c61c21f` | the hunt: curated `cases.json` across the corpus                                                               |

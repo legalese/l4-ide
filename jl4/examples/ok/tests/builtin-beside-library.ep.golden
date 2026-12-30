@@ -1,0 +1,96 @@
+IMPORT prelude
+
+§ `A built-in operator that a library also gives a meaning`
+
+-- legalese/l4-ide#1526. The prelude gives sets a `+`, a `-` and an `=`.
+-- Where nothing says what an operator's operands are, the built-in meaning is
+-- the one read. A library's meaning is read where an operand is known to be of
+-- the type it takes. The daydate and time libraries are in
+-- builtin-beside-date-libraries.l4 and builtin-beside-time-library.l4, and the refusals in
+-- not-ok/tc/builtin-beside-library.l4.
+
+§§ `Nothing says what the inputs are: the built-in meaning`
+
+-- The inputs of `total` and `difference` are numbers, from the `+` and the `-`.
+`total` MEANS
+  GIVEN x, y
+  YIELD x + y
+
+`difference` MEANS
+  GIVEN x, y
+  YIELD x - y
+
+#EVAL `total` 2 3
+#EVAL `difference` 7 3
+
+-- `=` takes any type, so a rule has to say which one, as the calls in
+-- `one is two` and `a is a` do; a `#EVAL` alone is not kept by every tool that
+-- reprints a module. A rule with no stated types has one type for its inputs in
+-- the whole file.
+`same number` MEANS
+  GIVEN x, y
+  YIELD x EQUALS y
+
+`same word` MEANS
+  GIVEN x, y
+  YIELD x EQUALS y
+
+`one is two` MEANS `same number` 1 2
+`a is a` MEANS `same word` "a" "a"
+
+#EVAL `one is two`
+#EVAL `a is a`
+
+§§ `An operand is a set: the set meaning`
+
+`some` MEANS setFromList (LIST 1, 2)
+
+-- One side is a set and nothing says what the other is: `+` and `-` are read
+-- as the set ones, since there is no built-in `+` on a set.
+`with some` MEANS
+  GIVEN y
+  YIELD y + `some`
+
+`without some` MEANS
+  GIVEN y
+  YIELD y - `some`
+
+#EVAL setSize (`with some` (setFromList (LIST 3)))
+#EVAL setSize (`without some` (setFromList (LIST 1, 3)))
+
+§§ `A call above the rule types its inputs, pinned until issue 1653 is settled`
+
+-- Today's behaviour, pinned until legalese/l4-ide#1653 is settled: the call above says the inputs are sets before the rule is read; below it, the same call is a type mismatch.
+#EVAL setSize (`joined` (setFromList (LIST 1)) (setFromList (LIST 2)))
+
+`joined` MEANS
+  GIVEN x, y
+  YIELD x + y
+
+§§ `The comparisons that the prelude gives MAYBE NUMBER`
+
+GIVEN m IS A MAYBE NUMBER
+      n IS A MAYBE NUMBER
+`not below` MEANS m AT LEAST n
+
+#EVAL `not below` (JUST 3) (JUST 2)
+
+§§ `The default settles which of the file's own rules applies`
+
+-- `describe` is defined here twice, on a number and on a set. Nothing says what
+-- `x + y` is, so the `+` is the one on numbers, and that decides `describe`.
+-- A call on two sets is then a mismatch
+-- (not-ok/tc/builtin-beside-overload.l4).
+GIVEN n IS A NUMBER
+GIVETH A STRING
+`describe` MEANS "a number"
+
+GIVEN s IS A SET OF NUMBER
+GIVETH A STRING
+`describe` MEANS "a set"
+
+`described` MEANS
+  GIVEN x, y
+  YIELD `describe` (x + y)
+
+#EVAL `described` 1 2
