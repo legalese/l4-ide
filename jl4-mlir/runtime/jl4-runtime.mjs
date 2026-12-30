@@ -2429,6 +2429,19 @@ export function createRuntime(opts) {
     memView.setBigUint64(p + 8, BigInt(writeString(tzStr)), true);
     return u64ToF64(p);
   }
+  // Text that says no time zone is by the clocks of tz. Date.parse alone would
+  // read it by the clock of the computer this runs on.
+  function datetimeFromText(sPtrF, tz) {
+    const s = readCString(Number(f64ToU64(sPtrF))).trim();
+    const zoned = /(Z|UTC|GMT|[+-]\d\d:?\d\d)$/i.test(s);
+    let t = Date.parse(zoned ? s : s + "Z");
+    if (Number.isNaN(t)) return mbNothing();
+    if (!zoned) t -= tzOffsetMs(tz, t);
+    const p = allocBytes(16);
+    memView.setFloat64(p, t / 1000, true);
+    memView.setBigUint64(p + 8, BigInt(writeString(tz)), true);
+    return mbJustF64(u64ToF64(p));
+  }
   function formatDatetime(dtPtrF) {
     const p = Number(f64ToU64(dtPtrF));
     if (!p) return "";
@@ -2883,22 +2896,9 @@ export function createRuntime(opts) {
         if (!p) return ratFromInt(0);
         return f64ToNum(memView.getFloat64(p, true));
       },
-      __l4_to_datetime: (sPtrF) => {
-        const s = readCString(Number(f64ToU64(sPtrF))).trim();
-        // Every clock here is in UTC; without a zone, Date.parse would read
-        // the time by the clock of the computer this runs on.
-        const zoned = /(Z|UTC|GMT|[+-]\d\d:?\d\d)$/i.test(s);
-        const t = Date.parse(zoned ? s : s + "Z");
-        if (Number.isNaN(t)) return mbNothing();
-        const p = allocBytes(16);
-        memView.setFloat64(p, t / 1000, true);
-        memView.setBigUint64(p + 8, BigInt(writeString("UTC")), true);
-        const recPtr = u64ToF64(p);
-        const jp = allocBytes(16);
-        memView.setFloat64(jp, 1.0, true);
-        memView.setFloat64(jp + 8, recPtr, true);
-        return u64ToF64(jp);
-      },
+      __l4_to_datetime: (sPtrF) => datetimeFromText(sPtrF, "UTC"),
+      __l4_datetime_from_text: (sPtrF, tz) =>
+        datetimeFromText(sPtrF, readCString(Number(f64ToU64(tz))) || "UTC"),
       // Extended numeric intrinsics — inherently inexact: drop to f64 via the
       // ratToDouble shim (matches jl4-core, which itself does `fromRational ::
       // Double` for these), then re-box the exact rational of the result.

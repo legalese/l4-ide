@@ -49,6 +49,15 @@ GIVETH A MAYBE STRING
 #EVAL `time zone read from` "2025-03-31 23:30:00 Europe/London"
 #EVAL `time zone read from` "2025-03-31T23:30:00 Nowhere"
 
+-- with a zone to use in place of the file's
+#ASSERT `Datetime` "2025-03-31T23:30:00" EST EQUALS JUST (DATETIME_FROM_DTZ (Date 31 3 2025) `half past eleven` EST)
+#ASSERT `Datetime` "2025-03-31 23:30" EST EQUALS JUST (DATETIME_FROM_DTZ (Date 31 3 2025) `half past eleven` EST)
+#ASSERT `Datetime` "2025-03-31T23:30:00Z" EST EQUALS JUST (DATETIME_FROM_DTZ (Date 31 3 2025) (TIME_FROM_HMS 19 30 0) EST)
+#EVAL `Datetime` "2025-03-31T23:30:00Z" EST
+#EVAL `Datetime` "2025-03-31 23:30:00 Europe/London" EST
+#EVAL `Datetime` "half past eleven" EST
+#EVAL `Datetime` "2025-03-31T23:30:00Z" "Nowhere"
+
 -- the date and the time of day as written
 #ASSERT `decode date` "\"2025-03-31T23:30:00Z\"" EQUALS RIGHT (Date 31 3 2025)
 #ASSERT `decode time` "\"23:30:00-05:00\"" EQUALS RIGHT `half past eleven`

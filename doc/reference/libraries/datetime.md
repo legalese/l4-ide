@@ -8,7 +8,7 @@ A DATETIME is stored as a moment in UTC together with its IANA time zone name. T
 
 ## The document time zone
 
-The forms of `Datetime` without a time zone use the document's time zone, so the file needs a `TIMEZONE IS` line. The [timezone](timezone.md) library has constants for common zones:
+The forms of `Datetime` without a time zone use the document's time zone, so the file needs a `TIMEZONE IS` line; only text is read without one, in UTC. The [timezone](timezone.md) library has constants for common zones:
 
 ```l4
 IMPORT datetime
@@ -33,9 +33,11 @@ Every form below also takes a time zone as a last input, an IANA name such as `"
 | `Datetime` m y          | DATETIME       | Midnight on the 1st of the month                     |
 | `Datetime` y            | DATETIME       | Midnight on 1 January                                |
 | `Datetime` text         | MAYBE DATETIME | Reads ISO 8601 text, such as `"2024-06-15T10:30:00"` |
-| `Datetime` text tz      | MAYBE DATETIME | The same date and time, in the time zone `tz`        |
+| `Datetime` text tz      | MAYBE DATETIME | The same, with `tz` as the time zone                 |
 
 The number forms take the day before the month, as in `Datetime 15 6 2024 10 30 0`.
+
+Text may say its own time zone. `Datetime "2024-06-15T10:30:00" "Europe/Paris"` is 10:30 in Paris; with a `Z` after the time it is 10:30 in UTC, shown as 12:30 in Paris.
 
 ## Reading a DATETIME
 

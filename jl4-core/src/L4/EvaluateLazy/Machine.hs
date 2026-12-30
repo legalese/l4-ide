@@ -37,7 +37,7 @@ module L4.EvaluateLazy.Machine
 , parseDateText
 , parseTimeText
 , parseDatetimeText
-, datetimeFromText
+, givenDatetime
 -- * The string readers JSONDECODE reads a DATE and a TIME with, for callers
 -- that must read what it reads (jl4-service's direct path). A DATETIME it reads
 -- as TODATETIME does.
@@ -3427,7 +3427,8 @@ jsonValueToWHNFTyped jsonValue ty0 = do
           -- DATETIME fields in JSON should be ISO-8601 strings
           case jsonValue of
             Aeson.String s -> do
-              readDatetimeText s >>= \case
+              zone <- documentZone
+              readDatetimeText zone s >>= \case
                 Just datetime -> pure datetime
                 Nothing -> userException $ UserError $
                   "Could not parse datetime string '" <> s <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ"
@@ -4163,12 +4164,8 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      readDatetimeText str >>= \case
-        Just datetime -> do
-          dtRef <- allocateValue datetime
-          continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
-        Nothing ->
-          continueBackward $ ValConstructor TypeCheck.nothingRef []
+      zone <- documentZone
+      readDatetimeText zone str >>= continueWithMaybe
     -- Numeric unary operations (catch-all)
     _ -> do
       val :: Rational <- expectNumber es
@@ -4279,7 +4276,10 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
-      userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+      userException (unknownZone tzName)
+
+unknownZone :: Text -> UserEvalException
+unknownZone zone = UserError $ "Unknown timezone: '" <> zone <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
 
 -- | The result of one of the operators of 'arithmetic' on two numbers, or the
 -- error for a division or remainder by 0.
@@ -4390,6 +4390,10 @@ runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
   in if i < 0 || i >= Text.length text
      then continueBackward $ ValString ""  -- Out of bounds returns empty string
      else continueBackward $ ValString (Text.singleton (Text.index text i))
+-- DATETIME_FROM_TEXT: STRING → STRING → MAYBE DATETIME
+runBinOp BinOpDatetimeFromText (ValString text) (ValString zone)
+  | isNothing (tryLoadTZPure zone) = userException (unknownZone zone)
+  | otherwise = readDatetimeText zone text >>= continueWithMaybe
 runBinOp _op         (ValAssumed r) _e2                          = stuckOnAssumed r
 runBinOp _op         _e1 (ValAssumed r)                          = stuckOnAssumed r
 runBinOp op          v1               v2
@@ -5091,6 +5095,7 @@ builtinBinOps =
       , (BinOpIndexOf,    [TypeCheck.indexOfUnique])
       , (BinOpSplit,      [TypeCheck.splitUnique])
       , (BinOpCharAt,     [TypeCheck.charAtUnique])
+      , (BinOpDatetimeFromText, [TypeCheck.datetimeFromTextUnique])
       ]
   , unique <- uniques
   ]
@@ -5482,24 +5487,33 @@ parseDatetimeText raw = (Moment <$> parseInstantText s) <|> do
     _ -> Nothing
 
 -- | The DATETIME that a string stands for, if it reads as one: in the time zone
--- that it names, or in the document's, or in UTC if that sets none.
-readDatetimeText :: Text -> Machine (Maybe WHNF)
-readDatetimeText s = for (parseDatetimeText s) \written -> do
-  tc <- getTemporalContext
-  let document = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
-  case written of
-    Moment utc -> pure (ValDateTime utc document)
-    OnClocks named shown -> do
-      let zone = fromMaybe document named
-      case tryLoadTZPure zone of
-        Just tz -> pure (ValDateTime (TZ.localTimeToUTCTZ tz shown) zone)
-        Nothing -> userException $ UserError $ "Could not load timezone: " <> zone
+-- that it names, or in the one given.
+readDatetimeText :: Text -> Text -> Machine (Maybe WHNF)
+readDatetimeText given s = for (parseDatetimeText s) \case
+  Moment utc -> pure (ValDateTime utc given)
+  OnClocks named shown -> do
+    let zone = fromMaybe given named
+    case tryLoadTZPure zone of
+      Just tz -> pure (ValDateTime (TZ.localTimeToUTCTZ tz shown) zone)
+      Nothing -> userException $ UserError $ "Could not load timezone: " <> zone
+
+-- | The document's time zone, or UTC if it sets none.
+documentZone :: Machine Text
+documentZone = fromMaybe "Etc/UTC" . (.tcDocumentTimezone) <$> getTemporalContext
+
+-- | Go on with JUST the value, or with NOTHING.
+continueWithMaybe :: Maybe WHNF -> Machine Config
+continueWithMaybe = \case
+  Nothing -> continueBackward $ ValConstructor TypeCheck.nothingRef []
+  Just val -> do
+    valRef <- allocateValue val
+    continueBackward $ ValConstructor TypeCheck.justRef [valRef]
 
 -- | The DATETIME that a string stands for, as an expression, for a caller that
 -- writes its inputs into one: which moment it is depends on the file it is
 -- evaluated in. The string must read as one ('parseDatetimeText').
-datetimeFromText :: Text -> Expr Resolved
-datetimeFromText s =
+givenDatetime :: Text -> Expr Resolved
+givenDatetime s =
   Consider emptyAnno (App emptyAnno TypeCheck.toDatetimeRef [Lit emptyAnno (StringLit emptyAnno s)])
     [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno TypeCheck.justRef [PatVar emptyAnno (Def unique name)])) (App emptyAnno (Ref name unique name) []) ]
  where

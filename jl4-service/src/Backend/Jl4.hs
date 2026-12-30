@@ -11,7 +11,7 @@ import L4.Annotation
 -- import qualified L4.Evaluate.Value as Eval
 import qualified L4.Evaluate.ValueLazy as Eval
 import qualified L4.EvaluateLazy as Eval
-import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, datetimeFromText, jsonDateText, jsonTimeText)
+import L4.EvaluateLazy.Machine (EvalException (InternalEvalException), InternalEvalException (RuntimeScopeError), emptyEnvironment, jsonForMessage, parseDateText, parseTimeText, parseDatetimeText, givenDatetime, jsonDateText, jsonTimeText)
 import qualified L4.Evaluate.ValueLazy as EvalEnv (Environment)
 import L4.EvaluateLazy.Trace
 import L4.Refusal (PlanDecline, planDecline)
@@ -684,7 +684,7 @@ nonEitherValue mi ty = \case
         Right (App emptyAnno TypeCheck.timeFromHMSRef
                  [ numLit (Time.todHour tod), numLit (Time.todMin tod)
                  , Lit emptyAnno (NumericLit emptyAnno (toRational (Time.todSec tod))) ])
-    | isTypeUnique TypeCheck.datetimeUnique ty, isJust (parseDatetimeText s) -> Right (datetimeFromText s)
+    | isTypeUnique TypeCheck.datetimeUnique ty, isJust (parseDatetimeText s) -> Right (givenDatetime s)
     -- Otherwise treat as a plain STRING literal.
     | otherwise -> Right (Lit emptyAnno (StringLit emptyAnno s))
   FnArray xs ->

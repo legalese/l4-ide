@@ -19,13 +19,27 @@ datetime-text-zone.l4:49:1-64:
   JUST OF "Europe/London"
 datetime-text-zone.l4:50:1-58:
   NOTHING
-datetime-text-zone.l4:53:1-79:
+datetime-text-zone.l4:53:1-117:
   assertion satisfied
-datetime-text-zone.l4:54:1-75:
+datetime-text-zone.l4:54:1-114:
   assertion satisfied
-datetime-text-zone.l4:55:1-67:
+datetime-text-zone.l4:55:1-123:
   assertion satisfied
-datetime-text-zone.l4:56:1-72:
+datetime-text-zone.l4:56:1-44:
+  JUST OF (2025-03-31T19:30:00-0400)
+datetime-text-zone.l4:57:1-57:
+  JUST OF (2025-03-31T23:30:00+0100)
+datetime-text-zone.l4:58:1-40:
+  NOTHING
+datetime-text-zone.l4:59:1-50:
+  Unknown timezone: 'Nowhere'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".
+datetime-text-zone.l4:62:1-79:
   assertion satisfied
-datetime-text-zone.l4:57:1-66:
+datetime-text-zone.l4:63:1-75:
+  assertion satisfied
+datetime-text-zone.l4:64:1-67:
+  assertion satisfied
+datetime-text-zone.l4:65:1-72:
+  assertion satisfied
+datetime-text-zone.l4:66:1-66:
   assertion satisfied

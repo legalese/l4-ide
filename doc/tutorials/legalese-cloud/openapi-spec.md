@@ -54,6 +54,8 @@ What `value` holds depends on what the rule gives back:
 | a number                                               | that number; one that is not whole comes back as a decimal, to about 16 significant digits: a third is `0.3333333333333333` |
 | a string                                               | that string                                                                                                                 |
 | a `DATE`                                               | the date as text, year first: `"2026-01-31"`                                                                                |
+| a `TIME`                                               | the time as text: `"14:30:00"`                                                                                              |
+| a `DATETIME`                                           | the moment as text, in UTC: `"2026-01-31 14:30:00 UTC"`                                                                     |
 | `NOTHING`, from a `MAYBE`                              | `null`                                                                                                                      |
 | `JUST` a value, from a `MAYBE`                         | the value itself, with nothing around it                                                                                    |
 | a list                                                 | a JSON array, even when the list has only one item                                                                          |
