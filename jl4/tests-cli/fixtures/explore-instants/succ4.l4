@@ -2,8 +2,9 @@
 -- cure of t's own lapse, which t's continuation re-arms (t2: same deadline 6,
 -- same cure), so the cure stands. `t` at 2 starts U's deadline of 1 (3); `u` at 3
 -- starts V's of 13 (16); t2's lapse at 6 arms Q's 10 after it (16): V and Q tie.
--- t's own instants are 0, 1, 5, 6; only a chain names 2 or 3, so the coverage
--- line names it (exit 2) and `--chains` reaches it. K's deadline keeps every
+-- t's own instants are 0, 1, 5, 6; only a chain names 2 or 3. The explorer finds
+-- the tie when it has drawn the graph, and tries it when it draws it again
+-- (legalese/l4-ide#1651); before that only `--chains` reached it. K's deadline keeps every
 -- clock a distinct state.
 IMPORT prelude
 DECLARE Person IS ONE OF T, U, V, Q, K

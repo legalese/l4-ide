@@ -780,7 +780,7 @@ retime closed from dest raw
   | origin == dest = pure raw
   | otherwise = do
       due <- deadlineOf closed from raw
-      open <- openingOf origin raw
+      open <- openingOf closed from raw
       let opensLater = case open of
             Just (Right o) | o > dest -> Just o
             _                      -> Nothing
@@ -1515,9 +1515,8 @@ readWholeWritten value = do
 -- unforced @WITHIN@ beside an @AFTER@ re-anchors on the opening (§5.1.2.2,
 -- R-X5 as amended), so its origin is the opening's instant — the
 -- @AFTER@'s anchor (or the clock) plus its offset, read as 'openingOf'
--- reads them: from what the residual forced, and never worked out by the
--- evaluator. An @AFTER@ whose offset is not a literal (a date, a name)
--- leaves the deadline unknown, as an unforced @BEFORE@ does.
+-- reads them ('unforcedOpening'). An @AFTER@ that is not closed leaves the
+-- deadline unknown.
 ownDeadlineOf :: Closed -> Position -> RawObligation NF -> IO (Either Text Rational)
 ownDeadlineOf closed pos raw = case raw.roDue of
   Right (ValNumber r) -> pure $ case raw.roOpens of
@@ -1543,13 +1542,14 @@ ownDeadlineOf closed pos raw = case raw.roDue of
     pure ((+) <$> origin <*> duration)
   -- a BEFORE date (EVERY-EACH-QUANTIFIER-SPEC §5.1.2, R-X5) is lowered by
   -- the machine at Contract5, from an application (@YMD …@), not a literal.
-  -- On a dated trace (Time Units U4, condition 3) one that needs no event is
-  -- worked out as a closed @WITHIN@ is, and lowered as the machine lowers it
+  -- One that needs no event is worked out as a closed @WITHIN@ is, and lowered as
+  -- the machine lowers it, on a trace of dates and on one of numbers alike
   -- ('anchorInstant': a DATE by its serial); one that reads what a run
-  -- supplies stays unknown, and the reason says what. On a number trace an
-  -- unforced one is not known here, as before.
+  -- supplies stays unknown, and the reason says what (Time Units U4, condition 3;
+  -- number traces since legalese/l4-ide#1650: 'L4.Lts.Explore' replays a dated
+  -- trace on numbers).
   Left (Just (MkBefore _ e))
-    | isDatedResult pos.posResult.dated, Just ev <- closed.clEval ->
+    | Just ev <- closed.clEval ->
         closedDeadline ev closed.clReads pos raw "the BEFORE date" e >>= pure . \ case
           Right (ValNumber r) -> Right r
           Right (ValDate d)   -> anchorInstant (ValDate d)
@@ -1559,9 +1559,6 @@ ownDeadlineOf closed pos raw = case raw.roDue of
         pure (Left "the BEFORE date was never evaluated, so its deadline is not known here")
   where
     clock = pos.posClock
-    -- the AFTER's anchor is read as 'openingOf' reads it, so that the two
-    -- never disagree about where a window opens
-    anchorOf = anchorInstantOf clock raw Nothing
     -- an OF e the residual did not force, worked out as the duration is; an
     -- instant is a NUMBER or a DATE, as the machine lowers an anchor
     closedAnchor ev e = closedDeadline ev closed.clReads pos raw "the anchor of the WITHIN" e >>= pure . \ case
@@ -1576,12 +1573,7 @@ ownDeadlineOf closed pos raw = case raw.roDue of
       Right Nothing -> pure (Right clock)
       Right (Just (ValNumber untilOpen)) -> pure (Right (clock + untilOpen))
       Right (Just other) -> pure (Left ("the residual opening is not a number: " <> Text.pack (show other)))
-      Left (Just (MkOpening _ offset mAnchor)) -> do
-        off <- reifyExpr raw.roEnv offset >>= pure . \ case
-          Lit _ (NumericLit _ r) -> Right r
-          _ -> Left "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its deadline is not known here"
-        base <- maybe (pure (Right clock)) anchorOf mAnchor
-        pure ((+) <$> base <*> off)
+      Left (Just o) -> unforcedOpening closed pos raw "deadline" o
 
 -- | The instant an anchor names, read the way the machine resolves it at
 -- @Contract4@ (§2.4: not re-derived): a lifecycle anchor is the binding the
@@ -1629,23 +1621,42 @@ anchorInstantOf clock raw unforced = \ case
 -- 'Nothing' when it has no opening edge, 'Left' with the reason when it has
 -- one whose instant is not known here. Read as 'deadlineOf' reads the same
 -- edge: a residual opening is the time still to run, counted from the clock;
--- an unforced one is an offset from its anchor, or from the clock. Unlike the
--- @WITHIN@ ('deadlineOf'), an unforced @AFTER@ written as a name or an
--- expression is not worked out by the evaluator: it is not known here
--- (decided by Claude 2026-11-25, pending Meng's review, as outside
--- smucclaw/l4-ide#1107, which is about the closing edge).
-openingOf :: Rational -> RawObligation NF -> IO (Maybe (Either Text Rational))
-openingOf clock raw = case raw.roOpens of
+-- an unforced one is an offset from its anchor, or from the clock, or a DATE,
+-- which counts from nothing. One written as a name or an expression is worked
+-- out by the evaluator when it is closed ('Closed'), as a @WITHIN@ is
+-- (legalese/l4-ide#1650).
+openingOf :: Closed -> Position -> RawObligation NF -> IO (Maybe (Either Text Rational))
+openingOf closed pos raw = case raw.roOpens of
   Left Nothing  -> pure Nothing
   Right Nothing -> pure Nothing
-  Right (Just (ValNumber untilOpen)) -> pure (Just (Right (clock + untilOpen)))
+  Right (Just (ValNumber untilOpen)) -> pure (Just (Right (pos.posClock + untilOpen)))
   Right (Just other) -> pure (Just (Left ("the residual opening is not a number: " <> Text.pack (show other))))
-  Left (Just (MkOpening _ offset mAnchor)) -> fmap Just do
-    off <- reifyExpr raw.roEnv offset >>= pure . \ case
-      Lit _ (NumericLit _ r) -> Right r
-      _ -> Left "the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its opening is not known here"
-    base <- maybe (pure (Right clock)) (anchorInstantOf clock raw Nothing) mAnchor
-    pure ((+) <$> base <*> off)
+  Left (Just o) -> Just <$> unforcedOpening closed pos raw "opening" o
+
+-- | The instant an @AFTER@ that no event has measured yet opens the window at. @edge@ is
+-- what is not known when it cannot be read: the opening, or the deadline that counts from it.
+unforcedOpening :: Closed -> Position -> RawObligation NF -> Text -> Opening Resolved -> IO (Either Text Rational)
+unforcedOpening closed pos raw edge (MkOpening _ offset mAnchor) = do
+  off <- case closed.clEval of
+    Nothing -> reifyExpr raw.roEnv offset >>= pure . \ case
+      Lit _ (NumericLit _ r) -> Right (Right r)
+      _ -> Left ("the AFTER was never evaluated and is not a literal (a date, or a computed offset), so its " <> edge <> " is not known here")
+    Just ev -> closedDeadline ev closed.clReads pos raw "the AFTER" offset >>= pure . \ case
+      Right (ValNumber r) -> Right (Right r)
+      Right (ValDate d)   -> Left <$> anchorInstant (ValDate d)
+      Right other -> Left ("the AFTER is " <> notANumber other <> ", so its " <> edge <> " is not known here")
+      Left why    -> Left (Text.replace "its deadline is not known here" ("its " <> edge <> " is not known here") why)
+  case off of
+    Left why         -> pure (Left why)
+    Right (Left day) -> pure (Right day)
+    Right (Right r)  -> fmap (+ r) <$> maybe (pure (Right pos.posClock)) (anchorInstantOf pos.posClock raw (worked <$> closed.clEval)) mAnchor
+  where
+    -- an OF e that the residual did not force, as the WITHIN's is
+    worked ev e = closedDeadline ev closed.clReads pos raw "the anchor of the AFTER" e >>= pure . \ case
+      Right (ValNumber r) -> Right r
+      Right (ValDate d)   -> anchorInstant (ValDate d)
+      Right other -> Left ("the anchor of the AFTER is " <> notANumber other <> ", so its " <> edge <> " is not known here")
+      Left why    -> Left (Text.replace "its deadline is not known here" ("its " <> edge <> " is not known here") why)
 
 ----------------------------------------------------------------------------
 -- A deadline written as a name or an expression

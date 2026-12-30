@@ -32,7 +32,7 @@ To write something beside the part, joined with `RAND`, put brackets round the e
 Until the ending, the part runs as it would without the line.
 
 **Example file:** [until-example.l4](until-example.l4)
-**Tutorial:** [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md)
+**Tutorials:** [How a Contract Ends](../../tutorials/obligations/how-a-contract-ends.md), and [When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) for a clause such as "may terminate, or must repair"
 
 ## Ending by an act
 
@@ -59,6 +59,7 @@ The provider works every 30 days until the customer terminates, and then returns
 - `AFTER`, `WITHIN` or `BEFORE` says when the act may be used to end it. It does not end the part when that time is over; for that, use `EXPIRES`.
 - The ending line is a power. It says that the act ends the part, not that the party was allowed to do it. If ending the contract early is a breach, say so in a rule beside the part, which sees the act too.
 - The act that ends the part is not seen by anything in the part.
+- A permission to end the contract is not one side of an `ROR`. `(PARTY Customer MAY terminate WITHIN 20) ROR (PARTY Provider MUST deliver WITHIN 60)` is fulfilled on day 20 if nobody acts, and the delivery is never owed. Under `UNTIL PARTY Customer DOES terminate WITHIN 20`, it is owed until the customer terminates. See [`RAND` and `ROR`](consequences.md#rand-and-ror).
 
 A ban can carry the line itself, as the only kind of rule that can: `PARTY Tenant SHANT sublet UNTIL PARTY Landlord DOES consent`.
 
@@ -115,8 +116,10 @@ If the `LEST` itself starts the next round, as in `LEST (… RAND the same rule)
 Once it is met, no further round starts; if it is missed too, the one after it is kept in the same way.
 `l4 check` [warns of it](../errors/README.md#lint-ending-keeps-the-next-round).
 
-**A breach ends the whole contract, a power to end it included.**
-If a debt is to stay open, so that the other side can still end the contract over it, let the last `LEST` lead to a duty with no `WITHIN`, and not to a `BREACH`.
+**A breach stays the answer, even if the contract is ended after it.**
+The ending still drops what is pending, and what follows it still runs beside the breach, but the answer shows the breach, and not what is owed after the ending.
+A power that asks whether the debt is `OUTSTANDING` can no longer be used, because a duty that was breached is not open any more.
+If a debt is to stay open, so that the other side can end the contract over it and the answer shows what is owed, let the last `LEST` lead to a duty with no `WITHIN`, and not to a `BREACH`.
 
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.
@@ -197,6 +200,9 @@ When it is over, the term ends as if it were cancelled then.
   Whether either is right is not decided (UNTIL-SPEC §1.7, Q2 to Q4).
 - Ruled 29 December 2026, not built: a last day on a whole `ROR` is the same last day on each side, and so is an act or a notice that ends the contract early, so each side ends separately.
   The ending's own `HENCE` goes once, not onto each side (UNTIL-SPEC §1.8, condition 5).
+- Each side of a `RAND` goes by these rules on its own.
+  With a rent due on day 7 and a repair due on day 200, under a last day of 100, a missed rent is a breach on day 7 and stays one; if the rent is paid, the repair is dropped on day 100, with a note, and the answer is `FULFILLED`.
+  A `RAND` that is one side of an `ROR` can lose a remedy: see "A remedy for an earlier failure" below.
 - A failure on the last day itself counts as an earlier failure, and what follows from it is kept.
   Whether it should is open (UNTIL-SPEC §1.7, Q1).
 - What follows from an earlier failure and has no date of its own stays owed with no end.

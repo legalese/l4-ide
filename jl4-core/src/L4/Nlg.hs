@@ -71,12 +71,12 @@ import qualified Data.Set as Set
 import L4.Annotation
 import L4.Lexer (LangTag, ModalSlot (..), ModalWords, PosToken, chosenModalWord, isNlgEscapable, langMatchRank, noModalWords)
 import L4.Syntax
+import L4.Utils.Calendar (calendarDay)
 import L4.Utils.Ratio (prettyRatio)
 import L4.Desugar
 import L4.Nlg.Phrasebook (Phrasebook, phrasebookFor, maqaf)
 import Optics
 import Data.Ratio (denominator, numerator)
-import Data.Time (fromGregorianValid)
 import qualified Data.Time.Format as TimeFormat
 import Data.Char (isAlphaNum, isLetter, isPunctuation, isSpace)
 
@@ -1365,14 +1365,10 @@ daydateLiteral r args@[_, _, _] = do
   order <- lookup (unqualifiedRawNameToText (rawName (getActual r))) orders
   [a, b, c] <- traverse wholeLit args
   let (y, m, d) = order (a, b, c)
-  -- The month and the day are Ints to Data.Time, and 'fromInteger' to an Int
-  -- wraps modulo 2^64: the month 2^64 + 3 was March. A month outside 1 to 12 and a
-  -- day outside 1 to 31 are no month and no day, whatever Int they would wrap to,
-  -- so they are checked as the Integers they are, before they are converted (the
-  -- same check as @DATE_FROM_DMY@'s in "L4.EvaluateLazy.Machine"). The year is an
-  -- Integer to Data.Time, and does not wrap.
-  guard (m >= 1 && m <= 12 && d >= 1 && d <= 31)
-  day <- fromGregorianValid y (fromInteger m) (fromInteger d)
+  -- The month and the day are checked as the Integers they are, before they are
+  -- converted to Ints, which wrap modulo 2^64: the month 2^64 + 3 was March
+  -- ('calendarDay'). The year is an Integer to Data.Time, and does not wrap.
+  day <- calendarDay y m d
   -- The month is a frame word, so a phrasebook can name it; the day and
   -- the year are figures in every language we render.
   let fmt f = Text.pack (TimeFormat.formatTime TimeFormat.defaultTimeLocale f day)

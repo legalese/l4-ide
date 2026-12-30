@@ -1,4 +1,4 @@
-module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact, writtenExactly, fromScientific, fromDecimal, numberExpected) where
+module L4.Utils.Ratio (Rational, denominator, numerator, isInteger, prettyRatio, prettyRatioExact, writtenExactly, fromScientific, fromDecimal, largestPower, numberExpected) where
 
 import Data.Ratio
 import Base
