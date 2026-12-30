@@ -6,12 +6,17 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
             }
           ],
           "party": "alice",
@@ -169,12 +174,17 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
             }
           ],
           "party": "alice",
@@ -340,11 +350,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -463,11 +478,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -607,12 +627,22 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "bob"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "carol"
             }
           ],
           "party": "alice",
@@ -803,11 +833,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -832,11 +862,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -941,18 +976,6 @@
       },
       {
         "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 1,
         "event": {
           "action": "pay OF …",
           "at": 1,
@@ -968,6 +991,18 @@
           "what": "actionMismatch"
         },
         "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
@@ -1002,11 +1037,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "0.3333333333333333"
             }
           ],
@@ -1079,7 +1119,7 @@
           "action": "pay OF 7",
           "at": 0,
           "kind": "act",
-          "party": "0.3333333333333333"
+          "party": "1 DIVIDED BY 3"
         },
         "reason": "guardFalse",
         "why": "its condition (PROVIDED) does not hold"
@@ -1146,11 +1186,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
+              "party": "0.3333333333333333"
+            },
+            {
+              "due": 10,
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "0.3333333333333333"
             }
           ],
@@ -1265,18 +1310,6 @@
       },
       {
         "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "0.3333333333333333"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 1,
         "event": {
           "action": null,
           "at": 1,
@@ -1292,6 +1325,18 @@
           "what": "partyMismatch"
         },
         "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "0.3333333333333333"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
@@ -1326,11 +1371,11 @@
         "breach": {
           "anchor": 0,
           "due": 11,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 11,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "carol"
             }
           ],
@@ -1382,7 +1427,18 @@
         "party": "who"
       }
     ],
-    "passedOver": [],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 7",
+          "at": 1,
+          "kind": "act",
+          "party": "carol"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
     "standing": {
       "status": "inProgress"
     },
@@ -1404,36 +1460,6 @@
           "what": "partyMismatch"
         },
         "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "event": {
-          "action": "sign",
-          "at": 1,
-          "kind": "act",
-          "party": "erin"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "partyMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
@@ -1527,17 +1553,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "pay OF 7",
-          "at": 1,
-          "kind": "act",
-          "party": "carol"
-        },
-        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -1546,11 +1562,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "carol"
             }
           ],
@@ -1637,18 +1653,6 @@
       },
       {
         "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 1,
         "event": {
           "action": "sign",
           "at": 1,
@@ -1728,11 +1732,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -1757,11 +1761,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -1821,7 +1830,28 @@
         "remaining": 11
       }
     ],
-    "passedOver": [],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 11",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 13",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
     "standing": {
       "status": "inProgress"
     },
@@ -1843,36 +1873,6 @@
           "what": "partyMismatch"
         },
         "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "event": {
-          "action": "pay OF …",
-          "at": 1,
-          "kind": "act",
-          "party": "alice"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "actionMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
@@ -1925,36 +1925,6 @@
       {
         "clock": 1,
         "event": {
-          "action": "pay OF …",
-          "at": 1,
-          "kind": "act",
-          "party": "alice"
-        },
-        "norm": {
-          "activation": 2,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "actionMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "norm": {
-          "activation": 2,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 1,
-        "event": {
           "action": "sign",
           "at": 1,
           "kind": "act",
@@ -1979,6 +1949,24 @@
           "party": "alice"
         },
         "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "actionMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "event": {
+          "action": "pay OF …",
+          "at": 1,
+          "kind": "act",
+          "party": "alice"
+        },
+        "norm": {
           "activation": 3,
           "modal": "MUST",
           "party": "alice"
@@ -1987,6 +1975,18 @@
           "what": "actionMismatch"
         },
         "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
@@ -2023,26 +2023,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "pay OF 11",
-          "at": 1,
-          "kind": "act",
-          "party": "alice"
-        },
-        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
-      },
-      {
-        "event": {
-          "action": "pay OF 13",
-          "at": 1,
-          "kind": "act",
-          "party": "alice"
-        },
-        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -2051,11 +2032,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -2080,11 +2061,16 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay (EXACTLY sum) PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
+              "party": "alice"
+            },
+            {
+              "due": 12,
+              "missed": "MUST pay (EXACTLY sum) PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -2127,24 +2113,6 @@
     },
     "owed": [
       {
-        "breach": {
-          "anchor": 0,
-          "due": 1,
-          "missed": "MUST sign",
-          "names": [
-            {
-              "due": 1,
-              "missed": "MUST sign",
-              "party": "bob"
-            }
-          ],
-          "party": "bob",
-          "reason": "revealed by alice doing pay OF 1",
-          "seenAt": 2
-        },
-        "kind": "lapsed"
-      },
-      {
         "action": "pay OF 11",
         "dueBy": 10,
         "kind": "owed",
@@ -2161,45 +2129,36 @@
         "remaining": 10
       }
     ],
-    "passedOver": [],
+    "passedOver": [
+      {
+        "event": {
+          "action": "pay OF 11",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      },
+      {
+        "event": {
+          "action": "pay OF 13",
+          "at": 2,
+          "kind": "act",
+          "party": "alice"
+        },
+        "reason": "guardFalse",
+        "why": "its condition (PROVIDED) does not hold"
+      }
+    ],
     "standing": {
       "status": "inProgress"
     },
     "steps": [
       {
-        "clock": 2,
-        "event": {
-          "action": "pay OF …",
-          "at": 2,
-          "kind": "act",
-          "party": "alice"
-        },
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "actionMismatch"
-        },
-        "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 2,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
         "clock": 0,
         "event": {
-          "action": "pay OF …",
+          "action": null,
           "at": 2,
           "kind": "act",
           "party": "alice"
@@ -2207,8 +2166,7 @@
         "norm": {
           "activation": 1,
           "modal": "MUST",
-          "party": null,
-          "partyAsWritten": "who"
+          "party": "bob"
         },
         "outcome": {
           "deadline": 1,
@@ -2257,18 +2215,6 @@
       },
       {
         "clock": 2,
-        "norm": {
-          "activation": 2,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 2,
         "event": {
           "action": "pay OF …",
           "at": 2,
@@ -2284,6 +2230,18 @@
           "what": "actionMismatch"
         },
         "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 2,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": 2,
@@ -2320,26 +2278,7 @@
         "scrutiny": "noEvent"
       }
     ],
-    "untried": [
-      {
-        "event": {
-          "action": "pay OF 11",
-          "at": 2,
-          "kind": "act",
-          "party": "alice"
-        },
-        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
-      },
-      {
-        "event": {
-          "action": "pay OF 13",
-          "at": 2,
-          "kind": "act",
-          "party": "alice"
-        },
-        "why": "no obligation took it, but the list cannot tell this act's obligation from another of the same rule, and they give different reasons"
-      }
-    ]
+    "untried": []
   },
   {
     "advancing": [],
@@ -2348,11 +2287,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -2439,18 +2378,6 @@
       },
       {
         "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
-      },
-      {
-        "clock": 1,
         "event": {
           "action": "pay OF …",
           "at": 1,
@@ -2467,6 +2394,18 @@
           "what": "matched"
         },
         "scrutiny": "consumed"
+      },
+      {
+        "clock": 1,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "alice"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
       },
       {
         "clock": null,
@@ -2489,11 +2428,11 @@
         "breach": {
           "anchor": 0,
           "due": 10,
-          "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+          "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
           "names": [
             {
               "due": 10,
-              "missed": "MUST pay 7 PROVIDED least GREATER THAN 9",
+              "missed": "MUST pay 7 PROVIDED (least GREATER THAN 9)",
               "party": "alice"
             }
           ],
@@ -2577,18 +2516,6 @@
           "what": "partyMismatch"
         },
         "scrutiny": "witnessedOnly"
-      },
-      {
-        "clock": 1,
-        "norm": {
-          "activation": 1,
-          "modal": "MUST",
-          "party": "alice"
-        },
-        "outcome": {
-          "what": "waiting"
-        },
-        "scrutiny": "noEvent"
       },
       {
         "clock": 1,
