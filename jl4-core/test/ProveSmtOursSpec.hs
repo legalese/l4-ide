@@ -699,54 +699,54 @@ spec = describe "L4.Prove.Smt" $ do
       normalisedText "GIVEN year IS NUMBER\n GIVETH BOOLEAN" `shouldBe` "GIVEN year IS NUMBER GIVETH BOOLEAN"
 
   -- A section GIVEN, an ASSUME or a field is neither in the printed text of a definition nor among the
-  -- definitions of the environment (the outermost Decides of its modules), so a reference written `y`
-  -- that resolves to one reads as the library's. (A local written `y _` used to print as `y`, and so
-  -- hid the difference from the text; it prints as `y _` now.) The recognition
-  -- therefore also asks what every name in a definition resolves to. Each case below takes the
-  -- typechecked library, makes the readings of `y` in `is leap year` (all three, written as they
-  -- were, so the text is the library's) resolve to the thing named, and asks whether the library's
+  -- definitions of the environment (the outermost Decides of its modules), so a reference written
+  -- `monthsOn` that resolves to one reads as the library's. (A local written `monthsOn _` used to print
+  -- as `monthsOn`, and so hid the difference from the text; it prints as `monthsOn _` now.) The
+  -- recognition therefore also asks what every name in a definition resolves to. Each case below takes
+  -- the typechecked library, makes the readings of `monthsOn` in `Date` (both, written as they were,
+  -- so the text is the library's) resolve to the thing named, and asks whether the library's
   -- `Date` is still recognised.
   describe "what the names in the library's Date resolve to" $ do
     let withTarget extra = checkedEnv ("IMPORT daydate\n\n" <> extra)
         recognised env rewrite = libraryDatesOf (Map.map rewrite (proveDecides env))
-        -- the readings of `y` in each `is leap year`, resolved to the unique given
+        -- the readings of `monthsOn` in `Date`, resolved to the unique given
         toUnique u = \case
           MkDecide a b hd@(MkAppForm _ h _ _) body
-            | headText h == "is leap year" -> MkDecide a b hd (fmap (retarget u) body)
+            | headText h == "Date" -> MkDecide a b hd (fmap (retarget u) body)
           d -> d
         retarget u = \case
-          Ref w _ o | rawName w == NormalName "y" -> Ref w u o
+          Ref w _ o | rawName w == NormalName "monthsOn" -> Ref w u o
           r -> r
         headText r = case rawName (getOriginal r) of
           NormalName t -> t
           _ -> ""
         retargetBuiltin from to = \case
           MkDecide a b hd@(MkAppForm _ h _ _) body
-            | headText h == "is leap year" -> MkDecide a b hd (fmap (\case { Ref w u o | u == from -> Ref w to o; r -> r }) body)
+            | headText h == "Date" -> MkDecide a b hd (fmap (\case { Ref w u o | u == from -> Ref w to o; r -> r }) body)
           d -> d
-        -- the unique of the one thing the program defines as y
+        -- the unique of the one thing the program defines as monthsOn
         definedAs :: Module Resolved -> IO Unique
-        definedAs m = case [ getUnique r | r@(Def _ n) <- toList m, rawName n == NormalName "y" ] of
+        definedAs m = case [ getUnique r | r@(Def _ n) <- toList m, rawName n == NormalName "monthsOn" ] of
           [u] -> pure u
-          us -> expectationFailure ("expected one definition of y, found " <> show (length us)) >> fail "no unique"
+          us -> expectationFailure ("expected one definition of monthsOn, found " <> show (length us)) >> fail "no unique"
     it "recognises the library's Date, and the builtins it refers to are the ones listed" $ do
       (env, _) <- checkedEnv "IMPORT daydate\n"
       Set.size (libraryDatesOf (proveDecides env)) `shouldBe` 1
       libraryDatesBuiltinsUsed (proveDecides env) `shouldBe` libraryDateBuiltins
     it "does not recognise it when a reading of a local resolves to a section GIVEN" $ do
-      (env, m) <- withTarget "§ `S`\n    GIVEN y IS A NUMBER\n"
+      (env, m) <- withTarget "§ `S`\n    GIVEN monthsOn IS A NUMBER\n"
       u <- definedAs m
       recognised env (toUnique u) `shouldBe` Set.empty
     it "does not recognise it when a reading resolves to an ASSUME" $ do
-      (env, m) <- withTarget "ASSUME y IS A NUMBER\n"
+      (env, m) <- withTarget "ASSUME monthsOn IS A NUMBER\n"
       u <- definedAs m
       recognised env (toUnique u) `shouldBe` Set.empty
     it "does not recognise it when a reading resolves to a field of a record" $ do
-      (env, m) <- withTarget "DECLARE Pt HAS y IS A NUMBER\n"
+      (env, m) <- withTarget "DECLARE Pt HAS monthsOn IS A NUMBER\n"
       u <- definedAs m
       recognised env (toUnique u) `shouldBe` Set.empty
     it "does not recognise it when a reading resolves to a definition that is not the library's" $ do
-      (env, m) <- withTarget "GIVETH A NUMBER\ny MEANS 1\n"
+      (env, m) <- withTarget "GIVETH A NUMBER\nmonthsOn MEANS 1\n"
       u <- definedAs m
       recognised env (toUnique u) `shouldBe` Set.empty
     it "does not recognise it when a builtin that is not listed stands where FLOOR is, written as FLOOR" $ do
@@ -754,26 +754,26 @@ spec = describe "L4.Prove.Smt" $ do
       recognised env (retargetBuiltin TC.floorUnique TC.ceilingUnique) `shouldBe` Set.empty
       recognised env (retargetBuiltin TC.floorUnique TC.dateYearUnique) `shouldBe` Set.empty
     -- A reference must also be written as its target is declared, so that a name cannot stand for a
-    -- binder of another name that happens to be in scope: here the reading written `y` in `Days in
-    -- month` is made to resolve to its other local, `m`. The text is unchanged and all five are still
-    -- reached, so this is the one rule that refuses it.
+    -- binder of another name that happens to be in scope: here the readings written `monthsOn` in
+    -- `Date` are made to resolve to its other local, `firstOfMonth`. The text is unchanged, so this is
+    -- the one rule that refuses it.
     it "does not recognise it when a reading is bound to another binder of the definition, whatever the text says" $ do
       (env, _) <- checkedEnv "IMPORT daydate\n"
-      let toLocalM = \case
+      let toOtherLocal = \case
             d@(MkDecide a b hd@(MkAppForm _ h _ _) body)
-              | headText h == "Days in month"
-              , [m] <- [ getUnique r | r@(Def _ n) <- toList d, rawName n == NormalName "m" ] ->
-                  MkDecide a b hd (fmap (\case { Ref w _ o | rawName w == NormalName "y" -> Ref w m o; r -> r }) body)
+              | headText h == "Date"
+              , [m] <- [ getUnique r | r@(Def _ n) <- toList d, rawName n == NormalName "firstOfMonth" ] ->
+                  MkDecide a b hd (fmap (\case { Ref w _ o | rawName w == NormalName "monthsOn" -> Ref w m o; r -> r }) body)
             d -> d
-      recognised env toLocalM `shouldBe` Set.empty
+      recognised env toOtherLocal `shouldBe` Set.empty
     -- The argument that the printed text and the resolution check together fix what every name is
-    -- bound to uses that, within each of the five definitions, the names the definition defines are
+    -- bound to uses that, within the definition, the names the definition defines are
     -- all different, and none can print as another (a name that begins or ends with an underscore can
     -- print as its first run of keywords). This checks it of each.
-    it "defines, in each of the five definitions, names that are all different and print as they are written" $ do
+    it "defines names that are all different and print as they are written" $ do
       (env, _) <- checkedEnv "IMPORT daydate\n"
       let ds = [ d | d <- Map.elems (proveDecides env), normalisedDefinition d `elem` libraryDateDefinitions ]
-      length ds `shouldBe` 5
+      length ds `shouldBe` 1
       forM_ ds \d -> do
         let defs = nub [ (getUnique r, rawName n) | r@(Def _ n) <- toList d ]
             texts = [ t | (_, NormalName t) <- defs ]
