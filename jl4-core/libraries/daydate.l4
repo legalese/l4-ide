@@ -109,7 +109,7 @@ GIVETH A DATE
 `Date` AKA `Days to date` MEANS DATETIME_DATE dt
 
 -- YMD year month day  -> the date, with its parts in ISO 8601 order.
--- Where `Date` rolls a month or a day that does not exist forward, YMD
+-- Where `Date` rolls a month or a day that does not exist, YMD
 -- refuses, and its reason says whether the month or the day is wrong.
 -- Where `Date` stops with an internal error on a year that is not a whole
 -- number, YMD refuses, and its reason names the year. The year is not
@@ -341,13 +341,21 @@ GIVETH A NUMBER
 §§ `Datestamp Math Helpers`
 
 
+-- The days from 1 January of `year` to the first of month `month`, which `Date`
+-- adds to its day. A month past 12 counts on into the following years. A month
+-- below 1 counts back into the years before, so the answer is negative: month 0
+-- is December of the year before, -11 is January of the year before. A fraction
+-- of a month is floored, so 0.5 reads as month 0.
 GIVEN month IS A NUMBER
       year  IS A NUMBER
 GIVETH A NUMBER
 @nlg the number of days in %year% before month %month%
 `Months since year start to days` MEANS
     IF    month LESS THAN 2
-    THEN  0
+    THEN  IF    month LESS THAN 1
+          THEN  `Months since year start to days` (month PLUS 12) (year MINUS 1)
+                    MINUS `Months since year start to days` 13 (year MINUS 1)  -- a month before January counts back from the year before
+          ELSE  0
     ELSE  `Days in month` m year
               PLUS `Months since year start to days` (month MINUS 1) year -- Recursively add all days of months that year
     WHERE
@@ -449,7 +457,7 @@ GIVETH A NUMBER
 -- is what lets an L4 module that computes an anniversary export to DMN and get
 -- the same answer back from an engine we do not control.
 --
--- Contrast `Date d m y`, which is LENIENT and ROLLS FORWARD: `Date 29 2 2025` is
+-- Contrast `Date d m y`, which is LENIENT and ROLLS: `Date 29 2 2025` is
 -- 1 March 2025, not 28 February. Rolling is right for component arithmetic of the
 -- `Date 1 (month PLUS 6) year` kind and wrong for an anniversary, and the two
 -- differ by exactly one day on precisely the dates anybody litigates. Note that

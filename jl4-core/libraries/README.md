@@ -134,7 +134,7 @@ This would eliminate the ambiguity where `DATE` serves dual roles and `Date` dif
 
 #### What `YMD` did and did not change
 
-`YMD year month day` has since landed in `daydate.l4` as the **recommended constructor for new code**. It is **additive and non-breaking** — it renames nothing, and builds through `Date day month year` — but it is deliberately STRICTER: `YMD` checks the month, the year and the day, and refuses with a reason that says which is wrong, where `Date` rolls or clamps silently. Strict literals via `YMD`; lenient arithmetic via `Date`.
+`YMD year month day` has since landed in `daydate.l4` as the **recommended constructor for new code**. It is **additive and non-breaking** — it renames nothing, and builds through `Date day month year` — but it is deliberately STRICTER: `YMD` checks the month, the year and the day, and refuses with a reason that says which is wrong, where `Date` rolls silently, forward or back. Strict literals via `YMD`; lenient arithmetic via `Date`.
 
 So `YMD` does **not** discharge the rename proposed above — it addresses a different problem (argument _order_, not constructor _naming_). The `makeDate`/`newDate` question is **still open**, and `Date` remains the little-endian constructor it always was. If you are writing new code, use `YMD`; be prepared to update `Date`/`DATE` call sites if the rename ever lands.
 
@@ -158,7 +158,7 @@ L4 distinguishes between **type constructors** and **value constructors** (data 
 
 - **`Date` function** (in `daydate.l4`) - supported little-endian constructor, used throughout existing corpora
 
-  - `Date 15 3 1990` - from day, month, year; a day past the end of the month, or a month past 12, rolls forward (`Date 29 2 2025` is 1 March 2025)
+  - `Date 15 3 1990` - from day, month, year; a day past the end of the month, or a month past 12, rolls forward (`Date 29 2 2025` is 1 March 2025), and a day below 1, or a month below 1, rolls back (`Date 10 0 2026` is 10 December 2025)
   - `Date 738000` - from serial number
   - `Date someDate` - identity/normalization
 

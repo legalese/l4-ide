@@ -1,4 +1,4 @@
--- The library's Date at a month outside 1 to 12 (the conditions write 0, 13 and 25: a month below 2 is January,
+-- The library's Date at a month outside 1 to 12 (the conditions write 0, 13 and 25: month 0 is December of the year before,
 -- and months 13 and 25 are January of the following years) and at a day outside the month (`Date 31 2 2023` is
 -- 3 March 2023 and `Date 0 2 2023` is 31 January 2023, under `l4 run`, checked 2026-12-20).
 IMPORT daydate

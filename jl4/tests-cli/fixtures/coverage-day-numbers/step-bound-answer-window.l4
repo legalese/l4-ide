@@ -1,0 +1,13 @@
+-- The solver's first witness for the combination where `x` is at least 1000 and the month is before the 13th has a month of -1209.5 (a stub says so in the test),
+-- at which the conditions take about 2400 steps, within the 3000 that the test allows, and the answer, a second Date, goes over them. The solver is asked again,
+-- with `x` and then `m` held in a window, and the witness that it gives has a month of 1.5, at which the answer is cheap.
+IMPORT daydate
+
+GIVEN x IS A NUMBER
+      m IS A NUMBER
+GIVETH A DATE
+`answer cost two` x m MEANS
+  IF      (x DIVIDED BY 2) AT LEAST 500
+      AND Date 1 m 1 AT LEAST Date 1 13 1
+  THEN Date 1 1 1
+  ELSE Date 1 m 1

@@ -1,0 +1,23 @@
+-- 64 combinations, 32 of which only the solver realises (the values of `x` of 2000 or more are not candidates), and each of those has an answer that
+-- goes over the 3000 steps that the test allows whatever month the solver is given, so that each of them asks for a window and each answer goes over the bound
+-- in the window too. The answers' count of 40 is spent once for each witness, and not again for the answer at the witness that the solver gave again in a window,
+-- so the combinations that only the solver realises are not left without a row by a count that heavy answers used up (decided by Claude 2026-12-30, pending Meng's review).
+IMPORT daydate
+
+GIVEN m IS A NUMBER
+      x IS A NUMBER
+      a IS A BOOLEAN
+      b IS A BOOLEAN
+      c IS A BOOLEAN
+      d IS A BOOLEAN
+      e IS A BOOLEAN
+GIVETH A DATE
+`forty answers` m x a b c d e MEANS
+  BRANCH
+    IF (x DIVIDED BY 2) AT LEAST 1000 THEN Date 1 x 1
+    IF a THEN Date 1 1 2
+    IF b THEN Date 1 1 3
+    IF c THEN Date 1 1 4
+    IF d THEN Date 1 1 5
+    IF e THEN Date 1 1 6
+    OTHERWISE Date 1 (2000 TIMES (1 MINUS m)) 1

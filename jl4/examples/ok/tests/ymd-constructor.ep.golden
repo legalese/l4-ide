@@ -78,7 +78,7 @@ TIMEZONE IS "Etc/UTC"
 -- via Date
 #EVAL Date 29 2 2023
 
--- expected: the refusal, the month's — month 0 clamps in Date; YMD refuses it
+-- expected: the refusal, the month's — month 0 is December of the year before in Date; YMD refuses it
 #EVAL YMD 2026 0 15
 
 -- expected: the refusal, no such day — day 32 rolls in Date; YMD refuses it
