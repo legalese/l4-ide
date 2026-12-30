@@ -41,6 +41,7 @@ The run fails, and names the family or the read, when:
 - a read differs and none of its flags has a row in `known.json`;
 - `l4` refuses more of a family's reads than that family's own bound in `families.json`;
 - `l4` stops with a text that is no known refusal (`REFUSALS` in `run.py`), gives no result, or refuses the file;
+- `l4` says that it knows a record party only as it was written, where every norm of that party that the read can be about has met an event;
 - a hand-written case that was answered is now refused;
 - a row of `known.json` no longer differs;
 - a rule of the oracle can be made wrong and no read notices, and `known.json` does not list it.

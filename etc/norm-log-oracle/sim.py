@@ -133,7 +133,7 @@ class Flags(set):
 class NormI:
     __slots__ = ("e", "modal", "party", "act", "arg", "a", "oa", "deadline", "origin", "parent",
                  "encl", "fate", "feff", "fobs", "cont", "dead", "skipped", "alt", "ident", "probe",
-                 "armed_eff", "barrier", "tag", "untils", "pib", "kept")
+                 "armed_eff", "barrier", "tag", "untils", "pib", "kept", "met")
 
     def __init__(self, e, a, oa, origin, parent, encl, ident, alt):
         self.e = e
@@ -162,6 +162,7 @@ class NormI:
         self.untils = ()      # the UNTIL parts that this norm stands in (as part of the part or of a remedy that it left)
         self.pib = None       # the party in breach whose failure armed the remedy chain this norm is in
         self.kept = False     # a remedy that an ending kept
+        self.met = False      # an event has been offered to it: l4 has then worked out whose it is
 
     def live(self):
         return self.fate is None and not self.dead
@@ -1229,6 +1230,9 @@ def process_body(st, ev):
                     end_part(st, u, line, t, t)
                     ended_now.append((u, before_dec))
                     break
+    for n in st.norms:
+        if n.live() and not any(u is e for u in n.untils for e, _ in ended_now):
+            n.met = True
     if ev["k"] == "act":
         ended_us = [u for u, _ in ended_now]
         if "until_part_sees_act" in MUT:
@@ -1523,8 +1527,17 @@ def read(st, pr, now):
     return val, fl
 
 
-def simulate(case):
-    """Return {read index: (value, flags)} for every read of the case; the value is None for a read as of an instant after the clock."""
+def unmet_parties(st, pr):
+    """Whose norms the read can be about and have not been offered an event: with a record for a party, l4 knows those only
+    as they were written (NORM-LOG-SPEC N7, rule 4).  UNCURED and REPAIRED follow a failure to other norms, so they are about any."""
+    pat = pr["pat"]
+    return {n.party for n in st.norms if not n.probe and not n.met
+            and (pr["word"] in ("UNCURED", "REPAIRED") or n.act == pat["action"] and modal_match(pat["modal"], n.modal))}
+
+
+def simulate(case, unmet=None):
+    """Return {read index: (value, flags)} for every read of the case; the value is None for a read as of an instant after the clock.
+    `unmet`, a dictionary, is given for each read the parties that `unmet_parties` tells."""
     contract = case["contract"]
     events = case["events"]
     st = initial_state(contract, case.get("defs"))
@@ -1544,6 +1557,8 @@ def simulate(case):
             if delta:
                 process(s2, {"k": "wait", "t": tp})
             for i, pr in lst:
+                if unmet is not None:
+                    unmet[i] = set() if pr["word"] == "NONE" else unmet_parties(s2, pr)
                 if pr["asof"] is not None and pr["asof"] > s2.horizon:
                     out[i] = (None, Flags(["future-asof"]))
                     continue

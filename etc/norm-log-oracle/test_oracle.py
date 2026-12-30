@@ -3,6 +3,7 @@
 What l4 would print is made up here (printed below), so that each thing that has to make a run
 fail is seen to make it fail.
 """
+import collections
 import copy
 import os
 import re
@@ -126,6 +127,22 @@ class WhatMakesARunFail(unittest.TestCase):
     def test_a_stop_that_is_no_known_refusal_fails(self):
         bad, _ = failures(small_family(n=1), lambda i, e: "Division by zero" if i == 0 else e[0])
         self.assertTrue(any("no known refusal: Division by zero" in b for b in bad), bad)
+
+    def test_a_record_party_that_has_met_an_event_may_not_be_refused_as_one_that_has_not(self):
+        said = "a norm-log read (PERFORMED) cannot be answered: the party of the norm at line 9, activation 1 is %s, so a read that filters by party cannot place it"
+        kinds = collections.Counter()
+        for case in small_family("records", 18):
+            unmet = {}
+            exp = sim.simulate(case, unmet)
+            for who in model.PARTIES:
+                rows = run.compare([case], {case["id"]: printed(case, lambda i, e: said % ("only known as written (%s)" % who))})
+                for i, row in enumerate(rows):
+                    if exp[i][0] is not None:
+                        self.assertEqual(row["kind"], "refused" if who in unmet[i] else "broken", (case["id"], i, who))
+                        kinds[row["kind"]] += 1
+            rows = run.compare([case], {case["id"]: printed(case, lambda i, e: said % "not yet known")})
+            self.assertEqual({r["kind"] for r in rows} - {"future"}, {"broken"})
+        self.assertGreater(min(kinds["refused"], kinds["broken"]), 50)
 
     def test_a_missing_result_and_a_file_that_l4_refuses_fail(self):
         case = small_family(n=1)[0]

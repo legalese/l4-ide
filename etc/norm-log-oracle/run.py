@@ -159,10 +159,15 @@ REFUSALS = [
 # What l4 says, and only for the family whose parties are records (family `records`), of a read about a
 # party that is a definition bound to a record and that no event has met: the machine knows it only as it
 # was written, and says so (legalese/l4-ide#1594, NORM-LOG-SPEC N7 rule 4).  A name is known when the norm is armed.
-RECORD_REFUSALS = [
-    ("a record party that no event has met", ("is only known as written", "a read that filters by party cannot place it")),
-    ("a group member that no event has met", ("is not yet known", "a read that filters by party cannot place it")),
-]
+# The words are not enough: `compare` asks the oracle whether that party has a norm that no event has met.
+UNMET = "a record party that no event has met"
+RECORD_REFUSALS = [(UNMET, ("is only known as written", "a read that filters by party cannot place it"))]
+
+
+def party_as_written(rec):
+    """Whom a refusal of the kind UNMET is about: "... is only known as written (Bob), ..."."""
+    m = re.search(r"is only known as written \((.*?)\),", " ".join(rec["result"].split()))
+    return m.group(1) if m else None
 
 
 def classify(rec, records=False):
@@ -188,7 +193,8 @@ def compare(cases, texts):
     rows = []
     for case in cases:
         recs = parse_output(texts[case["id"]])
-        exp = sim.simulate(case)
+        unmet = {}
+        exp = sim.simulate(case, unmet)
         for i in range(len(case["probes"])):
             value, flags = exp[i]
             row = {"case": case["id"], "family": family_of(case["id"]), "shape": case.get("shape"), "read": i, "oracle": value,
@@ -209,6 +215,8 @@ def compare(cases, texts):
                     ok = "guard-asof-in-future" in flags
                     row.update(kind="refused" if ok else "broken",
                                why="after the clock, in a PROVIDED of the contract" if ok else "refused as a read after the clock, which it is not")
+                elif act == "R" and what == UNMET and party_as_written(recs[i]) not in unmet[i]:
+                    row.update(kind="broken", why="refused because no event has met the party %s, but every norm of theirs that the read can be about has met one" % party_as_written(recs[i]))
                 elif act == "R":
                     row.update(kind="refused", why=what)
                 else:

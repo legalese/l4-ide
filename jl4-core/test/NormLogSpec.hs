@@ -2688,6 +2688,63 @@ spec = describe "the norm log writer (NORM-LOG-SPEC, P1)" do
       map (.neBearer) performed `shouldBe` replicate 2 (KnownBearer "Person OF \"Ann\"")
       [ r | r <- fatesOf 0 rs, r.neFate == FatePerformed, r.neAction == Just "look" ] `shouldSatisfy` ((== 1) . length)
 
+  -- legalese/l4-ide#1595
+  describe "a question in a value that a record holds, and the clock that AS OF is compared with (legalese/l4-ide#1595)" do
+    let parties =
+          [ ("names", ["DECLARE Person IS ONE OF alice, clerk"])
+          , ("records", [ "DECLARE Person HAS name IS A STRING", "alice MEANS Person \"Alice\"", "clerk MEANS Person \"Clerk\"" ])
+          ]
+        declaring who = who <>
+          [ "DECLARE Act IS ONE OF pay, look"
+          , "GIVEN n IS A NUMBER"
+          , "GIVETH A NUMBER"
+          , "count n MEANS IF n <= 0 THEN 0 ELSE 1 + count (n - 1)"
+          ]
+        -- the clerk's look records `owed`, and a second look is done if it was recorded TRUE
+        recording value who = Text.unlines $ declaring who <>
+          [ "c MEANS (PARTY alice MUST pay WITHIN 20) RAND (PARTY clerk MUST look HENCE COMMIT `owed` IS (LIST (" <> value <> ")) HENCE (PARTY clerk MUST look PROVIDED (RECALL OFFICIAL's `owed`) EQUALS (JUST (LIST TRUE))))"
+          , "#TRACE c AT 0 WITH"
+          , "  PARTY clerk DOES look AT 3"
+          , "  PARTY alice DOES pay AT 4"
+          , "  PARTY clerk DOES look AT 5"
+          ]
+        stillOwed = "OUTSTANDING (PARTY alice MUST pay) AS OF 3"
+        -- the question put after a run in which only `event` happened, at 2
+        askedAfter event asAt who = Text.unlines $ declaring who <>
+          [ "GIVEN r IS A DEONTIC Person Act"
+          , "      b IS A BOOLEAN"
+          , "after r b MEANS"
+          , "  CONSIDER r"
+          , "  WHEN FULFILLED THEN b"
+          , "  OTHERWISE b"
+          , "GIVETH A DEONTIC Person Act"
+          , "d MEANS PARTY alice MUST pay WITHIN 10"
+          , "#EVAL after (EVALTRACE d 0 (LIST (EVENT " <> event <> " 2))) (OUTSTANDING (PARTY alice MUST pay) AS OF " <> asAt <> ")"
+          ]
+        printedBy src = do
+          rs <- run True src
+          length rs `shouldBe` 1
+          pure (map Text.strip (concatMap (Text.lines . prettyEvalDirectiveResult) rs))
+
+    for_ parties \ (kind, who) -> do
+      it ("parties that are " <> kind <> ": a value that asks and then takes more steps than a record is made with is worked out later, as one that asks nothing is") do
+        for_ [stillOwed, "count 3000 > 5", "IF " <> stillOwed <> " THEN count 3000 > 5 ELSE FALSE"] \ value -> do
+          ls <- printedBy (recording value who)
+          ls `shouldSatisfy` elem "FULFILLED"
+          ls `shouldNotSatisfy` any ("could not be evaluated" `Text.isInfixOf`)
+
+      it ("parties that are " <> kind <> ": a question that is refused when the record is made keeps the reason it was refused for") do
+        ls <- printedBy (recording "OUTSTANDING (PARTY alice MUST pay) AS OF 99" who)
+        ls `shouldSatisfy` any ("the read asks as at 99, but the contract has only reached 3" `Text.isInfixOf`)
+        ls `shouldNotSatisfy` any ("switched off" `Text.isInfixOf`)
+
+      it ("parties that are " <> kind <> ": an act that nobody owes moves the clock, whoever does it: the party that owes another act, or somebody else") do
+        for_ ["alice look", "clerk look"] \ event -> do
+          reached <- printedBy (askedAfter event "2" who)
+          reached `shouldSatisfy` elem "TRUE"
+          early <- printedBy (askedAfter event "3" who)
+          early `shouldSatisfy` any ("the read asks as at 3, but the contract has only reached 2" `Text.isInfixOf`)
+
   describe "the writer is an observer (N6) and the log is separate (N5)" do
     for_ allSources \ (name, src) -> do
       it (name <> ": the writer changes no answer") do
