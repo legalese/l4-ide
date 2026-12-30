@@ -880,7 +880,7 @@ Two sides that are the same obligation are not merged, so a rule that starts its
 Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
 
 A `MAY` with a `WITHIN` or a `BEFORE` that nobody uses is fulfilled when its time is over, so as a side of an `ROR` beside a duty it fulfils the `ROR`, and the duty goes with it: `(PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)` is `FULFILLED` when nobody acts, though the repair was due on day 60.
-The same holds whatever the permission would have led to in its `HENCE`, and when it is used by its name: L4 reads what is written (ruled 30 December 2026).
+The same holds whatever the permission would have led to in its `HENCE`, and when it is used by its name: L4 reads what is written.
 A permission with a `LEST` of its own does what the `LEST` says instead.
 [When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) goes through the clauses that say "or", with what to write for each.
 `l4 check` says so ([A contract that is left by an ROR](../errors/README.md#lint-exit-by-ror)), and prints ways to write it instead, according to whether the duty begins only when the permission has lapsed or runs from the start.
