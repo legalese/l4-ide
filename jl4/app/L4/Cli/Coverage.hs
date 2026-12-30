@@ -75,7 +75,8 @@ coverageBound =
     , "  named; the rest is still covered."
     , ""
     , "  Every evaluation runs with FETCH and POST disabled, within --timeout"
-    , "  seconds (as each solver call does) and 1 GiB of allocation. Where the"
+    , "  seconds (as each solver call does), 1 GiB of allocation and --max-steps"
+    , "  steps. Where the"
     , "  decision raises an error, gives a REFUSE, or runs past either, at a"
     , "  witness, that is shown as its answer there."
     , ""
@@ -84,8 +85,10 @@ coverageBound =
     , "  0  every decision covered by all its conditions, every bucket decided"
     , "  1  the file cannot be read, or part of it has an error (the rest is"
     , "     still reported), --decision names no decision, Z3_EXE names no file,"
-    , "     or Z3_MEMORY_MB is no number of MB"
-    , "  2  some bucket undecided, or perhaps missing"
+    , "     Z3_MEMORY_MB is no number of MB, or --eval-timeout or"
+    , "     --max-eval-memory-mb stopped the run"
+    , "  2  some bucket undecided, or perhaps missing, or a decision whose"
+    , "     conditions an evaluator limit (--max-steps, --max-open) stopped"
     , "  3  none undecided, but some decision covered without some of its"
     , "     conditions, or not at all, or nothing to cover"
     ]
@@ -103,7 +106,12 @@ data CoverageOptions = CoverageOptions
   , covDepth     :: Int
   , covColor     :: ColorMode
   , covFixedNow  :: FixedNowOpt
+  , covLimits    :: EvalLimits
   }
+
+-- | The steps one evaluation may take where @--max-steps@ does not say.
+coverageStepBound :: Int
+coverageStepBound = 100000
 
 coverageOptionsParser :: Parser CoverageOptions
 coverageOptionsParser = CoverageOptions
@@ -128,6 +136,8 @@ coverageOptionsParser = CoverageOptions
   <*> depthOption
   <*> colorOption
   <*> fixedNowParser
+  <*> evalLimitsParserStepsDefault coverageStepBound
+        ". Here an evaluation of the conditions that goes over leaves its decision not covered, and a witness whose answer goes over has no answer"
  where
   readTimeout s = case reads s of
     [(n, "")] | n > 0 && n <= 86400 -> Right n
@@ -142,7 +152,13 @@ coverageCmd :: CoverageOptions -> IO ()
 coverageCmd opts = do
   -- safe mode: FETCH and POST make no request (a decision that reaches one
   -- is not covered, but the file's own directives are evaluated too)
-  evalConfig <- (\c -> c { safeMode = True }) <$> makeEvalConfig opts.covFixedNow
+  let limits = opts.covLimits { limitSteps = Just (fromMaybe (Just coverageStepBound) opts.covLimits.limitSteps) }
+  evalConfig <- withEvalLimits limits . (\c -> c { safeMode = True }) =<< makeEvalConfig opts.covFixedNow
+  guardRunStop "l4 coverage" evalConfig (coverageWith opts evalConfig)
+
+-- | 'coverageCmd' under the limits its flags set.
+coverageWith :: CoverageOptions -> EvalConfig -> IO ()
+coverageWith opts evalConfig = do
   style <- if opts.covJson then pure plainStyle else resolveStyle opts.covColor
   let stop why = do
         Text.hPutStrLn stderr ("l4 coverage: " <> why)
@@ -153,6 +169,9 @@ coverageCmd opts = do
         , showAll = opts.covAll
         , timeout = opts.covTimeout
         , depth = opts.covDepth
+          -- past the 1 GiB where --max-eval-memory-mb allows more
+        , allocationLimit = maybe evalAllocationLimit
+            (\ mb -> max evalAllocationLimit ((fromIntegral mb + 256) * 1024 * 1024)) opts.covLimits.limitMegabytes
         , surface = cliSurface
         }
   source <- readSource opts.covFile

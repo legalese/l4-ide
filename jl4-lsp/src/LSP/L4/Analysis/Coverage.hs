@@ -60,6 +60,7 @@ module LSP.L4.Analysis.Coverage
   , coverageStatus
   , coverageJson
   , coverageText
+  , evalAllocationLimit
   ) where
 
 import Base
@@ -92,7 +93,7 @@ import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionRea
 import L4.Desugar (carameliseExpr)
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
-import L4.EvaluateLazy.Exceptions (Refusal (..), prettyEvalException)
+import L4.EvaluateLazy.Exceptions (Refusal (..), isLimitStop, prettyEvalException)
 import L4.EvaluateLazy.Machine (pattern ValBool)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (extractConstructorFieldNames, prettyLayout, prettyLayoutNF)
@@ -123,6 +124,9 @@ data CoverageConfig = CoverageConfig
     -- ^ seconds for each solver call and each evaluation
   , depth     :: Int
     -- ^ how often a rule that calls itself is written out for the solver
+  , allocationLimit :: Int64
+    -- ^ what one evaluation may allocate before this gives it up, on top of
+    -- whatever limit the evaluator's configuration holds it to
   , surface   :: Surface
   }
 
@@ -132,6 +136,7 @@ defaultCoverageConfig s = CoverageConfig
   , showAll = False
   , timeout = 10
   , depth = defaultDepth
+  , allocationLimit = evalAllocationLimit
   , surface = s
   }
 
@@ -191,10 +196,10 @@ coverModule cfg inp0 = do
         , ceTurn = turn
         , ceClocks = clocks }
   es <- flip mapConcurrently [ r | r <- rulesOf tc, null wanted || any (`isCalled` ruleName r) wanted ] \r -> oneOf decisions do
-    result <- case targetOf cfg program r of
-      Left why -> pure (NotCovered why)
-      Right t -> either NotCovered Covered <$> coverTarget ce t
-    pure (Entry (ruleName r) r.range (map (inputName . fst) r.inputs) result)
+    (stopped, result) <- case targetOf cfg program r of
+      Left why -> pure (False, NotCovered why)
+      Right t -> either (second NotCovered) ((False,) . Covered) <$> coverTarget ce t
+    pure (Entry (ruleName r) r.range (map (inputName . fst) r.inputs) result stopped)
   let (silent, shown) = partitionEntries (null wanted) es
   pure CoverageReport
     { config = cfg
@@ -421,10 +426,16 @@ data EvalFailure
     -- ^ the rules gave a REFUSE, with this reason
   | Exhausted Text
     -- ^ it ran past its time or its allocation
+  | AtLimit Text
+    -- ^ the evaluator stopped it at one of its limits (@--max-steps@ and the
+    -- others), which is no answer and is not an error of the rules
 
 -- | The conditions ran past their budget at a candidate: no bucket can be
 -- told for that input, so the decision is not covered.
-newtype ConditionsExhausted = ConditionsExhausted Text
+data ConditionsExhausted = ConditionsExhausted
+  Bool
+  -- ^ whether it was one of the evaluator's limits that stopped them
+  Text
   deriving stock (Show)
 instance Exception ConditionsExhausted
 
@@ -439,10 +450,14 @@ data Spent = Spent
   }
 
 -- | Cover one decision. 'Left' says why not even the rungs could be covered.
-coverTarget :: CoverEnv -> CoverTarget -> IO (Either [Reason] Cover)
+coverTarget :: CoverEnv -> CoverTarget -> IO (Either (Bool, [Reason]) Cover)
 coverTarget ce t = try (coverTargetWith ce t) <&> \case
-  Left (ConditionsExhausted why) -> Left [Reason ("its conditions " <> why) Nothing ("raise " <> ce.ceConfig.surface.option "timeout")]
-  Right c -> c
+  Left (ConditionsExhausted atLimit why) -> Left (atLimit, [Reason ("its conditions " <> why) Nothing (advice atLimit)])
+  Right c -> first (False,) c
+ where
+  advice atLimit
+    | atLimit = "raise the limit that stopped it, or remove it with none"
+    | otherwise = "raise " <> ce.ceConfig.surface.option "timeout"
 
 coverTargetWith :: CoverEnv -> CoverTarget -> IO (Either [Reason] Cover)
 coverTargetWith ce t = do
@@ -550,7 +565,7 @@ coverTargetWith ce t = do
   edgesOf spent pts examples = do
     -- how far to go: not where a condition took too long once
     tooFar <- newIORef maxBound
-    let tried power act = try act >>= either (\(ConditionsExhausted _) -> Nothing <$ modifyIORef' tooFar (min power)) pure
+    let tried power act = try act >>= either (\(ConditionsExhausted _ _) -> Nothing <$ modifyIORef' tooFar (min power)) pure
     fmap catMaybes . for (zip [0 ..] pts) $ \(i, p) ->
       firstOf [ (powers, b, args) | powers <- [[0 .. 2], [3 .. 7], [8 .. 13], [14 .. 20], [21 .. 32 :: Int]], b <- [True, False]
                                   , args <- take 2 [ args | (bs, args) <- simplest, join (bs !? i) == Just b ] ] \(powers, b, args) -> do
@@ -610,9 +625,12 @@ coverTargetWith ce t = do
         Right nf -> pure (Answer (ce.ceAnswer nf))
         Left (Raised why) -> pure (Raises why)
         Left (RefusedWith why) -> pure (Refuses why)
-        Left (Exhausted why) -> do
-          modifyIORef' spent.evalsExhausted (+ 1)
-          pure (NoAnswer why)
+        Left (Exhausted why) -> noAnswer why
+        Left (AtLimit why) -> noAnswer why
+   where
+    noAnswer why = do
+      modifyIORef' spent.evalsExhausted (+ 1)
+      pure (NoAnswer why)
 
   -- The combinations of TRUE and FALSE no candidate realises: the solver says
   -- one is impossible, or gives a witness the evaluator must confirm ('Right').
@@ -776,10 +794,15 @@ coverTargetWith ce t = do
       | (i, vs) <- zip columns (List.transpose cands), let numbers = Map.fromList (zip vs [1 :: Int ..]) ]
     valuesOf now e batch = evalExpr spent now (List emptyAnno [ LetIn emptyAnno (concatMap (uncurry bind) c) e | c <- batch ]) >>= \case
       Right nf | Just vs <- listOf nf, length vs == length batch -> pure (map boolOf vs)
-      Left (Exhausted why) | [c] <- batch -> throwIO (ConditionsExhausted (why <> " at " <> Text.intercalate ", " [ maybe "the time" inputName i <> " = " <> showValue v | (i, v) <- c ]))
-                           | otherwise -> concat <$> for batch (valuesOf now e . pure)
+      Left (Exhausted why) -> halted False why
+      Left (AtLimit why) -> halted True why
       _ | length batch <= 1 -> pure [ Nothing | _ <- batch ]
         | (xs, ys) <- splitAt (length batch `div` 2) batch -> (<>) <$> valuesOf now e xs <*> valuesOf now e ys
+
+     where
+      halted atLimit why
+        | [c] <- batch = throwIO (ConditionsExhausted atLimit (why <> " at " <> Text.intercalate ", " [ maybe "the time" inputName i <> " = " <> showValue v | (i, v) <- c ]))
+        | otherwise = concat <$> for batch (valuesOf now e . pure)
 
   -- What a candidate gives a value: the inputs, and then the time, if a rule
   -- reads the clock and none was given.
@@ -797,23 +820,26 @@ coverTargetWith ce t = do
   -- inside both, so no work escapes them.
   evalExpr spent now e = do
     let config = maybe id (\time c -> c { evalTime = Just time }) now ce.ceInputs.evalConfig
+        allowed = ce.ceConfig.allocationLimit
     imported <- case now of
       Nothing -> pure ce.ceInputs.loaded.importEnv
       Just time -> modifyMVar ce.ceClocks \known -> case Map.lookup time known of
         Just env -> pure (known, env)
         Nothing -> (\env -> (Map.insert time env known, env)) <$> withMVar ce.ceTurn (\_ -> evaluateImports config id tc)
-    (res, used) <- withMVar ce.ceTurn \_ -> allocating evalAllocationLimit (fromIntegral spent.evalSecs) $ crashSaid $
+    (res, used) <- withMVar ce.ceTurn \_ -> allocating allowed (fromIntegral spent.evalSecs) $ crashSaid $
       execEvalExprInContextOfModule config tc.entityInfo e (imported, tc.module') >>= evaluate . force
     modifyIORef' spent.allocated (+ used)
     pure case res of
       Left OutOfMemory ->
-        Left (Exhausted "it ran past the 1 GiB an evaluation may allocate (a recursion with no end?)")
+        Left (Exhausted ("it ran past the " <> tshow (allowed `div` (1024 * 1024 * 1024)) <> " GiB an evaluation may allocate (a recursion with no end?)"))
       Left OutOfTime -> Left (Exhausted ("it did not finish within " <> tshow spent.evalSecs <> "s"))
       Right (Left crash) -> Left (Raised ("the evaluator " <> crash))
       Right (Right Nothing) -> Left (Raised "the evaluator gave no result")
       Right (Right (Just d)) -> case d.result of
         Reduction (Reduced nf) -> Right nf
-        Reduction (ReducedErrored exc) -> Left (Raised (clipText 120 (oneLine (Text.unlines (prettyEvalException exc)))))
+        Reduction (ReducedErrored exc)
+          | isLimitStop exc -> Left (AtLimit ("stopped at a limit: " <> clipText 200 (oneLine (Text.unlines (prettyEvalException exc)))))
+          | otherwise -> Left (Raised (clipText 120 (oneLine (Text.unlines (prettyEvalException exc)))))
         Reduction (ReducedRefused why)
           | Just ty <- readsNoValue why.message -> Left (RefusedWith ("it reads a value of the type " <> ty <> ", which there is no way to try"))
           | otherwise -> Left (RefusedWith (clipText 120 (oneLine why.message)))
@@ -856,6 +882,9 @@ data Entry = Entry
   , enRange  :: Maybe SrcRange
   , enParams :: [Text]
   , enResult :: Outcome
+  , enStopped :: Bool
+    -- ^ one of the evaluator's limits stopped the conditions, so that nothing
+    -- is known of the decision: left open, as an undecided bucket is
   }
 
 -- | Without @--decision@, a decision with no condition to branch on is not
@@ -879,7 +908,7 @@ noCondition = Reason "it branches on no condition" Nothing ""
 
 statusOf :: [Entry] -> ExitCode
 statusOf es
-  | any hasUndecided covers = ExitFailure 2
+  | any hasUndecided covers || any (.enStopped) es = ExitFailure 2
   | any coarse es = ExitFailure 3
   -- a run that covered nothing is not a complete one
   | null covers = ExitFailure 3

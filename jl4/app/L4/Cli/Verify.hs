@@ -124,6 +124,11 @@ propositionalBound =
     , "  no input gets to, and is skipped if it has none. An OTHERWISE no input"
     , "  gets to is not reported."
     , ""
+    , "  It runs none of the rules it reads, so --max-open, --max-steps,"
+    , "  --eval-timeout and --max-eval-memory-mb, which the other commands take,"
+    , "  have nothing to bound here. They are accepted so that a script that"
+    , "  passes them keeps working."
+    , ""
     , "EXIT STATUS"
     , ""
     , "  0  no findings"
@@ -144,6 +149,9 @@ data VerifyOptions = VerifyOptions
   , verifyMaxNodes  :: Int
   , verifyEffort    :: Int
   , verifyColor     :: ColorMode
+  , verifyLimits    :: EvalLimits
+    -- ^ accepted and used to load the file, as the other commands take them;
+    -- this command runs no rule
   }
 
 verifyOptionsParser :: Parser VerifyOptions
@@ -176,6 +184,7 @@ verifyOptionsParser = VerifyOptions
        <> help "Let z3 try N times as hard before it gives up on a combination of conditions"
         )
   <*> colorOption
+  <*> evalLimitsParser
  where
   readPositive name s = case reads s of
     [(n, "")] | n > 0 -> Right n
@@ -188,7 +197,7 @@ verifyOptionsParser = VerifyOptions
 
 verifyCmd :: VerifyOptions -> IO ()
 verifyCmd opts = do
-  evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
+  evalConfig <- withEvalLimits opts.verifyLimits =<< makeEvalConfig (FixedNowOpt Nothing)
   style <- if opts.verifyJson then pure plainStyle else resolveStyle opts.verifyColor
   let stop why = do
         Text.hPutStrLn stderr ("l4 verify: " <> why)

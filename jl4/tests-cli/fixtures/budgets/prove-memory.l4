@@ -1,0 +1,8 @@
+-- An #ASSERT whose evaluation keeps more memory the longer it runs. Under
+-- --max-memory-mb l4 prove gives it up, and still decides the one after it.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+#ASSERT `spin` 0 EQUALS 1
+#ASSERT 2 PLUS 2 EQUALS 4

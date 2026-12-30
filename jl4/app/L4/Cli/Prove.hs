@@ -96,13 +96,22 @@ proveBound =
     , "  their order; a solver it names must be found. Each solver, and each"
     , "  evaluator check, gets --timeout seconds."
     , ""
+    , "LIMITS"
+    , ""
+    , "  Each evaluation is held to --max-steps, --max-open and --max-memory-mb."
+    , "  One that goes past them is no answer: the question is unknown, and the"
+    , "  others are still decided. --eval-timeout and --max-eval-memory-mb stop"
+    , "  the whole run."
+    , ""
     , "EXIT STATUS"
     , ""
     , "  0  nothing refuted, unknown or in defect: every question proved,"
     , "     and every #ASSERT the evaluator decided came out TRUE or was a"
     , "     REFUSE, the rule's own answer, on which l4 run also exits 0"
     , "  1  the file, an option or a solver could not be used, or part of the"
-    , "     file has an error (the rest is still reported)"
+    , "     file has an error (the rest is still reported), or an evaluation"
+    , "     went past --eval-timeout or --max-eval-memory-mb (the run stops"
+    , "     there)"
     , "  2  something refuted, or an #ASSERT the evaluator found FALSE or that"
     , "     raised"
     , "  3  something unknown or partial, and none of the above"
@@ -125,6 +134,9 @@ data ProveOptions = ProveOptions
   , proveJson     :: Bool
   , proveColor    :: ColorMode
   , proveFixedNow :: FixedNowOpt
+  , proveLimits   :: EvalLimits
+  , proveMemory   :: Maybe Int
+    -- ^ the most memory one evaluation may keep, in megabytes; 'Nothing' for no limit
   }
 
 proveOptionsParser :: Parser ProveOptions
@@ -157,6 +169,8 @@ proveOptionsParser = ProveOptions
   <*> switch (long "json" <> help "Emit a JSON report instead of text")
   <*> colorOption
   <*> fixedNowParser
+  <*> evalLimitsParser
+  <*> memoryLimitParser "Stop any one evaluation that uses more than MB megabytes of memory: an #ASSERT stopped so is unknown, and the others are answered; none removes the limit"
  where
   readTimeout s = case reads s of
     [(n, "")] | n > 0 && n <= 86400 -> Right n
@@ -172,7 +186,14 @@ proveCmd opts = do
   for_ (twiceNamed opts.proveSolvers) \k -> failWith ("--solver " <> kindName k <> " is given twice")
   -- safe mode: FETCH and POST make no request, here or in the file's own
   -- directives, since an analysis must not act on the world
-  evalConfig <- (\c -> c { safeMode = True }) <$> makeEvalConfig opts.proveFixedNow
+  limited <- withEvalLimits opts.proveLimits . (\c -> c { safeMode = True }) =<< makeEvalConfig opts.proveFixedNow
+  let evalConfig = limited { directiveMegabytesInUse = opts.proveMemory }
+  warnWithoutMemoryStatistics "l4 prove" opts.proveMemory
+  guardRunStop "l4 prove" evalConfig (proveWith opts evalConfig)
+
+-- | 'proveCmd' under the limits its flags set.
+proveWith :: ProveOptions -> EvalConfig -> IO ()
+proveWith opts evalConfig = do
   style <- if opts.proveJson then pure plainStyle else resolveStyle opts.proveColor
   source <- readSource opts.proveFile
   loadForAnalysis evalConfig opts.proveFile (load evalConfig) >>= \case
@@ -188,6 +209,9 @@ proveCmd opts = do
             , everyRule = opts.proveAll
             , solvers = opts.proveSolvers
             , solverFirst = opts.proveSolverFirst
+              -- the evaluator's own limit, which says what it was working out,
+              -- is the one that should stop a runaway
+            , memoryCap = maybe (maxBound `div` 2) (\ mb -> (fromIntegral mb + 256) * 1024 * 1024) opts.proveMemory
             , surface = cliSurface
             }
       case opts.proveEmitSmt of

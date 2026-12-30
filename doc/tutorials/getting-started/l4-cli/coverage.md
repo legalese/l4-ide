@@ -29,24 +29,28 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 ## Options
 
-| Option              | What it does                                                |
-| ------------------- | ----------------------------------------------------------- |
-| `--decision NAME`   | covers only this rule; repeat it for more                   |
-| `--all`             | shows every example, where the report would say `(+2 more)` |
-| `--depth N`         | how many steps to follow a rule that calls itself (20)      |
-| `--timeout SECONDS` | how long the solver may take for each question (10)         |
-| `--json`            | prints the report as JSON                                   |
-| `--color WHEN`      | `auto`, `always` or `never`                                 |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use; without it, any   |
+| Option                   | What it does                                                |
+| ------------------------ | ----------------------------------------------------------- |
+| `--decision NAME`        | covers only this rule; repeat it for more                   |
+| `--all`                  | shows every example, where the report would say `(+2 more)` |
+| `--depth N`              | how many steps to follow a rule that calls itself (20)      |
+| `--timeout SECONDS`      | how long the solver may take for each question (10)         |
+| `--json`                 | prints the report as JSON                                   |
+| `--color WHEN`           | `auto`, `always` or `never`                                 |
+| `--fixed-now TIME`       | sets the time that `NOW` and `TODAY` use; without it, any   |
+| `--max-steps N`          | stops one calculation after this many steps (100,000)       |
+| `--max-open N`           | stops one that has more than this many duties open (10,000) |
+| `--eval-timeout S`       | stops the whole run if one takes longer than this           |
+| `--max-eval-memory-mb N` | stops the whole run if one asks for more memory, in MB      |
 
 ## Exit status
 
-| Status | Meaning                                                         |
-| ------ | --------------------------------------------------------------- |
-| 0      | every case is decided                                           |
-| 1      | the file has an error, or a file or an option could not be used |
-| 2      | a case is `UNDECIDED`, or one may be missing                    |
-| 3      | some conditions were left out, or a rule was not covered        |
+| Status | Meaning                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------- |
+| 0      | every case is decided                                                                       |
+| 1      | the file has an error, or a file or an option could not be used, or a limit stopped the run |
+| 2      | a case is `UNDECIDED`, or one may be missing, or a limit stopped a rule's conditions        |
+| 3      | some conditions were left out, or a rule was not covered                                    |
 
 ## Related pages
 

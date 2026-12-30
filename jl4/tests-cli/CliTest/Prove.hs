@@ -561,14 +561,15 @@ spec bin = describe "l4 prove" $ do
     within 60 (runner bin Nothing ["prove", "--solver-first", endlessFixture, "--timeout", "1"]) \ (code, sout, _) -> do
       code `shouldBe` ExitFailure 3
       let undecided at = unwords (rowFor at sout) `shouldSatisfy` \ row ->
-            "unknown" `isInfixOf` row && "the evaluator gave no answer" `isInfixOf` row && not ("loop" `isInfixOf` row)
+            "unknown" `isInfixOf` row && not ("loop" `isInfixOf` row)
+              && ("the evaluator gave no answer" `isInfixOf` row || "the evaluator stopped at a limit" `isInfixOf` row)
       undecided 9
       undecided 10
       unwords (rowFor 11 sout) `shouldSatisfy` ("holds" `isInfixOf`)
     -- with time enough on any machine, its memory runs out first
     within 120 (runner bin Nothing ["prove", "--solver-first", endlessFixture, "--timeout", "60"]) \ (code, sout, _) -> do
       code `shouldBe` ExitFailure 3
-      unwords (rowFor 9 sout) `shouldSatisfy` ("it ran out of memory" `isInfixOf`)
+      unwords (rowFor 9 sout) `shouldSatisfy` ("it used more than 2048 MB of memory" `isInfixOf`)
 
   it "evaluates no directive of a file it imports, and neither do the other analyses" $ withZ3 $
     forM_ ["prove", "coverage", "verify", "lts"] \ verb ->

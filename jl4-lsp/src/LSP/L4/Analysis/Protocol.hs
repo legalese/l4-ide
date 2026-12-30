@@ -164,6 +164,7 @@ coverageConfigFrom p = do
     , showAll = fromMaybe def.showAll p.showAll
     , timeout = secs
     , depth = deep
+    , allocationLimit = def.allocationLimit
     , surface = def.surface
     }
 
@@ -180,6 +181,7 @@ proveConfigFrom p = do
     , everyRule = fromMaybe def.everyRule p.everyRule
     , solvers = kinds
     , solverFirst = def.solverFirst
+    , memoryCap = def.memoryCap
     , surface = def.surface
     }
 

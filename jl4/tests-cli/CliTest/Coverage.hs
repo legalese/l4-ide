@@ -364,7 +364,7 @@ spec bin = describe "l4 coverage" $ do
   it "gives up on an input at which a decision recurses with no end, says so, and finishes" $ do
     within 30 (run Nothing ["coverage", coverageFixture "countdown"]) \(code, sout, _) -> do
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("n = -1  gives no answer: it ran past the 1 GiB an evaluation may allocate" `isInfixOf`)
+      sout `shouldSatisfy` ("n = -1  gives no answer: stopped at a limit: I stopped evaluating: it took more than 100000 steps" `isInfixOf`)
       sout `shouldSatisfy` ("n = 0  gives 0" `isInfixOf`)
     within 30 (run Nothing ["coverage", "--json", coverageFixture "countdown"]) \(_, sout, _) -> do
       env <- decodeOrFail sout
@@ -372,7 +372,11 @@ spec bin = describe "l4 coverage" $ do
         | d <- decisionsIn env, b <- arrayAt "buckets" d, w <- arrayAt "witnesses" b
         , let ins = [ (k, v) | Just o <- [field "inputs" w], (k, v) <- objectStrings o ]
         , Just noAnswer <- [stringAt "noAnswer" w] ]
-        `shouldSatisfy` \ws -> map fst ws == [[("n", "-1")]] && all (("1 GiB an evaluation may allocate" `isInfixOf`) . snd) ws
+        `shouldSatisfy` \ws -> map fst ws == [[("n", "-1")]] && all (("it took more than 100000 steps" `isInfixOf`) . snd) ws
+    -- with no step bound, the allocation bound is what stops it
+    within 30 (run Nothing ["coverage", "--max-steps", "none", coverageFixture "countdown"]) \(code, sout, _) -> do
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("n = -1  gives no answer: it ran past the 1 GiB an evaluation may allocate" `isInfixOf`)
 
   -- A REFUSE is a designed outcome, shown as the answer apart from an error.
   it "shows where a decision REFUSEs, with its reason, as an answer and not an error" $ withZ3 $ do

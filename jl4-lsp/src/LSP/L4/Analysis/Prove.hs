@@ -110,7 +110,7 @@ import L4.EvaluateLazy
   , keepDirectives
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), Refusal (..), UserEvalException (..), prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (EvalException (..), Refusal (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Lower
@@ -142,6 +142,9 @@ data ProveConfig = ProveConfig
   , solverFirst :: Bool
     -- ^ leave the values that the evaluator tries until a solver has answered:
     -- where the two read a rule differently, that then shows
+  , memoryCap :: Int64
+    -- ^ how much more memory one evaluation may keep before this gives it up,
+    -- on top of whatever limit the evaluator's configuration holds it to
   , surface :: Surface
   }
 
@@ -152,6 +155,7 @@ defaultProveConfig s = ProveConfig
   , everyRule = False
   , solvers = []
   , solverFirst = False
+  , memoryCap = evaluationMemory
   , surface = s
   }
 
@@ -298,7 +302,7 @@ evaluateAssertions cfg inp places
   seconds = fromIntegral cfg.timeout
   asked d = maybe False (`Set.member` places) (rangeOf d)
   verdictAt place run = do
-    r <- keeping evaluationMemory seconds (crashSaid (run >>= evaluate . force))
+    r <- keeping cfg.memoryCap seconds (crashSaid (run >>= evaluate . force))
     pure ((, verdict r) <$> place)
   verdict = \case
     Left stopped -> Unknown "the evaluator gave no answer" [Reason ("it " <> why) Nothing advice] 0
@@ -310,9 +314,20 @@ evaluateAssertions cfg inp places
       Assertion a@(FailsBecause _) -> Evaluated OFails (oneLine (prettyAssertionOutcome a))
       -- a refusal is a designed outcome, exit 0, as under `l4 run`
       Assertion (Refused r) -> Evaluated ORefused (oneLine (Text.unlines (prettyRefusal r)))
-      Assertion (Errored exc) -> Evaluated OError (oneLine (Text.unlines (prettyEvalException exc)))
+      Assertion (Errored exc)
+        | stoppedByLimit exc ->
+            Unknown ("the evaluator stopped at a limit before it could decide it: " <> oneLine (Text.unlines (prettyEvalException exc))) [] 0
+        | otherwise -> Evaluated OError (oneLine (Text.unlines (prettyEvalException exc)))
       Assertion a@(Undetermined _) -> Evaluated OError (oneLine (prettyAssertionOutcome a))
       Reduction _ -> Unknown "the evaluator reported this #ASSERT as an #EVAL" [] 0
+
+-- | Whether an evaluation ended at a limit of the evaluator's (a count, time or
+-- memory, or the depth of its stack), or was not done because the run had
+-- stopped at one. That is no answer: the rule neither raised nor failed.
+stoppedByLimit :: EvalException -> Bool
+stoppedByLimit exc = isLimitStop exc || case exc of
+  UserEvalException (StackOverflow _) -> True
+  _ -> False
 
 -- | How much more memory one evaluation may keep. The deepest recursion that the
 -- evaluator allows keeps some 300 MiB, so what this stops has no end.
@@ -1051,7 +1066,7 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
                else pure desk.inp.loaded.importEnv
         -- forced here, so that no part of it is worked out after its time
         execEvalExprInContextOfModule config tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module') >>= evaluate . force
-  res <- keeping evaluationMemory seconds (crashSaid evaluate')
+  res <- keeping desk.cfg.memoryCap seconds (crashSaid evaluate')
   took <- subtract before <$> getMonotonicTime
   pure $ (took,) case res of
     Left stopped -> uncurry EvStopped (stoppedSaid desk.cfg seconds stopped)
@@ -1075,7 +1090,10 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
       -- cause (dividing by zero, a CONSIDER with no branch) count as raising.
       Reduction (ReducedErrored exc@(InternalEvalException _)) ->
         EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
-      Reduction (ReducedErrored exc) -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
+      Reduction (ReducedErrored exc)
+        | stoppedByLimit exc ->
+            EvStopped ("stopped at a limit before it could decide it: " <> oneLine (Text.unlines (prettyEvalException exc))) ""
+        | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
       Reduction (ReducedRefused r) -> case readsNoValue r.message of
         Just ty -> EvUnread ty
         Nothing -> EvRefused (oneLine r.message)

@@ -25,26 +25,31 @@ It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested,
 
 ## Options
 
-| Option              | What it does                                                                           |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `--all`             | also checks every rule that has an input, with or without an `#ASSERT`                 |
-| `--depth N`         | how many steps to follow a rule that calls itself (20, at most 1000)                   |
-| `--timeout SECONDS` | how long each solver, and each calculation, may take for each claim (10)               |
-| `--solver NAME`     | `z3` or `cvc5`; give it twice to set the order. Otherwise z3, then cvc5 if you have it |
-| `--emit-smt FOLDER` | writes the questions for the solver to files, and stops                                |
-| `--json`            | prints the report as JSON                                                              |
-| `--color WHEN`      | `auto`, `always` or `never`                                                            |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use; without it, a proof is about any time        |
+| Option                   | What it does                                                                           |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `--all`                  | also checks every rule that has an input, with or without an `#ASSERT`                 |
+| `--depth N`              | how many steps to follow a rule that calls itself (20, at most 1000)                   |
+| `--timeout SECONDS`      | how long each solver, and each calculation, may take for each claim (10)               |
+| `--solver NAME`          | `z3` or `cvc5`; give it twice to set the order. Otherwise z3, then cvc5 if you have it |
+| `--emit-smt FOLDER`      | writes the questions for the solver to files, and stops                                |
+| `--json`                 | prints the report as JSON                                                              |
+| `--color WHEN`           | `auto`, `always` or `never`                                                            |
+| `--fixed-now TIME`       | sets the time that `NOW` and `TODAY` use; without it, a proof is about any time        |
+| `--max-steps N`          | stops one calculation after this many steps (10,000,000); `none` removes the limit     |
+| `--max-open N`           | stops one calculation that has more than this many duties open (10,000)                |
+| `--max-memory-mb N`      | stops one calculation that keeps more than this much memory, in MB (2048)              |
+| `--eval-timeout S`       | stops the whole run if one calculation takes longer than this many seconds             |
+| `--max-eval-memory-mb N` | stops the whole run if one calculation asks for more than this much memory, in MB      |
 
 ## Exit status
 
-| Status | Meaning                                                                                                  |
-| ------ | -------------------------------------------------------------------------------------------------------- |
-| 0      | every claim holds                                                                                        |
-| 1      | the file has an error, a file or an option could not be used, or there is no solver                      |
-| 2      | a claim is refuted, or a tested `#ASSERT` fails                                                          |
-| 3      | a claim is `unknown` or `partial`                                                                        |
-| 4      | a `DEFECT`: the solver and L4 disagree, so please [report it](https://github.com/legalese/l4-ide/issues) |
+| Status | Meaning                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 0      | every claim holds                                                                                            |
+| 1      | the file has an error, a file or an option could not be used, there is no solver, or a limit stopped the run |
+| 2      | a claim is refuted, or a tested `#ASSERT` fails                                                              |
+| 3      | a claim is `unknown` or `partial`, for example because a limit stopped its calculation                       |
+| 4      | a `DEFECT`: the solver and L4 disagree, so please [report it](https://github.com/legalese/l4-ide/issues)     |
 
 So this deploys only when every claim holds:
 
