@@ -166,8 +166,8 @@ The name is read and not written back.
 `JSONENCODE` writes a DATETIME in UTC, so `"2026-07-01T23:00:00+08:00[Asia/Singapore]"` comes out as `"2026-07-01T15:00:00Z"`: the instant survives and the name does not.
 `TOSTRING` writes the local time with its offset, `2026-07-01T23:00:00+0800`, and no name.
 A rule that needs the zone has to take it from the DATETIME while it is still in the document, with `Timezone of`.
-`Datetime` text `tz` keeps the clock reading the text has in its own zone, the zone it names or else the document's, and puts that reading in `tz`.
-`Datetime "2026-07-01T23:00:00-05:00[America/Chicago]" "Asia/Tokyo"` is 23:00 in Tokyo, and `Datetime "2026-07-02T04:00:00Z" "Asia/Tokyo"` in a document with no `TIMEZONE IS` line is 04:00 in Tokyo.
+In `Datetime` text `tz`, `tz` takes the place of the document's zone, and a zone the text names still wins.
+`Datetime "2026-07-01T23:00:00-05:00[America/Chicago]" "Asia/Tokyo"` is 23:00 in Chicago, and `Datetime "2026-07-02T04:00:00Z" "Asia/Tokyo"` is that instant, 13:00 in Tokyo.
 
 ### A request to a deployed function
 
@@ -205,10 +205,10 @@ Arizona is why the zone has to be the place's and not an offset: Phoenix keeps M
 06:30 UTC on 2 July is 23:30 in Phoenix (barred), the same as in Los Angeles, and 00:30 in Denver (not barred by this rule: it is after midnight).
 The zone is a text input, so a request can carry it: it is looked up in the database compiled into the program, which opens no file, and a name the database does not list, such as `Nowhere/Land`, `america/new_york` or `../../etc/hosts`, is refused with a message that names it.
 
-`In the zone` keeps the instant and changes the clock.
-`Datetime` text `tz` does the other thing: it keeps the clock reading and changes the instant.
-`Datetime "2026-07-02T03:30:00Z" "America/Chicago"` in a document with `TIMEZONE IS "Asia/Singapore"` reads the text as 11:30 in Singapore and puts 11:30 in Chicago, which is 16:30 UTC, thirteen hours after the instant the text names.
-Use `Datetime` text `tz` to say "the same wall-clock time, in another place", and `In the zone` to say "the same moment, as that place reads it".
+`In the zone` takes a DATETIME, keeps the instant and changes the clock.
+`Datetime` text `tz` reads a text, and `tz` counts only for what the text leaves unsaid.
+`Datetime "2026-07-02T03:30:00Z" "America/Chicago"` is the instant the text names, 22:30 on 1 July in Chicago.
+`Datetime "2026-07-02T03:30:00" "America/Chicago"` has no zone in the text, so it is 03:30 in Chicago.
 
 An instant from 2038-01-01Z on in a zone that still changes its clocks is refused, as a name in the text is: the program's time zone data cannot give its clock then (decided by Claude 2026-12-05, pending Meng's review).
 

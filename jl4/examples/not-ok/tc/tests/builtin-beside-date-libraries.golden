@@ -17,9 +17,9 @@ File: builtin-beside-date-libraries.l4
 
       `__PLUS__` (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
       Prelude.Sets.`__PLUS__` (defined at prelude.l4:1358:1-11) of type FOR ALL a FUNCTION FROM SET OF a AND SET OF a TO SET OF a
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:851:1-11) of type FUNCTION FROM DATE AND DATE TO NUMBER
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:837:1-11) of type FUNCTION FROM NUMBER AND DATE TO DATE
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:823:1-11) of type FUNCTION FROM DATE AND NUMBER TO DATE
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:835:1-11) of type FUNCTION FROM DATE AND DATE TO NUMBER
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:821:1-11) of type FUNCTION FROM NUMBER AND DATE TO DATE
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__PLUS__` (defined at daydate.l4:807:1-11) of type FUNCTION FROM DATE AND NUMBER TO DATE
 
 File: builtin-beside-date-libraries.l4
   Hidden: no
@@ -37,6 +37,6 @@ File: builtin-beside-date-libraries.l4
 
       `__MINUS__` (predefined) of type FUNCTION FROM NUMBER AND NUMBER TO NUMBER
       Prelude.Sets.`__MINUS__` (defined at prelude.l4:1365:1-12) of type FOR ALL a FUNCTION FROM SET OF a AND SET OF a TO SET OF a
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:858:1-12) of type FUNCTION FROM DATE AND DATE TO NUMBER
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:844:1-12) of type FUNCTION FROM NUMBER AND DATE TO DATE
-      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:830:1-12) of type FUNCTION FROM DATE AND NUMBER TO DATE
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:842:1-12) of type FUNCTION FROM DATE AND DATE TO NUMBER
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:828:1-12) of type FUNCTION FROM NUMBER AND DATE TO DATE
+      `Day & Date Definitions and Helpers`.`Native overloads`.`__MINUS__` (defined at daydate.l4:814:1-12) of type FUNCTION FROM DATE AND NUMBER TO DATE

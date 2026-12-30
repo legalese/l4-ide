@@ -585,7 +585,7 @@ analyzeSafety inp cg decides =
     | s == StrictPos, u `elem` [TC.sqrtUnique, TC.lnUnique, TC.log10Unique, TC.asinUnique, TC.acosUnique] =
         [issue "L5" e "SQRT/LN/LOG10/ASIN/ACOS can produce NaN outside their domain"]
     | s == StrictPos
-    , u `elem` [TC.dateFromDMYUnique, TC.timeFromHMSUnique, TC.datetimeFromDTZUnique, TC.datetimeInTzUnique, TC.datetimeFromTextUnique, TC.datetimeFromTextInZoneUnique]
+    , u `elem` [TC.dateFromDMYUnique, TC.timeFromHMSUnique, TC.datetimeFromDTZUnique, TC.datetimeInTzUnique, TC.datetimeFromTextUnique]
     , not (all isLiteralExpr es) =
         [issue "L6" e "a date/time constructor with a non-literal argument can raise UserError"]
     | s == StrictPos, u == TC.datetimeFromTextInZoneUnique, not (all isLiteralExpr (drop 1 es)) =

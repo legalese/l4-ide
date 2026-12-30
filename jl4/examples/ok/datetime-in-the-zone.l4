@@ -3,7 +3,7 @@
 -- US state has to read each sale on the clock of the place it happens in, which is not the
 -- document's zone: 23:00 is a different instant in New York and in Phoenix, and Arizona
 -- keeps one offset all year while its neighbours change theirs.
--- `Datetime` text tz does something else: it keeps the clock reading and so CHANGES the instant.
+-- `Datetime` text tz reads a text, with tz in place of the document's zone.
 -- The zone is looked up in the list compiled into the program, so it may be request text;
 -- a name the list does not have is refused, and so is an instant after 2037 in a zone that
 -- still changes its clocks, as a name in brackets in the text of a DATETIME is.
@@ -64,10 +64,10 @@ GIVETH A DATETIME
 #ASSERT `the sale is barred` `winter night` "America/Denver"
 #ASSERT NOT (`the sale is barred` `winter night` "America/Los_Angeles")
 
--- `Datetime` text tz keeps the clock reading, so it is another instant: 03:30 UTC is 11:30
--- in the document's zone, and 11:30 in Chicago is 16:30 UTC
-#ASSERT `Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST (`UTC at` 2 7 2026 16 30)
-#ASSERT NOT (`Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST `summer evening`)
+-- `Datetime` text tz keeps the moment (legalese/l4-ide#1662): the text says it is 03:30
+-- UTC, and tz only says which clock shows it
+#ASSERT `Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST `summer evening`
+#ASSERT NOT (`Datetime` "2026-07-02T03:30:00Z" "America/Chicago" EQUALS JUST (`UTC at` 2 7 2026 16 30))
 
 -- After 2037 a zone that does not change its clocks is read, and one that does is refused
 #ASSERT `the hour of` (`In the zone` (`UTC at` 1 7 2040 15 0) "Asia/Tokyo") EQUALS 0
