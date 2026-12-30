@@ -189,7 +189,9 @@ Every example but Q13's is under `EXPIRES ON 10`, with nobody doing anything, so
   Reading 1: the failure counts, and the result is `BREACH`, as it is when the permission is a duty.
   Reading 2: the lapse of the permission counts as a side that was not failed, and the `ROR` is `FULFILLED`, as it is today.
   Answered where §1.8 reaches (condition 5; ruled 29 December 2026, not built): the shapes of this question that have a remedy.
-  The shape above has none, and the other direction of the equation, reading 1, was not ruled (§1.8 condition 6), so the question stays open for what the equation does not reach.
+  The shape above has none, and §1.8 condition 6 left it open.
+  ANSWERED 2026-12-30 for a permission, see card OR3b in `NORM-LOG-SPEC.md` §6.1: reading 2, as today.
+  A ban that was kept to the end is read the same way (assumed, not ruled: the card asks about a permission).
 - **Q6. Does an `EXPIRES` with a later day, inside a side, give a duty with no date its own day?** (§6.5; 8 cells, counted and not judged)
   A side `EXPIRES ON 20 (PARTY Bob MUST a2)` beside `PARTY Alice MUST a1`, in an `ROR`.
   Today: `a2` has the outer last day, 10, and fails on it with `a1`.
@@ -267,7 +269,8 @@ His rule, in his own earlier words of 29 December:
    The ending's own `HENCE` goes once, not onto each side.
    The note says that the fee was dropped, and why.
    Where it reaches it answers Q10 and the shapes of Q5 that have a remedy, and it narrows §1.2 to the parts in which no side of an `ROR` is let go.
-6. **Not ruled by this.** The other direction of the equation (a lapsed permission or ban does not fulfil an `ROR` while a kept remedy is pending, Q5 reading 1), so Q5 stays open for what the equation does not reach; Q4; Q6.
+6. **Not ruled by this.** The other direction of the equation (a lapsed permission or ban does not fulfil an `ROR` while a kept remedy is pending, Q5 reading 1), so Q5 stayed open for what the equation does not reach; Q4; Q6.
+   Answered since for a permission: it does fulfil the `ROR` (card OR3b, 2026-12-30, `NORM-LOG-SPEC.md` §6.1).
 
 Built in two steps.
 Step one, which is built, is the pull request that recorded this section: conditions 1 and 2, the check half of 3, and the teaching of 4 (the page for authors).
