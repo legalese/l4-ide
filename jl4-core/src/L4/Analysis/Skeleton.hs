@@ -253,8 +253,10 @@ scanOr = \case
 scopeAtoms :: Text -> Expr Resolved -> Node -> Node
 scopeAtoms tag x = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) x ]
-  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) a.expr)
+  -- the names of the terms only: an annotation holds a type, and the type
+  -- checker records a declared type there as if it were bound there
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (clearAnno x) ]
+  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) (clearAnno a.expr))
   go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)
     SOr xs -> SOr (map go xs)
@@ -279,7 +281,7 @@ scopeUnder :: [LocalDecl Resolved] -> Node -> Node
 scopeUnder [] = id
 scopeUnder ds = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) ds ]
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (map clearAnno ds) ]
   canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
   go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)

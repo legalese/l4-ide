@@ -88,6 +88,12 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     reasons (decision report "`may sign before a witness`") `shouldBe` ["minors are not covered"]
     code `shouldBe` ExitSuccess
 
+  -- A called rule that matches on a constructor says what the comparison says,
+  -- so the two conditions below are one, and each makes the other redundant.
+  it "verify: reads a WHEN on a constructor through a call as the comparison" $ do
+    (_, report) <- verifyJson [fixtureDir </> "ports-enum-read-through.l4"]
+    length (findingsIn report "eligible") `shouldBe` 2
+
   -- P22: a z3 older than the one l4 is tested with is not helped by more time,
   -- and the report says so, once, however many claims it ran out of time on.
   it "prove: says, once, that a z3 which ran out of time is old" $
