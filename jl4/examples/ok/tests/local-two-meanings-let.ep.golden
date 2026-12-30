@@ -1,0 +1,24 @@
+-- legalese/l4-ide#1567. The LET name reads a name with two meanings, a number
+-- and a function, in two other sections. Only the function can be applied, so
+-- it is that one and the answer is 4: the constructor does not come into it.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH A NUMBER
+`a` MEANS 5
+
+§ `One`
+
+`r` MEANS LET foo MEANS `a` IN foo 3
+
+§ `Two`
+
+GIVEN n
+GIVETH A NUMBER
+`a` n MEANS n + 1
+
+§ `Three`
+
+#EVAL `r`

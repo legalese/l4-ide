@@ -3,6 +3,19 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: constructor-beside-local-no-giveth.l4
   Hidden: no
+  Range: 10:11-10:14
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: check/outside-meaning-not-taken
+  Message:
+    `foo` here is defined in this rule, with no GIVETH.
+    So it is not read as the constructor `foo` of `R` (line 7).
+    If you mean that one, write its type above it:
+
+      GIVETH A NUMBER
+
+File: constructor-beside-local-no-giveth.l4
+  Hidden: no
   Range: 10:11-10:16
   Source: check
   Severity: DiagnosticSeverity_Error

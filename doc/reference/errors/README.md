@@ -45,6 +45,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Names and imports**
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
+- [An input or a local name keeps a name that means something else too](#an-input-or-a-local-name-keeps-a-name-that-means-something-else-too)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
@@ -1082,6 +1083,48 @@ IMPORT prelude
 DECIDE total IS sum (LIST 1, 2, 3)
 DECIDE `is ready` IS TRUE
 ```
+
+---
+
+<a id="check-outside-meaning-not-taken"></a>
+
+### An input or a local name keeps a name that means something else too
+
+**Note** (severity Information), beside one or more errors:
+
+```text
+`notice` here is this rule's own input, for which no type is written.
+So it is not read as the constructor `notice` of `Reason` (line 2).
+If you mean that one, write the type of the input:
+
+  GIVEN notice IS A BOOLEAN
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Reason IS ONE OF
+    notice HAS days IS A NUMBER
+    other
+
+GIVEN notice
+GIVETH A Reason
+`why` notice MEANS IF notice THEN notice 3 ELSE other
+```
+
+**What it means:** A name that is one of the rule's inputs means that input.
+There is one exception: where the name is followed by inputs of its own, as `notice 3` is, L4 reads it as something else of that name, such as a constructor, if the input's type is written and is not a function's.
+An input with no type might be a function, so it keeps the name, and the file is then refused.
+The errors do not say why, and some point at another line.
+The note says it at the name.
+The same goes for a name defined with `WHERE` or `LET`, and for a name that a pattern or a `GIVEN ... YIELD` gives to a value.
+The note is given only when the file has an error.
+
+**How to fix it:** Do what the note says.
+For an input, write its type, on the `GIVEN` line.
+For a `WHERE` name, write `GIVETH` and its type above it.
+Where no type can be written, or the name is itself a function, give it another name.
+If you did mean the input or the local name, the note asks nothing of you, and the fault is in one of the errors.
 
 ---
 

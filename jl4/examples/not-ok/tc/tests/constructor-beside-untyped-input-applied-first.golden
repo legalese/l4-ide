@@ -3,6 +3,19 @@ Typechecking successful
 Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: constructor-beside-untyped-input-applied-first.l4
   Hidden: no
+  Range: 12:17-12:20
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: check/outside-meaning-not-taken
+  Message:
+    `foo` here is this rule's own input, for which no type is written.
+    So it is not read as the constructor `foo` of `R` (line 7).
+    If you mean that one, write the type of the input:
+
+      GIVEN foo IS A ...
+
+File: constructor-beside-untyped-input-applied-first.l4
+  Hidden: no
   Range: 13:17-13:22
   Source: check
   Severity: DiagnosticSeverity_Error

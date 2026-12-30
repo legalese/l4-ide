@@ -1,0 +1,5 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+constructor-beside-local-giveth.l4:16:1-10:
+  foo OF 3

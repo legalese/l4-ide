@@ -1,0 +1,5 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+constructor-beside-typed-input-applied-first.l4:16:1-12:
+  foo OF 3

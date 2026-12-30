@@ -76,6 +76,7 @@ If two definitions outside the rule fit, L4 refuses the file and asks which one 
 
 This goes by the type you wrote. An input with no type keeps its name everywhere, because it might be a function.
 A name defined with `WHERE` or `LET` follows the same rule: with a `GIVETH` that is not a function, `notice 3` can mean the `notice` of `Reason`; without a `GIVETH`, the name keeps its local meaning, and the file is refused if that is not a function.
+When the file fails for this reason, L4 also says at the name that a type is missing ([the note](../errors/README.md#check-outside-meaning-not-taken)).
 
 ### Type parameters
 
