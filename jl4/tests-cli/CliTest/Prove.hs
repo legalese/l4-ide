@@ -1445,7 +1445,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       -- `-smt2 -in` would be refused), and told to print each model value
       -- in full: otherwise it abbreviates a repeated part with `let`, which
       -- the model reader does not read (see "with the real cvc5" below)
-      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
+      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0 --tlimit=15000\n"
 
   it "reads cvc5's unsat even when what follows it cannot be read" $
     withStubSolvers [("z3", unknownReply), ("cvc5", Says "unsat\n(error \"this line is cut off" 1)] \_ env -> do
@@ -1675,7 +1675,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       z3Script <- readUtf8 (dir </> "z3.in")
       cvc5Script <- readUtf8 (dir </> "cvc5.in")
       cvc5Script `shouldBe` z3Script
-      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0\n"
+      readUtf8 (dir </> "cvc5.args") `shouldReturn` "--lang=smt2 --dag-thresh=0 --tlimit=15000\n"
 
   -- z3's exit status is read (it exits 1 after `unsat`, measured on z3 4.16.0),
   -- but cvc5's exit statuses are unmeasured on the machines this was written on,
