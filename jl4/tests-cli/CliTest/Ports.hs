@@ -78,6 +78,16 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     forM_ mayRefuseWithFindings \name ->
       (name, said name) `shouldSatisfy` \(_, ms) -> not (null ms) && all ("where the rule answers, " `isPrefixOf`) ms
 
+  -- A REFUSE is one more condition that can be TRUE or FALSE, so a rule that can
+  -- only refuse or be FALSE has no finding, and is marked (REFUSES D).
+  it "verify: a rule that can only refuse or be FALSE is marked, and has no finding" $ do
+    (code, report) <- verifyJson [fixtureDir </> "verify" </> "refuses.l4"]
+    findingsIn report "`may sign`" `shouldBe` []
+    findingsIn report "`may sign before a witness`" `shouldBe` []
+    reasons (decision report "`may sign`") `shouldBe` ["minors are not covered"]
+    reasons (decision report "`may sign before a witness`") `shouldBe` ["minors are not covered"]
+    code `shouldBe` ExitSuccess
+
   -- P22: a z3 older than the one l4 is tested with is not helped by more time,
   -- and the report says so, once, however many claims it ran out of time on.
   it "prove: says, once, that a z3 which ran out of time is old" $

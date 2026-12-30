@@ -76,7 +76,7 @@ spec bin = describe "l4 verify" $ do
     -- the third is analysed only without the bound, and the fourth has a finding,
     -- which is exit 2 without the switch and 1 with it
     forM_ [ (ExitSuccess, "verify-refuse-number.l4", []), (ExitSuccess, "verify-refuse-clauses.l4", [])
-          , (ExitSuccess, "verify-refuse.l4", ["--max-nodes", "2"]), (ExitFailure 2, "verify-refuse.l4", []) ] \(without, file, opts) -> do
+          , (ExitSuccess, "verify-refuse.l4", ["--max-nodes", "2"]), (ExitFailure 2, "verify-refuse-mixed.l4", []) ] \(without, file, opts) -> do
       let args = (fixtureDir </> file) : opts
       (plain, _, _) <- l4 ("verify" : args)
       (args, plain) `shouldBe` (args, without)
@@ -126,11 +126,13 @@ spec bin = describe "l4 verify" $ do
     (_, none, _) <- l4 ["verify", verifyFixture "numbers"]
     none `shouldNotSatisfy` ("REFUSE" `isInfixOf`)
 
-  -- not "TRUE for every input": it has no answer at all
-  it "says that a rule never answers where what it reads is not written yet" $ withZ3 $ do
+  -- TBD is a rule not yet written and no refusal (ruling R7): the rule that
+  -- reads it is warned of, and analysed with it as one more condition
+  it "warns of a rule that reads what is not written yet, apart from a refusal" $ withZ3 $ do
     (code, sout, _) <- l4 ["verify", verifyFixture "never-answers"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("`the levy is low` never answers, it always REFUSEs: TBD: this rule has not been written yet" `isInfixOf`)
+    sout `shouldSatisfy` ("`the levy is low` reaches a rule not yet written (TBD): TBD: this rule has not been written yet" `isInfixOf`)
+    sout `shouldNotSatisfy` ("never answers" `isInfixOf`)
     sout `shouldSatisfy` ("`is in scope` may REFUSE: no size is below zero" `isInfixOf`)
 
   it "says where z3 gave up, and tries harder when it is told to" $ withZ3 $ do
@@ -687,7 +689,7 @@ comparedFindingsTable =
       , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
   , ("never-answers", [])
   , ("one-of-two-uses", [])
-  , ("refuses", [("`may sign before a witness`", "unsat"), ("`may sign`", "unsat")])
+  , ("refuses", [])
   , ("together",
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])

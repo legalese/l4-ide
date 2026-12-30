@@ -933,14 +933,14 @@ analyseBody kn normal written = do
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
-        (neverSaid, refusing) <- onlyRefuses
+        neverSaid <- neverAnswering
         top <- topTautology
         found <- counted =<< walk Normalised normal [] [] "body" body
         -- The limbs the normal form reports dead, for the walk over the rule
         -- as written not to report the same condition again.
         let deadLimbs = [ (f.findingSite, e) | (f, e) <- found, f.findingKind == "dead-branch" ]
         asWritten <- counted =<< walk AsWritten written deadLimbs [] "body" written.dBody
-        pure (neverSaid, top <> refusing <> map fst found <> map fst asWritten)
+        pure (neverSaid, top <> map fst found <> map fst asWritten)
  where
   body = normal.dBody
 
@@ -970,9 +970,12 @@ analyseBody kn normal written = do
           | not holdsSomewhereFalse ]
 
   -- A rule's TRUE is an answer only where it is TRUE whatever is put for the
-  -- REFUSEs in it.
-  onlyRefuses
-    | Set.null kn.knRefusals = pure (False, [])
+  -- REFUSEs in it. A rule that can answer neither TRUE nor FALSE is said to
+  -- never answer, and that is all: a REFUSE is not modelled, it is one more
+  -- opaque condition, so no finding comes of it (REFUSES, option D, accepted by
+  -- Meng 2026-12-26).
+  neverAnswering
+    | Set.null kn.knRefusals = pure False
     | otherwise = do
         let answers e = satisfiable [ lowerFormula (Map.map (given b) kn.knDefs) (given b e) | b <- [True, False] ]
             given b = mapFormula \case
@@ -980,10 +983,7 @@ analyseBody kn normal written = do
               x -> x
         answersTrue <- answers body
         answersFalse <- if answersTrue then pure True else answers (FNot body)
-        pure (not answersFalse,
-          [ mkFinding kn "unsat" False "body" body Nothing
-              "no input makes this rule TRUE: where it is not FALSE, it REFUSEs"
-          | not answersTrue, answersFalse ])
+        pure (not answersFalse)
 
   -- One walk over one drawing. Below an unsatisfiable conjunction, a dead limb
   -- or an unsatisfiable scope everything is entailed, so the walk stops there.
