@@ -494,4 +494,4 @@ ending-each-state.l4:616:1-617:16:
   FULFILLED
   NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
   NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST repair, due by 20.
-  NOTE: The ROR at line 605 was fulfilled at 10 when the term at line 608 ended, so the duty of Seller to deliver by 5 (line 606), which was missed at 5 and whose remedy, the duty of Seller to pay by 25 (line 606), was still open, fell away with it; on its own that duty would be a breach if nobody acted.
+  NOTE: The ROR at line 605 was fulfilled at 10 when the term at line 608 ended, so the duty of Seller to deliver by 5 (line 606), which was missed at 5, and whose remedy, the duty of Seller to pay by 25 (line 606), was still open, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.

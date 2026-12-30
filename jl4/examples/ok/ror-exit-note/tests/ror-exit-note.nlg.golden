@@ -26,3 +26,34 @@ executing contract `EVALTRACE` with `a duty in its remedy`, 0 and list of `WAITU
 executing contract `the same day` at 0 with the following events: `WAITUNTIL` with 100
 executing contract `EVALTRACE` with `a duty missed first`, 0 and list of `WAITUNTIL` with 6 at 6 with the following events: `WAITUNTIL` with 100
 executing contract `EVALTRACE` with `a duty in its remedy`, 0 and list of `WAITUNTIL` with 6 at 6 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 5 or `a duty that may be missed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a duty that may be missed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 20 or `a remedy that may be missed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a remedy that may be missed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 5 or `a duty with no day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a duty with no day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 5 or `a term that ends first` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a term that ends first` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a term around the ROR` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 20 or `a ban in the remedy` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 20 or `a duty that starts again` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a duty due on the last day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `the duty alone, due on the last day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a remedy after the term` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `the duty alone, with its remedy after the term` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 20 or `a ban in the remedy` at 0 with the following events: party `Tenant` did `sublet` at 10 `WAITUNTIL` with 100
+executing contract `a ban in the remedy` at 0 with the following events: party `Tenant` did `sublet` at 10 `WAITUNTIL` with 100
+executing contract `two duties missed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `one missed and one open` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `after the remedy` at 0 with the following events: party `Tenant` did `compensate` at 5 `WAITUNTIL` with 100
+executing contract `a remedy by name` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a remedy of one of a group` at 0 with the following events: party `Ann` did `repair` at 2 `WAITUNTIL` with 100
+executing contract `missed in a RAND` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `the first was done` at 0 with the following events: party `Landlord` did `repair` at 2 `WAITUNTIL` with 100
+executing contract `a permission beside a duty` at 0 with the following events: party `Landlord` did `repair` at 6 `WAITUNTIL` with 100
+executing contract `a side that records` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a ban with a duty after it` at 0 with the following events: party `Ann` did `refund` at 7 `WAITUNTIL` with 100
+executing contract `a permission and a duty` at 0 with the following events: party `Tenant` did `refund` at 8 `WAITUNTIL` with 100
+executing contract `a RAND of permissions` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an EVERY of permissions` at 0 with the following events: `WAITUNTIL` with 100
+executing contract party `Landlord` may `terminate` has  within 20 or party `Tenant` must not `sublet` has  within 30 at 0 with the following events: party `Tenant` did `sublet` at 10 `WAITUNTIL` with 100

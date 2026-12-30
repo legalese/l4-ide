@@ -703,14 +703,20 @@ Card OR3 was marked "modify" on 2026-12-30 with the note "It sounds like more re
 
 **The warning of card OR3b: the first half, at `l4 run`, is built (2026-12-31); the second, at `l4 check`, is owed (legalese/l4-ide#1673).**
 Meng ruled option A on 2026-12-30 (typed in GM: "ruling OR3b A, with warning changed as you said"), said "yes, go ahead" to the warning as a piece of its own, and said of the half at `l4 check` (typed in GM, 2026-12-30T16:14:05Z): "Make sure we don't forget about doing the l4 check for this ROR business".
-`l4 run` prints a note where an `ROR` is fulfilled by a permission that nobody used or a ban that was kept, with no `LEST` written, and another side would be a breach if it stood alone and nobody acted: its duty open, missed, or in its remedy.
+`l4 run` prints a note where an `ROR` is fulfilled by a permission that nobody used or a ban that was kept, with no `LEST` written, and the other side would end in a breach on its own with nothing more done: its duty open, missed, or in its remedy.
+Whether it would is asked of the machine: the side is run on alone, in the terms it is in, with copies of all that the machine writes to, and what it wrote into thunks is put back (`askAlone` and `runAside` in `jl4-core/src/L4/EvaluateLazy/Machine.hs`).
+A first version read it off the duty's wording, and was wrong where the duty has `LEST FULFILLED`, has no day, or is due after its term has ended.
 It refuses nothing and changes no answer; the entry `lint/exit-by-ror` of `doc/reference/errors/README.md` describes it, and `jl4/examples/ok/ror-exit-note/` holds each case and each silence.
 The half at `l4 check`, for sides whose facts are in the file, is owed (#1673) and is not built.
 It is to ask each side what it answers when nobody acts, so that the four shapes that `l4 check` does not read today (a side called by name, a permission with a `HENCE` that is a duty, a ban, a permission under an `IF`) are told of; the fixture of the half at `l4 run` holds the same four, so that the two can be compared.
 A fact, not a reason: of the 127 `ROR`s of the corpus review of 2026-12-30 (its list, `RORS.tsv`), 13 have a permission beside a duty, all of them in contracts written to test it; the 28 others with a permission have permissions on every side (22 in Commons, 6 in the examples of this repository), and the note at `l4 run` speaks on 10 of the 13, the other 3 being permissions with no time, which never lapse in a run.
-Assumed, not ruled (decided by Claude 2026-12-31, pending Meng's review): a run cut into calls words the note without line references where a resumed call has none, and the generated cuts compare the note with line references removed.
+Assumed, not ruled (decided by Claude 2026-12-31, pending Meng's review): the side is run on from where it stands when the `ROR` is fulfilled, and not from the start of the `ROR`, because an act already done in it counts: from the start, a duty that was performed would be reported as missed.
+Also assumed: a side that an act had already put in breach (a duty was missed, and the ban in its `LEST` was then broken) is told of too, which is why the note says "with nothing more done" and not "if nobody acted".
+Also assumed: a run cut into calls does not say on which line the `ROR` is, because a resumed call does not know it, and the generated cuts compare the note without that line.
 A limit, not mended here because it would change the answer a client is sent and undo a part of RAINDELAY: a first call that ends after a duty's miss and before the lapse leaves the second call with no note, because the answer leaves out the lost side (the trace is in the fixture with its present answer; it is a question for the build of OR2 step one).
-A second limit: a side that never started and is a call with arguments is not read, and the note is silent about it.
+A second limit: where the side that fulfils the `ROR` is itself a `RAND` or an `EVERY` of permissions, there is no note (both are in the fixture).
+A third: the note names duties, as the ruling's three cases do, so it is silent about a side in which only a ban was broken, although that breach falls away too.
+A fourth: where the machine cannot tell how the side would end (an input nobody supplied, a request to a server, or more than 10,000 steps, as a duty that starts itself again takes), there is no note.
 https://claude.ai/artifact/NG5RropwYUMRYTdYRW5Q36 (collection `l4-ror-1230`).
 
 **N18 — ANSWERED 2026-10-26 (option D): a losing alternative's entries are kept, tagged, and skipped by later reads.**

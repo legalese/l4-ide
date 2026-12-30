@@ -69,6 +69,8 @@ module L4.EvaluateLazy.Machine
 -- * STATE-AS-LEDGER substrate. Exposed for the test suite and the high-level
 -- driver in 'L4.EvaluateLazy'; not part of the stable public API.
 , tellEventRouted
+-- * How far the sides of an ROR may be run on alone in one directive ('askAlone')
+, maximumAsideSteps
 -- * The deontic step log (LTS-VISUALISER §4.3, P2b). 'tellDeonticStep' is
 -- the write; the capture lives in 'L4.EvaluateLazy'.
 , tellDeonticStep
@@ -598,14 +600,41 @@ data RorLapse = MkRorLapse
   }
   deriving stock Show
 
--- | What one side of an @ROR@ has done at a deadline: the last time it lapsed
--- unused and so was fulfilled (a permission nobody used, a ban that was kept), and
--- the first duty it missed.
+-- | What one side of an @ROR@ has done: the last time it lapsed unused and so was
+-- fulfilled (a permission nobody used, a ban that was kept), and what failed in it, the
+-- latest first.
 data RorSide = MkRorSide
   { rsUnused :: !(Maybe RorLapse)
-  , rsMissed :: !(Maybe RorLapse)
+  , rsFailed :: ![Failed]
   }
   deriving stock Show
+
+-- | A duty that was missed, or a ban that was broken ('noteFailed').
+data Failed = MkFailed
+  { fdWhat   :: !RorLapse
+  , fdAt     :: !Rational
+    -- ^ when the failure took effect
+  , fdLest   :: !(Maybe RExpr)
+  , fdLedTo  :: !(Maybe Reference)
+    -- ^ what @THE DEADLINE@ is in its @LEST@: made for this failure alone, so what has it
+    -- was started by it
+  , fdAfter  :: !(Maybe Reference)
+    -- ^ what @THE DEADLINE@ is where the obligation itself was written
+  , fdInside :: ![Int]
+    -- ^ the @ROR@s it is in, by 'lsScope'
+  }
+  deriving stock Show
+
+-- | A run beside the run ('askAlone'), which leaves nothing behind.
+data Aside = MkAside
+  { asideChanged :: !(IORef [(Reference, Thunk)])
+    -- ^ what every thunk it wrote held before, the latest write first ('pokeThunk')
+  , asideFailed  :: !(IORef [Failed])
+    -- ^ what failed in it, the latest first
+  , asideTerms   :: ![Int]
+    -- ^ the @UNTIL@s and @EXPIRES@s that the side is in, by 'lsGate': what follows the end
+    -- of one is not the side's, and does not start ('closePart')
+  }
 
 -- | One operand of a 'LockstepFrame'.
 data OperandSlot
@@ -768,9 +797,15 @@ data EvalState =
                                      -- ^ what an @ROR@ run in step has seen its sides do at a
                                      -- deadline, by the compound's gate and the side's
                                      -- number, for the note that says what a side that
-                                     -- lapsed unused took with it ('rorExitNote'). One
-                                     -- entry per side, and a compound's entries go when
-                                     -- it settles, so a run's lapses do not pile up
+                                     -- lapsed unused took with it ('rorExitNote'). The
+                                     -- entries of an @ROR@ go when it is fulfilled, and
+                                     -- the rest when the directive ends
+    , aside :: !(Maybe Aside)
+                                     -- ^ set while a side of an @ROR@ is run on alone, to
+                                     -- see how it would end ('askAlone')
+    , asideSteps :: !(IORef Int)
+                                     -- ^ how many machine steps this directive may still
+                                     -- take in such runs ('maximumAsideSteps')
     , normLog :: !Bool
                                      -- ^ NORM-LOG-SPEC N6: the norm log writer is on for this
                                      -- evaluation ('L4.EvaluateLazy.EvalConfig'); read by
@@ -782,10 +817,11 @@ data EvalState =
                                      -- ^ TEST ONLY: evaluates an expression on a stack of
                                      -- its own; what 'MutantForce' calls. Set by the
                                      -- directive driver, which is where 'runConfig' is
-    , evalBeside :: !(Reference -> Eval WHNF)
-                                     -- ^ evaluates a reference on a stack of its own; for the
-                                     -- parts of a recorded value ('wholeRecord'). Set by the
-                                     -- directive driver, which is where 'runConfig' is
+    , runBeside :: !(Stack -> Machine Config -> Eval WHNF)
+                                     -- ^ runs the machine on a stack of its own: for the
+                                     -- parts of a recorded value ('wholeRecord'), and for a
+                                     -- side of an @ROR@ ('askAlone'). Set by the directive
+                                     -- driver, which is where 'runConfig' is
     , laterParts :: !(IORef (Map.Map Address LaterPart))
                                      -- ^ the parts of recorded values that were not worked
                                      -- out when the record was made ('laterPart')
@@ -2754,6 +2790,14 @@ refuseEffectUnderUnknown = do
   case mapMaybe speculativeLeft stack.frames of
     p : _ -> stuckOn (termNamesNE p)
     []    -> pure ()
+
+-- | A request, or a read of the process environment, is made neither there nor in a run
+-- beside the run ('askAlone'), which only asks what would happen.
+refuseOutside :: Eval ()
+refuseOutside = do
+  refuseEffectUnderUnknown
+  beside <- asks (isJust . (.aside))
+  when beside $ userException (UserError "this is an effect on the outside world, and it is not made to see how a side of an ROR would end")
 
 -- | Run an action as the working out of a time before the events of its trace
 -- run: no effect is performed in it and the ledger is neither written nor read
@@ -5066,7 +5110,7 @@ somethingOf = \ case
 -- | An act has matched a closing line, whose next step is now applied to this time
 -- and these events: end the part.
 closePart :: Environment -> Maybe RExpr -> Reference -> Reference -> HowEnded -> Machine Config
-closePart closeEnv follows at after how = do
+closePart closeEnv follows' at after how = do
   stackRef <- asks (.stack)
   s <- liftIO (readIORef stackRef)
   case break isEnding s.frames of
@@ -5078,7 +5122,10 @@ closePart closeEnv follows at after how = do
         (j, SlotPaused po) | j > 0 -> dropPaused po
         _                          -> pure ()
       shownBy <- maybe (pure Nothing) peekStamp (join ls.lsCell)
-      let slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
+      -- of a term that a side run on alone is in, only the end is asked for ('askAlone')
+      around <- asks (maybe [] (.asideTerms) . (.aside))
+      let follows = if ls.lsGate `elem` around then Nothing else follows'
+          slots = Seq.mapWithIndex (\ j sl -> if j > 0 then SlotDone ValFulfilled else sl) ls.lsSlots
       lockstepNext ls {lsRunning = Nothing, lsRound = [], lsSlots = slots, lsClosing = Just MkClosing {closeEnv, follows, at, after, closedBy, how, shownBy, asked = not (or [ any begunNow po.poFrames | SlotPaused po <- take 1 (slotsOf ls) ]), dayAhead = or [ countsDown po.poFrames | SlotPaused po <- drop 1 (slotsOf ls) ]}}
     _ -> internalException $ RuntimeTypeError "a closing line outside its UNTIL"
   where
@@ -5296,7 +5343,7 @@ noteEnded closing part left now = do
         ValObligation env party act opens due followup lest
           | isCount lest || isLate followup || nobodyCan act -> pure []
           | otherwise -> do
-              who <- either (named env) (fmap prettyLayout . peekNF) party
+              who <- either (partyNamed env) (fmap prettyLayout . peekNF) party
               what <- withValues env act
               -- while the window has still to open, its end counts from the opening
               let pending = case opens of
@@ -5312,13 +5359,6 @@ noteEnded closing part left now = do
         ValGroup shown _  -> described shown
         _                 -> pure []
       side = either (const (pure [])) described
-      named env e = case e of
-        App _ r [] | Just rf <- lookupTerm env r -> peekWHNF rf >>= \ case
-          -- a value with a part that nothing has needed yet is better called by its name
-          Just v | all (const False) v -> prettyLayout <$> peekNF v
-                 | otherwise -> maybe (prettyLayout e) prettyLayout <$> liftIO (readWhole v)
-          Nothing -> pure (prettyLayout e)
-        _ -> pure (prettyLayout e)
   every <- described part
   kept <- maybe (pure []) described left
   -- a ban or a permission that stops has nothing unfinished in it
@@ -5326,6 +5366,17 @@ noteEnded closing part left now = do
   unless (null dropped && null kept) $ tellNote $ (if isJust (lastDayOf closing.how) then "The last day, " <> inst now <> ", is over." else "The part under UNTIL ended at " <> inst now <> ".")
     <> (if null dropped then "" else " Ended unfinished: " <> Text.intercalate "; " dropped <> ".")
     <> (if null kept then "" else " Kept, for an earlier failure: " <> Text.intercalate "; " (map snd kept) <> ".")
+
+-- | A party that is still an expression: by its value where it is a name that has one, and
+-- otherwise as it is written.
+partyNamed :: Environment -> Expr Resolved -> Eval Text
+partyNamed env e = case e of
+  App _ r [] | Just rf <- lookupTerm env r -> peekWHNF rf >>= \ case
+    -- a value with a part that nothing has needed yet is better called by its name
+    Just v | all (const False) v -> prettyLayout <$> peekNF v
+           | otherwise -> maybe (prettyLayout e) prettyLayout <$> liftIO (readWhole v)
+    Nothing -> pure (prettyLayout e)
+  _ -> pure (prettyLayout e)
 
 -- | An act with the values in it that its environment already holds, where they are
 -- numbers, strings or plain names: @provide month 3@, and not @provide month n@.
@@ -5873,33 +5924,29 @@ rorSettled ls alternatives = do
 -- | What a side of an @ROR@ that lapsed unused took with it.
 --
 -- An @ROR@ is fulfilled when one of its sides is, and a permission that nobody
--- used, or a ban that was kept, is fulfilled when its time is over. Where another
--- side of the same @ROR@ would be a breach if it stood alone and nobody acted, its
--- failure falls away with the @ROR@, and the author may not have meant that
--- (@lint/exit-by-ror@ says so at @l4 check@, for the one shape it can read). The run
--- sees the thing itself, and says so beside the answer: it changes no value, no
--- exit status and no other note.
+-- used, or a ban that was kept, is fulfilled when its time is over. Where the other
+-- side would end in a breach on its own with nothing more done, its failure falls
+-- away with the @ROR@, and the author may not have meant that (@lint/exit-by-ror@
+-- says so at @l4 check@, for the one shape it can read). The run sees the thing
+-- itself, and says so beside the answer: it changes no value, no exit status and no
+-- other note.
+--
+-- Whether the other side would end in a breach is not read off what is written there,
+-- which has to be worked out (a @LEST@, a term that ends first, a duty with no day): the
+-- machine is asked, by running that side on alone ('askAlone').
 --
 -- Three cases, by what the other side has done when the @ROR@ is fulfilled: its duty
 -- is still open; its duty was missed before the permission lapsed; or it was missed
 -- and the remedy that follows ('LEST') is still running. The record is made where
--- an obligation's time is over ('noteRorExit') and read where the @ROR@ settles
--- ('rorExitNote'); a duty that is open is read off the frames of the side that waits.
+-- an obligation's time is over ('noteLapse') or a ban is broken ('noteFailed'), and read
+-- where the @ROR@ settles ('rorExitNote').
 data Fallen
-  = FallenOpen !OpenDuty
+  = FallenOpen !RorLapse
     -- ^ its duty was still open
   | FallenMissed !RorLapse
-    -- ^ its duty was missed, and nothing followed it that was not a failure too
-  | FallenRemedy !RorLapse !OpenDuty
+    -- ^ its duty was missed, and nothing that followed it was still open
+  | FallenRemedy !RorLapse !RorLapse
     -- ^ its duty was missed, and the remedy that follows it was still open
-
--- | A duty that waits on a side of an @ROR@: who owes what, by when, and where it is.
-data OpenDuty = MkOpenDuty
-  { odSite     :: !(Maybe SrcRange)
-  , odParty    :: !(Maybe Text)
-  , odAct      :: !Text
-  , odDeadline :: !(Maybe Rational)
-  }
 
 -- | How many frames from the top of the stack are looked at for the @ROR@ a lapse is in.
 -- A chain of @LEST@s that names itself leaves a frame for each layer, and a lapse in each
@@ -5907,6 +5954,22 @@ data OpenDuty = MkOpenDuty
 -- depth. An @ROR@ further down than this is not told of the lapse, and says nothing.
 maximumRorScan :: Int
 maximumRorScan = 512
+
+-- | How many machine steps a side of an @ROR@ may take alone ('askAlone'). A duty that
+-- lapses takes about a hundred. A side that is not done by then, such as a @LEST@ that
+-- arms itself again for ever, is one that is not known to end in a breach: no note.
+maximumAskSteps :: Int
+maximumAskSteps = 10000
+
+-- | How many such steps one directive may take in all. Past it no further side is asked,
+-- and one note says so ('askAlone').
+maximumAsideSteps :: Int
+maximumAsideSteps = 2000000
+
+-- | How many frames from the top of the stack are looked through for the terms that an
+-- @ROR@ is in ('askAlone').
+maximumTermScan :: Int
+maximumTermScan = 20000
 
 -- | The sides of the @ROR@s that the frame being run is inside, innermost first,
 -- each by the compound's gate and the number of the side: up to the first
@@ -5926,36 +5989,57 @@ rorSidesOf term = \ case
 -- | An obligation's time is over, inside a side of an @ROR@: keep what a note at
 -- the settle of the @ROR@ will want. A permission that lapses with no @LEST@ written
 -- and a ban that was kept with nothing after it are fulfilled by it; a duty that
--- is missed is the first failure of its side. A permission with a @LEST@ written
+-- is missed is a failure of its side. A permission with a @LEST@ written
 -- (@LEST FULFILLED@ included: then the lapse is meant) and a ban with a
--- consequence of its own are kept by nothing here.
-noteRorExit :: RAction Resolved -> MaybeEvaluated -> Maybe RExpr -> RExpr -> Rational -> Rational -> Eval ()
-noteRorExit act party lest followup deadline effective = do
-  stack <- liftIO . readIORef =<< asks (.stack)
-  case rorSidesOf (nobodyCan act) (take maximumRorScan stack.frames) of
-    [] -> pure ()
-    sides -> for_ change \ f -> do
-      who <- partyTextOf party
-      let lapse at = MkRorLapse
-            { rlSite = rangeOf act, rlParty = who, rlAct = actionText act, rlDeadline = at
-            , rlModal = act.modal, rlTerm = nobodyCan act }
-      recordRor sides (f lapse)
+-- consequence of its own are kept by nothing here. The reference is what
+-- @THE DEADLINE@ will be in the @LEST@.
+noteLapse :: RAction Resolved -> MaybeEvaluated -> Maybe RExpr -> RExpr -> Environment -> Rational -> Reference -> Rational -> Eval ()
+noteLapse act party lest followup env deadline deadlineRef effective = case act.modal of
+  DMay     | isNothing lest || nobodyCan act -> unused
+           | otherwise -> pure ()
+  DMustNot | isNothing (somethingOf followup) -> unused
+           | otherwise -> pure ()
+  _ -> noteFailed act party lest env deadline (Just deadlineRef) effective
   where
-    change :: Maybe ((Rational -> RorLapse) -> RorSide -> RorSide)
-    change = case act.modal of
-      DMay     | isNothing lest || nobodyCan act -> Just \ lapse s -> s {rsUnused = Just (lapse effective)}
-               | otherwise                     -> Nothing
-      DMustNot | isNothing (somethingOf followup) -> Just \ lapse s -> s {rsUnused = Just (lapse effective)}
-               | otherwise                     -> Nothing
-      _                                        -> Just \ lapse s -> s {rsMissed = s.rsMissed <|> Just (lapse deadline)}
+    unused = do
+      stack <- liftIO . readIORef =<< asks (.stack)
+      case rorSidesOf (nobodyCan act) (take maximumRorScan stack.frames) of
+        [] -> pure ()
+        sides -> do
+          lapse <- lapseOf act party env effective
+          recordRor sides \ s -> s {rsUnused = Just lapse}
 
--- | Change what is kept of each of these sides of an @ROR@.
+-- | A duty is missed, or a ban is broken, in a side of an @ROR@ or in one that is run on
+-- alone. It is a failure of every side that it is in, whatever compound is between.
+noteFailed :: RAction Resolved -> MaybeEvaluated -> Maybe RExpr -> Environment -> Rational -> Maybe Reference -> Rational -> Eval ()
+noteFailed act party lest env deadline fdLedTo fdAt = do
+  stack <- liftIO . readIORef =<< asks (.stack)
+  beside <- asks (.aside)
+  let around = [ (ls, i) | Lockstep ls <- take maximumRorScan stack.frames, ValROr <- [ls.lsOp], isNothing ls.lsGroup, Just i <- [ls.lsRunning] ]
+  unless (null around && isNothing beside) do
+    fdWhat <- lapseOf act party env deadline
+    let failed = MkFailed {fdLest = lest, fdAfter = Map.lookup lifecycleDeadlineUnique env, fdInside = [ ls.lsScope | (ls, _) <- around ], ..}
+    case beside of
+      Just a  -> liftIO (modifyIORef' a.asideFailed (failed :))
+      Nothing -> recordRor [ (ls.lsGate, i) | (ls, i) <- around ] \ s -> s {rsFailed = failed : s.rsFailed}
+
+-- | An obligation, as the note says it.
+lapseOf :: RAction Resolved -> MaybeEvaluated -> Environment -> Rational -> Eval RorLapse
+lapseOf act party env at = do
+  who <- either (partyNamed env) (fmap prettyLayout . peekNF) party
+  pure MkRorLapse
+    { rlSite = rangeOf act, rlParty = Just (Text.strip who), rlAct = actionText act, rlDeadline = at
+    , rlModal = act.modal, rlTerm = nobodyCan act }
+
+-- | Change what is kept of each of these sides of an @ROR@. A run beside the run keeps
+-- none: nothing would read it.
 recordRor :: [(Int, Int)] -> (RorSide -> RorSide) -> Eval ()
 recordRor sides f = do
+  beside <- asks (isJust . (.aside))
   sidesRef <- asks (.rorSides)
-  liftIO (modifyIORef' sidesRef \ m -> foldl' bump m sides)
+  unless beside $ liftIO (modifyIORef' sidesRef \ m -> foldl' bump m sides)
   where
-    bump acc (g, i) = IntMap.alter (\ inner -> Just (IntMap.alter (Just . f . fromMaybe (MkRorSide Nothing Nothing)) i (fromMaybe IntMap.empty inner))) g acc
+    bump acc (g, i) = IntMap.alter (\ inner -> Just (IntMap.alter (Just . f . fromMaybe (MkRorSide Nothing [])) i (fromMaybe IntMap.empty inner))) g acc
 
 -- | The last day of an @EXPIRES@ has come, and the part it ends is a side of an @ROR@
 -- (or inside one): the term ended, and nothing follows it, so the side is fulfilled.
@@ -5971,13 +6055,6 @@ noteRorTerm ls day = do
 actionText :: RAction Resolved -> Text
 actionText act = Text.strip (docText (printActionPattern act.action))
 
--- | A party as the note says it: as it was worked out, or, while it is still an
--- expression, as it was written.
-partyTextOf :: MaybeEvaluated -> Eval (Maybe Text)
-partyTextOf = \ case
-  Left e  -> pure (Just (Text.strip (prettyLayout e)))
-  Right v -> Just . Text.strip . prettyLayout <$> peekNF v
-
 -- | A party that has been allocated, as the note says it: as it was written while it is
 -- still an expression, and as it was worked out once it has a value. Forces nothing.
 partyTextOfRef :: Reference -> Eval (Maybe Text)
@@ -5986,127 +6063,260 @@ partyTextOfRef rf = liftIO (readIORef rf.pointer) >>= \ case
   WHNF v            -> Just . Text.strip . prettyLayout <$> peekNF v
   WHNFWhen _ v _ _  -> Just . Text.strip . prettyLayout <$> peekNF v
 
--- | An @ROR@ run in step is fulfilled in a turn in which something lapsed, by a
--- side that a lapse fulfilled: say what fell away with it, when a duty did.
+-- | An @ROR@ run in step is fulfilled. If it was in a turn in which something lapsed, by a
+-- side that a lapse fulfilled, say what fell away with it, when a duty did.
 -- Silent where an act settled it (a permission that lapses later, after that,
--- changes nothing), and where nothing but permissions and bans were on the other
--- sides.
+-- changes nothing), and where the other side would not have ended in a breach.
 rorExitNote :: LockstepFrame -> [Int] -> Eval ()
-rorExitNote ls fulfilled = do
-  sidesRef <- asks (.rorSides)
-  mine <- liftIO (IntMap.lookup ls.lsGate <$> readIORef sidesRef)
-  for_ mine \ sides -> do
-    liftIO (modifyIORef' sidesRef (IntMap.delete ls.lsGate))
-    -- a side that lapsed unused is fulfilled at once, and an @ROR@ settles in the round
-    -- in which a side is fulfilled, so the last such lapse of a fulfilled side is what
-    -- fulfilled it ('noteRorExit' keeps no lapse that a @LEST@ or a @HENCE@ followed)
-    case [ l | i <- fulfilled, Just s <- [IntMap.lookup i sides], Just l <- [s.rsUnused] ] of
-      lapse : _ -> do
-        fallen <- concat <$> for (zip [0 :: Int ..] (slotsOf ls)) \ (j, sl) ->
-          if j `elem` fulfilled then pure [] else fallenAway ls sl (IntMap.lookup j sides)
-        unless (null fallen) do
-          inst <- instantRenderer
-          tellNote (rorExitSentence inst ls.lsSite lapse lapse.rlDeadline fallen)
-      [] -> pure ()
+rorExitNote ls fulfilled = asks (.aside) >>= \ case
+  -- what failed in an ROR that is fulfilled is no failure of a side around it
+  Just a  -> liftIO (modifyIORef' a.asideFailed (filter notInThis))
+  Nothing -> do
+    sidesRef <- asks (.rorSides)
+    kept <- liftIO (readIORef sidesRef)
+    unless (IntMap.null kept) do
+      stack <- liftIO . readIORef =<< asks (.stack)
+      let around = [ outer.lsGate | Lockstep outer <- take maximumRorScan stack.frames, ValROr <- [outer.lsOp] ]
+          forget = IntMap.map \ s -> if all notInThis s.rsFailed then s else s {rsFailed = filter notInThis s.rsFailed}
+      liftIO (writeIORef sidesRef $! foldl' (flip (IntMap.adjust forget)) (IntMap.delete ls.lsGate kept) around)
+      -- a side that lapsed unused is fulfilled at once, and an @ROR@ settles in the round
+      -- in which a side is fulfilled, so the last such lapse of a fulfilled side is what
+      -- fulfilled it ('noteLapse' keeps no lapse that a @LEST@ or a @HENCE@ followed)
+      for_ (IntMap.lookup ls.lsGate kept) \ sides ->
+        case [ l | i <- fulfilled, Just s <- [IntMap.lookup i sides], Just l <- [s.rsUnused] ] of
+          lapse : _ -> do
+            fallen <- concat <$> for (zip [0 :: Int ..] (slotsOf ls)) \ (j, sl) ->
+              if j `elem` fulfilled then pure [] else fallenAway ls j sl (maybe [] (reverse . (.rsFailed)) (IntMap.lookup j sides))
+            unless (null fallen) do
+              inst <- instantRenderer
+              tellNote (rorExitSentence inst ls.lsSite lapse lapse.rlDeadline fallen)
+          [] -> pure ()
+  where
+    notInThis f = ls.lsScope `notElem` f.fdInside
 
--- | What a side that did not fulfil the @ROR@ loses with it, if it is a duty.
-fallenAway :: LockstepFrame -> OperandSlot -> Maybe RorSide -> Eval [Fallen]
-fallenAway ls slot side = case slot of
-  SlotPaused po -> openDutiesIn po >>= \ case
-    d : ds | Just missed <- side >>= (.rsMissed) -> pure (FallenRemedy missed d : map FallenOpen ds)
-    ds                                           -> pure (map FallenOpen ds)
-  -- a side that was breached in an earlier call, and that this call went on from, has no
-  -- record here: its breach says what was missed, and when. It is still pending when the
-  -- @ROR@ is fulfilled before the round gets to it.
-  SlotPending (Right (shownValue -> ValBreached r)) -> breached r
-  SlotPending e -> map FallenOpen <$> pendingDuties ls e
-  SlotDone (shownValue -> ValBreached r) -> breached r
+-- | What a side that did not fulfil the @ROR@ loses with it, if it would end in a
+-- breach on its own. Given what has failed in it so far, the first failure first.
+fallenAway :: LockstepFrame -> Int -> OperandSlot -> [Failed] -> Eval [Fallen]
+fallenAway ls j slot before = case slot of
+  SlotPaused _ -> maybe [] (\ (r, later) -> fallenFrom r before later) <$> askAlone ls j
+  SlotDone (shownValue -> ValBreached r)
+    | fallen@(_ : _) <- fallenFrom r before [] -> pure fallen
+    -- it was lost in an earlier call, from whose answer this one goes on: there is no record
+    -- of it here, and what the breach says was missed is all that is known
+    | null before -> for [ (p, act, d) | MissedDeadline p act d _ <- toList (blameList (breachBlame r)), act.modal `elem` [DMust, DDo] ] \ (p, act, d) -> do
+        who <- partyTextOfRef p
+        pure (FallenMissed MkRorLapse
+          { rlSite = rangeOf act, rlParty = who, rlAct = actionText act, rlDeadline = d
+          , rlModal = act.modal, rlTerm = nobodyCan act })
   _ -> pure []
-  where
-    breached r = case side >>= (.rsMissed) of
-      Just missed -> pure [FallenMissed missed]
-      Nothing     -> maybe [] (pure . FallenMissed) <$> missedByBreach r
 
--- | The first duty that a breach says was missed, as the note names it: for a run that
--- went on from an earlier call's answer, in which 'noteRorExit' made no record of it.
--- Only a @MUST@ or a @DO@ that was missed counts, as there; of several, the one whose
--- deadline came first (the first in the breach's order among those). A breach that names
--- no such duty, a declared one (@BREACH@) or a ban that was broken, names nothing here.
--- Nothing is forced.
-missedByBreach :: ReasonForBreach Reference -> Eval (Maybe RorLapse)
-missedByBreach r = case List.sortOn (\ (_, _, d) -> d) [ (p, act, d) | MissedDeadline p act d _ <- toList (blameList (breachBlame r)), act.modal `elem` [DMust, DDo] ] of
-  []                 -> pure Nothing
-  (p, act, d) : _ -> do
-    who <- partyTextOfRef p
-    pure (Just MkRorLapse
-      { rlSite = rangeOf act, rlParty = who, rlAct = actionText act, rlDeadline = d
-      , rlModal = act.modal, rlTerm = nobodyCan act })
-
--- | A side that never started, because the @ROR@ was fulfilled before it could: its duty,
--- if it is written out where the @ROR@ is, or in a rule it calls by name.
-pendingDuties :: LockstepFrame -> MaybeEvaluated -> Eval [OpenDuty]
-pendingDuties ls = either (go (4 :: Int) ls.lsEnv) (const (pure []))
+-- | The duties of a side that ends in this breach, given what had failed in it when the
+-- @ROR@ was fulfilled and what fails after that, alone, each in the order it happened.
+-- Of each failure that nothing answers, the first duty that led to it is named: the first
+-- that was missed, and the first that was still open.
+fallenFrom :: ReasonForBreach Reference -> [Failed] -> [Failed] -> [Fallen]
+fallenFrom r before later = once [] [] (List.sortOn asWritten ends)
   where
-    go fuel env = \ case
-      Regulative _ d | d.action.modal `elem` [DMust, DDo], Party _ partyExpr <- d.subject -> do
-        start <- startOfCompound ls
-        let by = case (d.opens, d.due, start) of
-              (Nothing, Just (MkDeadline _ (Lit _ (NumericLit _ n)) Nothing), Just t) -> Just (t + n)
-              _                                                                       -> Nothing
-        pure [MkOpenDuty {odSite = rangeOf d.action, odParty = Just (Text.strip (prettyLayout partyExpr)), odAct = actionText d.action, odDeadline = by}]
-      App _ r [] | fuel > 0, Just rf <- lookupTerm env r -> liftIO (readIORef rf.pointer) >>= \ case
-        Unevaluated _ e env' -> go (fuel - 1) env' e
-        _                    -> pure []
-      _ -> pure []
+    -- each failure with its number and whether the @ROR@ was still open then
+    numbered' = zip [0 :: Int ..] (map (True,) before <> map (False,) later)
+    is (Just a) (Just b) = a.pointer == b.pointer
+    is _ _               = False
+    -- the failure whose @LEST@ this one is of
+    parentOf (_, (_, f)) = listToMaybe [ p | p@(_, (_, g)) <- numbered', g.fdLedTo `is` f.fdAfter ]
+    line x = go (length numbered') [x] x
+      where go n acc y = case parentOf y of { Just p | n > 0 -> go (n - 1) (p : acc) p; _ -> acc }
+    unanswered = [ x | x@(_, (_, f)) <- numbered', not (any (\ (_, (_, g)) -> f.fdLedTo `is` g.fdAfter) numbered'), isBreach f ]
+    -- what is written after it, if anything, is no obligation that failed; so it is a breach
+    -- only if that is one, or if the side's own breach says so
+    isBreach f = case f.fdLest of
+      Nothing        -> True
+      Just Breach {} -> True
+      Just _         -> or [ sameAs f b | b <- toList (blameList (breachBlame r)) ]
+    sameAs f = \ case
+      MissedDeadline _ act d _      -> rangeOf act == f.fdWhat.rlSite && d == f.fdWhat.rlDeadline
+      DeclaredBreach _ _ (Just t)   -> t.effective == f.fdAt
+      DeclaredBreach _ _ Nothing    -> False
+    -- those in which no duty was missed, a broken ban with none before it, name nothing
+    ends = [ e | x <- unanswered, let e = (listToMaybe (dutiesOf True x), listToMaybe (dutiesOf False x)), isJust (fst e <|> snd e) ]
+    dutiesOf was x = [ (n, f.fdWhat) | (n, (w, f)) <- line x, w == was, f.fdWhat.rlModal `elem` [DMust, DDo] ]
+    once missed open = \ case
+      [] -> []
+      (m, o) : rest ->
+        let m' = [ x | x <- toList m, fst x `notElem` missed ]
+            o' = [ x | x <- toList o, fst x `notElem` open ]
+            here = case (m', o') of
+              ([(_, a)], [(_, b)]) -> [FallenRemedy a b]
+              ([(_, a)], _)        -> [FallenMissed a]
+              (_, [(_, b)])        -> [FallenOpen b]
+              _                    -> []
+        in here <> once (map fst m' <> missed) (map fst o' <> open) rest
+    asWritten (m, o) = (place (m <|> o), place o)
+    place x = (.start) <$> ((.rlSite) . snd =<< x)
 
--- | The duties a waiting side of an @ROR@ is waiting on, @MUST@s and @DO@s only,
--- left to right: the first obligation among its frames that waits for an event, or,
--- when the side is a compound of its own, those of its waiting sides.
-openDutiesIn :: PausedOperand -> Eval [OpenDuty]
-openDutiesIn po = case dropWhile (not . starts) po.poFrames of
-  ContractFrame (Contract1 f) : _  -> duty f.act f.party (peekClock f.time >>= deadlineOf f.fixed f.due)
-  ContractFrame (Contract5b f) : _ -> duty f.act f.party (deadlineOf f.fixed f.due (clockOf f.time))
-  ContractFrame (Contract5c f) : _ -> duty f.look.act f.party (deadlineOf f.look.fixed f.look.due (clockOf f.look.time))
-  Lockstep inner : _               -> concat <$> traverse openDutiesIn [ p | SlotPaused p <- slotsOf inner ]
-  _                                -> pure []
+-- | Would this side of an @ROR@ end in a breach on its own, with nothing more done? If so,
+-- the breach, and what fails on the way to it, the first failure first.
+--
+-- The side is run on from where it stands, by the machine itself and in the terms it is
+-- in: the @ROR@'s frame is put back as an @AND@ whose other side is done, on a stack that
+-- holds nothing below it but the @UNTIL@s and @EXPIRES@s around it. The event in hand is
+-- taken as one that nobody acts in, and after it comes one more of that kind, later than
+-- any deadline. What an act before the lapse did in that side counts: a duty that was
+-- performed is not missed again.
+--
+-- The run beside the run leaves nothing behind. It has copies of all that the machine
+-- writes to (the ledger, the norm log, the notes and the rest), what it writes into
+-- thunks is put back, its work is not counted as the directive's, and it makes no
+-- request and reads no variable of the process ('refuseOutside').
+--
+-- 'Nothing' where it does not end in a breach, and where that is not known: the side asks
+-- for such a request, turns on an unknown input, has an error, or is not done in
+-- 'maximumAskSteps'.
+askAlone :: LockstepFrame -> Int -> Eval (Maybe (ReasonForBreach Reference, [Failed]))
+askAlone ls j = do
+  stepsRef <- asks (.asideSteps)
+  steps <- liftIO (readIORef stepsRef)
+  stack <- liftIO . readIORef =<< asks (.stack)
+  terms <- if steps > 0 then termsAround (take maximumTermScan stack.frames) ls.lsStream else Nothing <$ tellNote
+    ( "More RORs were fulfilled by a side in which nobody acted, and L4 did not look at what fell away with them: it had taken "
+    <> Text.textShow maximumAsideSteps <> " steps over the ones before." )
+  flip (maybe (pure Nothing)) terms \ around -> do
+    nobody <- allocateValue ValNeverMatchesParty
+    nothing <- allocateValue ValNeverMatchesAct
+    late <- allocateValue (ValNumber afterEveryDeadline)
+    event <- allocateValue (ValEvent nobody nothing late)
+    end <- allocateValue ValNil
+    lastly <- allocateValue (ValCons event end)
+    let quiet = quietly nobody nothing
+        -- each is handed its events by the next one out, and the outermost by the stream
+        linked = \ case
+          []         -> pure (lastly, [])
+          f : outer  -> do
+            (stream, outer') <- linked outer
+            gate <- mintGate f.lsGate
+            pure (gate, Lockstep f {lsSlots = quiet <$> f.lsSlots, lsStream = stream} : outer')
+    (result, failed, used) <- runAside (min steps maximumAskSteps) (map (.lsGate) around) do
+      (stream, outer) <- linked around
+      traverse_ pushFrame (reverse outer)
+      lockstepNext ls
+        { lsOp = ValRAnd, lsStream = stream, lsRound = [], lsRunning = Nothing, lsDropped = [], lsHeld = [], lsAllLost = False
+        , lsSlots = Seq.mapWithIndex (\ i sl -> if i == j then quiet sl else SlotDone ValFulfilled) ls.lsSlots }
+    liftIO (writeIORef stepsRef (steps - used))
+    pure case result of
+      Right (shownValue -> ValBreached r) -> Just (r, reverse failed)
+      _                                   -> Nothing
   where
-    starts f = waitsForEvent f || case f of { Lockstep _ -> True; _ -> False }
-    clockOf = \ case { ValNumber t -> Just t; _ -> Nothing }
-    byTurn = case po.poFor of
-      ItsTurn (Lapse d) _ _ -> Just d
-      _                     -> Nothing
-    deadlineOf fixed due clock = pure (byTurn <|> fixed.fixedDue <|> case (due, clock) of
-      (Right (ValNumber n), Just t) -> Just (t + n)
-      _                             -> Nothing)
-    duty act party deadline
-      | act.modal `elem` [DMust, DDo] = do
-          who <- partyTextOf party
-          d <- deadline
-          pure [MkOpenDuty {odSite = rangeOf act, odParty = who, odAct = actionText act, odDeadline = d}]
-      | otherwise = pure []
+    -- the terms whose events these are, innermost first; 'Nothing' if they go further down
+    -- than was looked
+    termsAround frames events = turnOwner events >>= \ case
+      Nothing -> pure (Just [])
+      Just g  -> case dropWhile (not . ownsGate g) frames of
+        Lockstep f : under -> fmap ([ f | f.lsOp == ValRUntil, f.lsRunning == Just 0 ] <>) <$> termsAround under f.lsStream
+        _                  -> pure Nothing
+
+-- | An instant later than any deadline a contract could have, on a clock of days or of
+-- seconds.
+afterEveryDeadline :: Rational
+afterEveryDeadline = 10 ^ (15 :: Int)
+
+-- | What waits here with an event in hand has one in which this party does this act.
+quietly :: Reference -> Reference -> OperandSlot -> OperandSlot
+quietly who what = \ case
+  SlotPaused po -> SlotPaused po {poFrames = frame <$> po.poFrames}
+  sl            -> sl
+  where
+    frame = \ case
+      ContractFrame (Contract5b CheckTiming {ev'party = _, ev'act = _, ..}) ->
+        ContractFrame (Contract5b CheckTiming {ev'party = who, ev'act = what, ..})
+      ContractFrame (Contract5c LookAtEvent {look = PartyWHNF {ev'party = _, ev'act = _, ..}, party, late}) ->
+        ContractFrame (Contract5c LookAtEvent {look = PartyWHNF {ev'party = who, ev'act = what, ..}, party, late})
+      Lockstep inner -> Lockstep inner {lsSlots = quietly who what <$> inner.lsSlots}
+      f -> f
+
+-- | Run the machine from here, on a stack of its own and within this many steps, and leave
+-- nothing behind: every cell the evaluation writes to is a copy for as long, and every
+-- thunk is put back as it was. The gates are those of the terms the side is in
+-- ('asideTerms'). Comes back with what failed on the way, the latest first, and with how
+-- many steps it took.
+runAside :: Int -> [Int] -> Machine Config -> Eval (Either EvalException WHNF, [Failed], Int)
+runAside steps asideTerms start = do
+  s <- MkEval pure
+  asideChanged <- liftIO (newIORef [])
+  asideFailed <- liftIO (newIORef [])
+  copied <- liftIO do
+    envLedger <- copy s.envLedger
+    parties <- copy s.parties
+    currentParty <- copy s.currentParty
+    siblings <- copy s.siblings
+    siblingStarts <- copy s.siblingStarts
+    rorSides <- newIORef IntMap.empty
+    laterParts <- copy s.laterParts
+    recordedParts <- copy s.recordedParts
+    moment <- copy s.moment
+    afresh <- copy s.afresh
+    sidesClash <- copy s.sidesClash
+    traceMuted <- copy s.traceMuted
+    temporalContext <- copy s.temporalContext
+    ctxReads <- newIORef noReads
+    reofferedEvents <- copy s.reofferedEvents
+    notes <- newIORef mempty
+    unknownSteps <- copy s.unknownSteps
+    unknownReached <- copy s.unknownReached
+    armings <- copy s.armings
+    closes <- copy s.closes
+    applications <- copy s.applications
+    runStopped <- copy s.runStopped
+    limitClock <- copy s.limitClock
+    displaySteps <- newIORef steps
+    deonticLog <- traverse copyDeonticLog s.deonticLog
+    writtenThunks <- copy s.writtenThunks
+    readThunks <- copy s.readThunks
+    presumable <- copy s.presumable
+    presumed <- copy s.presumed
+    pure s
+      { envLedger, parties, currentParty, siblings, siblingStarts, rorSides, laterParts, recordedParts, moment, afresh, sidesClash
+      , traceMuted, temporalContext, ctxReads, reofferedEvents, notes, unknownSteps, unknownReached, armings, closes, applications
+      , runStopped, limitClock, displaySteps, deonticLog, writtenThunks, readThunks, presumable, presumed
+      , evalTrace = Nothing, openLimit = Nothing, applicationLimit = Nothing, usualApplicationLimit = Nothing
+      , aside = Just MkAside {..} }
+  let MkEval run = tryEval (s.runBeside emptyStack start)
+  liftIO do
+    result <- run copied `Control.Exception.finally` putBack asideChanged
+    failed <- readIORef asideFailed
+    left <- readIORef copied.displaySteps
+    pure (result, failed, steps - max 0 left)
+  where
+    copy :: IORef a -> IO (IORef a)
+    copy cell = readIORef cell >>= newIORef
+    -- the latest write first, so that what a thunk held before the first is what stays. Of
+    -- the threads that were working it out only this one's mark is put back: another's may
+    -- be done with it by now, and would take its own mark for a loop
+    putBack changed = do
+      tid <- myThreadId
+      readIORef changed >>= traverse_ \ (rf, before) -> atomicWriteIORef rf.pointer case before of
+        Unevaluated tids e env -> Unevaluated (Set.filter (== tid) tids) e env
+        done                   -> done
 
 -- | The note's sentence: the @ROR@, the instant, the side that fulfilled it, and
--- the duties that fell away with it, left to right, up to three.
+-- the duties that fell away with the other, in the order they are written, up to three.
 rorExitSentence :: (Rational -> Text) -> Maybe SrcRange -> RorLapse -> Rational -> [Fallen] -> Text
 rorExitSentence inst rorSite lapse at fallen = Text.unwords
-  [ "The ROR" <> atLine rorSite <> " was fulfilled at " <> when' <> by <> ","
+  [ "The ROR" <> atLine rorSite <> " was fulfilled at " <> closed (inst at) <> by <> ","
   , "so " <> listed (map describe fallen) <> " fell away with it;"
-  , "on its own " <> (case fallen of { [_] -> "that duty"; _ -> "each of them" }) <> " would be a breach if nobody acted." ]
+  , "on its own, with nothing more done, that side of the ROR would end in a breach." ]
   where
     -- a date with its weekday has a comma of its own, and the sentence goes on after it
-    when' = let t = inst at in if "," `Text.isInfixOf` t then t <> "," else t
+    closed t = if "," `Text.isInfixOf` t then t <> "," else t
     atLine = foldMap \ r -> " at line " <> Text.textShow r.start.line
     inLine = foldMap \ r -> " (line " <> Text.textShow r.start.line <> ")"
     by | lapse.rlTerm              = " when the term" <> atLine lapse.rlSite <> " ended"
        | lapse.rlModal == DMustNot = " by a ban" <> atLine lapse.rlSite <> " that was kept"
        | otherwise                 = " by a permission" <> atLine lapse.rlSite <> " that nobody used"
-    duty party act deadline site =
-      "the duty" <> foldMap (" of " <>) party <> " to " <> act <> foldMap ((" by " <>) . inst) deadline <> inLine site
+    duty l = "the duty" <> foldMap (" of " <>) l.rlParty <> " to " <> l.rlAct <> " by " <> inst l.rlDeadline <> inLine l.rlSite
     describe = \ case
-      FallenOpen d      -> duty d.odParty d.odAct d.odDeadline d.odSite
-      FallenMissed m    -> missed m <> ","
-      FallenRemedy m d  -> missed m <> " and whose remedy, " <> duty d.odParty d.odAct d.odDeadline d.odSite <> ", was still open,"
-    missed m = duty m.rlParty m.rlAct (Just m.rlDeadline) m.rlSite <> ", which was missed at " <> inst m.rlDeadline
+      FallenOpen d     -> duty d
+      FallenMissed m   -> missed m <> ","
+      FallenRemedy m d -> closed (missed m) <> " and whose remedy, " <> duty d <> ", was still open,"
+    missed m = duty m <> ", which was missed at " <> inst m.rlDeadline
     -- a description that ends in a comma has its relative clause closed, and needs no
     -- comma of the list's own
     listed xs = case splitAt 3 xs of
@@ -6234,7 +6444,10 @@ readTcValidTime = do
 -- | Atomically inspect-and-update a thunk. The update function additionally
 -- receives the current thread id (for blackhole bookkeeping).
 pokeThunk :: Reference -> (ThreadId -> Thunk -> (Thunk, a)) -> Eval a
-pokeThunk rf k = liftIO do
+pokeThunk rf k = asks (.aside) >>= \ beside -> liftIO do
+  for_ beside \ a -> do
+    before <- readIORef rf.pointer
+    modifyIORef' a.asideChanged ((rf, before) :)
   tid <- myThreadId
   atomicModifyIORef' rf.pointer (k tid)
 
@@ -7783,7 +7996,7 @@ backwardContractFrame val = \ case
               eventsR <- allocateValue (ValCons evR events)
               pushCFrame (ResolveParty ResolvePartyFrame {followup = followup', env, events = eventsR, time = clockR, pending, seen, lifecycle = lifecycleAt isHence})
               maybeEvaluate env party
-        noteRorExit act party lest followup deadline effective
+        noteLapse act party lest followup env deadline deadlineR effective
         case act.modal of
           DMustNot ->
             -- Prohibition was RESPECTED: the prohibited action didn't occur before deadline
@@ -7933,6 +8146,7 @@ backwardContractFrame val = \ case
         -- MUST/MAY/DO: action done = success → continue with HENCE (followup)
         -- what follows is the act's doer's, also where the line names nobody
         let actor = if isAnyone (Right party) then ev'party else party
+            brokenAt led = assertTime time >>= \ stamp -> noteFailed act (Right party) lest env stamp led stamp
         -- MUST NOT: action done = VIOLATION → continue with LEST (or BREACH if no LEST)
         case act.modal of
           DMustNot -> case lest of
@@ -7946,6 +8160,7 @@ backwardContractFrame val = \ case
               -- is consumed, not re-offered — 'events' is what followed it.
               timeR <- allocateValue time
               deadlineR <- absoluteDeadline time due
+              brokenAt deadlineR
               -- LEST: THE JOIN is the violating stamp, which is the clock
               -- here (§2.6 card A3: a SHANT's failure is an act, so under
               -- its LEST there is an instant to name — under a MUST's, DO's
@@ -7960,6 +8175,7 @@ backwardContractFrame val = \ case
             -- No LEST clause: immediate breach
             Nothing -> do
               matchedStep ToBreach
+              brokenAt Nothing
               -- Extract timestamp from time (which has been updated to event time)
               stamp <- assertTime time
               -- allocateRecursive references for the WHNF values
@@ -11821,7 +12037,7 @@ runPost urlVal headersVal bodyVal = do
               queryOptions = map (\p -> let (k,v) = Text.breakOn "=" p in k =: Text.drop 1 v) params
               req_options = mconcat (headerOptions <> queryOptions)
 
-          refuseEffectUnderUnknown
+          refuseOutside
           res <- liftIO $ Req.runReq Req.defaultHttpConfig $ do
             Req.req Req.POST reqWithPath (Req.ReqBodyLbs $ LBS.fromStrict $ TE.encodeUtf8 body) Req.lbsResponse req_options
           continueBackward $ ValString (TE.decodeUtf8 . LBS.toStrict $ Req.responseBody res)
@@ -12029,7 +12245,7 @@ runBuiltin es op mTy = do
                   params = if Text.null options then [] else Text.splitOn "&" (Text.drop 1 options)
                   req_options =
                     mconcat (map (\p -> let (k,v) = Text.breakOn "=" p in k =: Text.drop 1 v) params)
-              refuseEffectUnderUnknown
+              refuseOutside
               res <- liftIO $ Req.runReq Req.defaultHttpConfig $ do
                 Req.req Req.GET reqWithPath Req.NoReqBody Req.lbsResponse req_options
               continueBackward $ ValString (TE.decodeUtf8 . LBS.toStrict $ Req.responseBody res)
@@ -12040,7 +12256,7 @@ runBuiltin es op mTy = do
 #endif
     UnaryEnv -> do
       varName <- expectString es
-      refuseEffectUnderUnknown
+      refuseOutside
       maybeValue <- liftIO $ lookupEnv (Text.unpack varName)
       case maybeValue of
         Just value -> do
@@ -13217,8 +13433,8 @@ wholeRecord what value
           traced  <- liftIO (newIORef mempty)
           unless nested $ writeEvalRef (.displaySteps) left
           writeEvalRef (.sidesClash) False
-          beside <- asks (.evalBeside)
-          result <- local (\ st -> st {evalTrace = traced <$ tracing}) (tryOutsideCountedBudgets (beside r))
+          beside <- asks (.runBeside)
+          result <- local (\ st -> st {evalTrace = traced <$ tracing}) (tryOutsideCountedBudgets (beside emptyStack (continueRef r)))
           unless nested do
             readEvalRef (.displaySteps) >>= liftIO . writeIORef budget
             stopDisplayBudget

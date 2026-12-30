@@ -1,6 +1,6 @@
 -- An ROR is fulfilled when one of its sides is.
 -- A permission that nobody used, or a ban that was kept, is fulfilled when its time is over,
--- so it fulfils the ROR, and a duty on another side that would be a breach if nobody acted goes with it.
+-- so it fulfils the ROR, and with it goes a duty on the other side, where that side would end in a breach on its own with nothing more done.
 -- `l4 check` says so for the one written shape it can read (lint/exit-by-ror).
 -- `l4 run` sees the thing itself, and says so beside the answer, in a note:
 -- the instant, the side that fulfilled the ROR and where it is, and each duty that fell away.
@@ -189,7 +189,7 @@ GIVETH A DEONTIC Party Action
   (WAITUNTIL 100)
 
 -- the traces: the same runs in two calls, the second going on from the first's answer, as a service client does.
--- The note names the same duty and the same days as the one call does, apart from the line numbers.
+-- The note names the same duty and the same days as the one call does, and does not say on which line the ROR is.
 -- The first call stops at 3 (the permission is still running) or at 5 (the duty's own deadline, so that its miss is still held).
 -- Past it the duty's miss is let go, and what is left of the ROR is the permission alone, which has nothing to say.
 
@@ -211,7 +211,7 @@ GIVETH A DEONTIC Party Action
 #TRACE `the same day` AT 0 WITH
   (WAITUNTIL 100)
 
--- A KNOWN LIMIT, kept here with its present answer so that the day it changes is seen (RAINDELAY; legalese/l4-ide#1673 and the build of OR2 step one decide it):
+-- A KNOWN LIMIT, kept here with its present answer so that the day it changes is seen (RAINDELAY; the build of OR2 step one decides it):
 -- a first call that ends AFTER the duty's miss and BEFORE the permission lapses lets the lost side go, so what the second call is given is the
 -- permission alone, which has no ROR and nothing to say: the answer is FULFILLED and there is no note.
 -- With a remedy running, the second call names only the remedy, as an open duty, and not the miss.
@@ -220,4 +220,249 @@ GIVETH A DEONTIC Party Action
   (WAITUNTIL 100)
 
 #TRACE (EVALTRACE `a duty in its remedy` 0 (LIST (WAITUNTIL 6))) AT 6 WITH
+  (WAITUNTIL 100)
+
+-- WHETHER THE OTHER SIDE WOULD END IN A BREACH IS ASKED, NOT READ.
+-- When the ROR is fulfilled, the other side is run on alone, from where it stands and with nothing more done.
+-- The note is said only if that side then ends in a breach.
+-- Each case below is traced as a side of an ROR and, just after it, that side alone.
+DECLARE Signer IS ONE OF Landlady, Ann, Bob
+
+§ `A side that would not end in a breach`
+
+-- the duty has LEST FULFILLED: missing it is allowed
+GIVETH A DEONTIC Party Action
+`a duty that may be missed` MEANS
+  PARTY Landlord MUST repair WITHIN 20 LEST FULFILLED
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 5) ROR `a duty that may be missed`) AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a duty that may be missed` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the same, in the remedy
+GIVETH A DEONTIC Party Action
+`a remedy that may be missed` MEANS
+  PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30 LEST FULFILLED
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR `a remedy that may be missed`) AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a remedy that may be missed` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- a duty with no day waits for ever, and is never missed
+GIVETH A DEONTIC Party Action
+`a duty with no day` MEANS
+  PARTY Landlord MUST repair
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 5) ROR `a duty with no day`) AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a duty with no day` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the term ends before the duty is due
+GIVETH A DEONTIC Party Action
+`a term that ends first` MEANS
+  EXPIRES ON 10
+    PARTY Landlord MUST repair WITHIN 20
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 5) ROR `a term that ends first`) AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `a term that ends first` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the same, where the term is around the whole ROR
+GIVETH A DEONTIC Party Action
+`a term around the ROR` MEANS
+  EXPIRES ON 10
+    ((PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20))
+
+#TRACE `a term around the ROR` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the ban in the remedy is kept if nobody acts
+GIVETH A DEONTIC Party Action
+`a ban in the remedy` MEANS
+  PARTY Landlord MUST repair WITHIN 3 LEST PARTY Tenant SHANT sublet WITHIN 30
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR `a ban in the remedy`) AT 0 WITH
+  (WAITUNTIL 100)
+
+-- a duty that arms itself again each time it is missed never ends
+GIVETH A DEONTIC Party Action
+`a duty that starts again` MEANS
+  PARTY Landlord MUST repair WITHIN 3 LEST `a duty that starts again`
+
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR `a duty that starts again`) AT 0 WITH
+  (WAITUNTIL 100)
+
+§ `A side that would`
+
+-- a duty with no day in a term is due on the last day of it
+GIVETH A DEONTIC Party Action
+`a duty due on the last day` MEANS
+  EXPIRES ON 10
+    ((PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair))
+
+GIVETH A DEONTIC Party Action
+`the duty alone, due on the last day` MEANS
+  EXPIRES ON 10
+    PARTY Landlord MUST repair
+
+#TRACE `a duty due on the last day` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `the duty alone, due on the last day` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- a remedy for a duty that was missed in the term is owed after the term is over
+GIVETH A DEONTIC Party Action
+`a remedy after the term` MEANS
+  EXPIRES ON 25
+    ((PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30))
+
+GIVETH A DEONTIC Party Action
+`the duty alone, with its remedy after the term` MEANS
+  EXPIRES ON 25
+    PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30
+
+#TRACE `a remedy after the term` AT 0 WITH
+  (WAITUNTIL 100)
+
+#TRACE `the duty alone, with its remedy after the term` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the ban in the remedy was broken: the side ended in a breach before the permission lapsed, by an act
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR `a ban in the remedy`) AT 0 WITH
+  PARTY Tenant DOES sublet AT 10
+  (WAITUNTIL 100)
+
+#TRACE `a ban in the remedy` AT 0 WITH
+  PARTY Tenant DOES sublet AT 10
+  (WAITUNTIL 100)
+
+-- two duties beside one permission, which is written first: both were missed, and both are named
+GIVETH A DEONTIC Signer Action
+`two duties missed` MEANS
+  (PARTY Landlady MAY terminate WITHIN 20) ROR (PARTY Ann MUST repair WITHIN 5) ROR (PARTY Bob MUST refund WITHIN 8)
+
+#TRACE `two duties missed` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- one was missed and the other is open: neither is the remedy of the other
+GIVETH A DEONTIC Signer Action
+`one missed and one open` MEANS
+  (PARTY Landlady MAY terminate WITHIN 20) ROR (PARTY Ann MUST repair WITHIN 5) ROR (PARTY Bob MUST refund WITHIN 25)
+
+#TRACE `one missed and one open` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the remedy was done, and what follows it is open: that is no remedy
+GIVETH A DEONTIC Party Action
+`after the remedy` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20)
+  ROR (PARTY Landlord MUST repair WITHIN 3 LEST PARTY Tenant MUST compensate WITHIN 10 HENCE PARTY Tenant MUST refund WITHIN 30)
+
+#TRACE `after the remedy` AT 0 WITH
+  PARTY Tenant DOES compensate AT 5
+  (WAITUNTIL 100)
+
+-- a remedy that is a rule of its own
+GIVETH A DEONTIC Party Action
+`the cure` MEANS
+  PARTY Tenant MUST compensate WITHIN 30
+
+GIVETH A DEONTIC Party Action
+`a remedy by name` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 5 LEST `the cure`)
+
+#TRACE `a remedy by name` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- each of a group owes a remedy of their own: the note names the one who does
+GIVETH A DEONTIC Signer Action
+`a remedy of one of a group` MEANS
+  (PARTY Landlady MAY terminate WITHIN 20)
+  ROR (EVERY p IN (LIST Ann, Bob) MUST repair WITHIN 5
+         UPON EACH
+         LEST PARTY p MUST compensate WITHIN 30)
+
+#TRACE `a remedy of one of a group` AT 0 WITH
+  PARTY Ann DOES repair AT 2
+  (WAITUNTIL 100)
+
+-- a duty that was missed inside a RAND
+GIVETH A DEONTIC Signer Action
+`missed in a RAND` MEANS
+  (PARTY Landlady MAY terminate WITHIN 20) ROR ((PARTY Ann MUST repair WITHIN 5) RAND (PARTY Bob MUST refund WITHIN 30))
+
+#TRACE `missed in a RAND` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- the first of two duties was done: only the one that is left is named
+GIVETH A DEONTIC Party Action
+`the first was done` MEANS
+  (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 3 HENCE PARTY Tenant MUST refund WITHIN 30)
+
+#TRACE `the first was done` AT 0 WITH
+  PARTY Landlord DOES repair AT 2
+  (WAITUNTIL 100)
+
+-- the event that shows the lapse is an act of the other side's duty, but it comes too late to settle the ROR
+#TRACE `a permission beside a duty` AT 0 WITH
+  PARTY Landlord DOES repair AT 6
+  (WAITUNTIL 100)
+
+-- a side that would make a record on the way: the run beside the run makes none
+GIVETH A DEONTIC Party Action
+`a side that records` MEANS
+  (PARTY Landlord MAY terminate WITHIN 5)
+  ROR (PARTY Landlord MUST repair WITHIN 20 LEST RECORD `the repair was late` IS TRUE HENCE PARTY Tenant MUST compensate WITHIN 30)
+
+#TRACE `a side that records` AT 0 WITH
+  (WAITUNTIL 100)
+
+§ `Other ways to be settled by an act`
+
+-- the ban was kept, and an act then did what follows it: an act fulfilled the ROR
+GIVETH A DEONTIC Signer Action
+`a ban with a duty after it` MEANS
+  (PARTY Bob SHANT sublet WITHIN 5 HENCE PARTY Ann MUST refund WITHIN 5) ROR (PARTY Landlady MUST repair WITHIN 20)
+
+#TRACE `a ban with a duty after it` AT 0 WITH
+  PARTY Ann DOES refund AT 7
+  (WAITUNTIL 100)
+
+-- the permission in a RAND lapsed, and an act then did the rest of the RAND
+GIVETH A DEONTIC Party Action
+`a permission and a duty` MEANS
+  ((PARTY Landlord MAY terminate WITHIN 5) RAND (PARTY Tenant MUST refund WITHIN 10)) ROR (PARTY Landlord MUST repair WITHIN 20)
+
+#TRACE `a permission and a duty` AT 0 WITH
+  PARTY Tenant DOES refund AT 8
+  (WAITUNTIL 100)
+
+-- A KNOWN LIMIT, kept here with its present answer: where the side that fulfils the ROR is itself a RAND or an EVERY
+-- of permissions, nobody acts in it and the duty falls away, but there is no note.
+GIVETH A DEONTIC Signer Action
+`a RAND of permissions` MEANS
+  ((PARTY Ann MAY terminate WITHIN 5) RAND (PARTY Bob MAY terminate WITHIN 6)) ROR (PARTY Landlady MUST repair WITHIN 20)
+
+#TRACE `a RAND of permissions` AT 0 WITH
+  (WAITUNTIL 100)
+
+GIVETH A DEONTIC Signer Action
+`an EVERY of permissions` MEANS
+  (EVERY p IN (LIST Ann, Bob) MAY terminate WITHIN 5) ROR (PARTY Landlady MUST repair WITHIN 20)
+
+#TRACE `an EVERY of permissions` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- The note names duties. A side in which only a ban was broken is a breach on its own too, and that falls away without a note.
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Tenant SHANT sublet WITHIN 30)) AT 0 WITH
+  PARTY Tenant DOES sublet AT 10
   (WAITUNTIL 100)

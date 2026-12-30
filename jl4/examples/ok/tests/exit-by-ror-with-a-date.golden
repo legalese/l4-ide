@@ -25,7 +25,7 @@ exit-by-ror-with-a-date.l4:30:9-48:
   To end it on a day, use EXPIRES ON or EXPIRES AFTER.
 exit-by-ror-with-a-date.l4:34:1-35:18:
   FULFILLED
-  NOTE: The ROR at line 21 was fulfilled at 20 by a permission at line 21 that nobody used, so the duty of Landlord to repair by 60 (line 21) fell away with it; on its own that duty would be a breach if nobody acted.
+  NOTE: The ROR at line 21 was fulfilled at 20 by a permission at line 21 that nobody used, so the duty of Landlord to repair by 60 (line 21) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 exit-by-ror-with-a-date.l4:38:1-39:18:
   DEONTIC BREACHED:
     party
@@ -128,7 +128,7 @@ exit-by-ror-with-a-date.l4:102:9-48:
   To end it on a day, use EXPIRES ON or EXPIRES AFTER.
 exit-by-ror-with-a-date.l4:105:1-106:18:
   FULFILLED
-  NOTE: The ROR at line 93 was fulfilled at 80 by a permission at line 93 that nobody used, so the duty of Landlord to repair by 60 (line 93), which was missed at 60, fell away with it; on its own that duty would be a breach if nobody acted.
+  NOTE: The ROR at line 93 was fulfilled at 80 by a permission at line 93 that nobody used, so the duty of Landlord to repair by 60 (line 93), which was missed at 60, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 exit-by-ror-with-a-date.l4:109:1-110:18:
   DEONTIC BREACHED:
     party
@@ -248,7 +248,7 @@ exit-by-ror-with-a-date.l4:153:9-61:
   To end it on a day, use EXPIRES ON or EXPIRES AFTER.
 exit-by-ror-with-a-date.l4:156:1-157:29:
   FULFILLED
-  NOTE: The ROR at line 149 was fulfilled at 2027-01-21, Thursday, by a permission at line 149 that nobody used, so the duty of Landlord to repair by 2027-03-01, Monday (line 149) fell away with it; on its own that duty would be a breach if nobody acted.
+  NOTE: The ROR at line 149 was fulfilled at 2027-01-21, Thursday, by a permission at line 149 that nobody used, so the duty of Landlord to repair by 2027-03-01, Monday (line 149) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 exit-by-ror-with-a-date.l4:159:1-160:29:
   DEONTIC BREACHED:
     party

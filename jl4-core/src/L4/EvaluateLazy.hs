@@ -456,12 +456,13 @@ withFreshLedger m = do
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshRorSides <- liftIO (newIORef IntMap.empty)
+  freshAside <- liftIO (newIORef maximumAsideSteps)
   freshMuted <- liftIO (newIORef 0)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, rorSides = freshRorSides, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, rorSides = freshRorSides, asideSteps = freshAside, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -2266,6 +2267,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   siblings     <- newIORef emptySiblingState
   siblingStarts <- newIORef IntMap.empty
   rorSides <- newIORef IntMap.empty
+  asideSteps <- newIORef maximumAsideSteps
   traceMuted   <- newIORef 0
   notes        <- newIORef mempty
   -- P2b: off by default (R5); 'captureDeonticSteps' installs one per directive
@@ -2296,7 +2298,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, aside = Nothing, asideSteps, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = readsNormLog || evalConfig.normLog
@@ -2304,9 +2306,9 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
     , normLogForce = \ env e -> do
         fresh <- liftIO (newIORef emptyStack)
         void (local (\ st -> st {stack = fresh}) (runConfig (ForwardMachine env e)))
-    , evalBeside = \ rf -> do
-        fresh <- liftIO (newIORef emptyStack)
-        local (\ st -> st {stack = fresh}) (runConfig (EvalRefMachine rf))
+    , runBeside = \ stk start -> do
+        fresh <- liftIO (newIORef stk)
+        local (\ st -> st {stack = fresh}) (start >>= runConfig)
     , evalTime = actualTime, temporalContext, ctxReads
     , tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode
     , reofferedEvents, notes, unknownSteps, displaySteps, unknownReached, deonticLog

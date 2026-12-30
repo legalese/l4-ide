@@ -3,12 +3,14 @@
 -- | The note that says what an @ROR@ fulfilled by a side that lapsed unused took with it.
 --
 -- An @ROR@ is fulfilled when one of its sides is, and a permission that nobody used is
--- fulfilled when its time is over. Where another side would be a breach if it stood alone
--- and nobody acted, its failure falls away with the @ROR@. @l4 run@ says so beside the
+-- fulfilled when its time is over. Where the other side would end in a breach on its own,
+-- with nothing more done, its failure falls away with the @ROR@. @l4 run@ says so beside the
 -- answer ('L4.EvaluateLazy.Machine.rorExitNote'), in three cases: the other side's duty is
 -- still open, was missed before the permission lapsed, or was missed and the remedy after
--- it is still open. The note changes no value; the program with @LEST FULFILLED@ written on
--- the permission gives the same answer and says nothing.
+-- it is still open. Whether the side would end in a breach is asked of the machine
+-- ('L4.EvaluateLazy.Machine.askAlone'), so here it is compared with a run of that side. The
+-- note changes no value; the program with @LEST FULFILLED@ written on the permission gives
+-- the same answer and says nothing.
 module RorExitNoteSpec (spec) where
 
 import Data.Foldable (for_)
@@ -23,8 +25,8 @@ import L4.Import.Resolution (TypeCheckWithDepsResult (..))
 import L4.Print (prettyLayout)
 import L4.TracePolicy (apiDefaultPolicy)
 
--- | The answer the one directive gave, and its notes.
-data Ran = MkRan {value :: Text.Text, notes :: [Text.Text]}
+-- | The answer the one directive gave, its notes, and what it recorded.
+data Ran = MkRan {value :: Text.Text, notes :: [Text.Text], recorded :: Text.Text}
   deriving stock (Eq, Show)
 
 run :: Text.Text -> IO Ran
@@ -34,10 +36,10 @@ run src = case checkWithImports (vfsFromList []) src of
     cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
     (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
     case results of
-      [res] -> pure case res.result of
-        Reduction (Reduced nf)       -> MkRan (prettyLayout nf) res.notes
-        Reduction (ReducedErrored e) -> MkRan (Text.unwords (Text.words (Text.unlines (prettyEvalException e)))) res.notes
-        other                        -> MkRan (Text.pack (show other)) res.notes
+      [res] -> pure $ (\ v -> MkRan v res.notes (foldMap prettyLedger res.shownLedger)) case res.result of
+        Reduction (Reduced nf)       -> prettyLayout nf
+        Reduction (ReducedErrored e) -> Text.unwords (Text.words (Text.unlines (prettyEvalException e)))
+        other                        -> Text.pack (show other)
       _ -> fail ("expected one directive, got " <> show (length results))
 
 -- | One contract, and one trace over it.
@@ -72,11 +74,10 @@ programCut contract cut = Text.unlines
   ]
   where tshow = Text.pack . show
 
--- | A note without its line references (@at line 6@, @(line 6)@): a call that goes on from an
--- earlier call's answer does not know where its @ROR@ was written.
-withoutLines :: Text.Text -> Text.Text
-withoutLines t = foldl (\ acc n -> let k = Text.pack (show (n :: Int)) in
-  Text.replace (" line " <> k) "" (Text.replace (" (line " <> k <> ")") "" (Text.replace (" at line " <> k) "" acc))) t [300, 299 .. 1]
+-- | A note without the line of its @ROR@: a call that goes on from an earlier call's answer
+-- does not know where that was written. It does know the lines of the permission and the duty.
+withoutRorLine :: Text.Text -> Text.Text
+withoutRorLine n = maybe n (("The ROR" <>) . Text.dropWhile (`elem` ['0' .. '9'])) (Text.stripPrefix "The ROR at line " n)
 
 -- | The notes that are about an @ROR@ that a lapse fulfilled.
 exitNotes :: Ran -> [Text.Text]
@@ -140,4 +141,104 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
       two <- run (programCut contract cut)
       (label, two.value) `shouldBe` (label, one.value)
       (label, length (exitNotes two)) `shouldBe` (label, 1)
-      (label, map withoutLines (exitNotes two)) `shouldBe` (label, map withoutLines (exitNotes one))
+      (label, map withoutRorLine (exitNotes two)) `shouldBe` (label, map withoutRorLine (exitNotes one))
+  it "says it of a side exactly where that side ends in a breach on its own, with nothing more done" $
+    for_ sides \ (other, acts) -> do
+      beside <- run (program (permission "20" <> " ROR (" <> other <> ")") acts)
+      alone <- run (program ("(" <> other <> ")") acts)
+      (other, beside.value) `shouldBe` (other, "FULFILLED")
+      (other, length (exitNotes beside)) `shouldBe` (other, if "BREACHED" `Text.isInfixOf` alone.value then 1 else 0)
+  it "names every duty that was missed, and calls a duty the remedy only of the one it is the LEST of" $ do
+    both <- run (program (permission "20" <> " ROR " <> duty "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 8)") [])
+    exitNotes both `shouldSatisfy` \ case
+      [n] -> all (`Text.isInfixOf` n) ["the duty of Landlord to repair by 5 (line 6), which was missed at 5, and the duty of Tenant to compensate by 8 (line 6), which was missed at 8,"]
+      _   -> False
+    one <- run (program (permission "20" <> " ROR " <> duty "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 25)") [])
+    exitNotes one `shouldSatisfy` \ case
+      [n] -> "missed at 5, and the duty of Tenant to compensate by 25" `Text.isInfixOf` n && not ("remedy" `Text.isInfixOf` n)
+      _   -> False
+    performed <- run (program (permission "20" <> " ROR (PARTY Landlord MUST repair WITHIN 3 LEST PARTY Tenant MUST compensate WITHIN 10 HENCE PARTY Tenant MUST terminate WITHIN 30)") ["PARTY Tenant DOES compensate AT 5"])
+    exitNotes performed `shouldSatisfy` \ case
+      [n] -> "the duty of Tenant to terminate by 35" `Text.isInfixOf` n && not (any (`Text.isInfixOf` n) ["remedy", "missed"])
+      _   -> False
+  it "names a duty that was missed inside a RAND, in one call" $ do
+    o <- run (program (permission "20" <> " ROR (" <> duty "5" <> " RAND (PARTY Tenant MUST compensate WITHIN 30))") [])
+    exitNotes o `shouldSatisfy` \ case
+      [n] -> "the duty of Landlord to repair by 5 (line 6), which was missed at 5, fell away" `Text.isInfixOf` n
+      _   -> False
+  it "is silent where the kept ban or the lapsed permission was not what fulfilled the side" $ do
+    afterBan <- run (program ("(PARTY Tenant SHANT repair WITHIN 5 HENCE PARTY Tenant MUST compensate WITHIN 5) ROR " <> duty "20") ["PARTY Tenant DOES compensate AT 7"])
+    (afterBan.value, exitNotes afterBan) `shouldBe` ("FULFILLED", [])
+    inRand <- run (program ("(" <> permission "5" <> " RAND (PARTY Tenant MUST compensate WITHIN 10)) ROR " <> duty "20") ["PARTY Tenant DOES compensate AT 8"])
+    (inRand.value, exitNotes inRand) `shouldBe` ("FULFILLED", [])
+  it "leaves nothing behind of the run that asks: no record, no note, no other answer" $ do
+    -- alone, the other side would record that the repair was late, and an ROR in it would settle
+    let other = "(PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE (" <> permission "5" <> " ROR (PARTY Tenant MUST compensate WITHIN 9)) RAND (PARTY Tenant MUST compensate WITHIN 9))"
+        -- what is asked for after the ROR reads the same cell
+        whole = "(" <> permission "20" <> " ROR " <> other <> ") RAND (PARTY Tenant MUST terminate WITHIN 90 LEST PARTY Tenant MUST repair WITHIN (recorded (RECALL `late`)))"
+          <> "\nGIVEN m IS A MAYBE NUMBER\nGIVETH A NUMBER\nrecorded m MEANS CONSIDER m\n  WHEN JUST n THEN n\n  WHEN NOTHING THEN 1"
+    o <- run (program whole [])
+    length (exitNotes o) `shouldBe` 1
+    o.recorded `shouldBe` ""
+    Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 91" `Text.isSuffixOf`)
+    length o.notes `shouldBe` 1
+  it "puts back what it worked out under a name that the run uses later" $ do
+    -- alone, the other side records 7 and reads it, and commits the work under a name; then the
+    -- run records 1 and reads that, and makes the commitment itself
+    let other = "(PARTY Landlord MUST repair WITHIN 25 LEST RECORD `late` IS 7 HENCE PARTY Landlord MUST compensate WITHIN (reading PLUS making))"
+        whole = "(" <> permission "20" <> " ROR " <> other <> ") RAND (PARTY Landlord MUST terminate WITHIN 90 LEST RECORD `late` IS 1 HENCE PARTY Landlord MUST repair WITHIN (reading PLUS making))"
+          <> "\nGIVEN m IS A MAYBE NUMBER\nGIVETH A NUMBER\nrecorded m MEANS CONSIDER m\n  WHEN JUST n THEN n\n  WHEN NOTHING THEN 0"
+          <> "\nGIVETH A NUMBER\nreading MEANS recorded (RECALL `late`)"
+          <> "\nGIVETH A NUMBER\nmaking MEANS COMMIT `made` IS 2"
+    o <- run (program whole [])
+    length (exitNotes o) `shouldBe` 1
+    Text.unwords (Text.words o.value) `shouldSatisfy` ("which was at 93" `Text.isSuffixOf`)
+    o.recorded `shouldSatisfy` \ r -> Text.count "late" r == 1 && Text.count "made" r == 1
+  it "says nothing of a side that never ends, and the run goes on" $ do
+    o <- run (endless 1)
+    (o.value, o.notes) `shouldBe` ("FULFILLED", [])
+  it "says once that it has stopped looking, and the run goes on" $ do
+    o <- run (endless 300)
+    o.value `shouldBe` "FULFILLED"
+    o.notes `shouldSatisfy` \ case
+      [n] -> "More RORs were fulfilled by a side in which nobody acted, and L4 did not look" `Text.isPrefixOf` n
+      _   -> False
+
+-- | Other sides of an @ROR@ whose permission lapses at 20, with the acts of the trace: those
+-- that end in a breach when nothing more is done, and those that do not.
+sides :: [(Text.Text, [Text.Text])]
+sides = map (, [])
+  [ "PARTY Landlord MUST repair WITHIN 25"
+  , "PARTY Landlord MUST repair WITHIN 25 LEST BREACH"
+  , "PARTY Landlord MUST repair WITHIN 25 LEST FULFILLED"
+  , "PARTY Landlord MUST repair WITHIN 5 LEST FULFILLED"
+  , "PARTY Landlord MUST repair WITHIN 25 LEST PARTY Tenant MAY compensate WITHIN 5"
+  , "PARTY Landlord MUST repair WITHIN 25 LEST PARTY Tenant SHANT compensate WITHIN 5"
+  , "PARTY Landlord MUST repair WITHIN 25 LEST PARTY Tenant MUST compensate WITHIN 5"
+  , "PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30 LEST FULFILLED"
+  , "PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant SHANT compensate WITHIN 30"
+  , "PARTY Landlord MUST repair"
+  , "PARTY Landlord MUST repair LEST BREACH"
+  , "(PARTY Landlord MUST repair WITHIN 25 LEST FULFILLED) RAND (PARTY Tenant MUST compensate WITHIN 30)"
+  , "(PARTY Landlord MUST repair WITHIN 25) ROR (PARTY Tenant MAY compensate WITHIN 30)"
+  , "(PARTY Landlord MUST repair) RAND (PARTY Tenant MUST compensate WITHIN 30)"
+  , "IF 1 EQUALS 2 THEN PARTY Landlord MUST repair WITHIN 25 ELSE FULFILLED"
+  ] <>
+  [ ("PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant SHANT compensate WITHIN 30", ["PARTY Tenant DOES compensate AT 10"])
+  , ("PARTY Landlord MUST repair WITHIN 5 LEST PARTY Tenant MUST compensate WITHIN 30 LEST FULFILLED", ["PARTY Tenant DOES terminate AT 10"])
+  ]
+
+-- | This many @ROR@s in step, each with a permission that lapses at 5 beside a duty that starts
+-- again each time it is missed.
+endless :: Int -> Text.Text
+endless n = Text.unlines
+  [ "DECLARE Party IS ONE OF Landlord, Tenant"
+  , "DECLARE Act IS ONE OF terminate, repair"
+  , "GIVETH A DEONTIC Party Act"
+  , "again MEANS PARTY Landlord MUST repair WITHIN 9 LEST again"
+  , "GIVEN n IS A NUMBER"
+  , "GIVETH A DEONTIC Party Act"
+  , "each n MEANS IF n EQUALS 0 THEN FULFILLED ELSE ((PARTY Landlord MAY terminate WITHIN 5) ROR again) RAND (each (n MINUS 1))"
+  , "#TRACE each " <> Text.pack (show n) <> " AT 0 WITH"
+  , "  (WAITUNTIL 6)"
+  ]

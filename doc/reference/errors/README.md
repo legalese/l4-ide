@@ -2681,13 +2681,17 @@ Not said of these, which lapse in the same way and give `FULFILLED` when nobody 
 
 `l4 check` reads the one written shape above, and none of the shapes in the list just above.
 `l4 run` sees the thing itself, so it speaks of those shapes too, at the run in which they happen.
-Where an `ROR` is fulfilled because a permission lapsed unused, or a ban was kept, and another side would be a breach if it stood alone and nobody acted, the run prints a note beside the answer:
+Where an `ROR` is fulfilled because a permission lapsed unused, or a ban was kept, and the other side would end in a breach on its own with nothing more done, the run prints a note beside the answer:
 
 ```
-The ROR at line 27 was fulfilled at 20 by a permission at line 27 that nobody used, so the duty of Landlord to repair by 5 (line 27), which was missed at 5, fell away with it; on its own that duty would be a breach if nobody acted.
+The ROR at line 27 was fulfilled at 20 by a permission at line 27 that nobody used, so the duty of Landlord to repair by 5 (line 27), which was missed at 5, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
 ```
 
-The note names the instant, the side that fulfilled the `ROR`, and each duty that fell away.
+The note names the instant, the side that fulfilled the `ROR`, and each duty that fell away, up to three.
+Whether the other side would end in a breach is not guessed from its wording: when the `ROR` is fulfilled, `l4 run` runs that side on alone, from where it stands and with no more acts, and prints the note only if that ends in a breach.
+So a duty with `LEST FULFILLED` is not named, nor one that is due after its term has ended, nor one with no day (a duty with no day in a term is due on the term's last day, and is named).
+What was done in that side before the `ROR` was fulfilled counts: a duty that was performed is not named, and a side that an act had already put in breach is.
+This run leaves nothing behind: it records nothing, sends no request, and is not counted as work of the program.
 The other side may be in one of three states, and the note says which: its duty is still open when the `ROR` is fulfilled; its duty was missed before the permission lapsed; or it was missed and the remedy after it (its `LEST`) is still open.
 The note covers a permission with a duty after it (`HENCE`), a side that is called by name, a side under an `IF`, a side under an `EXPIRES`, and a ban that was kept.
 Where the miss and the lapse fall on the same day, as in "the deposit is returned or applied, each within 30 days", the note says that the duty was missed on that day, and that is what the author has to read.
@@ -2696,13 +2700,16 @@ The answer, the exit status and every value are as they were without the note.
 The note stays silent where:
 
 - the `ROR` is fulfilled by an act, also when a permission lapses later;
-- every other side is a permission or a ban, because then nothing falls away;
+- the other side would not end in a breach, as where it is a permission or a ban;
 - the permission has a `LEST` written, `LEST FULFILLED` included, because then the lapse is meant;
 - the permission has no time, because it never lapses in a run.
 
 The note reads what the run has seen, and it has limits:
 
-- A side that has not started and is a call with arguments is not read, and the note is silent about it.
+- The note names duties, so it is silent about a side that is in breach only because a ban was broken, although that breach falls away too.
+- Where the side that fulfils the `ROR` is itself a `RAND` or an `EVERY` of permissions, there is no note.
+- There is no note where L4 cannot tell how the other side would end: it needs an input that nobody supplied, or a request to a server, or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
+  All these runs together take at most 2,000,000 steps in one directive, and a note says so if that is reached.
 - A run that is cut into calls, as a service client cuts it, gives the same note except for the line numbers, which a later call may not have, as long as the first call ends no later than the duty's own deadline.
   A first call that ends after the duty's miss and before the permission lapses leaves the second call with the permission alone, because an answer leaves out a side that is lost while the other still waits, and the second call prints no note.
   If the remedy of the missed duty is still running, the second call names only the remedy.

@@ -80,6 +80,7 @@ module L4.EvaluateLazy.DeonticStep
     -- * The log
   , DeonticLog (..)
   , newDeonticLog
+  , copyDeonticLog
   , newDeonticLogWith
   ) where
 
@@ -708,3 +709,16 @@ newDeonticLogWith keep write =
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
     <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty
     <*> newIORef Map.empty
+
+-- | The log as it stands, in cells of its own: what is written to the copy is not in the
+-- one it was made from.
+copyDeonticLog :: DeonticLog -> IO DeonticLog
+copyDeonticLog l =
+  MkDeonticLog <$> copy l.dlSteps <*> copy l.dlActivations <*> copy l.dlMembers <*> copy l.dlJoinDone
+    <*> copy l.dlMemberLooks <*> copy l.dlAnswered <*> pure l.dlKeepSteps <*> pure l.dlWriteFates <*> copy l.dlOrigins
+    <*> pure l.dlEpoch <*> copy l.dlCompounds <*> copy l.dlPendingArmed
+    <*> copy l.dlBreachOrigin <*> copy l.dlRelookScope <*> copy l.dlEnding <*> copy l.dlHorizon <*> copy l.dlRunDepth <*> copy l.dlRunStart
+    <*> copy l.dlResumedRun <*> copy l.dlEventStamps <*> copy l.dlParties
+  where
+    copy :: IORef a -> IO (IORef a)
+    copy r = readIORef r >>= newIORef
