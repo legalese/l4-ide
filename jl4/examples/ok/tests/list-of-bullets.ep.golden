@@ -1,7 +1,7 @@
 IMPORT prelude
 
 -- LIST with nothing after it but bullets holds one list: the list of the
--- bullets. It is a warning, and count is 1 (smucclaw/l4-ide#1603).
+-- bullets. It is a warning, and count is 1 (legalese/l4-ide#1603).
 `one list of two` MEANS LIST
   • 1
   • 2

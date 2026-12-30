@@ -1,6 +1,6 @@
 -- An input written twice in one WITH is refused, whether it is an input of the
 -- section, an input of the rule or a field of a record: the program cannot know
--- which of the two values was meant (smucclaw/l4-ide#1577).
+-- which of the two values was meant (legalese/l4-ide#1577).
 
 § `Rates`
     GIVEN rate IS A NUMBER

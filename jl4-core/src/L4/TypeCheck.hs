@@ -8893,7 +8893,7 @@ supplyUpdateFields r allOnts = go allOnts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
 
--- | @LIST@ followed by nothing but a block of @•@ bullets (smucclaw\/l4-ide#1603).
+-- | @LIST@ followed by nothing but a block of @•@ bullets (legalese\/l4-ide#1603).
 --
 -- The bullets are a list already ('L4.Parser.bulletBlock' makes the same 'List'
 -- node a @LIST@ literal does, without the word), so @LIST@ above them makes a
@@ -8918,21 +8918,22 @@ warnListHoldsOnlyBullets ann = \ case
   written kw a = Lexer.TKeywords kw `elem` tokensOf a
   bulleted a = Lexer.TSymbols Lexer.TBullet `elem` tokensOf a
   -- The items as the printer writes them, when each fits on one line: the
-  -- message shows the bullets alone only then.
+  -- message shows the bullets only then.
   singleLines items =
     let texts = map prettyLayout items
     in if any (Text.any (== '\n')) texts then [] else texts
 
--- | A @LET@ that gives a name the section it is in has as an input
--- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: "a @LET@
--- shadowing a name in scope stays an error"; smucclaw\/l4-ide#1587).
+-- | A @LET@ that gives a name which the section it is in has as an input, or
+-- which the file defines as a rule or an @ASSUME@ (IMPLICIT-PROPS-DESIGN
+-- section 11.13, ruling R9 of 2026-09-04: "a @LET@ shadowing a name in scope
+-- stays an error"; legalese\/l4-ide#1587).
 --
--- Only the inputs of the sections the @LET@ is inside, or of the file's top
--- level heading, count: those are the ones a rule here can read. A sibling
--- section's input of the same spelling is not in scope here and is left alone,
--- as is a name of the file or an imported name, which the ruling's wording
--- would also cover and which Meng has not been asked about
--- (decided by Claude 2026-12-30, pending Meng's review).
+-- Only what a rule here can read counts: the inputs and the definitions of the
+-- sections the @LET@ is inside, and those at the file's top level. A sibling
+-- section's name of the same spelling is not in scope here and is left alone.
+-- So are a name imported from a library, a constructor or a field of a
+-- @DECLARE@, and a word of a mixfix rule, which the ruling's wording would also
+-- cover (decided by Claude 2026-12-31, applying R9, pending Meng's review).
 refuseLetOverSectionInput :: [LocalDecl Name] -> Check ()
 refuseLetOverSectionInput ds = do
   decls <- asks (.sectionBinderDecls)
@@ -8972,7 +8973,7 @@ refuseLetOverSectionInput ds = do
 -- 'DuplicateNamedInput' at its own position.
 --
 -- Before this, a section input written twice used the first value and said
--- nothing about the second (smucclaw\/l4-ide#1577), and the rule's own input
+-- nothing about the second (legalese\/l4-ide#1577), and the rule's own input
 -- written twice was refused only as an unknown name, because the first mention
 -- had consumed the parameter. Both are one mistake: the program cannot know
 -- which of the two values was meant. The repeated writings are still inferred,
@@ -12063,7 +12064,7 @@ prettyCheckError (LetOverSectionInput name) =
   , ""
   , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
   , ""
-  , "  `the rule` WITH " <> quotedName name <> " IS 2"
+  , "  `the rule` WITH " <> quotedName name <> " IS ..."
   , ""
   , "Or give the LET a name that is not an input of the section."
   ]
@@ -12071,11 +12072,15 @@ prettyCheckError (LetOverFileDefinition name) =
   [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also a rule or an ASSUME that this file defines."
   , "A LET does not reach the rules that this rule calls: they still read the file's " <> quotedName name <> ", so the two would be used side by side with different values."
   , ""
-  , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
+  , "Give the LET a name that the file does not define."
   , ""
-  , "  `the rule` WITH " <> quotedName name <> " IS 2"
+  , "If the rules called here are to use another value of " <> quotedName name <> ", make it an input of a section. Under a § heading, in place of the definition, write:"
   , ""
-  , "Or give the LET a name that the file does not define."
+  , "  GIVEN " <> quotedName name <> " IS A ..."
+  , ""
+  , "Then give the value at the call:"
+  , ""
+  , "  `the rule` WITH " <> quotedName name <> " IS ..."
   ]
 prettyCheckError (DuplicateNamedInput name isField) =
   [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
@@ -13142,12 +13147,14 @@ prettyCheckWarning = \ case
     [ "LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets."
     , "A rule that counts the members of it, or asks something of each of them, sees one member."
     , ""
-    , "If the list of the bullets is what you meant, take out the word LIST and write the bullets alone"
+    , "If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet"
         <> (if null items then "." else ":")
     ]
-      <> (if null items then [] else "" : map ("  • " <>) items)
+      <> (if null items then [] else "" : "  (" : map ("    • " <>) (init items) <> ["    • " <> last items <> ")"])
       <>
     [ ""
+    , "Where the bullets are the whole of a definition, they need no brackets: take out the word LIST."
+    , ""
     , "If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...)."
     ]
   PercentReachChanged c ->

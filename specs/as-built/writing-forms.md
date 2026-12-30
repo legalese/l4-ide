@@ -65,7 +65,7 @@ primes MEANS
   A list inside a list is `• • 1`.
 
 - B7. The call must begin with a name: ``2 `is one of` `` with bullets below is refused, and reads with the bullets in brackets.
-- B8. `LIST` with bullets below it is a list that holds one list, and says so: `lint/list-of-bullets`, a warning that gives the bullets without `LIST` (#1603; decided by Claude 2026-12-30, pending Meng's review).
+- B8. `LIST` with bullets below it is a list that holds one list, and says so: `lint/list-of-bullets`, a warning that gives the bullets in brackets, without `LIST` (#1603; decided by Claude 2026-12-30, pending Meng's review).
   The other reading, the bullets as the plain list, would change `count` of such a list from 1 to 2, and is Meng's to rule.
 
 Nobody is named for these rules; `-` was tried first, and dropped because it also subtracts.

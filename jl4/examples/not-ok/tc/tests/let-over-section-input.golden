@@ -13,6 +13,6 @@ File: let-over-section-input.l4
 
     To work out a rule that is called here with another value of `rate`, write it with WITH at the call:
 
-      `the rule` WITH `rate` IS 2
+      `the rule` WITH `rate` IS ...
 
     Or give the LET a name that is not an input of the section.

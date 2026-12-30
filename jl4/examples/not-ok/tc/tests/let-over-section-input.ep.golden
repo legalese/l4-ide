@@ -1,6 +1,6 @@
 -- A LET that gives a section input's name a value of its own is refused
 -- (IMPLICIT-PROPS-DESIGN section 11.13, R9: a LET shadowing a name in scope is
--- an error; smucclaw/l4-ide#1587). The rules it calls would still read the
+-- an error; legalese/l4-ide#1587). The rules it calls would still read the
 -- section's input.
 
 § `Rates`

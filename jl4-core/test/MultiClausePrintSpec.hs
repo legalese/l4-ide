@@ -25,7 +25,7 @@
 -- the parser reads back the same.
 module MultiClausePrintSpec (spec) where
 
-import Control.Monad (forM_, unless)
+import Control.Monad (forM_)
 import Data.Char (isDigit)
 import Data.List (partition)
 import qualified Data.Map.Strict as Map
@@ -120,6 +120,14 @@ answersAgain src = do
     (printed, _) <- checkAndRun src
     madeUpNames printed `shouldBe` madeUpNames (fst (splitEvals src))
 
+-- | What a printed module does when the desugarer's made-up names carry no mark.
+data Unmarked
+  = RefusedAsLet
+    -- ^ A made-up name is a @LET@ over the drafter's own rule of that spelling,
+    -- which the checker refuses (legalese/l4-ide#1587).
+  | AnswersDifferently
+    -- ^ A made-up name is an input that hides the drafter's rule: no error.
+
 -- | A group that cannot be read back as its clauses prints as the tree it
 -- compiles to, and that tree holds names the desugarer made up. No corpus
 -- module gets there today; a pass that reshaped the tree could. So the
@@ -128,11 +136,11 @@ answersAgain src = do
 -- ('L4.Print.markGeneratedNames').
 --
 -- The control prints the same module without the marks (and so without
--- 'restoreMixfixPatterns', which no fixture here needs): it reads back,
--- checks and answers differently, with no error. That is the failure the
--- marks turn loud, and it shows that each fixture does reach the fallback.
-refusedWhenUnreadable :: Text.Text -> Spec
-refusedWhenUnreadable src =
+-- 'restoreMixfixPatterns', which no fixture here needs): it reads back, and
+-- fails as 'Unmarked' says. That is the failure the marks turn loud in every
+-- case, and it shows that each fixture does reach the fallback.
+refusedWhenUnreadable :: Unmarked -> Text.Text -> Spec
+refusedWhenUnreadable unmarked src =
   forM_ [("its clause matrix lost", dropMatrix), ("its generated nodes unmarked", dropMarks)] $ \ (how, unreadable) ->
     describe ("with " <> how) $ do
       it "prints a module that does not read back" $ do
@@ -140,22 +148,18 @@ refusedWhenUnreadable src =
         case checkWithImports (vfsFromList []) printed of
           Left errs -> Text.unlines errs `shouldSatisfy` Text.isInfixOf "unexpected '⟪'"
           Right _ -> expectationFailure ("the printed module read back:\n" <> Text.unpack printed)
-      -- Unmarked, a made-up name is a LET over the drafter's own rule of that
-      -- spelling. Since smucclaw/l4-ide#1587 the checker refuses that with
-      -- @check/let-over-file-definition@ (decided by Claude 2026-12-30, pending
-      -- Meng's review), so the failure the marks turn loud is already loud
-      -- there. A printed module that is not refused answers differently, as
-      -- it did before.
-      it "unmarked, would read back and answer differently, or be refused as a LET over the file's own rule" $ do
+      it (case unmarked of
+            RefusedAsLet -> "unmarked, would read back and be refused as a LET over the file's own rule"
+            AnswersDifferently -> "unmarked, would read back and answer differently") $ do
         (printed, fromSource) <- checkAndPrint (\ r -> prettyLayout (filterIdeDirectives (unreadable r.tcdModule))) src
-        let again = printed <> "\n" <> snd (splitEvals src)
-            refused = case checkWithImports (vfsFromList []) again of
-              Right r -> any ((== "check/let-over-file-definition") . checkErrorCode . (.kind)) r.tcdErrors
-              Left _ -> False
-        unless refused $ do
-          (_, fromPrinted) <- checkAndRun again
-          length fromPrinted `shouldBe` length fromSource
-          fromPrinted `shouldNotBe` fromSource
+        case unmarked of
+          RefusedAsLet -> case checkWithImports (vfsFromList []) printed of
+            Left errs -> expectationFailure ("the unmarked module did not read back: " <> show errs)
+            Right r -> map (checkErrorCode . (.kind)) r.tcdErrors `shouldSatisfy` elem "check/let-over-file-definition"
+          AnswersDifferently -> do
+            (_, fromPrinted) <- checkAndRun (printed <> "\n" <> snd (splitEvals src))
+            length fromPrinted `shouldBe` length fromSource
+            fromPrinted `shouldNotBe` fromSource
   where
     -- 'L4.Print.writtenClauses' reads each clause's patterns from the matrix.
     dropMatrix :: Module Resolved -> Module Resolved
@@ -221,8 +225,8 @@ spec = describe "a multi-clause group, printed and run again" $ do
   describe "with a drafter's names like the desugarer's" $ answersAgain namedLikeLaterClauses
   describe "with no GIVEN, beside a drafter's `input 1`" $ answersAgain namedLikeInput
   describe "that cannot be read back as its clauses" $ do
-    describe "beside a drafter's names like the desugarer's" $ refusedWhenUnreadable namedLikeLaterClauses
-    describe "with no GIVEN, beside a drafter's `input 1`" $ refusedWhenUnreadable namedLikeInput
+    describe "beside a drafter's names like the desugarer's" $ refusedWhenUnreadable RefusedAsLet namedLikeLaterClauses
+    describe "with no GIVEN, beside a drafter's `input 1`" $ refusedWhenUnreadable AnswersDifferently namedLikeInput
     describe "headed by a literal, with its later clauses inlined" $ refusedWhenInlined $ Text.unlines
       [ "GIVEN n IS A NUMBER"
       , "GIVETH A NUMBER"

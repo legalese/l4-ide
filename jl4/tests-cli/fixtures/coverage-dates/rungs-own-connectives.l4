@@ -9,7 +9,7 @@
 --   6: the same over a record, where no date is read.
 -- At each input the rule as written answers `c OR d` in decisions 1 and 2, and `c OR d OR DATE_YEAR y EQUALS 2000` in decisions 3 and 4, which is not what
 -- the built-ins give for `c AND NOT d` (checked 2026-12-20 with `l4 run` at the four pairs of truth values, and for the date at 1 January 1999 and 2000).
--- Forms 2 and 4, a LET over the name of a top-level definition, are in `rungs-own-connectives-let.l4`: a LET that gives a file's own rule's name to something else is refused by the checker (smucclaw/l4-ide#1587), so they stand there without the definitions. None of the six is covered: a call of a local that takes parameters, or of a function that a LET binds, is refused by name, and a rung that is not BOOLEAN is refused.
+-- Forms 2 and 4, a LET over the name of a top-level definition, are in `rungs-own-connectives-let.l4`: a LET that gives a file's own rule's name to something else is refused by the checker (legalese/l4-ide#1587), so they stand there without the definitions. None of the six is covered: a call of a local that takes parameters, or of a function that a LET binds, is refused by name, and a rung that is not BOOLEAN is refused.
 GIVEN c IS A BOOLEAN
       d IS A BOOLEAN
 GIVETH A BOOLEAN

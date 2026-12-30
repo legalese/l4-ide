@@ -761,10 +761,13 @@ See [A sum over several lines](../operators/arithmetic/README.md#a-sum-over-seve
 LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets.
 A rule that counts the members of it, or asks something of each of them, sees one member.
 
-If the list of the bullets is what you meant, take out the word LIST and write the bullets alone:
+If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet:
 
-  • 1
-  • 2
+  (
+    • 1
+    • 2)
+
+Where the bullets are the whole of a definition, they need no brackets: take out the word LIST.
 
 If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
 ```
@@ -785,7 +788,8 @@ numbers MEANS LIST
 The warning is for `LIST` with nothing after it but a block of bullets.
 `LIST` with its items on the same line, `LIST 1, 2`, and a `LIST` in brackets around a list of bullets, `LIST (LIST 1, 2)`, are not warned about.
 
-**How to fix it:** Take out the word `LIST` and write the bullets alone, as the warning shows.
+**How to fix it:** Here the bullets are the whole of the definition of `numbers`, so take out the word `LIST` and leave the bullets as they are.
+Where the list is an input of a call, as in `count LIST` above bullets, brackets are needed: write `(` in place of `LIST`, and `)` after the last bullet.
 If a list that holds one list is what you want, write `LIST (LIST 1, 2)`.
 
 ---
@@ -1132,7 +1136,14 @@ DECIDE `is ready` IS TRUE
 
 ### An input given twice in one WITH
 
-**Error:** `The input `rate` is given twice in this WITH.` For a record that is built, `The field `age` is given twice in this WITH.`
+**Error:**
+
+```
+The input `rate` is given twice in this WITH.
+Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.
+```
+
+For a record that is built, the message says "The field" in place of "The input".
 
 A call with `WITH` gives the same name two values.
 This holds for an input of the rule, for an input of the section the rule is in, and for a field of a record or of an alternative that carries fields.
@@ -1170,7 +1181,7 @@ This LET gives `rate` a value of its own, but `rate` is also an input of the sec
 
 A `LET` that gives a name which the section has as an input (a `GIVEN` on the section heading) does not change what the rules called from here read.
 They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
-A `LET` that gives a name which the rule has as one of its own inputs, or which an outer `LET` or a `WHERE` already gives, is refused the same way, with a different message.
+A `LET` that gives a name which the rule has as one of its own inputs, or which an outer `LET` or a `WHERE` already gives, is refused where that name is read, with a different message: the name is ambiguous.
 A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a library the file imports is not.
 
 **What you wrote:**
@@ -1209,8 +1220,6 @@ The definition is a rule (`DECIDE` or `MEANS`) or an `ASSUME`, at the top of the
 A definition in a section that the `LET` is not inside does not count.
 Four kinds of name are not refused: a name from a library that the file imports (a `LET` over `sum`), a constructor of a `DECLARE`, a field of a `DECLARE`, and a word of one of the file's mixfix rules.
 A `LET` named like a field is common, and it hides nothing that a rule called from its body reads.
-This is the ruling R9 of `specs/todo/IMPLICIT-PROPS-DESIGN.md` §11.13, that a `LET` shadowing a name in scope stays an error, applied to the file's own definitions.
-Decided by Claude 2026-12-30, pending Meng's review: that this case is refused, and its code and wording.
 
 **What you wrote:**
 
@@ -1225,7 +1234,20 @@ GIVETH A NUMBER
 ```
 
 **How to fix it:** Give the `LET` a name that the file does not define.
-To work out a rule that is called here with another value of an input, write it with `WITH` at the call.
+
+If you meant the rules that are called here to use the other value, `WITH` cannot give one to a definition, only to an input.
+So make the name an input of a section, in place of the definition, and give its value at the call:
+
+```l4
+§ `Fees`
+    GIVEN `the rate` IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 3 TIMES `the rate`
+
+GIVETH A NUMBER
+`the late fee` MEANS `the fee` WITH `the rate` IS 2
+```
 
 ---
 

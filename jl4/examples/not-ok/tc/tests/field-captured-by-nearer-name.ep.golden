@@ -19,7 +19,7 @@ DECIDE `where local` IF NOT bankrupt
 
 -- A `LET` local named like the input would take the read as the `WHERE` local
 -- does, but it is refused outright, before any read: see
--- `let-over-section-input.l4` (smucclaw/l4-ide#1587). So the `LET` here has
+-- `let-over-section-input.l4` (legalese/l4-ide#1587). So the `LET` here has
 -- another name, as in the `other name` case below: no error, and the bare name
 -- is the input's.
 GIVETH A BOOLEAN

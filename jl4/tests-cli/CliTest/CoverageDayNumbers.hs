@@ -92,7 +92,7 @@ spec bin = describe "l4 coverage, over a day number" $ do
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-plus-days.l4"] (dir </> "expected/own-plus-days.txt")
 
   -- The same operator as a function that a LET binds, apart from the file that defines it at the top level, because a LET over the name of a rule of the same file is
-  -- refused by the checker (smucclaw/l4-ide#1587; decided by Claude 2026-12-30, pending Meng's review).
+  -- refused by the checker (legalese/l4-ide#1587; decided by Claude 2026-12-30, pending Meng's review).
   describe "a LET-bound operator over a date and a number of days" $
     it "refuses a call of a function that a LET binds, by name" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-plus-days-let.l4"] (dir </> "expected/own-plus-days-let.txt")

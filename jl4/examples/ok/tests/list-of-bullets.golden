@@ -6,10 +6,13 @@ list-of-bullets.l4:5:25-7:6:
     LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets.
     A rule that counts the members of it, or asks something of each of them, sees one member.
     
-    If the list of the bullets is what you meant, take out the word LIST and write the bullets alone:
+    If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet:
     
-      • 1
-      • 2
+      (
+        • 1
+        • 2)
+    
+    Where the bullets are the whole of a definition, they need no brackets: take out the word LIST.
     
     If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
 list-of-bullets.l4:9:1-30:

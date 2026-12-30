@@ -50,7 +50,7 @@ An own input stands in a rule's `GIVEN`; fixtures are under `jl4/examples/`.
   Of several of one type the nearest wins; if none is nearer, `x` is refused (`check/ambiguous-identifier`).
   One of another type stays a candidate, and the use decides: with `x` a `NUMBER` in section A and, below, a `STRING` in B, there `z MEANS x EQUALS 3` reads A's, silently, and `y MEANS x` is refused without a `GIVETH`.
   An imported `x` of that type counts as equally near: B's own is then refused, except as `` `B`.x `` (legalese/l4-ide#1584).
-  The same name from the rule's `WHERE`, `LET`, `WHEN` or `GIVEN … YIELD` hides the input, silently, and never reaches the rules called.
+  The same name from the rule's `WHERE`, `WHEN` or `GIVEN … YIELD` hides the input, silently, and never reaches the rules called; from a `LET` it is refused (`check/let-over-section-input`, `not-ok/tc/let-over-section-input.l4`).
 - B3. An own input may not repeat the name of an input of its own or an enclosing section (`check/restated-section-binder`).
   In another section it may, but never reaches the rules called: with `g MEANS x TIMES 10` in section A and `h x MEANS g PLUS x` in B, `h 1` and `h WITH x IS 1` stop for want of A's `x`.
   With `(g WITH x IS x) PLUS x`, `h 1` is 11.

@@ -150,7 +150,7 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     it "refuses a decision that calls a file's own __AND__ and __NOT__, in each of the four forms here (the two LET forms are the next test) that reach the split of the rungs by spelling" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
     -- Forms 2 and 4 of the six, a LET-bound `__AND__` and `__NOT__`, are in a file of their own: a LET over the name of a rule of the same file is refused by the checker
-    -- (smucclaw/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file (decided by Claude 2026-12-30, pending Meng's review).
+    -- (legalese/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file (decided by Claude 2026-12-30, pending Meng's review).
     it "refuses a decision whose `__AND__` and `__NOT__` are lambdas that a LET binds, by name" $ withZ3 $
       expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
     -- A BRANCH whose first two guards are `d LESS THAN e` and `d AT LEAST e` over two dates (the library's overloads, calls, not the built-in's nodes): the diagram does not

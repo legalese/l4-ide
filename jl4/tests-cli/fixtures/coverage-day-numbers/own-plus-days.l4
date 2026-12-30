@@ -4,7 +4,7 @@
 -- the file's top-level definition, which is lowered by its body, so the combination that the library's reading would
 -- realise (31 December 2023, one day after, is on or before 1 January 2024) is proved impossible: two days after it is not.
 -- The second decision defines the same operator as a local that takes parameters, which is refused by name, so it is not covered.
--- The same operator as a function that a LET binds is in `own-plus-days-let.l4`: a LET over the name of a rule of the same file is refused by the checker (smucclaw/l4-ide#1587).
+-- The same operator as a function that a LET binds is in `own-plus-days-let.l4`: a LET over the name of a rule of the same file is refused by the checker (legalese/l4-ide#1587).
 GIVEN a IS A DATE
       b IS A NUMBER
 GIVETH A DATE

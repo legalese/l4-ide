@@ -36,11 +36,15 @@ File: let-over-file-definition.l4
     This LET gives `the rate` a value of its own, but `the rate` is also a rule or an ASSUME that this file defines.
     A LET does not reach the rules that this rule calls: they still read the file's `the rate`, so the two would be used side by side with different values.
 
-    To work out a rule that is called here with another value of `the rate`, write it with WITH at the call:
+    Give the LET a name that the file does not define.
 
-      `the rule` WITH `the rate` IS 2
+    If the rules called here are to use another value of `the rate`, make it an input of a section. Under a § heading, in place of the definition, write:
 
-    Or give the LET a name that the file does not define.
+      GIVEN `the rate` IS A ...
+
+    Then give the value at the call:
+
+      `the rule` WITH `the rate` IS ...
 
 File: let-over-file-definition.l4
   Hidden: no
@@ -52,11 +56,15 @@ File: let-over-file-definition.l4
     This LET gives `the base fee` a value of its own, but `the base fee` is also a rule or an ASSUME that this file defines.
     A LET does not reach the rules that this rule calls: they still read the file's `the base fee`, so the two would be used side by side with different values.
 
-    To work out a rule that is called here with another value of `the base fee`, write it with WITH at the call:
+    Give the LET a name that the file does not define.
 
-      `the rule` WITH `the base fee` IS 2
+    If the rules called here are to use another value of `the base fee`, make it an input of a section. Under a § heading, in place of the definition, write:
 
-    Or give the LET a name that the file does not define.
+      GIVEN `the base fee` IS A ...
+
+    Then give the value at the call:
+
+      `the rule` WITH `the base fee` IS ...
 
 File: let-over-file-definition.l4
   Hidden: no
@@ -68,8 +76,12 @@ File: let-over-file-definition.l4
     This LET gives `outer rate` a value of its own, but `outer rate` is also a rule or an ASSUME that this file defines.
     A LET does not reach the rules that this rule calls: they still read the file's `outer rate`, so the two would be used side by side with different values.
 
-    To work out a rule that is called here with another value of `outer rate`, write it with WITH at the call:
+    Give the LET a name that the file does not define.
 
-      `the rule` WITH `outer rate` IS 2
+    If the rules called here are to use another value of `outer rate`, make it an input of a section. Under a § heading, in place of the definition, write:
 
-    Or give the LET a name that the file does not define.
+      GIVEN `outer rate` IS A ...
+
+    Then give the value at the call:
+
+      `the rule` WITH `outer rate` IS ...

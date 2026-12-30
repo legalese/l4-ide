@@ -1,7 +1,7 @@
 -- A date some days after another, where a LET binds the operator as a function that takes parameters, at the same types as the library's
 -- overload of `daydate.l4` (a date and a number): the file does not import the library, so `d PLUS n` is a call of the LET's `__PLUS__`.
 -- A call of a function that a LET binds is refused by name, so the decision is not covered. It stands apart from `own-plus-days.l4`, where the file defines
--- `__PLUS__` at the top level, because a LET over the name of a rule of the same file is refused by the checker (smucclaw/l4-ide#1587).
+-- `__PLUS__` at the top level, because a LET over the name of a rule of the same file is refused by the checker (legalese/l4-ide#1587).
 GIVEN d IS A DATE
       n IS A NUMBER
 GIVETH A BOOLEAN

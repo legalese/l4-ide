@@ -30,7 +30,7 @@ File: field-captured-by-let-over-input.l4
 
     To work out a rule that is called here with another value of `applicant`, write it with WITH at the call:
 
-      `the rule` WITH `applicant` IS 2
+      `the rule` WITH `applicant` IS ...
 
     Or give the LET a name that is not an input of the section.
 

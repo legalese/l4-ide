@@ -477,19 +477,22 @@ data CheckError =
     -- the two values was meant (decided by Claude 2026-12-30, pending Meng's
     -- review). A call to a rule's own input used to be refused as an unknown
     -- name, which says nothing about the cause, and a section input given
-    -- twice was not refused at all (smucclaw\/l4-ide#1577).
+    -- twice was not refused at all (legalese\/l4-ide#1577).
   | LetOverSectionInput Name
-  | LetOverFileDefinition Name
-    -- ^ A @LET@ that gives a name of its own to a rule or an @ASSUME@ that this
-    -- file defines at the top level or in a section the @LET@ is inside. R9 (specs\/todo\/IMPLICIT-PROPS-DESIGN.md §11.13) keeps a @LET@ over a
-    -- name in scope an error (decided by Claude 2026-12-30, pending Meng's
-    -- review: this case, per GM's reading of R9).
     -- ^ A @LET@ that gives a section input's name a value of its own
     -- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: \"a @LET@
     -- shadowing a name in scope stays an error\"). It was refused only over a
     -- name of the same rule; over a section input it was accepted, hid the
     -- input from the @LET@'s own body and left the rules it calls reading the
-    -- supplied one (smucclaw\/l4-ide#1587). The name is the @LET@'s.
+    -- supplied one (legalese\/l4-ide#1587). The name is the @LET@'s.
+  | LetOverFileDefinition Name
+    -- ^ A @LET@ that gives a value of its own to the name of a rule or an
+    -- @ASSUME@ that this file defines, at the top level or in a section the
+    -- @LET@ is inside: the same ruling R9 applied to the file's definitions
+    -- (decided by Claude 2026-12-31, pending Meng's review). No @WITH@ can
+    -- supply such a name, so the message offers another name for the @LET@, or
+    -- an input of a section in place of the definition. The name is the
+    -- @LET@'s.
   | DuplicateUpdateField Name
     -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
@@ -945,9 +948,9 @@ data CheckWarning
   | ListHoldsOnlyBullets (Maybe SrcRange) [Text]
     -- ^ @LIST@ with nothing after it but a block of @•@ bullets: the bullets
     -- are a list already, so the @LIST@ makes a list that holds that one list
-    -- (smucclaw\/l4-ide#1603). The range is the @LIST@ expression, and the
+    -- (legalese\/l4-ide#1603). The range is the @LIST@ expression, and the
     -- texts the bullets' items as the printer writes them, to show the
-    -- bullets alone. A warning and not a refusal, because a list of one list
+    -- bullets without it. A warning and not a refusal, because a list of one list
     -- is a list, and no answer changes (decided by Claude 2026-12-30, pending
     -- Meng's review; the plain list, without the warning, was the other
     -- reading and is Meng's to rule).
@@ -1697,7 +1700,7 @@ checkWarningCode = \ case
     BanEndsWithTerm {}   -> "lint/ban-ends-with-the-term"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
-  -- decided by Claude 2026-12-30, pending Meng's review (smucclaw/l4-ide#1603)
+  -- decided by Claude 2026-12-30, pending Meng's review (legalese/l4-ide#1603)
   ListHoldsOnlyBullets {}         -> "lint/list-of-bullets"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   RenamedLifecycleNoun {}         -> "lint/renamed-lifecycle-noun"
