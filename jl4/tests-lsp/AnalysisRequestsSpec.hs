@@ -471,7 +471,7 @@ asCommandSays = \case
   v -> v
  where
   optionNames = \case
-    String t -> String (Text.replace "maxNodes=" "--max-nodes=" t)
+    String t -> String (Text.replace "(maxNodes)" "(--max-nodes)" (Text.replace "maxNodes=" "--max-nodes=" t))
     Object o -> Object (KeyMap.map optionNames o)
     Array a -> Array (fmap optionNames a)
     v -> v
@@ -558,7 +558,7 @@ spec = describe "the analysis requests" do
       solverEnds server `shouldReturn` True
       getProcessExitCode server.program `shouldReturn` Nothing
 
-  -- For SIGKILL, which the server cannot catch: the solver's own limit, two
+  -- For SIGKILL, which the server cannot catch: the solver's own limit, five
   -- seconds past the server's.
   it "gives the solver a limit of its own" do
     withStandInSolver [] \server -> do
@@ -566,7 +566,7 @@ spec = describe "the analysis requests" do
       request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
       solverStartsWithin server 30 `shouldReturn` True
       args <- readFile (server.root </> "z3.args")
-      words args `shouldContain` ["-T:202"]
+      words args `shouldContain` ["-T:205"]
 
   it "runs no more at once than --max-analyses; the next waits its turn, and can be cancelled while it waits" do
     withStandInSolver ["--max-analyses", "1"] \server -> do
@@ -653,8 +653,8 @@ spec = describe "the analysis requests" do
         answer <- nextAnswer server 90
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
-        report `shouldSatisfy` maybe False ("2 proved, 1 unknown" `Text.isInfixOf`)
-        report `shouldSatisfy` maybe False ("the assertion is refused, not decided, at n = " `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("2 proved, 1 proved in part" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("not covered: n = -1, where the rules REFUSE: negative" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("a bug in l4 prove" `Text.isInfixOf`))
 
     it "says that an #ASSERT whose premises never hold is vacuous" do
@@ -662,12 +662,13 @@ spec = describe "the analysis requests" do
         open server "rules" 1 vacuousAssert
         request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
         report <- reportText <$> answerTo server 2
-        report `shouldSatisfy` maybe False ("1 vacuous" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("1 proved, 1 of them says nothing about the rules" `Text.isInfixOf`)
         hover server 4 2 10
         vacuous <- answerTo server 4
-        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but only because its premises never hold" `Text.isPrefixOf`)
+        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
+        hoverShows vacuous `shouldSatisfy` maybe False ("Its condition is never TRUE, so it says nothing about the rules" `Text.isInfixOf`)
         proveAssertion server 5 3 1
-        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("vacuous", 3)
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("proved", 3)
 
     it "writes a name of several words in backticks, in the report, its JSON and a hover" do
       withRealSolver \server -> do
@@ -692,7 +693,7 @@ spec = describe "the analysis requests" do
         _ <- awaitChecked server "rules" (ofVersion 2)
         proveAssertion server 3 12 1
         second <- answerTo server 3
-        proofOf second `shouldSatisfy` maybe False (\(v, _, t) -> v == "unknown" && "no fee is set for blue" `Text.isInfixOf` t)
+        proofOf second `shouldSatisfy` maybe False (\(v, _, t) -> v == "partial" && "no fee is set for blue" `Text.isInfixOf` t)
 
     it "proves and refutes an #ASSERT over a type that takes parameters" do
       withRealSolver \server -> do
@@ -704,7 +705,7 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
-    it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
+    it "decides a claim about Date at a month of a million, which the closed-form Date counts, as l4 prove does" do
       withRealSolver \server -> do
         -- 120 s for the request and 300 s for its answer on a quiet machine, and
         -- more in step with how slow this one is now ('proveSlowdown')
@@ -715,15 +716,10 @@ spec = describe "the analysis requests" do
         answer <- nextAnswer server (seconds 300)
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
-        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("counterexample: m = 1000000" `Text.isInfixOf`)
         -- the editor's report says DEFECT where l4 prove says ENCODING DEFECT
         report `shouldSatisfy` maybe False (not . ("DEFECT" `Text.isInfixOf`))
-        -- the stop is the recursion depth: on truenas, 2026-12-19, the whole
-        -- example took 19 s; the request allows 120 s, and more where the
-        -- machine is slower, so that the depth is reached before the editor's
-        -- own time-out: that stop leaves the verdict as it is and gives another
-        -- reason (legalese/l4-ide#1556)
-        report `shouldSatisfy` maybe False ("the evaluator stopped at a limit there before it could say: Stack overflow" `Text.isInfixOf`)
 
   describe "l4/obligations" do
     let textOf server n file = do
@@ -848,9 +844,8 @@ spec = describe "the analysis requests" do
         [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "assertion is" `Text.isInfixOf` t ] `shouldBe` []
         wasAsked server `shouldReturn` False
 
-    -- a solver that never answers has one of the two seconds; then values are
-    -- tried, and the solver is asked in parts in what is left
-    it "is answered in its two seconds where the solver never answers, and says what there was no time for" do
+    -- a solver that never answers has the two seconds; then values are tried
+    it "is answered in its two seconds where the solver never answers, and says so" do
       withStandInSolver [] \server -> do
         open server "rules" 1 hoverRules
         _ <- awaitChecked server "rules" (ofVersion 1)
@@ -859,19 +854,19 @@ spec = describe "the analysis requests" do
         shown <- hoverShows <$> answerTo server 2
         took <- subtract started <$> getMonotonicTime
         took `shouldSatisfy` (< 8) -- (two, with room for a machine that is busy)
-        shown `shouldSatisfy` maybe False ("```text\n\x2754 assertion is undecided\n\nTimeout after 1s" `Text.isPrefixOf`)
-        shown `shouldSatisfy` maybe False ("There were 2 seconds for all of this" `Text.isInfixOf`)
-        shown `shouldSatisfy` maybe False ("`l4 prove` gives each step 10." `Text.isInfixOf`)
+        shown `shouldSatisfy` maybe False ("```text\n\x2754 assertion is undecided\n\nTimeout after 2s" `Text.isPrefixOf`)
+        shown `shouldSatisfy` maybe False ("A hover gives each solver 2 s" `Text.isInfixOf`)
         solverEnds server `shouldReturn` True
 
-    -- a proof stands without it, and says what it does not know
-    it "says that there was no time to find whether any input meets the premises" do
-      withStubSolver "ByPosition [(\"whether the premises\",Hangs)] (Says \"unsat\" 0)" [] \server -> do
+    -- a proof stands without it, and says nothing of them: the script that asks
+    -- whether the premises are ever met does not name the conclusion (40)
+    it "proves an #ASSERT whose premises it had no time to ask about, and says nothing of them" do
+      withStubSolver "ByPosition [(\"40\",Says \"unsat\" 0)] Hangs" [] \server -> do
         open server "rules" 1 vacuousAssert
         hover server 2 2 10
         shown <- hoverShows <$> answerTo server 2
         shown `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
-        shown `shouldSatisfy` maybe False ("not enough of them for finding whether any input meets its premises" `Text.isInfixOf`)
+        shown `shouldSatisfy` maybe False (not . ("says nothing about the rules" `Text.isInfixOf`))
 
     it "is answered as cancelled when the pointer moves away, and stops its solver" do
       withStandInSolver [] \server -> do
