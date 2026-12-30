@@ -138,7 +138,7 @@ So every field path on an unknown record is misdiagnosed, not only a `CONSIDER` 
 `#EVAL TRUE AND x`, `#EVAL TRUE IMPLIES x` and `#EVAL x` each print `x` as if it were a value, with JSON `"kind":"value"`, `"ok":true` and exit 0 (probes `p11-implies.l4`, `p17-bare.l4`).
 `#ASSERT` on the same expression is reported as `Stuck`, because only the assertion arm handles a `ValAssumed` result (`EvaluateLazy.hs:306`).
 `#ASSERT REFUSED x` reports "assertion failed: expected a refusal, but the expression produced a value" (the arm's wildcard, `EvaluateLazy.hs:319`; probe `t03`), which `l4 run` does not count as a crash (`Run.hs:156`).
-That verdict is right, because an input is a value in every completion and never refuses; only the wording "produced a value" could be better (decided by Claude overnight 2026-10-02, pending Meng's review; §8 step 1).
+That verdict was ruled right on 2026-10-02, because an input is a value in every completion and never refuses; only the wording "produced a value" could be better (decided by Claude overnight 2026-10-02, pending Meng's review; §8 step 1).
 (Changed 2026-12-30, legalese/l4-ide#1609: the verdict was wrong, because the expression produced no value, and the assertion cannot say whether it would refuse; `#ASSERT REFUSED x` is now undetermined, exit 1, naming `x`, as `main` 1.7.126 reports it. Decided by Claude 2026-12-30, pending Meng's review; row 72.)
 This, the catch-all `CONSIDER` above and the two regulative sites below are the paths found so far in two-valued mode where an unknown is silent; this one is the shape §2.5 finds again on the service.
 
