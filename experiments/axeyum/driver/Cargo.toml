@@ -1,0 +1,28 @@
+# What `l4 prove` asks Axeyum through: one library, built as a command (natively)
+# and as a WebAssembly module (for the page and for Node).
+# `../vendor/axeyum` is a checkout of the pinned commit; see ../README.md.
+[package]
+name = "l4-axeyum"
+version = "0.1.0"
+edition = "2024"
+license = "Apache-2.0"
+publish = false
+
+[lib]
+name = "l4_axeyum"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "l4-axeyum"
+path = "src/main.rs"
+
+[dependencies]
+axeyum-solver = { path = "../vendor/axeyum/crates/axeyum-solver", default-features = false, features = ["full"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.123"
+
+[profile.release]
+opt-level = 3
+
+[workspace]

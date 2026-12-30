@@ -1,0 +1,428 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Prove L4 in the browser</title>
+  <style>
+    :root {
+      --ink: #1c1b19;
+      --soft: #66625a;
+      --paper: #fbfaf7;
+      --panel: #fff;
+      --rule: #dcd8cf;
+      --ok: #1d6b3f;
+      --no: #a3271b;
+      --dunno: #7a5a00;
+      --accent: #23507a;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --ink: #eae7e0;
+        --soft: #a5a096;
+        --paper: #191816;
+        --panel: #22211e;
+        --rule: #3a3833;
+        --ok: #79cf9c;
+        --no: #f09a8f;
+        --dunno: #e0bd5e;
+        --accent: #94bfe6;
+      }
+    }
+    * {
+      box-sizing: border-box;
+    }
+    body {
+      margin: 0;
+      background: var(--paper);
+      color: var(--ink);
+      font:
+        16px/1.5 ui-sans-serif,
+        system-ui,
+        sans-serif;
+    }
+    main {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 28px 20px 60px;
+    }
+    h1 {
+      font-size: 26px;
+      margin: 0 0 6px;
+    }
+    p {
+      margin: 0 0 14px;
+      max-width: 70ch;
+    }
+    .soft {
+      color: var(--soft);
+    }
+    .cols {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      gap: 22px;
+      margin-top: 18px;
+    }
+    @media (max-width: 860px) {
+      .cols {
+        grid-template-columns: minmax(0, 1fr);
+      }
+    }
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    textarea {
+      width: 100%;
+      height: 480px;
+      resize: vertical;
+      padding: 14px;
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      background: var(--panel);
+      color: var(--ink);
+      font:
+        13.5px/1.55 ui-monospace,
+        Menlo,
+        monospace;
+      tab-size: 2;
+    }
+    select,
+    button,
+    input {
+      font: inherit;
+      color: inherit;
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 6px 10px;
+    }
+    button {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: var(--paper);
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:disabled {
+      opacity: 0.5;
+      cursor: default;
+    }
+    :focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+    .row {
+      border-top: 1px solid var(--rule);
+      padding: 14px 0;
+    }
+    .row:last-child {
+      border-bottom: 1px solid var(--rule);
+    }
+    .verdict {
+      font-weight: 700;
+    }
+    .proved .verdict {
+      color: var(--ok);
+    }
+    .refuted .verdict {
+      color: var(--no);
+    }
+    .unknown .verdict,
+    .vacuous .verdict {
+      color: var(--dunno);
+    }
+    .caution {
+      color: var(--dunno);
+    }
+    code,
+    pre {
+      font:
+        13px/1.5 ui-monospace,
+        Menlo,
+        monospace;
+    }
+    .claim {
+      overflow-wrap: anywhere;
+      margin: 3px 0 6px;
+    }
+    pre {
+      background: var(--panel);
+      border: 1px solid var(--rule);
+      border-radius: 6px;
+      padding: 12px;
+      overflow: auto;
+      max-height: 340px;
+      margin: 8px 0;
+    }
+    table {
+      border-collapse: collapse;
+      margin: 6px 0;
+    }
+    td {
+      padding: 2px 16px 2px 0;
+      vertical-align: top;
+      font-variant-numeric: tabular-nums;
+    }
+    details {
+      margin-top: 14px;
+    }
+    summary {
+      cursor: pointer;
+    }
+    input[type="number"] {
+      width: 74px;
+    }
+  </style>
+  <main>
+    <h1>Prove L4 in the browser</h1>
+    <p class="soft">
+      L4 turns each <code>#ASSERT</code> about any input into a question, and
+      Axeyum looks for an input that makes it false. If it finds one, L4’s own
+      evaluator runs the rules on it to confirm. If it finds that there is none,
+      the evaluator tries up to 64 inputs, which can expose a wrong proof but
+      cannot confirm a right one. Both run on this page as WebAssembly: no
+      server, and nothing you type leaves the page.
+    </p>
+    <div class="cols">
+      <section>
+        <div class="bar">
+          <label
+            >Example
+            <select id="example"></select
+          ></label>
+          <label
+            >Limit
+            <input id="seconds" type="number" min="1" max="120" value="10" />
+            s</label
+          >
+          <button id="go" disabled>Loading…</button>
+        </div>
+        <textarea
+          id="source"
+          spellcheck="false"
+          aria-label="L4 source"
+        ></textarea>
+      </section>
+      <section aria-live="polite">
+        <div class="bar">
+          <span id="status" class="soft">Loading L4 and Axeyum…</span>
+        </div>
+        <div id="rows"></div>
+        <details id="report" hidden>
+          <summary>The report, as <code>l4 prove</code> prints it</summary>
+          <pre></pre>
+        </details>
+        <details id="asked" hidden>
+          <summary>What Axeyum was asked, and what it said</summary>
+          <div></div>
+        </details>
+      </section>
+    </div>
+  </main>
+  <script type="module">
+    import { loadL4, prove } from "./l4.mjs";
+    import { Axeyum } from "./axeyum.mjs";
+
+    const EXAMPLES = {
+      "A refund": `§ \`Refunds\`
+    GIVEN price IS A NUMBER
+
+GIVEN p IS A NUMBER
+GIVETH A NUMBER
+\`refund for\` p MEANS p TIMES 0.9
+
+-- Is the refund never more than the price?
+#ASSERT \`refund for\` price AT MOST price
+
+-- And when the price is not negative?
+#ASSERT price AT LEAST 0 IMPLIES \`refund for\` price AT MOST price
+`,
+      "The order of dates": `IMPORT daydate
+
+§ \`The order of dates\`
+    GIVEN a IS A DATE
+          b IS A DATE
+          c IS A DATE
+
+-- any two dates are in one order or the other
+#ASSERT a AT MOST b OR b AT MOST a
+
+-- and the order is transitive
+#ASSERT a AT MOST b AND b AT MOST c IMPLIES a AT MOST c
+
+-- an earlier date is in an earlier month?
+#ASSERT a LESS THAN b IMPLIES DATE_MONTH a AT MOST DATE_MONTH b
+`,
+      "Whole numbers": `§ \`Whole numbers\`
+    GIVEN x IS A NUMBER
+
+-- x need not be whole, and FLOOR moves a fraction
+#ASSERT x EQUALS FLOOR x
+
+-- under the guard, it holds
+#ASSERT ISINTEGER x IMPLIES x EQUALS FLOOR x
+`,
+    };
+    const $ = (id) => document.getElementById(id);
+    const el = (tag, text, cls) =>
+      Object.assign(document.createElement(tag), {
+        textContent: text ?? "",
+        className: cls ?? "",
+      });
+    const axeyum = new Axeyum();
+    let l4, version;
+
+    for (const name of Object.keys(EXAMPLES))
+      $("example").append(new Option(name));
+    $("example").onchange = () => {
+      $("source").value = EXAMPLES[$("example").value];
+      $("rows").replaceChildren();
+      $("report").hidden = $("asked").hidden = true;
+      $("status").textContent = "Ready.";
+    };
+    $("example").onchange();
+
+    const number = (v) =>
+      v?.num !== undefined
+        ? v.den === 1
+          ? `${v.num}`
+          : `${v.num}/${v.den}`
+        : v?.date
+          ? `${v.date.day}/${v.date.month}/${v.date.year}`
+          : typeof v === "object"
+            ? JSON.stringify(v, (_, x) => (typeof x === "bigint" ? `${x}` : x))
+            : String(v);
+
+    function show(row) {
+      const box = el("div", "", `row ${row.verdict.replace(" ", "-")}`);
+      box.append(
+        el("span", row.verdict, "verdict"),
+        el("span", `  line ${row.line}`, "soft"),
+        el("div", "", "claim"),
+      );
+      box.querySelector(".claim").append(el("code", row.assert));
+      if (row.witness) {
+        const t = el("table");
+        for (const w of row.witness) {
+          const tr = el("tr");
+          tr.append(el("td", w.name), el("td", number(w.value)));
+          t.append(tr);
+        }
+        box.append(el("div", "It fails at:", "soft"), t);
+      }
+      if (row.reason) box.append(el("div", row.reason, "soft"));
+      if (row.spot_check) {
+        const asked = (form) =>
+          row.solver_notes?.some((n) => n.startsWith(`asked in ${form} form`));
+        const form = asked("an equivalent")
+          ? "L4 put the question to Axeyum in an equivalent form. "
+          : asked("a wider")
+            ? "L4 put a wider question to Axeyum, in which a whole number may be a fraction; a proof of that is a proof of this. "
+            : "";
+        const certificate = row.solver_notes?.find((n) =>
+          n.startsWith("certificate"),
+        );
+        box.append(
+          el(
+            "div",
+            certificate
+              ? `Axeyum gave a ${certificate}.`
+              : "No certificate: this rests on Axeyum’s search.",
+            certificate ? "soft" : "soft caution",
+          ),
+          el(
+            "div",
+            `${form}L4’s evaluator agreed at ${row.spot_check.agreed} sample points, which are not every value.`,
+            "soft",
+          ),
+        );
+      }
+      return box;
+    }
+
+    async function run() {
+      $("go").disabled = true;
+      const asked = [],
+        started = performance.now();
+      $("rows").replaceChildren();
+      const ask = async (script, seconds) => {
+        $("status").textContent = `Axeyum is on question ${asked.length + 1}…`;
+        const r = await axeyum.ask(script, seconds);
+        asked.push({ script, r });
+        return r;
+      };
+      try {
+        const r = await prove(l4, {
+          source: $("source").value,
+          file: "page.l4",
+          solver: "axeyum",
+          version,
+          ask,
+          seconds: Number($("seconds").value) || 10,
+        });
+        window.lastResult = r;
+        if (!r.success) {
+          $("status").textContent = "This does not check yet:";
+          $("rows").append(
+            ...r.diagnostics.map((d) =>
+              el(
+                "pre",
+                `line ${(d.range?.start?.line ?? 0) + 1}: ${d.message}`,
+              ),
+            ),
+          );
+          $("report").hidden = $("asked").hidden = true;
+        } else {
+          $("rows").append(...r.rows.map(show));
+          const ms = asked.reduce((n, a) => n + a.r.ms, 0);
+          $("status").textContent = r.rows.length
+            ? `Done in ${((performance.now() - started) / 1000).toFixed(1)} s; Axeyum took ${(ms / 1000).toFixed(2)} s on ${asked.length} question${asked.length === 1 ? "" : "s"}.`
+            : "There is no #ASSERT here.";
+          $("report").hidden = false;
+          $("report").querySelector("pre").textContent = r.report;
+          $("asked").hidden = !asked.length;
+          $("asked")
+            .querySelector("div")
+            .replaceChildren(
+              ...asked.map((a) =>
+                el(
+                  "pre",
+                  `${a.script}\n; ${a.r.ms.toFixed(0)} ms\n${a.r.ok ?? "; " + a.r.error}`,
+                ),
+              ),
+            );
+        }
+      } catch (e) {
+        $("status").textContent = `Something broke: ${e.message}`;
+        console.error(e);
+      }
+      $("go").disabled = false;
+    }
+    $("go").onclick = run;
+    $("source").onkeydown = (e) => {
+      if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && !$("go").disabled)
+        run();
+    };
+
+    try {
+      const [module, glue] = await Promise.all([
+        fetch("../out/l4/jl4-core.wasm").then((r) => {
+          if (!r.ok) throw new Error(`jl4-core.wasm: ${r.status}`);
+          return WebAssembly.compileStreaming(r);
+        }),
+        import("../out/l4/jl4-core.mjs"),
+      ]);
+      version = `Axeyum ${await axeyum.loaded} (WebAssembly)`;
+      l4 = await loadL4(module, glue.default);
+      $("go").textContent = "Prove";
+      $("go").disabled = false;
+      $("status").textContent = "Ready.";
+    } catch (e) {
+      $("status").textContent = `Could not load: ${e.message}`;
+      console.error(e);
+    }
+  </script>
+</html>
