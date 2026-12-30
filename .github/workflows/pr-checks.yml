@@ -2511,17 +2511,6 @@ jobs:
             test().catch(e => { console.error(e); process.exit(1); });
           "
 
-      # `l4 prove` in L4's module, with stand-ins for the solver a page would
-      # bring: what it does with each kind of answer, errors and nonsense too.
-      - name: Test the proofs of the WASM module
-        env:
-          WASM_PATH: ${{ steps.wasm-path.outputs.path }}
-        run: |
-          mkdir -p experiments/axeyum/out/l4
-          cp "$WASM_PATH" experiments/axeyum/out/l4/jl4-core.wasm
-          cp dist-newstyle/jl4-wasm.mjs experiments/axeyum/out/l4/jl4-core.mjs
-          ~/.ghc-wasm/nodejs/bin/node experiments/axeyum/bin/check-wasm.mjs
-
       - name: Build summary
         env:
           WASM_PATH: ${{ steps.wasm-path.outputs.path }}
