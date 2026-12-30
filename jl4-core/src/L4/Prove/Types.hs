@@ -3,13 +3,14 @@
 --
 -- No type is refused. A type with parameters (@LIST OF NUMBER@, @MAYBE DATE@,
 -- a @DECLARE@ with a @GIVEN@) is one datatype for each set of parameters it is
--- used at. A type the solver has no counterpart for (a function, a time of
--- day) is 'SOther': its values can be held, passed on and told apart, and
+-- used at. A type the solver has no counterpart for (a function, an
+-- obligation) is 'SOther': its values can be held, passed on and told apart, and
 -- nothing else is known of them, so a record with such a field is still a
 -- record, and a field no rule reads never stands in the way.
 module L4.Prove.Types
   ( ProveEnv (..)
   , mkProveEnv
+  , onTheDayOf
   , TypeDef (..)
   , assumesReadBy
   , Sort (..)
@@ -27,8 +28,11 @@ import Base
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
+import qualified Data.Time as Time
+import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno)
+import L4.Print (tryLoadTZPure)
 import L4.Syntax
 import L4.TypeCheck.Types (EntityInfo)
 import qualified L4.TypeCheck.Environment as TC
@@ -48,7 +52,21 @@ data ProveEnv = ProveEnv
   , peSels     :: !(Map Unique (Unique, Unique, Int))
     -- ^ field selector → its type, its constructor, and its position
   , peEntities :: !EntityInfo
+  , peTimezone :: !(Maybe Text)
+    -- ^ the time zone the file sets, which is what TODAY is worked out by
+  , peToday :: !(Maybe Time.Day)
+    -- ^ the day that TODAY is, where it is not any day ('onTheDayOf')
+  , peAddsMonths :: !(Set Unique)
+    -- ^ the library's @add months@, by which a day that a month does not have is
+    -- the last day of that month
+  , peMissingDayNext :: !Bool
+    -- ^ whether it is the first day of the next month instead, which is what
+    -- those who read a text may take it to be
   }
+
+-- | The program at this time: TODAY is then one day, and not any.
+onTheDayOf :: Time.UTCTime -> ProveEnv -> ProveEnv
+onTheDayOf now penv = penv { peToday = (\tz -> Time.localDay (TZ.utcToLocalTimeTZ tz now)) <$> (penv.peTimezone >>= tryLoadTZPure) }
 
 -- | A type's parameters, and what it stands for.
 data TypeDef
@@ -56,6 +74,7 @@ data TypeDef
   | Choices Resolved [Unique] [(Resolved, [(Maybe Resolved, Type' Resolved)])]
     -- ^ its name, and each constructor with its fields
 
+-- | ... of a file, which comes first, and those it imports.
 mkProveEnv :: [Module Resolved] -> EntityInfo -> ProveEnv
 mkProveEnv mods entities = ProveEnv
   { peDecides = Map.fromList
@@ -78,8 +97,17 @@ mkProveEnv mods entities = ProveEnv
       , (i, (Just f, _)) <- zip [0 ..] fs
       ]
   , peEntities = entities
+  , peTimezone = listToMaybe
+      [ zone | MkModule _ _ top <- take 1 mods, Timezone _ (Lit _ (StringLit _ zone)) <- declarations top, isJust (tryLoadTZPure zone) ]
+  , peToday = Nothing
+  , peAddsMonths = Set.fromList
+      [ getUnique r
+      | m@(MkModule _ uri _) <- mods, "/daydate.l4" `Text.isSuffixOf` getUri (fromNormalizedUri uri)
+      , MkDecide _ _ (MkAppForm _ r _ _) _ <- foldTopLevelDecides (: []) m, nameOf r == "add months" ]
+  , peMissingDayNext = False
   }
  where
+  declarations (MkSection _ _ _ ds) = concatMap (\case Section _ inner -> declarations inner; d -> [d]) ds
   types = Map.fromList (builtinTypes <> concatMap declared mods)
   declared m =
     [ (getUnique r, def)

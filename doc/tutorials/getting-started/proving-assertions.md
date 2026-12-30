@@ -81,6 +81,7 @@ l4 prove refund-example.l4
 - **More never gives less:** with a higher income, the tax is not lower.
 - **Two rules never both apply:** nobody is both exempt and liable.
 - **Two wordings mean the same:** the old and the new version of a rule give the same answer.
+- **Dates keep their order:** whoever is born earlier turns 18 no later. A claim about dates is checked for every date, leap years included.
 
 No idea yet? `l4 prove rules.l4 --all` asks about every rule, without any `#ASSERT`: does it answer for every input, and where does it `REFUSE`?
 
@@ -96,12 +97,19 @@ Check that you wrote what you meant.
 
 If the note says that what comes after `IMPLIES` is not tested, your rules never let the condition be true.
 
+### Proofs that depend on a missing day
+
+One month after 31 January is a day that does not exist. `add months` and `add years` then take the last day of the month.
+If a claim holds only because of that, L4 says so and shows the date.
+Check what the law intends: the last day of the month, or the first of the next.
+
 ### An assertion stays undecided
 
-Some things cannot be worked out for every value at once, such as the length of a text, a square root, today's date or a web request.
+Some things cannot be worked out for every value at once, such as the length of a text, a square root, the time of `NOW` or a web request.
 The verdict names them, with their lines.
 
 - **Make the value an input of its own.** Instead of working out the length of a name inside the rule, let the rule take the length.
+- **Set the time zone for `TODAY`,** with [`TIMEZONE IS`](../../reference/libraries/timezone.md#setting-the-document-time-zone) at the top of the file. A claim is then about any day that today could be.
 - **Give the solver more time,** on the command line: `--timeout 60`. This helps most where two unknown amounts are multiplied.
 - **Look for a rule that calls itself with no end,** if the reason is that L4 ran out of memory.
 - **Try a second solver.** Install [cvc5](https://github.com/cvc5/cvc5/releases), and L4 asks it whenever the first has no answer.

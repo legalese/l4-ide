@@ -8,7 +8,9 @@
 -- assumed term" (an @EvalException@ of kind 'Stuck'), and sometimes answers
 -- TRUE or FALSE from the value it does not have.
 -- This command writes each such assertion as SMT-LIB2 ("L4.Prove.Lower"),
--- asks a solver whether its negation has a solution, and reports a verdict:
+-- asks a solver whether its negation has a solution, and reports a verdict. The
+-- evaluator tries its sample values first, and one at which the assertion fails
+-- settles it without a solver. The verdicts are:
 --
 -- [@proved@] it has none: the assertion holds for every value of what it reads.
 -- [@partial@] it has none within limits the report names: where rules call
@@ -26,6 +28,9 @@
 -- own at those points where the solver has no answer, or has one that what
 -- was left open may have made up. So what the lowering cannot write down
 -- never makes a wrong verdict, only a less certain one.
+--
+-- A proof that holds only because @add months@ goes back to the last day of a
+-- month that is too short is said to be one, with a date ('missingDayMatters').
 --
 -- The solver is a subprocess reading SMT-LIB2 text, never a library
 -- ("LSP.L4.Analysis.Solver"). Where the first gives no answer, the second, if
@@ -74,7 +79,7 @@ module LSP.L4.Analysis.Prove
 import Base
 import qualified Base.Text as Text
 import Control.Applicative ((<|>))
-import Control.Concurrent.Async (mapConcurrently)
+import Control.Concurrent.Async (concurrently, mapConcurrently)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_, evaluate)
@@ -134,6 +139,9 @@ data ProveConfig = ProveConfig
     -- ^ ask of every rule too whether it answers for every input
   , solvers :: [SolverKind]
     -- ^ the solvers to ask, in order; empty for z3, then cvc5 if installed
+  , solverFirst :: Bool
+    -- ^ leave the values that the evaluator tries until a solver has answered:
+    -- where the two read a rule differently, that then shows
   , surface :: Surface
   }
 
@@ -143,6 +151,7 @@ defaultProveConfig s = ProveConfig
   , depth = defaultDepth
   , everyRule = False
   , solvers = []
+  , solverFirst = False
   , surface = s
   }
 
@@ -192,7 +201,7 @@ lowerQuestions cfg inp =
   [ (q, classify program cfg.depth q) | q <- assertQuestions inp.source tc <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
  where
   tc = inp.loaded.checked
-  program = programOf tc
+  program = programAt inp
 
 assertQuestions :: Maybe Text -> Rules.TypeCheckResult -> [Question]
 assertQuestions source tc =
@@ -446,7 +455,7 @@ proofNote asker cfg v masked =
   (lead, rest) = case v of
     Proved c ->
       ( "No value of what it reads makes it FALSE or makes it RAISE; " <> agreed c <> "."
-      , maybeToList c.hollow <> maybeToList c.untested <> checkNotes c )
+      , remarks c <> checkNotes c )
     Partial c limits beyond ->
       ( "It holds " <> Text.intercalate ", and " limits <> "; there, " <> agreed c <> "."
       , [ "not covered: " <> b | Just b <- [beyond] ] <> checkNotes c )
@@ -497,6 +506,9 @@ data ProofCheck = ProofCheck
     -- ^ why the assertion says nothing about the rules, though it holds
   , untested :: Maybe Text
     -- ^ what in it is not tested, though it holds
+  , roundedDay :: Maybe Text
+    -- ^ where it would not hold, were a day that a month does not have counted
+    -- the other way
   , refuses :: Maybe Text
     -- ^ where a rule ends in a REFUSE
   , tooLarge :: [Text]
@@ -625,6 +637,10 @@ data Desk = Desk
   , turn    :: MVar ()
   }
 
+-- | The program, on the day that the run is given, if it is given one.
+programAt :: ProveInputs -> ProveEnv
+programAt inp = maybe id onTheDayOf inp.evalConfig.evalTime (programOf inp.loaded.checked)
+
 newDesk :: ProveConfig -> ProveInputs -> IO Desk
 newDesk cfg inp = Desk cfg inp <$> newMVar ()
 
@@ -633,12 +649,23 @@ newDesk cfg inp = Desk cfg inp <$> newMVar ()
 decide :: Desk -> Chain -> Question -> Obligation -> IO (Verdict, Asked)
 decide desk chain q ob = settled desk chain q ob >>= \case
   (Proved c, asked) | q.asks == AnAssert -> do
-    (why, left) <- hollowness desk chain q
-    pure (Proved c { hollow = why, untested = left }, asked)
+    ((why, left), turns) <- concurrently (hollowness desk chain q) (missingDayMatters desk chain q)
+    pure (Proved c { hollow = why, untested = left, roundedDay = turns }, asked)
   (Proved c, asked) | WhetherAnswers _ <- q.asks -> do
     at <- refusal desk chain q
     pure (Proved c { refuses = at }, asked)
   other -> pure other
+
+-- | Where an assertion that holds would be FALSE if a day that a month does not
+-- have were the first of the next month: what it says is then up to how the text
+-- is read. No rule says so, and the evaluator cannot be asked.
+missingDayMatters :: Desk -> Chain -> Question -> IO (Maybe Text)
+missingDayMatters desk chain q = case lowerMissingDay (programAt desk.inp) desk.cfg.depth q.inputs "the assertion" [q.expr] of
+  Nothing -> pure Nothing
+  Just md -> readReply False md.mdSpace <$> chain.chFirst.solverRun (min 2 desk.cfg.timeout) (renderScript md.mdScript) <&> \case
+    GotSat pairs | Right p <- pointOf md.mdSpace pairs ->
+      Just ("it holds because `add months` goes back to the last day of a month that is too short; going on to the next day instead, it is FALSE at " <> showBinding (showPoint p))
+    _ -> Nothing
 
 -- | The limit of a proof about rules that may REFUSE.
 whereItAnswers :: Text
@@ -647,7 +674,7 @@ whereItAnswers = "wherever the rules answer rather than REFUSE"
 -- | Where a rule that never raises ends in a REFUSE: that is an answer it means
 -- to give, and one worth seeing.
 refusal :: Desk -> Chain -> Question -> IO (Maybe Text)
-refusal desk chain q = case lowerRefusal (programOf desk.inp.loaded.checked) desk.cfg.depth q.inputs q.expr of
+refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.inputs q.expr of
   Nothing -> pure Nothing
   Just (ob, script) -> readReply False ob <$> chain.chFirst.solverRun desk.cfg.timeout (renderScript script) >>= \case
     GotUnsat -> pure Nothing
@@ -675,7 +702,7 @@ hollowness desk chain q = case conditionOf q.expr of
     False -> whatever
   Nothing -> whatever
  where
-  program = programOf desk.inp.loaded.checked
+  program = programAt desk.inp
   nothing = Just "its condition is never TRUE, so it says nothing about the rules"
   neverTrue condition = either (const (pure False)) (\ob -> isUnsat desk chain ob (neverHolds ob)) (lowerObligation program desk.cfg.depth q.inputs IsTrue (Not emptyAnno condition))
   whatever
@@ -707,12 +734,59 @@ isUnsat desk chain ob script = do
     GotUnsat -> True
     _ -> False
 
--- | The verdict on a question: for every length of a list at once, where that
+-- | The points at which the evaluator is asked, and whether some were left out
+-- for their size.
+pointsOf :: Obligation -> ([[(FreeVar, SampleValue)]], Bool)
+pointsOf ob = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
+
+-- | The verdict on a question. The evaluator is asked first, at the points a
+-- proof would be checked at anyway: where the assertion fails at one of them,
+-- that is quicker to find than for a solver, and simpler to read.
+settled :: Desk -> Chain -> Question -> Obligation -> IO (Verdict, Asked)
+settled desk chain q ob = go [] tried >>= \case
+  Left bad -> pure (bad, Asked [] Nothing)
+  Right said -> bySolver desk chain q ob said
+ where
+  tried = if desk.cfg.solverFirst then [] else map (map (second (.svExpr))) (fst (pointsOf ob))
+  go said = \case
+    p : more -> second (forGoal q) <$> evaluateAt desk q (min 1 (fromIntegral desk.cfg.timeout)) p >>= \(took, r) -> case failing q p r of
+      Just bad -> pure (Left bad)
+      Nothing | EvStopped _ _ <- r -> pure (Right (reverse said))
+              | otherwise -> go ((took, r) : said) more
+    [] -> pure (Right (reverse said))
+
+-- | A rule that REFUSEs has answered.
+forGoal :: Question -> EvalAt -> EvalAt
+forGoal q r = case r of
+  EvRefused _ | q.goal == Answers -> EvHolds
+  EvUnread _ | q.goal == Answers -> EvHolds
+  _ -> r
+
+-- | A counterexample that is the evaluator's own, and no solver's.
+found :: Question -> [(FreeVar, Expr Resolved)] -> Text -> Verdict
+found q p how = Refuted (showPoint p) ("the evaluator found this one: " <> claimed q <> " " <> how)
+
+failing :: Question -> [(FreeVar, Expr Resolved)] -> EvalAt -> Maybe Verdict
+failing q p = \case
+  EvFails -> Just (found q p "is FALSE there")
+  EvRaised msg -> Just (found q p ("raises there: " <> msg))
+  _ -> Nothing
+
+claimed :: Question -> Text
+claimed q = case q.asks of
+  AnAssert -> "the assertion"
+  _ -> "the rule"
+
+showPoint :: [(FreeVar, Expr Resolved)] -> [(Text, Text)]
+showPoint p = [ (quoteName fv.fvName, showValue x) | (fv, x) <- p ]
+
+-- | The verdict where the first points show nothing, given what the evaluator
+-- said at them: for every length of a list at once, where that
 -- can be shown; else within its limits first, where it has any, since only a
 -- counterexample within them can be believed, and then without.
-settled :: Desk -> Chain -> Question -> Obligation -> IO (Verdict, Asked)
-settled desk chain q ob = do
-  shown <- if ob.obDeep then firstShown (lowerInductions (programOf tc) q.inputs q.goal q.expr ob) else pure Nothing
+bySolver :: Desk -> Chain -> Question -> Obligation -> [(Double, EvalAt)] -> IO (Verdict, Asked)
+bySolver desk chain q ob said0 = do
+  shown <- if ob.obDeep then firstShown (lowerInductions (programAt desk.inp) q.inputs q.goal q.expr ob) else pure Nothing
   case shown of
     Just i -> (, Asked [] (Just (chain.chFirst.solverName, "unsat"))) <$> proof \c -> Proved c { everyLength = Just (shownBy i) }
     Nothing
@@ -724,7 +798,7 @@ settled desk chain q ob = do
             _ -> pure (Right True)
           let partProof = proofWithin ob.obDeep . partial (either (const True) id unread)
           case within of
-            GotUnsat | Left failing <- unread -> pure (failing, asked)
+            GotUnsat | Left bad <- unread -> pure (bad, asked)
             GotUnsat -> do
               (anywhere, asked') <- asking Anywhere
               let both = asked { askedNoAnswer = nubOrd (asked.askedNoAnswer <> asked'.askedNoAnswer) }
@@ -741,15 +815,14 @@ settled desk chain q ob = do
             _ -> onward reply
  where
   cfg = desk.cfg
-  tc = desk.inp.loaded.checked
 
   -- a value at which it is FALSE, among those where a part that no rule reads
   -- would REFUSE, or whether there is none
-  failsUnread = case lowerLoosely (programOf tc) cfg.depth q.inputs q.goal q.expr of
+  failsUnread = case lowerLoosely (programAt desk.inp) cfg.depth q.inputs q.goal q.expr of
     Right loose -> readReply False loose <$> chain.chFirst.solverRun cfg.timeout (renderScript (obligationScript FalseWithin loose)) >>= \case
       GotUnsat -> pure (Right True)
       GotSat pairs | Right binding <- pointOf loose pairs -> evalFor allowed binding >>= \case
-        EvFails -> Left . (\(p, _) -> Refuted (showPoint' p) ("the evaluator agrees: " <> what <> " is FALSE there"))
+        EvFails -> Left . (\(p, _) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " is FALSE there"))
           <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
         _ -> pure (Right False)
       _ -> pure (Right False)
@@ -783,11 +856,15 @@ settled desk chain q ob = do
 
   -- Ask one solver; where it gives no answer, the next, with the same script
   -- and the whole --timeout. A question no solver answers is unknown for the
-  -- first one's reason, and the report adds the others'.
+  -- first one's reason, and the report adds the others'. The first is asked in
+  -- two ways where there are two.
   asking search = go True chain.chFirst []
    where
     go isFirst solver gaveUp = do
-      out <- solver.solverRun cfg.timeout (scriptText ob search q.range q.text)
+      let asked o = scriptText o search q.range q.text
+      out <- if isFirst && not (null ob.obOrder)
+        then runEitherWay solver cfg.timeout (asked ob) (asked (withoutOrder ob))
+        else solver.solverRun cfg.timeout (asked ob)
       case readReply isFirst ob out of
         NoAnswer why -> next isFirst (gaveUp <> [(solver.solverName, why)])
         reply -> pure (reply, Asked gaveUp (Just (solver.solverName, said reply)))
@@ -815,9 +892,7 @@ settled desk chain q ob = do
       Atom "false" -> Just False
       _ -> Nothing
 
-  what = case q.asks of
-    AnAssert -> "the assertion"
-    _ -> "the rule"
+  what = claimed q
 
   -- The solver says the assertion fails here. If the evaluator agrees, it is a
   -- counterexample, whatever else was left open. If not, and something was,
@@ -827,10 +902,10 @@ settled desk chain q ob = do
   -- is only stricter than L4, which hides nothing.
   replay says binding = evalFor allowed binding >>= \case
     EvFails | exact, says == SaysHolds -> mismatch "says it is FALSE there"
-            | otherwise -> (\(p, _) -> Refuted (showPoint' p) ("the evaluator agrees: " <> what <> " is FALSE there"))
+            | otherwise -> (\(p, _) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " is FALSE there"))
                 <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
     EvRaised msg | exact, says /= SaysRaises -> mismatch ("says it raises there: " <> msg)
-                 | otherwise -> (\(p, m) -> Refuted (showPoint' p) ("the evaluator agrees: " <> what <> " raises there: " <> m))
+                 | otherwise -> (\(p, m) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " raises there: " <> m))
                      <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
     EvStopped msg advice -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
                                  (Reason ("the evaluator " <> msg) Nothing advice : open))
@@ -842,7 +917,7 @@ settled desk chain q ob = do
     EvOther why | exact -> mismatch why
                 | otherwise -> mayFail
    where
-    shown = showPoint' binding
+    shown = showPoint binding
     at = showBinding shown
     mismatch why = pure (Defect ("the solver says " <> what <> " " <> claim <> " at " <> at <> ", but the evaluator " <> why))
     claim = case says of
@@ -858,27 +933,23 @@ settled desk chain q ob = do
   -- It holds within the limits, and this is a point past them. The evaluator
   -- has no limits, so it may still find that it fails there.
   beyond partProof binding = evalFor (max 1 (allowed / 10)) binding >>= \case
-    EvFails -> (\(p, _) -> found p "is FALSE there") <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
-    EvRaised msg -> (\(p, m) -> found p ("raises there: " <> m)) <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
+    EvFails -> (\(p, _) -> found q p "is FALSE there") <$> simplest desk q (\case EvFails -> Just (); _ -> Nothing) (binding, ())
+    EvRaised msg -> (\(p, m) -> found q p ("raises there: " <> m)) <$> simplest desk q (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
     EvStopped msg _ -> partly (", where the evaluator " <> msg <> ": it may never end")
     EvRefused msg -> partly (", where the rules REFUSE: " <> msg)
     _ -> partly ""
    where
-    partly note = partProof (Just (showBinding (showPoint' binding) <> note))
+    partly note = partProof (Just (showBinding (showPoint binding) <> note))
 
-  -- a counterexample that is the evaluator's own, and no solver's
-  found p how = Refuted (showPoint' p) ("the evaluator found this one: " <> what <> " " <> how)
   exact = null ob.obGaps && not ob.obCautious
   unreadable ty = Reason ("a rule here reads a value of the type " <> ty <> ", which there is no way to try") Nothing
     "make what the rule needs of it an input of its own"
 
   -- Before a question is given up, the evaluator looks for a counterexample at
   -- the points a proof would be checked at.
-  searched unknown = either id unknown <$> atPoints 0 \n p -> \case
-    EvFails -> Left (found p "is FALSE there")
-    EvRaised msg -> Left (found p ("raises there: " <> msg))
+  searched unknown = either id unknown <$> atPoints 0 \n p said -> case said of
     EvHolds -> Right (n + 1)
-    _ -> Right n
+    _ -> maybe (Right n) Left (failing q p said)
 
   -- Ask the evaluator at one point after another, until the answer is known
   -- ('Left') or the points are used up. A rule that calls itself may never end
@@ -886,13 +957,13 @@ settled desk chain q ob = do
   -- others get several times that and no more, and a few that do not finish are
   -- enough.
   atPoints :: acc -> (acc -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either r acc) -> IO (Either r acc)
-  atPoints start step = go (0 :: Int) Nothing start points
+  atPoints start step = go (0 :: Int) Nothing start (zip points (map Just said0 <> repeat Nothing))
    where
     go _ _ acc [] = pure (Right acc)
-    go stopped slowest acc (p : ps)
+    go stopped slowest acc ((p, known) : ps)
       | stopped >= 5 = pure (Right acc)
       | otherwise = do
-          (took, r) <- timedFor (maybe allowed (\s -> min allowed (max (allowed / 50) (8 * s))) slowest) p
+          (took, r) <- maybe (timedFor (maybe allowed (\s -> min allowed (max (allowed / 50) (8 * s))) slowest) p) pure known
           let (stopped', slowest') = case r of
                 EvStopped _ _ -> (stopped + 1, slowest <|> Just 0)
                 _ -> (stopped, Just (max took (fromMaybe 0 slowest)))
@@ -900,16 +971,10 @@ settled desk chain q ob = do
   allowed = fromIntegral cfg.timeout
 
   evalFor seconds binding = snd <$> timedFor seconds binding
-  timedFor seconds binding = second forGoal <$> evaluateAt desk q seconds binding
-  -- a rule that REFUSEs has answered
-  forGoal r = case r of
-    EvRefused _ | q.goal == Answers -> EvHolds
-    EvUnread _ | q.goal == Answers -> EvHolds
-    _ -> r
+  timedFor seconds binding = second (forGoal q) <$> evaluateAt desk q seconds binding
 
-  (points, stoppedEarly) = (map (map (second (.svExpr))) kept, short)
-   where (kept, short) = sampled
-  sampled = withinBudget (samplePoints [ (fv, proofSamples ob fv.fvSort) | fv <- ob.obFree ])
+  points = map (map (second (.svExpr))) (fst sampled)
+  sampled = pointsOf ob
 
   -- unsat: the encoding says it holds everywhere, so the evaluator must not
   -- say otherwise at any point it is asked about. A point where it does is an
@@ -925,17 +990,17 @@ settled desk chain q ob = do
       Left bad -> bad
       -- a proof the evaluator could check at no point is not reported as one
       Right (0, why) -> Unknown "the solver proved it, but the evaluator could check the proof at no point" (nubOrdOn (.what) (sizes <> why)) 0
-      Right (n, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing skipped (if stoppedEarly then Just unused else Nothing))
+      Right (n, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing Nothing skipped (if snd sampled then Just unused else Nothing))
    where
     check :: (Int, [Reason]) -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either Verdict (Int, [Reason])
     check (n, why) p =
-      let bad said = Left (Defect ("the solver proved it, but at " <> showBinding (showPoint' p) <> " the evaluator " <> said))
+      let bad said = Left (Defect ("the solver proved it, but at " <> showBinding (showPoint p) <> " the evaluator " <> said))
           passed reason = Right (n, if length why < 3 then why <> [reason] else why)
        in \case
         EvHolds -> Right (n + 1, why)
-        EvFails | deeperPoints -> Left (found p "is FALSE there")
+        EvFails | deeperPoints -> Left (found q p "is FALSE there")
                 | otherwise -> bad "says it is FALSE"
-        EvRaised msg | deeperPoints -> Left (found p ("raises there: " <> msg))
+        EvRaised msg | deeperPoints -> Left (found q p ("raises there: " <> msg))
                      | otherwise -> bad ("says it raises: " <> msg)
         EvUnread ty -> passed (unreadable ty)
         EvRefused msg | ob.obRefuses -> passed (Reason ("the rules REFUSE at every value tried: " <> msg) Nothing "")
@@ -956,8 +1021,6 @@ settled desk chain q ob = do
   numbers = constructorNumbers ob
   used = IntSet.unions [ v.svCtors | p <- fst sampled, (_, v) <- p ]
 
-  showPoint' p = [ (quoteName fv.fvName, showValue x) | (fv, x) <- p ]
-
 -- | Give each ASSUME its value (see 'bindAssumes') and each input of a rule
 -- its own, then evaluate once, for so many seconds at most, and say how long it
 -- took once it was its turn. An ASSUME of an imported file is bound in that
@@ -968,11 +1031,12 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
   let values = Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]
       MkModule _ here _ = tc.module'
       imported = any (\(fv, _) -> fv.fvUnique.moduleUri /= here) binding
+      config = maybe id (\now c -> c { evalTime = Just now }) (clockOf (programAt desk.inp) binding) desk.inp.evalConfig
       evaluate' = do
-        env <- if imported then evaluateImports desk.inp.evalConfig (bindAssumes values) tc
+        env <- if imported then evaluateImports config (bindAssumes values) tc
                else pure desk.inp.loaded.importEnv
         -- forced here, so that no part of it is worked out after its time
-        execEvalExprInContextOfModule desk.inp.evalConfig tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module') >>= evaluate . force
+        execEvalExprInContextOfModule config tc.entityInfo (given values q.expr) (env, bindAssumes values tc.module') >>= evaluate . force
   res <- keeping evaluationMemory seconds (crashSaid evaluate')
   took <- subtract before <$> getMonotonicTime
   pure $ (took,) case res of
@@ -1129,9 +1193,10 @@ simplest desk q same = go simplifyingSteps
         (_, EvStopped _ _) -> pure (p, a)
         (_, r) -> maybe (try' (n - 1) more) (\a' -> go (n - 1) (p', a')) (same r)
       _ -> pure (p, a)
-  simplerPoints = \case
+  simplerPoints p = [ zip (map fst p) vs | vs <- nearerYears (map snd p) ] <> oneSimpler p
+  oneSimpler = \case
     [] -> []
-    (fv, x) : more -> [ (fv, x') : more | x' <- simplerValues x ] <> [ (fv, x) : more' | more' <- simplerPoints more ]
+    (fv, x) : more -> [ (fv, x') : more | x' <- simplerValues x ] <> [ (fv, x) : more' | more' <- oneSimpler more ]
 
 simplifyingSteps :: Int
 simplifyingSteps = 200
@@ -1187,6 +1252,10 @@ verdictWord = \case
     ORefused -> "refused"
 
 -- | What a proof's check left out, if anything.
+-- | What there is to say of a proof besides that it is one.
+remarks :: ProofCheck -> [Text]
+remarks c = catMaybes [c.hollow, c.untested, c.roundedDay, c.refuses]
+
 checkNotes :: ProofCheck -> [Text]
 checkNotes c =
   maybeToList c.everyLength <>
@@ -1261,7 +1330,7 @@ proveText style file r =
       ORefused -> cyan style
 
   details = \case
-    Proved c -> [ yellow style why | Just why <- [c.hollow, c.untested, c.refuses] ] <> map (dim style) (checkNotes c)
+    Proved c -> map (yellow style) (remarks c) <> map (dim style) (checkNotes c)
     Partial c limits beyond ->
       [ "it holds " <> l | l <- limits ]
       <> [ dim style ("not covered: " <> clipText textWidth b) | Just b <- [beyond] ]
@@ -1350,7 +1419,8 @@ proveJson file r =
       checked c
         <> [ "saysNothing" Aeson..= why | Just why <- [c.hollow] ]
         <> [ "refuses" Aeson..= why | Just why <- [c.refuses] ]
-        <> [ "detail" Aeson..= Text.intercalate "; " ns | let ns = catMaybes [c.hollow, c.untested, c.refuses] <> checkNotes c, not (null ns) ]
+        <> [ "missingDay" Aeson..= why | Just why <- [c.roundedDay] ]
+        <> [ "detail" Aeson..= Text.intercalate "; " ns | let ns = remarks c <> checkNotes c, not (null ns) ]
     Partial c limits beyond ->
       checked c <>
       [ "holds" Aeson..= limits

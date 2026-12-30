@@ -71,7 +71,7 @@ spec = describe "L4.Prove.Smt" $ do
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
   it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them" $ do
     let asking numbers = Obligation
-          { obPreamble = [], obFree = [], obDatatypes = Map.empty, obUnread = Set.empty, obIgnored = [], obGaps = []
+          { obPreamble = [], obOrder = [], obPast = Set.empty, obFree = [], obDatatypes = Map.empty, obUnread = Set.empty, obIgnored = [], obGaps = []
           , obDepth = 20, obDeep = False, obRefuses = False, obCautious = False, obNonLinear = Nothing
           , obLiterals = numbers, obDates = [], obTexts = [], obTextOrder = False, obReached = Set.empty }
         ob = asking [0, 10]

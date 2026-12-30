@@ -1,0 +1,8 @@
+-- A rule about today: which day that is comes from outside.
+
+IMPORT daydate
+TIMEZONE IS "Asia/Singapore"
+
+GIVEN `date of birth` IS A DATE
+GIVETH A BOOLEAN
+`is an adult today` MEANS (`add years` `date of birth` 18) AT MOST TODAY

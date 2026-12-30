@@ -35,6 +35,10 @@
 -- where its input is not confirmed, that value may be why, and the report says
 -- what it depends on.
 --
+-- For a condition on a date the report also has the days around the one at which
+-- it changes ('edgesOf'), and an input at which it would change if @add months@
+-- went on to the next day where a month is too short ('missingDayOf').
+--
 -- __More than 'atomLimit' cover points__ are too many to combine. Then those in
 -- the decision's answers are left out, and named; and if there are still too
 -- many, the decision is covered at rung level, its conditions as written.
@@ -63,14 +67,17 @@ import Control.Concurrent.Async (mapConcurrently)
 import Control.Concurrent.MVar (MVar, newMVar, withMVar)
 import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
 import Data.Functor ((<&>))
+import Data.Ord (Down (..))
 import qualified Base.Text as Text
 import Data.Bits (shiftR, xor)
 import Data.Word (Word64)
 import Control.Exception (Exception, bracket_, evaluate, throwIO, try)
 import Data.Int (Int64)
+import Data.Time (getCurrentTime)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Aeson.Key as Key
+import qualified Data.Aeson.Types as Aeson (Pair)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
@@ -161,11 +168,14 @@ ruleName r = prettyLayout (getOriginal r.called)
 
 -- | Cover the decisions the configuration asks for.
 coverModule :: CoverageConfig -> CoverageInputs -> IO CoverageReport
-coverModule cfg inp = do
-  let tc = inp.loaded.checked
+coverModule cfg inp0 = do
+  now <- maybe getCurrentTime pure inp0.evalConfig.evalTime
+  let -- one time for the evaluator and the solver
+      inp = inp0 { evalConfig = inp0.evalConfig { evalTime = Just now } }
+      tc = inp.loaded.checked
       wanted = cfg.decisions
       fields = extractConstructorFieldNames tc.entityInfo
-      program = programOf tc
+      program = onTheDayOf now (programOf tc)
   decisions <- newQSem =<< askingAtOnce
   solvers <- newQSem =<< askingAtOnce
   turn <- newMVar ()
@@ -337,6 +347,15 @@ data Row = Row
   }
   deriving stock (Eq)
 
+-- | Where a condition turns with a day: which one, which input was moved, and
+-- the inputs a day before, on that day and a day after, with what the condition
+-- is there.
+data Edge = Edge Int Int [(Row, Bool)]
+
+-- | Where it matters how a day is counted that a month does not have: to which
+-- condition, at which inputs, and what it is there.
+data MissingDayAt = MissingDayAt Int [Text] Bool
+
 -- | What the decision gives at a witness.
 data Answer
   = Answer Text
@@ -366,6 +385,8 @@ data Cover = Cover
   , cvBuckets :: [Bucket]
     -- ^ every combination of TRUE and FALSE, the first cover point varying
     -- fastest, then those some input realises where one has no value
+  , cvEdges   :: [Edge]
+  , cvMissingDay :: Maybe MissingDayAt
   , cvLeftOut :: [Text]
     -- ^ the conditions in the decision's answers, where they are not covered
   , cvApart   :: [Text]
@@ -445,10 +466,16 @@ coverTargetWith ce t = do
   level :: Level -> Spent -> [CoverPoint] -> IO (Either Text Cover)
   level lv spent pts = case lowered lowerAtoms of
     Left why -> pure (Left why)
-    Right space -> search spent pts space (lowered lowerAtomsLoosely) <&> \(buckets, missing) -> Right Cover
+    Right space -> do
+     (buckets, missing) <- search spent pts space (lowered lowerAtomsLoosely)
+     edges <- edgesOf spent pts space
+     missingDay <- missingDayOf spent pts (lowered lowerMissingDay)
+     pure $ Right Cover
       { cvLevel = lv
       , cvPoints = pts
       , cvBuckets = buckets
+      , cvEdges = edges
+      , cvMissingDay = missingDay
       , cvLeftOut = [ p.cpText | lv /= LeafLevel, p <- points, inAnswerOf p ]
       , cvApart = map ((.cpText) . pointOf) t.ctApart
       , cvMissing = missing
@@ -467,7 +494,10 @@ coverTargetWith ce t = do
     let more' = take (fromIntegral ((candidateAllocation - cost) `div` max 1 (cost `div` max 1 (fromIntegral (length few))))) others
         vals = few <> more'
     patterns <- (patterns1 <>) <$> patternsAt spent pts more'
-    let tried = Map.map (take perCombination . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
+    let tried' = Map.map (take perCombination . sortOn (not . null . nearerYears) . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
+        nearer = [ (bs, args') | (bs, args : _) <- Map.toList tried', args' <- nearerYears args ]
+    readable <- patternsAt spent pts (map snd nearer)
+    let tried = Map.unionWith (\new old -> take perCombination (take 1 new <> old)) (Map.fromListWith (flip (<>)) [ (bs, [args]) | ((bs, args), v) <- zip nearer readable, v == bs ]) tried'
         combos = [ [ Just (odd (k `div` (2 ^ i))) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
     solved <- viaSolver spent pts space loosely' [ bs | bs <- combos, not (Map.member bs tried) ]
     (more, unsure) <- withoutValue spent pts space (filter (any isNothing) (Map.keys tried))
@@ -497,6 +527,37 @@ coverTargetWith ce t = do
             | (j, (args, fromSolver)) <- zip [0 :: Int ..] ws ]
       | (i, (bs, r)) <- zip [0 :: Int ..] found ]
 
+  -- For each condition that turns with a day, an input at which it is about to,
+  -- and the same with that date a day earlier and a day later.
+  edgesOf spent pts space = do
+    replies <- askAll spent briefly space [ (i, AtEdge i) | i <- space.asEdges ]
+    fmap catMaybes $ for [ (i, args) | (i, Input' args _) <- replies ] \(i, args) -> do
+      -- the last date first: it is usually the day that is looked at
+      let sides = [ (k, [ replaced v | v <- [before, args' !! k, after] ])
+                  | args' <- nearerYears args <> [args]
+                  , (k, (_, before, after)) <- sortOn (\(_, (day, _, _)) -> Down day) [ (k, d) | (k, arg) <- zip [0 ..] args', d <- dayEitherSide arg ]
+                  , let replaced v = take k args' <> [v] <> drop (k + 1) args' ]
+      was <- patternsAt spent pts (concatMap snd sides)
+      case [ (k, zip three bs) | ((k, three), ps) <- zip sides (chunksOf 3 was), Just bs <- [traverse (\bs -> join (bs !? i)) ps], length (nubOrd bs) > 1 ] of
+        [] -> pure Nothing
+        (k, three) : _ -> do
+          days <- for three \(args', b) -> (\answer -> (Row (map showValue args') answer True, b)) <$> answerAt spent args'
+          pure (Just (Edge i k days))
+
+  -- An input at which a condition is not the same where a day that a month does
+  -- not have is counted as the first of the next month, if there is one.
+  missingDayOf spent pts = \case
+    Just md | Just solver <- ce.ceInputs.solver -> do
+      out <- run solver briefly (renderScript md.mdScript)
+      case parseSExprs <$> out of
+        Right (Right (answer : SList pairs : _)) | Just CsSat <- readCheckSat answer, Right args <- valuesIn md.mdSpace pairs -> do
+          let turns = [ v == Atom "true" | SList [_, v] <- drop (length md.mdSpace.obFree) pairs ]
+              said = [ (i, was) | (i, [True, was]) <- zip [0 ..] (chunksOf 2 turns) ]
+          was <- patternsAt spent pts [args]
+          pure (listToMaybe [ MissingDayAt i (map showValue args) b | (i, b) <- said, [bs] <- [was], join (bs !? i) == Just b ])
+        _ -> pure Nothing
+    _ -> pure Nothing
+
   -- The decision's answer at a witness. An error is an answer too: the bucket
   -- is reached, and what the rules do there is worth seeing.
   answerAt spent args = do
@@ -524,9 +585,9 @@ coverTargetWith ce t = do
       loose <- case loosely' of
         Right space' | space.asSpace.obCautious -> askAll spent secs space' [ (bs, Exactly bs) | (bs, NoInput) <- strict ]
         _ -> pure []
-      let models = [ (bs, args) | (bs, Input' args _) <- strict <> loose ]
+      let models = [ (bs, args') | (bs, Input' args _) <- strict <> loose, args' <- nearerYears args <> [args] ]
       confirmed <- patternsAt spent pts (map snd models)
-      let reached = Map.fromList [ (bs, args) | ((bs, args), v) <- zip models confirmed, v == bs ]
+      let reached = Map.fromListWith (\_ first' -> first') [ (bs, args) | ((bs, args), v) <- zip models confirmed, v == bs ]
           again = Map.fromList loose
       pure $ Map.fromList
         [ (bs, ) case (Map.lookup bs reached, answer, Map.lookup bs again) of
@@ -599,8 +660,6 @@ coverTargetWith ce t = do
         when ("timeout" `Text.isPrefixOf` why) (atomicModifyIORef' spent.solverTimeouts (\n -> (n + 1, ())))
         pure (Unsure ("the solver gave no answer: " <> why))
       Right txt -> pure (fromMaybe (Unsure "the solver's output could not be read") (listToMaybe (repliesIn txt)))
-    -- the script is written before the solver's time starts
-    run solver limit text = evaluate text >>= oneOf ce.ceSolvers . solver.solverRun limit
     filledIn (Just r : more) alone = r : filledIn more alone
     filledIn (Nothing : more) (r : alone) = r : filledIn more alone
     filledIn _ _ = []
@@ -613,7 +672,7 @@ coverTargetWith ce t = do
      where
       go = \case
         answer : rest | Just r <- readCheckSat answer -> case (r, rest) of
-          (CsSat, SList pairs : more) -> either Unsure (`Input'` patternIn pairs) (valuesIn pairs) : go more
+          (CsSat, SList pairs : more) -> either Unsure (`Input'` patternIn pairs) (valuesIn space.asSpace pairs) : go more
           (CsUnsat, more) -> NoInput : go (dropError more)
           (CsUnknown, more) -> Unsure ("the solver said unknown" <> maybe "" ("; likely cause: " <>) space.asSpace.obNonLinear) : go (dropError more)
           _ -> []
@@ -621,17 +680,21 @@ coverTargetWith ce t = do
     dropError = \case
       SList (Atom "error" : _) : more -> more
       more -> more
-    valuesIn pairs =
-      let values = Map.fromList [ (Text.dropAround (== '|') s, v) | SList [Atom s, v] <- pairs ]
-       in for space.asSpace.obFree \fv ->
-            maybe (Left ("the solver gave no value for " <> fv.fvName)) (liftModelValue space.asSpace fv.fvSort)
-                  (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
     -- what each condition is there, after the values of the inputs
     patternIn pairs = two (drop (length space.asSpace.obFree) [ v == Atom "true" | SList [_, v] <- pairs ])
      where
       two = \case
         given : value : more -> (if given then Just value else Nothing) : two more
         _ -> []
+
+  -- the script is written before the solver's time starts
+  run solver limit text = evaluate text >>= oneOf ce.ceSolvers . solver.solverRun limit
+
+  valuesIn ob pairs =
+    let values = Map.fromList [ (Text.dropAround (== '|') name, v) | SList [Atom name, v] <- pairs ]
+     in for ob.obFree \fv ->
+          maybe (Left ("the solver gave no value for " <> fv.fvName)) (liftModelValue ob fv.fvSort)
+                (Map.lookup (Text.dropAround (== '|') fv.fvSymbol) values)
 
   -- What each condition is at each of these inputs, by the evaluator. Each is
   -- worked out once for each value of the inputs that it reads, in batches, one
@@ -818,6 +881,8 @@ renderEntry style cfg e = case e.enResult of
       <> concatMap (bucketLines style cfg shownInputs idWidth) (shownBuckets cfg c)
       <> [ "    " <> dim style (noValueMark <> "  the condition has no value there: it raises, REFUSEs, or is about what is not there") | any (any isNothing . (.bkAssignment)) c.cvBuckets ]
       <> omitted style cfg c
+      <> concatMap (edgeLines style e.enParams) c.cvEdges
+      <> [ "    " <> l | Just m <- [c.cvMissingDay], l <- missingDayLines style e.enParams m ]
       <> [ "    " <> yellow style ("a combination with " <> noValueMark <> " may be missing: ") <> why | Just why <- [c.cvMissing] ]
       <> [ "    " <> l | not (null c.cvOpen), l <- (if isJust c.cvMissing then "that depends on:" else "what is undecided depends on:") : reasonLines style c.cvOpen ]
  where
@@ -877,6 +942,33 @@ answerKey r = case r.rowAnswer of
   NoAnswer _ -> "no answer"
   NotEvaluated -> "not evaluated"
 
+-- | What the decision gives at a witness.
+gives :: Style -> Row -> Text
+gives style r = case r.rowAnswer of
+  NotEvaluated -> dim style "not evaluated (the decision ran past its budget too often)"
+  Answer a -> dim style "gives " <> a
+  Raises e -> dim style "gives " <> red style ("an error: " <> e)
+  Refuses why -> dim style "gives " <> cyan style ("a refusal: " <> why)
+  NoAnswer why -> dim style "gives " <> yellow style ("no answer: " <> why)
+
+-- | The day a condition turns on: what the other inputs are, and then what the
+-- condition and the decision are a day before it, on it, and a day after.
+edgeLines :: Style -> [Text] -> Edge -> [Text]
+edgeLines style params (Edge i k days) =
+  ("    " <> dim style "the days around the edge of " <> pointId (i + 1) <> (if null others then "" else dim style ", at " <> Text.intercalate ", " others))
+    : [ "      " <> padRight width v <> "  " <> (if b then green style "T" else red style "F") <> "  " <> gives style r | ((r, b), v) <- zip days moved ]
+ where
+  others = [ n <> " = " <> v | (r, _) <- take 1 days, (j, (n, v)) <- zip [0 ..] (zip params r.rowArgsText), j /= k ]
+  moved = [ n <> " = " <> v | (r, _) <- days, (n, v) <- take 1 (drop k (zip params r.rowArgsText)) ]
+  width = maximum (0 : map Text.length moved)
+
+missingDayLines :: Style -> [Text] -> MissingDayAt -> [Text]
+missingDayLines style params (MissingDayAt i args b) =
+  [ yellow style (pointId (i + 1) <> " depends on how a missing day is counted") <> ", at " <> Text.intercalate ", " [ n <> " = " <> v | (n, v) <- zip params args ]
+  , dim style ("  " <> truth b <> " going back to the last day of the month, as `add months` does; " <> truth (not b) <> " going on to the next day") ]
+ where
+  truth x = if x then "TRUE" else "FALSE"
+
 -- | TRUE first, then FALSE, then no value.
 inOrder :: [Bucket] -> [Bucket]
 inOrder = sortOn (map (maybe (2 :: Int) (\b -> if b then 0 else 1)) . (.bkAssignment))
@@ -924,14 +1016,8 @@ bucketLines style cfg params idWidth b = case b.bkStatus of
  where
   -- the witness, then what the decision gives there
   shown r = case witnessText r of
-    "" -> gives r
-    w -> w <> "  " <> gives r
-  gives r = case r.rowAnswer of
-    NotEvaluated -> dim style "not evaluated (the decision ran past its budget too often)"
-    Answer a -> dim style "gives " <> a
-    Raises e -> dim style "gives " <> red style ("an error: " <> e)
-    Refuses why -> dim style "gives " <> cyan style ("a refusal: " <> why)
-    NoAnswer why -> dim style "gives " <> yellow style ("no answer: " <> why)
+    "" -> gives style r
+    w -> w <> "  " <> gives style r
   row = "    " <> Text.unwords [ padRight idWidth (case x of Just True -> green style "T"; Just False -> red style "F"; Nothing -> yellow style noValueMark) | x <- b.bkAssignment ] <> "   "
   indent = Text.replicate (4 + length b.bkAssignment * (idWidth + 1) - 1 + 3 + Text.length "witnessed" + 3) " "
   extra n = if n > 1 && not cfg.showAll then dim style ("  (+" <> tshow (n - 1) <> " more)") else ""
@@ -1016,7 +1102,27 @@ entryJson e = case e.enResult of
             , "at" .= fmap (\r -> Aeson.object ["line" .= r.start.line, "column" .= r.start.column]) p.cpRange ]
         | (i, p) <- zip [1 :: Int ..] c.cvPoints ]
     , "buckets" .= [ bucketJson e.enParams b | b <- inOrder c.cvBuckets ]
+    , "edges" .=
+        [ Aeson.object
+            [ "coverPoint" .= pointId (i + 1), "input" .= listToMaybe (drop k e.enParams)
+            , "days" .= [ Aeson.object (("is" .= b) : witnessJson e.enParams row) | (row, b) <- days ] ]
+        | Edge i k days <- c.cvEdges ]
+    , "missingDay" .= fmap (\(MissingDayAt i args b) -> Aeson.object
+        [ "coverPoint" .= pointId (i + 1), "inputs" .= inputsJson e.enParams args
+        , "withLastDayOfMonth" .= b, "withFirstDayOfNextMonth" .= not b ]) c.cvMissingDay
     ]
+
+inputsJson :: [Text] -> [Text] -> Aeson.Value
+inputsJson params args = Aeson.object [ Key.fromText n .= v | (n, v) <- zip params args ]
+
+witnessJson :: [Text] -> Row -> [Aeson.Pair]
+witnessJson params r =
+  [ "inputs" .= inputsJson params r.rowArgsText
+  , "answer" .= case r.rowAnswer of Answer a -> Just a; _ -> Nothing
+  , "error" .= case r.rowAnswer of Raises e -> Just e; _ -> Nothing
+  , "refusal" .= case r.rowAnswer of Refuses why -> Just why; _ -> Nothing
+  , "noAnswer" .= case r.rowAnswer of NoAnswer why -> Just why; _ -> Nothing
+  , "evaluated" .= (r.rowAnswer /= NotEvaluated) ]
 
 bucketJson :: [Text] -> Bucket -> Aeson.Value
 bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bkStatus of
@@ -1025,14 +1131,7 @@ bucketJson params b = Aeson.object (("assignment" .= b.bkAssignment) : case b.bk
   Witnessed rows ->
     [ "status" .= ("witnessed" :: Text)
     , "witnesses" .=
-        [ Aeson.object
-            [ "inputs" .= Aeson.object [ Key.fromText n .= v | (n, v) <- zip params r.rowArgsText ]
-            , "answer" .= case r.rowAnswer of Answer a -> Just a; _ -> Nothing
-            , "error" .= case r.rowAnswer of Raises e -> Just e; _ -> Nothing
-            , "refusal" .= case r.rowAnswer of Refuses why -> Just why; _ -> Nothing
-            , "noAnswer" .= case r.rowAnswer of NoAnswer why -> Just why; _ -> Nothing
-            , "evaluated" .= (r.rowAnswer /= NotEvaluated)
-            , "foundBySolver" .= r.rowFromSolver ]
+        [ Aeson.object (witnessJson params r <> [ "foundBySolver" .= r.rowFromSolver ])
         | r <- rows ]
     ])
 

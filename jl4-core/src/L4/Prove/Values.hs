@@ -1,3 +1,4 @@
+{-# LANGUAGE PatternSynonyms, ViewPatterns #-}
 -- | Values: from a solver's model back to L4, and the sample points at which
 -- the evaluator checks a proof or looks for an input.
 --
@@ -7,14 +8,16 @@
 -- so, and what it was asked is left open.
 module L4.Prove.Values
   ( liftModelValue
-  , exactValue
   , showValue
   , simplerValues
+  , nearerYears
+  , dayEitherSide
   , readsNoValue
   , SampleValue (..)
   , constructorNumbers
   , proofSamples
   , proofSampleValues
+  , clockOf
   , sampleValues
   , tooLargeConstructors
   , usableConstructors
@@ -27,17 +30,22 @@ import qualified Data.Map.Lazy as MapLazy
 import qualified Data.Map.Strict as Map
 import qualified Data.Sequence as Seq
 import qualified Data.Set as Set
+import Data.Functor ((<&>))
+import Data.Functor.Const (Const (..))
 import Data.Ord (comparing)
 import Data.Ratio (denominator, numerator)
 import qualified Data.Text as Text
 import qualified Data.Time as Time
+import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno)
-import L4.Print (prettyLayout)
+import L4.Print (prettyLayout, tryLoadTZPure)
+import L4.Prove.Calendar (dayOfSerial, serialOfDay)
 import L4.Prove.Lower
 import L4.Prove.Sample
 import L4.Prove.Smt
 import L4.Syntax
+import L4.Utils.Calendar (calendarDay)
 import qualified L4.TypeCheck.Environment as TC
 
 ----------------------------------------------------------------------------
@@ -55,6 +63,8 @@ liftModelValue ob srt0 = goV srt0 . withoutLets Map.empty
     (SDate, _) -> dateValue . floor <$> rational v
     (SText, _) | ob.obTextOrder -> text <$> (textAt ob.obTexts =<< rational v)
                | otherwise -> textValue ob.obTexts <$> rational v
+    (SOther "TIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a time of day that cannot be written") Right (timeValue n)
+    (SOther "DATETIME", _) -> rational v >>= \n -> maybe (Left "the solver takes a moment that cannot be written") Right (momentValue n)
     (SOther t, _) -> Right (noValue t)
     (SData _ _, SList [Atom "as", c, _]) -> goV srt' c
     (SData _ _, SList (SList [Atom "as", c, _] : xs)) -> goV srt' (SList (c : xs))
@@ -90,6 +100,26 @@ dateValue :: Integer -> Expr Resolved
 dateValue n = App emptyAnno TC.dateFromDMYRef (map (numeral . fromInteger) [toInteger d, toInteger m, y])
  where
   (y, m, d) = Time.toGregorian (dayOfSerial n)
+
+-- | The time at which TODAY is this date, where these are the inputs of a
+-- question and it is one of them: noon in the time zone the file sets.
+clockOf :: ProveEnv -> [(FreeVar, Expr Resolved)] -> Maybe Time.UTCTime
+clockOf penv inputs = listToMaybe
+  [ TZ.localTimeToUTCTZ tz (Time.LocalTime day Time.midday)
+  | (fv, DateValue day) <- inputs, fv.fvUnique == TC.todaySerialUnique
+  , Just zone <- [penv.peTimezone], Just tz <- [tryLoadTZPure zone] ]
+
+-- | A time of day by its seconds since midnight.
+timeValue :: Rational -> Maybe (Expr Resolved)
+timeValue s
+  | s < 0 || s >= 86400 || denominator (s * 10 ^ (12 :: Int)) /= 1 = Nothing
+  | otherwise = Just (App emptyAnno TC.timeFromHMSRef (map numeral [fromInteger (minutes `div` 60), fromInteger (minutes `mod` 60), s - 60 * fromInteger minutes]))
+ where minutes = floor (s / 60) :: Integer
+
+-- | A moment by its serial number, in the time zone that it is counted in.
+momentValue :: Rational -> Maybe (Expr Resolved)
+momentValue n = timeValue ((n - fromInteger day) * 86400) <&> \t -> App emptyAnno TC.datetimeFromDTZRef [dateValue day, t, text "Etc/UTC"]
+ where day = floor n
 
 -- | A string by its place among those the rules write: one of them, or
 -- another, a different one for each place and none that they write.
@@ -150,37 +180,100 @@ readsNoValue message = case Text.breakOn noValueOf message of
 
 -- | A value as a report shows it.
 showValue :: Expr Resolved -> Text
-showValue e = Text.unwords (Text.words (hidden (prettyLayout (exactValue e))))
+showValue e = Text.unwords (Text.words (unquoted (prettyLayout (readable e))))
  where
-  hidden t = case Text.breakOn opening t of
+  unquoted t = case Text.breakOn ("\"" <> asItIs) t of
     (before, rest)
       | Text.null rest -> t
-      | (ty, after') <- Text.breakOn "\"" (Text.drop (Text.length opening) rest) ->
-          before <> "(any " <> ty <> ")" <> hidden (Text.drop 1 after')
-  opening = "REFUSE \"" <> noValueOf
+      | (said, after') <- Text.breakOn "\"" (Text.drop (1 + Text.length asItIs) rest) -> before <> said <> unquoted (Text.drop 1 after')
+
+-- | What a text that is shown without its quotes begins with.
+asItIs :: Text
+asItIs = "\xE000"
 
 ----------------------------------------------------------------------------
 -- Sample values
 ----------------------------------------------------------------------------
 
--- | A value with every number that has no short decimal form written as a
--- division, so that printing it with 'L4.Print.prettyLayout' gives L4 source
--- that means exactly this value (@4 DIVIDED BY 3@, not @1.3333333333333333@)
--- and a printed counterexample reproduces under @l4 run@. A number with at
+-- | A value to be printed with 'L4.Print.prettyLayout'. A date is @29 February
+-- 2024@. A number that has no short decimal form is a division, so that it is
+-- exactly this value (@4 DIVIDED BY 3@, not @1.3333333333333333@); one with at
 -- most six decimal places prints exactly as it is.
-exactValue :: Expr Resolved -> Expr Resolved
-exactValue = \case
+readable :: Expr Resolved -> Expr Resolved
+readable = \case
+  DateValue day -> shown (dayInWords day)
+  App _ f [d, h, zone] | getUnique f == getUnique TC.datetimeFromDTZRef, DateValue day <- d, TimeValue t <- h, Lit _ (StringLit _ z) <- zone ->
+    shown (dayInWords day <> " " <> t <> " " <> z)
+  TimeValue t -> shown t
+  Refuse _ (Lit _ (StringLit _ t)) | Just ty <- Text.stripPrefix noValueOf t -> shown ("(any " <> ty <> ")")
   Lit a (NumericLit b r)
     | not (shortDecimal r) ->
         DividedBy a (Lit a (NumericLit b (fromInteger (numerator r))))
                     (Lit a (NumericLit b (fromInteger (denominator r))))
-  App a c args -> App a c (map exactValue args)
+  App a c args -> App a c (map readable args)
   List a [] -> App a TC.emptyRef []
-  List a xs -> List a (map exactValue xs)
-  Cons a x xs -> Cons a (exactValue x) (exactValue xs)
+  List a xs -> List a (map readable xs)
+  Cons a x xs -> Cons a (readable x) (readable xs)
   e -> e
  where
+  shown t = text (asItIs <> t)
   shortDecimal r = any (\k -> denominator (r * 10 ^ k) == 1) [0 .. 6 :: Int]
+
+-- | 29 February 2024.
+dayInWords :: Time.Day -> Text
+dayInWords = Text.pack . Time.formatTime Time.defaultTimeLocale "%-d %B %-Y"
+
+pattern DateValue :: Time.Day -> Expr Resolved
+pattern DateValue day <- (dayOf -> Just day)
+
+dayOf :: Expr Resolved -> Maybe Time.Day
+dayOf = \case
+  App _ f [Lit _ (NumericLit _ d), Lit _ (NumericLit _ m), Lit _ (NumericLit _ y)]
+    | getUnique f == getUnique TC.dateFromDMYRef -> calendarDay (floor y) (floor m) (floor d)
+  _ -> Nothing
+
+-- | A time of day as it is written: 23:59:59.
+pattern TimeValue :: Text -> Expr Resolved
+pattern TimeValue t <- (timeInWords -> Just t)
+
+timeInWords :: Expr Resolved -> Maybe Text
+timeInWords = \case
+  App _ f [Lit _ (NumericLit _ h), Lit _ (NumericLit _ m), Lit _ (NumericLit _ s)]
+    | getUnique f == getUnique TC.timeFromHMSRef ->
+        Just (Text.pack (Time.formatTime Time.defaultTimeLocale "%H:%M:%S%Q" (Time.TimeOfDay (floor h) (floor m) (fromRational s))))
+  _ -> Nothing
+
+-- | Every date in a value.
+overDates :: Applicative f => (Time.Day -> f Time.Day) -> Expr Resolved -> f (Expr Resolved)
+overDates f = \case
+  DateValue day -> dateValue . serialOfDay <$> f day
+  App a c args -> App a c <$> traverse (overDates f) args
+  List a xs -> List a <$> traverse (overDates f) xs
+  Cons a x xs -> Cons a <$> overDates f x <*> overDates f xs
+  e -> pure e
+
+datesIn :: Expr Resolved -> [Time.Day]
+datesIn = getConst . overDates (Const . pure)
+
+-- | The same values with all dates as many years earlier or later, so that the
+-- last is near the present: with their leap years where they were, with their
+-- days of the week too, and then with all that repeats in a calendar.
+nearerYears :: [Expr Resolved] -> [[Expr Resolved]]
+nearerYears vs = case [ y | day <- concatMap datesIn vs, let (y, _, _) = Time.toGregorian day ] of
+  years@(_ : _) | latest <- maximum years, latest < 2000 || latest > 2050 ->
+    nubOrdOn fst [ (by, vs') | (from, period) <- [(2024, 4), (2010, 28), (2000, 400)], let by = from + (latest - from) `mod` period - latest
+                 , Just vs' <- [traverse (overDates (later by)) vs] ] <&> snd
+  _ -> []
+ where
+  later by day = let (y, m, d) = Time.toGregorian day in calendarDay (y + by) (toInteger m) (toInteger d)
+
+-- | Each date in a value, with the value where that is a day earlier, and where
+-- it is a day later.
+dayEitherSide :: Expr Resolved -> [(Time.Day, Expr Resolved, Expr Resolved)]
+dayEitherSide v = [ (day, moved k (-1), moved k 1) | (k, day) <- zip [0 ..] (datesIn v) ]
+ where
+  moved :: Int -> Integer -> Expr Resolved
+  moved k by = evalState (overDates (\day -> state \i -> (if i == k then Time.addDays by day else day, i + 1)) v) 0
 
 -- | A value a step simpler to read, in every way there is, the biggest step
 -- first: a list without some of its items, and a number that is 0, positive,
@@ -264,11 +357,12 @@ sampleValues :: Obligation -> Sort -> [Expr Resolved]
 sampleValues ob = map (.svExpr) . samplesOver ob Set.empty (nubOrd (0 : concat [ [r, r - 1, r + 1] | r <- ob.obLiterals ]))
 
 -- | The dates tried: each the rule writes, with the days either side of it,
--- then a few whose place in the month or the year is an edge, and last those
--- where a rule of dates most often goes wrong: 1900, which has no 29 February,
--- year 0, which has one, and a year before it.
+-- then a few whose place in the month or the year is an edge, such as those
+-- that a month or a year later is a day there is not, and last those where a
+-- rule of dates most often goes wrong: 1900, which has no 29 February, year 0,
+-- which has one, and a year before it.
 sampleDates :: Obligation -> [Integer]
-sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial [(2025, 1, 15), (2024, 2, 29), (2025, 12, 31), (2000, 1, 1), (1900, 2, 28), (0, 2, 29), (-1, 12, 31)])
+sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial [(2025, 1, 15), (2024, 2, 29), (2025, 1, 31), (2025, 12, 31), (2000, 1, 1), (1900, 2, 28), (0, 2, 29), (-1, 12, 31)])
  where
   serial (y, m, d) = serialOfDay (Time.fromGregorian y m d)
 
@@ -341,7 +435,7 @@ samplesOver ob once numbers = toList . goS (2 :: Int)
     SReal -> numberValues
     SDate -> dateValues
     SText -> textValues
-    SOther t -> Seq.singleton (one (noValue t))
+    SOther t -> Seq.fromList (map one (otherValues t))
     s@(SData _ _) -> memoS MapLazy.! (max 0 (min 2 depth), s)
   boolValues = Seq.fromList [leaf TC.trueRef, leaf TC.falseRef]
   numberValues = Seq.fromList (map (one . numeral) numbers)
@@ -349,6 +443,12 @@ samplesOver ob once numbers = toList . goS (2 :: Int)
   textValues = Seq.fromList (map (one . text) texts)
   dates = sampleDates ob
   texts = sampleTexts ob
+  -- midnight, noon, and the last second of a day
+  otherValues = \case
+    "TIME" -> mapMaybe timeValue secondsTried
+    "DATETIME" -> catMaybes [ momentValue (fromInteger d + s / 86400) | (d, s) <- zip dates (cycle secondsTried) ]
+    t -> [noValue t]
+  secondsTried = [0, 43200, 86399]
   one = SampleValue 1 IntSet.empty
   -- lazy: a value is made only when something asks for its sort. Every sort
   -- 'goS' is asked for is a key: a datatype is registered in 'obDatatypes' before
@@ -408,7 +508,7 @@ samplesOver ob once numbers = toList . goS (2 :: Int)
     SReal -> map (one . numeral) (take 1 (drop j numbers))
     SDate -> map (one . dateValue) (take 1 (drop j dates))
     SText -> map (one . text) (take 1 (drop j texts))
-    SOther t -> [one (noValue t)]
+    SOther t -> take 1 (map one (drop (j `mod` length (otherValues t)) (otherValues t)))
     s@(SData _ _)
       | Set.member s seen -> []
       | otherwise -> map snd (smallestCtors j seen s)

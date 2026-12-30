@@ -109,7 +109,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
-import L4.Utils.Calendar (calendarDay)
+import L4.Utils.Calendar (calendarDay, formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
 import qualified Data.IntMap.Strict as IntMap
@@ -3898,11 +3898,6 @@ coerceToString val = case val of
         userException $ UserError $
           "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
-formatDateIso :: Time.Day -> Text
-formatDateIso day =
-  let (year, month, dayOfMonth) = Time.toGregorian day
-  in formatDateParts (fromIntegral year) (fromIntegral month) (fromIntegral dayOfMonth)
-
 isDateConstructor :: Resolved -> Bool
 isDateConstructor con =
   Text.toUpper (nameToText (TypeCheck.getName con)) == "DATE"
@@ -3913,16 +3908,6 @@ runDateToString dayNum monthNum yearNum = do
   monthInt <- expectWhole "Expected an integer month" monthNum
   yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-formatDateParts :: Integer -> Integer -> Integer -> Text
-formatDateParts year month day =
-  pad 4 year <> "-" <> pad 2 month <> "-" <> pad 2 day
-  where
-    pad width v =
-      let raw = Text.textShow v
-      in if Text.length raw >= width
-           then raw
-           else Text.replicate (width - Text.length raw) "0" <> raw
 
 -- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
 -- which nobody acted in, is written as NOTHING is, null.

@@ -1,0 +1,27 @@
+-- Rules that turn with a day.
+
+IMPORT daydate
+
+DECLARE Tenant HAS
+    name                 IS A STRING
+    `date of birth`      IS A DATE
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`the reply is` MEANS
+    IF `the reply` AT MOST `the notice` PLUS 30
+    THEN "in time"
+    ELSE IF `the reply` AT MOST `add months` `the notice` 2
+         THEN "late"
+         ELSE "too late"
+
+GIVEN `the tenant` IS A Tenant
+      `the day`    IS A DATE
+GIVETH A BOOLEAN
+`may sign on` MEANS `the day` AT LEAST `add years` (`the tenant`'s `date of birth`) 18
+
+GIVEN `the day`  IS A DATE
+      `the rent` IS A NUMBER
+GIVETH A BOOLEAN
+`is due` MEANS DATE_DAY `the day` EQUALS 1 AND `the rent` GREATER THAN 0

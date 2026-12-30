@@ -34,7 +34,7 @@ It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested,
 | `--emit-smt FOLDER` | writes the questions for the solver to files, and stops                                |
 | `--json`            | prints the report as JSON                                                              |
 | `--color WHEN`      | `auto`, `always` or `never`                                                            |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use                                               |
+| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use; without it, a claim is about any `TODAY`     |
 
 ## Exit status
 

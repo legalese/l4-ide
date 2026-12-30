@@ -14,6 +14,16 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 - **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
 - **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
+- **Check a deadline.** For a condition that depends on a date, the report shows the day it changes, with the day before and the day after. Compare these with what the law says about the last day.
+
+  ```text
+  the days around the edge of c1, at the notice = 29 December 2004
+    the reply = 27 January 2005  T  gives "in time"
+    the reply = 28 January 2005  T  gives "in time"
+    the reply = 29 January 2005  F  gives "late"
+  ```
+
+- **Decide what a missing day means.** One month after 31 January, or the 18th birthday of someone born on 29 February, is a day that may not exist. `add months` and `add years` take the last day of the month. The report says where taking the next day would change a condition, so that you can check what the law intends.
 - **Cover the conditions that are `left out`.** The report names them. It leaves some out when a rule has more than 12, or when they are inside a local definition or function with inputs of its own. Move them to a rule of their own to cover them all.
 - **Look at longer lists.** When the report says that a combination may be missing, raise `--depth`.
 - **Cover a rule that is `not covered`.** The report says why, and what to change.

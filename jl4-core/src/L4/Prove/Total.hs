@@ -47,7 +47,7 @@ data Answers
   deriving stock (Eq, Ord)
 
 -- | ... for all values of these inputs.
-answersOf :: ProveEnv -> [Resolved] -> Expr Resolved -> Answers
+answersOf :: ProveEnv -> [Unique] -> Expr Resolved -> Answers
 answersOf penv inputs e0
   | not (all answers nodes && all ends (stronglyConnComp calls)) = Perhaps
   | underPattern e0 = WhereItMatches
@@ -74,7 +74,7 @@ answersOf penv inputs e0
     LetIn _ ds _ -> ds
     _ -> []
   -- what is given: an input, or what a pattern or a function names
-  given = Set.fromList (map getUnique inputs <> concatMap fst (Map.elems definitions) <> [ u | b <- bodies, Def u _ <- toList b ])
+  given = Set.fromList (inputs <> concatMap fst (Map.elems definitions) <> [ u | b <- bodies, Def u _ <- toList b ])
 
   -- no node can raise or REFUSE, once its parts give a value
   answers e = case e of
@@ -122,7 +122,10 @@ answersOf penv inputs e0
     Nothing -> Map.member (getUnique r) definitions
   neverFail = Set.fromList $ map fst textFunctions <>
     [ TC.trueUnique, TC.falseUnique, TC.floorUnique, TC.ceilingUnique, TC.roundUnique, TC.isIntegerUnique
-    , TC.dateSerialUnique, TC.dateDayUnique, TC.dateMonthUnique, TC.dateYearUnique ]
+    , TC.dateSerialUnique, TC.dateFromSerialUnique, TC.dateDayUnique, TC.dateMonthUnique, TC.dateYearUnique
+    , TC.datetimeDateUnique, TC.datetimeTimeUnique, TC.datetimeSerialUnique
+    , TC.timeHourUnique, TC.timeMinuteUnique, TC.timeSecondUnique, TC.timeToSerialUnique ]
+    <> [ TC.todaySerialUnique | isJust penv.peTimezone ]
 
   -- a definition that comes back to itself has to be nearer the end of one of
   -- its inputs each time
