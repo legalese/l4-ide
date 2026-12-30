@@ -69,9 +69,8 @@ The model refuses to answer:
   YMD: the year is not a whole number
 ```
 
-(`Date 1 7 2026.5` stops with an internal error, "DATE_FROM_DMY expects integer year", where `YMD` refuses.)
-`YMD` checks the month first, then the year, then the day, and gives the reason of the first that is wrong.
-A wrong month gives the month's reason, even when the year or the day is wrong too, and a wrong year gives the year's reason, even when the day is wrong too.
+(`Date 1 7 2026.5` is an error, where `YMD` refuses.)
+`YMD` checks the month, then the year, then the day, and gives the reason of the first that is wrong.
 `Year month day` is another name for `YMD`.
 
 What to know before using `YMD`:

@@ -221,6 +221,8 @@ export interface L4AnalysisOptions {
   all?: boolean
   /** Seconds for each solver call and evaluation. */
   timeout?: number
+  /** How many steps of a rule that calls itself the solver is told. */
+  depth?: number
   /** Also list what a contract did with each event. */
   steps?: boolean
 }

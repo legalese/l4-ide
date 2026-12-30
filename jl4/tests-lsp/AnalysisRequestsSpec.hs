@@ -53,9 +53,10 @@ import HangupHeard (withHangupHeard)
 
 import Test.Hspec
 
--- | One assertion for @l4/prove@ to give the solver.
+-- | One assertion for @l4/prove@ to give the solver. It holds, so that the
+-- evaluator finds no counterexample where the solver gives no answer.
 rules :: Text
-rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `the amount`\n"
+rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` AT LEAST FLOOR `the amount`\n"
 
 -- | For a hover: an assertion over an ASSUME that holds (line 2, from 0), and
 -- one the evaluator decides (line 4).
@@ -625,8 +626,8 @@ spec = describe "the analysis requests" do
       lookup 4 byId `shouldBe` Just Nothing
       solverEnds server `shouldReturn` True
 
-  -- l4/verify's report is pure: it must be worked out before the request
-  -- returns, not while the answer is sent, where it held up every message.
+  -- l4/verify's report must be worked out before the request returns, not
+  -- while the answer is sent, where it held up every message.
   it "works out a long l4/verify on the request's own thread: other requests are answered meanwhile, and a cancel stops it" do
     withStandInSolver [] \server -> do
       open server "slow" 1 slowRules
@@ -775,7 +776,9 @@ spec = describe "the analysis requests" do
     it "has nothing to do for a file with contracts and no #TRACE, and does not list them" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "sale" 1 sale
-        textOf server 2 "sale" `shouldReturn` "No #TRACE directives found in this file. Nothing to do."
+        t <- textOf server 2 "sale"
+        t `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `Text.isPrefixOf`)
+        t `shouldNotSatisfy` ("Buyer" `Text.isInfixOf`)
     it "makes no outbound call" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "calls" 1 (Text.unlines
@@ -855,6 +858,21 @@ spec = describe "the analysis requests" do
         hover server 2 2 10
         answer <- nextAnswer server 30
         (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
+        wasAsked server `shouldReturn` True
+
+    -- a text is only a place in an order to the solver, so its script is the
+    -- same for another text
+    it "asks again when only a text in the #ASSERT has changed" do
+      withAnsweringSolver \server -> do
+        let about state = "ASSUME `the state` IS A STRING\n\n#ASSERT (NOT `the state` EQUALS \"" <> state <> "\") OR `the state` EQUALS \"" <> state <> "\"\n"
+        open server "rules" 1 (about "Texas")
+        hover server 2 2 10
+        _ <- nextAnswer server 30
+        wasAsked server `shouldReturn` True
+        removeFile (server.root </> "z3.in")
+        change server "rules" 2 (about "Ohio")
+        hover server 3 2 10
+        _ <- nextAnswer server 30
         wasAsked server `shouldReturn` True
 
     it "asks no solver about anything but such an #ASSERT, and adds nothing there" do

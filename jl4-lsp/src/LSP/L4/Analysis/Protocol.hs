@@ -4,15 +4,6 @@
 -- the same name runs (for @l4/obligations@ that is @l4 lts@), on the file as
 -- the server has it (unsaved edits included), and answers with the command's
 -- JSON report and its text report, uncoloured.
--- That is so on main. On unstable, since the sync of 2026-12-19 (D1 of
--- legalese/l4-ide#1121), the reports of @l4 coverage@ and @l4 prove@ are their
--- own, and so are their analyses; "the command" below means main's for those.
--- @l4/verify@ is @l4 verify@ again (decided by Claude 2026-12-26, pending Meng's
--- review): one analysis, "LSP.L4.Analysis.Verify", which the command prints and
--- the request answers with, held to each other by l4-lsp-test.
--- The verdicts of @l4/prove@ are the command's: both ask "L4.Prove.Engine".
--- @l4/obligations@ lists with "L4.Lts.List", as @l4 lts@ does, under the same
--- refusal of a file that reads the norm log.
 --
 -- The parameters are the command's options, named as JSON names them, and are
 -- held to the same bounds: a value the command would refuse is refused here,
@@ -51,11 +42,13 @@ import L4.Parser.SrcSpan (SrcPos, SrcRange)
 
 import LSP.L4.Inspector (parseSrcPos, srcRangeToJson)
 
+import L4.Prove.Lower (maxDepth)
+
 import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
 import LSP.L4.Analysis.Obligations (ObligationsConfig (..), defaultObligationsConfig)
 import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
 import LSP.L4.Analysis.Report (serverSurface)
-import LSP.L4.Analysis.Solver (SolverKind (..), kindName, readSolverKind, twiceNamed)
+import LSP.L4.Analysis.Solver (kindName, readSolverKind, twiceNamed)
 import LSP.L4.Analysis.Verify (VerifyConfig (..), defaultVerifyConfig)
 
 type VerifyMethodName = "l4/verify"
@@ -71,17 +64,15 @@ data VerifyParams = VerifyParams
     -- ^ the @--decision@ names; none means every decision
   , maxNodes      :: Maybe Int
     -- ^ @--max-nodes@
+  , effort        :: Maybe Int
+    -- ^ @--effort@
   , coalesceAtoms :: Maybe Bool
     -- ^ 'False' for @--no-coalesce-atoms@
-  , failOnMayRefuse :: Maybe Bool
-    -- ^ 'True' for @--fail-on-may-refuse@: the report's @ok@ is false, as the
-    -- command's exit status is 1, where a rule may refuse, analysed or not (the name is
-    -- decided by Claude 2026-12-26, pending Meng's review)
   }
 
 instance Aeson.FromJSON VerifyParams where
   parseJSON = Aeson.withObject "VerifyParams" \o ->
-    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms" <*> o .:? "failOnMayRefuse"
+    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "effort" <*> o .:? "coalesceAtoms"
 
 -- | @l4/coverage@: as @l4 coverage@.
 data CoverageParams = CoverageParams
@@ -92,11 +83,13 @@ data CoverageParams = CoverageParams
     -- ^ @--all@, named @all@ in JSON
   , timeout      :: Maybe Int
     -- ^ @--timeout@, in seconds
+  , depth        :: Maybe Int
+    -- ^ @--depth@
   }
 
 instance Aeson.FromJSON CoverageParams where
   parseJSON = Aeson.withObject "CoverageParams" \o ->
-    CoverageParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "all" <*> o .:? "timeout"
+    CoverageParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "all" <*> o .:? "timeout" <*> o .:? "depth"
 
 -- | @l4/prove@: as @l4 prove@, without @--emit-smt@, which writes files.
 data ProveParams = ProveParams
@@ -104,26 +97,31 @@ data ProveParams = ProveParams
   , timeout      :: Maybe Int
     -- ^ @--timeout@, in seconds
   , solvers      :: Maybe [Text]
-    -- ^ @--solver@, in order: at most two of @z3@, @cvc5@ and @axeyum@; without
-    -- it, those of the reader's setting
+    -- ^ @--solver@, in order: @z3@ and @cvc5@
+  , depth        :: Maybe Int
+    -- ^ @--depth@
+  , everyRule    :: Maybe Bool
+    -- ^ @--all@, named @all@ in JSON
   }
 
 instance Aeson.FromJSON ProveParams where
   parseJSON = Aeson.withObject "ProveParams" \o ->
-    ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers"
+    ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers" <*> o .:? "depth" <*> o .:? "all"
 
--- | @l4/obligations@: as @l4 lts@ on the file's own @#TRACE@s. There is no
+-- | @l4/obligations@: as @l4 lts@. There is no
 -- parameter for @--contract@: a request reads the file as the client has it,
 -- and a client that wants another contract listed writes a @#TRACE@ of it.
 data ObligationsParams = ObligationsParams
   { textDocument :: TextDocumentIdentifier
   , steps        :: Maybe Bool
     -- ^ @--steps@
+  , everyContract :: Maybe Bool
+    -- ^ @--all@, named @all@ in JSON
   }
 
 instance Aeson.FromJSON ObligationsParams where
   parseJSON = Aeson.withObject "ObligationsParams" \o ->
-    ObligationsParams <$> o .: "textDocument" <*> o .:? "steps"
+    ObligationsParams <$> o .: "textDocument" <*> o .:? "steps" <*> o .:? "all"
 
 -- | @l4/proveAssertion@: the @#ASSERT@ that starts at @srcPos@ (1-based, as
 -- @l4/evalDirectiveResult@ takes it).
@@ -142,15 +140,17 @@ instance Aeson.FromJSON ProveAssertionParams where
 verifyConfigFrom :: VerifyParams -> Either Text VerifyConfig
 verifyConfigFrom p = do
   let def = defaultVerifyConfig serverSurface
-  nodes <- case p.maxNodes of
-    Nothing -> Right def.maxNodes
-    Just n | n > 0 -> Right n
-    Just n -> Left ("maxNodes must be a positive whole number, not " <> tshow n)
+  let positive name usual = \case
+        Nothing -> Right usual
+        Just n | n > 0 -> Right n
+        Just n -> Left (name <> " must be a positive whole number, not " <> tshow n)
+  nodes <- positive "maxNodes" def.maxNodes p.maxNodes
+  tries <- positive "effort" def.effort p.effort
   pure VerifyConfig
     { decisions = fromMaybe [] p.decisions
     , coalesceAtoms = fromMaybe def.coalesceAtoms p.coalesceAtoms
     , maxNodes = nodes
-    , failOnMayRefuse = fromMaybe def.failOnMayRefuse p.failOnMayRefuse
+    , effort = tries
     , surface = def.surface
     }
 
@@ -158,31 +158,40 @@ coverageConfigFrom :: CoverageParams -> Either Text CoverageConfig
 coverageConfigFrom p = do
   let def = defaultCoverageConfig serverSurface
   secs <- timeoutFrom def.timeout p.timeout
+  deep <- depthFrom def.depth p.depth
   pure CoverageConfig
     { decisions = fromMaybe [] p.decisions
     , showAll = fromMaybe def.showAll p.showAll
     , timeout = secs
+    , depth = deep
     , surface = def.surface
     }
 
--- | A request that names no solver has those of the reader's setting
--- ('LSP.L4.Analysis.Prove.settingSolvers').
-proveConfigFrom :: Either Text [SolverKind] -> ProveParams -> Either Text ProveConfig
-proveConfigFrom setting p = do
+proveConfigFrom :: ProveParams -> Either Text ProveConfig
+proveConfigFrom p = do
   let def = defaultProveConfig serverSurface
   secs <- timeoutFrom def.timeout p.timeout
-  kinds <- traverse (first Text.pack . readSolverKind [Z3, Cvc5, Axeyum] . Text.unpack) (fromMaybe [] p.solvers)
+  kinds <- traverse (first Text.pack . readSolverKind . Text.unpack) (fromMaybe [] p.solvers)
   for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
-  when (length kinds > 2) $ Left "solvers names three, and at most two are asked"
+  deep <- depthFrom def.depth p.depth
   pure ProveConfig
     { timeout = secs
-    , total = def.total
-    , solvers = if null kinds then setting else Right kinds
+    , depth = deep
+    , everyRule = fromMaybe def.everyRule p.everyRule
+    , solvers = kinds
     , surface = def.surface
     }
 
 obligationsConfigFrom :: ObligationsParams -> Either Text ObligationsConfig
-obligationsConfigFrom p = Right ObligationsConfig {showSteps = fromMaybe defaultObligationsConfig.showSteps p.steps}
+obligationsConfigFrom p = Right ObligationsConfig
+  { showSteps = fromMaybe def.showSteps p.steps
+  , contracts = []
+  , everyContract = fromMaybe def.everyContract p.everyContract
+  , ahead = def.ahead
+  , surface = def.surface
+  }
+ where
+  def = defaultObligationsConfig serverSurface
 
 -- | A timeout as @--timeout@ takes it: whole seconds from 1 to 86400.
 timeoutFrom :: Int -> Maybe Int -> Either Text Int
@@ -190,6 +199,13 @@ timeoutFrom def = \case
   Nothing -> Right def
   Just n | n > 0 && n <= 86400 -> Right n
   Just n -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> tshow n)
+
+-- | A depth as @--depth@ takes it: from 1 to 'maxDepth'.
+depthFrom :: Int -> Maybe Int -> Either Text Int
+depthFrom def = \case
+  Nothing -> Right def
+  Just n | n > 0 && n <= maxDepth -> Right n
+  Just n -> Left ("depth must be a whole number between 1 and " <> tshow maxDepth <> ", not " <> tshow n)
 
 -- | What every analysis request answers: the report, as the command's
 -- @--json@ gives it, and the same report as text.
@@ -206,8 +222,8 @@ instance NFData AnalysisResult where
 instance Aeson.ToJSON AnalysisResult where
   toJSON r = Aeson.object ["report" .= r.report, "text" .= r.text]
 
--- | What @l4/proveAssertion@ answers: the verdict's word (proved, vacuous,
--- refuted, unknown or DEFECT), the verdict as plain text, and the assertion's range.
+-- | What @l4/proveAssertion@ answers: the verdict's word (proved, refuted,
+-- unknown or DEFECT), the verdict as plain text, and the assertion's range.
 -- It answers null when no @#ASSERT@ starts there, when the evaluator decides
 -- the one that does, or when the file does not check.
 data ProveAssertionResult = ProveAssertionResult

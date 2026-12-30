@@ -1,5 +1,6 @@
 import {
   mergeSources,
+  promptWords,
   sourcesLabel,
   type AiChatAttachment,
   type AiChatInjectParams,
@@ -213,7 +214,7 @@ export class ChatService {
       this.titles.set(
         turnId,
         this.opts.aiClient
-          .summarizeTitle(params.text, {
+          .summarizeTitle(promptWords(params.text), {
             signal: AbortSignal.timeout(
               this.opts.titleTimeoutMs ?? TITLE_TIMEOUT_MS
             ),
@@ -1351,7 +1352,7 @@ export class ChatService {
 }
 
 function titleFromUserMessage(text: string): string {
-  return text.trim().slice(0, 80) || 'New session'
+  return promptWords(text).trim().slice(0, 80) || 'New session'
 }
 
 /**

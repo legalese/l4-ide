@@ -1,0 +1,20 @@
+`the event as JSON` with `EVENT` with `Person` with Ann, `delivery` and 3
+`the event as JSON` with `EVENT` with `Person` with Ann, `payment` with 12.5 and the sum of 3 and 1
+`the event as JSON` with `WAITUNTIL` with 10
+`the event as JSON` with `put together` with `WAITUNTIL` with 10 and `EVENT` with `Person` with Ann, `delivery` and 3
+`the event as JSON` with `put together` with `EVENT` with `Person` with Ann, `delivery` and 3 and `WAITUNTIL` with 10
+`JSONENCODE` with party Ann did list of 1 and 2 at 3
+`JSONENCODE` with `EVENT` with `JUST` with Ann, `LEFT` with 5 and 3
+`JSONENCODE` with list of `EVENT` with Ann, `delivery` and 3 and `WAITUNTIL` with 10
+`JSONENCODE` with `log entry` where `note` is paid and `event` is `EVENT` with `Person` with Ann, `payment` with 5 and 3
+`the event in` with {"party": {"name": "Ann"}, "action": {"payment": {"amount": 5}}, "at": 3}
+`reads back` with `EVENT` with `Person` with Ann, `delivery` and 3
+`reads back` with `EVENT` with `Person` with Ann, `payment` with 12.5 and 3
+`reads back` with `WAITUNTIL` with 10
+`Ann pays, given` with {"party": {"name": "Ann"}, "action": {"payment": {"amount": 5}}, "at": 3}
+`Ann pays, given` with {"party": null, "action": null, "at": 10}
+`nobody named`
+`the event in` with {"party": null, "action": "delivery", "at": 3}
+`the event in` with {"party": {"name": "Ann"}, "action": "delivery"}
+`the event in` with {"at": 3}
+`the event in` with "delivery"

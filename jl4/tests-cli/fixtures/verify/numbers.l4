@@ -1,0 +1,43 @@
+-- Conditions about the same number, date or choice, which exclude or cover each
+-- other though no word of them is the same.
+IMPORT daydate
+
+DECLARE Colour IS ONE OF red, green, blue
+
+DECLARE Person HAS
+  age IS A NUMBER
+  born IS A DATE
+  `is a member` IS A BOOLEAN
+
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`is young and old` person MEANS person's age GREATER THAN 18 AND person's age LESS THAN 16
+
+GIVEN day IS A DATE
+GIVETH A BOOLEAN
+`is in the window` day MEANS day AT LEAST (Date 1 1 2025) AND day LESS THAN (Date 1 1 2024)
+
+GIVEN person IS A Person
+GIVETH A BOOLEAN
+`is a senior member` person MEANS
+      person's age GREATER THAN 65
+  AND person's age GREATER THAN 18
+  AND person's `is a member`
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is below, at or above nought` n MEANS n LESS THAN 0 OR n EQUALS 0 OR n GREATER THAN 0
+
+GIVEN colour IS A Colour
+GIVETH A BOOLEAN
+`is red and blue` colour MEANS colour EQUALS red AND colour EQUALS blue
+
+-- nothing to find: the conditions are about different things
+GIVEN person IS A Person
+      other IS A Person
+GIVETH A BOOLEAN
+`is older and younger` person other MEANS person's age GREATER THAN 18 AND other's age LESS THAN 16
+
+-- nothing to find: no input decides these, so whoever set the rate knows
+`the rate` MEANS 5
+`the rate is high and low` MEANS `the rate` GREATER THAN 10 AND `the rate` LESS THAN 1

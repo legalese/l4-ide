@@ -32,6 +32,9 @@ module L4.Cli.Common
   , runOneshot
   , runOneshotWithDiagnostics
   , runOneshotVerbose
+  , loadForAnalysis
+  , noteLeftOut
+  , depthOption
   , hasBlockingError
   , refuseUnlessClosureChecks
 
@@ -70,6 +73,7 @@ module L4.Cli.Common
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
+import Control.Monad (unless)
 import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as TextEncoding
 import Data.Maybe (catMaybes, isNothing)
@@ -88,11 +92,12 @@ import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBufferin
 import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
 import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import Control.Applicative ((<|>))
-import Control.Monad (unless, when)
+import Control.Monad (when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
 import LSP.Core.Types.Location (normalizeFilePath)
 import LSP.L4.BlockingErrors (hasBlockingError, isBlockingDiagnostic)
+import LSP.L4.Analysis.Load (LeftOut)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
 import qualified LSP.L4.SharedSession as SharedSession
@@ -111,6 +116,7 @@ import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
 import qualified LSP.L4.Rules as Rules
+import L4.Prove.Lower (defaultDepth, maxDepth)
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
@@ -490,6 +496,38 @@ runOneshotWithDiagnostics evalConfig fp act = do
   (diags, res) <- Oneshot.oneshotL4ActionWithDiags filteredRec evalConfig fp act
   rawErrs <- getLog
   pure (filter (not . isProgressChatter) rawErrs, diags, res)
+
+-- | The file an analysis is given, or, for one that cannot be read as L4, what
+-- the pipeline said of it. What does not check is left out of it
+-- ("LSP.L4.Analysis.Load").
+--
+-- With what the pipeline said of it, which 'noteLeftOut' shows.
+loadForAnalysis :: EvalConfig -> FilePath -> (NormalizedUri -> Action (Maybe a)) -> IO (Either [Text] ([Text], a))
+loadForAnalysis evalConfig fp loader = do
+  (errs, _, res) <- runOneshotWithDiagnostics evalConfig fp \nfp -> do
+    _ <- Shake.addVirtualFileFromFS nfp
+    loader (normalizedFilePathToUri nfp)
+  pure (maybe (Left errs) (Right . (errs,)) res)
+
+-- | For a file with errors, those errors, as 'l4 check' shows them, and that
+-- the report is on the rest.
+noteLeftOut :: Text -> FilePath -> [Text] -> [LeftOut] -> IO ()
+noteLeftOut cmd fp errs leftOut = unless (null leftOut) $ putDiagnostics
+  (errs <> [cmd <> ": " <> Text.pack fp <> " could not be checked in full: what has an error, and what reads that, is left out of the report"])
+
+-- | @--depth@, for the analyses that write recursion out.
+depthOption :: Options.Parser Int
+depthOption = option (eitherReader readDepth)
+  ( long "depth"
+ <> metavar "N"
+ <> Options.value defaultDepth
+ <> Options.showDefault
+ <> help ("Follow a rule that calls itself, or walks along a list, this many steps (1 to " <> show maxDepth <> "); more takes longer")
+  )
+ where
+  readDepth s = case reads s of
+    [(n, "")] | n > 0 && n <= maxDepth -> Right n
+    _ -> Left ("--depth must be a whole number between 1 and " <> show maxDepth <> ", not " <> s)
 
 -- | The recorder a command collects the pipeline's log with, as text, without
 -- its Debug-priority messages.

@@ -54,6 +54,7 @@ import {
   type AiCloudStartPhase,
   type AiChatAttachment,
   type AiMcpServersState,
+  type LeadingBlock,
   type AiConversation,
   type AiConversationSummary,
   type AiChatMessage,
@@ -464,6 +465,9 @@ export function createAiChatStore(
   // or by `newConversation()`. Keeping it out of `draftsByConv`
   // means the map only ever holds drafts keyed by real server ids.
   let pendingDraft = $state<string>('')
+  // Instructions a "Get started" button put with that draft, sent ahead
+  // of the user's words. They live and go with it.
+  let pendingInstructions = $state<LeadingBlock | null>(null)
   // Version counter bumped whenever an *external* caller (Get Started
   // seed button, right-click "Ask Legalese AI about this" command, the
   // AiChatSeedDraft host notification) writes the draft via
@@ -546,7 +550,10 @@ export function createAiChatStore(
    *  (the standalone slot). Called after a successful submit. */
   function clearCurrentDraft(): void {
     if (currentId) delete draftsByConv[currentId]
-    else pendingDraft = ''
+    else {
+      pendingDraft = ''
+      pendingInstructions = null
+    }
   }
 
   async function refreshHistory(): Promise<void> {
@@ -2028,11 +2035,21 @@ export function createAiChatStore(
    * of `setDraft` whenever the caller is NOT the textarea's own
    * oninput — `setDraft` skips the version bump specifically to keep
    * keystrokes off the sync path.
+   *
+   * `instructions` go with the first prompt of a new conversation only;
+   * a draft without them drops those of the draft it replaces.
    */
-  function seedDraft(text: string): void {
+  function seedDraft(text: string, instructions?: LeadingBlock): void {
     if (currentId) draftsByConv[currentId] = text
-    else pendingDraft = text
+    else {
+      pendingDraft = text
+      pendingInstructions = instructions ?? null
+    }
     draftSeedVersion++
+  }
+
+  function removeInstructions(): void {
+    pendingInstructions = null
   }
 
   function getDraft(): string {
@@ -3012,7 +3029,11 @@ export function createAiChatStore(
     usageUnsubscribe,
     setDraft,
     seedDraft,
+    removeInstructions,
     getDraft,
+    get stagedInstructions() {
+      return currentId || deploymentBinding ? null : pendingInstructions
+    },
     attachExternal,
     get draftSeedVersion() {
       return draftSeedVersion
@@ -3166,8 +3187,11 @@ export type AiChatStore = {
   usageSubscribe: () => void
   usageUnsubscribe: () => void
   setDraft: (text: string) => void
-  seedDraft: (text: string) => void
+  seedDraft: (text: string, instructions?: LeadingBlock) => void
+  removeInstructions: () => void
   getDraft: () => string
+  /** Instructions that go ahead of the next prompt, if any. */
+  readonly stagedInstructions: LeadingBlock | null
   attachExternal: (att: AiChatAttachment) => void
   readonly draftSeedVersion: number
   searchMentions: (query: string) => Promise<AiMentionCandidate[]>

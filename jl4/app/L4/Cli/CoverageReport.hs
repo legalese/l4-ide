@@ -61,7 +61,7 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.Annotation (rangeOf)
-import L4.Coverage.Rungs (considerRungs, rungsOf)
+import L4.Coverage.RungsOurs (considerRungs, rungsOf)
 import L4.Parser.SrcSpan (SrcRange, prettySrcRange)
 import L4.Print (extractConstructorFieldNames, prettyLayout, prettyLayoutNF)
 import L4.Syntax
@@ -69,8 +69,8 @@ import qualified L4.TypeCheck as TC
 
 import L4.Cli.Common
 import L4.EvaluateLazy (EvalConfig)
-import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..), inSafeMode, readTimeoutSeconds, z3IfAny)
+import L4.Cli.CoverageEngine
+import L4.Cli.ProveShared (Solver (..), inSafeMode, readTimeoutSeconds, z3IfAny)
 
 ----------------------------------------------------------------------------
 -- The honest bound

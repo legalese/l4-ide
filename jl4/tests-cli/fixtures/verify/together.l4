@@ -1,0 +1,50 @@
+-- Conditions that exclude each other only three or more at a time.
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+      c IS A NUMBER
+GIVETH A BOOLEAN
+`in a circle` MEANS a LESS THAN b AND b LESS THAN c AND c LESS THAN a
+
+GIVEN salary IS A NUMBER
+      bonus IS A NUMBER
+      total IS A NUMBER
+GIVETH A BOOLEAN
+`is paid too little` MEANS
+      salary AT LEAST 3000
+  AND bonus AT LEAST 500
+  AND total EQUALS salary PLUS bonus
+  AND total LESS THAN 3400
+
+GIVEN salary IS A NUMBER
+      bonus IS A NUMBER
+      total IS A NUMBER
+GIVETH A BOOLEAN
+`is paid enough` MEANS
+      salary AT LEAST 3000
+  AND bonus AT LEAST 500
+  AND total EQUALS salary PLUS bonus
+  AND total LESS THAN 3600
+
+-- the last case is never reached: the three before it take every date order
+GIVEN start IS A NUMBER
+      middle IS A NUMBER
+      end IS A NUMBER
+GIVETH A STRING
+`the order` MEANS
+  BRANCH
+    IF start GREATER THAN middle THEN "wrong start"
+    IF middle GREATER THAN end THEN "wrong end"
+    IF start AT MOST end THEN "right"
+    IF start EQUALS end PLUS 1 THEN "nearly"
+    OTHERWISE "wrong"
+
+-- too hard for z3: x, y and z to the third power, and none is 0
+GIVEN x IS A NUMBER
+      y IS A NUMBER
+      z IS A NUMBER
+GIVETH A BOOLEAN
+`is a sum of cubes` MEANS
+      x TIMES x TIMES x PLUS y TIMES y TIMES y EQUALS z TIMES z TIMES z
+  AND FLOOR x EQUALS x AND FLOOR y EQUALS y AND FLOOR z EQUALS z
+  AND x GREATER THAN 0 AND y GREATER THAN 0 AND z GREATER THAN 0

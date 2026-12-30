@@ -49,7 +49,7 @@ Positions in a STRING count from 0.
 | `SUBSTRING`    | STRING, NUMBER, NUMBER | STRING         | `SUBSTRING text start length`: `SUBSTRING "hello" 1 3` is `"ell"` |
 | `REPLACE`      | STRING, STRING, STRING | STRING         | `REPLACE text old new`: every `old` replaced by `new`             |
 
-`STARTSWITH` and `ENDSWITH` are written as one word.
+`STARTSWITH` and `ENDSWITH` are written as one word. `SPLIT` and `REPLACE` need a text to look for: an empty one is an error.
 
 ## Dates
 

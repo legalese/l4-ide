@@ -81,8 +81,8 @@ export function isAssertion(body: string): boolean {
 }
 
 /** How a verdict colours its section: proved as a pass, refuted and DEFECT
- *  as a failure, unknown as neither, and so vacuous (it is proved, and says
- *  nothing) and any word this version does not know. */
+ *  as a failure, partial and unknown as neither, and so vacuous (an older
+ *  server's word) and any word this version does not know. */
 export function verdictSuccess(verdict: string): boolean | null {
   if (verdict === 'proved') return true
   if (verdict === 'refuted' || verdict === 'DEFECT') return false

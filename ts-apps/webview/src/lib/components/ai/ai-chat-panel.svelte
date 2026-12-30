@@ -43,6 +43,7 @@
   import MessageList from './message-list.svelte'
   import ChatInput from './chat-input.svelte'
   import EmptyState from './empty-state.svelte'
+  import type { GetStartedSeed } from './get-started'
   import SettingsPanel from './settings-panel.svelte'
   import DeploymentBanner from './deployment-banner.svelte'
   import CloudGitButton from './cloud-git-button.svelte'
@@ -242,7 +243,7 @@
     )
   })
 
-  async function onSeedSelect(seed: { prompt: string }): Promise<void> {
+  async function onSeedSelect(seed: GetStartedSeed): Promise<void> {
     // Every seed is document-driven: pop the file picker first, and
     // only once a file is attached pre-fill the prompt. Cancelling the
     // picker abandons the seed and leaves the input as it was. The
@@ -253,7 +254,11 @@
     // getDraft read.
     const res = await store.pickAttachment('text-or-pdf')
     if (!res.ok) return
-    store.seedDraft(seed.prompt)
+    if (!store.mcp) await store.refreshMcpServers()
+    const commons =
+      !!store.mcp?.allEnabled &&
+      store.mcp.servers.some((s) => s.name === 'Legalese Commons' && s.enabled)
+    store.seedDraft(seed.prompt, seed.instructions({ commons }))
     // Switch the "attach active file" chip off once a seed document
     // lands. Otherwise the first submit ships BOTH the editor's
     // active file AND the seed document as context — nearly

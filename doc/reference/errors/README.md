@@ -1275,7 +1275,8 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - `l4 run` prints the errors and no results, and exits with status 1.
   `l4 check` fails.
 - `l4 trace` says that evaluation failed.
-  `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+  `l4 explore` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+- `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts` still report on the rules that don't use what has an error, and exit with status 1.
 - The editor shows the errors and no new results for the file.
   A results panel that was open keeps the last results it had, as it does while a file has an error of its own.
   A decision graph of a rule in the file can still be drawn.

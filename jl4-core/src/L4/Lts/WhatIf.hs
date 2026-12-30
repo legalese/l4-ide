@@ -65,6 +65,7 @@ module L4.Lts.WhatIf
   , decidesOf
   , ruleNamed
   , withoutDirectives
+  , isContractType
     -- * The position: the trace as written, replayed
   , Position (..)
   , Pending (..)
@@ -394,6 +395,9 @@ notAContract wanted = \ case
   cs -> "`" <> wanted <> "` is not a contract: its rules have the types " <> Text.intercalate ", " (map typeAt cs) <> "."
   where
     typeAt c = maybe "unknown" prettyLayout c.ty <> " (line " <> lineOfRule c <> ")"
+
+isContractType :: EntityInfo -> Type' Resolved -> Bool
+isContractType info t = kindOfType info t == IsContract
 
 -- | The line a rule is defined on.
 lineOfRule :: NamedRule -> Text

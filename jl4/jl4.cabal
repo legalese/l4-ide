@@ -77,7 +77,10 @@ library l4-cli
     L4.Cli.Cloud
     L4.Cli.Common
     L4.Cli.Coverage
+    L4.Cli.CoverageEngine
     L4.Cli.CoverageReport
+    L4.Cli.ProveShared
+    L4.Cli.Style
     L4.Cli.Deploy
     L4.Cli.Docassemble
     L4.Cli.Explore
@@ -231,6 +234,9 @@ test-suite l4-cli-test
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.Lts
+    CliTest.Report
+    CliTest.Verify
     CliTest.CoverageDates
     CliTest.CoverageDayNumbers
     CliTest.DatedTrace

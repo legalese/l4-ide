@@ -19,7 +19,7 @@ l4 lts lts-list-example.l4
 ```
 
 ```
-saleContract — after 1 event, the clock stands at 2 (the #TRACE on line 27)
+`sale contract` — after 1 event, the clock stands at 2 (the #TRACE on line 23)
     PARTY Seller DOES delivery AT 2
   Standing: in progress.
 
@@ -31,12 +31,12 @@ saleContract — after 1 event, the clock stands at 2 (the #TRACE on line 27)
 
   What would move things along (neither ends nor breaches it):
     - nothing happens by 9 (the clock reaches 10) → then:
-          · Buyer MUST payment (EXACTLY 120) — due by 23 (13 from now)
+          · Buyer MUST payment 120 — due by 23 (13 from now)
 
   Next deadline: 9 (Buyer: payment OF 100)
 ```
 
-[What is owed now: `l4 lts`](../../../reference/regulative/lts-list.md) explains each part of the list.
+[Tracking regulative state](../../../reference/regulative/lts-list.md) explains each part of the list.
 
 ## Common tasks
 
@@ -45,29 +45,44 @@ saleContract — after 1 event, the clock stands at 2 (the #TRACE on line 27)
 - **See a contract at the start,** before anything has happened. The rule must take no inputs:
 
   ```bash
-  l4 lts lts-list-example.l4 --contract saleContract
+  l4 lts lts-list-example.l4 --contract 'sale contract'
+  ```
+
+- **See every contract in the file at the start,** with no `#TRACE` needed. A contract that takes inputs is shown with sample values, and no web requests are made:
+
+  ```bash
+  l4 lts lts-list-example.l4 --all
   ```
 
 - **See how it got here.** `--steps` adds what the contract did with each event.
 
+- **Find out whether it can still end well.** For a contract with more than one step to go, the list ends with **Looking further ahead**: the steps that complete it, and the step after which it is lost.
+
+  ```
+    Looking further ahead:
+      - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)
+      - once nothing happens by 5 (the clock reaches 6), it can only end in breach
+  ```
+
+  If it says `whatever anyone does or leaves undone, it ends in breach`, nobody can keep the contract. Look for duties that contradict each other.
+
 ## Options
 
-| Option             | What it does                                                                              |
-| ------------------ | ----------------------------------------------------------------------------------------- |
-| `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more         |
-| `--steps`          | adds what happened at each event                                                          |
-| `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#--json) |
-| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                  |
-
-It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
-It also takes `--max-memory-mb`.
+| Option             | What it does                                                                                   |
+| ------------------ | ---------------------------------------------------------------------------------------------- |
+| `--contract NAME`  | shows this rule at the start, instead of the file's `#TRACE`s; repeat it for more              |
+| `--all`            | also shows every contract that no `#TRACE` runs, at the start                                  |
+| `--ahead N`        | how many situations to look at for **Looking further ahead** (40; 0 leaves it out)             |
+| `--steps`          | adds what happened at each event                                                               |
+| `--json`           | prints the list as JSON; see [its keys](../../../reference/regulative/lts-list.md#json-output) |
+| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                       |
 
 ## Exit status
 
-| Status | Meaning                                                                        |
-| ------ | ------------------------------------------------------------------------------ |
-| 0      | the list is written, also when a contract is in breach or there is no `#TRACE` |
-| 1      | the file or an import has an error, or `--contract` names no rule it can show  |
+| Status | Meaning                                                                                                                          |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | the list is written, also when a contract is in breach or there is no `#TRACE`                                                   |
+| 1      | the file or an import has an error (the contracts that don't use it are still listed), or `--contract` names no rule it can show |
 
 ## Related pages
 

@@ -206,14 +206,16 @@ inlineLocalBindingsWhere wanted = transformOf (gplate @(Expr Resolved)) step
         body'  = unfoldOnce usable body
         -- A usable binding is dropped only once nothing refers to it any more. For
         -- a zero-arity binding that is always, because every reference has arity
-        -- zero; a parameterised one can still be referenced at another arity.
+        -- zero, so nothing is looked at to tell: a chain of them, each used twice
+        -- by the next, is exponential to walk once put in place. A parameterised
+        -- one can still be referenced at another arity.
         survivors =
           [ d
           | d <- ds
           , case d of
               LocalDecide _ dec
-                | Just (u, _) <- unfoldableDecide dec
-                , Map.member u usable -> u `Set.member` stillReferenced
+                | Just (u, MkUnfoldable params _) <- unfoldableDecide dec
+                , Map.member u usable -> not (null params) && u `Set.member` stillReferenced
               _ -> True
           ]
         stillReferenced = grow (callees body' <> foldMap callees kept)
@@ -632,16 +634,14 @@ pruneRecursive m = Map.withoutKeys m (Set.fromList [ u | u <- Map.keys m, u `Set
       | otherwise           = go (Set.insert u seen) (Set.toList (edges u) ++ us)
 
 -- | Unfold the definitions into each other until none calls another. The graph is
--- acyclic ('pruneRecursive'), so each round strictly reduces the number of
--- remaining calls and the iteration count is bounded.
+-- acyclic (see 'pruneRecursive'), so each is put into its callers once, with what
+-- it calls already in it. The copies are one term in memory: a chain in which each
+-- is used twice by the next is as large as it was written, and only a walk of what
+-- comes out is exponential.
 closeUnder :: Map.Map Unique Unfoldable -> Map.Map Unique Unfoldable
-closeUnder m0 = go (Map.size m0) m0
+closeUnder m = closed
   where
-    go n m
-      | n <= (0 :: Int) = m
-      | m' == m         = m
-      | otherwise       = go (n - 1) m'
-      where m' = Map.map (\ (MkUnfoldable ps e) -> MkUnfoldable ps (unfoldOnce m e)) m
+    closed = Map.map (\ (MkUnfoldable ps e) -> MkUnfoldable ps (unfoldOnce closed e)) m
 
 -- | One round of beta reduction. Every call @App _ r args@ whose callee is in the
 -- map /and whose argument count equals the callee's parameter count/ is replaced

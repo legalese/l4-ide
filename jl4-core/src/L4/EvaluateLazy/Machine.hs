@@ -167,7 +167,6 @@ import qualified Data.Sequence as Seq
 import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
@@ -454,6 +453,8 @@ data Frame =
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
   | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
+  | JsonEncodeEvent1 {- -} Reference Reference Reference -- party, action and time of an event; waiting for the party
+  | JsonEncodeEvent2 Reference {- -} Reference Reference -- the same; waiting for the action
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -2863,6 +2864,8 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeEvent1 {}           -> pure ()
+  JsonEncodeEvent2 {}           -> pure ()
   JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
@@ -6990,6 +6993,15 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
+  Just (JsonEncodeEvent1 party act time) -> do
+    party' <- nobodyAsNothing val party
+    pushFrame (JsonEncodeEvent2 party' act time)
+    continueRef act
+  Just (JsonEncodeEvent2 party act time) -> do
+    act' <- nobodyAsNothing val act
+    pushFrame (JsonEncodeConstructorFrame [] "party" [("action", act'), ("at", time)])
+    pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
+    continueRef party
   Just (UpdateThunk rf saved displaced) -> do
     -- Close this force's read span. LIFO frame discipline guarantees any
     -- scope/iterator frames pushed during the force were popped (restoring
@@ -10695,10 +10707,15 @@ expectInteger op n = do
     Nothing -> userException (NotAnInteger op n)
     Just i -> pure i
 
+-- | A number as a place in a text. One too long for an Int is a place past
+-- every text, and not the one it comes to as an Int.
+placeInText :: Rational -> Int
+placeInText = fromInteger . max (toInteger (minBound :: Int)) . min (toInteger (maxBound :: Int)) . floor
+
 expectWhole :: Text -> Rational -> Machine Integer
 expectWhole label n =
   case isInteger n of
-    Nothing -> internalException $ RuntimeTypeError label
+    Nothing -> userException $ UserError $ label <> ", but got: " <> prettyRatio n
     Just i -> pure i
 
 -- | Extract field names from a constructor's function type
@@ -10744,7 +10761,7 @@ extractFieldNamesAndTypes ty = case ty of
 cannotDecode :: DecodeAt -> Text -> Aeson.Value -> Text -> Machine a
 cannotDecode at typeName jsonValue why =
   userException $ UserError $
-    couldNotDecodeText (TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
+    couldNotDecodeText (TE.decodeUtf8 (BSL.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
 
 -- | Check if a constructor type is nullary (no arguments) and returns the given type
 -- Used for enum (ONE OF) type detection
@@ -10824,9 +10841,7 @@ escapeJson = Text.concatMap \case
 -- | Type-directed JSON decoding - uses type information to construct proper records
 decodeJsonToValueTyped :: Text -> Type' Resolved -> Machine WHNF
 decodeJsonToValueTyped jsonStr ty = do
-  let jsonBytes :: BS.ByteString
-      jsonBytes = TE.encodeUtf8 jsonStr
-  case Aeson.eitherDecodeStrict' jsonBytes of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -10952,6 +10967,30 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                   "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
                   _ -> Nothing
           _ -> Nothing
+
+    -- An EVENT is read in the form JSONENCODE writes. One with neither a party
+    -- nor an action is a WAITUNTIL. One with only one of the two null is read
+    -- at the types of its party and its action, so it is refused, unless that
+    -- type is a MAYBE: read as an event that nobody acted in, a null left by a
+    -- mistake would go unnoticed.
+    TyApp _anno eventRef [partyType, actType]
+      | getUnique eventRef == TypeCheck.eventUnique ->
+        case jsonValue of
+          Aeson.Object obj
+            | Just Aeson.Null <- KeyMap.lookup "party" obj
+            , Just Aeson.Null <- KeyMap.lookup "action" obj -> do
+                party <- allocateValue ValNeverMatchesParty
+                act <- allocateValue ValNeverMatchesAct
+                time <- decodeFields at TypeCheck.eventUnique [timeField] obj
+                pure $ ValConstructor TypeCheck.eventCRef (party : act : time)
+            | otherwise ->
+                ValConstructor TypeCheck.eventCRef
+                  <$> decodeFields at TypeCheck.eventUnique [("party", partyType), ("action", actType), timeField] obj
+          _ ->
+            userException $ UserError $
+              "Expected an EVENT written {\"party\": ..., \"action\": ..., \"at\": ...} but got: " <> jsonForMessage jsonValue
+      where
+        timeField = ("at", TypeCheck.number)
 
     -- A declared type given types (Box OF NUMBER): read as the type is, with
     -- what it is given put in place of its parameters in each constructor's
@@ -11268,6 +11307,12 @@ decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> A
 decodeConstructorFields at tyUnique conRef conType obj = do
   -- Extract BOTH field names AND types from the constructor type
   fieldNamesAndTypes <- extractFieldNamesAndTypes conType
+  ValConstructor conRef <$> decodeFields at tyUnique fieldNamesAndTypes obj
+
+-- | The fields of an object, each read by its type ('decodeConstructorFields',
+-- and an EVENT's three, which have no constructor type to take names from).
+decodeFields :: DecodeAt -> Unique -> [(Text, Type' Resolved)] -> Aeson.Object -> Machine [Reference]
+decodeFields at tyUnique fieldNamesAndTypes obj = do
   -- Decode each field from the JSON object WITH TYPE INFORMATION.
   -- Extra fields are ignored (Postel's Law), except in an
   -- object where a field took its default (below).
@@ -11344,8 +11389,7 @@ decodeConstructorFields at tyUnique conRef conType obj = do
       -- was refused above, with the others
       _ -> internalException $ RuntimeTypeError $
              "decoder: no value for field '" <> fieldTxt <> "'"
-  -- Construct the record with the decoded fields
-  pure $ ValConstructor conRef fieldRefs
+  pure fieldRefs
 
 -- | The error for the fields an object leaves out that nothing fills. One
 -- field keeps the message the documentation quotes; several are listed in it.
@@ -11417,7 +11461,7 @@ jsonListToWHNFTyped at = go (0 :: Int)
 
 decodeJsonToValue :: Text -> Machine WHNF
 decodeJsonToValue jsonStr = do
-  case Aeson.eitherDecodeStrict' (TE.encodeUtf8 jsonStr) of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -11444,6 +11488,30 @@ jsonValueToWHNF jsonValue = case jsonValue of
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | JSON as aeson reads it, unless a number in it has a power of ten too long
+-- for a machine integer, which aeson reads as another power
+-- ('powerOverflows').
+decodeJsonText :: Text -> Machine (Either String Aeson.Value)
+decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
+  -- a text that is not JSON is the caller's LEFT, whatever digits are in it
+  Left err -> pure (Left err)
+  Right value -> case overflowing json of
+    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+    Nothing -> pure (Right value)
+ where
+  overflowing t = case Text.uncons next of
+    Nothing -> Nothing
+    Just ('"', inside) -> overflowing (afterString inside)
+    _ | powerOverflows number -> Just number
+      | otherwise -> overflowing after
+   where
+    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
+  afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
+    Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
+    Just (_, after) -> after
+    Nothing -> ""
 
 -- | A JSON number, unless it is too long to write out ('fromScientific').
 jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
@@ -11568,18 +11636,10 @@ isDateConstructor con =
 
 runDateToString :: Rational -> Rational -> Rational -> Machine Config
 runDateToString dayNum monthNum yearNum = do
-  dayInt <- expectIntegerNamed "day" dayNum
-  monthInt <- expectIntegerNamed "month" monthNum
-  yearInt <- expectIntegerNamed "year" yearNum
+  dayInt <- expectWhole "Expected an integer day" dayNum
+  monthInt <- expectWhole "Expected an integer month" monthNum
+  yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
-
-expectIntegerNamed :: Text -> Rational -> Machine Integer
-expectIntegerNamed label n =
-  case isInteger n of
-    Just i -> pure i
-    Nothing ->
-      internalException $ RuntimeTypeError $
-        "Expected an integer " <> label <> " but got: " <> prettyRatio n
 
 formatDateParts :: Integer -> Integer -> Integer -> Text
 formatDateParts year month day =
@@ -11590,6 +11650,13 @@ formatDateParts year month day =
       in if Text.length raw >= width
            then raw
            else Text.replicate (width - Text.length raw) "0" <> raw
+
+-- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
+-- which nobody acted in, is written as NOTHING is, null.
+nobodyAsNothing :: WHNF -> Reference -> Machine Reference
+nobodyAsNothing val part
+  | isJust (waitUntilPart val) = allocateValue (ValConstructor TypeCheck.nothingRef [])
+  | otherwise                  = pure part
 
 runBuiltin :: WHNF -> UnaryBuiltinFun -> Maybe (Type' Resolved) -> Machine Config
 runBuiltin es op mTy = do
@@ -11619,6 +11686,11 @@ runBuiltin es op mTy = do
             -- JUST wraps a single value, evaluate it and encode
             pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
             continueRef field
+        -- EVENT is builtin and its arguments have no names to take from its
+        -- type, so they are given here.
+        ValEvent party act time -> do
+          pushFrame (JsonEncodeEvent1 party act time)
+          continueRef party
         ValConstructor conRef fields -> do
           -- Encode a constructor's fields as a JSON object with their names
           entityInfo <- getEntityInfo
@@ -11945,8 +12017,8 @@ runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
   start <- expectNumber val2
   len <- expectNumber val3
-  let startInt = floor start :: Int
-      lenInt = floor len :: Int
+  let startInt = placeInText start
+      lenInt = placeInText len
   -- Use Text.take and Text.drop for substring
   continueBackward $ ValString (Text.take lenInt (Text.drop startInt str))
 runTernaryBuiltin TernaryReplace val1 val2 val3 = do
@@ -11954,7 +12026,9 @@ runTernaryBuiltin TernaryReplace val1 val2 val3 = do
   old <- expectString val2
   new <- expectString val3
   -- Use Text.replace: replace needle replacement haystack
-  continueBackward $ ValString (Text.replace old new str)
+  if Text.null old
+    then userException $ UserError "REPLACE expects a text to look for, and was given an empty one"
+    else continueBackward $ ValString (Text.replace old new str)
 runTernaryBuiltin TernaryPost val1 val2 val3 = runPost val1 val2 val3
 runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dNum <- expectNumber dVal
@@ -12052,7 +12126,12 @@ runBinOp BinOpTrunc (ValNumber value) (ValNumber digits) =
           else
             let factor = scale (abs digitsInt)
             in fromInteger (truncate (value / factor)) * factor
-  in continueBackward $ ValNumber truncated
+  -- as many digits are worked out in full
+  in if abs digitsInt > fromIntegral largestPower
+       then userException $ UserError $
+              "TRUNC keeps at most " <> Text.textShow largestPower <> " decimal places, or cuts as many digits before them, but was asked for "
+              <> prettyRatio digits
+       else continueBackward $ ValNumber truncated
 runBinOp BinOpEquals val1             val2                       = runBinOpEquals val1 val2
 runBinOp BinOpLeq    (ValNumber num1) (ValNumber num2)           = continueBackward $ ValBool (num1 <= num2)
 runBinOp BinOpLeq    (ValString str1) (ValString str2)           = continueBackward $ ValBool (str1 <= str2)
@@ -12090,6 +12169,8 @@ runBinOp BinOpIndexOf    (ValString haystack) (ValString needle)
        then continueBackward $ ValNumber (-1)  -- not found
        else continueBackward $ ValNumber (fromIntegral $ Text.length before)
 -- SPLIT: STRING → STRING → LIST OF STRING
+runBinOp BinOpSplit      (ValString _)    (ValString "")    =
+  userException $ UserError "SPLIT expects a text to split at, and was given an empty one"
 runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   -- Text.splitOn returns [Text], convert to ValCons/ValNil list with proper allocation
   let parts = Text.splitOn delim text
@@ -12097,7 +12178,7 @@ runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   continueBackward listVal
 -- CHARAT: STRING → NUMBER → STRING
 runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
-  let i = floor idx :: Int
+  let i = placeInText idx
   in if i < 0 || i >= Text.length text
      then continueBackward $ ValString ""  -- Out of bounds returns empty string
      else continueBackward $ ValString (Text.singleton (Text.index text i))
@@ -14486,14 +14567,17 @@ toDateFormats =
 
 parseNumberText :: Text -> Maybe Rational
 parseNumberText raw
-  | powerOverflows = Nothing
+  | powerOverflows trimmed = Nothing
   | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
  where
   trimmed = Text.strip raw
-  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
-  -- that holds comes out as another: @5e18446744073709551617@ was 50
-  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
-  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
+
+-- | Has a number's power of ten more digits than a machine integer holds?
+-- 'readMaybe' and aeson read the power into an 'Int', and such a one comes out
+-- as another: @5e18446744073709551617@ was 50.
+powerOverflows :: Text -> Bool
+powerOverflows number = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+ where power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) number)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =

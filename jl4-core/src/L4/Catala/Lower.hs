@@ -64,7 +64,7 @@ import L4.API.EmbeddedLibraries (embeddedLibraryNames)
 import L4.Catala.Emit (renderCatType)
 import L4.Catala.Equivalence (EqvUnit (..), equivalenceUnit)
 import L4.Catala.IR
-import L4.Coverage.Rungs (cascadeArms, ladderAtoms, litConsiderArms, peelProvisos, plainName)
+import L4.Coverage.RungsOurs (cascadeArms, ladderAtoms, litConsiderArms, peelProvisos, plainName)
 import L4.Elaborate (elaborateUpdates)
 import L4.Export
   ( ExportedFunction (..), ParsedDesc (..), getExportedFunctions

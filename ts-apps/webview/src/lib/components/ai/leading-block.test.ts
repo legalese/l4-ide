@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'vitest'
-import { splitLeadingBlock } from './leading-block'
+import {
+  promptWords,
+  splitLeadingBlock,
+  withLeadingBlock,
+} from 'jl4-client-rpc'
 
 describe('splitLeadingBlock', () => {
   test('a leading block becomes its tag name and the rest', () => {
@@ -73,5 +77,30 @@ describe('splitLeadingBlock', () => {
     expect(splitLeadingBlock('Check clause 5.')).toBeNull()
     expect(splitLeadingBlock('a < b and c > d')).toBeNull()
     expect(splitLeadingBlock('')).toBeNull()
+  })
+})
+
+describe('withLeadingBlock', () => {
+  test('what it writes is read back', () => {
+    const prompt = withLeadingBlock(
+      { tag: 'brief', label: 'Terms & "conditions" <1>', text: 'One.\n\nTwo.' },
+      'I act for the buyer.\n\nMind clause 5.'
+    )
+    expect(prompt).toContain('>\nOne.\n\nTwo.\n</brief>\n\n')
+    expect(splitLeadingBlock(prompt)).toEqual({
+      label: 'Terms & "conditions" <1>',
+      rest: 'I act for the buyer.\n\nMind clause 5.',
+    })
+  })
+})
+
+describe('promptWords', () => {
+  test("a prompt's words, without the block", () => {
+    expect(promptWords('<brief label="B">x</brief>\n\nWords.')).toBe('Words.')
+    expect(promptWords('Words.')).toBe('Words.')
+  })
+
+  test('the label when there are none', () => {
+    expect(promptWords('<brief label="B">x</brief>\n\n')).toBe('B')
   })
 })

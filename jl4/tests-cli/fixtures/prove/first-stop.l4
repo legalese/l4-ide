@@ -1,0 +1,47 @@
+-- What ends a rule first: a REFUSE, a division by 0, or the end of the steps
+-- `l4 prove` follows. What comes after that is never reached.
+DECLARE Pair HAS
+    left IS A NUMBER
+    right IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`refuses, then divides by 0` n MEANS
+    (IF n AT MOST 0 THEN REFUSE "nothing to share" ELSE n)
+    PLUS (IF n AT MOST 0 THEN 1 DIVIDED BY 0 ELSE n)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`divides by 0, then refuses` n MEANS
+    (IF n AT MOST 0 THEN 1 DIVIDED BY 0 ELSE n)
+    PLUS (IF n AT MOST 0 THEN REFUSE "nothing to share" ELSE n)
+
+-- `left` is never read, so its REFUSE ends nothing
+GIVEN n IS A NUMBER
+      other IS A Pair
+GIVETH A NUMBER
+`divides by a field beside a REFUSE` n other MEANS
+    IF n GREATER THAN 0 THEN 1 DIVIDED BY (pair's right) ELSE 1
+    WHERE
+        pair MEANS IF n GREATER THAN 0 THEN Pair (REFUSE "unread") 0 ELSE other
+
+GIVEN one IS A MAYBE BOOLEAN
+      other IS A MAYBE BOOLEAN
+GIVETH A MAYBE BOOLEAN
+`both` one other MEANS
+    BRANCH
+        IF one EQUALS JUST FALSE OR other EQUALS JUST FALSE THEN JUST FALSE
+        IF one EQUALS NOTHING OR other EQUALS NOTHING THEN NOTHING
+        OTHERWISE JUST TRUE
+
+-- what is past the last step is compared with a value
+GIVEN answers IS A LIST OF BOOLEAN
+GIVETH A MAYBE BOOLEAN
+`all of` answers MEANS
+    CONSIDER answers
+    WHEN EMPTY THEN JUST TRUE
+    WHEN answer FOLLOWED BY rest THEN `both` (JUST answer) (`all of` rest)
+
+ASSUME m IS A NUMBER
+
+#ASSERT `refuses, then divides by 0` m GREATER THAN 0

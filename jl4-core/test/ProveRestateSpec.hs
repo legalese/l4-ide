@@ -18,7 +18,7 @@ import Test.Hspec
 
 import L4.Instant (dayNumberFromDay)
 import L4.Prove.Engine (Solver (..))
-import L4.Prove.Lower (dateDeclarations, dayNumberDeclarations)
+import L4.Prove.LowerOurs (dateDeclarations, dayNumberDeclarations)
 import L4.Prove.Restate (Restated (..), narrowed, restate, restatements, restating, widened)
 import L4.Prove.Smt (renderScript)
 

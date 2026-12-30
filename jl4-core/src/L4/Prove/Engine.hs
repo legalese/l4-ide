@@ -85,7 +85,7 @@ import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Apart
-import L4.Prove.Lower
+import L4.Prove.LowerOurs
 import L4.Prove.Pin (olderZ3Line, pinnedZ3)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt

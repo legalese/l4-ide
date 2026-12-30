@@ -131,7 +131,7 @@ import GHC.Clock (getMonotonicTime)
 
 import L4.Instant (dayNumberFromDay)
 import L4.Prove.Engine (Solver (..))
-import L4.Prove.Lower (civilFn, dayPart, monthPart, yearPart)
+import L4.Prove.LowerOurs (civilFn, dayPart, monthPart, yearPart)
 import L4.Prove.Smt
 
 data Restated = Restated

@@ -1,0 +1,23 @@
+-- What no solver can work out, a square root or a logarithm, may be anything to
+-- `l4 prove`. An assertion that depends on some is unknown, with every one of
+-- them named; one that does not is decided.
+DECLARE Shape HAS
+    area IS A NUMBER
+    years IS A NUMBER
+
+ASSUME square IS A Shape
+
+GIVEN s IS A Shape
+GIVETH A NUMBER
+`the side of` s MEANS
+    IF s's area AT LEAST 0 THEN SQRT (s's area) ELSE 0
+
+GIVEN s IS A Shape
+GIVETH A NUMBER
+`the growth of` s MEANS IF s's years AT LEAST 1 THEN LN (s's years) ELSE 0
+
+#ASSERT `the side of` square + `the growth of` square AT LEAST 0
+-- the root is not reached below 0
+#ASSERT square's area LESS THAN 0 IMPLIES `the side of` square EQUALS 0
+-- the logarithm is not reached below 1, and the claim is false there
+#ASSERT square's years LESS THAN 1 IMPLIES `the growth of` square GREATER THAN 0

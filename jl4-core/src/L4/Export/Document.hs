@@ -46,6 +46,7 @@ module L4.Export.Document
 import Base
 
 import qualified Base.Text as Text
+import Data.Time (fromGregorianValid)
 import Data.Aeson ((.=))
 import qualified Data.Aeson as Aeson
 import Data.Char (isAlphaNum, isDigit, isLower, isUpper, toLower, toUpper)
@@ -53,7 +54,6 @@ import qualified Data.List as List
 import Data.List.Split (chunksOf)
 import qualified Data.Map.Strict as Map
 import Data.Ratio (denominator, numerator)
-import Data.Time (fromGregorianValid)
 import qualified Data.Set as Set
 import Optics (cosmosOf, gplate, toListOf, (%), (^.))
 

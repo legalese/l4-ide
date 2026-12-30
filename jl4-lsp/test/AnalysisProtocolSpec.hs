@@ -10,9 +10,9 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..))
-import LSP.L4.Analysis.Obligations (ObligationsConfig (..), collectReports, defaultObligationsConfig, obligationsText)
+import LSP.L4.Analysis.Obligations (ObligationsConfig (..))
 import LSP.L4.Analysis.Protocol
-import LSP.L4.Analysis.Prove (ProveConfig (..), settingSolvers)
+import LSP.L4.Analysis.Prove (ProveConfig (..))
 import LSP.L4.Analysis.Solver (SolverKind (..))
 import LSP.L4.Analysis.Verify (VerifyConfig (..))
 
@@ -34,11 +34,7 @@ coverageWith :: [(Aeson.Key, Value)] -> Either Text CoverageConfig
 coverageWith fields = parsed (params fields) >>= coverageConfigFrom
 
 proveWith :: [(Aeson.Key, Value)] -> Either Text ProveConfig
-proveWith = proveWithSetting "default"
-
--- | The same, for a reader whose setting @jl4.prove.solver@ is this.
-proveWithSetting :: Text -> [(Aeson.Key, Value)] -> Either Text ProveConfig
-proveWithSetting setting fields = parsed (params fields) >>= proveConfigFrom (settingSolvers setting)
+proveWith fields = parsed (params fields) >>= proveConfigFrom
 
 obligationsWith :: [(Aeson.Key, Value)] -> Either Text ObligationsConfig
 obligationsWith fields = parsed (params fields) >>= obligationsConfigFrom
@@ -56,12 +52,14 @@ spec = describe "the analysis requests' parameters" do
       fmap (\c -> (c.decisions, c.maxNodes, c.coalesceAtoms))
         (verifyWith ["decisions" .= ["eligible" :: Text], "maxNodes" .= (10 :: Int), "coalesceAtoms" .= False])
         `shouldBe` Right (["eligible"], 10, False)
-    it "does not fail a rule that may refuse unless asked to" do
-      fmap (.failOnMayRefuse) (verifyWith []) `shouldBe` Right False
-      fmap (.failOnMayRefuse) (verifyWith ["failOnMayRefuse" .= True]) `shouldBe` Right True
     it "refuses a maxNodes below 1" do
       refusal (verifyWith ["maxNodes" .= (0 :: Int)])
         `shouldBe` Just "maxNodes must be a positive whole number, not 0"
+    it "takes an effort of 1 or more" do
+      fmap (.effort) (verifyWith []) `shouldBe` Right 1
+      fmap (.effort) (verifyWith ["effort" .= (10 :: Int)]) `shouldBe` Right 10
+      refusal (verifyWith ["effort" .= (0 :: Int)])
+        `shouldBe` Just "effort must be a positive whole number, not 0"
 
   describe "l4/coverage" do
     it "reads --all as all" do
@@ -82,30 +80,11 @@ spec = describe "the analysis requests' parameters" do
       fmap (.showSteps) (obligationsWith []) `shouldBe` Right False
       fmap (.showSteps) (obligationsWith ["steps" .= True]) `shouldBe` Right True
 
-  describe "l4/obligations' report" do
-    it "names a #TRACE that produced no result, and does not say the file has none" do
-      let text = obligationsText (collectReports defaultObligationsConfig [("`the sale`", Nothing)])
-      text `shouldBe` "A #TRACE produced no result and is not listed: `the sale`"
-
-    it "says there is nothing to do for a file with no #TRACE" do
-      obligationsText (collectReports defaultObligationsConfig [])
-        `shouldBe` "No #TRACE directives found in this file. Nothing to do."
-
   describe "l4/prove" do
     it "keeps the solvers in the order given" do
-      fmap (.solvers) (proveWith ["solvers" .= ["cvc5", "z3" :: Text]]) `shouldBe` Right (Right [Cvc5, Z3])
-    it "asks the solvers of the reader's setting where it names none, and its own where it does" do
-      fmap (.solvers) (proveWith []) `shouldBe` Right (Right [])
-      fmap (.solvers) (proveWithSetting "axeyum" []) `shouldBe` Right (Right [Axeyum])
-      fmap (.solvers) (proveWithSetting "axeyum" ["solvers" .= ["z3" :: Text]]) `shouldBe` Right (Right [Z3])
-    it "guesses at no setting that it does not know" do
-      fmap (.solvers) (proveWithSetting "axeyun" [])
-        `shouldBe` Right (Left "the setting jl4.prove.solver is \"axeyun\", and it can be \"default\" or \"axeyum\"")
+      fmap (.solvers) (proveWith ["solvers" .= ["cvc5", "z3" :: Text]]) `shouldBe` Right [Cvc5, Z3]
     it "refuses a solver named twice" do
       refusal (proveWith ["solvers" .= ["z3", "z3" :: Text]]) `shouldBe` Just "solvers names z3 twice"
-    it "refuses three solvers, since it asks two at most" do
-      refusal (proveWith ["solvers" .= ["z3", "cvc5", "axeyum" :: Text]])
-        `shouldBe` Just "solvers names three, and at most two are asked"
     it "refuses a solver it does not know" do
       refusal (proveWith ["solvers" .= ["yices" :: Text]])
-        `shouldBe` Just "unknown solver yices: the solvers are z3, cvc5 and axeyum"
+        `shouldBe` Just "unknown solver yices: the solvers are z3 and cvc5"

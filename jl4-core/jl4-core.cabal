@@ -202,6 +202,7 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Lts.Ahead
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Lint.Endings
@@ -228,7 +229,9 @@ library
     L4.Print
     L4.Prove.Apart
     L4.Prove.Engine
+    L4.Prove.Fold
     L4.Prove.Lower
+    L4.Prove.LowerOurs
     L4.Prove.Pin
     L4.Prove.Restate
     L4.Prove.Sample
@@ -236,6 +239,8 @@ library
     L4.Print.Columnar
     L4.Print.Layout
     L4.SmartPunctuation
+    L4.Prove.Types
+    L4.Prove.Values
     L4.Refusal
     L4.Safety
     L4.Syntax
@@ -254,10 +259,12 @@ library
     L4.Yscript.IR
     L4.Yscript.Lower
     L4.Yscript.Emit
+    L4.Utils.Calendar
     L4.Utils.IntervalMap
     L4.Utils.RevList
     L4.Utils.Ratio
     L4.Coverage.Rungs
+    L4.Coverage.RungsOurs
     L4.Crypto.SHA1
     L4.Crypto.UUID5
     L4.Viz.AtomKey
@@ -323,6 +330,7 @@ test-suite jl4-core-test
     ProveRestateSpec
     ProveSampleSpec
     ProveSmtSpec
+    ProveSmtOursSpec
     CarameliseByUniqueSpec
     DisambiguationWarningsSpec
     NumberLiteralSpec
@@ -398,6 +406,9 @@ test-suite jl4-core-test
     RuleUseSpec
     LtsCureSpec
     LtsListSpec
+    LtsAheadSpec
+    ContractSource
+    LtsTestSupport
     LtsMarkingSpec
     LtsWhatIfSpec
     LedgerSpec
