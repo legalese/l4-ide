@@ -308,7 +308,7 @@ If Alice insures first, even late, there is nothing left to charge her for.
 
 Here two ways are missed, and not one.
 Each way has the shape of the insurance: do it within 14 days, and in the `LEST` a last chance of 30 days, until Ms Ng sends the bill.
-So write that rule once, with the act as an input, and join the two ways with `ROR`:
+So write that rule once, with the act as an input (it is `` `this way, or a bill` `` in the companion file), and join the two ways with `ROR`:
 
 ```l4
 GIVETH A DEONTIC Actor Action
