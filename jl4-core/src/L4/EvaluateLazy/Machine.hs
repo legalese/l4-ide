@@ -5966,7 +5966,8 @@ data FallenDuty who = MkFallenDuty {owing :: who, ask :: !Text, by :: !Rational,
 -- | How many frames from the top of the stack are looked at for the @ROR@ a lapse is in.
 -- A chain of @LEST@s that names itself leaves a frame for each layer, and a lapse in each
 -- would otherwise read the whole stack: the cost of the note must not grow with the
--- depth. An @ROR@ further down than this is not told of the lapse, and says nothing.
+-- depth. An @ROR@ further down than this is not told of the lapse, and says nothing; nor
+-- does one in compounds that go further down than this, whose terms are not all seen.
 maximumRorScan :: Int
 maximumRorScan = 512
 
@@ -5981,11 +5982,6 @@ maximumAskSteps = 10000
 -- says so ('askAlone').
 maximumAsideSteps :: Int
 maximumAsideSteps = 2000000
-
--- | How many frames from the top of the stack are looked through for the terms that an
--- @ROR@ is in ('askAlone').
-maximumTermScan :: Int
-maximumTermScan = 20000
 
 -- | An obligation's time is over, inside a side of an @ROR@: keep what a note at
 -- the settle of the @ROR@ will want. A permission that lapses with no @LEST@ written
@@ -6119,7 +6115,10 @@ rorExitNote ls fulfilled = asks (.aside) >>= \ case
       let now = case ls.lsTurn of { Just (Lapse d) -> Just d; _ -> Nothing }
           around = [ outer.lsGate | Lockstep outer <- take maximumRorScan stack.frames, ValROr <- [outer.lsOp] ]
           forget = IntMap.map \ s -> if all notInThis s.rsFailed then s else s {rsFailed = filter notInThis s.rsFailed}
-      liftIO (writeIORef sidesRef $! foldl' (flip (IntMap.adjust forget)) (IntMap.delete ls.lsGate kept) around)
+          -- all that failed in it is kept for its own sides too, so mostly there is nothing
+          -- to forget, and the lists of the sides around it are not gone through
+          failedHere = any (any (not . null . (.rsFailed))) (IntMap.lookup ls.lsGate kept)
+      liftIO (writeIORef sidesRef $! foldl' (flip (IntMap.adjust forget)) (IntMap.delete ls.lsGate kept) (if failedHere then around else []))
       -- an @ROR@ settles in the turn in which a side is fulfilled, so a lapse of that side
       -- at that instant, the last one, is what fulfilled it ('noteLapse' keeps no lapse that
       -- a @LEST@ or a @HENCE@ of its own followed)
@@ -6218,7 +6217,7 @@ askAlone ls j = do
   stepsRef <- asks (.asideSteps)
   steps <- liftIO (readIORef stepsRef)
   stack <- liftIO . readIORef =<< asks (.stack)
-  terms <- if steps > 0 then termsAround (take maximumTermScan stack.frames) ls.lsStream else Nothing <$ tellNote
+  terms <- if steps > 0 then termsAround (take maximumRorScan stack.frames) ls.lsStream else Nothing <$ tellNote
     ( "More RORs were fulfilled by a side in which nobody acted, and L4 did not look at what fell away with them: "
     <> "it had spent all the steps it may on the ones before." )
   flip (maybe (pure Nothing)) terms \ around -> do

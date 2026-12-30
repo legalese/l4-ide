@@ -2715,7 +2715,7 @@ The note reads what the run has seen, and it has limits:
 - Where the whole `ROR` is in a term that ends before the permission lapses, the term ends the `ROR`, and there is no note.
 - There is no note where L4 cannot tell how the other side would end: it needs a request to a server or a variable of the computer (`ENV`), or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
   All these runs together take at most 2,000,000 steps in one directive, and a tenth of that where you have set a limit on time or memory; a note says so if that is reached.
-- In a chain of hundreds of duties, each in the `LEST` of the one before, the note may call a duty open without saying that others were missed before it.
+- In a chain of hundreds of duties, each in the `LEST` of the one before, the note may call a duty open without saying that others were missed before it, or be missing.
 - `l4 explore` and `l4 lts` do not print the note.
 - A run that is cut into calls, as a service client cuts it, gives the same note except for the line numbers, which a later call may not have, as long as the first call ends no later than the duty's own deadline.
   A first call that ends after the duty's miss and before the permission lapses leaves the second call with the permission alone, because an answer leaves out a side that is lost while the other still waits, and the second call prints no note.
