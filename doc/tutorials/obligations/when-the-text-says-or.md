@@ -24,7 +24,7 @@ This page shows what to write instead, and when `ROR` is right after all.
 **Prerequisites:** [One Obligation](one-obligation.md) and [What Follows](what-follows.md).
 [How a Contract Ends](how-a-contract-ends.md) explains `UNTIL`, which some of the recipes use.
 
-**Complete example:** [when-the-text-says-or.l4](when-the-text-says-or.l4) holds the examples on this page, except the last one of Recipe 4, and plays more stories with each.
+**Complete example:** [when-the-text-says-or.l4](when-the-text-says-or.l4) holds the examples on this page and plays more stories with each; one example of Recipe 4 is in [when-the-text-says-or-for-cause.l4](when-the-text-says-or-for-cause.l4).
 If L4 stops at `UNTIL` or `EXPIRES` with a syntax error, your version does not have them yet: they are in the `unstable` prereleases since December 2026, and not yet in the VS Code extension.
 
 ---
@@ -35,7 +35,8 @@ Put the screen aside, and ask the first question of the text:
 
 > **If nobody does anything, is somebody in breach?**
 
-If the answer is **no**, an `ROR` with a permission in it is right: see Recipe 5.
+If the answer is **no**, and using either side settles the whole clause at once, an `ROR` with a permission in it is right: see Recipe 5.
+If a notice ends the contract only after a time, or the contract ends by itself on a day, write an `EXPIRES`: see [How a Contract Ends](how-a-contract-ends.md), Step 4.
 
 If the answer is **yes**, a permission must not stand beside the duty in an `ROR`.
 Ask what the permission is there to do:
@@ -44,6 +45,7 @@ Ask what the permission is there to do:
 - It is a second way to do the same job. Then both sides are a `MUST`: Recipe 2.
 - It is there only if some fact is so. Write an `IF`: Recipe 3.
 - It is there only once the duty has been missed. Write a `LEST`, or an `UNTIL` with a condition: Recipe 4.
+- It only says that the duty may be done early. Leave it out, and write the duty alone: any act before its last day counts.
 
 When both `UNTIL` and `LEST` look possible, the second question decides:
 
@@ -52,21 +54,24 @@ When both `UNTIL` and `LEST` look possible, the second question decides:
 Under an `UNTIL`, the duty runs from the first day, so an early repair counts.
 In a `LEST`, the duty begins only when the permission has run out, so an early repair is passed over.
 
-| What the text says                                               | What to write                           | If nobody acts                            | Recipe                                 |
-| ---------------------------------------------------------------- | --------------------------------------- | ----------------------------------------- | -------------------------------------- |
-| may end the lease in 20 days, or must repair in 60               | `UNTIL` over the duty                   | breach on day 60                          | 1                                      |
-| the same, and the repair is not owed before day 20               | the duty as the `LEST` of the `MAY`     | breach on day 60                          | 1                                      |
-| must repair the machine, or may replace it instead               | `ROR`, with `MUST` on both sides        | breach                                    | 2                                      |
-| must return the deposit, or may set it against what Alice owes   | `IF`, and an amount                     | breach, unless Alice owes the whole of it | 3                                      |
-| must hand back or shred the papers, but may keep some by law     | `IF` for "some"; `ROR` for the other or | breach, except for those                  | 3                                      |
-| must pay in 30 days, or with a fee in 14 more                    | `LEST`                                  | breach on day 44                          | 4                                      |
-| Alice must pay, or her guarantor if she does not                 | `LEST`                                  | breach by the guarantor                   | [What Follows](what-follows.md) Step 4 |
-| Alice or her guarantor must pay, whichever Ms Ng asks            | `ROR`, with `MUST` on both sides        | breach by both                            | [What Follows](what-follows.md) Step 5 |
-| must pay, or the other side may end the lease                    | `UNTIL … PROVIDED EVER FAILED`          | breach                                    | 4                                      |
-| must take the next sailing, or may ask for the fare back         | `ROR`                                   | no breach                                 | 5                                      |
-| may confirm, change or cancel                                    | `ROR`, with `MAY` on every side         | no breach                                 | 5                                      |
-| must pay, **and** the other side may visit                       | `RAND`                                  | breach                                    | 6                                      |
-| must repair, or must replace within 14 days (no day for repairs) | ask for the day                         | never a breach                            | 7                                      |
+| What the text says                                               | What to write                                       | If nobody acts                               | Recipe                                               |
+| ---------------------------------------------------------------- | --------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------- |
+| may end the lease in 20 days, or must repair in 60               | `UNTIL` over the duty                               | breach on day 60                             | 1                                                    |
+| the same, and the repair is not owed before day 20               | the duty as the `LEST` of the `MAY`                 | breach on day 60                             | 1                                                    |
+| must repair the machine, or may replace it instead               | `ROR`, with `MUST` on both sides                    | breach                                       | 2                                                    |
+| must return the deposit, or may set it against what Alice owes   | `IF`, and an amount                                 | breach, unless Alice owes the whole of it    | 3                                                    |
+| must hand back or shred the papers, but may keep some by law     | `IF` for "some"; `ROR` for the other or             | breach, except for those                     | 3                                                    |
+| must pay in 30 days, or with a fee in 14 more                    | `LEST`                                              | breach on day 44                             | 4                                                    |
+| Alice must pay, or her guarantor if she does not                 | `LEST`                                              | breach by the guarantor                      | [What Follows](what-follows.md) Step 4               |
+| Alice or her guarantor must pay, whichever Ms Ng asks            | `ROR`, with `MUST` on both sides                    | breach by both                               | [What Follows](what-follows.md) Step 5               |
+| must pay, or the other side may end the lease                    | `UNTIL … PROVIDED EVER FAILED`                      | the debt stays open, or a breach: you choose | 4                                                    |
+| must insure, or the other side may, at the first one's expense   | `UNTIL` in the `LEST`, with a `HENCE`               | breach, after a last chance                  | 4                                                    |
+| must take the next sailing, or may ask for the fare back         | `ROR`                                               | no breach                                    | 5                                                    |
+| may confirm, change or cancel                                    | `ROR`, with `MAY` on every side                     | no breach                                    | 5                                                    |
+| Alice may end it by a month's notice, or it ends on day 365      | `EXPIRES`, once for the notice and once for the day | no breach                                    | [How a Contract Ends](how-a-contract-ends.md) Step 4 |
+| may pay back early, or must pay back by day 90                   | the duty alone, `WITHIN 90`                         | breach on day 90                             | none needed                                          |
+| must pay, **and** the other side may visit                       | `RAND`                                              | breach                                       | 6                                                    |
+| must repair, or must replace within 14 days (no day for repairs) | ask for the day                                     | never a breach                               | 7                                                    |
 
 ---
 
@@ -107,13 +112,16 @@ If she tries to end it on day 30, she is too late, and the repair is still owed.
 A repair on day 10 counts.
 (When L4 checks this rule, it notes that `WITHIN 20` does not end anything by itself. That is what you want here: the twenty days are the time she has to end the lease in.)
 
+If calling the duty off puts somebody under a new one, write that as a `HENCE` in line with the `UNTIL`.
+"Alice must work her last month, or the bakery may choose to pay her instead" is ``UNTIL PARTY `the bakery` DOES `Choose to pay instead` ``, with Alice's work under it and ``HENCE PARTY `the bakery` MUST …`` after it.
+
 In a whole lease, write the line over everything that ends with it, and not over the repair alone: see [How a Contract Ends](how-a-contract-ends.md).
 
 ### If the repair is not owed until the choice is over
 
 Some clauses give Ms Ng twenty days to make up her mind, and only then ask for a repair.
 Then the duty is what follows when the permission runs out unused.
-A permission can say so with a `LEST`, and is then not simply fulfilled when its time is over:
+Give the permission a `LEST`: it is what follows if the time passes and she has not used it.
 
 ```l4
 GIVETH A DEONTIC Actor Action
@@ -232,9 +240,11 @@ After the `ELSE` come the two sides, `Hand the paper back` and `Shred the paper`
 The second half is for when the first has failed, so it is a `LEST`: the late fee of [What Follows](what-follows.md), Step 2.
 With `ROR` the late rent would be a choice that Alice is free to make, and not a failure.
 The two part company when something turns on the failure.
-Put each under `UNTIL`, as in Recipe 1, and let Ms Ng end the lease on day 35 with no rent paid.
+Take the rent both ways, once with the `LEST` and once with an `ROR` (the companion file has both), put each under an `UNTIL` as in Recipe 1, and let Ms Ng end the lease on day 35 with no rent paid.
 With the `LEST`, Alice still owes the $1,550.
 With the `ROR`, she owes nothing: L4 keeps what is owed because somebody failed, and lets the rest go.
+
+### Or the other side may end the contract
 
 "Alice must pay within 30 days, or Ms Ng may end the lease."
 
@@ -244,11 +254,56 @@ Written as an `ROR`, it lets Ms Ng end the lease on day 35 and gives `FULFILLED`
 Write a line over the rent, with a condition:
 
 ```l4
+GIVETH A DEONTIC Actor Action
+`pay, or the lease may be ended` MEANS
     UNTIL PARTY `Ms Ng` DOES `End the lease` PROVIDED EVER FAILED (PARTY Alice MUST Pay _ _ _)
-        `the rent, or late with a fee`
+        PARTY  Alice
+        MUST   (Pay Alice `Ms Ng` 1500)
+        WITHIN 30
+        LEST   PARTY  Alice
+               MUST   (Pay Alice `Ms Ng` 1500)
 ```
 
-[How a Contract Ends](how-a-contract-ends.md), Step 5, builds a rule like this one and plays it.
+`EVER FAILED (…)` asks whether Alice ever missed a payment, and each `_` means "whatever it was".
+On day 20 nothing has been missed, so Ms Ng can end nothing.
+If she ends the lease on day 35, it is over, and the rent is still owed.
+
+**The missed rent has to lead somewhere**, and here it leads to the same duty with no last day.
+That has a price: if nobody ever acts, the rent stays owed for ever, and L4 never says "breach".
+With `LEST BREACH …` in its place, nobody acting is a breach on day 30.
+But then the breach stays the answer: Ms Ng can end the lease on day 35, and the screen shows neither that she did nor that the rent is owed.
+[How a Contract Ends](how-a-contract-ends.md), Step 5, goes further.
+
+### Or the other side may do it instead
+
+"Alice must insure the flat within 14 days, or Ms Ng may insure it at Alice's expense."
+
+Once Alice is late, Ms Ng's act does two things: it calls off the duty to insure, and it puts a debt in its place.
+So the `LEST` holds a Recipe 1, with a `HENCE`:
+
+```l4
+GIVETH A DEONTIC Actor Action
+`insure the flat, or pay for it` MEANS
+    PARTY  Alice
+    MUST   `Insure the flat`
+    WITHIN 14
+    LEST   UNTIL PARTY `Ms Ng` DOES `Insure the flat for Alice`
+               PARTY  Alice
+               MUST   `Insure the flat`
+               WITHIN 30
+               LEST   BREACH BY Alice BECAUSE "the flat was not insured"
+           HENCE  PARTY  Alice
+                  MUST   (Pay Alice `Ms Ng` 300)
+                  WITHIN 14
+                  LEST   BREACH BY Alice BECAUSE "the insurance was not paid back"
+```
+
+The clause does not say how long Alice may stay late if Ms Ng does nothing; the 30 is a choice, and one to ask about.
+If nobody acts, Alice is in breach on day 44.
+If Ms Ng insures on day 20, Alice owes her the $300 by day 34, and no longer has to insure.
+If Alice insures first, even late, there is nothing left to charge her for.
+
+"If the rent is late, Ms Ng may give Alice 7 more days" has the same shape: giving more time calls the old duty off, and the `HENCE` is the same duty again, `WITHIN 7`.
 
 ## Recipe 5: When `ROR` Is Right
 
@@ -344,7 +399,7 @@ With nobody acting, Alice is in breach on day 30, and the screen names both side
 ## What You Learned
 
 - **Ask first: if nobody does anything, is somebody in breach?** Then play that story and see whether L4 agrees.
-- **A permission that nobody uses is fulfilled**, unless its `LEST` says what follows, and one fulfilled side settles an `ROR`. So `ROR` with a permission is right only when doing nothing is allowed.
+- **A permission that nobody has used by its last day is fulfilled**, unless its `LEST` says what follows, and one fulfilled side settles an `ROR`. So `ROR` with a permission is right only when doing nothing is allowed.
 - **A permission that calls a duty off is an `UNTIL`** over the duty. **A second way to do the job is a `MUST`** on both sides of an `ROR`.
 - **What depends on a fact is an `IF`. What comes after a failure is a `LEST`.**
 - **Under an `UNTIL`, doing the duty early counts; in a `LEST` it does not.**

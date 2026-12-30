@@ -116,8 +116,10 @@ If the `LEST` itself starts the next round, as in `LEST (… RAND the same rule)
 Once it is met, no further round starts; if it is missed too, the one after it is kept in the same way.
 `l4 check` [warns of it](../errors/README.md#lint-ending-keeps-the-next-round).
 
-**A breach ends the whole contract, a power to end it included.**
-If a debt is to stay open, so that the other side can still end the contract over it, let the last `LEST` lead to a duty with no `WITHIN`, and not to a `BREACH`.
+**A breach stays the answer, even if the contract is ended after it.**
+The ending still drops what is pending, and what follows it still runs beside the breach, but the answer shows the breach, and not what is owed after the ending.
+A power that asks whether the debt is `OUTSTANDING` can no longer be used, because a duty that was breached is not open any more.
+If a debt is to stay open, so that the other side can end the contract over it and the answer shows what is owed, let the last `LEST` lead to a duty with no `WITHIN`, and not to a `BREACH`.
 
 So damages for late work are still owed after the customer terminates, and a repair that is done after the end does not bring the contract back.
 If somebody has a right to claim for the failure, what they claim is owed too, whether they claim before the ending or after it.

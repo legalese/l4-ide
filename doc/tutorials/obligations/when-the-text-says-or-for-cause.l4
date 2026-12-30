@@ -1,0 +1,71 @@
+-- Second companion file for the tutorial "When the Text Says Or": the clause
+-- of Recipe 4 in which one side may end the contract if the other does not pay.
+--
+-- It is in a file of its own because it asks what has become of a duty
+-- (EVER FAILED), and for such a file L4 prints a list headed "Norm log"
+-- under every answer. Run it with:
+--     l4 run when-the-text-says-or-for-cause.l4
+
+DECLARE Actor IS ONE OF Alice, `Ms Ng`
+
+DECLARE Action IS ONE OF
+    Pay HAS payer  IS AN Actor
+            payee  IS AN Actor
+            amount IS A NUMBER
+    `End the lease`
+
+
+-- ====================================================================
+-- The missed rent stays owed, with no last day.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`pay, or the lease may be ended` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` PROVIDED EVER FAILED (PARTY Alice MUST Pay _ _ _)
+        PARTY  Alice
+        MUST   (Pay Alice `Ms Ng` 1500)
+        WITHIN 30
+        LEST   PARTY  Alice
+               MUST   (Pay Alice `Ms Ng` 1500)
+
+-- Nobody does anything: the rent is still owed, and nothing is a breach.
+#TRACE `pay, or the lease may be ended` AT 0 WITH
+    (WAITUNTIL 100)
+
+-- Ms Ng tries to end the lease on day 20, before anything was missed.
+#TRACE `pay, or the lease may be ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 20
+
+-- Alice pays in time.
+#TRACE `pay, or the lease may be ended` AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 1500 AT 10
+
+-- The rent is missed, and Ms Ng ends the lease. The rent is still owed.
+#TRACE `pay, or the lease may be ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
+
+-- The same, and Alice then pays.
+#TRACE `pay, or the lease may be ended` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
+    PARTY Alice   DOES Pay Alice `Ms Ng` 1500 AT 40
+
+
+-- ====================================================================
+-- The missed rent is a breach.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`pay, or the lease may be ended, with a breach` MEANS
+    UNTIL PARTY `Ms Ng` DOES `End the lease` PROVIDED EVER FAILED (PARTY Alice MUST Pay _ _ _)
+        PARTY  Alice
+        MUST   (Pay Alice `Ms Ng` 1500)
+        WITHIN 30
+        LEST   BREACH BY Alice BECAUSE "the rent was not paid"
+
+-- Nobody does anything.
+#TRACE `pay, or the lease may be ended, with a breach` AT 0 WITH
+    (WAITUNTIL 31)
+
+-- The rent is missed, and Ms Ng ends the lease. The answer is the same.
+#TRACE `pay, or the lease may be ended, with a breach` AT 0 WITH
+    PARTY `Ms Ng` DOES `End the lease` AT 35
