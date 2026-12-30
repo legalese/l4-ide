@@ -1093,11 +1093,15 @@ DECIDE `is ready` IS TRUE
 **Note** (severity Information), beside one or more errors:
 
 ```text
-`notice` here is this rule's own input, for which no type is written.
-So it is not read as the constructor `notice` of `Reason` (line 2).
-If you mean that one, write the type of the input:
+`notice` here is an input of this rule, for which no type is written.
+So L4 did not look for another meaning of it outside this rule. There is:
 
-  GIVEN notice IS A BOOLEAN
+  the constructor `notice` of `Reason` (defined at reasons.l4:2:5-11)
+
+If you mean that one, give the input another name.
+Or, if the input is not a function, write its type:
+
+  GIVEN notice IS A ...
 ```
 
 **What you wrote:**
@@ -1113,18 +1117,18 @@ GIVETH A Reason
 ```
 
 **What it means:** A name that is one of the rule's inputs means that input.
-There is one exception: where the name is followed by inputs of its own, as `notice 3` is, L4 reads it as something else of that name, such as a constructor, if the input's type is written and is not a function's.
-An input with no type might be a function, so it keeps the name, and the file is then refused.
+There is one exception: where the name is followed by inputs of its own, as in `notice 3`, and the input's type is written and is not a function, L4 looks for something else of that name outside the rule, such as a constructor.
+An input with no type might be a function, so it keeps the name, and the file is then often refused.
 The errors do not say why, and some point at another line.
-The note says it at the name.
-The same goes for a name defined with `WHERE` or `LET`, and for a name that a pattern or a `GIVEN ... YIELD` gives to a value.
+The note says it at the name, and lists the meanings outside the rule.
+The same goes for a name that is defined with `WHERE` or `LET`, or that a pattern gives.
 The note is given only when the file has an error.
 
-**How to fix it:** Do what the note says.
-For an input, write its type, on the `GIVEN` line.
-For a `WHERE` name, write `GIVETH` and its type above it.
-Where no type can be written, or the name is itself a function, give it another name.
-If you did mean the input or the local name, the note asks nothing of you, and the fault is in one of the errors.
+**How to fix it:** Give the input, or the name inside the rule, another name.
+Or, if it is not a function, write its type: `IS A NUMBER` after an input, or `GIVETH A NUMBER` above a `WHERE` definition.
+No type can be written on a `LET` name or a name from a pattern, so give those another name.
+If two of the meanings outside the rule fit, L4 then asks which one you mean ([`check/ambiguous-identifier`](#check-ambiguous-identifier)).
+If you did mean the input or the name inside the rule, ignore the note; the fault is in one of the errors.
 
 ---
 

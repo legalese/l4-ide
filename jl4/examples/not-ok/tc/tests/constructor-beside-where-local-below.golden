@@ -9,10 +9,14 @@ File: constructor-beside-where-local-below.l4
   Code: check/outside-meaning-not-taken
   Message:
     `the holiday` here is defined in this rule, with no GIVETH.
-    So it is not read as the constructor `the holiday` of `Day of a holiday` (line 8).
-    If you mean that one, write its type above it:
+    So L4 did not look for another meaning of it outside this rule. There is:
 
-      GIVETH A Holiday
+      the constructor `the holiday` of `Day of a holiday` (defined at constructor-beside-where-local-below.l4:8:5-18)
+
+    If you mean that one, give the one in this rule another name.
+    Or, if the one in this rule is not a function, write its type above it:
+
+      GIVETH A ...
 
 File: constructor-beside-where-local-below.l4
   Hidden: no

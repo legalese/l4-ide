@@ -8,9 +8,13 @@ File: constructor-beside-untyped-input-applied-first.l4
   Severity: DiagnosticSeverity_Information
   Code: check/outside-meaning-not-taken
   Message:
-    `foo` here is this rule's own input, for which no type is written.
-    So it is not read as the constructor `foo` of `R` (line 7).
-    If you mean that one, write the type of the input:
+    `foo` here is an input of this rule, for which no type is written.
+    So L4 did not look for another meaning of it outside this rule. There is:
+
+      the constructor `foo` of `R` (defined at constructor-beside-untyped-input-applied-first.l4:7:5-8)
+
+    If you mean that one, give the input another name.
+    Or, if the input is not a function, write its type:
 
       GIVEN foo IS A ...
 

@@ -184,8 +184,8 @@ data CheckState =
 data KeptName = MkKeptName
   { written :: !Name
     -- ^ the name as written where the inputs are written after it
-  , keepers :: !(Map Unique (Type' Resolved))
-    -- ^ the inputs and locals that kept it, with their types as recorded
+  , keepers :: !(Set Unique)
+    -- ^ the inputs and locals that kept it
   , others  :: !(Map Unique Resolved)
     -- ^ the meanings from outside the rule that could have been applied
   }
@@ -196,39 +196,31 @@ data OutsideNote = MkOutsideNote
   { usedName :: !Name
     -- ^ as written where the inputs are written after it
   , keptAs   :: !KeptAs
-  , meaning  :: !OutsideMeaning
+  , meanings :: ![OutsideMeaning]
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
--- | What kept the name, and so what its author can write to get the other
--- meaning. A type is given where it is known and is not a function's.
+-- | What kept the name, and so what its author can write to get another
+-- meaning. Any of them can be given another name.
 data KeptAs
-  = KeptInput !(Maybe (Type' Resolved))
-    -- ^ a rule's input with no type written
-  | KeptLambdaInput !(Maybe (Type' Resolved))
-    -- ^ an input of a @GIVEN ... YIELD@ with no type written
-  | KeptDefinition !(Maybe (Type' Resolved))
-    -- ^ a @WHERE@ definition with no @GIVETH@
-  | KeptFunctionDefinition
-    -- ^ a @WHERE@ definition with no @GIVETH@ that is itself a function, so
-    -- that no type written over it would give the name up
-  | KeptLetDefinition
-    -- ^ a @LET@ definition, over which no type can be written
-  | KeptPatternName
-    -- ^ a name that a pattern binds, for which no type can be written
+  = KeptInput
+    -- ^ an input with no type written, on which one can be written
+  | KeptDefinition
+    -- ^ a @WHERE@ definition with no @GIVETH@, over which one can be written
+  | KeptOtherName
+    -- ^ a name from a @LET@, a pattern, an @EVERY@ or an @ASSUME@ in the rule,
+    -- or more than one name of the rule
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
 
 -- | A meaning of a name from outside the rule, as the note names it.
 data OutsideMeaning = MkOutsideMeaning
-  { sort     :: !TermKind
-  , ofType   :: !(Maybe Name)
+  { sort   :: !TermKind
+  , ofType :: !(Maybe Name)
     -- ^ the type that a constructor or field belongs to
-  , builtIn  :: !Bool
-  , inFile   :: !(Maybe Text)
-    -- ^ the file it is in, where that is not the file being checked
-  , atLine   :: !(Maybe Int)
+  , at     :: !(Maybe SrcRange)
+    -- ^ where it is defined; nothing for a built-in one
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -3203,7 +3195,7 @@ resolveTermFilteredIn shadowing p viab n kont = do
       , not (null others)
       , Just range <- rangeOf n
       -> modifying' #keptNames $ Map.insertWith bothKept (range, rawName n)
-           (MkKeptName n (Map.fromList kept) (Map.fromList others))
+           (MkKeptName n (Set.fromList (map fst kept)) (Map.fromList others))
     _ -> pure ()
   skipD <- asks (.skipDeferred)
   case selectByProximityPerType curUri current paths candidates of

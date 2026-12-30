@@ -8,9 +8,15 @@ File: local-applied-with-above.l4
   Severity: DiagnosticSeverity_Information
   Code: check/outside-meaning-not-taken
   Message:
-    `foo` here is defined in this rule, with no GIVETH, and is itself a function.
-    So it is not read as the constructor `foo` of `R` (line 5).
-    If you mean that one, give this one another name.
+    `foo` here is defined in this rule, with no GIVETH.
+    So L4 did not look for another meaning of it outside this rule. There is:
+
+      the constructor `foo` of `R` (defined at local-applied-with-above.l4:5:5-8)
+
+    If you mean that one, give the one in this rule another name.
+    Or, if the one in this rule is not a function, write its type above it:
+
+      GIVETH A ...
 
 File: local-applied-with-above.l4
   Hidden: no

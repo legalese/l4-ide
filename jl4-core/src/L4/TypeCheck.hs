@@ -119,7 +119,6 @@ import L4.Instant (isDatedStart)
 import L4.Syntax
 import L4.TypeCheck.Annotation
 import L4.TypeCheck.Environment as X
-import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TypeCheck.Types as X
 import L4.TypeCheck.Unify
 import L4.TypeCheck.With as X
@@ -504,8 +503,8 @@ doCheckProgramWithDependencies checkState checkEnv program =
                 -- local kept a name has errors that say nothing about it, so
                 -- say at the name what would give it up. Only beside an error.
                 keptNotes
-                  | any ((== SError) . severity) others =
-                      keptNameNotes env s'.substitution rprog s.keptNames
+                  | not (Map.null s.keptNames), any ((== SError) . severity) others =
+                      keptNameNotes env rprog s.keptNames
                   | otherwise = []
             in MkCheckResult
               { program = zonkDecodeTargets s'.substitution typeParams rprog
@@ -528,141 +527,54 @@ doCheckProgramWithDependencies checkState checkEnv program =
               , sectionPaths = s'.sectionPaths
               }
 
--- | What a definition is, going by what is written in it and in what it names,
--- and not by the type that the check worked out for it: an application may have
--- forced a function's type on a name that is none.
-data Written = WrittenFunction | WrittenType (Type' Resolved) | WrittenUnknown
-
 -- | The notes beside the errors of a module for the names that an input or
 -- local kept from a meaning outside the rule ('CheckState.keptNames',
--- legalese\/l4-ide#1567), in the order the names stand in. Each says what the
--- author can write to get that meaning, so what it offers has to load when it
--- is followed: a type only where one can be written and would not be a
--- function's, and another name where no type would do.
+-- legalese\/l4-ide#1567), in the order the names stand in. A note says what
+-- keeps the name, which meanings it keeps out, and what to write. It offers no
+-- type: which one it would be is not known where an application has forced a
+-- function's type on the name, and following the definitions to find out can
+-- take a time exponential in their number.
 keptNameNotes
-  :: CheckEnv -> Substitution -> Module Resolved -> Map (SrcRange, RawName) KeptName -> [CheckErrorWithContext]
-keptNameNotes env subst rprog kept =
-  [ MkCheckErrorWithContext (OutsideMeaningNotTaken (MkOutsideNote k.written how what)) None
+  :: CheckEnv -> Module Resolved -> Map (SrcRange, RawName) KeptName -> [CheckErrorWithContext]
+keptNameNotes env rprog kept =
+  [ MkCheckErrorWithContext (OutsideMeaningNotTaken (MkOutsideNote k.written (keptAsOf k) (meaningsOf k))) None
   | ((range, _), k) <- Map.toList kept
   , range.moduleUri == env.moduleUri
-  , Just how <- [keptAsOf k]
-  , Just what <- [outsideOf k]
   ]
   where
     exprs = Optics.toListOf (gplate @(Expr Resolved) Optics.% cosmosExpr) rprog
 
-    -- the WHERE and LET definitions, with whether each is a LET's
-    localDecides =
-      [ (isLet, d)
-      | e <- exprs
-      , (isLet, decls) <- case e of
-          Where _ _ ds -> [(False, ds)]
-          LetIn _ ds _ -> [(True, ds)]
-          _            -> []
-      , LocalDecide _ d <- decls
+    whereDecides = [ d | Where _ _ ds <- exprs, LocalDecide _ d <- ds ]
+    letDecides   = [ d | LetIn _ ds _ <- exprs, LocalDecide _ d <- ds ]
+    decides      = Optics.toListOf (gplate @(Decide Resolved)) rprog <> whereDecides <> letDecides
+
+    whereNames = Set.fromList
+      [ getUnique r
+      | MkDecide _ _ (MkAppForm _ n _ maka) _ <- whereDecides
+      , r <- n : maybe [] (\ (MkAka _ as) -> as) maka
       ]
-
-    decides = Optics.toListOf (gplate @(Decide Resolved)) rprog ++ map snd localDecides
-
-    namesOf (MkDecide _ _ (MkAppForm _ n _ maka) _) =
-      map getUnique (n : maybe [] (\ (MkAka _ as) -> as) maka)
-
-    definitions = Map.fromList [ (u, d) | d <- decides, u <- namesOf d ]
-
-    localDefinitions = Map.fromList [ (u, (isLet, d)) | (isLet, d) <- localDecides, u <- namesOf d ]
 
     givenNames (MkGivenSig _ givens) = [ getUnique g | MkOptionallyTypedName _ g _ _ <- givens ]
 
-    lambdaInputs = Set.fromList (concat [ givenNames g | Lam _ g _ <- exprs ])
+    inputs = Set.fromList $
+      concat [ givenNames g <> map getUnique args | MkDecide _ (MkTypeSig _ g _) (MkAppForm _ _ args _) _ <- decides ]
+        <> concat [ givenNames g | Lam _ g _ <- exprs ]
 
-    ruleInputs = Set.fromList $ concat
-      [ givenNames g ++ map getUnique args
-      | MkDecide _ (MkTypeSig _ g _) (MkAppForm _ _ args _) _ <- decides
-      ]
+    -- a type can be written on an input and on a WHERE definition, and not on
+    -- what else a rule gives a name to; where two of its names are spelled
+    -- alike, a type on one of them does not help
+    keptAsOf k = case Set.toList k.keepers of
+      [u] | u `Set.member` inputs     -> KeptInput
+          | u `Set.member` whereNames -> KeptDefinition
+      _ -> KeptOtherName
 
-    keptAsOf k = do
-      (u, recorded) <- Map.lookupMax k.keepers
-      let known = writable recorded
-      pure case Map.lookup u localDefinitions of
-        Just (True, _) -> KeptLetDefinition
-        Just (False, d) -> case writtenDecide Set.empty d of
-          WrittenFunction -> KeptFunctionDefinition
-          WrittenType t   -> KeptDefinition (writable t)
-          WrittenUnknown  -> KeptDefinition known
-        Nothing
-          | u `Set.member` lambdaInputs -> KeptLambdaInput known
-          | u `Set.member` ruleInputs   -> KeptInput known
-          | otherwise                   -> KeptPatternName
-
-    -- a type an author can write here: nothing in it is left to infer, it is
-    -- not one that works for any type, and it is not a function's
-    writable t = case substituteInfVars subst t of
-      Forall {} -> Nothing
-      t' | hasInferenceVariable t' || mayBeFunction env t' -> Nothing
-         | otherwise -> Just t'
-
-    writtenDecide seen (MkDecide _ (MkTypeSig _ _ giveth) (MkAppForm _ _ args _) body)
-      | not (null args) = WrittenFunction
-      | Just (MkGivethSig _ t) <- giveth =
-          if mayBeFunction env t then WrittenFunction else WrittenType t
-      | otherwise = writtenExpr seen body
-
-    writtenExpr seen = \ case
-      Lam {}              -> WrittenFunction
-      App _ r []          -> writtenName seen (getUnique r)
-      App _ r _           -> writtenCall (getUnique r)
-      Lit _ NumericLit {} -> WrittenType number
-      Lit _ StringLit {}  -> WrittenType string
-      Where _ e _         -> writtenExpr seen e
-      LetIn _ _ e         -> writtenExpr seen e
-      IfThenElse _ _ a b  -> firstSaid (map (writtenExpr seen) [a, b])
-      Consider _ _ bs     -> firstSaid [ writtenExpr seen e | MkBranch _ _ e <- bs ]
-      _                   -> WrittenUnknown
-
-    -- of the arms of a choice, a function if any arm is one
-    firstSaid ws =
-      fromMaybe WrittenUnknown $
-        List.find (\ case WrittenFunction -> True; _ -> False) ws
-          <|> List.find (\ case WrittenType _ -> True; _ -> False) ws
-
-    writtenName seen u
-      | u `Set.member` seen = WrittenUnknown
-      | Just d <- Map.lookup u definitions = writtenDecide (Set.insert u seen) d
-      | Just (_, KnownTerm t _) <- Map.lookup u env.entityInfo = writtenType t
-      | otherwise = WrittenUnknown
-
-    -- what a call gives, where the rule it calls says
-    writtenCall u = case Map.lookup u env.entityInfo of
-      Just (_, KnownTerm t _)
-        | Fun _ _ result <- substituteInfVars subst t -> writtenType result
-      _ -> WrittenUnknown
-
-    writtenType t = case substituteInfVars subst t of
-      Forall _ _ Fun {} -> WrittenFunction
-      Forall {}         -> WrittenUnknown
-      Fun {}            -> WrittenFunction
-      t' | hasInferenceVariable t' -> WrittenUnknown
-         | otherwise -> WrittenType t'
-
-    -- one meaning from outside, the first in this file if it has one
-    outsideOf k =
-      listToMaybe (List.sortOn (\ m -> (m.builtIn, m.inFile, m.atLine)) (mapMaybe meaningOf (Map.elems k.others)))
+    meaningsOf k =
+      List.sortOn (\ m -> (fmap (.moduleUri) m.at /= Just env.moduleUri, m.at)) $
+        mapMaybe meaningOf (Map.elems k.others)
 
     meaningOf r = case Map.lookup (getUnique r) env.entityInfo of
-      Just (_, KnownTerm t tk)
-        | mayBeFunction env (substituteInfVars subst t) ->
-            let uri = (getUnique r).moduleUri
-                builtIn = uri == builtinUri
-            in Just MkOutsideMeaning
-                 { sort = tk
-                 , ofType = belongsTo tk t
-                 , builtIn
-                 , inFile =
-                     if builtIn || uri == env.moduleUri
-                       then Nothing
-                       else Just (Text.takeWhileEnd (/= '/') (fromNormalizedUri uri).getUri)
-                 , atLine = if builtIn then Nothing else (.start.line) <$> rangeOf (getOriginal r)
-                 }
+      Just (_, KnownTerm t tk) ->
+        Just MkOutsideMeaning { sort = tk, ofType = belongsTo tk t, at = rangeOf (getOriginal r) }
       _ -> Nothing
 
     belongsTo tk = \ case
@@ -11422,48 +11334,41 @@ prettyCheckError (SuspiciousClausePattern headName hasGiven binder ctor) =
       <> (if hasGiven then "use the input's GIVEN name." else "write `_` in backquotes.")
   ]
 prettyCheckError (OutsideMeaningNotTaken note)              =
-  [ quotedName note.usedName <> " here is " <> kept <> "."
-  , "So it is not read as " <> outside <> "."
+  [ name <> " here is " <> what <> "."
+  , "So L4 did not look for another meaning of it outside this rule. There " <> (if several then "are" else "is") <> ":"
+  , ""
   ]
+  <> map (("  " <>) . said) (take 4 note.meanings)
+  <> [ "  and " <> Text.show (length note.meanings - 4) <> " more" | length note.meanings > 4 ]
+  <> [""]
   <> advice
   where
-    name = prettyLayout note.usedName
-    (kept, advice) = case note.keptAs of
-      KeptInput t ->
-        ( "this rule's own input, for which no type is written"
-        , write "write the type of the input" ("GIVEN " <> name <> " IS " <> aType t)
+    name = quotedName note.usedName
+    several = length note.meanings > 1
+    thatOne = if several then "one of those" else "that one"
+    (what, advice) = case note.keptAs of
+      KeptInput ->
+        ( "an input of this rule, for which no type is written"
+        , orWriteType "the input" "" ("GIVEN " <> prettyLayout note.usedName <> " IS A ...")
         )
-      KeptLambdaInput t ->
-        ( "an input of this GIVEN ... YIELD, for which no type is written"
-        , write "write the type of the input" ("GIVEN " <> name <> " IS " <> aType t <> " YIELD")
-        )
-      KeptDefinition t ->
+      KeptDefinition ->
         ( "defined in this rule, with no GIVETH"
-        , write "write its type above it" ("GIVETH " <> aType t)
+        , orWriteType "the one in this rule" " above it" "GIVETH A ..."
         )
-      KeptFunctionDefinition ->
-        ("defined in this rule, with no GIVETH, and is itself a function", rename)
-      KeptLetDefinition ->
-        ("defined in this rule by LET, where no type can be written", rename)
-      KeptPatternName ->
-        ("a name that a pattern in this rule gives to a value, where no type can be written", rename)
-    write what code = ["If you mean that one, " <> what <> ":", "", "  " <> code]
-    rename = ["If you mean that one, give this one another name."]
-    aType = \ case
-      Nothing -> "A ..."
-      Just t ->
-        let w = prettyLayout t
-            vowel = Text.take 1 (Text.dropWhile (== '`') w) `Text.isInfixOf` "AEIOUaeiou"
-        in (if vowel then "AN " else "A ") <> w
-    other = note.meaning
-    outside =
-      "the " <> (if other.builtIn then "built-in " else "") <> noun <> " " <> quotedName note.usedName
-        <> maybe "" (\ t -> " of " <> quotedName t) other.ofType
-        <> case (other.atLine, other.inFile) of
-             (Just l, Nothing) -> " (line " <> Text.show l <> ")"
-             (Just l, Just f)  -> " (line " <> Text.show l <> " of " <> f <> ")"
-             (Nothing, _)      -> ""
-    noun = case other.sort of
+      KeptOtherName ->
+        ( "a name given inside this rule"
+        , ["If you mean " <> thatOne <> ", give the one in this rule another name."]
+        )
+    orWriteType which where_ code =
+      [ "If you mean " <> thatOne <> ", give " <> which <> " another name."
+      , "Or, if " <> which <> " is not a function, write its type" <> where_ <> ":"
+      , ""
+      , "  " <> code
+      ]
+    said m =
+      "the " <> noun m.sort <> " " <> name <> maybe "" (\ t -> " of " <> quotedName t) m.ofType
+        <> maybe " (predefined)" (const "") m.at <> definedAt m.at
+    noun = \ case
       Constructor      -> "constructor"
       Selector         -> "field"
       ComputedSelector -> "field"
