@@ -3850,8 +3850,8 @@ finishNormRead word d who modal con branch site = do
         Right b -> continueBackward (ValBool b)
     _ -> readEvalRef (.moment) >>= \ case
       -- worked out again as of a record, after the run: the log of the run is not there
-      Just _  -> userException (UserError ("a norm-log read (" <> readWordText word <> ") is in a value that a record holds, and it was not worked out when the record was made"
-        <> " (the first " <> Text.textShow recordingSteps <> " steps of the value ran out before it), so it is worked out now, after the run, when there is no norm log to read."
+      Just _  -> userException (UserError ("a norm-log read (" <> readWordText word <> ") is in a value that a record holds, and the value was not worked out when the record was made"
+        <> " (its first " <> Text.textShow recordingSteps <> " steps were not enough), so the question is asked now, after the run, when there is no norm log to read."
         <> " Ask the question where the record is made, or earlier in the run."))
       Nothing -> userException (UserError ("a norm-log read (" <> readWordText word <> ") ran with the norm log switched off, so it would see no norms"))
 
@@ -10476,6 +10476,8 @@ patternMatchFailure = withPoppedFrame $ \ case
         v -> internalException $ RuntimeTypeError $ "expected a NUMBER but got: " <> prettyLayout v
       ev <- eventKeyAt stamp (Just ev'party) ev'act
       logStep l (plainStep (Just stamp) (Just ev) (scrutinyOf ev'reoffered ev'relooked WitnessedOnly) norm ActionMismatch)
+    -- an act that is not the one that is owed moves the clock of the contract too
+    noteHorizon time
     newTime <- allocateValue time
     pushFrame $ ContractFrame $ Contract1 ScrutinizeEvents {party = Right party, time = newTime, ..}
     continueRef events
@@ -13012,6 +13014,9 @@ wholeRecord what value
               | mine.crLedgerWrite -> pure $ GivenUp case e of
                   UserEvalException DisplayBudgetExhausted -> UserEvalException (UserError (recordsLate what))
                   _                                        -> e
+              -- the steps that are taken when a record is made ran out: the part is worked out
+              -- when it is wanted, whatever it read before that
+              | UserEvalException DisplayBudgetExhausted <- e               -> pure NotNow
               -- a read of the norm log that was refused was refused by the log as it stood
               -- when the record was made. Worked out again after the run there is no log, and
               -- what it would say is not why it failed
