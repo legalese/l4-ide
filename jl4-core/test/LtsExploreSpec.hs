@@ -2954,7 +2954,7 @@ spec = describe "l4 explore" do
         `shouldMatchList` [ Just [(Just "Ann", Just "MUST", Just "pay", Just True, Just 0)], Just [(Just "Ben", Just "MUST", Just "ship", Just True, Just 0)] ]
     it "a party the machine had not forced is reported as written and not known; a key is elided, a name is known" do
       let key = MkNormKey
-            { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
+            { nkSite = Nothing, nkActivation = 1, nkBearer = Nothing, nkBearerKey = Nothing, nkBearerName = Nothing, nkBearerSource = Just "the tenant"
             , nkModal = DMustNot, nkMember = Nothing, nkAction = Just "stay", nkOrigin = Nothing, nkActionHead = Nothing, nkSides = [], nkEnclosing = [], nkResumes = Nothing, nkPower = False, nkAside = False }
       lapseOfKey 2 key
         `shouldBe` MkLapse {lpParty = Nothing, lpAsWritten = Just "the tenant", lpKnown = False, lpModal = DMustNot, lpAction = "stay", lpRank = 2}

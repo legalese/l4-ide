@@ -1302,6 +1302,14 @@ cosmosExpr = Optics.folding (\ e -> universe e [])
 normLogReadUnique :: Unique
 normLogReadUnique = MkUnique 'r' (-1) (toNormalizedUri (Uri "l4:norm-log-read"))
 
+-- | The mark an evaluated module's environment carries when the module, or one it
+-- imports, reads the norm log (legalese/l4-ide#1595). A module that imports one reads the
+-- log through it, and the writer is switched on for the importing module's run as well:
+-- the evaluation is handed the environment of its imports and not the modules, so the
+-- mark travels with it. No definition has this unique.
+normLogImportedUnique :: Unique
+normLogImportedUnique = MkUnique 'r' (-2) (toNormalizedUri (Uri "l4:norm-log-imported"))
+
 -- | Does the module contain a read of the norm log (NORM-LOG-SPEC N4b)?
 -- The norm log writer is switched on for a module that does: a read with the
 -- writer off would see an empty log and answer "nothing is outstanding".
@@ -1313,7 +1321,8 @@ normLogReadUnique = MkUnique 'r' (-1) (toNormalizedUri (Uri "l4:norm-log-read"))
 -- 12.0 MB, as much as the evaluation it would have preceded; a walk over the
 -- names through 'Optics.gplate', 0.6 MB; this one, 24 bytes.
 -- Only the module itself is asked: the evaluation is not given the modules it
--- imports, so a read in one of them is not seen here (see 'L4.EvaluateLazy').
+-- imports, and sees a read in one of them by the mark its environment carries
+-- ('normLogImportedUnique').
 moduleReadsNormLog :: Module Resolved -> Bool
 moduleReadsNormLog = any (\ r -> getUnique r == normLogReadUnique)
 

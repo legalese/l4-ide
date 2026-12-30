@@ -31,6 +31,7 @@ module L4.Evaluate.NormLog
   , NormMember (..)
   , normLogVerb
   , prettyNormEntry
+  , holdsAddress
   , fateText
   , originCarrierAddress
   , originCarrierLimit
@@ -40,6 +41,7 @@ module L4.Evaluate.NormLog
 
 import Base
 import qualified Data.Text as Text
+import Data.Char (isAlphaNum, isDigit)
 import Data.Ratio (denominator, numerator)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Syntax (DeonticModal (..))
@@ -121,8 +123,9 @@ data JoinOp = JoinAnd | JoinOr
 -- must not.
 data NormBearer
   = KnownBearer !Text
-    -- ^ the party, keyed as the ledger keys it; one whose fields nothing had
-    -- evaluated is held by their heap addresses, which no ledger is keyed by
+    -- ^ the party by its whole value, keyed as the ledger keys it. The one party
+    -- that may still be held by the heap addresses of its fields is the one that
+    -- a @BREACH BY@ names, in the entry of that breach, if nothing had evaluated them
   | WrittenBearer !Text
     -- ^ the party as the rule WROTE it, because nothing had forced it: a
     -- name, not a resolved party (@theLandlord@ and @Landlord OF "Ms Ng"@ do
@@ -252,6 +255,23 @@ data NormEntry = MkNormEntry
 -- never shows the machine asserting a fact as though a party had (N5).
 normLogVerb :: Text
 normLogVerb = "FATE"
+
+-- | Does a text hold a heap address, as 'L4.Print' writes one: @&145\@file.l4@? Such a text
+-- is no party's key and no reader's to see: the number is the evaluator's, and changes with
+-- the file. A party the log names is named by its whole value (legalese/l4-ide#1594).
+holdsAddress :: Text -> Bool
+holdsAddress = go ' '
+  where
+    -- an address stands apart from the word before it, and a heap number may be negative
+    go prev t = case Text.uncons t of
+      Nothing -> False
+      Just (c, rest)
+        | c == '&', not (isAlphaNum prev), looksLikeAddress rest -> True
+        | otherwise -> go c rest
+    looksLikeAddress rest =
+      let digits = Text.takeWhile isDigit (fromMaybe rest (Text.stripPrefix "-" rest))
+          after = Text.drop (Text.length digits + (if "-" `Text.isPrefixOf` rest then 1 else 0)) rest
+      in not (Text.null digits) && maybe False (not . Text.null) (Text.stripPrefix "@" after)
 
 -- | One audit-listing row for a norm entry, in the shape of the ledger's own
 -- rows but with its own verb and @bearer=@ where a party's entry has

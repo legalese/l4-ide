@@ -1135,8 +1135,16 @@ def dated_case(seed, shape, nprobe):
     return c
 
 
+def records_case(seed, shape, nprobe):
+    """Family `records`: the shapes of `last-day` with the parties records (a name), written as constants of that record (legalese/l4-ide#1594).  The answers are the same as for names."""
+    c = last_day_case(seed, shape, nprobe)
+    c["records"] = True
+    return c
+
+
 MAKERS = {
     "last-day": last_day_case,
+    "records": records_case,
     "notice": notice_case,
     "breached-first": breached_first_case,
     "kinds": kinds_case,
