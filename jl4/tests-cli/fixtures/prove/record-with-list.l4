@@ -1,0 +1,17 @@
+-- `l4 prove` and `l4 coverage` on a rule that reads one field of a record,
+-- where the record also has a list field that nothing reads (legalese/l4-ide#1548).
+DECLARE Basket
+  HAS total  IS A NUMBER
+      prices IS A LIST OF NUMBER
+
+GIVEN f IS A Basket
+GIVETH A BOOLEAN
+DECIDE `is within budget` f IF f's total AT MOST 500
+
+ASSUME b IS A Basket
+
+-- proved: 500 is below 600
+#ASSERT `is within budget` b IMPLIES b's total AT MOST 600
+
+-- refuted: nothing keeps the total at or below 500
+#ASSERT `is within budget` b
