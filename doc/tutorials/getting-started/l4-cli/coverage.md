@@ -22,7 +22,16 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
     the reply = 15 February 2025  F  gives "late"
   ```
 
-- **Decide what a missing day means.** One month after 31 January, or the 18th birthday of someone born on 29 February, is a day that may not exist. When your rule depends on how such a day is counted, the report shows an example, so that you can check what the law intends.
+- **Decide what a missing day means.** One month after 31 January, or the 18th birthday of someone born on 29 February, is a day that may not exist. The report shows which days your rule then treats alike:
+
+  ```text
+  c1 changes on the same day for born = 28 February 2008 and 29 February 2008
+    the day = 27 February 2026  F  gives "minor"
+    the day = 28 February 2026  T  gives "adult"
+  ```
+
+  Is that what the law says, or is someone born on 29 February an adult only on 1 March?
+
 - **Cover the conditions that are `left out`.** The report names them. It leaves some out when a rule has more than 12, or when they are inside a local definition or function with inputs of its own. Move them to a rule of their own to cover them all.
 - **Look at longer lists.** When the report says that a combination may be missing, raise `--depth`.
 - **Cover a rule that is `not covered`.** The report says why, and what to change.
