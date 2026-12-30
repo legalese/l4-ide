@@ -868,6 +868,11 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   107, `ok/local-two-meanings-beside-field.l4`) and loaded one of two files that differ only in the
   order of two definitions.
 
+  A definition whose type is one of the type variables it declares itself (`GIVETH AN a` under its
+  own `GIVEN a IS A TYPE`) is of every type, a function's included, so it also counts as one that
+  could be applied (decided by Claude 2026-12-31, pending Meng's review). A variable of the rule
+  around it is one fixed type inside that rule, and does not.
+
   Where a name kept in this way has another meaning outside the rule that could be applied, and the
   module has an error, `check/outside-meaning-not-taken` (severity Information) says at the name what
   to write to get it. Several of the errors are at another line, which one depends on the order of the
@@ -875,7 +880,7 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
 
   Fixtures, under `jl4/examples/`: `ok/constructor-beside-*.l4`, `ok/function-beside-*.l4`,
   `ok/local-applied-*.l4`, `ok/local-giveth-beside-ctor-*.l4`, `ok/local-two-meanings-*.l4`,
-  `not-ok/tc/constructor-beside-*.l4`, `not-ok/tc/constructor-and-function-beside-input.l4` and
+  `ok/local-of-every-type*.l4`, `ok/local-list-of-every-type.l4`, `not-ok/tc/constructor-beside-*.l4`, `not-ok/tc/constructor-and-function-beside-input.l4` and
   `not-ok/tc/local-applied-with-*.l4`.
 
   **Why not fix it once in `resolveTermFiltered` for every occurrence** (sparing

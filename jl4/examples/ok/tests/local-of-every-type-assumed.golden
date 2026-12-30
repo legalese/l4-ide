@@ -1,0 +1,20 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+local-of-every-type-assumed.l4:12:16-19:
+  I found a problem while checking the assumption of `foo`:
+    I found a problem while checking the definition of `r`:
+      ASSUME is an older way of introducing a name, and it is being retired.
+      Nothing is broken: the file still checks, runs and exports as before.
+      This one gives
+      
+        `foo`
+      
+      a type that could be anything, so no value can ever be supplied for it.
+      If it marks a case the rules cannot answer, write in its place
+      
+        REFUSE "<the reason>"
+      
+      The manual explains the move: doc/reference/control-flow/REFUSE.md.
+local-of-every-type-assumed.l4:16:1-10:
+  1

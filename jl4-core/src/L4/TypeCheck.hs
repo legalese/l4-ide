@@ -6710,8 +6710,28 @@ mayBeFunction env = go synonymExpansionFuel
 -- an input or local whose written type is not a function's does not hide the
 -- outside bindings of its name there, and the choice among them is by type.
 -- Everywhere else, and where its type is not written, it hides them.
+--
+-- A definition whose type is one of the type variables it declares itself
+-- (@GIVETH AN a@ under its own @GIVEN a IS A TYPE@) is of every type, a
+-- function's included: each use says which. 'mayBeFunction' sees only the bare
+-- variable under the quantifier, so that is asked here, and not there, where
+-- the phrase reader asks too. A variable of the rule around it is one fixed
+-- type inside the rule, and no function.
 appliedHeadShadowing :: Check LocalShadowing
-appliedHeadShadowing = asks (LocalsSpareIfNotApplicable . mayBeFunction)
+appliedHeadShadowing = asks \ env ->
+  LocalsSpareIfNotApplicable \ t -> ofEveryType env t || mayBeFunction env t
+  where
+    ofEveryType env = \ case
+      Forall _ own body -> oneOf env (map getUnique own) synonymExpansionFuel body
+      _                 -> False
+
+    oneOf :: CheckEnv -> [Unique] -> Int -> Type' Resolved -> Bool
+    oneOf env own fuel = \ case
+      Forall _ more t -> oneOf env (own <> map getUnique more) fuel t
+      TyApp _ r targs
+        | getUnique r `elem` own -> True
+        | fuel > 0, Just t <- pureExpandSynonym env r targs -> oneOf env own (fuel - 1) t
+      _ -> False
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome
