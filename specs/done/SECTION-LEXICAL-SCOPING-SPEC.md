@@ -860,16 +860,18 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   could be applied shadows as before, and so does every local where there are no inputs after the
   name, or where every name written after `WITH` is a section input.
 
-  A `WHERE` or `LET` definition whose type is not yet inferred (it reads a definition further down
-  with no `GIVETH`) does not decide, where everything outside is a constructor or a selector: it
-  stays beside them, marked as FIX D marks, so that an outside one that fits is taken in either
-  order of the definitions. Beside an outside function it shadows as before. One case then answers
-  differently from before this rule: such a local that turns out to be a function, beside a
-  constructor of the same name whose result fits too, now gives the constructor.
+  A local whose type is not known where it is applied counts as one that could be applied, so it
+  shadows, as before this rule: a `WHERE` or `LET` definition that reads a definition further down
+  with no `GIVETH`, or one that reads an input with no type. So that the order of definitions does
+  not decide, a `WHERE` or `LET` definition with no `GIVETH` that reads a top-level definition of the
+  same module with no declared type, directly or through other local definitions, shadows wherever
+  that definition is written, above or below (`orderTaintedDecides`, `TypeCheck.hs`; the test is on
+  the names written). A `GIVETH` on the local, or on the definition it reads, lets an outside binding
+  be taken.
 
   Fixtures, under `jl4/examples/`: `ok/constructor-beside-*.l4`, `ok/function-beside-*.l4`,
-  `not-ok/tc/constructor-beside-function-input*.l4` and
-  `not-ok/tc/constructor-and-function-beside-input.l4`.
+  `ok/local-applied-*.l4`, `ok/local-giveth-beside-ctor-*.l4`, `not-ok/tc/constructor-beside-*.l4`,
+  `not-ok/tc/constructor-and-function-beside-input.l4` and `not-ok/tc/local-applied-with-*.l4`.
 
   **Why not fix it once in `resolveTermFiltered` for every occurrence** (sparing
   selectors/constructors from the locals filter unconditionally, mirroring FIX B's

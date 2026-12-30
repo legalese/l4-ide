@@ -54,6 +54,29 @@ GIVETH A NUMBER
 
 With `WITH`, the inputs can be given in any order. Put the call in parentheses when an operator follows it, as in the `#ASSERT`. This works only for a function with a `GIVEN`; a value declared with [ASSUME](../types/ASSUME.md) cannot be given a value this way.
 
+### An input with the same name as something else
+
+Inside a rule, a name that is one of the rule's inputs means that input.
+There is one exception. Where the name is followed by inputs of its own, it cannot mean an input that is not a function, so L4 looks at the definitions of that name outside the rule and takes the one that fits:
+
+```l4
+DECLARE Reason IS ONE OF
+    notice HAS days IS A NUMBER
+    other
+
+GIVEN notice IS A BOOLEAN
+GIVETH A Reason
+`why` notice MEANS IF notice THEN notice 3 ELSE other
+
+#EVAL `why` TRUE
+```
+
+In `IF notice`, the name is the input. In `notice 3`, it is the `notice` of `Reason`, and the result is `notice OF 3`.
+If two definitions outside the rule fit, L4 refuses the file and asks which one is meant ([`check/ambiguous-identifier`](../errors/README.md#check-ambiguous-identifier)).
+
+A name defined with `WHERE` or `LET` follows the same rule once its type is known.
+If it reads a rule that has no `GIVETH`, L4 treats it as a possible function, and it keeps the name for itself. Give it a `GIVETH`, or give one to the rule it reads.
+
 ### Type parameters
 
 An input of type `TYPE` makes the function work for any type:
