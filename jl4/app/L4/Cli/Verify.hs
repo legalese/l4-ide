@@ -62,6 +62,8 @@ import qualified LSP.L4.Rules as Rules
 import LSP.L4.Analysis.Solver (lookForZ3)
 import LSP.L4.Analysis.Verify
 
+import L4.EvaluateLazy (EvalConfig (..))
+
 import L4.Cli.Common
 import L4.Cli.Style
 
@@ -133,7 +135,8 @@ propositionalBound =
     , ""
     , "  0  no findings"
     , "  1  the file or an option could not be used, or part of the file has an"
-    , "     error (the rest is still reported)"
+    , "     error (the rest is still reported), or a rule may REFUSE and"
+    , "     --fail-on-may-refuse is set"
     , "  2  at least one finding"
     ]
 
@@ -141,9 +144,18 @@ propositionalBound =
 -- Options
 ----------------------------------------------------------------------------
 
+-- | What @--format@ takes.
+data Format = AsText | AsJson
+  deriving stock (Eq)
+
 data VerifyOptions = VerifyOptions
   { verifyFile      :: FilePath
   , verifyJson      :: Bool
+  , verifyFormat    :: Maybe Format
+    -- ^ @--format@, which @--json@ also says
+  , verifyOutput    :: Maybe FilePath
+  , verifyFailOnMayRefuse :: Bool
+  , verifyFixedNow  :: FixedNowOpt
   , verifyDecisions :: [Text]
   , verifyCoalesce  :: Bool
   , verifyMaxNodes  :: Int
@@ -157,7 +169,27 @@ data VerifyOptions = VerifyOptions
 verifyOptionsParser :: Parser VerifyOptions
 verifyOptionsParser = VerifyOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to verify")
-  <*> switch (long "json" <> help "Emit a JSON report instead of text")
+  <*> switch (long "json" <> help "Emit a JSON report instead of text; the same as --format json")
+  <*> optional
+        ( option formatReader
+            ( long "format"
+           <> metavar "FMT"
+           <> help "Output format: text|json (default: text)"
+            )
+        )
+  <*> optional
+        ( strOption
+            ( long "output"
+           <> short 'o'
+           <> metavar "FILE"
+           <> help "Write to FILE instead of stdout"
+            )
+        )
+  <*> switch
+        ( long "fail-on-may-refuse"
+       <> help "Exit 1 if any rule may refuse (a REFUSE is in reach of it), whether or not it was analysed. By default a rule that may refuse is marked in the report and leaves the exit status alone"
+        )
+  <*> fixedNowParser
   <*> many
         ( fmap Text.pack $ strOption
             ( long "decision"
@@ -186,6 +218,10 @@ verifyOptionsParser = VerifyOptions
   <*> colorOption
   <*> evalLimitsParser
  where
+  formatReader = eitherReader \ input -> case Text.toLower (Text.pack input) of
+    "text" -> Right AsText
+    "json" -> Right AsJson
+    other -> Left ("Invalid format: " <> Text.unpack other <> " (expected text|json)")
   readPositive name s = case reads s of
     [(n, "")] | n > 0 -> Right n
     _ -> Left (name <> " must be a positive whole number, not " <> s)
@@ -197,8 +233,13 @@ verifyOptionsParser = VerifyOptions
 
 verifyCmd :: VerifyOptions -> IO ()
 verifyCmd opts = do
-  evalConfig <- withEvalLimits opts.verifyLimits =<< makeEvalConfig (FixedNowOpt Nothing)
-  style <- if opts.verifyJson then pure plainStyle else resolveStyle opts.verifyColor
+  evalConfig <- withEvalLimits opts.verifyLimits . (\c -> c { safeMode = True }) =<< makeEvalConfig opts.verifyFixedNow
+  when (opts.verifyJson && opts.verifyFormat == Just AsText) do
+    Text.hPutStrLn stderr "l4 verify: --json and --format text ask for different formats"
+    exitWith (ExitFailure 1)
+  let json = opts.verifyJson || opts.verifyFormat == Just AsJson
+  -- a report written to a file carries no colour
+  style <- if json || isJust opts.verifyOutput then pure plainStyle else resolveStyle opts.verifyColor
   let stop why = do
         Text.hPutStrLn stderr ("l4 verify: " <> why)
         exitWith (ExitFailure 1)
@@ -208,6 +249,7 @@ verifyCmd opts = do
         , coalesceAtoms = opts.verifyCoalesce
         , maxNodes = opts.verifyMaxNodes
         , effort = opts.verifyEffort
+        , failOnMayRefuse = opts.verifyFailOnMayRefuse
         , surface = cliSurface
         }
   loadForAnalysis evalConfig opts.verifyFile (Shake.use Rules.TypeCheck) >>= \case
@@ -222,10 +264,15 @@ verifyCmd opts = do
       solver <- lookForZ3 >>= either stop pure
       report <- verifyModule cfg solver source tc
       noteLeftOut "l4 verify" opts.verifyFile errs report.leftOut
-      if opts.verifyJson
-        then BSL8.putStrLn (Aeson.encode (verifyJson file report))
-        else Text.putStr (verifyText style file report)
-      exitWith $ case (report.leftOut, findingCount report) of
-        (_ : _, _) -> ExitFailure 1
-        ([], 0) -> ExitSuccess
+      if json
+        then do
+          let bytes = Aeson.encode (verifyJson file report)
+          maybe (BSL8.putStrLn bytes) (\ out -> BSL8.writeFile out (bytes <> "\n")) opts.verifyOutput
+        else do
+          let text = verifyText style file report
+          maybe (Text.putStr text) (\ out -> Text.writeFile out text) opts.verifyOutput
+      exitWith $ case (report.leftOut, mayRefuseFails report, findingCount report) of
+        (_ : _, _, _) -> ExitFailure 1
+        (_, True, _) -> ExitFailure 1
+        (_, _, 0) -> ExitSuccess
         _ -> ExitFailure 2

@@ -37,6 +37,67 @@ spec bin = describe "l4 verify" $ do
     unless ("2 decisions checked: no findings" `isInfixOf` sout) $
       expectationFailure ("expected a summary with no findings\n" ++ sout ++ serr)
 
+  it "--format json is --json, and --format text is the default" $ do
+    (_, byFlag, _) <- l4 ["verify", "--json", verifyFixture "clean"]
+    (_, byFormat, _) <- l4 ["verify", "--format", "json", verifyFixture "clean"]
+    byFormat `shouldBe` byFlag
+    (_, plain, _) <- l4 ["verify", verifyFixture "clean"]
+    (_, asText, _) <- l4 ["verify", "--format", "text", verifyFixture "clean"]
+    asText `shouldBe` plain
+
+  it "--format refuses a format it does not have, and --json beside --format text" $ do
+    (code, _, serr) <- l4 ["verify", "--format", "xml", verifyFixture "clean"]
+    code `shouldNotBe` ExitSuccess
+    serr `shouldSatisfy` ("Invalid format: xml (expected text|json)" `isInfixOf`)
+    (both, _, berr) <- l4 ["verify", "--json", "--format", "text", verifyFixture "clean"]
+    both `shouldBe` ExitFailure 1
+    berr `shouldSatisfy` ("different formats" `isInfixOf`)
+
+  it "-o and --output write the report to the file, and nothing to standard output" $
+    withSystemTempDirectory "l4-verify-out" \dir -> do
+      (_, json, _) <- l4 ["verify", "--json", verifyFixture "clean"]
+      (code, sout, _) <- l4 ["verify", "--format", "json", "--output", dir </> "v.json", verifyFixture "clean"]
+      code `shouldBe` ExitSuccess
+      sout `shouldBe` ""
+      readFile (dir </> "v.json") `shouldReturn` json
+      (_, text, _) <- l4 ["verify", "--color", "never", verifyFixture "clean"]
+      (_, quiet, _) <- l4 ["verify", "--color", "always", "-o", dir </> "v.txt", verifyFixture "clean"]
+      quiet `shouldBe` ""
+      readFile (dir </> "v.txt") `shouldReturn` text
+
+  it "--fixed-now is accepted, and refuses what is no time" $ do
+    (code, _, _) <- l4 ["verify", "--fixed-now", "2026-01-31T00:00:00Z", verifyFixture "clean"]
+    code `shouldBe` ExitSuccess
+    (bad, _, _) <- l4 ["verify", "--fixed-now", "tomorrow", verifyFixture "clean"]
+    bad `shouldNotBe` ExitSuccess
+
+  -- A rule that may REFUSE is marked in the report and leaves the exit status alone, unless the switch is given.
+  it "--fail-on-may-refuse fails on a rule that may refuse, analysed or not, and only then" $ do
+    -- the third is analysed only without the bound, and the fourth has a finding,
+    -- which is exit 2 without the switch and 1 with it
+    forM_ [ (ExitSuccess, "verify-refuse-number.l4", []), (ExitSuccess, "verify-refuse-clauses.l4", [])
+          , (ExitSuccess, "verify-refuse.l4", ["--max-nodes", "2"]), (ExitFailure 2, "verify-refuse.l4", []) ] \(without, file, opts) -> do
+      let args = (fixtureDir </> file) : opts
+      (plain, _, _) <- l4 ("verify" : args)
+      (args, plain) `shouldBe` (args, without)
+      (strict, sout, _) <- l4 ("verify" : "--fail-on-may-refuse" : args)
+      (args, strict) `shouldBe` (args, ExitFailure 1)
+      sout `shouldSatisfy` ("--fail-on-may-refuse is set, so the run fails." `isInfixOf`)
+      (_, json, _) <- l4 ("verify" : "--fail-on-may-refuse" : "--json" : args)
+      report <- decodeOrFail json
+      field "ok" report `shouldBe` Just (Bool False)
+      field "failOnMayRefuse" report `shouldBe` Just (Bool True)
+    (clean, sout, _) <- l4 ["verify", "--fail-on-may-refuse", verifyFixture "clean"]
+    clean `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("is set, so the run fails" `isInfixOf`)
+
+  -- the prelude's TBD stands for a rule not yet written, and does not fail the run
+  it "--fail-on-may-refuse does not fail on a rule whose only refusal is TBD" $ do
+    (strict, sout, _) <- l4 ["verify", "--fail-on-may-refuse", fixtureDir </> "verify-refuse-tbd-only.l4"]
+    sout `shouldNotSatisfy` ("is set, so the run fails" `isInfixOf`)
+    (plain, _, _) <- l4 ["verify", fixtureDir </> "verify-refuse-tbd-only.l4"]
+    strict `shouldBe` plain
+
   it "states its bound in the report, not only in --help" $ withZ3 $ do
     (_, sout, _) <- l4 ["verify", verifyFixture "clean"]
     sout `shouldSatisfy` ("no findings is not a proof" `isInfixOf`)

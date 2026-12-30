@@ -55,6 +55,7 @@ module LSP.L4.Analysis.Verify
   , verifyModule
   , unknownDecisions
   , findingCount
+  , mayRefuseFails
   , verifyJson
   , verifyText
   ) where
@@ -74,7 +75,8 @@ import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
-import L4.Refusal (refusalReasons)
+import L4.Cycles (libraryFile)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusalReasonsApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
@@ -100,6 +102,8 @@ data VerifyConfig = VerifyConfig
   , effort        :: Int
     -- ^ how many times the usual the solver may take to say whether some
     -- conditions can hold together
+  , failOnMayRefuse :: Bool
+    -- ^ a rule that may REFUSE, analysed or not, fails the run
   , surface       :: Surface
   }
 
@@ -109,6 +113,7 @@ defaultVerifyConfig s = VerifyConfig
   , coalesceAtoms = True
   , maxNodes = 4096
   , effort = 1
+  , failOnMayRefuse = False
   , surface = s
   }
 
@@ -149,6 +154,13 @@ unknownDecisions cfg tc =
 
 findingCount :: VerifyReport -> Int
 findingCount vr = length (concatMap reportFindings vr.decisionReports)
+
+-- | Whether the run fails because a rule may REFUSE, which it does only where
+-- the configuration says that it should.
+mayRefuseFails :: VerifyReport -> Bool
+mayRefuseFails vr = vr.config.failOnMayRefuse && any failing vr.decisionReports
+ where
+  failing d = not (null d.drRefusals) && not d.drPlaceholderOnly
 
 ----------------------------------------------------------------------------
 -- Result types
@@ -205,6 +217,9 @@ data DecisionReport = DecisionReport
     -- together
   , drRefusals  :: [Text]
     -- ^ the reason of each REFUSE that is written in it or in what it calls
+  , drPlaceholderOnly :: Bool
+    -- ^ every one of them is the prelude's @TBD@, a rule not yet written, which
+    -- does not fail a run under @--fail-on-may-refuse@
   }
 
 -- | Why a decision was not analysed. Never silently dropped: a decision this
@@ -265,9 +280,11 @@ analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
     let why = refusals decide
     report <- analyseDecide (if null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (null why)) cfg source tc callees decide
-    pure report { drRefusals = Set.toList why }
+    pure report { drRefusals = Set.toList why, drPlaceholderOnly = null (written decide).reasons }
  where
-  refusals = refusalReasons (map (.module') (tc : Rules.transitiveDependencies tc))
+  modules = map (.module') (tc : Rules.transitiveDependencies tc)
+  refusals = refusalReasons modules
+  written = refusalReasonsApart (placeholderDefinitions libraryFile modules) modules
   together decide silent sp = case solver of
     Just z3 | cfg.coalesceAtoms ->
       askTogether z3 cfg.effort program (decideName decide) (inputsOf decide) [ c | c@(v, _) <- conditionsIn sp, v `Set.notMember` silent ]
@@ -377,7 +394,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
   constant = GR.literalBool body0
   normal = skeletonOf (SkelOptions True (name <> "/normal"))
   asWritten = skeletonOf (SkelOptions False (name <> "/written"))
-  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [])
+  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] False)
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
   notBrokenDown =
@@ -397,7 +414,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
     , knMayRefuse = mayRefuse
     , knRuleAt = decideAt decide
     }
-  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear []
+  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] False
 
   deciding body = do
     let normalised = normal body
@@ -1109,7 +1126,8 @@ verifyJson :: Text -> VerifyReport -> Aeson.Value
 verifyJson file vr =
   Aeson.object
     [ "file" .= file
-    , "ok" .= (total == 0 && null vr.leftOut)
+    , "ok" .= (total == 0 && null vr.leftOut && not (mayRefuseFails vr))
+    , "failOnMayRefuse" .= vr.config.failOnMayRefuse
     , "leftOut" .= leftOutJson vr.leftOut
     , "coalesceAtoms" .= vr.config.coalesceAtoms
     , "conditionsCompared" .= vr.compared
@@ -1202,6 +1220,7 @@ verifyText style file vr =
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
       <> [ r.drName <> (if either (const False) (.anSilent) r.drResult then " never answers, it always REFUSEs: " else " may REFUSE: ") <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
+      <> [ vr.config.surface.option "fail-on-may-refuse" <> " is set, so the run fails." | mayRefuseFails vr ]
       <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
       <> [ (if vr.compared then "" else
               "each condition stands alone here, so that two about one number can exclude each other is not seen" <> (if vr.config.coalesceAtoms then " (install z3, or set Z3_EXE)" else "") <> "; ")
