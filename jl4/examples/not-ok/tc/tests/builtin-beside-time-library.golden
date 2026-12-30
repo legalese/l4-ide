@@ -1,0 +1,170 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: time from builtin-beside-time-library.l4Debug | [Import Resolution] Checking VFS URIs: project:/time.l4, time.l4, time.l4Debug | [Import Resolution] VFS MISS: project:/time.l4Debug | [Import Resolution] VFS MISS: time.l4Debug | [Import Resolution] VFS MISS: time.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/time.l4Info | [Import Resolution] Resolving import: time from builtin-beside-time-library.l4Debug | [Import Resolution] Checking VFS URIs: project:/time.l4, time.l4, time.l4Debug | [Import Resolution] VFS MISS: project:/time.l4Debug | [Import Resolution] VFS MISS: time.l4Debug | [Import Resolution] VFS MISS: time.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/time.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 14:13-14:24
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      gap (defined at builtin-beside-time-library.l4:9:1-6)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap` states no type for this input, so the `-` in it was read as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 14:25-14:35
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      gap (defined at builtin-beside-time-library.l4:9:1-6)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap` states no type for this input, so the `-` in it was read as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 24:24-24:34
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      `gap in a WHERE` (defined at builtin-beside-time-library.l4:18:1-17)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap in a WHERE` states no type for this input, so the `-` in it was read as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 24:35-24:46
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      `gap in a WHERE` (defined at builtin-beside-time-library.l4:18:1-17)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap in a WHERE` states no type for this input, so the `-` in it was read as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 33:21-33:32
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      `wrapped gap` (defined at builtin-beside-time-library.l4:29:1-14)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `wrapped gap` states no type for this input, so it goes to `gap`, where the type was settled by reading an operator as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 33:33-33:43
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      `wrapped gap` (defined at builtin-beside-time-library.l4:29:1-14)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `wrapped gap` states no type for this input, so it goes to `gap`, where the type was settled by reading an operator as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 43:25-43:36
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The first input of function 
+
+      `gap by a helper` (defined at builtin-beside-time-library.l4:35:1-18)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap by a helper` states no type for this input, so it goes to `helper`, where the type was settled by reading an operator as the one on numbers.
+
+File: builtin-beside-time-library.l4
+  Hidden: no
+  Range: 43:37-43:47
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/type-mismatch
+  Message:
+    The second input of function 
+
+      `gap by a helper` (defined at builtin-beside-time-library.l4:35:1-18)
+
+    is expected to be of type
+
+      NUMBER
+
+    but is here of type
+
+      TIME
+
+    `gap by a helper` states no type for this input, so it goes to `helper`, where the type was settled by reading an operator as the one on numbers.

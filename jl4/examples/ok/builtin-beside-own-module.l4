@@ -1,0 +1,13 @@
+IMPORT `builtin-beside-money`
+
+§ `A meaning from another module of the author's own`
+
+-- legalese/l4-ide#1526. A `+` defined in any other module is passed over as a
+-- library's is, where nothing says what the inputs are. Defined in this file it
+-- would not be, and `x + y` would be ambiguous.
+
+`total` MEANS
+  GIVEN x, y
+  YIELD x + y
+
+#EVAL `total` 1 2

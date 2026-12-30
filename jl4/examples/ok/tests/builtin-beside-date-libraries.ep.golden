@@ -1,0 +1,17 @@
+IMPORT prelude
+IMPORT daydate
+
+§ `A built-in operator beside the date library`
+
+-- legalese/l4-ide#1526; see builtin-beside-library.l4. With stated types each
+-- meaning is read as before; with none, the sum is refused, as in
+-- not-ok/tc/builtin-beside-date-libraries.l4.
+
+GIVEN d IS A DATE
+`next day` MEANS d + 1
+
+GIVEN d IS A DATE
+      e IS A DATE
+`days between` MEANS d - e
+
+#EVAL `days between` (`next day` (Date 1 2 2026)) (Date 1 2 2026)

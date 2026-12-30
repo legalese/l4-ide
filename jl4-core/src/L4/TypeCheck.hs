@@ -172,6 +172,9 @@ mkInitialCheckState substitution =
     , overloadedCallees = Map.empty
     , openedPhraseReads = Set.empty
     , openedCaptures = []
+    , libraryChoices = []
+    , builtinChoices = []
+    , defaultedBuiltins = []
     , deferralMemo = Nothing
     }
 
@@ -190,6 +193,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
     , visibleInputDefaults = Map.empty
+    , importedOperatorInputs = Map.empty
     , importedImplicitReaders = Set.empty
     , importedUntypedAssumeReaders = Map.empty
     , inNonexhaustiveDecide = False
@@ -356,10 +360,18 @@ doCheckProgramWithDependencies checkState checkEnv program =
         (errs, (rprog, topEnv, localMixfixRegistry)) = runWith w
       in
         -- might be nicer to be able to do this within the inferProgram call / at the end of it
-        case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs)) checkEnv s of
+        let env = extendEnv topEnv checkEnv
+            -- A built-in meaning that was taken because nothing said what an
+            -- input was (legalese/l4-ide#1526) is checked again now that the
+            -- whole module has had its say.
+            defaultErrors =
+              [ MkCheckErrorWithContext (AmbiguousTermError c.used c.candidates) c.at
+              | c <- reverse s.defaultedBuiltins
+              , unsettledBuiltinChoice env.entityInfo s.substitution c
+              ]
+        in case runCheckUnique (traverse applySubst (cycleErrors ++ openingErrors s ++ errs ++ defaultErrors)) checkEnv s of
           (w', s') ->
             let (moreErrs, substErrs) = runWith w'
-                env = extendEnv topEnv checkEnv
                 -- Combine mixfix registry from imports with this module's local definitions
                 -- so importing modules can use mixfix functions defined here
                 combinedMixfixRegistry = unionMixfixRegistry localMixfixRegistry env.mixfixRegistry
@@ -436,6 +448,8 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   [ MkCheckErrorWithContext (CheckWarning (EndingRemark n)) None
                   | n <- endingNotices MkRender {expr = prettyLayout, pat = docText . printActionPattern, fulfilled = fulfilRef, constructor = isDeclared} rprog
                   ]
+                operatorInputs =
+                  defaultedInputs rprog s.defaultedBuiltins checkEnv.importedOperatorInputs
                 isDeclared r = case Map.lookup (getUnique r) env.entityInfo of
                   Just (_, KnownTerm _ Constructor) -> True
                   _ -> False
@@ -485,13 +499,14 @@ doCheckProgramWithDependencies checkState checkEnv program =
                            ++ [ MkCheckErrorWithContext (EndsBecauseNoted n) None | n <- notes ]
             in MkCheckResult
               { program = zonkDecodeTargets s'.substitution typeParams rprog
+              , operatorInputs
               , implicitReaders =
                   Discharge.implicitReaders checkEnv.importedImplicitReaders rprog
               , untypedAssumeReaders =
                   Export.untypedAssumeReaders checkEnv.importedUntypedAssumeReaders rprog
               , inputDefaults =
                   Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
-              , errors = others ++ cycleWarns
+              , errors = map (noteDefaultedInput env.entityInfo operatorInputs) (others ++ cycleWarns)
               , substitution = s'.substitution
               , environment = env.environment
               , entityInfo = env.entityInfo
@@ -1280,6 +1295,121 @@ combineEnvironmentEntityInfo env ei =
     (_, ce) <- ei Map.!? unique
     pure $ Map.singleton rn [ce]
   catUnq a b = nub $ a <> b -- if there are multiple of the same checkEntity, throw them out
+
+-- | The 'OperatorInputs' of a module and of its imports: for each @+@ or @-@
+-- that was read as the built-in one because nothing said what its operands
+-- were, the inputs that stand as an operand of it and state no type; and the
+-- inputs with no type that a rule passes, as they are, to one of those.
+defaultedInputs :: Module Resolved -> [BuiltinChoice] -> OperatorInputs -> OperatorInputs
+defaultedInputs program choices imported = passedOn (Map.union direct imported)
+  where
+    direct =
+      Map.fromList
+        [ (key, "the `" <> symbol <> "` in it was read as the one on numbers.")
+        | c <- choices
+        , c.decided
+        , Just symbol <- [operator (rawName c.used)]
+        , Just at <- [rangeOf =<< innermost c.at]
+        , operand <- Map.findWithDefault [] at operands
+        , (_, key) <- declaring operand
+        ]
+    -- follow the calls until no further input is found
+    passedOn known
+      | Map.null known || Map.size next == Map.size known = known
+      | otherwise = passedOn next
+      where
+        next =
+          Map.union known $ Map.fromList
+            [ ( key
+              , "it goes to " <> quotedName callee <> ", where the type was settled by reading an operator as the one on numbers."
+              )
+            | App _ f args <- exprs
+            , (j, arg) <- zip [1 ..] args
+            , Map.member (getUnique f, j) known
+            , let callee = getActual f
+            , operand <- bare arg
+            , (_, key) <- declaring operand
+            ]
+    -- the rule inputs with no type that have this 'Unique', with their rule's
+    -- name: the rule may enclose the one that uses it (a @WHERE@)
+    declaring operand = Map.findWithDefault [] operand declarations
+    declarations =
+      Map.fromListWith (<>)
+        [ (operand, [(name, (getUnique name, i))])
+        | MkDecide _ (MkTypeSig _ (MkGivenSig _ headed) _) (MkAppForm _ name args _) body <- decides
+          -- the inputs are written at the head of the rule, or, where it has none
+          -- there, by the @GIVEN .. YIELD@ that is its body
+        , let givens
+                | null headed, null args = yielded body
+                | otherwise = headed
+        , (i, input) <- zip [1 ..] (if null args then map givenName givens else args)
+        , let operand = getUnique input
+        , and [ unwritten t | g@(MkOptionallyTypedName _ _ t _) <- givens, getUnique (givenName g) == operand ]
+        ]
+    -- the @GIVEN .. YIELD@ of a body, which a @WHERE@ can stand around
+    yielded = \ case
+      Lam _ (MkGivenSig _ givens) _ -> givens
+      Where _ e _ -> yielded e
+      LetIn _ _ e -> yielded e
+      _ -> []
+    decides = Optics.toListOf (gplate @(Decide Resolved) Optics.% Optics.cosmosOf (gplate @(Decide Resolved))) program
+    exprs = Optics.toListOf (gplate @(Expr Resolved) Optics.% cosmosExpr) program
+    -- the operands of every operator, by where it is written
+    operands =
+      Map.fromListWith (<>)
+        [ (at, names)
+        | e <- exprs
+        , let names = operandsOf e
+        , not (null names)
+        , Just at <- [rangeOf e]
+        ]
+    givenName (MkOptionallyTypedName _ n _ _) = n
+    -- no type, or the variable that 'inferLamGivens' gives an input with none
+    unwritten = \ case
+      Nothing -> True
+      Just InfVar {} -> True
+      _ -> False
+    operator = \ case
+      n | n == rawName plusName -> Just "+"
+        | n == rawName minusName -> Just "-"
+      _ -> Nothing
+    -- the operator's own expression
+    innermost = \ case
+      WhileCheckingExpression e _ -> Just e
+      WhileCheckingDecide _ up -> innermost up
+      WhileCheckingDeclare _ up -> innermost up
+      WhileCheckingAssume _ up -> innermost up
+      WhileCheckingPattern _ up -> innermost up
+      WhileCheckingType _ up -> innermost up
+      None -> Nothing
+    operandsOf = \ case
+      Plus _ a b -> bare a <> bare b
+      Minus _ a b -> bare a <> bare b
+      App _ _ [a, b] -> bare a <> bare b
+      _ -> []
+    bare = \ case
+      Var _ n -> [getUnique n]
+      App _ n [] -> [getUnique n]
+      _ -> []
+
+-- | Turn a mismatch at a use of one of the 'OperatorInputs' into the one that
+-- names the operator.
+noteDefaultedInput :: EntityInfo -> OperatorInputs -> CheckErrorWithContext -> CheckErrorWithContext
+noteDefaultedInput entities inputs err@(MkCheckErrorWithContext kind ctx) = case kind of
+  TypeMismatch ec@(ExpectAppArgContext False rule i) expected given
+    | Just op <- Map.lookup (getUnique rule, i) inputs -> noted op rule ec expected given
+  TypeMismatch ec@(ExpectNamedArgContext rule input) expected given
+    | Just (_, KnownTerm ty _) <- Map.lookup (getUnique rule) entities
+    , Just i <- List.elemIndex (Just (rawName (getActual input))) (inputNames ty)
+    , Just op <- Map.lookup (getUnique rule, i + 1) inputs -> noted op rule ec expected given
+  _ -> err
+  where
+    noted op rule ec expected given =
+      MkCheckErrorWithContext (DefaultedInputMismatch op rule ec expected given) ctx
+    inputNames = \ case
+      Forall _ _ t -> inputNames t
+      Fun _ params _ -> [ rawName . getActual <$> n | MkOptionallyNamedType _ n _ <- params ]
+      _ -> []
 
 -- | Can be used to apply the final substitution after type-checking, expanding
 -- inference variables whenever possible.
@@ -11333,6 +11463,12 @@ prettyCheckError (KindError k ts)                          =
   ]
 prettyCheckError (TypeMismatch ec expected given)          =
   prettyTypeMismatch ec expected given
+prettyCheckError (DefaultedInputMismatch why rule ec expected given) =
+  prettyTypeMismatch ec expected given
+  ++
+  [ ""
+  , quotedName (getActual rule) <> " states no type for this input, so " <> why
+  ]
 prettyCheckError (InconsistentNameInSignature n Nothing)   =
   [ "The names in a type signature must match those in the definition."
   , ""
