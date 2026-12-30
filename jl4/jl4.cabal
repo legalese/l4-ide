@@ -235,6 +235,7 @@ test-suite l4-cli-test
     CliTest.Common
     CliTest.Coverage
     CliTest.Lts
+    CliTest.Ports
     CliTest.Report
     CliTest.StubReply
     CliTest.Verify

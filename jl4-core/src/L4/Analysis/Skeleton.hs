@@ -100,7 +100,8 @@ data Atom = Atom
 data AtomKey
   = KTerm !(Expr Resolved)
   | KOccurrence !Text !Int
-    -- ^ a term that performs I/O: the drawing it is in, and its occurrence
+    -- ^ a term that performs I/O or reads the ledger: the drawing it is in,
+    -- and its occurrence
   | KScoped !Text !AtomKey
     -- ^ a term that means something only in one drawing ('scopeAtoms')
   | KUnder ![LocalDecl Resolved] !AtomKey
@@ -115,6 +116,10 @@ data SkelOptions = SkelOptions
   , drawing    :: !Text
     -- ^ names this drawing in the keys of atoms that are never the same as
     -- another occurrence, so that two drawings of one rule cannot share one
+  , effectful  :: !(Expr Resolved -> Bool)
+    -- ^ does this term's value depend on when it is read (a ledger read, or a
+    -- call to a rule that makes one: 'L4.Viz.AtomKey.isEffectful')? Such a
+    -- leaf is its own atom at each occurrence, as I\/O is
   }
 
 -- | The skeleton of a BOOLEAN expression. Locals are expected to have been put
@@ -164,7 +169,7 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
 
   atom e = do
     n <- state \i -> (i, i + 1)
-    let k | GR.hasEffectfulNode e = KOccurrence opts.drawing n
+    let k | GR.hasEffectfulNode e || opts.effectful e = KOccurrence opts.drawing n
           | otherwise = atomKey e
     pure (plain (SAtom n (Atom k e (prettyLayout e))))
 

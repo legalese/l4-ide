@@ -80,6 +80,7 @@ import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusa
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
+import L4.Viz.AtomKey (isEffectful, mkKeyEnv)
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 
@@ -392,8 +393,8 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
   returned = returnType tc body0
   isBoolean = returned == Just TC.booleanUnique
   constant = GR.literalBool body0
-  normal = skeletonOf (SkelOptions True (name <> "/normal"))
-  asWritten = skeletonOf (SkelOptions False (name <> "/written"))
+  normal = skeletonOf (SkelOptions True (name <> "/normal") callees.effectful)
+  asWritten = skeletonOf (SkelOptions False (name <> "/written") callees.effectful)
   skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] False)
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
@@ -589,7 +590,7 @@ callMeanings cfg callees name sp0 =
     Nothing -> Left tooLongReason
     Just x' ->
       let tag = name <> "/call" <> tshow v
-          node = scopeAtoms tag x' (skeletonOf (SkelOptions False tag) x')
+          node = scopeAtoms tag x' (skeletonOf (SkelOptions False tag callees.effectful) x')
        in if nodeCount cfg.maxNodes node > cfg.maxNodes
             then Left ("its meaning has more than " <> tshow cfg.maxNodes <> " nodes (" <> cfg.surface.option "max-nodes" <> ")")
             else Right node
@@ -607,6 +608,9 @@ unfoldBudget = 200000
 data Callees = Callees
   { readable :: Map Unique Transform.Unfoldable
   , tooLong  :: Set Unique
+  , effectful :: Expr Resolved -> Bool
+    -- ^ whether a term reads or writes the ledger or the network, here or in a
+    -- rule of this module that it calls
   }
 
 -- | Every top-level DECIDE that returns a BOOLEAN, in this module and every
@@ -617,8 +621,10 @@ unfoldableRules tc0 =
   Callees
     { readable = Map.mapWithKey (\u (Transform.MkUnfoldable ps rhs) -> Transform.MkUnfoldable ps (zonkFor u rhs)) readsThrough
     , tooLong = Map.keysSet tooLongToRead
+    , effectful = isEffectful keys
     }
  where
+  keys = mkKeyEnv tc0.module'
   (readsThrough, tooLongToRead) =
     Map.partition (\(Transform.MkUnfoldable _ rhs) -> Transform.clausesReadThrough rhs) kept
   candidates = concatMap fromModule (tc0 : Rules.transitiveDependencies tc0)
