@@ -17,7 +17,7 @@
 -- are pinned on every POSIX machine whatever is installed ('withStubSolvers').
 -- The tests that need the real cvc5 go through 'withCvc5', which reports them
 -- PENDING when it is absent, as 'withZ3' does for z3.
-module CliTest.Prove (spec, fixtures) where
+module CliTest.Prove (spec, fixtures, StubReply (..), stubUnsat, withStubSolvers) where
 
 import Control.Concurrent (threadDelay)
 import Control.Exception (onException)

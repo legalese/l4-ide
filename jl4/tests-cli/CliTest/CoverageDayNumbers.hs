@@ -31,7 +31,8 @@ import Data.Foldable (toList)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
-import Data.List (intercalate, isInfixOf, isPrefixOf)
+import Data.List (intercalate, isInfixOf, isPrefixOf, stripPrefix)
+import Data.IORef (newIORef, readIORef, writeIORef)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -40,6 +41,7 @@ import Test.Hspec
 
 import CliTest.Common
 import CliTest.CoverageDates (arrayAt, boolsAt, expectReport, statusOf)
+import CliTest.Prove (StubReply (..), stubUnsat, withStubSolvers)
 
 -- | The files these tests read, checked before hspec runs anything.
 fixtures :: [FilePath]
@@ -47,7 +49,7 @@ fixtures = [ dir </> f | f <- sources <> goldens ]
  where
   goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range", "step-bound-modulo", "step-bound-modulo-only", "step-bound-divided", "step-bound-answers-vary", "step-bound-answers-budget", "step-bound-tiers", "step-bound-tiers-many"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range", "step-bound-modulo", "step-bound-modulo-only", "step-bound-divided", "step-bound-answers-vary", "step-bound-answers-budget", "step-bound-tiers", "step-bound-tiers-many", "step-bound-answers-windowed", "step-bound-answer-window", "step-bound-record-window"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -108,6 +110,100 @@ spec bin = describe "l4 coverage, over a day number" $ do
       sout `shouldSatisfy` ("(--max-steps), so L4 did not confirm it" `isInfixOf`)
       sout `shouldNotSatisfy` ("an encoding defect" `isInfixOf`)
       sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
+
+  -- What the solver is asked, and what is done with its answers, where its first witness for a combination goes over the step
+  -- bound, pinned on every POSIX machine with a stub in z3's place: which witness a real solver chooses varies with its version and
+  -- its build, so with a real one these examples reach the second question on some machines only. The stub is given, for the
+  -- combination where the month is on or after the 13th (`halved` of `step-bound-divided.l4`), a month of 6000 as the first
+  -- witness, which costs about 12000 steps, and answers a question with windows by which of them it holds: a window of 4096 on `x`
+  -- has the witness `m = 13, x = 3000`, a narrower one on `x` has none, and a window of 16 on `m` has `m = 13`. The combination
+  -- where the month is before the 13th is said impossible, which these examples do not read (decided by Claude 2026-12-30,
+  -- pending Meng's review).
+  describe "a solver's witness that takes more steps than the bound, with a stub in the solver's place" $ do
+    let sat model = Says ("sat\n" <> model) 0
+        unknown = Says "unknown\n(error \"model is not available\")" 0
+        halvedModel m = sat ("((|l4_m| " <> m <> ") (|l4_x| 3000.0))")
+        -- the combination where the month is before the 13th is said impossible: it is the one whose question has this line
+        monthBefore13 = ("(assert (not (|l4_____GEQ____|", stubUnsat)
+        run fixture decision replies fallback = do
+          result <- newIORef (ExitSuccess, "", [])
+          withStubSolvers [("z3", Versioned "Z3 version 4.13.0 - 64 bit" (ByPosition replies fallback))] \stubDir env -> do
+            Output code soutRaw _ <- runL4WithEnv (Just env) bin (["coverage", "--all", "--max-steps", "3000"] <> concat [ ["--decision", d] | d <- decision ] <> [dir </> fixture])
+            asked <- readFile (stubDir </> "z3.all")
+            length asked `seq` writeIORef result (code, filter (/= '\r') soutRaw, windowsOf asked)
+          readIORef result
+        runHalved replies = run "step-bound-divided.l4" ["halved"] (monthBefore13 : replies) (halvedModel "6000.0")
+        widths = ["16.0", "64.0", "256.0", "1024.0", "4096.0", "6128.0"]
+        -- the rows with this prefix: there are some (so that a changed format fails here, and does not pass for want of a row), and each satisfies this
+        rowsAre sout prefix p = do
+          let rows = [ l | l <- lines sout, prefix `isPrefixOf` l ]
+          rows `shouldSatisfy` (not . null)
+          rows `shouldSatisfy` all p
+        witnessedRow = ("witnessed by 1 input; L4 answers TRUE" `isInfixOf`)
+        over = "UNDECIDED: the solver's witness for a combination takes more than 3000 steps to evaluate in L4 (--max-steps), so L4 did not confirm it"
+    it "asks again for a witness in a window about zero that widens, one input at a time, and replays what it is given" $ do
+      (code, sout, asked) <- runHalved [("(<= |l4_x| 4096.0)", halvedModel "13.0"), ("(<= |l4_x| ", stubUnsat), ("(<= |l4_m| 16.0)", halvedModel "13.0")]
+      -- the two combinations whose first question had no window, then the windows: `m` at 16, and `x` at each width up to 4096 with that of `m` kept
+      asked `shouldBe`
+        ( [[], []]
+          <> [ [("|l4_m|", "16.0")] ]
+          <> [ [("|l4_m|", "16.0"), ("|l4_x|", w)] | w <- take 5 widths ] )
+      rowsAre sout "    T  T " witnessedRow
+      sout `shouldSatisfy` ("m = 13, x = 3000 gives TRUE (found by the solver" `isInfixOf`)
+      sout `shouldNotSatisfy` ("UNDECIDED" `isInfixOf`)
+      code `shouldBe` ExitSuccess
+    it "leaves an input that has no model at any width free, and goes on to the next, with the model that it has" $ do
+      (code, sout, asked) <- runHalved [("(<= |l4_x| ", stubUnsat), ("(<= |l4_m| 16.0)", halvedModel "13.0")]
+      -- `m` is held at 16, and `x` has no window at any width up to four times the sum of the numbers the rule writes (4 x (16 + 1516))
+      asked `shouldBe` ([[], []] <> [ [("|l4_m|", "16.0")] ] <> [ [("|l4_m|", "16.0"), ("|l4_x|", w)] | w <- widths ])
+      rowsAre sout "    T  T " witnessedRow
+      code `shouldBe` ExitSuccess
+    it "leaves the combination undecided, with the words that it had, where no window has a witness, and never calls it impossible" $ do
+      (code, sout, asked) <- runHalved [("(assert (and (<= (- ", stubUnsat)]
+      -- every input is asked at every width, the first of them with nothing before it
+      asked `shouldBe` ([[], []] <> [ [("|l4_m|", w)] | w <- widths ] <> [ [("|l4_x|", w)] | w <- widths ])
+      rowsAre sout "    T  T " (over `isInfixOf`)
+      rowsAre sout "    F  T " ("proved impossible" `isInfixOf`)
+      code `shouldBe` ExitFailure 2
+    it "stops at a window that the solver does not answer, asks for no wider one nor for another input, and leaves the combination undecided with the words that it had" $ do
+      (code, sout, asked) <- runHalved [("(assert (and (<= (- ", unknown)]
+      asked `shouldBe` ([[], []] <> [ [("|l4_m|", "16.0")] ])
+      rowsAre sout "    T  T " (over `isInfixOf`)
+      code `shouldBe` ExitFailure 2
+    -- `step-bound-replays.l4`: every witness that the stub gives goes over the bound, and no window has an answer (`unknown`), so a window is
+    -- asked for after each of the first 7 replays that went over, and not after the 8th, which spent the search's count of 8.
+    it "asks for no window once the search's count is spent by the replay that went over the bound" $ do
+      (code, sout, asked) <- run "step-bound-replays.l4" [] [("(assert (and (<= (- ", unknown)]
+        (sat "((|l4_m| 6000.0) (|l4_a| true) (|l4_b| true) (|l4_c| true) (|l4_d| true))")
+      length (filter (not . null) asked) `shouldBe` 7
+      length (filter (over `isInfixOf`) (lines sout)) `shouldBe` 8
+      sout `shouldSatisfy` ("UNDECIDED: not replayed: 8 evaluations of this decision went over the bound (--max-steps)" `isInfixOf`)
+      code `shouldBe` ExitFailure 2
+    -- `step-bound-answer-window.l4`: the first witness of the combination where `x` is at least 1000 and the month is before the 13th has a month of
+    -- -1209.5, at which the conditions are within the bound and the answer is not, so the window is asked for after the answer: `x` at 1024, the first
+    -- width that holds the 1000 that it needs, and then `m` at 16 with that kept; the witness of the window has a month of 1.5, and an answer within the bound.
+    it "asks again where the conditions at the witness are within the bound and the answer is not" $ do
+      let model m = sat ("((|l4_x| 1000.0) (|l4_m| " <> m <> "))")
+      (code, sout, asked) <- run "step-bound-answer-window.l4" [] [("(<= |l4_m| 16.0)", model "1.5"), ("(<= |l4_x| 1024.0)", model "1.5"), ("(<= |l4_x| ", stubUnsat), ("(assert (not (|l4_____GEQ____|", model "(- (/ 2419.0 2.0))")]
+        (model "13.0")
+      asked `shouldBe`
+        ( [[]] <> [ [("|l4_x|", w)] | w <- ["16.0", "64.0", "256.0", "1024.0"] ] <> [ [("|l4_x|", "1024.0"), ("|l4_m|", "16.0")] ] <> [[]] )
+      rowsAre sout "    T  F " ("witnessed by 1 input" `isInfixOf`)
+      rowsAre sout "    T  F " (\l -> not ("UNDECIDED" `isInfixOf` l))
+      sout `shouldSatisfy` ("x = 1000, m = 1.5 gives" `isInfixOf`)
+      code `shouldBe` ExitSuccess
+    -- `step-bound-record-window.l4`: the numbers of a record input have a window each. `amount` is at least 20000, which no window up to 4200
+    -- holds, so it is left free; `month` is held at 16, and the witness of that window is the answer.
+    it "holds each number of a record input in a window of its own, and leaves free the one that has none" $ do
+      let model months = sat ("((|l4_c| (l4C_Claim " <> months <> " 20000.0)))")
+          month = "(|l4F_Claim#month| |l4_c|)"
+          amount = "(|l4F_Claim#amount| |l4_c|)"
+      (code, sout, asked) <- run "step-bound-record-window.l4" [] [("(<= " <> amount <> " ", stubUnsat), ("(<= " <> month <> " 16.0)", model "13.0"), monthBefore13] (model "6000.0")
+      asked `shouldBe`
+        ( [[], []] <> [ [(month, "16.0")] ] <> [ [(month, "16.0"), (amount, w)] | w <- ["16.0", "64.0", "256.0", "1024.0", "4096.0", "4200.0"] ] )
+      rowsAre sout "    T  T " ("witnessed by 1 input; L4 answers TRUE" `isInfixOf`)
+      sout `shouldSatisfy` ("c = Claim OF 13, 20000 gives TRUE (found by the solver" `isInfixOf`)
+      code `shouldBe` ExitSuccess
 
   -- legalese/l4-ide#1173. The library's Date counts months by a rule that calls itself, about 2 steps for each month
   -- (measured 2026-12-22: `Date 1 1000 2020` takes 2084 steps, `Date 1 10000 2020` 20834 and `Date 1 3000 1` 6250), so a
@@ -285,8 +381,26 @@ spec bin = describe "l4 coverage, over a day number" $ do
       -- and the row says that every witness of it went over, where every one was worked out (or that there was only one)
       heavy `shouldSatisfy` any ("L4's answer at every one of its 8 witnesses takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
       heavy `shouldSatisfy` any ("L4's answer at its only witness takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
+      -- the three that every one of whose 3 witnesses goes over, and the two of 8, say so: the answer at a witness that the solver gave again in a
+      -- window is not counted again in the 40 (decided by Claude 2026-12-30, pending Meng's review), which used to leave them saying that some were not worked out
+      length (filter ("L4's answer at every one of its 3 witnesses takes more than 3000 steps to work out (--max-steps)" `isInfixOf`) heavy) `shouldBe` 3
+      length (filter ("L4's answer at every one of its 8 witnesses takes more than 3000 steps to work out (--max-steps)" `isInfixOf`) heavy) `shouldBe` 2
       -- no light combination is left to a budget that the answers used up
       sout `shouldNotSatisfy` ("not replayed" `isInfixOf`)
+    -- `step-bound-answers-windowed.l4`: no stub, so that it is the real solver's witnesses that ask for a window (on the machines whose solver chooses
+    -- one that goes over the bound; on the others the first witnesses are used up as they were, and the report is the same).
+    it "does not spend the answers' count again on the answer at a witness that the solver gave again in a window" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-answers-windowed.l4"]
+      let sout = filter (/= '\r') soutRaw
+          rows = [ l | l <- lines sout, "    F  F  F  F  F  F " `isPrefixOf` l ]
+      code `shouldBe` ExitFailure 2
+      -- the combination where all are false is realised by the solver, and its answer is within the bound at the month that the window gives
+      length rows `shouldBe` 1
+      rows `shouldSatisfy` all ("witnessed by 1 input" `isInfixOf`)
+      -- 32 of the 64 are witnessed, and 32 undecided with every answer over the bound, as they are where no window is asked for
+      sout `shouldSatisfy` ("32 witnessed by 249 inputs, at most 8 per bucket" `isInfixOf`)
+      sout `shouldSatisfy` ("UNDECIDED 32" `isInfixOf`)
+      sout `shouldNotSatisfy` ("not worked out: 40 answers" `isInfixOf`)
     -- The probe has its own count (round 9, finding C1).
     it "looks for the values that go over the bound up to a cap of its own, so that nine of them in one input do not leave every candidate untried" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-tiers.l4"]
@@ -652,3 +766,20 @@ witnessesOf c b =
     go acc r@(ch : rest)
       | sep `isPrefixOf` r = (reverse acc, Just (drop (length sep) r))
       | otherwise = go (ch : acc) rest
+
+-- | The windows of each question that a stub solver was asked, in order: the number (the term that reads it, as written: `|l4_m|`
+-- for an input, `(|l4F_Claim#month| |l4_c|)` for a field of a record) and the width, as written.
+windowsOf :: String -> [[(String, String)]]
+windowsOf = go [] . lines
+ where
+  go acc = \case
+    [] -> []
+    l : rest
+      | l == "(check-sat)" -> reverse acc : go [] rest
+      | Just w <- window l -> go (w : acc) rest
+      | otherwise -> go acc rest
+  window l = do
+    r <- stripPrefix "(assert (and (<= (- " l
+    let (width, closing) = break (== ')') r
+        (term, _) = T.breakOn (T.pack ") (<= ") (T.pack (drop 2 closing))
+    pure (T.unpack term, width)

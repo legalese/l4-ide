@@ -192,8 +192,10 @@ coverageBound =
     , "  look for values that go over it stops after 16, and the values it had"
     , "  not looked at are not tried; the trying of candidates and the replay"
     , "  of the solver's witnesses stop after 8 (the look for values and the"
-    , "  answers are not counted in these); and the answers at witnesses stop"
-    , "  being worked out after 40. What is left is not tried, or undecided,"
+    , "  answers are not counted in these, and nor is the replay of a witness"
+    , "  that the solver gave again in a window); and the answers at witnesses"
+    , "  stop being worked out after 40 (the answer at a witness given again is"
+    , "  not counted again). What is left is not tried, or undecided,"
     , "  never proved impossible. A witness whose answer takes more than the"
     , "  bound, or is not worked out for that reason, is left out of its"
     , "  bucket, and a witnessed bucket's row says how many were. At leaf"
@@ -202,9 +204,14 @@ coverageBound =
     , "  inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED BY"
     , "  a numeric literal other than 0, so a call, a date comparison"
     , "  included, and MODULO may) is read at rung level. A combination that"
-    , "  no tried candidate realises goes to the solver, and a solver's"
-    , "  witness that takes more than the bound to evaluate leaves the"
-    , "  combination undecided. The bound and the counts limit what goes over"
+    , "  no tried candidate realises goes to the solver. A solver's witness"
+    , "  that takes more than the bound to evaluate, or whose answer does, is"
+    , "  asked for again once, with each number held in a window about zero"
+    , "  (a number in a record, too), and the combination is undecided only"
+    , "  where that witness goes over the bound too, the solver says unknown"
+    , "  or runs out of time there, a count was spent before it was asked"
+    , "  for, or no number has a window with a witness. The bound and the"
+    , "  counts limit what goes over"
     , "  the bound, and not a run's total: --eval-timeout and"
     , "  --max-eval-memory-mb limit one evaluation."
     , ""
@@ -249,13 +256,15 @@ coverageOptionsParser = CoverageOptions
        <> metavar "SECONDS"
        <> value 10
        <> showDefault
-       <> help "Give the solver this long per bucket (1 to 86400); past it the bucket is undecided"
+       <> help "Give the solver this long for each question (1 to 86400; a bucket can need several); past it the bucket is undecided"
         )
   <*> fixedNowParser
   <*> evalLimitsParserStepsDefault coverageStepBound
         (". Here a candidate input that goes over on its own is not tried, and the report counts it (candidates are tried at most 16 at a time with N"
-         <> " for all of them, and a search of a decision stops after 8 evaluations that went over); a solver's witness that goes over leaves its"
-         <> " combination undecided, and a witness whose answer goes over is left out of its bucket, which a witnessed bucket's row says")
+         <> " for all of them, and a search of a decision stops after 8 evaluations that went over); a solver's witness that goes over is asked for"
+         <> " again once, with its numbers held in a window about zero, and leaves its combination undecided only where that one goes over too, the"
+         <> " solver says unknown or runs out of time, a count was spent before it was asked for, or no number has a window with a witness; and a"
+         <> " witness whose answer goes over is left out of its bucket, which a witnessed bucket's row says")
 
 -- | The most steps one candidate input may take to evaluate in @l4 coverage@, when @--max-steps@ does not say
 -- (decided by Claude 2026-12-22, pending Meng's review: about 3 times the most that a decision of the corpus that is not a

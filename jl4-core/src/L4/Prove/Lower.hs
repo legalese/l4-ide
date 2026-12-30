@@ -766,7 +766,33 @@ data AtomSpace = AtomSpace
     -- ^ 'asScript' without its definedness: @unsat@ means no input realises
     -- the combination, whatever raises, and a model may be an input at which
     -- an atom raises
+  , asWithin :: Bool -> [(Text, Rational)] -> [Bool] -> Text
+    -- ^ 'asScript' (with its definedness for 'True', as 'asUnguarded' is without it for 'False')
+    -- with each listed NUMBER, by its key ('asNumbers'), held between the width and the
+    -- negative of it. An @unsat@ of it says only that no input lies in the window, and
+    -- never that none realises the combination
+  , asNumbers :: [Text]
+    -- ^ the NUMBERS that 'asWithin' can hold, each as the text of the term that reads it: an input that is a
+    -- NUMBER (its symbol), and each NUMBER in a field of an input that is a record (to the depth of 'numbersIn';
+    -- a date is not held), so that the numbers of one record have a window each
   }
+
+-- | Every NUMBER that a free variable is or holds: the term that reads it, and the testers that say the value is built by the
+-- constructor that has it (none where the type has one constructor, as 'wfDefinitions' does it). A field is looked into to
+-- 'windowDepth' records deep, so that a type that contains itself is cut. A DATE is not looked into.
+numbersIn :: Map Unique [CtorDef] -> FreeVar -> [(SExpr, [SExpr])]
+numbersIn dts fv = go windowDepth [] fv.fvSort (Atom fv.fvSymbol)
+ where
+  go depth guards srt t = case srt of
+    SReal -> [(t, guards)]
+    SData u | depth > 0 ->
+      let cds = Map.findWithDefault [] u dts
+      in concat [ go (depth - 1) (guards <> [ constructorTester cd.cdSymbol t | length cds > 1 ]) f (SList [Atom sel, t])
+                | cd <- cds, (sel, f) <- zip cd.cdSelectors cd.cdFields ]
+    _ -> []
+
+windowDepth :: Int
+windowDepth = 4
 
 -- | What 'lowerAtoms' may read of dates and of day numbers: @l4 coverage@ reads both, and the Catala
 -- witness gate neither.
@@ -820,20 +846,24 @@ lowerAtoms env dates params written = do
     [] -> pure ()
     ds -> Left ("encoding defect: the script would declare " <> Text.intercalate ", " ds <> " twice")
   let free = reverse st.lsFree
-      commands defined bs =
+      commands defined windows bs =
         preamble st
         <> wellFormed st
         <> dayFacts st
         <> [ SList [Atom "assert", sAnd (map (.def) ts)] | defined ]
         <> [ SList [Atom "assert", if b then t.val else SList [Atom "not", t.val]] | (t, b) <- zip ts bs ]
+        <> [ SList [Atom "assert", (if null guards then id else sImplies (sAnd guards)) (SList [Atom "and", SList [Atom "<=", realLit (negate w), n], SList [Atom "<=", n, realLit w]])]
+           | (key, w) <- windows, fv <- free, (n, guards) <- numbersIn st.lsTypes fv, renderSExpr n == key ]
         <> [ SList [Atom "check-sat"]
            , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) free)] ]
-  when (exceedsAtoms (commands True (map (const True) ts))) $ Left tooLarge
+  when (exceedsAtoms (commands True [] (map (const True) ts))) $ Left tooLarge
   pure AtomSpace
     { asSpace = Obligation [] noParts free st.lsTypes st.lsNonLinear (Set.toList st.lsLiterals) (Set.fromList (map fst (Map.keys st.lsFunsDone))) (Set.toList st.lsDateLits)
-    , asScript = renderScript . commands True
+    , asScript = renderScript . commands True []
     , asCautious = st.lsCautious
-    , asUnguarded = renderScript . commands False
+    , asUnguarded = renderScript . commands False []
+    , asWithin = \defined windows -> renderScript . commands defined windows
+    , asNumbers = [ renderSExpr n | fv <- free, (n, _) <- numbersIn st.lsTypes fv ]
     }
  where
   go atoms = do
