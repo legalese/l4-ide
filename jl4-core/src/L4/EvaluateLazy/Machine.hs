@@ -11145,14 +11145,17 @@ namesConstructor s n = s == nameToText (TypeCheck.getName n) || s == jsonConName
 -- 2026-11-20). A value longer than 'jsonInMessageLimit' characters is cut
 -- there, and the message says so, and how long it was.
 jsonForMessage :: Aeson.Value -> Text
-jsonForMessage v
+jsonForMessage v = cutForMessage (TE.decodeUtf8 (BSL.toStrict (Aeson.encode v)))
+
+-- | A text for an error message, cut at 'jsonInMessageLimit' characters, with
+-- how many characters it had.
+cutForMessage :: Text -> Text
+cutForMessage t
   | Text.length t <= jsonInMessageLimit = t
   | otherwise =
       Text.take jsonInMessageLimit t
         <> "... (the first " <> Text.pack (show jsonInMessageLimit)
         <> " of " <> Text.pack (show (Text.length t)) <> " characters)"
- where
-  t = TE.decodeUtf8 (BSL.toStrict (Aeson.encode v))
 
 -- | How much of a refused JSON value an error message shows.
 jsonInMessageLimit :: Int
@@ -11354,7 +11357,7 @@ decodeJsonText :: Text -> Machine (Either String Aeson.Value)
 decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
   Left err -> pure (Left err)
   Right value -> case overflowing json of
-    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+    Just n -> userException $ UserError $ numberExpected <> ", but got: " <> cutForMessage n
     Nothing -> pure (Right value)
  where
   overflowing t = case Text.uncons next of
@@ -11363,7 +11366,7 @@ decodeJsonText json = case Aeson.eitherDecodeStrict' (TE.encodeUtf8 json) of
     _ | powerOverflows number -> Just number
       | otherwise -> overflowing after
    where
-    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    next = Text.dropWhile (\c -> c /= '"' && c /= '-' && not (Char.isDigit c)) t
     (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
   afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
     Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
