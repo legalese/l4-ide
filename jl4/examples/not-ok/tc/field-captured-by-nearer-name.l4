@@ -17,10 +17,14 @@ GIVETH A BOOLEAN
 DECIDE `where local` IF NOT bankrupt
   WHERE applicant MEANS Person WITH bankrupt IS TRUE
 
--- A `LET` local.
+-- A `LET` local named like the input would take the read as the `WHERE` local
+-- does, but it is refused outright, before any read: see
+-- `let-over-section-input.l4` (smucclaw/l4-ide#1587). So the `LET` here has
+-- another name, as in the `other name` case below: no error, and the bare name
+-- is the input's.
 GIVETH A BOOLEAN
 DECIDE `let local` IS
-  LET applicant BE Person WITH bankrupt IS TRUE
+  LET other BE Person WITH bankrupt IS TRUE
   IN NOT bankrupt
 
 -- A pattern variable.
