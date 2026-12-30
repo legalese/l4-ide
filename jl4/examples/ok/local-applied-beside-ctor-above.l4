@@ -1,0 +1,12 @@
+-- legalese/l4-ide#1567. Twin of -below: the rule read is defined above.
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+inc2 MEANS GIVEN n YIELD n + 1
+
+`r` MEANS foo 3
+    WHERE
+        foo MEANS inc2
+
+#EVAL `r`

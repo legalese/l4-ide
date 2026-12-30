@@ -1,0 +1,14 @@
+-- legalese/l4-ide#1567. A WHERE local whose type is not yet known where
+-- it is applied (it reads a rule defined below) hides a constructor of its name.
+-- It answers 4, as its twin -above does.
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+`r` MEANS foo 3
+    WHERE
+        foo MEANS inc2
+
+inc2 MEANS GIVEN n YIELD n + 1
+
+#EVAL `r`

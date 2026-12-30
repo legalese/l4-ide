@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: local-applied-with-above.l4
+  Hidden: no
+  Range: 9:11-9:26
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-a-function
+  Message:
+    You are giving named inputs to
+
+      foo (defined at local-applied-with-above.l4:11:9-12) of type FUNCTION FROM NUMBER TO NUMBER
+
+    but it is not a function, so it takes none.

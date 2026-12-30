@@ -1,0 +1,12 @@
+-- legalese/l4-ide#1567. A WHERE local that reads an input given without a
+-- type hides a constructor of its name: the caller's function is applied, 4.
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN g
+`r` g MEANS foo 3
+    WHERE
+        foo MEANS g
+
+#EVAL `r` (GIVEN n YIELD n + 1)

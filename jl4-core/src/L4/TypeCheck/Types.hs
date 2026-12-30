@@ -2907,8 +2907,8 @@ data LocalShadowing
     -- 2026-12-30, pending Meng's review). The predicate says whether a type
     -- could be a function's. An input or local that cannot be applied is no
     -- candidate there, and every binding of the name from outside stays one, so
-    -- that the choice is made by type. A local that could be applied shadows as
-    -- usual.
+    -- that the choice is made by type. A local that could be applied, or whose
+    -- type is not yet known, shadows as usual.
 
 -- | Resolve the LABEL of a record projection @base's l@ (smucclaw\/l4-ide#930).
 --
@@ -3022,40 +3022,19 @@ resolveTermFilteredIn shadowing p viab n kont = do
   let localCandidates = [ c | c@(_, _, u, _, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
       localUniques = Set.fromList [ u | (_, _, u, _, _) <- localCandidates ]
       outsiders = [ c | c@(_, _, u, _, _) <- viable, not (u `Set.member` localUniques) ]
-      -- At the head of an application ('LocalsSpareIfNotApplicable'): the locals
-      -- that cannot be said to apply or not, if the others all cannot. These are
-      -- the definitions of a WHERE or LET whose type is not yet inferred, such
-      -- as one that reads a definition further down the file. Nothing is decided
-      -- by them: they stay beside the outside bindings, marked as FIX D marks
-      -- ('isDeferred'), so that an outside binding that fits wins over them
-      -- whatever the order of the definitions, and they are taken where none
-      -- does. An input's type comes from how it is used, so an input of unknown
-      -- type is applicable.
-      --
-      -- This is done only where everything outside is a constructor or a
-      -- selector. Beside an outside function, a local of unknown type shadows as
-      -- usual: it may turn out to be a function itself, and then the outside one
-      -- would have answered in its place.
-      undecided = case shadowing of
-        LocalsSpareIfNotApplicable mayApply
-          | not (null outsiders), not (any (applies mayApply) localCandidates)
-          , let unknowns = [ u | c@(_, _, u, _, _) <- localCandidates, unknownType c ]
-          , null unknowns || not (any (\ (_, isVal, _, _, _) -> isVal) outsiders)
-          -> Just (Set.fromList unknowns)
-        _ -> Nothing
-      applies mayApply c@(_, _, _, _, (t', _)) = not (unknownType c) && mayApply t'
-      unknownType (_, _, u, _, (t', _))
-        | InfVar {} <- t' = Map.lookup u kinds == Just Computable
-        | otherwise       = False
-      kinds = Map.fromList [ (u, tk) | (u, _, KnownTerm _ tk) <- options ]
       isKept (_, isVal, u, _, _) = u `Set.member` locals || case shadowing of
         LocalsSpareSelectors -> not isVal
         _                    -> False
       candidates0
         | null localCandidates = viable
-        -- The head of an application that no local of the name is known to be.
-        | Just unknowns <- undecided
-        = [ c | c@(_, _, u, _, _) <- viable, u `Set.member` unknowns || not (u `Set.member` localUniques) ]
+        -- The head of an application that no local of the name could be: every
+        -- binding from outside is a candidate, and they are told apart by type.
+        -- A local whose type is not yet known, such as a WHERE definition that
+        -- reads one further down the file, could be applied, so it shadows.
+        | LocalsSpareIfNotApplicable mayApply <- shadowing
+        , not (null outsiders)
+        , not (any (\ (_, _, _, _, (t', _)) -> mayApply t') localCandidates)
+        = outsiders
         | otherwise            = filter isKept viable
       -- FIX B (spec §5.3: proximity dominates type-direction). A same-module
       -- value binding whose type is still an unresolved 'InfVar' is a forward
@@ -3126,9 +3105,8 @@ resolveTermFilteredIn shadowing p viab n kont = do
       hasValueAncestor =
         or [ isVal && isJust (prox u) | (_, isVal, u, _, _) <- candidates0 ]
       isDeferred (k, isVal, u) =
-        maybe False (Set.member u) undecided
-          || isVal && hasInfVarKey k && u.moduleUri == curUri
-               && isNothing (prox u) && hasValueAncestor
+        isVal && hasInfVarKey k && u.moduleUri == curUri
+          && isNothing (prox u) && hasValueAncestor
       markDeferred (t', act)
         = (t', modifying #deferredChoices (+ 1) >> act)
       candidates =

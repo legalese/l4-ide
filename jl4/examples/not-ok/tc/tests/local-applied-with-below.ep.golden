@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. Inputs by name: the WHERE local of unknown type
+-- hides the constructor, and is not something that takes named inputs.
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+`r` MEANS foo WITH x IS 3
+    WHERE
+        foo MEANS inc2
+
+inc2 MEANS GIVEN x YIELD x + 1
+
+#EVAL `r`

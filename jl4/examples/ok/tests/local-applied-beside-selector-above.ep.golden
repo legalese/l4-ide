@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. Twin of -below: the rule read is defined above.
+DECLARE P HAS foo IS A NUMBER
+
+`p` MEANS P 7
+
+bump MEANS GIVEN q YIELD q's foo + 100
+
+GIVETH A NUMBER
+`r` MEANS foo `p`
+    WHERE
+        foo MEANS bump
+
+#EVAL `r`
