@@ -68,6 +68,9 @@ Where an earlier reader refused a form that another reader read, the form is rea
 
 - `Z`, as in `"2026-01-31T10:30:00Z"`.
 - An offset from UTC, `+0800` or `+08:00`, or `-0500`.
+  An offset runs from `-12:00` to `+14:00`, and its minutes from 00 to 59: no clock has another.
+  `+80:00`, `+14:01`, `-12:01` and `+08:75` are refused, as month 13 is, with a message that gives the range; they were read before, and moved the day or the hour without a word (decided by Claude 2026-12-30, pending Meng's review).
+  `-00:00`, which RFC 3339 writes for an offset not known, is read as `+00:00`.
 - The word `UTC` or `GMT` straight after the time, as in `"2026-01-31T10:30:00UTC"`.
 - A space and then `UTC` or `GMT`, as in `"2026-01-31 10:30:00 UTC"` (a space and `GMT` is read the same way: the instant the text names, in the document's zone), the text `jl4-service` answered a DATETIME with until it wrote RFC 3339 (`"2026-01-31T10:30:00Z"`), with a fraction of a second after the seconds when there is one (`"2026-01-31 10:30:00.5 UTC"`).
   It is read as the same instant as `"2026-01-31T10:30:00Z"`, with a `T` or a space before the time.

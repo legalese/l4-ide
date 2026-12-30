@@ -14831,7 +14831,14 @@ evalReadDatetime raw = case readDatetimeText raw of
 -- bracket, such as RFC 9557's @[u-ca=gregory]@ tag, and a space before the
 -- bracket are refused.
 readDatetimeText :: Text -> Either Text DatetimeText
-readDatetimeText raw = case splitZoneName (Text.strip raw) of
+readDatetimeText raw
+  | Just why <- impossibleOffset raw = Left why
+  | otherwise = readDatetimeTextOf raw
+
+-- | 'readDatetimeText', for a text whose offset, if it wrote one, is one a
+-- clock has ('impossibleOffset').
+readDatetimeTextOf :: Text -> Either Text DatetimeText
+readDatetimeTextOf raw = case splitZoneName (Text.strip raw) of
   Nothing -> case parseDatetimeInstant raw of
     Just (utc, _) -> Right (DatetimeInstant utc)
     Nothing -> fromMaybe (Left (datetimeRefusal raw)) (unbracketedClock raw)
@@ -15117,6 +15124,33 @@ splitZoneName t = do
   let (open, name) = Text.breakOnEnd "[" inner
   core <- Text.stripSuffix "[" open
   pure (core, name)
+
+-- | The refusal of a text whose offset no clock has, as the refusal of month
+-- 13 is: offsets run from @-12:00@ (Baker Island) to @+14:00@ (the Line Islands
+-- of Kiribati), and a minute is from 00 to 59. The time library reads
+-- @+80:00@ as 4800 minutes, and @+08:75@ as 555, and moves the day or the
+-- hour without a word, so the offset a text wrote is read from its digits
+-- here, before the instant is (legalese/l4-ide#1618; decided by Claude
+-- 2026-12-30, pending Meng's review: this refuses what was read). @-00:00@,
+-- which RFC 3339 writes for an offset not known, is the offset 0 and is read as
+-- it was. 'Nothing' for a text that wrote no offset, or one that is in range.
+impossibleOffset :: Text -> Maybe Text
+impossibleOffset raw = do
+  let stripped = Text.strip raw
+      core = maybe stripped fst (splitZoneName stripped)
+  (_, Just minutes) <- parseDatetimeInstant core
+  let written = writtenOffset core
+      digits = Text.filter (/= ':') (Text.drop 1 written)
+      -- the minutes, when the text wrote them (@+0800@, @+08:00@)
+      minuteTooBig = case reads (Text.unpack (Text.take 2 (Text.drop 2 digits))) :: [(Int, String)] of
+        [(m, "")] -> m > 59
+        _         -> False
+  if minutes < -12 * 60 || minutes > 14 * 60 || minuteTooBig
+    then Just $
+      "Could not parse datetime string '" <> raw <> "': the offset " <> written
+        <> " is not one that any clock has. Offsets run from -12:00 to +14:00, with minutes from 00 to 59."
+        <> " Write an offset such as +08:00, or Z for UTC."
+    else Nothing
 
 -- | An offset in seconds as @+08:00@ or @-05:00@, and with its seconds when it
 -- has some (@+06:55:25@).
