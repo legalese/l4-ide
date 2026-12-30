@@ -76,7 +76,7 @@ import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Cycles (libraryFile)
-import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusalReasonsApart)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReachApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
@@ -161,7 +161,7 @@ findingCount vr = length (concatMap reportFindings vr.decisionReports)
 mayRefuseFails :: VerifyReport -> Bool
 mayRefuseFails vr = vr.config.failOnMayRefuse && any failing vr.decisionReports
  where
-  failing d = not (null d.drRefusals) && not d.drPlaceholderOnly
+  failing d = not (null d.drRefusals)
 
 ----------------------------------------------------------------------------
 -- Result types
@@ -218,9 +218,9 @@ data DecisionReport = DecisionReport
     -- together
   , drRefusals  :: [Text]
     -- ^ the reason of each REFUSE that is written in it or in what it calls
-  , drPlaceholderOnly :: Bool
-    -- ^ every one of them is the prelude's @TBD@, a rule not yet written, which
-    -- does not fail a run under @--fail-on-may-refuse@
+  , drPlaceholders :: [Text]
+    -- ^ the reason of each placeholder it reaches: the prelude's @TBD@, a rule
+    -- not yet written, which is told apart from a refusal (ruling R7)
   }
 
 -- | Why a decision was not analysed. Never silently dropped: a decision this
@@ -247,12 +247,13 @@ noUnfolding = Unfolding 0 []
 instance Aeson.ToJSON DecisionReport where
   toJSON d = case d.drResult of
     Left why ->
-      Aeson.object
+      Aeson.object $
         [ "name" .= d.drName
         , "analysed" .= False
         , "reason" .= skipText why
         , "mayRefuse" .= d.drRefusals
         ]
+          <> placeholdersField
     Right a ->
       Aeson.object $
         [ "name" .= d.drName
@@ -268,6 +269,10 @@ instance Aeson.ToJSON DecisionReport where
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
           <> ["neverAnswers" .= True | a.anSilent]
+          <> placeholdersField
+   where
+    -- present only on a decision that reaches a placeholder
+    placeholdersField = ["placeholders" .= d.drPlaceholders | not (null d.drPlaceholders)]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
@@ -279,13 +284,16 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 analyseModule :: VerifyConfig -> Maybe Solver -> Maybe Text -> Rules.TypeCheckResult -> IO [DecisionReport]
 analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
-    let why = refusals decide
-    report <- analyseDecide (if null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (null why)) cfg source tc callees decide
-    pure report { drRefusals = Set.toList why, drPlaceholderOnly = null (written decide).reasons }
+    -- a placeholder is a rule not yet written, and no refusal (ruling R7)
+    let MkRefusals why later = reachOf decide
+    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) cfg source tc callees decide
+    pure report { drRefusals = Set.toList why, drPlaceholders = Set.toList later }
  where
   modules = map (.module') (tc : Rules.transitiveDependencies tc)
-  refusals = refusalReasons modules
-  written = refusalReasonsApart (placeholderDefinitions libraryFile modules) modules
+  (reachOf, reachOfAtom) = refusalReachApart (placeholderDefinitions libraryFile modules) modules
+  -- a condition that reaches nothing but a placeholder is one more opaque
+  -- condition, which can be TRUE or FALSE
+  placeholder a = let MkRefusals why later = reachOfAtom a.expr in Set.null why && not (Set.null later)
   together decide silent sp = case solver of
     Just z3 | cfg.coalesceAtoms ->
       askTogether z3 cfg.effort program (decideName decide) (inputsOf decide) [ c | c@(v, _) <- conditionsIn sp, v `Set.notMember` silent ]
@@ -297,7 +305,7 @@ analyseModule cfg solver source tc =
   -- An atom that is told apart from another of the same term, by the
   -- definitions it reads or as I/O, is not one to a solver. A REFUSE is
   -- neither TRUE nor FALSE.
-  conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a) ]
+  conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a), not (placeholder a) ]
   program = programOf tc
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
   inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
@@ -395,7 +403,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
   constant = GR.literalBool body0
   normal = skeletonOf (SkelOptions True (name <> "/normal") callees.effectful)
   asWritten = skeletonOf (SkelOptions False (name <> "/written") callees.effectful)
-  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] False)
+  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] [])
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
   notBrokenDown =
@@ -415,7 +423,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
     , knMayRefuse = mayRefuse
     , knRuleAt = decideAt decide
     }
-  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] False
+  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] []
 
   deciding body = do
     let normalised = normal body
@@ -1150,6 +1158,7 @@ verifyJson file vr =
           , "callsLeftOpaque" .= sum [ length r.drUnfolding.leftOpaque | r <- reports ]
           , "nestedNotVisited" .= nested
           , "mayRefuse" .= length [ () | r <- reports, not (null r.drRefusals) ]
+          , "placeholders" .= length [ () | r <- reports, not (null r.drPlaceholders) ]
           , "constants" .= length [ () | a <- analysed, isJust a.anConstant ]
           ]
     ]
@@ -1226,6 +1235,7 @@ verifyText style file vr =
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
       <> [ r.drName <> (if either (const False) (.anSilent) r.drResult then " never answers, it always REFUSEs: " else " may REFUSE: ") <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
+      <> [ r.drName <> " reaches a rule not yet written (TBD): " <> Text.intercalate "; " (map oneLine r.drPlaceholders) | r <- reports, not (null r.drPlaceholders) ]
       <> [ vr.config.surface.option "fail-on-may-refuse" <> " is set, so the run fails." | mayRefuseFails vr ]
       <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
       <> [ (if vr.compared then "" else
