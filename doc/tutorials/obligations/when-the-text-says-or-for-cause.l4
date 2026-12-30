@@ -1,9 +1,8 @@
--- Second companion file for the tutorial "When the Text Says Or": the clause
--- of Recipe 4 in which one side may end the contract if the other does not pay.
+-- Second companion file for the tutorial "When the Text Says Or": two rules of
+-- Recipe 4 that ask what has become of a duty (EVER FAILED).
 --
--- It is in a file of its own because it asks what has become of a duty
--- (EVER FAILED), and for such a file L4 prints a list headed "Norm log"
--- under every answer. Run it with:
+-- They are in a file of their own because, for a file that asks this, L4
+-- prints a list headed "Norm log" under every answer. Run it with:
 --     l4 run when-the-text-says-or-for-cause.l4
 
 DECLARE Actor IS ONE OF Alice, `Ms Ng`
@@ -13,6 +12,10 @@ DECLARE Action IS ONE OF
             payee  IS AN Actor
             amount IS A NUMBER
     `End the lease`
+    `Bring the painting back`
+    `Pay for the painting`
+    `Send Alice a bill`
+    `Pay the bill`
 
 
 -- ====================================================================
@@ -69,3 +72,48 @@ GIVETH A DEONTIC Actor Action
 -- The rent is missed, and Ms Ng ends the lease. The answer is the same.
 #TRACE `pay, or the lease may be ended, with a breach` AT 0 WITH
     PARTY `Ms Ng` DOES `End the lease` AT 35
+
+
+-- ====================================================================
+-- "Alice must bring the painting back or pay for it within 14 days; if she
+-- does neither, Ms Ng may send her a bill, to be paid within 10 days."
+-- Here the breach is dated on day 14, and stays one after the bill is paid.
+-- ====================================================================
+
+GIVETH A DEONTIC Actor Action
+`the painting back, or its price` MEANS
+    (PARTY  Alice
+     MUST   `Bring the painting back`
+     WITHIN 14
+     LEST   BREACH BY Alice BECAUSE "the painting was not brought back")
+    ROR
+    (PARTY  Alice
+     MUST   `Pay for the painting`
+     WITHIN 14
+     LEST   BREACH BY Alice BECAUSE "the painting was not paid for")
+
+GIVETH A DEONTIC Actor Action
+`a bill, once both were missed` MEANS
+    PARTY  `Ms Ng`
+    MAY    `Send Alice a bill` PROVIDED EVER FAILED (PARTY Alice MUST `Bring the painting back`) AND EVER FAILED (PARTY Alice MUST `Pay for the painting`)
+    HENCE  PARTY  Alice
+           MUST   `Pay the bill`
+           WITHIN 10
+           LEST   BREACH BY Alice BECAUSE "the bill was not paid"
+
+GIVETH A DEONTIC Actor Action
+`the painting, with the bill beside it` MEANS
+    `the painting back, or its price` RAND `a bill, once both were missed`
+
+-- Nobody does anything.
+#TRACE `the painting, with the bill beside it` AT 0 WITH
+    (WAITUNTIL 45)
+
+-- Ms Ng sends a bill, and Alice pays it. It is a breach all the same.
+#TRACE `the painting, with the bill beside it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Send Alice a bill` AT 20
+    PARTY Alice   DOES `Pay the bill`      AT 28
+
+-- Alice brings it back in time. The bill stays open, but can never be sent.
+#TRACE `the painting, with the bill beside it` AT 0 WITH
+    PARTY Alice DOES `Bring the painting back` AT 10

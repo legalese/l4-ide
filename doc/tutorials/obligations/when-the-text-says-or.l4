@@ -13,7 +13,7 @@
 -- Who can act, and what can be done.
 -- ====================================================================
 
-DECLARE Actor IS ONE OF Alice, `Ms Ng`, `the bakery`, `the ferry company`, `the Rent Tribunal`
+DECLARE Actor IS ONE OF Alice, `Ms Ng`, `Mr Lim`, `the bakery`, `the ferry company`, `the Rent Tribunal`
 
 DECLARE Action IS ONE OF
     Pay HAS payer  IS AN Actor
@@ -25,6 +25,12 @@ DECLARE Action IS ONE OF
     `Choose to pay instead`
     `Insure the flat`
     `Insure the flat for Alice`
+    `Bring the painting back`
+    `Pay for the painting`
+    `Send Alice a bill`
+    `Pay the bill`
+    `Return the crates`
+    `Sell bread`
     `Give Alice more time`
     `Repair the washing machine`
     `Replace the washing machine`
@@ -208,6 +214,39 @@ GIVETH A DEONTIC Actor Action
 #TRACE `repair the machine or replace it` AT 0 WITH
     PARTY `Ms Ng` DOES `Replace the washing machine` AT 20
 
+-- One of the ways can be a ban.
+
+GIVETH A DEONTIC Actor Action
+`sell no bread, or pay` MEANS
+    (PARTY  `the bakery`
+     SHANT  `Sell bread`
+     WITHIN 180
+     LEST   BREACH BY `the bakery` BECAUSE "bread was sold")
+    ROR
+    (PARTY  `the bakery`
+     MUST   (Pay `the bakery` `Ms Ng` 20000)
+     WITHIN 180
+     LEST   BREACH BY `the bakery` BECAUSE "the $20,000 was not paid")
+
+-- Nobody does anything: the ban is kept.
+#TRACE `sell no bread, or pay` AT 0 WITH
+    (WAITUNTIL 181)
+
+-- The bakery sells bread, and does not pay.
+#TRACE `sell no bread, or pay` AT 0 WITH
+    PARTY `the bakery` DOES `Sell bread` AT 50
+    (WAITUNTIL 181)
+
+-- The bakery sells bread, and pays.
+#TRACE `sell no bread, or pay` AT 0 WITH
+    PARTY `the bakery` DOES `Sell bread`                 AT 50
+    PARTY `the bakery` DOES Pay `the bakery` `Ms Ng` 20000 AT 100
+
+-- The bakery pays first, and then sells.
+#TRACE `sell no bread, or pay` AT 0 WITH
+    PARTY `the bakery` DOES Pay `the bakery` `Ms Ng` 20000 AT 10
+    PARTY `the bakery` DOES `Sell bread`                 AT 50
+
 
 -- ====================================================================
 -- Recipe 3. It depends on a fact.
@@ -333,6 +372,35 @@ GIVETH A DEONTIC Actor Action
 #TRACE `a lease with a late fee, with ROR` AT 0 WITH
     PARTY `Ms Ng` DOES `End the lease` AT 35
 
+-- Two people of whom either may pay, and then a late fee: the fee is in the
+-- LEST of both sides, so that the breach names both.
+
+GIVETH A DEONTIC Actor Action
+`Alice or Mr Lim, or late with a fee` MEANS
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` 1500)
+     WITHIN 30
+     LEST   PARTY  Alice
+            MUST   (Pay Alice `Ms Ng` 1550)
+            WITHIN 14
+            LEST   BREACH BY Alice BECAUSE "the rent was not paid, even late")
+    ROR
+    (PARTY  `Mr Lim`
+     MUST   (Pay `Mr Lim` `Ms Ng` 1500)
+     WITHIN 30
+     LEST   PARTY  `Mr Lim`
+            MUST   (Pay `Mr Lim` `Ms Ng` 1550)
+            WITHIN 14
+            LEST   BREACH BY `Mr Lim` BECAUSE "the guarantor did not pay, even late")
+
+-- Nobody does anything.
+#TRACE `Alice or Mr Lim, or late with a fee` AT 0 WITH
+    (WAITUNTIL 45)
+
+-- Mr Lim pays late, with the fee.
+#TRACE `Alice or Mr Lim, or late with a fee` AT 0 WITH
+    PARTY `Mr Lim` DOES Pay `Mr Lim` `Ms Ng` 1550 AT 40
+
 -- "Pay, or Ms Ng may end the lease": two tempting forms. The right one is in
 -- when-the-text-says-or-for-cause.l4.
 
@@ -408,6 +476,76 @@ GIVETH A DEONTIC Actor Action
 -- Ms Ng insures on day 5, before Alice is late. It counts for nothing.
 #TRACE `insure the flat, or pay for it` AT 0 WITH
     PARTY `Ms Ng` DOES `Insure the flat for Alice` AT 5
+    (WAITUNTIL 45)
+
+-- "Alice must bring the painting back or pay for it within 14 days; if she does
+-- neither, Ms Ng may send her a bill, to be paid within 10 days."
+-- Each way has the shape of the insurance, so it is written once, for any act.
+
+GIVEN `the way` IS AN Action
+GIVETH A DEONTIC Actor Action
+`this way, or a bill` MEANS
+    PARTY  Alice
+    MUST   `the way`
+    WITHIN 14
+    LEST   UNTIL PARTY `Ms Ng` DOES `Send Alice a bill`
+               PARTY  Alice
+               MUST   `the way`
+               WITHIN 30
+               LEST   BREACH BY Alice BECAUSE "the painting was neither brought back nor paid for"
+           HENCE  PARTY  Alice
+                  MUST   `Pay the bill`
+                  WITHIN 10
+                  LEST   BREACH BY Alice BECAUSE "the bill was not paid"
+
+GIVETH A DEONTIC Actor Action
+`bring the painting back, or pay for it` MEANS
+        `this way, or a bill` `Bring the painting back`
+    ROR `this way, or a bill` `Pay for the painting`
+
+-- Nobody does anything.
+#TRACE `bring the painting back, or pay for it` AT 0 WITH
+    (WAITUNTIL 45)
+
+-- Alice pays for it in time, and Ms Ng sends a bill all the same.
+#TRACE `bring the painting back, or pay for it` AT 0 WITH
+    PARTY Alice   DOES `Pay for the painting` AT 9
+    PARTY `Ms Ng` DOES `Send Alice a bill`    AT 20
+
+-- Alice does neither. Ms Ng sends a bill, and Alice pays it.
+#TRACE `bring the painting back, or pay for it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Send Alice a bill` AT 20
+    PARTY Alice   DOES `Pay the bill`      AT 28
+
+-- Alice does neither, and does not pay the bill.
+#TRACE `bring the painting back, or pay for it` AT 0 WITH
+    PARTY `Ms Ng` DOES `Send Alice a bill` AT 20
+    (WAITUNTIL 45)
+
+-- Alice brings it back late, before there is a bill.
+#TRACE `bring the painting back, or pay for it` AT 0 WITH
+    PARTY Alice   DOES `Bring the painting back` AT 17
+    PARTY `Ms Ng` DOES `Send Alice a bill`       AT 20
+
+-- The bill as a bare permission after both ways.
+
+GIVETH A DEONTIC Actor Action
+`a bill, if Ms Ng sends one` MEANS
+    PARTY  `Ms Ng`
+    MAY    `Send Alice a bill`
+    HENCE  PARTY  Alice
+           MUST   `Pay the bill`
+           WITHIN 10
+           LEST   BREACH BY Alice BECAUSE "the bill was not paid"
+
+GIVETH A DEONTIC Actor Action
+`the painting, with a bare permission` MEANS
+    (PARTY Alice MUST `Bring the painting back` WITHIN 14 LEST `a bill, if Ms Ng sends one`)
+    ROR
+    (PARTY Alice MUST `Pay for the painting` WITHIN 14 LEST `a bill, if Ms Ng sends one`)
+
+-- Nobody does anything: it waits for a bill for ever, and is never a breach.
+#TRACE `the painting, with a bare permission` AT 0 WITH
     (WAITUNTIL 45)
 
 -- More time has the same shape.
@@ -553,6 +691,33 @@ GIVETH A DEONTIC Actor Action
 
 #TRACE `repair or replace, by day 14` AT 0 WITH
     (WAITUNTIL 100)
+
+
+-- ====================================================================
+-- A sum that may not exist: $300, shared among the deliveries.
+-- ====================================================================
+
+GIVEN `the number of deliveries` IS A NUMBER
+GIVETH A DEONTIC Actor Action
+`return the crates, or pay the share of one delivery` MEANS
+    (PARTY  Alice
+     MUST   `Return the crates`
+     WITHIN 14
+     LEST   BREACH BY Alice BECAUSE "the crates were not returned")
+    ROR
+    (PARTY  Alice
+     MUST   (Pay Alice `Ms Ng` (300 DIVIDED BY `the number of deliveries`))
+     WITHIN 14
+     LEST   BREACH BY Alice BECAUSE "the share was not paid")
+
+-- There were no deliveries, and Alice returns the crates. The sum is never
+-- worked out. In an IF or in the WITHIN it would be, and stop the run.
+#TRACE `return the crates, or pay the share of one delivery` 0 AT 0 WITH
+    PARTY Alice DOES `Return the crates` AT 5
+
+-- There were three, and Alice pays.
+#TRACE `return the crates, or pay the share of one delivery` 3 AT 0 WITH
+    PARTY Alice DOES Pay Alice `Ms Ng` 100 AT 5
 
 
 -- ====================================================================
