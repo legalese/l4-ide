@@ -1,0 +1,16 @@
+executing contract `receipt` at 0 with the following events: party `alice` did `pay` at 3 party `clerk` did `look` at 4
+executing contract `no receipt` at 0 with the following events: party `alice` did `pay` at 3 party `clerk` did `look` at 4
+executing contract `any receipt` at 0 with the following events: party `alice` did `pay` at 3 party `clerk` did `look` at 4
+executing contract `cured` at 0 with the following events: party `alice` did `fine` at 13 party `clerk` did `look` at 14
+executing contract `cured alice` at 0 with the following events: party `alice` did `fine` at 13 party `clerk` did `look` at 14
+executing contract `failed once` at 0 with the following events: party `alice` did `fine` at 13 party `clerk` did `look` at 14
+executing contract `left unpaid` at 0 with the following events: party `dan` did `look` at 11 party `clerk` did `look` at 12
+executing contract `still owed` at 0 with the following events: party `clerk` did `look` at 3
+executing contract `used it` at 0 with the following events: party `alice` did `use` at 2 party `clerk` did `look` at 3
+executing contract `let it lapse` at 0 with the following events: party `clerk` did `look` at 11
+executing contract `did it` at 0 with the following events: party `alice` did `use` at 3 party `clerk` did `look` at 4
+executing contract `kept off` at 0 with the following events: party `clerk` did `look` at 11
+executing contract `group` at 0 with the following events: party `ann` did `sign` at 1 party `bob` did `sign` at 2 party `clerk` did `look` at 3
+executing contract `group short` at 0 with the following events: party `ann` did `sign` at 1 party `clerk` did `look` at 3
+executing contract `apart` at 0 with the following events: party `ann` did `sign` at 1 party `clerk` did `look` at 2
+executing contract `apart outstanding` at 0 with the following events: party `ann` did `sign` at 1 party `clerk` did `look` at 2

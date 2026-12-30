@@ -88,7 +88,7 @@ import Data.Unique (hashUnique, newUnique)
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import L4.Evaluate.NormLog (NormOrigin, NormRef)
-import L4.Evaluate.ValueLazy (Address, RBinOp (..), Reference)
+import L4.Evaluate.ValueLazy (Address, RBinOp (..), Reference, WHNF)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Syntax (DeonticModal (..), Resolved, Threshold (..))
 
@@ -167,9 +167,10 @@ data NormKey = MkNormKey
     -- Under an @EVERY@, each member's obligation is its own entry, in roll
     -- order. Always @0@ when the log is off.
   , nkBearer     :: !(Maybe Text)
-    -- ^ the party, as 'L4.EvaluateLazy.Machine.partyKeyWHNF' prints it: a
-    -- party with fields holds their heap addresses, so this is the key of its
-    -- ledger only for one without. 'Nothing' when the
+    -- ^ the party as it stands, for the PRINTERS, as 'L4.EvaluateLazy.Machine.partyKeyWHNF'
+    -- prints it: a field prints as its heap address, which the list and the explorer cut
+    -- to @…@ (@Tenant OF …@). It is no party's key and is compared with nothing: see
+    -- 'nkBearerKey'. 'Nothing' when the
     -- machine has not forced the party expression yet: a @PARTY p@
     -- obligation evaluates @p@ lazily, on the match path at @Contract6@ and
     -- on the expiry path at @ResolveParty@. The log PEEKS and never forces,
@@ -180,11 +181,13 @@ data NormKey = MkNormKey
     -- ('L4.EvaluateLazy.Machine.peekConstant') and it is known from the start.
     -- Under an @EVERY@ the roll call forces every member, so members always
     -- know theirs.
-    --
-    -- This is the key the cast register ('DeonticLog.dlMembers') is looked
-    -- up by, which is why it stays beside 'nkBearerName' rather than being
-    -- replaced by it: the register is written at the roll call, before any
-    -- field has been forced, and only this key exists then.
+  , nkBearerKey  :: !(Maybe Text)
+    -- ^ the party for the NORM LOG, as 'L4.EvaluateLazy.PartyKey.partyKey' writes the whole
+    -- value: the same text that a read of the log asks about
+    -- ('L4.EvaluateLazy.Machine.peekBearer'), and never one that holds a heap address.
+    -- 'Nothing' until the machine has worked out ALL of the party, which it does when the
+    -- party meets an event ('Contract8'), if then: a comparison stops at the first
+    -- difference. Read only by 'L4.EvaluateLazy.Fates.normBearerOf'.
   , nkBearerName :: !(Maybe Text)
     -- ^ the party as the list writes it: the forced value rendered through
     -- the same printer "L4.Lts.Marking" renders 'lnBearer' with
@@ -315,7 +318,7 @@ isBarrier = \ case
 -- evaluation.
 data EventKey = MkEventKey
   { ekStamp     :: !Rational
-  , ekParty     :: !(Maybe Text)   -- ^ keyed as 'nkBearer' is
+  , ekParty     :: !(Maybe Text)   -- ^ printed as 'nkBearer' is
   , ekPartyName :: !(Maybe Text)
     -- ^ rendered as 'nkBearerName' is, when the party's fields had been
     -- forced (the equality at @Contract7@ forces the event's party
@@ -518,7 +521,7 @@ data Side = LeftSide | RightSide | BothSides
 -- story. 'bsFailures' is the full list, the anchor among it at 'bsAnchor',
 -- so a compound's non-anchor failures are never dropped.
 data BreachSummary = MkBreachSummary
-  { bsBlame     :: !(Maybe Text)     -- ^ the ANCHOR's party, keyed as 'nkBearer'; 'Nothing' if unforced or nobody named
+  { bsBlame     :: !(Maybe Text)     -- ^ the ANCHOR's party, printed as 'nkBearer'; 'Nothing' if unforced or nobody named
   , bsBlameName :: !(Maybe Text)     -- ^ the anchor's party, rendered as 'nkBearerName' when its fields were forced
   , bsStamp     :: !(Maybe Rational) -- ^ when the breach materialised (the anchor's revealing stamp); 'Nothing' for an @ExplicitBreach@
   , bsDeadline  :: !(Maybe Rational) -- ^ the anchor's deadline missed; equal to 'bsStamp' for a violated prohibition
@@ -673,6 +676,12 @@ data DeonticLog = MkDeonticLog
     -- stream at them) that it was matched at: a stamp with two events is shared by them, and a read at the
     -- second cannot tell a decision of the first from one of its own ('finishNormRead';
     -- legalese/l4-ide#1456). Written only when 'dlWriteFates' is on
+  , dlParties     :: !(IORef (Map (Maybe SrcRange, Int) WHNF))
+    -- ^ the party of each norm the machine has forced, as a value, by the norm's site and
+    -- activation (its 'NormRef'), kept when the party is forced and not yet worked out
+    -- whole. The log never forces a party; a read may, and so works out what is left, and
+    -- gives every entry of a norm the party's text ('L4.EvaluateLazy.Machine.completeBearers').
+    -- Written only when 'dlWriteFates' is on
   }
 
 -- | Whether a run goes on from an earlier one ('dlResumedRun').
@@ -698,3 +707,4 @@ newDeonticLogWith keep write =
     <*> newIORef Set.empty <*> newIORef False <*> pure keep <*> pure write <*> newIORef Map.empty
     <*> (hashUnique <$> newUnique) <*> newIORef Map.empty <*> newIORef []
     <*> newIORef Nothing <*> newIORef [] <*> newIORef Nothing <*> newIORef Nothing <*> newIORef 0 <*> newIORef 0 <*> newIORef FreshRun <*> newIORef Map.empty
+    <*> newIORef Map.empty

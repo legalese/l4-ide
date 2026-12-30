@@ -1,0 +1,7 @@
+-- The rules that read-in-an-import.l4 imports (legalese/l4-ide#1595). A question about a duty stands here, in the
+-- imported file, and the file that imports it asks none of its own.
+
+DECLARE Person IS ONE OF Alice, Clerk
+DECLARE Act IS ONE OF pay, look
+
+c MEANS (PARTY Alice MUST pay WITHIN 10) RAND (PARTY Clerk MUST look PROVIDED OUTSTANDING (PARTY Alice MUST pay))

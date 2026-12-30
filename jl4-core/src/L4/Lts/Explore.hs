@@ -165,7 +165,7 @@ import qualified Base.Text as Text
 import Base.Text (textShow)
 import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
-import Data.Char (isAlphaNum, isDigit)
+import Data.Char (isDigit)
 import Data.Ratio (denominator)
 import qualified Data.Sequence as Seq
 import Data.Sequence (Seq (..))
@@ -175,6 +175,7 @@ import Control.Exception (handle, throwIO)
 import L4.Annotation (HasSrcRange (..), emptyAnno, getAnno)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Evaluate.Ledger (LedgerEvent' (..), LedgerStore, LedgerStore' (..), Provenance (..), skipped)
+import L4.Evaluate.NormLog (holdsAddress)
 import L4.Evaluate.ValueLazy hiding (Blame)
 import L4.EvaluateLazy.Machine (anchorInstant, eventsInRunOrder, joinCheckpointName, joinFailpointName, lifecycleActorUnique, lifecycleArmedUnique, lifecycleGroupDeadlineUnique, outOfDateOrderRefusal, pattern ValFulfilled)
 import L4.EvaluateLazy
@@ -1725,21 +1726,6 @@ unreadLine k = Text.unwords
         (_, Just m)  -> Just ("member " <> textShow m.moIndex <> " of " <> textShow m.moTotal)
         _            -> Just t
       other -> other
-
--- | Does a text hold a heap address, as 'L4.Print' writes one: @&145\@file.l4@?
-holdsAddress :: Text -> Bool
-holdsAddress = go ' '
-  where
-    -- an address stands apart from the word before it, and a heap number may be negative
-    go prev t = case Text.uncons t of
-      Nothing -> False
-      Just (c, rest)
-        | c == '&', not (isAlphaNum prev), looksLikeAddress rest -> True
-        | otherwise -> go c rest
-    looksLikeAddress rest =
-      let digits = Text.takeWhile isDigit (fromMaybe rest (Text.stripPrefix "-" rest))
-          after = Text.drop (Text.length digits + (if "-" `Text.isPrefixOf` rest then 1 else 0)) rest
-      in not (Text.null digits) && maybe False (not . Text.null) (Text.stripPrefix "@" after)
 
 -- | What a result that is not a residual says, for a state key.
 standingText :: EvalDirectiveResult -> Text

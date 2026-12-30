@@ -83,7 +83,9 @@ The clock is kept for the whole run and after it, so a read made outside any run
 A read written with no `AS OF` in a guard asks at the event's own instant, which is never in the future.
 A rule that holds a read is asked again every time something uses it, so its answer in one guard is never kept for the next.
 To share a read between guards, give the rule the instant it asks at as an input, and pass the time of the action from each guard, as `pending` below does: a rule cannot reach that time itself.
-A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed (a constructor with arguments, such as `PARTY (Person "Alice" 30)`, is still only known as written); with a party that is worked out (a rule input, a call) the read stops, as described below, because the norm has not met its party yet.
+A norm may read itself in its own guard with `PARTY _` and sees itself as outstanding, and so with a named party written as a bare constructor (`PARTY Alice`), which the machine knows when the norm is armed.
+A party that is a record (`PARTY (Person "Alice" 30)`) is told by its whole value, `Person OF "Alice", 30`, wherever the log shows it and wherever a read asks about it, so the answer does not depend on how far the machine had worked the party out when the norm was written.
+The machine works out a party when the norm meets an event, and a read works out what is left of the parties of norms that have met one; a norm that has met none, and has a party that is worked out (a rule input, a call), has not met its party yet, and the read stops, as described below.
 
 ```l4
 GIVETH A DEONTIC Person Action
@@ -147,7 +149,8 @@ Loud, each a named error and never a quiet "no":
   A read at an event that has its stamp to itself, and a shared stamp where nothing has decided, are answered.
 - The two windows above (a barrier's group deadline, a declared `BREACH` logged early) refuse every word and every pattern, although only `OUTSTANDING`, `UNCURED` and `REPAIRED` were found answering wrongly in them: a read of `PERFORMED` as at an instant in the barrier's window is refused too (run, 2026-12-27).
   An independent review of these checks the same day found no quiet wrong answer, and this the one wider refusal that a run confirmed; narrowing it is legalese/l4-ide#1450.
-- A read that runs with the record switched off, which can happen only for a read in an imported module (below).
+- A read in a value that a record holds, when the value was not worked out as the record was made (its first 10,000 steps ran out before it).
+  It would be worked out after the run, when there is no norm log to read, so it is refused by name.
 
 Silent, because the answer is a plain "no" with nothing to say that it is wrong:
 

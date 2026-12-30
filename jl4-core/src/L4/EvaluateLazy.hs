@@ -2213,9 +2213,11 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
   let m = dischargeModuleWith evalConfig.presumeDefaults m0
   -- NORM-LOG-SPEC N6's fallback, with N4b: a module that reads the norm log
   -- switches the writer on, so its reads see the fates written so far. A read
-  -- in an IMPORTED module is not seen from here; if one runs with the writer
-  -- off it refuses by name (the machine's 'finishNormRead').
-  st0 <- mkInitialEvalStateWith (moduleReadsNormLog m0) evalConfig entityInfo moduleUri
+  -- in an IMPORTED module is seen by the mark that module's environment carries
+  -- ('normLogImportedUnique'), which this evaluation passes on to the module that imports
+  -- it; if a read runs with the writer off it refuses by name (the machine's 'finishNormRead').
+  let readsNormLog = moduleReadsNormLog m0 || Map.member normLogImportedUnique env
+  st0 <- mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri
   let st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0}
   r <- try (withAllocationLimit evalConfig.allocationLimit (runEval st (evalModuleAndDirectivesWith runDirective env m)))
   case r of
@@ -2225,7 +2227,11 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
       -- exceptions at the top-level are unusual; after all, we don't actually
       -- force any evaluation here, and we catch exceptions for eval directives
       pure (emptyEnvironment, [])
-    Right result -> pure result
+    Right (moduleEnv, results)
+      | readsNormLog -> do
+          mark <- MkReference (MkAddress moduleUri (-1)) <$> newIORef (WHNF (ValNumber 0))
+          pure (Map.insert normLogImportedUnique mark moduleEnv, results)
+      | otherwise -> pure (moduleEnv, results)
 
 -- | Run an action under an allocation cap on the current thread, and switch
 -- the cap off again however the action ends.

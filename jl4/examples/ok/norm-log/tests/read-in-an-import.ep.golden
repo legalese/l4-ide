@@ -1,0 +1,9 @@
+-- A question that stands in an IMPORTED file is answered (legalese/l4-ide#1595). The run used to stop with
+-- "a norm-log read (OUTSTANDING) ran with the norm log switched off", because the norm log was switched on only
+-- for a file that asks a question itself. Alice's payment is still owed at 3, so the read is TRUE and the clerk's
+-- look is performed.
+
+IMPORT `read-in-an-import-rules`
+
+#TRACE c AT 0 WITH
+  PARTY Clerk DOES look AT 3

@@ -1,0 +1,12 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+read-recorded-value.l4:15:1-16:29:
+  (PARTY Person OF "Alice" MUST pay HENCE FULFILLED) RAND FULFILLED
+  NOTE: the clock stands at 3
+  Official record:
+    COMMIT `owed` IS LIST TRUE   [party=Person OF "Clerk", source=COMMIT, at=2025-01-31T15:45:30Z]
+  Norm log:
+    FATE armed MUST pay   [bearer=Person OF "Alice", effective=0, observed=0, activation=1]
+    FATE armed MUST look   [bearer=Person OF "Clerk", effective=0, observed=0, activation=1]
+    FATE performed MUST look   [bearer=Person OF "Clerk", effective=3, observed=3, activation=1]

@@ -28,6 +28,7 @@ LOOK = "look1"
 
 
 DATEBASE = None
+RECORDS = False
 MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"]
 
 
@@ -213,20 +214,29 @@ def render_read(pr):
     return s
 
 
+def person_decls():
+    """The parties: names, or (family `records`) a record with a name, each party a definition of that name."""
+    if not RECORDS:
+        return "DECLARE Person IS ONE OF %s, %s\n" % (", ".join(PARTIES), OBS)
+    return "DECLARE Person HAS name IS A STRING\n" + "".join('%s MEANS Person "%s"\n' % (p, p) for p in PARTIES + [OBS])
+
+
 def action_decls():
-    return ("DECLARE Person IS ONE OF %s, %s\n"
+    return (person_decls() +
             "DECLARE Action IS ONE OF\n  %s\n  %s HAS amount IS A NUMBER\n  %s\n  notice HAS `last day` IS A NUMBER\n  withdraw HAS `day it named` IS A NUMBER\n  warn\n" % (
-                ", ".join(PARTIES), OBS, "\n  ".join(ACTIONS), PAYACT, LOOK))
+                "\n  ".join(ACTIONS), PAYACT, LOOK))
 
 
 def render_case(case):
     """Return the .l4 source for a case: one directive per probe."""
-    global DATEBASE
+    global DATEBASE, RECORDS
     DATEBASE = datetime.date(*map(int, case["dates"].split("-"))) if case.get("dates") else None
+    RECORDS = bool(case.get("records"))
     try:
         return _render_case(case)
     finally:
         DATEBASE = None
+        RECORDS = False
 
 
 def _render_case(case):

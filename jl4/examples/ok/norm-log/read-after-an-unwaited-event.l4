@@ -1,0 +1,21 @@
+-- An event that no duty was waiting for moves the clock of the contract, and a question asked as at that
+-- instant is answered (legalese/l4-ide#1595). It used to be refused: "the contract has only reached 0".
+-- The clock stands at 2 after the clerk's look, which nobody waited for, and Alice's payment is still owed,
+-- so the second directive is TRUE.
+
+DECLARE Person IS ONE OF Alice, Clerk
+DECLARE Act IS ONE OF pay, look
+
+GIVETH A DEONTIC Person Act
+d MEANS PARTY Alice MUST pay WITHIN 10
+
+GIVEN r IS A DEONTIC Person Act
+      b IS A BOOLEAN
+after r b MEANS
+  CONSIDER r
+  WHEN FULFILLED THEN b
+  OTHERWISE b
+
+#EVAL EVALTRACE d 0 (LIST (EVENT Clerk look 2))
+
+#EVAL after (EVALTRACE d 0 (LIST (EVENT Clerk look 2))) (OUTSTANDING (PARTY Alice MUST pay) AS OF 2)
