@@ -30,10 +30,14 @@ data Ran = MkRan {value :: Text.Text, notes :: [Text.Text], recorded :: Text.Tex
   deriving stock (Eq, Show)
 
 run :: Text.Text -> IO Ran
-run src = case checkWithImports (vfsFromList []) src of
+run = runWith id
+
+-- | The same, under another configuration.
+runWith :: (EvalConfig -> EvalConfig) -> Text.Text -> IO Ran
+runWith change src = case checkWithImports (vfsFromList []) src of
   Left errs -> fail ("typecheck failed: " <> show errs)
   Right r -> do
-    cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+    cfg <- change <$> resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
     (_, results) <- execEvalModuleWithEnv cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
     case results of
       [res] -> pure $ (\ v -> MkRan v res.notes (foldMap prettyLedger res.shownLedger)) case res.result of
@@ -203,6 +207,31 @@ spec = describe "the note at l4 run for an ROR fulfilled by a side in which nobo
     o.notes `shouldSatisfy` \ case
       [n] -> "More RORs were fulfilled by a side in which nobody acted, and L4 did not look" `Text.isPrefixOf` n
       _   -> False
+  it "does not turn an answer into a stop where the caller has set a limit, and still says what it can" $ do
+    -- run on alone without limit, these sides would allocate many times what is allowed here
+    o <- runWith (\ c -> c {directiveMegabytes = Just 40}) (endless 250)
+    o.value `shouldBe` "FULFILLED"
+    said <- runWith (\ c -> c {directiveMegabytes = Just 40}) (program open [])
+    length (exitNotes said) `shouldBe` 1
+  it "asks nothing where the step log is taken, which reads no notes" $ do
+    let steps src = case checkWithImports (vfsFromList []) src of
+          Left errs -> fail ("typecheck failed: " <> show errs)
+          Right r -> do
+            cfg <- resolveEvalConfig (Just (UTCTime (fromGregorian 2026 1 1) (secondsToDiffTime 0))) apiDefaultPolicy
+            (_, results) <- execEvalModuleWithDeonticLog cfg r.tcdEntityInfo emptyEnvironment r.tcdModule
+            pure [ (fst res).notes | res <- results ]
+    steps (program open []) `shouldReturn` [[]]
+  it "makes no request to see how a side would end" $ do
+    -- the variable is not read, so the end of the side is not known
+    o <- run (program (permission "20" <> " ROR (PARTY Landlord MUST repair WITHIN 25 LEST IF ENV \"L4_ROR_EXIT_NOTE\" EQUALS \"x\" THEN FULFILLED ELSE BREACH)") [])
+    (o.value, exitNotes o) `shouldBe` ("FULFILLED", [])
+  it "is silent about a side that asks the norm log what became of a duty" $ do
+    o <- run (program (permission "8" <> " ROR (PARTY Tenant MUST repair WITHIN 30 LEST (IF OUTSTANDING (PARTY Landlord MAY terminate) AS OF 3 THEN BREACH ELSE FULFILLED))") [])
+    (o.value, exitNotes o) `shouldBe` ("FULFILLED", [])
+  it "does not start what follows a term that the ROR is in" $ do
+    -- after the term the tenant owes something, but that is no duty of the other side
+    o <- run (program "EXPIRES ON 18 HENCE (PARTY Tenant MUST compensate WITHIN 9)\n    ((PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 30))" [])
+    exitNotes o `shouldBe` []
 
 -- | Other sides of an @ROR@ whose permission lapses at 20, with the acts of the trace: those
 -- that end in a breach when nothing more is done, and those that do not.

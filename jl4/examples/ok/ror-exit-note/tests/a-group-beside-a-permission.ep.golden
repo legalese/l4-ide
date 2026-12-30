@@ -1,0 +1,33 @@
+-- A group beside a permission: each of its members owes a duty of their own, and the day on the ONCE line is a day for all of them.
+-- The note names those who had not done it by then.
+DECLARE Party IS ONE OF Landlord, Ann, Bob, Cat
+DECLARE Action IS ONE OF terminate, sign, fix, pay
+GIVETH A DEONTIC Party Action
+g MEANS
+  EVERY p IN (LIST Ann, Bob) MUST sign WITHIN 30
+    ONCE ALL HAVE WITHIN 22
+#TRACE ((PARTY Landlord MAY terminate WITHIN 10) ROR g) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE ((PARTY Landlord MAY terminate WITHIN 25) ROR g) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE g AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+gl MEANS
+  EVERY p IN (LIST Ann, Bob) MUST sign WITHIN 30
+    ONCE ALL HAVE WITHIN 22
+    LEST PARTY Landlord MUST pay WITHIN 9
+#TRACE ((PARTY Landlord MAY terminate WITHIN 10) ROR gl) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE ((PARTY Landlord MAY terminate WITHIN 25) ROR gl) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE gl AT 0 WITH
+  (WAITUNTIL 100)
+-- three who must sign, one remedy: who is named?
+GIVETH A DEONTIC Party Action
+g3 MEANS
+  EVERY p IN (LIST Ann, Bob, Cat) MUST sign WITHIN 30
+    ONCE ALL HAVE
+    LEST PARTY Landlord MUST pay WITHIN 9
+#TRACE ((PARTY Landlord MAY terminate WITHIN 10) ROR g3) AT 0 WITH
+  (WAITUNTIL 100)

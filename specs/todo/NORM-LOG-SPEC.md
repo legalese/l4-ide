@@ -716,9 +716,9 @@ Assumed, not ruled (decided by Claude 2026-12-31, pending Meng's review): the si
 Also assumed: a side that an act had already put in breach (a duty was missed, and the ban in its `LEST` was then broken) is told of too, which is why the note says "with nothing more done" and not "if nobody acted".
 Also assumed: a run cut into calls does not say on which line the `ROR` is, because a resumed call does not know it, and the generated cuts compare the note without that line.
 A limit, not mended here because it would change the answer a client is sent and undo a part of RAINDELAY: a first call that ends after a duty's miss and before the lapse leaves the second call with no note, because the answer leaves out the lost side (the trace is in the fixture with its present answer; it is a question for the build of OR2 step one).
-A second limit: where the side that fulfils the `ROR` is itself a `RAND` or an `EVERY` of permissions, there is no note (both are in the fixture).
-A third: the note names duties, as the ruling's three cases do, so it is silent about a side in which only a ban was broken, although that breach falls away too.
-A fourth: where the machine cannot tell how the side would end (an input nobody supplied, a request to a server, or more than 10,000 steps, as a duty that starts itself again takes), there is no note.
+The other limits, each silent and never false, are listed in the `lint/exit-by-ror` entry: an input that nobody supplied anywhere in the `ROR` (such an `ROR` is not run in step); a side that ends in a breach without a duty; a side of permissions joined by `RAND` or `EVERY` that fulfils the `ROR`; a term around the whole `ROR` that ends first; a side whose end cannot be told, or that asks the norm log; and more than 10,000 steps.
+The rule for them was that a missing note costs little and a false one costs trust, so where a case is not easily made right the note is silent (assumed, not ruled).
+Two such cases were found and mended before this landed, with their contracts in `when-the-lapse-did-it.l4` beside the fixture: a permission that lapses in a term with something after it, where the lapse fulfils nothing yet, and a lapse in a contract that a side only asks about (`EVALTRACE`).
 https://claude.ai/artifact/NG5RropwYUMRYTdYRW5Q36 (collection `l4-ror-1230`).
 
 **N18 — ANSWERED 2026-10-26 (option D): a losing alternative's entries are kept, tagged, and skipped by later reads.**

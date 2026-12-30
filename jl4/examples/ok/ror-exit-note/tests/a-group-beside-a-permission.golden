@@ -1,0 +1,133 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+a-group-beside-a-permission.l4:9:1-10:18:
+  FULFILLED
+  NOTE: The ROR at line 9 was fulfilled at 10 by a permission at line 9 that nobody used, so the duty of Ann to sign by 22 (line 7) and the duty of Bob to sign by 22 (line 7) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-group-beside-a-permission.l4:9:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-group-beside-a-permission.l4:11:1-12:18:
+  FULFILLED
+  NOTE: The ROR at line 11 was fulfilled at 25 by a permission at line 11 that nobody used, so the duty of Ann to sign by 22 (line 7), which was missed at 22, and the duty of Bob to sign by 22 (line 7), which was missed at 22, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-group-beside-a-permission.l4:11:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 25
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 25
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-group-beside-a-permission.l4:13:1-14:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Ann
+    who had to do obligatory action
+      MUST sign
+    before their deadline, which was at
+      22
+    and at the same instant
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          22
+    and the breach names, in order
+      Ann
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          22
+      Bob
+        who had to do obligatory action
+          MUST sign
+        before their deadline, which was at
+          22
+a-group-beside-a-permission.l4:20:1-21:18:
+  FULFILLED
+  NOTE: The ROR at line 20 was fulfilled at 10 by a permission at line 20 that nobody used, so the duty of Ann to sign by 22 (line 17) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-group-beside-a-permission.l4:20:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-group-beside-a-permission.l4:22:1-23:18:
+  FULFILLED
+  NOTE: The ROR at line 22 was fulfilled at 25 by a permission at line 22 that nobody used, so the duty of Ann to sign by 22 (line 17), which was missed at 22, and whose remedy, the duty of Landlord to pay by 31 (line 19), was still open, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-group-beside-a-permission.l4:22:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 25
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 25
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-group-beside-a-permission.l4:24:1-25:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Landlord
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      31
+a-group-beside-a-permission.l4:32:1-33:18:
+  FULFILLED
+  NOTE: The ROR at line 32 was fulfilled at 10 by a permission at line 32 that nobody used, so the duty of Ann to sign by 30 (line 29) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-group-beside-a-permission.l4:32:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 10
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 10
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.

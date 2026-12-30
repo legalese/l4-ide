@@ -456,7 +456,8 @@ withFreshLedger m = do
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
   freshRorSides <- liftIO (newIORef IntMap.empty)
-  freshAside <- liftIO (newIORef maximumAsideSteps)
+  limited <- asks (isJust . (.directiveLimits))
+  freshAside <- liftIO (newIORef (if limited then maximumAsideSteps `div` 10 else maximumAsideSteps))
   freshMuted <- liftIO (newIORef 0)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
@@ -570,7 +571,7 @@ nfDirective disp d = fst <$> nfDirectiveWith disp False d
 -- nothing regulative — and it is off again before the ledger is snapshotted.
 -- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: LedgerDisplay -> Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
-nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
+nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk, askSides = not withSteps}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional
   -- unwinding closes spans as it pops UpdateThunk frames — see
   -- 'unwindFrame' — but a successful directive legitimately leaves its own
@@ -2298,7 +2299,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, aside = Nothing, asideSteps, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, aside = Nothing, asideSteps, askSides = True, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = readsNormLog || evalConfig.normLog
