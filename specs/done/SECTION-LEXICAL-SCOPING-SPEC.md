@@ -860,13 +860,18 @@ regression examples for each. (FIX A′ was added 2026-08-03, after the first th
   or local shadows as before, and so does every local where there are no inputs after the name, or
   where every name written after `WITH` is a section input.
 
-  The test is on the type as written, not as inferred so far: a `WHERE` or `LET` definition with no
-  `GIVETH`, an input with no type and a pattern variable count as something that could be applied,
-  even where the definition is plainly a number. What is inferred by the time the name is met
+  The test is on the type as written, not as inferred so far: a `WHERE` definition with no `GIVETH`,
+  a `LET` definition (where none can be written), an input with no type and a pattern variable count
+  as something that could be applied, even where the definition is plainly a number. What is inferred by the time the name is met
   depends on which definition comes first, and on which meaning of another name the checker is
   trying. A rule that went by it changed the answer of a file that loaded (a field's 7 for a local's
   107, `ok/local-two-meanings-beside-field.l4`) and loaded one of two files that differ only in the
   order of two definitions.
+
+  Where a name kept in this way has another meaning outside the rule that could be applied, and the
+  module has an error, `check/outside-meaning-not-taken` (severity Information) says at the name what
+  to write to get it. Several of the errors are at another line, which one depends on the order of the
+  definitions, and none says why.
 
   Fixtures, under `jl4/examples/`: `ok/constructor-beside-*.l4`, `ok/function-beside-*.l4`,
   `ok/local-applied-*.l4`, `ok/local-giveth-beside-ctor-*.l4`, `ok/local-two-meanings-*.l4`,

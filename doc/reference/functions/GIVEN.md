@@ -75,8 +75,9 @@ In `IF notice`, the name is the input. In `notice 3`, it is the `notice` of `Rea
 If two definitions outside the rule fit, L4 refuses the file and asks which one is meant ([`check/ambiguous-identifier`](../errors/README.md#check-ambiguous-identifier)).
 
 This goes by the type you wrote. An input with no type keeps its name everywhere, because it might be a function.
-A name defined with `WHERE` or `LET` follows the same rule: with a `GIVETH` that is not a function, `notice 3` can mean the `notice` of `Reason`; without a `GIVETH`, the name keeps its local meaning, and the file is refused if that is not a function.
-When the file fails for this reason, L4 also says at the name that a type is missing ([the note](../errors/README.md#check-outside-meaning-not-taken)).
+A name defined with `WHERE` follows the same rule: with a `GIVETH` that is not a function, `notice 3` can mean the `notice` of `Reason`; without a `GIVETH`, the name keeps its local meaning.
+A name defined with `LET` always keeps its local meaning, because no type can be written there.
+When a file fails because of a name kept in this way, L4 says at the name what to write ([the note](../errors/README.md#check-outside-meaning-not-taken)).
 
 ### Type parameters
 
