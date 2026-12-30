@@ -1,0 +1,90 @@
+Parsing successful
+Typechecking successful
+ending-warnings.l4:20:5-29:
+  The act that ends this part (the ending on line 19) is one that this ban in it forbids:
+  
+    PARTY Buyer SHANT cancel
+  
+  The act that ends a promise is not judged by it, so doing it is no breach.
+  To make it one, write the ban beside the part, with an ending of its own that this act does not match.
+ending-warnings.l4:20:5-29:
+  This ban ends when the part it is in ends (the ending on line 19):
+  
+    PARTY Buyer MUST NOT cancel
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-warnings.l4:26:37-57:
+  If this contract is ended after PARTY Seller DOES deliver and before this is done, it is dropped:
+  
+    PARTY Buyer MUST pay
+  
+  What follows from a failure is kept, and what follows from a performance is not (the ending on line 25).
+  To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
+  
+    PARTY Seller MAY deliver HENCE (PARTY Buyer MUST pay)
+  
+  The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over.
+  
+  It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that.
+ending-warnings.l4:32:76-97:
+  This is part of what follows from a failure. If the contract is ended (the ending on line 31) and this is not done, it is dropped:
+  
+    PARTY Seller MUST pay
+  
+  What follows from a failure is kept until the party who failed does what is asked, and this comes after PARTY Seller DOES repair.
+  To keep both, write them side by side after the LEST:
+  
+    ((PARTY Seller MUST repair) RAND (PARTY Seller MUST pay))
+  
+  Both times then count from the failure, so give the second one the time of both.
+ending-warnings.l4:40:11-32:
+  This follows an ending that is itself in a part that can be ended (the ending on line 37).
+  If that comes first, or before this is done, this is dropped:
+  
+    PARTY Seller MUST pay
+  
+  To keep it, take it out, and write beside the outer part, joined with RAND, a clause of its own:
+  
+    PARTY Seller MAY cancel HENCE (PARTY Seller MUST pay)
+  
+  It has no time limit, so it still waits when the part has ended, and an act then has the same consequence. A WITHIN on it stops that.
+ending-warnings.l4:50:43-52:
+  If this contract is ended (the ending on line 45), the round that this LEST leads back to can still be owed after the end, as if for the failure.
+  What follows from a failure is kept.
+  
+  Start the next round in the HENCE of the late performance, and not from the LEST.
+  
+  This LEST is in the rule `a round`, on line 50, and leads back to it.
+ending-warnings.l4:55:9-32:
+  `cancle` is not the name of an act, so it is a new name, and any act by PARTY Buyer ends the part.
+  If you meant one act, check its spelling. If you meant any act, say so with PROVIDED TRUE.
+ending-warnings.l4:61:9-41:
+  WITHIN 5 here says until when this act can end the part. The part does not end when that time is over.
+  To end it on a day, use EXPIRES ON or EXPIRES AFTER.
+ending-warnings.l4:68:5-29:
+  This ban ends when the part it is in ends (the ending on line 67):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-warnings.l4:74:5-40:
+  This duty is due after the last day of the term: WITHIN 11, against EXPIRES ON 10 (line 73):
+  
+    PARTY Seller MUST deliver WITHIN 11
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-warnings.l4:79:35-59:
+  This permission is one side of an ROR, so using it counts as performing the contract, and a breach before it is forgotten:
+  
+    PARTY Buyer MAY cancel
+  
+  If it is meant to end the contract, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Buyer DOES cancel

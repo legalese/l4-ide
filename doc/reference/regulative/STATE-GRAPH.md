@@ -138,8 +138,7 @@ deadline and pays the late fee instead, the contract still ends fulfilled — so
 one route to a good ending, not the only one. Breach, on the other hand, can be reached from the
 very first deadline, so there is no single act that every path to breach shares.
 
-An act that appears in the answer is one the contract **cannot do without** for that ending — with
-one exception, a single party's lapsing `MAY`, described under [What the answer does not know](#what-the-answer-does-not-know).
+An act that appears in the answer is one the contract **cannot do without** for that ending, unless the drawing stops short: see the fifth point under [What the answer does not know](#what-the-answer-does-not-know).
 This is what a planner would call a landmark, and what graph theory calls a **"dominator"**: a
 point every route from the start to a destination has to pass. The flag is named for it.
 
@@ -241,9 +240,9 @@ only, because a mark for every intermediate place would put several captions on 
 ## What the answer does not know
 
 The answer is read off the **drawing**, and the drawing is simpler than the running contract in
-four ways. The first three make the list of required acts trustworthy in one direction only: an act
+five ways. The first three make the list of required acts trustworthy in one direction only: an act
 that is listed really is on every drawn route, but a route that is drawn is not necessarily one
-that can actually be taken. The fourth runs the other way.
+that can actually be taken. The last two run the other way.
 
 1. **Conditions are drawn, not decided.** A `PROVIDED` guard that could never be true still draws
    its arrow, so a route through it counts as a route.
@@ -255,7 +254,9 @@ that can actually be taken. The fourth runs the other way.
    are the only routes there are. (A `MAY` that _does_ carry a `WITHIN` draws its lapse as a red
    `lapses` arrow to `FULFILLED`, so an act that a lapse can bypass is not listed as required.
    Until 2026-09-17 that arrow was drawn only for an `EVERY … MAY`, and a single party's
-   permission was the one case where an act on this list was not truly necessary.)
+   permission was the one case known where an act on this list was not truly necessary.)
+5. **A drawing that stops short lists too much.** Run the command without `--dominators` first. If the drawing has a place other than `Fulfilled` and `Breach` with no arrow out of it, such as `LEST of Ann must pay 100`, the answer leaves out every route through that place, and an act it lists may be one the contract can do without (an open fault, [#1635](https://github.com/legalese/l4-ide/issues/1635)).
+   Such a place is drawn where the next step is a definition in a `WHERE` or a `LET`, a rule from an `IMPORT`ed file, an `IF` or `BRANCH` whose arms all end the contract, or a rule that is only `FULFILLED` or `BREACH`, and after a `COMMIT`, `RECORD` or `ATTEST`.
 
 So "nothing in particular" means the drawing shows more than one route, not that every route is
 live. To know what a particular sequence of events actually does, run it: a `#TRACE` directive

@@ -1,0 +1,21 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+builtin-beside-library.l4:23:1-18:
+  5
+builtin-beside-library.l4:24:1-23:
+  4
+builtin-beside-library.l4:41:1-19:
+  FALSE
+builtin-beside-library.l4:42:1-15:
+  TRUE
+builtin-beside-library.l4:58:1-51:
+  3
+builtin-beside-library.l4:59:1-57:
+  1
+builtin-beside-library.l4:64:1-71:
+  2
+builtin-beside-library.l4:76:1-36:
+  TRUE
+builtin-beside-library.l4:96:1-22:
+  "a number"

@@ -2,6 +2,9 @@
 
 _Specification and theory note for `L4.Proleg.Burden`._
 
+> What is built (checked 2026-12-30 against `unstable` 3e958e4345): [PROLEG and the burden of proof](../../specs/as-built/extensions-and-proleg.md), part 2.
+> There is no translation between L4 and PROLEG in either direction; where this note speaks of "the transpiler", it is a plan.
+
 ## Abstract
 
 We give a compositional account of **burden of proof** as a programming
@@ -56,7 +59,9 @@ must not be conflated with it.
 A proposition's evidential state has two independent dimensions:
 
 - **truth** — established true, established false, or _undecided_ (not proven to
-  standard): naturally `Maybe a` (with `Nothing` = undecided);
+  standard): naturally `Maybe a` (with `Nothing` = undecided)
+  (as built in Haskell, established false counts as established: `resolve (prove p c (Just False))`
+  is `True`; in `l4/burden.l4` it is `FALSE`);
 - **burden** — _who_ must establish it, and hence what the default is when
   undecided.
 
@@ -184,7 +189,8 @@ primitive.
   party: the rule survives unless the defeater is established.
 - `resolve` — collapse to a closed-world boolean: established ⇒ `True`, otherwise
   the burden default (the bearer loses) ⇒ `False`. This recovers the `Default`
-  fallback as `fromMaybe (defaultFor bearer)`.
+  fallback as `fromMaybe (defaultFor bearer)` (as designed; the build has no `defaultFor`,
+  and the default is `False` whoever bears the burden, see the Status in §4.2).
 
 ### 5.1 Bearer ≠ establishment
 
@@ -215,7 +221,7 @@ unsatisfiable cores (cf. the model-checking framing of loophole-finding).
 
 ### 6.1 Worked example (validated)
 
-Encoding the factbase of `examples/lease.pl` (Satoh et al. 2010, App. A) and
+Encoding, by hand, the factbase of `examples/lease.pl` (Satoh et al. 2010, App. A) and
 evaluating `contract_end` with these combinators reproduces the paper's judgement:
 the plaintiff prevails; the defendant's `get_approval_of_sublease` defence fails
 (its facts are alleged but not _plausible_); the defendant's `nonabuse_of_confidence`

@@ -83,7 +83,8 @@ Delivered on day 10, the order counts from day 13 to 43.
 
 Meng ruled B1, B7 and all the words on 2026-09-07, B4 on 2026-09-16, and B2, B6, B8, B1's kept `SHANT` and B5's second table on 2026-09-21.
 B9's cases and B3's order were chosen in building; B1's last column is `main`'s.
-Ruled and not built: a negative count is refused if written out, and noted if worked out (legalese/l4-ide#1573).
+A negative count written out after `AFTER` or `WITHIN` is refused (`check/negative-window-offset`, legalese/l4-ide#1573); one that is worked out is not seen by the check and runs as written.
+Ruled and not built: the run's note, beside the result, for a negative count that is worked out (legalese/l4-ide#1573).
 
 It needs notes beside a result, which `main` lacks, but not `EVERY` or Part 2.
 
@@ -172,7 +173,9 @@ sale MEANS PARTY Seller MUST deliver WITHIN 1 month
 Meng ruled B11, B12, B13's time of day (card U4), B15 (U1) and B16 (U5) on 2026-12-02, and the words on 2026-12-04.
 B14 he accepted "for now pending a more considered approach to multitemporality and trace semantics" (2026-12-03).
 B18 and B17's refusal of dates were chosen in building; U4 keeps the latter.
-Ruled and not built: a count of months or years that is not whole is refused; now `1.5 months` counts one (legalese/l4-ide#1573), as does `1.5 days`, unruled.
+A count of months or years written out that is not whole is refused (`check/period-count-not-whole`, legalese/l4-ide#1573).
+One that is worked out is refused by `months` and `years` when an act is tested against its deadline; a trace that stops before any act shows the deadline as written, with no refusal.
+`1.5 days` still counts, unruled.
 Nor can a contract state its own start (T1), which would replace B17's test.
 
 Periods need dated traces, which do not need Part 1.

@@ -24,6 +24,9 @@ contains as claims of its 2026-08-12 authorship date, not of today.
 [BOUNDED-DEONTICS-SPEC.md](../todo/BOUNDED-DEONTICS-SPEC.md),
 `paper/icail/l4-icail.tex` §6 and Appendix A, `jl4-proleg/`
 
+> What is built of the PROLEG leg, for a reader who starts from `main` (checked 2026-12-30): [PROLEG and the burden of proof](../as-built/extensions-and-proleg.md), part 2.
+> No L4 becomes PROLEG; `l4 export proleg` is an invalid argument.
+
 ## Overview
 
 This specification proposes transpilation from L4 to four logic-programming
@@ -142,7 +145,8 @@ erases that. The ICAIL appendix works the full correspondence
 `plausible` / `opposite(P)` map to `notProven` / `resolve` / the `Maybe` /
 `flipBurden` of the `Provable` burden monad, and onward to the ASP image.
 Emitting PROLEG is therefore not a syntax problem — `jl4-proleg` already
-parses and prints canonical PROLEG round-trip — it is an **information
+parses and prints canonical PROLEG round-trip (but for quoted names, see
+§5.4) — it is an **information
 problem**: plain boolean L4 does not say which `AND NOT` conjuncts are
 defeaters or who bears them. §5.4 confronts this; LP-R6 leaves the source of
 the marking open.
@@ -457,8 +461,10 @@ construction beats burden by convention.
 
 ### 5.4 PROLEG (R4)
 
-The target syntax is done: `jl4-proleg` parses and prints canonical PROLEG
-with a round-trip test-suite (`jl4-proleg/test/Roundtrip.hs`), and
+The target syntax is done, but for one fault: `jl4-proleg` parses and prints canonical PROLEG
+with a round-trip test-suite (`jl4-proleg/test/Roundtrip.hs`), whose two files
+quote no name; the printer drops the quotes, so that `minor('Alice').` comes out as
+`minor(Alice).`, with a variable (run on 2026-12-30); and
 `jl4-proleg/docs/proleg-concrete-syntax.md` fixes the grammar. The emitter's
 real problem is where `exception(H, E)` marking comes from, since Mode-B L4
 (`… AND NOT E`) has erased defeater identity and burden. Candidate sources
@@ -571,8 +577,8 @@ Mechanism, staged with the legs:
    in the source module.
 4. **R4 fixture.** `jl4-proleg/l4/burden.l4` carries four `#ASSERT`s
    (lines 178-181) encoding the Satoh lease judgement **that nothing
-   currently runs** — no CI job names `jl4-proleg` and no test consumes
-   `burden.l4`. Wire it into the harness as the PROLEG leg's acceptance
+   currently runs** — no test consumes `burden.l4` (the package's two test
+   suites do run, in CI's `cabal test all`). Wire it into the harness as the PROLEG leg's acceptance
    fixture: L4-side asserts pass under `l4`, and the emitted PROLEG
    round-trips through `jl4-proleg`'s parser against
    `jl4-proleg/examples/lease.pl` modulo clause order.
@@ -623,7 +629,8 @@ half what they should be.
   fixtures. Its library depends on `base`, `text`, `transformers` only — no
   `jl4-core` (`jl4-proleg/jl4-proleg.cabal`), so it contains no transpiler
   in either direction despite its synopsis (cleanup, §9). It is in
-  `cabal.project` (line 10) but named by no CI workflow.
+  `cabal.project` (line 10) and so built and tested by CI's `cabal test all`,
+  though no workflow names it.
 - **The ICAIL appendix** (`paper/icail/l4-icail.tex:1025-1585`) — canonical
   PROLEG, the two translation modes, the clause-by-clause lease walkthrough,
   type reconstruction as a linter over the PROLEG corpus (misspelt defeaters
@@ -739,7 +746,7 @@ calculus. Nothing transfers but the lessons.
 1. **`jl4-proleg.cabal:4`** — synopsis reads "Two-way transpiler between
    canonical PROLEG and L4"; the package is a reader/printer plus burden
    monad. Fix the synopsis now; let R4 earn it back.
-2. **`specs/todo/TEMPORAL-MASTER.md:17`** — cites
+2. **`specs/todo/TEMPORAL-MASTER.md:23`** — cites
    `doc/tutorial-code/temporals-bna.pl` and `doc/multitemporals.md`;
    neither path exists. The live Prolog artefact is
    `jl4/experiments/bna.pl`.

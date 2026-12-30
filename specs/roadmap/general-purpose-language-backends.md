@@ -324,7 +324,7 @@ independently restated in four documents.
 
 **Q6 — Types, and Go's sum-type problem.** TypeScript gets L4's records and
 `DECLARE T IS ONE OF A / B` nearly for free via structural types and discriminated unions;
-`specs/todo/IMPLICIT-PROPS-DESIGN.md:137` already reasons about L4 records in that structural
+`specs/todo/IMPLICIT-PROPS-DESIGN.md:143` already reasons about L4 records in that structural
 spirit **[E 2026-09-07]**. Go has no sum type, and every encoding of one (sealed interface, tagged
 struct, generated visitor) is uglier and leaks. This is the hardest design question in the Go half
 and should be settled once, up front, rather than per-construct.

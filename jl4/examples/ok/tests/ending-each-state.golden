@@ -1,0 +1,496 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+ending-each-state.l4:26:3-38:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 35):
+  
+    PARTY Seller MUST deliver WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:39:1-41:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 20.
+ending-each-state.l4:44:1-45:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 20.
+ending-each-state.l4:64:1-66:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 10.
+ending-each-state.l4:69:1-70:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+ending-each-state.l4:89:1-91:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 10.
+ending-each-state.l4:95:1-96:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      15
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 15.
+ending-each-state.l4:115:1-117:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver.
+ending-each-state.l4:120:1-121:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+ending-each-state.l4:140:1-142:16:
+  DEONTIC BREACHED:
+    party
+      Buyer
+    who did action
+      cancel
+    at
+      10
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      5
+ending-each-state.l4:145:1-146:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      5
+ending-each-state.l4:165:1-167:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:170:1-171:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:190:1-192:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST pay, due by 10.
+ending-each-state.l4:195:1-196:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+ending-each-state.l4:215:1-217:16:
+  PARTY Seller MUST pay HENCE FULFILLED
+  NOTE: the clock stands at 100
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST pay.
+ending-each-state.l4:221:1-222:16:
+  PARTY Seller MUST pay HENCE FULFILLED
+  NOTE: the clock stands at 100
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay.
+ending-each-state.l4:241:1-244:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      17
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Buyer MAY claim.
+ending-each-state.l4:247:1-249:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      17
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Buyer MAY claim.
+ending-each-state.l4:255:84-119:
+  This is part of what follows from a failure. If the contract is ended (the ending on line 259) and this is not done, it is dropped:
+  
+    PARTY Seller MUST deliver WITHIN 30
+  
+  What follows from a failure is kept until the party who failed does what is asked, and this comes after PARTY Seller DOES repair.
+  To keep both, write them side by side after the LEST:
+  
+    ((PARTY Seller MUST repair WITHIN 20) RAND (PARTY Seller MUST deliver WITHIN 30))
+  
+  Both times then count from the failure, so give the second one the time of both.
+ending-each-state.l4:268:1-271:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 37.
+ending-each-state.l4:274:1-276:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 37.
+ending-each-state.l4:282:84-119:
+  This is part of what follows from a failure. If the contract is ended (the ending on line 286) and this is not done, it is dropped:
+  
+    PARTY Seller MUST deliver WITHIN 30
+  
+  What follows from a failure is kept until the party who failed does what is asked, and this comes after PARTY Seller DOES repair.
+  To keep both, write them side by side after the LEST:
+  
+    ((PARTY Seller MUST repair WITHIN 20) RAND (PARTY Seller MUST deliver WITHIN 30))
+  
+  Both times then count from the failure, so give the second one the time of both.
+ending-each-state.l4:295:1-298:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST repair, due by 25.
+  NOTE: What would come next at 12 does not start, because the part it is in ended at 10: PARTY Seller MUST deliver WITHIN 30
+ending-each-state.l4:301:1-303:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST repair, due by 25.
+  NOTE: What would come next at 12 does not start, because the part it is in ended at 10: PARTY Seller MUST deliver WITHIN 30
+ending-each-state.l4:309:3-75:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 318):
+  
+    PARTY Seller MUST deliver WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:309:45-75:
+  If this contract is ended after PARTY Seller DOES deliver and before this is done, it is dropped:
+  
+    PARTY Buyer MUST pay WITHIN 20
+  
+  What follows from a failure is kept, and what follows from a performance is not (the ending on line 313).
+  To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
+  
+    PARTY Seller MAY deliver WITHIN 20 HENCE (PARTY Buyer MUST pay WITHIN 20)
+  
+  The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over.
+ending-each-state.l4:322:1-325:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Buyer MUST pay, due by 24.
+ending-each-state.l4:328:1-330:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Buyer MUST pay, due by 24.
+ending-each-state.l4:336:3-65:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 345):
+  
+    PARTY Seller MUST deliver WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:336:45-65:
+  If this contract is ended after PARTY Seller DOES deliver and before this is done, it is dropped:
+  
+    PARTY Buyer MUST pay
+  
+  What follows from a failure is kept, and what follows from a performance is not (the ending on line 340).
+  To keep it, take it out of the part that ends, and write beside that part, joined with RAND:
+  
+    PARTY Seller MAY deliver WITHIN 20 HENCE (PARTY Buyer MUST pay)
+  
+  The clause is a MAY, and not the MUST of the duty it waits for: the duty itself stays in the part, and a MUST beside the part would still be owed when the part has ended, and be breached when its time is over.
+ending-each-state.l4:349:1-352:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Buyer MUST pay.
+ending-each-state.l4:355:1-357:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Buyer
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+ending-each-state.l4:376:1-378:16:
+  FULFILLED
+ending-each-state.l4:381:1-382:16:
+  FULFILLED
+ending-each-state.l4:401:1-403:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:406:1-407:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:413:3-27:
+  This ban ends when the part it is in ends (the ending on line 417):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-each-state.l4:426:1-429:16:
+  FULFILLED
+ending-each-state.l4:432:1-434:16:
+  FULFILLED
+ending-each-state.l4:440:3-64:
+  This ban ends when the part it is in ends (the ending on line 444):
+  
+    PARTY Seller MUST NOT claim
+  
+  A ban on subletting should end with the lease, and a duty of secrecy should not; L4 cannot tell which this is.
+  If the ban is meant to outlive the part, write it again after the part, in its HENCE, or beside the part, joined with RAND.
+  If it is meant to end with the part, nothing needs to be done.
+ending-each-state.l4:453:1-456:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      24
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST pay, due by 24.
+ending-each-state.l4:459:1-461:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      24
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 24.
+ending-each-state.l4:467:82-114:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 476):
+  
+    PARTY Buyer MUST pay WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:480:1-482:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Buyer MUST pay, due by 20. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:485:1-486:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Buyer MUST pay, due by 20. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:492:44-77:
+  This side of an ROR is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 501):
+  
+    PARTY Seller MUST pay WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:505:1-507:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST pay, due by 20.
+ending-each-state.l4:510:1-511:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST pay, due by 20.
+ending-each-state.l4:530:1-532:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST pay.
+ending-each-state.l4:535:1-536:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      10
+ending-each-state.l4:542:3-40:
+  This side of an ROR is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 551):
+  
+    PARTY Seller MUST deliver WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:555:1-557:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST deliver, due by 20; PARTY Seller MUST pay.
+ending-each-state.l4:560:1-561:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST deliver, due by 20.
+ending-each-state.l4:567:81-117:
+  This side of an ROR is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 576):
+  
+    PARTY Seller MUST repair WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:582:1-584:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST repair, due by 20. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:589:1-590:16:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Seller
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      25
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST repair, due by 20. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+ending-each-state.l4:608:10-44:
+  This duty is due after the last day of the term: WITHIN 20, against EXPIRES ON 10 (line 607):
+  
+    PARTY Seller MUST repair WITHIN 20
+  
+  When the last day is over the term ends, and a duty that is still pending is dropped; the run says so in a note.
+  If the duty is meant to be done inside the term, give it a time inside the term.
+  If it is meant to survive the term, take it out, and write it after the term, in its HENCE, or beside the term, joined with RAND.
+  If it is meant to go with the term, nothing needs to be done.
+ending-each-state.l4:611:1-613:16:
+  FULFILLED
+  NOTE: The part under UNTIL ended at 10. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+  NOTE: The part under UNTIL ended at 10. Ended unfinished: PARTY Seller MUST repair, due by 20.
+ending-each-state.l4:616:1-617:16:
+  FULFILLED
+  NOTE: The last day, 10, is over. Kept, for an earlier failure: PARTY Seller MUST pay, due by 25.
+  NOTE: The last day, 10, is over. Ended unfinished: PARTY Seller MUST repair, due by 20.

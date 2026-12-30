@@ -3,6 +3,8 @@
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export docassemble FILE`, with `--package DIR` for a package that docassemble can install (§6, §8, §10); the text below calls the command by its first name, `l4 docassemble`.
 M3, an interview that plans its own questions, was measured and declined (§8.5).
 `main` has no `l4 export`.
+What is built, for a reader who starts from `main`: [docassemble](../as-built/export-docassemble-catala-blawx.md#part-1-docassemble-an-interview).
+From here on: the design record. Where it differs from that page, the page is right.
 
 _**DISCHARGED 2026-08-20, and moved to `specs/done/` on 2026-08-27.** Every milestone this spec
 defines has been resolved and merged into `unstable`: M1 = #264 + #265, M2 = #267, M4 = #268
@@ -370,7 +372,7 @@ recognise the same program.
 | non-exported top-level `DECIDE` reachable from an export | `code:` block (no `@export` needed for helpers, unlike OpenFisca's cross-entity contract)                                                                                                                   | clean, R3                            |
 | `AND`/`OR`/`NOT`, comparisons, arithmetic                | Python operators, fully parenthesised; operand order preserved = question order                                                                                                                             | clean                                |
 | `IF…THEN…ELSE`, `BRANCH`, `CONSIDER` over enums          | Python conditionals / `if…elif…else` chains in `code:` blocks                                                                                                                                               | clean                                |
-| top-level `IMPLIES` in an exported decision (the seam)   | scope and requirement as separate variables; scope-first driver; six-valued verdict                                                                                                                         | R4 — the landmine                    |
+| top-level `IMPLIES` in an exported decision (the seam)   | scope and requirement as separate variables; scope-first driver; six-valued verdict (as built: `Complies`, `InBreach`, `NotApplicable` here, `Holds` and `Fails` for other yes/no rules)                    | R4 — the landmine                    |
 | `DECLARE … IS ONE OF` (nullary constructors)             | `datatype: radio` + `choices:`, values = constructor names as strings                                                                                                                                       | clean, R6                            |
 | constructors with payloads                               | deferred: `show if` follow-up fields                                                                                                                                                                        | M4                                   |
 | `STRING`                                                 | `datatype: text` — docassemble has strings (Catala does not)                                                                                                                                                | clean                                |
@@ -413,7 +415,7 @@ application. Goal type: BOOLEAN, NUMBER, STRING, or enum (the planner is boolean
 `translateDecide` rejects non-boolean **[E]** via `Ladder.hs` — but _emission_ is not: a numeric
 goal simply forgoes seam/verdict treatment).
 
-Everything else is refused by name. This fragment is a strict superset of OpenFisca v1's (which
+Everything else is refused by name. (As built, some of it passes and goes wrong: `EQUALS` of two records, of two lists or of values with fields, days added to a date, one date taken from another, an operator that the file defines for itself, and an answer that is a record, a list or a value with a field. Types and rules of an `IMPORT` are refused, but a rule of any imported file that is called `any`, `all`, `Date` or `YMD` is taken for the one of the standard library.) This fragment is a strict superset of OpenFisca v1's (which
 refuses `Where`) and matches the shape of the existing eligibility corpus: the Housing Act
 grounds, Reg CF gates, `rodentsAndVermin.l4` (whose `WHERE`-heavy body is the first golden —
 note it carries no `@export` today **[E]** `jl4/examples/ok/rodentsAndVermin.l4`, so the example
@@ -504,7 +506,7 @@ record-typed parameter; each stored field yields one `generic object` question b
 `x.<field>`, label = the backticked L4 field name verbatim, help = field/type `@desc`; each
 computed field yields a `code:` block. Nested records nest as attribute objects. Field-name
 sanitisation is `pyIdent`-shaped, total, collision-checked; the original name always survives
-as the label, so the user-facing interview speaks L4's vocabulary even where Python cannot.
+as the label, so the user-facing interview speaks L4's vocabulary even where Python cannot. (As built, the label is the field's name alone, so two inputs of one record type ask the same words twice, and nothing says whose field it is.)
 
 The engine's candidate ordering makes the generic layer sound: `askfor` expands a sought name
 into abstract variants and sorts candidates non-generic-first, then more-dots-first, then
@@ -594,6 +596,7 @@ top-level names unprefixed), with `depends on:` over its direct free variables. 
 Python functions in the generated module, applied inline — they are not seekable and need no
 block. Intermediate variables are inspectable in docassemble's variable browser and citable on
 the verdict screen: the L4 structure survives at runtime, not just in the source.
+(As built, this holds for rules without inputs only. A rule with inputs, in a `WHERE` or not, is written out where it is called, or refused if it has a `WHERE` of its own; no Python function is written for it, and its `@ref` is left out without a note.)
 
 **Cost.** Name length; a prefix scheme that must stay deterministic across recompiles (ties
 into R9's `id:` stability). **What would close it:** the rodents golden showing five `code:`
@@ -1759,6 +1762,8 @@ date libraries refuses by name, and the name is the L4 spelling the author typed
 `DATETIME`/`TIME`/`TIMEZONE`, `DATE_SERIAL`, `DATE_FROM_SERIAL`, `DATE_FROM_DMY`, `DATEVALUE`,
 `TODAY`). Date recognition is by NAME and is tried only after in-module bindings, so a module
 that defines its own `Date` or `all` shadows the builtin surface rather than colliding with it.
+(As built, one of an imported file does not: it is taken for the builtin, so an imported `any` that is always `FALSE` gives a yes.
+`PLUS` and `MINUS` between a date and a number, or two dates, are not among the names: they are written as Python's `+` and `-`, and the interview stops with a type error.)
 
 `date_difference` and `365.2425` appear nowhere in any emitted interview, and a CLI test asserts
 their absence.

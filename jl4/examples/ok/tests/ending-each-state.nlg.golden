@@ -1,0 +1,46 @@
+executing contract `due later, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `due later, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `due that day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `due that day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `due that day, with a remedy, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `due that day, with a remedy, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `no last day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `no last day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `missed, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, remedy open, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `missed, remedy open, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, remedy due that day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `missed, remedy due that day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, remedy with no last day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `missed, remedy with no last day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `missed, a right to claim, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 party `Buyer` did `claim` at 12 `WAITUNTIL` with 100
+executing contract `missed, a right to claim, by a day` at 0 with the following events: party `Buyer` did `claim` at 12 `WAITUNTIL` with 100
+executing contract `missed, remedy done, by an act` at 0 with the following events: party `Seller` did `repair` at 7 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `missed, remedy done, by a day` at 0 with the following events: party `Seller` did `repair` at 7 `WAITUNTIL` with 100
+executing contract `missed, remedy done after the end, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 party `Seller` did `repair` at 12 `WAITUNTIL` with 100
+executing contract `missed, remedy done after the end, by a day` at 0 with the following events: party `Seller` did `repair` at 12 `WAITUNTIL` with 100
+executing contract `a price, by an act` at 0 with the following events: party `Seller` did `deliver` at 4 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a price, by a day` at 0 with the following events: party `Seller` did `deliver` at 4 `WAITUNTIL` with 100
+executing contract `a price with no last day, by an act` at 0 with the following events: party `Seller` did `deliver` at 4 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a price with no last day, by a day` at 0 with the following events: party `Seller` did `deliver` at 4 `WAITUNTIL` with 100
+executing contract `a permission, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a permission, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a permission that lapsed, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a permission that lapsed, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `a ban, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 party `Seller` did `claim` at 12 `WAITUNTIL` with 100
+executing contract `a ban, by a day` at 0 with the following events: party `Seller` did `claim` at 12 `WAITUNTIL` with 100
+executing contract `a ban that was broken, by an act` at 0 with the following events: party `Seller` did `claim` at 4 party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a ban that was broken, by a day` at 0 with the following events: party `Seller` did `claim` at 4 `WAITUNTIL` with 100
+executing contract `a RAND, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `a RAND, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an ROR, one side missed, one due later, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `an ROR, one side missed, one due later, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an ROR, one side missed, one with no last day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `an ROR, one side missed, one with no last day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an ROR, one side due later, one with no last day, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `an ROR, one side due later, one with no last day, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `an ROR, one side with its remedy open, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `an ROR, one side with its remedy open, by a day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `the line over each side, by an act` at 0 with the following events: party `Buyer` did `cancel` at 10 `WAITUNTIL` with 100
+executing contract `the line over each side, by a day` at 0 with the following events: `WAITUNTIL` with 100

@@ -28,7 +28,7 @@
   `RECORD-UPDATE-EXPERIMENT.md` §7. Meng waived the experiment; see those two files.
   **Addendum, 2026-09-06 — a correction to the adversarial verdict, and it removes a mark I had
   listed as owed.** The refuter reported `BUT WITH` as "never marked by Meng". It was ruled, by him:
-  `RECORD-UPDATE-SPEC.md:822` records R2 as ruled 2026-08-19, and the commit that wrote it,
+  `RECORD-UPDATE-SPEC.md:954` records R2 as ruled 2026-08-19, and the commit that wrote it,
   `4193c42c`, is under his name and titled "rule `alice BUT WITH age IS 31`, reversing R2", with
   both halves of the reasoning in its message. His words, 2026-09-06: _"BUT WITH was agreed; I
   thought it was settled."_ It was. The refuter had compared two house styles — counting
@@ -87,7 +87,7 @@ silently treat an absent `MAYBE` field as `NOTHING` today — `Machine.hs:2282`,
 an evaluation and keeps defaulting an absent `MAYBE` field to `NOTHING`; `TYPICALLY NOTHING` does
 not gate it. Encoders annotate; callers over the wire do not have to.
 
-**Two corrections to the record for whoever builds it.** Cite `TYPICALLY-DEFAULTS-SPEC.md:420-428`
+**Two corrections to the record for whoever builds it.** Cite `TYPICALLY-DEFAULTS-SPEC.md:424-432`
 as the governing text, not `IMPLICIT-PROPS-DESIGN.md` §11.5 R8, which carves `DECLARE` fields out
 (`TYPICALLY.md:69-72`) — R8's own note now carries a line saying it extends to them. And this was
 **blocked on R8's named-site half**, which W4 of `TYPICALLY-ONE-BEHAVIOUR-SPEC.md` built with it

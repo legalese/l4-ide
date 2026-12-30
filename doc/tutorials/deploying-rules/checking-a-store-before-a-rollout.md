@@ -1,6 +1,6 @@
 # Checking a Store Before You Switch Versions
 
-When you run your own `jl4-service`, the rules you deployed are kept in a folder on disk, called the **store**. Each time the service starts, it reads every deployment in the store and compiles it again. This page shows how to find out, before you switch to a new version of the service, whether the new version will accept everything the old one was serving.
+When you run your own `jl4-service`, the rules you deployed are kept in a folder on disk, called the **store**. Each time the service starts, it reads every deployment in the store and compiles it again. This page shows how to find out, before you switch to a new version of the service, which of your deployments the new version cannot compile.
 
 **Prerequisites:** a running `jl4-service` with deployments in its store ([Exporting Rules for Deployment](exporting-rules-for-deployment.md) shows how rules get there), and the new version of `jl4-service` installed beside the old one.
 
@@ -65,6 +65,8 @@ Each deployment has an `id`, a `status` of `ok` or `failed`, a `functions` count
 
 - **It does not change the store.** It does not create the folder, remove the leftovers of an interrupted deploy, or write the version numbers and caches that starting the service writes. You can run it on the live store while the old version is serving.
 - **It compiles; it does not run your rules.** A deployment that compiles can still answer a call differently under a new version. Compare a few answers from both versions before you rely on it.
+- **An `ok` does not say that every function is still there.** If the new version refuses to publish one of several functions, the service starts without that one, and the check says `ok` with a smaller number: `1 function` where there were two. Compare the numbers with those of a check made with the old version ([legalese/l4-ide#1633](https://github.com/legalese/l4-ide/issues/1633)).
+- **An `ok` does not say that every name is defined.** If a rule reads a name that its library no longer has, the deployment compiles, and every call that needs the name fails.
 - **It uses the same limits as starting the service.** The compile time and memory limits are the ones you pass (`--compile-timeout`, `--max-compile-memory-mb`; the defaults are 60 seconds and 256 MB). A deployment that is slow enough to fail the check would fail when the service starts. The memory limit rarely stops a compile in practice, so a deployment is more likely to fail the time limit than the memory limit.
 - **An `ok` is not a promise that a new deploy of the same files would be accepted.**
   L4 does not read an `IMPORT` that stands below a `§` heading, and a new deploy of rules that hold one is refused (see [An IMPORT below a § heading](../../reference/errors/README.md#import-under-heading)).

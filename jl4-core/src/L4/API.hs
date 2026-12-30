@@ -159,6 +159,7 @@ l4HoverOf source line col =
             , nlgMap = result.tcdNlgMap
             , descMap = result.tcdDescMap
             , sectionPaths = result.tcdSectionPaths
+            , operatorInputs = result.tcdOperatorInputs
             , implicitReaders = result.tcdImplicitReaders
             , untypedAssumeReaders = result.tcdUntypedAssumeReaders
             , inputDefaults = result.tcdInputDefaults

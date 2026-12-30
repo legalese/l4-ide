@@ -1,0 +1,36 @@
+IMPORT prelude
+
+§ `A built-in operator that a library also gives a meaning`
+
+-- legalese/l4-ide#1526; see ok/builtin-beside-library.l4 for what is read.
+
+§§ `= on inputs that turn out to be sets`
+
+-- Nothing in the rule says the inputs are sets; the call below does. A bare `=`
+-- on two sets is refused, because it would compare the order of the elements.
+`same` MEANS
+  GIVEN x, y
+  YIELD x EQUALS y
+
+#EVAL `same` (setFromList (LIST 1, 2)) (setFromList (LIST 2, 1))
+
+§§ `= on inputs that nothing ever says anything about`
+
+-- Refused as before: nothing says the inputs are not sets.
+
+`never used` MEANS
+  GIVEN x, y
+  YIELD x EQUALS y
+
+§§ `= with one side a set`
+
+GIVEN s IS A SET OF NUMBER
+`is that set` MEANS
+  GIVEN y
+  YIELD y EQUALS s
+
+§§ `A comparison has three built-in meanings, so it is still ambiguous`
+
+`earlier` MEANS
+  GIVEN x, y
+  YIELD x LESS THAN y

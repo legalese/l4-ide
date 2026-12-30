@@ -208,7 +208,8 @@ PARTY Alice  MUST pay 100 WITHIN 30          -- days, by this file's convention
 
 With `IMPORT periods`, `WITHIN` and `AFTER` also take a calendar period, which records its unit:
 `WITHIN 2 months`, or `days`, `weeks` and `years`, each with a singular that goes with any count
-(`WITHIN 1 month`, `WITHIN 3 month`). A period is counted on a `#TRACE` that starts at a date and
+(`WITHIN 1 month`, `WITHIN 3 month`). A count of months or years is a whole
+number, and `WITHIN 1.5 months` is a check error. A period is counted on a `#TRACE` that starts at a date and
 refused, when the rule reaches it, on one that starts at a number; see
 `doc/reference/regulative/periods.md`.
 
@@ -225,8 +226,8 @@ and goes quiet does not postpone its own cure period). One event can
 therefore be past several `LEST` windows at once; it is handed to each in
 turn until it reaches the first whose window is open, whatever the
 deadlines in between did. A `LEST` that names itself with a window that is
-never open — `WITHIN 0`, a negative `WITHIN`, or an anchored deadline that
-never moves — is refused at run time as a chain that cannot end; give a
+never open — `WITHIN 0`, a negative `WITHIN` that is worked out (one written out
+is a check error), or an anchored deadline that never moves — is refused at run time as a chain that cannot end; give a
 recursive `LEST` a positive `WITHIN`.
 
 `WITHIN d OF anchor` anchors the deadline (built 2026-09-15): `OF THE JOIN`,

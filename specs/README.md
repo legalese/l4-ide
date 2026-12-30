@@ -8,6 +8,8 @@ This directory contains technical specifications for L4 language features and to
 - **`done/`** - Completed specifications (for reference)
 - **`proposals/`** - Design proposals and RFCs for discussion
 - **`roadmap/`** - Future/aspirational features and long-term plans
+- **`as-built/`** - What `unstable` has built, feature by feature, for a reader who knows only `main`; start at [its index](as-built/README.md)
+- **`research/`** - Studies of other languages, tools and laws that a design drew on
 
 ## Workflow
 

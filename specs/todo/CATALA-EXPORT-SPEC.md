@@ -2,8 +2,10 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export catala FILE` (§4, §6, §8); the text below calls the command by its first name, `l4 catala`.
 Not built: sets (`SET OF`), and rules named in a `WHERE` as rules of their own in Catala (they come out as a `let`).
-The Catala tools were not run again for this check.
+The Catala tools (1.2.1) were run again on 2026-12-29, on the examples and on 120 random files, and agreed with L4.
 `main` has no `l4 export`.
+What is built, for a reader who starts from `main`: [Catala](../as-built/export-docassemble-catala-blawx.md#part-2-catala).
+From here on: the design record. Where it differs from that page, the page is right.
 
 _Status (older): **partly implemented.** Written 2026-08-16 on branch `mengwong/catala-bridge`; implementation
 proceeds on `mengwong/catala-backend`. What exists as of 2026-08-16 (read out of the tree, not planned):
@@ -484,7 +486,7 @@ setting reconciles it (R3):
   itself does.
 - L4 has no duration type (daydate uses `NUMBER`s of days); Catala durations are first-class.
   Emitted arithmetic uses literal `n day` durations, sidestepping the ambiguous month/year forms
-  entirely, so emitted scopes need no `date round` declaration.
+  entirely, so emitted scopes need no `date round` declaration. (As designed. As built, `signed PLUS 30` is written `signed + 30.0`, and `paid MINUS signed` as a number, and Catala refuses both.)
 
 The review round found the stdlib already carries most of what the R3 helper would hand-write
 **[E]**: `Date.of_year_month_day` / `to_year_month_day` / `get_year|month|day`,
@@ -637,6 +639,8 @@ prelude list combinators with literal lambda arguments; uninspected `STRING` fie
 R11's elision; `ASSUME`d inputs; `@export`/`@desc`/`@ref`/`TYPICALLY` annotations;
 `#EVAL`/`#ASSERT`. Dates are the whole of R3: `YMD` maps to native construction, and the lenient
 `Date day month year` maps to the emitted day-granular helper (§8.3 addendum).
+(For a month below 1 the helper goes back into the year before, `Date 10 0 2026` being 10 December 2025, where L4 itself says January: a fault of L4, legalese/l4-ide#1625.
+As built, Catala refuses some of what is written, and the exit status is 0: days added to a date, or one date taken from another; a computed field of a record; a `Date` in an `#EVAL` of a file whose rules have none, because the helper is then left out; two rules of one name in two sections; a type with only a name; an operator that the file defines for itself; a value called `Present` or `Absent`; and a record called `Date`, `Number` or `Boolean`.)
 
 `SET OF` is **not** in the accepted fragment. §4.7's emulation is designed and not built — there is
 no set case in `lowerType`, so a `SET OF` type reaches the "outside the v1 Catala fragment"
@@ -658,6 +662,8 @@ Measured, both directions, against L4's evaluator and catala 1.2.1:
 | `FALSE AND (5 / 0 GREATER THAN 1)`                      | `FALSE` | aborts: division by zero           |
 | `g's n EQUALS 0 OR 100 / g's n GREATER THAN 5`, n=0     | `TRUE`  | aborts: division by zero           |
 | `(if (0.0 = 0.0) then true else ((100.0 / 0.0) > 5.0))` | —       | `true` — Catala's `if` **is** lazy |
+
+(As built, two more things are worked out in Catala before they are needed, and not in L4: a `WHERE`, which is written as a `let`, and an input of a call. So `IF d EQUALS 0 THEN 0 ELSE q WHERE q MEANS n DIVIDED BY d` stops in Catala when `d` is 0: legalese/l4-ide#1623.)
 
 So the emitter never writes Catala's `and`/`or` for an L4 connective. `a AND b` is
 `if a then b else false`, `a OR b` is `if a then true else b`, and `a IMPLIES b` is

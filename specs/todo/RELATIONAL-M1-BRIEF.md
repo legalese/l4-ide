@@ -1,5 +1,7 @@
 # L4.Relational M1 — implementation brief
 
+What is built, for a reader who starts from `main`: [Blawx, both ways](../as-built/export-docassemble-catala-blawx.md#part-3-blawx-both-ways); the ten design constraints below hold.
+
 _Working brief for the M1 implementation pass, 2026-08-18. Authority chain:
 `specs/proposals/LOGIC-PROGRAMMING-BACKENDS-SPEC.md` (the middle-end's design, PR #258),
 `specs/todo/BLAWX-EXPORT-SPEC.md` (the driving consumer, R1–R14 ANSWERED — R2 rules that Blawx
@@ -71,7 +73,7 @@ their reachable helpers (`WHERE` lambda-lifted with enclosing `GIVEN`s threaded)
 directive's value where statically present — the differential harness's seeds).
 
 Out (batch-rejected with named diagnostics): strings beyond literal-equality atoms; dates
-(M2 — see `DATE-LIBRARY-SPEC.md` before implementing); enums with payloads; `MAYBE` beyond
+(M2 — see `DATE-LIBRARY-SPEC.md` before implementing); enums with payloads (as built, refused only where a rule reads the field; elsewhere the field is dropped without a word); `MAYBE` beyond
 `isJust/isNothing/fromMaybe` shapes; general higher-order; non-structural recursion;
 `Regulative`/`Event`/`Fetch`/`Post`/`Env`/`Record`/`ReadCell`/`Breach`; `SET OF`;
 **boolean-valued calls in value position** (added at close-out by the R2-1 ruling below —
