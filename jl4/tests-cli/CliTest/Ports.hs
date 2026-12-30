@@ -123,5 +123,15 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   it "lts: looks ahead past a deadline written as the name of an imported rule" $ do
     (_, out, _) <- run Nothing ["lts", fixtureDir </> "ports-lts-named-deadline.l4"]
     out `shouldSatisfy` ("it can end fulfilled: buyer does pay now (at 0), then nothing happens by 10" `isInfixOf`)
+  -- P8: the dates a date input is tried at hold the edges unstable tried, so a
+  -- case is reached without a solver only where unstable reached it.
+  it "coverage: tries a date before the year 0 and the March after 1900's February" $
+    withStubSolvers [("z3", Says "unknown\n" 0)] \_ env -> do
+      (_, out, _) <- run (Just env) ["coverage", "--all", fixtureDir </> "ports-coverage-dates.l4"]
+      -- unstable writes a date as the call that makes it, main as words
+      let tried words' call = words' `isInfixOf` out || call `isInfixOf` out
+      tried "d = 29 February -4 " "d = DATE_FROM_DMY OF 29, 2, -4 " `shouldBe` True
+      tried "d = 1 March 1900 " "d = DATE_FROM_DMY OF 1, 3, 1900 " `shouldBe` True
+
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]
