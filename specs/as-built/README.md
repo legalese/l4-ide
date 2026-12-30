@@ -16,13 +16,20 @@ The order follows two pieces of work that wait: the paper that introduces L4, an
 3. **Dates in contracts (4 and 5).** `main` cannot read 19 of those files, because of `BEFORE` a date, and 28 of them start a trace on a date. [windows and dated traces](windows-and-dated-traces.md)
 4. **Inputs for a section (2).** The paper's listing on the answers that L4 cannot give. [section inputs](section-given.md)
 5. **`EVERY` (7), with recorded facts (6).** The paper's listing on the power to marry. [every](every.md); [STATE-AS-LEDGER-SPEC](../done/STATE-AS-LEDGER-SPEC.md)
-6. **What reads differently on `main` without a message:** `NOT` (17), dates read from text (43), and who is blamed in a `RAND` or an `ROR` (3). For row 3 a ruling on `ROR` is still to come, so leave it until then.
+6. **What reads differently on `main` without a message:** `NOT` (17), dates read from text (43), and who is blamed in a `RAND` or an `ROR` (3). How an `ROR` and a `RAND` end was ruled on 2026-12-30: build row 3 to those rulings, in [NORM-LOG-SPEC §6.1](../todo/NORM-LOG-SPEC.md#61-answered-rulings). Two of them change what `unstable` answers today and are not built on either branch (cards OR1, a side that cannot be worked out, and OR2, the duties missed beside the answer); the third keeps today's answer (OR3b, a permission that nobody used).
 
 Nothing is to be built for six rows: 19 was removed from `unstable`, 27 was removed from `main` on purpose ([#1564](https://github.com/legalese/l4-ide/issues/1564) is where that is discussed), and for 31, 33, 34 and 35 `main` has its own, later version ([#1548](https://github.com/legalese/l4-ide/issues/1548) lists what theirs lacks).
 For the other 42 no work is known to wait; the order of the tables says nothing about their urgency.
 
 One thing is wanted that neither branch has: a form of the syntax tree that other programs can rely on, such as JSON with a version number.
-`l4 ast` prints the compiler's own Haskell values, which change when the compiler does; a program of ours that reads them has not worked since a change of 23 December.
+`l4 ast` prints the compiler's own Haskell values, which change when the compiler does; a program of ours that reads them stopped working at a change of 23 December and was not mended until 30 December.
+What such a program needs (a proposal, not built):
+
+- a version number, and the tree after type checking, with each name resolved to one definition and each phrase already read;
+- each type with its fields in order, and each definition with its inputs in the order of a call, its body and its line in the source, those of the libraries included;
+- expressions and patterns as plain nodes: application, literal, operator, `IF`, `CONSIDER`, field, list, `LET`, `REFUSE`;
+- a duty as its party, modal, act, guard, opening, deadline, `UNTIL`, join line, `HENCE` and `LEST`, and `BREACH`, `RAND` and `ROR` as nodes of their own;
+- each `#TRACE` as its contract, start and events, whether it is dated, and the order in which `l4` runs them.
 
 ## What an author of a rule or a contract writes
 

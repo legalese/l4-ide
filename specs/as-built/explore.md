@@ -54,7 +54,7 @@ s4 -> s5  time passes the deadline 21   (the buyer is in breach)
   | With `RECORD` and `COMMIT`: what was recorded, if a rule or the question reads it; for a bare `RECALL`, who acted last | `jl4/tests-cli/fixtures/explore-kept-answers/who-acted-last.l4`       |
 
   So compare what things are, not how they print.
-  Ours still merges four kinds and then blames the wrong person, status 0 (#1457).
+  Ours still merges two kinds and can then blame the wrong person, status 0 (#1457): a position already in breach does not say which side of an `ROR` a failure was on, and a breach that a barrier declares has no side.
 
 - E4. Which days are tried.
   Every whole day from today to the next deadline, or, if nothing is running, to a last day that is given; then time passes (ours: `--grid 1 --until 90`, which also keeps the day in the position).
