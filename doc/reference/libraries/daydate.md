@@ -49,7 +49,7 @@ A rule that must give the same date on old and new builds uses `` `add months` `
 `Days to date` is another name for `Date`.
 
 `Date` text reads what [`DATEVALUE`](../builtins/README.md) reads, and otherwise what [`TODATETIME`](datetime.md#the-text-a-datetime-is-read-from) reads; any other text gives `NOTHING`.
-Of a date with a time it gives the day on the document's clock, or on that of the zone that the text names: in a document with `TIMEZONE IS "Asia/Singapore"`, `Date "2026-01-31T20:00:00Z"` is 1 February 2026, because 20:00 UTC is 04:00 the next day in Singapore.
+Of a date with a time it gives the date as written, whatever the time, offset or zone that follows it: `Date "2026-01-31T20:00:00Z"` is 31 January 2026 in every document.
 Two kinds of text give a day that the writer may not have meant, with no message.
 `Date "01/02/2026"` is 2 January, the month first, although `TODATE` and a date read from JSON give 1 February; and a year of two digits is a year of the first century, so `Date "31/01/26"` is 26 January of the year 31.
 A date with the year first, in four digits, such as `"2026-02-01"`, is read as the same day everywhere.
