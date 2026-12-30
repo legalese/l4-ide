@@ -2622,6 +2622,12 @@ With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused,
 The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
 A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
 
+**First ask of the text: if nobody does anything, is somebody in breach?**
+If not, and using either side settles the whole clause at once, as in "must take the replacement sailing, or may collect the fare back", the `ROR` says what is meant, and the warning can be left.
+If the permission is a second way to do the same job, as in "must repair the machine, or may replace it", write `MUST` on both sides; the warning does not suggest this.
+[When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) has a recipe for each kind of clause.
+Otherwise use one of the two ways below.
+
 **How to fix it:** the ways differ in when the duty begins.
 
 If the duty begins only when the permission has lapsed (the landlord may terminate within 20 days, and otherwise must repair within 60), write the duty as the `LEST` of the permission, and count its time from the start with `OF THE ARMING`:

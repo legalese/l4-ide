@@ -420,6 +420,9 @@ GIVETH A DEONTIC Party Action
         (PARTY Seller MUST `arrange pickup` WITHIN 7 HENCE FULFILLED LEST BREACH BY Seller)
 ```
 
+Not every "or" in a contract is an `ROR`: beside a duty, a permission that nobody has used by its last day settles the choice, and the duty is gone.
+[When the Text Says Or](../obligations/when-the-text-says-or.md) has a recipe for each kind.
+
 ### The end of a contract
 
 `UNTIL` ends what is written under it when somebody acts, and `EXPIRES` ends it on a day.

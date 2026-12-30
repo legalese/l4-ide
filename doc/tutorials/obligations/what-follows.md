@@ -454,6 +454,8 @@ Result:
 
 Both of them failed, and the screen names both, in the order the rule wrote them, each with the reason from their own side. A choice between obligations is only broken when every one of its sides is lost; when that happens the breach names the sides that failed last, here both, since both had seven days, with one line per side — whom, and why — so you do not have to guess whose reason you are reading. A side that failed earlier, while another could still be performed, is not named: it was a choice nobody took. [Several Parties](several-parties.md) comes back to this, because it matters more when there are three flatmates than when there is one guarantor.
 
+Both sides here are a `MUST`. If one side of your "or" is a `MAY`, read [When the Text Says Or](when-the-text-says-or.md) before you write `ROR`.
+
 ---
 
 ## Step 6: Counting From Somewhere Else

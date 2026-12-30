@@ -863,7 +863,7 @@ warnings, too, are given whatever the check of the operand says.
 
 `RAND` and `ROR` combine two rules that run at the same time, on the same events.
 
-- `A RAND B` is fulfilled when both are fulfilled, and breached as soon as either is breached. When both sides fail, the compound is breached at the **earlier** of the two failures, because the first failure already loses it, and the breach names both sides' failures, left first.
+- `A RAND B` is fulfilled when both are fulfilled, and breached as soon as either is breached. When both sides fail, the compound is breached at the **earlier** of the two failures, because the first failure already loses it, and the breach names both sides' failures, left first. This holds while the other side is still open, and nothing that the other side does later mends it. A last day over the `RAND` (`EXPIRES`) drops a side that is due after it, and leaves the breach ([Ending on a day](UNTIL.md#ending-on-a-day)).
 - `A ROR B` is fulfilled as soon as either is fulfilled, and breached only when both are breached. When all alternatives fail, the compound is breached at the **later** of the failures, when the last alternative missed its chance, and the breach names only the sides whose failure took effect then, each with all of its own failures. A side that failed earlier was a choice nobody took, not a duty, and is not named, whatever event showed it; two sides whose failures took effect at the same instant are both named, left first.
 
 A choice is settled when it happens, not when an event shows it.
@@ -880,6 +880,9 @@ Two sides that are the same obligation are not merged, so a rule that starts its
 Where the rule starts itself again under a `HENCE` as well as a `LEST`, the limit on obligations open at once stops it (see [Rules that start themselves again](rules-that-start-themselves-again.md)); with an `ROR` under the `LEST` alone and one event very many windows past, the limit on steps stops it, as it does a `RAND` (see [WITHIN](#within)).
 
 A `MAY` with a `WITHIN` or a `BEFORE` that nobody uses is fulfilled when its time is over, so as a side of an `ROR` beside a duty it fulfils the `ROR`, and the duty goes with it: `(PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Landlord MUST repair WITHIN 60)` is `FULFILLED` when nobody acts, though the repair was due on day 60.
+The same holds whatever the permission would have led to in its `HENCE`, and when it is used by its name: L4 reads what is written.
+A permission with a `LEST` of its own does what the `LEST` says instead.
+[When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) goes through the clauses that say "or", with what to write for each.
 `l4 check` says so ([A contract that is left by an ROR](../errors/README.md#lint-exit-by-ror)), and prints ways to write it instead, according to whether the duty begins only when the permission has lapsed or runs from the start.
 Where the duty is not one plain `WITHIN`, or the permission lasts as long as the duty, or longer, it prints only the second; in the second case the duty as the `LEST` of the permission would begin after its own last day.
 
