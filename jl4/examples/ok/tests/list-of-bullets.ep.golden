@@ -20,7 +20,7 @@ IMPORT prelude
 
 #EVAL count `a list that holds a list`
 
--- LIST with its items on the line, and with several items, one of them bullets: no warning.
+-- LIST with its items on the line: no warning.
 `the plain list` MEANS LIST 1, 2
 
 #EVAL count `the plain list`

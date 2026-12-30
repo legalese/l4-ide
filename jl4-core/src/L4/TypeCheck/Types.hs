@@ -487,12 +487,10 @@ data CheckError =
     -- supplied one (legalese\/l4-ide#1587). The name is the @LET@'s.
   | LetOverFileDefinition Name
     -- ^ A @LET@ that gives a value of its own to the name of a rule or an
-    -- @ASSUME@ that this file defines, at the top level or in a section the
-    -- @LET@ is inside: the same ruling R9 applied to the file's definitions
-    -- (decided by Claude 2026-12-31, pending Meng's review). No @WITH@ can
-    -- supply such a name, so the message offers another name for the @LET@, or
-    -- an input of a section in place of the definition. The name is the
-    -- @LET@'s.
+    -- @ASSUME@ that this file defines, in any section: the same ruling R9
+    -- applied to the file's definitions (decided by Claude 2026-12-31, pending
+    -- Meng's review). No @WITH@ can supply such a name, so the message offers
+    -- another name for the @LET@. The name is the @LET@'s.
   | DuplicateUpdateField Name
     -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
@@ -2051,6 +2049,10 @@ data CheckEnv =
     -- Deliberately NOT unioned across imports ('unionImportedCheckEnv' resets
     -- it): discharge does not cross @IMPORT@, so an imported module's binder is
     -- not suppliable here.
+    , fileDefinitions      :: !(Set RawName)
+    -- ^ The names of the rules and @ASSUME@s this file defines, in any section
+    -- ('L4.TypeCheck.fileDefinitionNames'). Not unioned across imports: a @LET@
+    -- over a name of an imported file is not refused.
     , sectionBinderDecls   :: !(Map RawName [SectionBinderDecl])
     -- ^ The same binders as 'sectionBinderNames', keyed the same way, but
     -- carrying the heading path and the declared type of each
@@ -2279,6 +2281,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depO
     , computedFields = Map.empty
     , sectionBinderNames = mempty
     , sectionBinderDecls = mempty
+    , fileDefinitions = mempty
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedOperatorInputs = Map.union accEnv.importedOperatorInputs depOperatorInputs
     , importedImplicitReaders =
@@ -4281,6 +4284,7 @@ extendEnv cis env0 =
     , computedFields = e.computedFields
     , sectionBinderNames = e.sectionBinderNames
     , sectionBinderDecls = e.sectionBinderDecls
+    , fileDefinitions = e.fileDefinitions
     , visibleInputDefaults = e.visibleInputDefaults
     , importedOperatorInputs = e.importedOperatorInputs
     , importedImplicitReaders = e.importedImplicitReaders

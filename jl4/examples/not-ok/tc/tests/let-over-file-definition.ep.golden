@@ -3,6 +3,8 @@
 -- 11.13, R9: a LET shadowing a name in scope stays an error; legalese/l4-ide#1587).
 -- The rules it calls would still read the file's one.
 
+IMPORT prelude
+
 DECLARE Colour IS ONE OF Red, Green
 
 DECLARE Shop HAS `shop name` IS A STRING
@@ -70,7 +72,16 @@ GIVETH A NUMBER
   LET sum MEANS 2
   IN  sum PLUS 1
 
--- ... and a rule of another section, which is not in scope here.
+-- ... and a neighbour in the same WHERE, which is not a rule of the file.
+GIVETH A NUMBER
+`neighbour` MEANS first PLUS second
+  WHERE
+    first MEANS
+      LET second MEANS 1
+      IN  second PLUS 1
+    second MEANS 2
+
+-- Refused: a rule of another section, which every rule of the file can read ...
 § `Elsewhere`
 GIVETH A NUMBER
 `elsewhere rate` MEANS 9
@@ -80,3 +91,12 @@ GIVETH A NUMBER
 `sibling fee` MEANS
   LET `elsewhere rate` MEANS 2
   IN  `elsewhere rate` PLUS 1
+
+-- ... and a whole rule whose name is also a word of a mixfix rule.
+GIVETH A NUMBER
+`days before` MEANS 30
+
+GIVETH A NUMBER
+`whole rule` MEANS
+  LET `days before` MEANS 2
+  IN  `days before` PLUS 1

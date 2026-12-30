@@ -1,9 +1,9 @@
 Parsing successful
 Typechecking successful
-Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+Info | [Import Resolution] Resolving import: prelude from let-over-file-definition.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from let-over-file-definition.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
 File: let-over-file-definition.l4
   Hidden: no
-  Range: 10:8-10:22
+  Range: 12:8-12:22
   Source: check
   Severity: DiagnosticSeverity_Warning
   Code: lint/deprecated-assume
@@ -28,7 +28,7 @@ File: let-over-file-definition.l4
 
 File: let-over-file-definition.l4
   Hidden: no
-  Range: 18:7-18:17
+  Range: 20:7-20:17
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/let-over-file-definition
@@ -38,17 +38,11 @@ File: let-over-file-definition.l4
 
     Give the LET a name that the file does not define.
 
-    If the rules called here are to use another value of `the rate`, make it an input of a section. Under a § heading, in place of the definition, write:
-
-      GIVEN `the rate` IS A ...
-
-    Then give the value at the call:
-
-      `the rule` WITH `the rate` IS ...
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
 
 File: let-over-file-definition.l4
   Hidden: no
-  Range: 24:7-24:21
+  Range: 26:7-26:21
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/let-over-file-definition
@@ -58,17 +52,11 @@ File: let-over-file-definition.l4
 
     Give the LET a name that the file does not define.
 
-    If the rules called here are to use another value of `the base fee`, make it an input of a section. Under a § heading, in place of the definition, write:
-
-      GIVEN `the base fee` IS A ...
-
-    Then give the value at the call:
-
-      `the rule` WITH `the base fee` IS ...
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
 
 File: let-over-file-definition.l4
   Hidden: no
-  Range: 35:7-35:19
+  Range: 37:7-37:19
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/let-over-file-definition
@@ -78,10 +66,32 @@ File: let-over-file-definition.l4
 
     Give the LET a name that the file does not define.
 
-    If the rules called here are to use another value of `outer rate`, make it an input of a section. Under a § heading, in place of the definition, write:
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
 
-      GIVEN `outer rate` IS A ...
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 92:7-92:23
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `elsewhere rate` a value of its own, but `elsewhere rate` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `elsewhere rate`, so the two would be used side by side with different values.
 
-    Then give the value at the call:
+    Give the LET a name that the file does not define.
 
-      `the rule` WITH `outer rate` IS ...
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 101:7-101:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `days before` a value of its own, but `days before` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `days before`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.

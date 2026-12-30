@@ -14,7 +14,7 @@ list-of-bullets.l4:5:25-7:6:
     
     Where the bullets are the whole of a definition, they need no brackets: take out the word LIST.
     
-    If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
+    If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2).
 list-of-bullets.l4:9:1-30:
   1
 list-of-bullets.l4:16:1-26:

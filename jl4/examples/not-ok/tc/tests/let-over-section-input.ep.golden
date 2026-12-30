@@ -25,3 +25,11 @@ GIVETH A NUMBER
 `the fee at 2` MEANS `the fee` WITH rate IS 2
 
 #EVAL `the late fee` WITH rate IS 0.5
+
+-- a LET in another section is refused too: a rule reads the inputs of every
+-- section of its file, and `the fee` would still read this one
+§ `Late payment`
+GIVETH A NUMBER
+`the fee when late` MEANS
+  LET rate MEANS 2
+  IN  `the fee` PLUS rate

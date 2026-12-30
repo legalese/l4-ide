@@ -25,14 +25,16 @@ File: field-captured-by-let-over-input.l4
   Severity: DiagnosticSeverity_Error
   Code: check/let-over-section-input
   Message:
-    This LET gives `applicant` a value of its own, but `applicant` is also an input of the section this rule is in.
+    This LET gives `applicant` a value of its own, but `applicant` is also an input of a section of this file.
     A LET does not reach the rules that this rule calls: they still read the section's `applicant`, so the two would be used side by side with different values.
 
     To work out a rule that is called here with another value of `applicant`, write it with WITH at the call:
 
       `the rule` WITH `applicant` IS ...
 
-    Or give the LET a name that is not an input of the section.
+    If that rule has inputs of its own, give them by name in the same WITH.
+
+    Or give the LET a name that is not an input of a section.
 
 File: field-captured-by-let-over-input.l4
   Hidden: no

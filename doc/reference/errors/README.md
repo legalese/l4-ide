@@ -47,7 +47,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
 - [An input given twice in one WITH](#an-input-given-twice-in-one-with)
-- [A LET over an input of the section](#a-let-over-an-input-of-the-section)
+- [A LET over an input of a section](#a-let-over-an-input-of-a-section)
 - [A LET over a definition of the file](#a-let-over-a-definition-of-the-file)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
@@ -769,7 +769,7 @@ If the list of the bullets is what you meant, write ( in place of LIST, and ) af
 
 Where the bullets are the whole of a definition, they need no brackets: take out the word LIST.
 
-If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...).
+If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2).
 ```
 
 **What you wrote:**
@@ -786,10 +786,10 @@ numbers MEANS LIST
 
 **What went wrong:** The bullets are a list already, so `LIST` above them makes a list of one list, and `count numbers` is 1, not 2.
 The warning is for `LIST` with nothing after it but a block of bullets.
-`LIST` with its items on the same line, `LIST 1, 2`, and a `LIST` in brackets around a list of bullets, `LIST (LIST 1, 2)`, are not warned about.
+`LIST` with its items on the same line, `LIST 1, 2`, and a list that holds such a list, `LIST (LIST 1, 2)`, are not warned about.
 
 **How to fix it:** Here the bullets are the whole of the definition of `numbers`, so take out the word `LIST` and leave the bullets as they are.
-Where the list is an input of a call, as in `count LIST` above bullets, brackets are needed: write `(` in place of `LIST`, and `)` after the last bullet.
+Where the list is an input of a call, as in `count LIST` above bullets, put the bullets in brackets: write `(` in place of `LIST`, and `)` after the last bullet.
 If a list that holds one list is what you want, write `LIST (LIST 1, 2)`.
 
 ---
@@ -1148,7 +1148,7 @@ For a record that is built, the message says "The field" in place of "The input"
 A call with `WITH` gives the same name two values.
 This holds for an input of the rule, for an input of the section the rule is in, and for a field of a record or of an alternative that carries fields.
 L4 cannot tell which of the two values you meant, so it does not run the call.
-The second writing is the one the error points at.
+The error points at the second writing, and at each one after it.
 
 **What you wrote:**
 
@@ -1171,18 +1171,20 @@ A field given twice in a `BUT WITH` has its own message: `check/duplicate-update
 
 <a id="check-let-over-section-input"></a>
 
-### A LET over an input of the section
+### A LET over an input of a section
 
 **Error:**
 
 ```
-This LET gives `rate` a value of its own, but `rate` is also an input of the section this rule is in.
+This LET gives `rate` a value of its own, but `rate` is also an input of a section of this file.
 ```
 
-A `LET` that gives a name which the section has as an input (a `GIVEN` on the section heading) does not change what the rules called from here read.
+A `LET` that gives a name which a section of the file has as an input (a `GIVEN` below the section's heading) does not change what the rules called from here read.
+This holds in every section of the file, because a rule can read the inputs of them all.
 They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
-A `LET` that gives a name which the rule has as one of its own inputs, or which an outer `LET` or a `WHERE` already gives, is refused where that name is read, with a different message: the name is ambiguous.
-A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a library the file imports is not.
+A `LET` that gives a name which an outer `LET` or a `WHERE` already gives is refused where that name is read, with a different message: the name is ambiguous.
+A `LET` that gives the name of one of the rule's own inputs is not refused in every file, so give it a name of its own there too.
+A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a file that this one imports is not.
 
 **What you wrote:**
 
@@ -1200,7 +1202,8 @@ GIVETH A NUMBER
 ```
 
 **How to fix it:** To work out a rule that is called here with another value, write it with `WITH` at the call: `` `the fee` WITH rate IS 2 ``.
-Or give the `LET` a name that is not an input of the section.
+If the rule that is called has inputs of its own, give them by name in the same `WITH`: `` `the fee` WITH days IS 5, rate IS 2 ``.
+Or give the `LET` a name that is not an input of a section.
 
 ---
 
@@ -1216,9 +1219,8 @@ This LET gives `the rate` a value of its own, but `the rate` is also a rule or a
 
 A `LET` that gives a name which the file defines does not change what the rules called from here read.
 They read the file's definition, so the rule would use two different values of `the rate` side by side: the `LET`'s own in its body, and the file's in everything it calls.
-The definition is a rule (`DECIDE` or `MEANS`) or an `ASSUME`, at the top of the file or in a section that the `LET` is inside.
-A definition in a section that the `LET` is not inside does not count.
-Four kinds of name are not refused: a name from a library that the file imports (a `LET` over `sum`), a constructor of a `DECLARE`, a field of a `DECLARE`, and a word of one of the file's mixfix rules.
+The definition is a rule (`DECIDE` or `MEANS`) or an `ASSUME`, in any section of the file.
+Four kinds of name are not refused: a name from a file that this one imports (a `LET` over `sum`), a constructor of a `DECLARE`, a field of a `DECLARE`, and a word of a mixfix rule that no whole rule has as its name.
 A `LET` named like a field is common, and it hides nothing that a rule called from its body reads.
 
 **What you wrote:**
@@ -1235,8 +1237,9 @@ GIVETH A NUMBER
 
 **How to fix it:** Give the `LET` a name that the file does not define.
 
-If you meant the rules that are called here to use the other value, `WITH` cannot give one to a definition, only to an input.
-So make the name an input of a section, in place of the definition, and give its value at the call:
+If you meant the rules that are called here to use the other value, make the name an input: `WITH` can give another value to an input, but not to a definition.
+Delete the definition, and write a `GIVEN` for the name directly below a `§` heading, indented.
+Then give its value at each call, and in every other question that reads it, because the file no longer defines one:
 
 ```l4
 § `Fees`

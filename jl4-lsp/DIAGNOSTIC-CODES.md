@@ -152,7 +152,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/withal-removed`                      | An error: WITHAL was removed; write out every field of the record.                       |
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
 | `check/duplicate-named-input`               | A WITH gives one input, or one field, two values.                                        |
-| `check/let-over-section-input`              | A LET gives a name that the section it is in has as an input.                            |
+| `check/let-over-section-input`              | A LET gives a name that a section of the file has as an input.                           |
 | `check/let-over-file-definition`            | A LET gives a name that the file defines as a rule or an ASSUME.                         |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |

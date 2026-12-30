@@ -193,6 +193,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , computedFields = Map.empty
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
+    , fileDefinitions = Set.empty
     , visibleInputDefaults = Map.empty
     , importedOperatorInputs = Map.empty
     , importedImplicitReaders = Set.empty
@@ -352,6 +353,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         { computedFields = extractComputedFieldNames program
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
+        , fileDefinitions = fileDefinitionNames program
         , openedPhraseItems = phraseOpenings
         , openedReads = readOpenings
         }
@@ -4097,7 +4099,7 @@ checkExprWith pr ec (Where ann e ds) t = pr $ do
 checkExprWith pr ec (LetIn ann ds e) t
   | any isClausesBinding ds = pr $ checkClausesLet ec ann ds e t
 checkExprWith pr ec (LetIn ann ds e) t = pr $ do
-  refuseLetOverSectionInput ds
+  refuseLetOverFileName ds
   let
     preScanDecl = mapMaybeM scanTyDeclLocalDecl
     scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8150,7 +8152,7 @@ inferExpr' expected g =
         extendKnownMany (dedupCheckInfos (concat extends)) $ inferExpr e
       pure (Where ann re rds, t)
     LetIn ann ds e -> do
-      refuseLetOverSectionInput ds
+      refuseLetOverFileName ds
       let
         preScanDecl = mapMaybeM scanTyDeclLocalDecl
         scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8898,7 +8900,7 @@ supplyUpdateFields r allOnts = go allOnts
 -- The bullets are a list already ('L4.Parser.bulletBlock' makes the same 'List'
 -- node a @LIST@ literal does, without the word), so @LIST@ above them makes a
 -- list that holds one list, and @count@ of it is 1. Nobody who writes it means
--- that: the list of one list is written @LIST (LIST 1, 2)@. The test is made on
+-- that: the list of one list is written @LIST (LIST 1, 2)@, on one line. The test is made on
 -- what was written, not on the tree: the inner list has no @LIST@ word and its
 -- items begin with a bullet, so a @LIST@ in brackets, or a list that comes from
 -- somewhere else, is not warned about. Decided by Claude 2026-12-30, pending
@@ -8923,50 +8925,56 @@ warnListHoldsOnlyBullets ann = \ case
     let texts = map prettyLayout items
     in if any (Text.any (== '\n')) texts then [] else texts
 
--- | A @LET@ that gives a name which the section it is in has as an input, or
--- which the file defines as a rule or an @ASSUME@ (IMPLICIT-PROPS-DESIGN
--- section 11.13, ruling R9 of 2026-09-04: "a @LET@ shadowing a name in scope
--- stays an error"; legalese\/l4-ide#1587).
+-- | A @LET@ that gives a name which this file has as an input of a section, or
+-- as a rule or an @ASSUME@ (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of
+-- 2026-09-04: "a @LET@ shadowing a name in scope stays an error";
+-- legalese\/l4-ide#1587).
 --
--- Only what a rule here can read counts: the inputs and the definitions of the
--- sections the @LET@ is inside, and those at the file's top level. A sibling
--- section's name of the same spelling is not in scope here and is left alone.
--- So are a name imported from a library, a constructor or a field of a
--- @DECLARE@, and a word of a mixfix rule, which the ruling's wording would also
--- cover (decided by Claude 2026-12-31, applying R9, pending Meng's review).
-refuseLetOverSectionInput :: [LocalDecl Name] -> Check ()
-refuseLetOverSectionInput ds = do
-  decls <- asks (.sectionBinderDecls)
-  here  <- asks (.sectionStack)
-  let inScope n = any (\ d -> d.sectionPath `List.isPrefixOf` here) (Map.findWithDefault [] (rawName n) decls)
-  curUri <- asks (.moduleUri)
-  locals <- asks (.localBindings)
-  paths  <- use #sectionPaths
-  mixfixWords <- asks (.mixfixRegistry.keywordUniverse)
-  for_ (concatMap letNames ds) \ n ->
-    if inScope n
-      then addError (LetOverSectionInput n)
-      else do
-        cands <- lookupRawNameInEnvironment (rawName n)
-        -- A rule or an ASSUME of this file, at the top or in a section that the
-        -- LET is inside. A word of a mixfix rule is not a name that a call reads
-        -- by itself, so it is left out, as are the constructors and the fields
-        -- of a DECLARE: a LET named like a field is common and hides nothing
-        -- that a rule called from the body reads.
-        let hit = or
-              [ True
-              | (u, _, KnownTerm _ tk) <- cands
-              , tk == Computable || tk == Assumed
-              , u.moduleUri == curUri
-              , not (u `Set.member` locals)
-              , Map.findWithDefault [] u paths `List.isPrefixOf` here
-              , not (rawName n `Set.member` mixfixWords)
-              ]
-        when hit $ addError (LetOverFileDefinition n)
+-- The section does not matter: a rule reads the inputs and the definitions of
+-- every section of its file by their bare names, so a rule called from the
+-- @LET@'s body can read the other one wherever it is written. The names are
+-- those the file's text defines ('fileDefinitionNames'), not what the
+-- environment finds, so a neighbour in the same @WHERE@ or @LET@ is not taken
+-- for a rule of the file. Left alone are a name of an imported file, a
+-- constructor or a field of a @DECLARE@, and a word of a mixfix rule, which the
+-- ruling's wording would also cover (decided by Claude 2026-12-31, applying R9,
+-- pending Meng's review). So is a name that the rule already has for something
+-- of its own, such as an input: that is the one the @LET@ hides, whatever a
+-- section has under the same name (legalese\/l4-ide#1676).
+refuseLetOverFileName :: [LocalDecl Name] -> Check ()
+refuseLetOverFileName ds = do
+  inputs      <- asks (.sectionBinderDecls)
+  definitions <- asks (.fileDefinitions)
+  locals      <- asks (.localBindings)
+  for_ (concatMap letNames ds) \ n -> do
+    options <- lookupRawNameInEnvironment (rawName n)
+    let hidesOwn = any (\ (u, _, _) -> u `Set.member` locals) options
+    if | hidesOwn -> pure ()
+       | rawName n `Map.member` inputs -> addError (LetOverSectionInput n)
+       | rawName n `Set.member` definitions -> addError (LetOverFileDefinition n)
+       | otherwise -> pure ()
  where
   letNames = \ case
-    LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ _) _) -> [n]
-    LocalAssume _ (MkAssume _ _ (MkAppForm _ n _ _) _ _) -> [n]
+    LocalDecide _ (MkDecide _ tysig appForm _) -> wholeName tysig appForm
+    LocalAssume _ (MkAssume _ tysig appForm _ _) -> wholeName tysig appForm
+  wholeName tysig appForm@(MkAppForm _ n _ _) = [ n | isNothing (extractMixfixInfo tysig appForm) ]
+
+-- | The names, @AKA@ names included, of the rules and @ASSUME@s that a file
+-- defines in any of its sections, read off the parsed module. A rule in mixfix
+-- form has no name that a call reads by itself, so its words are not here,
+-- unless a whole rule has the same name.
+fileDefinitionNames :: Module Name -> Set RawName
+fileDefinitionNames (MkModule _ _ sect) = goSection sect
+ where
+  goSection (MkSection _ _ _ _ decls) = foldMap goDecl decls
+  goDecl = \ case
+    Decide _ (MkDecide _ tysig appForm _) -> wholeNames tysig appForm
+    Assume _ (MkAssume _ tysig appForm _ _) -> wholeNames tysig appForm
+    Section _ s -> goSection s
+    _ -> Set.empty
+  wholeNames tysig appForm@(MkAppForm _ n _ maka)
+    | isJust (extractMixfixInfo tysig appForm) = Set.empty
+    | otherwise = Set.fromList (rawName n : maybe [] (\ (MkAka _ ns) -> map rawName ns) maka)
 
 -- | The written inputs of a @WITH@ (or fields of a record being built) with the
 -- second and later mention of a name taken out, each of those reported as
@@ -12059,14 +12067,16 @@ prettyCheckError (UpdateHeadTypeUnknown _) =
   , "or write a GIVETH on the definition it comes from."
   ]
 prettyCheckError (LetOverSectionInput name) =
-  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also an input of the section this rule is in."
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also an input of a section of this file."
   , "A LET does not reach the rules that this rule calls: they still read the section's " <> quotedName name <> ", so the two would be used side by side with different values."
   , ""
   , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
   , ""
   , "  `the rule` WITH " <> quotedName name <> " IS ..."
   , ""
-  , "Or give the LET a name that is not an input of the section."
+  , "If that rule has inputs of its own, give them by name in the same WITH."
+  , ""
+  , "Or give the LET a name that is not an input of a section."
   ]
 prettyCheckError (LetOverFileDefinition name) =
   [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also a rule or an ASSUME that this file defines."
@@ -12074,13 +12084,7 @@ prettyCheckError (LetOverFileDefinition name) =
   , ""
   , "Give the LET a name that the file does not define."
   , ""
-  , "If the rules called here are to use another value of " <> quotedName name <> ", make it an input of a section. Under a § heading, in place of the definition, write:"
-  , ""
-  , "  GIVEN " <> quotedName name <> " IS A ..."
-  , ""
-  , "Then give the value at the call:"
-  , ""
-  , "  `the rule` WITH " <> quotedName name <> " IS ..."
+  , "A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME."
   ]
 prettyCheckError (DuplicateNamedInput name isField) =
   [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
@@ -13155,7 +13159,7 @@ prettyCheckWarning = \ case
     [ ""
     , "Where the bullets are the whole of a definition, they need no brackets: take out the word LIST."
     , ""
-    , "If you do mean a list that holds one list, write the inner list with its own LIST, in brackets: LIST (LIST ...)."
+    , "If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2)."
     ]
   PercentReachChanged c ->
     [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
