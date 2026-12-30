@@ -23,3 +23,6 @@ executing contract `a permission in a RAND` at 0 with the following events: part
 executing contract `EVALTRACE` with `a permission beside a duty`, 0 and list of `WAITUNTIL` with 3 at 3 with the following events: `WAITUNTIL` with 100
 executing contract `EVALTRACE` with `a duty missed first`, 0 and list of `WAITUNTIL` with 5 at 5 with the following events: `WAITUNTIL` with 100
 executing contract `EVALTRACE` with `a duty in its remedy`, 0 and list of `WAITUNTIL` with 5 at 5 with the following events: `WAITUNTIL` with 100
+executing contract `the same day` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `EVALTRACE` with `a duty missed first`, 0 and list of `WAITUNTIL` with 6 at 6 with the following events: `WAITUNTIL` with 100
+executing contract `EVALTRACE` with `a duty in its remedy`, 0 and list of `WAITUNTIL` with 6 at 6 with the following events: `WAITUNTIL` with 100

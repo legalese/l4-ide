@@ -201,3 +201,23 @@ GIVETH A DEONTIC Party Action
 
 #TRACE (EVALTRACE `a duty in its remedy` 0 (LIST (WAITUNTIL 5))) AT 5 WITH
   (WAITUNTIL 100)
+
+-- the same day: the duty and the permission have windows of the same length, so the miss and the lapse fall on day 30
+-- (the clause "the deposit is returned or applied, each within 30 days"); neither came first, and the note says that the duty was missed on that day
+GIVETH A DEONTIC Party Action
+`the same day` MEANS
+  (PARTY Landlord MUST repair WITHIN 30) ROR (PARTY Landlord MAY terminate WITHIN 30)
+
+#TRACE `the same day` AT 0 WITH
+  (WAITUNTIL 100)
+
+-- A KNOWN LIMIT, kept here with its present answer so that the day it changes is seen (RAINDELAY; legalese/l4-ide#1673 and the build of OR2 step one decide it):
+-- a first call that ends AFTER the duty's miss and BEFORE the permission lapses lets the lost side go, so what the second call is given is the
+-- permission alone, which has no ROR and nothing to say: the answer is FULFILLED and there is no note.
+-- With a remedy running, the second call names only the remedy, as an open duty, and not the miss.
+
+#TRACE (EVALTRACE `a duty missed first` 0 (LIST (WAITUNTIL 6))) AT 6 WITH
+  (WAITUNTIL 100)
+
+#TRACE (EVALTRACE `a duty in its remedy` 0 (LIST (WAITUNTIL 6))) AT 6 WITH
+  (WAITUNTIL 100)
