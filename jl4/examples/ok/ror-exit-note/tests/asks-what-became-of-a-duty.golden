@@ -1,0 +1,61 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+asks-what-became-of-a-duty.l4:14:1-15:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Landlord, effective=0, observed=0, activation=1]
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Landlord, effective=2, observed=100, activation=1]
+    FATE armed MAY terminate   [bearer=Landlord, effective=2, observed=100, origin=LEST of activation 1 (line 9), activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=100, activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=100, activation=1]
+asks-what-became-of-a-duty.l4:16:1-17:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=100, activation=1]
+asks-what-became-of-a-duty.l4:19:1-21:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Landlord, effective=0, observed=0, activation=1]
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Landlord, effective=2, observed=7, activation=1]
+    FATE armed MAY terminate   [bearer=Landlord, effective=2, observed=7, origin=LEST of activation 1 (line 9), activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=7, activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=7, activation=1]
+asks-what-became-of-a-duty.l4:22:1-24:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=7, activation=1]
+asks-what-became-of-a-duty.l4:27:1-29:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Landlord, effective=0, observed=0, activation=1]
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Landlord, effective=2, observed=7, activation=1]
+    FATE armed MAY terminate   [bearer=Landlord, effective=2, observed=7, origin=LEST of activation 1 (line 9), activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=7, activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=7, activation=1]
+asks-what-became-of-a-duty.l4:30:1-32:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST repair   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST repair   [bearer=Tenant, effective=5, observed=7, activation=1]
+asks-what-became-of-a-duty.l4:35:1-37:18:
+  FULFILLED
+  Norm log:
+    FATE armed MUST pay   [bearer=Landlord, effective=0, observed=0, activation=1]
+    FATE armed MAY fix   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE failed (to LEST) MUST pay   [bearer=Landlord, effective=2, observed=4, activation=1]
+    FATE armed MAY terminate   [bearer=Landlord, effective=2, observed=4, origin=LEST of activation 1 (line 9), activation=1]
+    FATE exercised MAY fix   [bearer=Tenant, effective=4, observed=4, activation=1]
+    FATE armed MUST repair   [bearer=Tenant, effective=4, observed=4, origin=HENCE of activation 1 (line 34), activation=1]
+    FATE lapsed MAY terminate   [bearer=Landlord, effective=20, observed=100, origin=LEST of activation 1 (line 9), activation=1]
+    FATE joined (OR, fulfilled)   [bearer=nobody named, effective=-, observed=100, activation=1]
+asks-what-became-of-a-duty.l4:38:1-40:18:
+  FULFILLED
+  Norm log:
+    FATE armed MAY fix   [bearer=Tenant, effective=0, observed=0, activation=1]
+    FATE lapsed MAY fix   [bearer=Tenant, effective=10, observed=100, activation=1]

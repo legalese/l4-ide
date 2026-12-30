@@ -1,0 +1,6 @@
+executing contract `perm` or `computed` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `computed` at 0 with the following events: `WAITUNTIL` with 5
+executing contract `perm` or `slow` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `given2` with `the person who is` with `landlord` and 3 at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm` or `given2` with `kim` and 30 at 0 with the following events: party `lee` did `repair` at 3 `WAITUNTIL` with 100
+executing contract `perm` or `g` at 0 with the following events: party `kim` did `repair` at 4 `WAITUNTIL` with 100

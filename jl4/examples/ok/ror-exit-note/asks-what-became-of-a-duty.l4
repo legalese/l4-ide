@@ -1,0 +1,40 @@
+-- No note in a file that asks what became of a duty (EVER FAILED and the like).
+-- The side that is left can have asked about the side that fulfilled the ROR, and on its own it would get another answer.
+-- Each ROR is traced, and just after it the side that was left, alone.
+
+DECLARE Party IS ONE OF Landlord, Tenant, Ann, Bob
+DECLARE Action IS ONE OF terminate, repair, pay, fix
+-- the losing side read, before the lapse, what the winning side missed
+GIVETH A DEONTIC Party Action
+win MEANS PARTY Landlord MUST pay WITHIN 2 LEST (PARTY Landlord MAY terminate WITHIN 18)
+GIVETH A DEONTIC Party Action
+lose MEANS PARTY Tenant MUST repair WITHIN 5 LEST lose2
+GIVETH A DEONTIC Party Action
+lose2 MEANS IF EVER FAILED (PARTY Landlord MUST pay) AS OF 4 THEN (PARTY Tenant MUST fix WITHIN 30) ELSE FULFILLED
+#TRACE (win ROR lose) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE lose AT 0 WITH
+  (WAITUNTIL 100)
+-- the same with an event to move the clock between
+#TRACE (win ROR lose) AT 0 WITH
+  (WAITUNTIL 7)
+  (WAITUNTIL 100)
+#TRACE lose AT 0 WITH
+  (WAITUNTIL 7)
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+loseg MEANS IF EVER FAILED (PARTY Landlord MUST pay) AS OF 4 THEN BREACH ELSE FULFILLED
+#TRACE (win ROR (PARTY Tenant MUST repair WITHIN 5 LEST loseg)) AT 0 WITH
+  (WAITUNTIL 7)
+  (WAITUNTIL 100)
+#TRACE (PARTY Tenant MUST repair WITHIN 5 LEST loseg) AT 0 WITH
+  (WAITUNTIL 7)
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+guarded MEANS PARTY Tenant MAY fix PROVIDED EVER FAILED (PARTY Landlord MUST pay) WITHIN 10 HENCE (PARTY Tenant MUST repair WITHIN 40)
+#TRACE (win ROR guarded) AT 0 WITH
+  PARTY Tenant DOES fix AT 4
+  (WAITUNTIL 100)
+#TRACE guarded AT 0 WITH
+  PARTY Tenant DOES fix AT 4
+  (WAITUNTIL 100)

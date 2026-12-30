@@ -937,8 +937,11 @@ spec = do
           | (name, day, x) <- [("a", [], "5"), ("b", [], "unsupplied"), ("c", later, "5"), ("d", later, "unsupplied")] ]
         <> concat [ ["#TRACE " <> name <> " AT 0 WITH", "  PARTY Q DOES stop AT 6"] | name <- ["a", "b", "c", "d"] ]
       let overBefore = ("FULFILLED", ["All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start."])
+          -- the permission beside the duty lapses at 4 and fulfils the ROR, which the run says
+          -- in a note of its own (RorExitNoteSpec); this example is about the ending's
+          saidOfEnding = [ (v, filter (not . T.isPrefixOf "The ROR at ") ns) | (v, ns) <- results ]
       -- a last day that something follows is still to come, so there the act ends it
-      results `shouldBe` [overBefore, overBefore, ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", []), ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", [])]
+      saidOfEnding `shouldBe` [overBefore, overBefore, ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", []), ("PARTY Q MUST fix WITHIN 5 HENCE FULFILLED", [])]
     it "waits for the length of time if nobody supplied it, and needs no start to count a number" $ do
       let said lines' = do
             r <- checkedText (T.unlines (["DECLARE Party IS ONE OF P, Q", "DECLARE Act IS ONE OF go, pay", "ASSUME len IS A NUMBER", "ASSUME begins IS A NUMBER", "GIVETH A DEONTIC Party Act", "c MEANS"] <> lines'))

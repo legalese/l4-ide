@@ -1,0 +1,21 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+a-party-that-is-a-record.l4:45:1-46:18:
+  FULFILLED
+  NOTE: The ROR at line 45 was fulfilled at 10 by a permission at line 36 that nobody used, so the duty of Person OF "Kim", tenant, (Address OF "Bay Rd", 7), (LIST 20, 6) to repair by 30 (line 38) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-party-that-is-a-record.l4:47:1-48:16:
+  PARTY Person OF "Kim", tenant, (Address OF "Bay Rd", 7), (LIST 20, 6) MUST repair WITHIN 25 HENCE FULFILLED
+  NOTE: the clock stands at 5
+a-party-that-is-a-record.l4:49:1-50:18:
+  FULFILLED
+  NOTE: The ROR at line 49 was fulfilled at 10 by a permission at line 36 that nobody used, so the duty of `the slow one` to repair by 30 (line 40) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-party-that-is-a-record.l4:51:1-52:18:
+  FULFILLED
+  NOTE: The ROR at line 51 was fulfilled at 10 by a permission at line 36 that nobody used, so the duty of Person OF "Lee", landlord, (Address OF "Hill St", 5), (LIST 1, 2, 3) to pay n by 7 (line 44), which was missed at 7, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-party-that-is-a-record.l4:53:1-55:18:
+  FULFILLED
+  NOTE: The ROR at line 53 was fulfilled at 10 by a permission at line 36 that nobody used, so the duty of Person OF "Kim", tenant, (Address OF "Bay Rd", 7), (LIST 20, 6) to pay n by 34 (line 44) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-party-that-is-a-record.l4:62:1-64:18:
+  FULFILLED
+  NOTE: The ROR at line 62 was fulfilled at 10 by a permission at line 36 that nobody used, so the duty of Person OF "Lee", landlord, (Address OF "Hill St", 5), (LIST 1, 2, 3) to repair by 30 (line 59) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.

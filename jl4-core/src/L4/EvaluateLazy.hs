@@ -455,12 +455,14 @@ withFreshLedger m = do
   freshReadThunks <- liftIO (newIORef Map.empty)
   freshSiblings <- liftIO (newIORef emptySiblingState)
   freshStarts <- liftIO (newIORef IntMap.empty)
+  freshRorSides <- liftIO (newIORef IntMap.empty)
+  freshAside <- liftIO . newIORef =<< asks (.asideAllowance)
   freshMuted <- liftIO (newIORef 0)
   -- the run's notes ('tellNote') are per directive for the same reason the
   -- ledger is: a note belongs to the directive whose value it qualifies; so
   -- does a default it forced ('EvalState.presumed'), and so does what the
   -- sibling-read check has logged of the ledger's reads and writes
-  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, traceMuted = freshMuted }) m
+  local (\s -> s { envLedger = fresh, currentParty = freshParty, notes = freshNotes, presumed = freshPresumed, writtenThunks = freshWritten, readThunks = freshReadThunks, siblings = freshSiblings, siblingStarts = freshStarts, rorSides = freshRorSides, asideSteps = freshAside, traceMuted = freshMuted }) m
 
 -- | Apply runtime EVAL clauses for the duration of an action,
 -- restoring the previous temporal context afterwards.
@@ -568,7 +570,7 @@ nfDirective disp d = fst <$> nfDirectiveWith disp False d
 -- nothing regulative — and it is off again before the ledger is snapshotted.
 -- With the flag off this IS 'nfDirective': the same code path, an empty list.
 nfDirectiveWith :: LedgerDisplay -> Bool -> EvalDirective -> Eval (EvalDirectiveResult, [DeonticStep])
-nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk}) $ do
+nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk) = withFreshLedger $ local (\ st -> st {traceClock = clk, askSides = not withSteps}) $ do
   -- T6: open a fresh, directive-local context-read span. (Exceptional
   -- unwinding closes spans as it pops UpdateThunk frames — see
   -- 'unwindFrame' — but a successful directive legitimately leaves its own
@@ -2218,7 +2220,9 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
   -- it; if a read runs with the writer off it refuses by name (the machine's 'finishNormRead').
   let readsNormLog = moduleReadsNormLog m0 || Map.member normLogImportedUnique env
   st0 <- mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri
-  let st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0}
+  -- worked out only when a note on an ROR asks, or a module that imports this one is run
+  let readsLedger = moduleReadsLedger m0 || Map.member ledgerReadImportedUnique env
+      st = (withDefaultsKnown evalConfig rootFills m0 imported st0) {budgetRules = moduleRules m0, readsLedger}
   r <- try (withAllocationLimit evalConfig.allocationLimit (runEval st (evalModuleAndDirectivesWith runDirective env m)))
   case r of
     Left exc -> do
@@ -2227,11 +2231,10 @@ execEvalModuleWithDefaults rootFills imported runDirective evalConfig entityInfo
       -- exceptions at the top-level are unusual; after all, we don't actually
       -- force any evaluation here, and we catch exceptions for eval directives
       pure (emptyEnvironment, [])
-    Right (moduleEnv, results)
-      | readsNormLog -> do
-          mark <- MkReference (MkAddress moduleUri (-1)) <$> newIORef (WHNF (ValNumber 0))
-          pure (Map.insert normLogImportedUnique mark moduleEnv, results)
-      | otherwise -> pure (moduleEnv, results)
+    Right (moduleEnv, results) -> do
+      mark <- MkReference (MkAddress moduleUri (-1)) <$> newIORef (WHNF (ValNumber 0))
+      let marked unique yes = if yes then Map.insert unique mark else id
+      pure (marked ledgerReadImportedUnique readsLedger (marked normLogImportedUnique readsNormLog moduleEnv), results)
 
 -- | Run an action under an allocation cap on the current thread, and switch
 -- the cap off again however the action ends.
@@ -2264,6 +2267,8 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   parties      <- newIORef noParties
   siblings     <- newIORef emptySiblingState
   siblingStarts <- newIORef IntMap.empty
+  rorSides <- newIORef IntMap.empty
+  asideSteps <- newIORef maximumAsideSteps
   traceMuted   <- newIORef 0
   notes        <- newIORef mempty
   -- P2b: off by default (R5); 'captureDeonticSteps' installs one per directive
@@ -2294,17 +2299,22 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
   presumed   <- newIORef emptyPresumedLog
   maxFrameDepth <- readMaxFrameDepthEnv
   pure MkEvalState
-    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, traceMuted, entityInfo
+    { moduleUri, stack, supply, instantSupply, traceClock = NumberClock, evalTrace, envLedger, currentParty, parties, siblings, siblingStarts, rorSides, aside = Nothing, asideSteps, askSides = True, traceMuted, entityInfo
     , operandsInStep = evalConfig.operandsInStep
     , rorInStep = evalConfig.rorInStep
     , normLog = readsNormLog || evalConfig.normLog
+    , readsLedger = True
+    , asideAllowance =
+        if isJust evalConfig.allocationLimit || isJust evalConfig.directiveSeconds || isJust evalConfig.directiveMegabytes || isJust evalConfig.directiveMegabytesInUse
+          then maximumAsideSteps `div` 10
+          else maximumAsideSteps
     , normLogMutant = evalConfig.normLogMutant
     , normLogForce = \ env e -> do
         fresh <- liftIO (newIORef emptyStack)
         void (local (\ st -> st {stack = fresh}) (runConfig (ForwardMachine env e)))
-    , evalBeside = \ rf -> do
-        fresh <- liftIO (newIORef emptyStack)
-        local (\ st -> st {stack = fresh}) (runConfig (EvalRefMachine rf))
+    , runBeside = \ stk start -> do
+        fresh <- liftIO (newIORef stk)
+        local (\ st -> st {stack = fresh}) (start >>= runConfig)
     , evalTime = actualTime, temporalContext, ctxReads
     , tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode
     , reofferedEvents, notes, unknownSteps, displaySteps, unknownReached, deonticLog

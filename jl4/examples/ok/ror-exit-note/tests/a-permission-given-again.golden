@@ -1,0 +1,73 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+a-permission-given-again.l4:15:1-17:18:
+  FULFILLED
+a-permission-given-again.l4:21:1-23:18:
+  FULFILLED
+  NOTE: The ROR at line 21 was fulfilled at 5 by a permission at line 20 that nobody used, so the duty of Ann to repair by 30 (line 11) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-permission-given-again.l4:27:1-30:18:
+  FULFILLED
+  NOTE: The ROR at line 27 was fulfilled at 25 by a permission at line 27 that nobody used, so the duty of Ann to repair by 27 (line 26) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-permission-given-again.l4:27:9-49:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 25
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 25
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-permission-given-again.l4:32:1-33:18:
+  FULFILLED
+  NOTE: The ROR at line 32 was fulfilled at 5 by a permission at line 32 that nobody used, so the duty of Ann to repair by 30 (line 11) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-permission-given-again.l4:32:9-48:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 5
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 5
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-permission-given-again.l4:32:62-93:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Bob MAY repair WITHIN 5
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Bob DOES repair WITHIN 5
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
+a-permission-given-again.l4:34:1-35:18:
+  FULFILLED
+  NOTE: The ROR at line 34 was fulfilled at 5 by a ban at line 34 that was kept, so the duty of Ann to repair by 30 (line 11) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+a-permission-given-again.l4:34:9-48:
+  This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
+  
+    PARTY Landlord MAY terminate WITHIN 5
+  
+  Using it in time also counts as performing the contract, and a breach before it is forgotten.
+  A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them this way.
+  
+  If the duty is to run from the start, and using the permission is to end it, so that doing the duty early counts, write this over the other side, as a heading, with the other side indented under it:
+  
+    UNTIL PARTY Landlord DOES terminate WITHIN 5
+  
+  The time there is the time to do the act in: an act after it ends nothing.
+  L4 notes that a time on an ending line does not end the part by itself, and that is meant here.

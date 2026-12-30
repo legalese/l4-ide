@@ -1,0 +1,11 @@
+executing contract `pOver` or `s` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pOver2` or `s` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pDuty` or `s` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `pDuty` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `pOver` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `pOver` at 0 with the following events: `WAITUNTIL` with 7
+executing contract `pIf` or `s` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pIfDuty` or `s` at 0 with the following events: `WAITUNTIL` with 9
+executing contract `pEarly` or `s` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pAct` or `s` at 0 with the following events: party `Tenant` did `pay` at 8 `WAITUNTIL` with 100
+executing contract `pAct` or `s` at 0 with the following events: party `Tenant` did `pay` at 9 `WAITUNTIL` with 100

@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+imports-one-that-reads-the-record.l4:8:1-9:18:
+  FULFILLED
+  Official record:
+    COMMIT `flag` IS TRUE   [source=COMMIT, at=2025-01-31T15:45:30Z]
+imports-one-that-reads-the-record.l4:10:1-11:18:
+  FULFILLED

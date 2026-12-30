@@ -2677,6 +2677,57 @@ Not said of these, which lapse in the same way and give `FULFILLED` when nobody 
 - a duty that exists only in the `LEST` of the other side;
 - an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
 
+#### What `l4 run` says
+
+`l4 check` reads the one written shape above, and none of the shapes in the list just above.
+`l4 run` sees the thing itself, so it speaks of most of those shapes too, at the run in which they happen.
+**The note covers a permission or a ban that is the whole of its side**, also one with a duty after it (`HENCE`), one that is called by name, and one under an `IF`.
+Where an `ROR` is fulfilled because a permission lapsed unused, or a ban was kept, and the other side would end in a breach on its own with nothing more done, the run prints a note beside the answer:
+
+```
+The ROR at line 27 was fulfilled at 20 by a permission at line 27 that nobody used, so the duty of Landlord to repair by 5 (line 27), which was missed at 5, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+```
+
+The note names the instant, the side that fulfilled the `ROR`, and the duties that fell away: of each that would have ended in a breach, the first that was missed and the first that was still open.
+It names three and counts the rest.
+Whether the other side would end in a breach is not guessed from its wording: when the `ROR` is fulfilled, `l4 run` runs that side on alone, from where it stands and with no more acts, and prints the note only if that ends in a breach.
+So a duty with `LEST FULFILLED` is not named, nor one that is due after its term has ended, nor one with no day (a duty with no day in a term is due on the term's last day, and is named).
+What was done in that side before the `ROR` was fulfilled counts: a duty that was performed is not named, and a duty that was missed is, also where the ban in its `LEST` was then broken by an act.
+This run leaves nothing behind: it records nothing, sends no request, and is not counted against a limit on the program's work, time or memory.
+The other side may be in one of three states, and the note says which: its duty is still open when the `ROR` is fulfilled; its duty was missed before the permission lapsed; or it was missed and the remedy after it (its `LEST`) is still open.
+Where the miss and the lapse fall on the same day, as in "the deposit is returned or applied, each within 30 days", the note says that the duty was missed on that day, and that is what the author has to read.
+The answer, the exit status and every value are as they were without the note.
+
+The note stays silent where:
+
+- the `ROR` is fulfilled by an act, also when a permission lapses later;
+- the other side would not end in a breach, as where it is a permission or a ban;
+- the permission has a `LEST` written, `LEST FULFILLED` included, because then the lapse is meant;
+- the permission has no time, because then it does not lapse by itself.
+
+The note reads what the run has seen, and it has limits:
+
+- **With an input that nobody supplied, the note may stay silent**, also where the answer does not turn on that input: L4 then runs the sides of the `ROR` one after the other, and has no moment at which it could compare them.
+- The note names duties, so it is silent about a side that ends in a breach without one, as where only a ban was broken or a `BREACH` was written.
+- There is no note where the permission or the ban is only a part of its side: in a term (`EXPIRES`, `UNTIL`), in a `RAND`, an `EVERY` or another `ROR`, or after another obligation in a `HENCE` or a `LEST`.
+- There is no note where the other side has an `ROR` of its own that is not fulfilled yet: a duty missed in one side of that `ROR` may be no part of the breach.
+  So of `a ROR b ROR c`, which L4 reads as `a ROR (b ROR c)`, there is no note with the permission as `a`; with the permission as `b` or `c`, the note names the duty beside it and not the one in `a`.
+- There is no note in a file that asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like), nor in one that reads the record (`RECALL`, `RECALL ALL`, of the official record or of any party's), nor in a file that imports one of these.
+  There the other side can have read what the permission's side did, and L4 cannot tell how it would have gone without that.
+- Where the whole `ROR` is in a term that ends before the permission lapses, the term ends the `ROR`, and there is no note.
+- There is no note where L4 cannot tell how the other side would end: it needs a request to a server or a variable of the computer (`ENV`), or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
+  All these runs together take at most 2,000,000 steps in one directive, and a tenth of that where a limit on time or memory is set, as the service always does; a note says so if that is reached.
+  The time these runs take does count towards the service's own time limit, which is on the clock.
+- In a chain of hundreds of duties, each in the `LEST` of the one before, the note may call a duty open without saying that others were missed before it, or be missing.
+- `l4 explore` and `l4 lts` do not print the note.
+- A run that is cut into calls, as a service client cuts it, gives the same note except for the line numbers, which a later call may not have, as long as the first call ends no later than the duty's own deadline.
+  A first call that ends after the duty's miss and before the permission lapses leaves the second call with the permission alone, because an answer leaves out a side that is lost while the other still waits, and the second call prints no note.
+  If the remedy of the missed duty is still running, the second call names only the remedy.
+  The file below holds both traces with their present answers.
+
+[When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) says what to write for each kind of clause.
+The file [ror-exit-note.l4](../../../jl4/examples/ok/ror-exit-note/ror-exit-note.l4) runs each case and each silence.
+
 ---
 
 <a id="eval-too-many-open-obligations"></a>

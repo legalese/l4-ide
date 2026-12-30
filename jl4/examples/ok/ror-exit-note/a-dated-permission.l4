@@ -1,0 +1,10 @@
+-- The days of the note are dates where the trace is dated.
+
+IMPORT prelude
+IMPORT daydate
+DECLARE Party IS ONE OF Landlord, Ann
+DECLARE Action IS ONE OF terminate, repair, pay
+GIVETH A DEONTIC Party Action
+c MEANS (PARTY Landlord MAY terminate WITHIN 20) ROR (PARTY Ann MUST repair WITHIN 5 LEST (PARTY Ann MUST pay WITHIN 30))
+#TRACE c AT (DATE_FROM_DMY 28 2 2028) WITH
+  (WAITUNTIL (DATE_FROM_DMY 1 1 2029))

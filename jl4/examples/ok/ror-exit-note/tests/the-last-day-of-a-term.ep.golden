@@ -1,0 +1,71 @@
+-- The permission is in a term, so there is no note, whatever follows the term.
+-- Here the permission lapses on the last day of the term, or before it, or never by itself.
+
+IMPORT prelude
+DECLARE Party IS ONE OF Landlord, Tenant, Ann, Bob
+DECLARE Action IS ONE OF terminate, repair, refund, pay
+GIVETH A DEONTIC Party Action
+s MEANS PARTY Ann MUST repair WITHIN 30
+-- what follows the term, begins on the day the permission lapses, which is the term's last day
+GIVETH A DEONTIC Party Action
+over MEANS
+  EXPIRES ON 1
+    PARTY Tenant MUST refund WITHIN 25
+GIVETH A DEONTIC Party Action
+pOver MEANS
+  EXPIRES ON 8 HENCE over
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (pOver ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+pOver2 MEANS
+  EXPIRES ON 8 HENCE over
+    PARTY Landlord MAY terminate WITHIN 80
+#TRACE (pOver2 ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+pDuty MEANS
+  EXPIRES ON 8 HENCE (PARTY Tenant MUST refund WITHIN 25)
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (pDuty ROR s) AT 0 WITH
+  (WAITUNTIL 9)
+#TRACE pDuty AT 0 WITH
+  (WAITUNTIL 9)
+#TRACE pOver AT 0 WITH
+  (WAITUNTIL 9)
+#TRACE pOver AT 0 WITH
+  (WAITUNTIL 7)
+-- a condition that turns on what was recorded
+GIVEN n IS A NUMBER
+GIVETH A DEONTIC Party Action
+owedIf MEANS IF n > 3 THEN (PARTY Tenant MUST refund WITHIN 25) ELSE FULFILLED
+GIVETH A DEONTIC Party Action
+pIf MEANS
+  EXPIRES ON 8 HENCE (owedIf 2)
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (pIf ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+pIfDuty MEANS
+  EXPIRES ON 8 HENCE (owedIf 5)
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (pIfDuty ROR s) AT 0 WITH
+  (WAITUNTIL 9)
+-- the permission lapses earlier than the last day, and what follows the term is over at once
+GIVETH A DEONTIC Party Action
+pEarly MEANS
+  EXPIRES ON 8 HENCE over
+    PARTY Landlord MAY terminate WITHIN 5
+#TRACE (pEarly ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+-- an ending act that comes on the day the permission lapses
+GIVETH A DEONTIC Party Action
+pAct MEANS
+  UNTIL PARTY Tenant DOES pay HENCE over
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (pAct ROR s) AT 0 WITH
+  PARTY Tenant DOES pay AT 8
+  (WAITUNTIL 100)
+#TRACE (pAct ROR s) AT 0 WITH
+  PARTY Tenant DOES pay AT 9
+  (WAITUNTIL 100)

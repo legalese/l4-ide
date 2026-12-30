@@ -1,0 +1,33 @@
+-- Who owes the duty that fell away: the note names a party as an answer does, also one that is a record, a member of a group or an argument of the rule.
+IMPORT prelude
+DECLARE Actor IS ONE OF
+    Landlord HAS name IS A STRING
+    Tenant   HAS name IS A STRING
+DECLARE Action IS ONE OF terminate, repair, fix
+theLandlord MEANS Landlord OF "Ms Ng"
+tenants     MEANS LIST (Tenant OF "Alice"), (Tenant OF "Bob"), (Tenant OF "Carol")
+GIVETH A DEONTIC Actor Action
+g MEANS EVERY Tenant t IN tenants MUST repair WITHIN 30
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR g) AT 0 WITH
+  (WAITUNTIL 1000)
+#TRACE g AT 0 WITH
+  (WAITUNTIL 1000)
+-- one party written out
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (PARTY (Tenant OF "Alice") MUST repair WITHIN 5)) AT 0 WITH
+  (WAITUNTIL 1000)
+alice MEANS Tenant OF "Alice"
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (PARTY alice MUST repair WITHIN 5)) AT 0 WITH
+  (WAITUNTIL 1000)
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (PARTY alice MUST repair WITHIN 25)) AT 0 WITH
+  PARTY theLandlord DOES fix AT 2
+  (WAITUNTIL 1000)
+GIVEN who IS AN Actor
+GIVETH A DEONTIC Actor Action
+r MEANS PARTY who MUST repair WITHIN 25
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (r alice)) AT 0 WITH
+  (WAITUNTIL 1000)
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (r (Tenant OF "Alice"))) AT 0 WITH
+  (WAITUNTIL 1000)
+#TRACE ((PARTY theLandlord MAY terminate WITHIN 20) ROR (r (Tenant OF "Alice"))) AT 0 WITH
+  PARTY theLandlord DOES fix AT 2
+  (WAITUNTIL 1000)

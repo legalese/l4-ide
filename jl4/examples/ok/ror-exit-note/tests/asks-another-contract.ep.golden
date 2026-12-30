@@ -1,0 +1,93 @@
+-- A side can run another contract (EVALTRACE) to find a day, a party, a condition or what it owes.
+-- The note speaks of the contract that is run, and of the inner one by its own clock.
+
+IMPORT prelude
+DECLARE Party IS ONE OF Landlord, Tenant, Ann, Bob, Cat
+DECLARE Action IS ONE OF
+  terminate
+  repair
+  fix
+  sign
+  pay HAS amount IS A NUMBER
+GIVETH A DEONTIC Party Action
+perm MEANS PARTY Landlord MAY terminate WITHIN 20
+GIVETH A DEONTIC Party Action
+duty MEANS PARTY Ann MUST repair WITHIN 6
+GIVETH A DEONTIC Party Action
+choice MEANS (PARTY Bob MAY fix WITHIN 4) ROR (PARTY Cat MUST repair WITHIN 9)
+-- an EVALTRACE in a deadline, a guard, a party and an IF, of the losing side
+`days` MEANS
+  CONSIDER (EVALTRACE duty 0 (LIST (WAITUNTIL 100)))
+    WHEN FULFILLED THEN 5
+    OTHERWISE 25
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+okay MEANS
+  CONSIDER (EVALTRACE choice 0 (LIST (WAITUNTIL n)))
+    WHEN FULFILLED THEN TRUE
+    OTHERWISE FALSE
+GIVETH A Party
+someone MEANS
+  CONSIDER (EVALTRACE choice 0 (LIST (WAITUNTIL 100)))
+    WHEN FULFILLED THEN Bob
+    OTHERWISE Cat
+GIVETH A DEONTIC Party Action
+inDays MEANS PARTY Tenant MUST repair WITHIN `days`
+GIVETH A DEONTIC Party Action
+guarded MEANS PARTY Tenant MUST pay n PROVIDED okay n WITHIN 30
+GIVETH A DEONTIC Party Action
+party1 MEANS PARTY someone MUST repair WITHIN 30
+#TRACE (perm ROR inDays) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR guarded) AT 0 WITH
+  PARTY Tenant DOES pay 7 AT 3
+  (WAITUNTIL 100)
+#TRACE (perm ROR guarded) AT 0 WITH
+  PARTY Tenant DOES pay 3 AT 3
+  (WAITUNTIL 100)
+#TRACE (perm ROR party1) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR party1) AT 0 WITH
+  PARTY Ann DOES sign AT 3
+  (WAITUNTIL 100)
+-- the inner contract is itself an ROR that a lapse fulfils, asked by the losing side, by the winning side, in a HENCE, in a LEST
+GIVETH A DEONTIC Party Action
+asks MEANS
+  CONSIDER (EVALTRACE choice 0 (LIST (WAITUNTIL 100)))
+    WHEN FULFILLED THEN (PARTY Tenant MUST repair WITHIN 30)
+    OTHERWISE FULFILLED
+GIVETH A DEONTIC Party Action
+asksP MEANS
+  CONSIDER (EVALTRACE choice 0 (LIST (WAITUNTIL 100)))
+    WHEN FULFILLED THEN perm
+    OTHERWISE FULFILLED
+#TRACE (perm ROR asks) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (asksP ROR (PARTY Ann MUST sign WITHIN 30)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR (PARTY Ann MUST sign WITHIN 9 HENCE asks)) AT 0 WITH
+  PARTY Ann DOES sign AT 4
+  (WAITUNTIL 100)
+#TRACE (perm ROR (PARTY Ann MUST sign WITHIN 9 LEST asks)) AT 0 WITH
+  (WAITUNTIL 100)
+-- one list of events for both
+evs MEANS LIST (PARTY Ann DOES sign AT 4), (WAITUNTIL 7), (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+asks2 MEANS
+  CONSIDER (EVALTRACE duty 0 evs)
+    WHEN FULFILLED THEN FULFILLED
+    OTHERWISE (PARTY Tenant MUST repair WITHIN 30)
+#EVAL EVALTRACE (perm ROR asks2) 0 evs
+#EVAL EVALTRACE (perm ROR (PARTY Ann MUST sign WITHIN 9 HENCE asks2)) 0 evs
+#EVAL EVALTRACE (perm ROR (PARTY Ann MUST fix WITHIN 9 LEST asks2)) 0 evs
+#EVAL EVALTRACE ((PARTY Landlord MAY terminate WITHIN 2) ROR (PARTY Ann MUST fix WITHIN 9 LEST asks2)) 0 evs
+-- the inner run holds the lapse of a side of the outer one: the same permission, the same list
+GIVETH A DEONTIC Party Action
+askperm MEANS
+  CONSIDER (EVALTRACE perm 0 evs)
+    WHEN FULFILLED THEN (PARTY Bob MUST sign WITHIN 40)
+    OTHERWISE BREACH
+#EVAL EVALTRACE (askperm ROR (PARTY Ann MUST repair WITHIN 60)) 0 (LIST (PARTY Bob DOES sign AT 20), (WAITUNTIL 100))
+#TRACE (askperm ROR (PARTY Ann MUST repair WITHIN 60)) AT 0 WITH
+  PARTY Bob DOES sign AT 20
+  (WAITUNTIL 100)

@@ -1,0 +1,14 @@
+executing contract `perm5` or `both` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm20` or `both` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `both` at 0 with the following events: `WAITUNTIL` with 100000
+executing contract `payOrLeave` at 0 with the following events: `WAITUNTIL` with 100000
+executing contract `perm20` or `payOrLeave` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `both` at 0 with the following events: party `Cat` did `leave` at 40 `WAITUNTIL` with 100000
+executing contract `perm20` or (`repairs` and `payOrStay`) at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm20` or (`repairs` and `payOrClean`) at 0 with the following events: `WAITUNTIL` with 100
+executing contract `repairs` and `payOrClean` at 0 with the following events: `WAITUNTIL` with 100000
+executing contract `perm20` or (`repairs` and `payOrWait`) at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm5` or (`repairs` and `payOrWait`) at 0 with the following events: `WAITUNTIL` with 100
+executing contract `perm28` or (`repairs` and `payOrWait`) at 0 with the following events: `WAITUNTIL` with 100
+executing contract `payOrWait` at 0 with the following events: `WAITUNTIL` with 100000
+executing contract `perm5` or (`repairs` and `payOrLeave`) at 0 with the following events: party `Cat` did `leave` at 3 `WAITUNTIL` with 100

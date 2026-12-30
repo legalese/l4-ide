@@ -1718,8 +1718,16 @@ answerOf res = case res.result of
 
 -- | What else a run reports and C2 compares: the ledger its RECORDs wrote, and
 -- the notes it raised (an act before its window opened, say).
+--
+-- The note that says what an @ROR@ fulfilled by a side that lapsed unused took with it
+-- ('L4.EvaluateLazy.Machine.rorExitNote') is compared without the line of the @ROR@: a call
+-- that goes on from a residual does not know where the @ROR@ was written, and says "The ROR
+-- was fulfilled at", not "The ROR at line 7 was fulfilled at". The lines of the permission and
+-- of the duties it does know, and they are compared.
 sidesOf :: EvalDirectiveResult -> Text
-sidesOf res = prettyNotes res.notes <> foldMap prettyLedger res.shownLedger
+sidesOf res = prettyNotes (map withoutRorLine res.notes) <> foldMap prettyLedger res.shownLedger
+  where
+    withoutRorLine n = maybe n (("The ROR" <>) . Text.dropWhile (`elem` ['0' .. '9'])) (Text.stripPrefix "The ROR at line " n)
 
 -- | The answer is an error. Until legalese/l4-ide#1315 the error of #1266 named the issue, and this
 -- looked for the name; #1315 removed that error, so the name is gone and any error counts.

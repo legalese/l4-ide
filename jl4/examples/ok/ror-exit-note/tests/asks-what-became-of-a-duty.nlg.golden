@@ -1,0 +1,8 @@
+executing contract `win` or `lose` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `lose` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `win` or `lose` at 0 with the following events: `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract `lose` at 0 with the following events: `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract `win` or party `Tenant` must `repair` has  within 5 lest `loseg` at 0 with the following events: `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 5 lest `loseg` at 0 with the following events: `WAITUNTIL` with 7 `WAITUNTIL` with 100
+executing contract `win` or `guarded` at 0 with the following events: party `Tenant` did `fix` at 4 `WAITUNTIL` with 100
+executing contract `guarded` at 0 with the following events: party `Tenant` did `fix` at 4 `WAITUNTIL` with 100

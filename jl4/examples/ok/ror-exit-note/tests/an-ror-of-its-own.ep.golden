@@ -1,0 +1,60 @@
+-- No note where the other side has an ROR of its own that is not fulfilled yet.
+-- A duty missed in one side of that ROR may be no part of the breach, because the other side of it is still open or is fulfilled later.
+-- A note on the inner ROR itself is still given.
+
+IMPORT prelude
+DECLARE Party IS ONE OF Landlord, Ann, Bob, Cat
+DECLARE Action IS ONE OF terminate, repair, pay, leave
+GIVETH A DEONTIC Party Action
+repairs MEANS PARTY Ann MUST repair WITHIN 30
+-- Cat must pay, or may leave at any time
+GIVETH A DEONTIC Party Action
+payOrLeave MEANS (PARTY Cat MUST pay WITHIN 10) ROR (PARTY Cat MAY leave)
+GIVETH A DEONTIC Party Action
+both MEANS repairs RAND payOrLeave
+GIVETH A DEONTIC Party Action
+perm5 MEANS PARTY Landlord MAY terminate WITHIN 5
+GIVETH A DEONTIC Party Action
+perm20 MEANS PARTY Landlord MAY terminate WITHIN 20
+#TRACE (perm5 ROR both) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm20 ROR both) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE both AT 0 WITH
+  (WAITUNTIL 100000)
+#TRACE payOrLeave AT 0 WITH
+  (WAITUNTIL 100000)
+#TRACE (perm20 ROR payOrLeave) AT 0 WITH
+  (WAITUNTIL 100)
+-- Cat leaves later: Ann's repair is all that is missed
+#TRACE both AT 0 WITH
+  PARTY Cat DOES leave AT 40
+  (WAITUNTIL 100000)
+-- the same with a ban that has no end
+GIVETH A DEONTIC Party Action
+payOrStay MEANS (PARTY Cat MUST pay WITHIN 10) ROR (PARTY Cat SHANT leave)
+#TRACE (perm20 ROR (repairs RAND payOrStay)) AT 0 WITH
+  (WAITUNTIL 100)
+-- the inner ROR has another duty with no day
+GIVETH A DEONTIC Party Action
+payOrClean MEANS (PARTY Cat MUST pay WITHIN 10) ROR (PARTY Bob MUST leave)
+#TRACE (perm20 ROR (repairs RAND payOrClean)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (repairs RAND payOrClean) AT 0 WITH
+  (WAITUNTIL 100000)
+-- the inner ROR is lost by one side when the outer one is fulfilled, and won later, alone, by a lapse
+GIVETH A DEONTIC Party Action
+payOrWait MEANS (PARTY Cat MUST pay WITHIN 10) ROR (PARTY Cat MAY leave WITHIN 25)
+#TRACE (perm20 ROR (repairs RAND payOrWait)) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+perm28 MEANS PARTY Landlord MAY terminate WITHIN 28
+#TRACE (perm5 ROR (repairs RAND payOrWait)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm28 ROR (repairs RAND payOrWait)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE payOrWait AT 0 WITH
+  (WAITUNTIL 100000)
+#TRACE (perm5 ROR (repairs RAND payOrLeave)) AT 0 WITH
+  PARTY Cat DOES leave AT 3
+  (WAITUNTIL 100)

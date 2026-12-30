@@ -1,0 +1,64 @@
+-- The party in the note is said as an answer says it: a record is written out, and a party that is worked out is named.
+
+IMPORT prelude
+DECLARE Role IS ONE OF landlord, tenant
+DECLARE Address HAS
+    street IS A STRING
+    unit   IS A NUMBER
+DECLARE Person HAS
+    name IS A STRING
+    role IS A Role
+    home IS AN Address
+    owes IS A LIST OF NUMBER
+DECLARE Action IS ONE OF
+  terminate
+  repair
+  pay HAS amount IS A NUMBER
+lee MEANS Person WITH
+    name IS "Lee"
+    role IS landlord
+    home IS Address WITH street IS "Hill St", unit IS (2 PLUS 3)
+    owes IS LIST 1, 2, 3
+kim MEANS Person WITH
+    name IS "Kim"
+    role IS tenant
+    home IS Address WITH street IS "Bay Rd", unit IS 7
+    owes IS LIST 4 TIMES 5, 6
+GIVEN r IS A Role
+GIVETH A Person
+`the person who is` MEANS IF r EQUALS landlord THEN lee ELSE kim
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+count MEANS IF n <= 0 THEN 0 ELSE 1 PLUS (count (n MINUS 1))
+GIVETH A Person
+`the slow one` MEANS IF (count 3000) EQUALS 3000 THEN kim ELSE lee
+GIVETH A DEONTIC Person Action
+perm MEANS PARTY lee MAY terminate WITHIN 10
+GIVETH A DEONTIC Person Action
+computed MEANS PARTY (`the person who is` tenant) MUST repair WITHIN 30
+GIVETH A DEONTIC Person Action
+slow MEANS PARTY `the slow one` MUST repair WITHIN 30
+GIVEN who IS A Person
+      n   IS A NUMBER
+GIVETH A DEONTIC Person Action
+given2 MEANS PARTY who MUST pay n WITHIN (n PLUS 4) LEST (PARTY (`the person who is` (who's role)) MUST repair WITHIN n)
+#TRACE (perm ROR computed) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE computed AT 0 WITH
+  (WAITUNTIL 5)
+#TRACE (perm ROR slow) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR (given2 (`the person who is` landlord) 3)) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE (perm ROR (given2 kim 30)) AT 0 WITH
+  PARTY lee DOES repair AT 3
+  (WAITUNTIL 100)
+-- the party of the winning side and the losing one swap by a group over records
+GIVETH A DEONTIC Person Action
+g MEANS
+  EVERY p IN (LIST lee, kim) MUST repair WITHIN 30
+    UPON EACH
+    LEST PARTY p MUST pay (p's home's unit) WITHIN 5
+#TRACE (perm ROR g) AT 0 WITH
+  PARTY kim DOES repair AT 4
+  (WAITUNTIL 100)

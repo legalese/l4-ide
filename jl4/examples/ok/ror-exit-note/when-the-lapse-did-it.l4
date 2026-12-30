@@ -1,0 +1,106 @@
+-- When is it the lapse that fulfilled the ROR?
+-- The note says so only where the permission is the whole of its side, and the ROR is fulfilled at the instant at which it lapses.
+-- A permission can lapse in a term that something follows: the lapse then fulfils nothing yet, because what follows the term is still to be done.
+-- So there is no note for a permission in a term.
+-- And a side can ask how another contract goes (EVALTRACE): what lapses or is missed there is no part of this one.
+DECLARE Party IS ONE OF Landlord, Tenant, Ann, Bob
+DECLARE Action IS ONE OF terminate, repair, compensate, refund, sublet, fix, pay
+GIVETH A DEONTIC Party Action
+pt MEANS
+  EXPIRES ON 10 HENCE (PARTY Tenant MUST refund WITHIN 5)
+    PARTY Landlord MAY terminate WITHIN 5
+GIVETH A DEONTIC Party Action
+s MEANS PARTY Landlord MUST repair WITHIN 30
+#TRACE (pt ROR s) AT 0 WITH
+  PARTY Tenant DOES refund AT 12
+  (WAITUNTIL 100)
+#TRACE (pt ROR s) AT 0 WITH
+  (WAITUNTIL 100)
+GIVETH A DEONTIC Party Action
+pu MEANS
+  UNTIL PARTY Tenant DOES sublet HENCE (PARTY Tenant MUST refund WITHIN 5)
+    PARTY Landlord MAY terminate WITHIN 5
+#TRACE (pu ROR s) AT 0 WITH
+  PARTY Tenant DOES sublet AT 3
+  PARTY Tenant DOES refund AT 7
+  (WAITUNTIL 100)
+#TRACE (pu ROR s) AT 0 WITH
+  PARTY Tenant DOES sublet AT 6
+  PARTY Tenant DOES refund AT 7
+  (WAITUNTIL 100)
+-- term ends on the same day as the permission
+GIVETH A DEONTIC Party Action
+pv MEANS
+  EXPIRES ON 5 HENCE (PARTY Tenant MUST refund WITHIN 5)
+    PARTY Landlord MAY terminate WITHIN 5
+#TRACE (pv ROR s) AT 0 WITH
+  PARTY Tenant DOES refund AT 7
+  (WAITUNTIL 100)
+-- term in term
+GIVETH A DEONTIC Party Action
+pw MEANS
+  EXPIRES ON 12 HENCE (PARTY Tenant MUST refund WITHIN 5)
+    EXPIRES ON 8
+      PARTY Landlord MAY terminate WITHIN 20
+#TRACE (pw ROR s) AT 0 WITH
+  PARTY Tenant DOES refund AT 14
+  (WAITUNTIL 100)
+-- a winning side with an inner ROR that a lapse settled, and an act after the term
+GIVETH A DEONTIC Party Action
+px MEANS
+  EXPIRES ON 12 HENCE (PARTY Tenant MUST refund WITHIN 5)
+    ((PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Tenant MUST compensate WITHIN 9))
+#TRACE (px ROR s) AT 0 WITH
+  PARTY Tenant DOES refund AT 14
+  (WAITUNTIL 100)
+-- a lapse in an ROR side that starts again (the permission then a duty by recursion)
+GIVETH A DEONTIC Party Action
+pz MEANS (PARTY Landlord MAY terminate WITHIN 5) RAND (PARTY Tenant MUST refund WITHIN 9)
+#TRACE (((PARTY Bob MAY terminate WITHIN 7) ROR pz) ROR s) AT 0 WITH
+  PARTY Tenant DOES refund AT 6
+  (WAITUNTIL 100)
+
+-- The same names in contracts that ask how another one goes.
+GIVETH A DEONTIC Party Action
+perm MEANS PARTY Landlord MAY terminate WITHIN 5
+GIVETH A DEONTIC Party Action
+other MEANS PARTY Landlord MUST pay WITHIN 6
+-- a side that asks what another run answers
+GIVETH A DEONTIC Party Action
+asks MEANS PARTY Bob MUST fix WITHIN 3 LEST next
+GIVETH A DEONTIC Party Action
+next MEANS CONSIDER (EVALTRACE perm 0 (LIST (WAITUNTIL 100)))
+  WHEN FULFILLED THEN (PARTY Bob MUST repair WITHIN 9)
+  OTHERWISE BREACH
+GIVETH A DEONTIC Party Action
+s2 MEANS PARTY Ann MUST repair WITHIN 30
+#TRACE (asks ROR s2) AT 0 WITH
+  PARTY Bob DOES repair AT 8
+  (WAITUNTIL 100)
+#TRACE (asks ROR s2) AT 0 WITH
+  (WAITUNTIL 100)
+-- the losing side asks another run, in which a duty of another contract is missed
+GIVETH A DEONTIC Party Action
+asks2 MEANS PARTY Bob MUST fix WITHIN 3 LEST next2
+GIVETH A DEONTIC Party Action
+next2 MEANS CONSIDER (EVALTRACE other 0 (LIST (WAITUNTIL 100)))
+  WHEN FULFILLED THEN FULFILLED
+  OTHERWISE (PARTY Bob MUST repair WITHIN 9)
+#TRACE ((PARTY Landlord MAY terminate WITHIN 20) ROR asks2) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE ((PARTY Landlord MAY terminate WITHIN 2) ROR asks2) AT 0 WITH
+  (WAITUNTIL 100)
+#TRACE asks2 AT 0 WITH
+  (WAITUNTIL 100)
+
+-- The same day: the permission lapses on the last day of the term, and what follows the term has nothing to ask.
+-- It is what follows that fulfils the ROR, so there is no note.
+GIVETH A DEONTIC Party Action
+`nothing after the term` MEANS
+  IF 1 GREATER THAN 2 THEN (PARTY Tenant MUST refund WITHIN 25) ELSE FULFILLED
+GIVETH A DEONTIC Party Action
+`both on day 8` MEANS
+  EXPIRES ON 8 HENCE `nothing after the term`
+    PARTY Landlord MAY terminate WITHIN 8
+#TRACE (`both on day 8` ROR s) AT 0 WITH
+  (WAITUNTIL 100)

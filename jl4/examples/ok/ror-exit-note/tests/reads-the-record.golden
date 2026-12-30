@@ -1,0 +1,63 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+reads-the-record.l4:15:1-18:18:
+  FULFILLED
+  Official record:
+    COMMIT `flag` IS TRUE   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:19:1-22:18:
+  FULFILLED
+reads-the-record.l4:24:1-26:18:
+  FULFILLED
+  Official record:
+    COMMIT `flag` IS TRUE   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:27:1-29:18:
+  FULFILLED
+reads-the-record.l4:37:1-38:18:
+  FULFILLED
+  Official record:
+    COMMIT `keeper` IS Bob   [source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:39:1-40:18:
+  FULFILLED
+  Official record:
+    COMMIT `keeper` IS Bob   [source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:41:1-43:18:
+  The two sides of an ROR read each other's records, so what the read saw depends on which side L4 runs first, not on when the record was made, and evaluation stops here. `whoever` read OFFICIAL's `keeper` at 0 (RECALL, line 32), and saw a record that `winp`, on the other side of the ROR, made at 2 (COMMIT, line 36): a record from the read's future. L4 runs the sides of an ROR in step, one event of the trace at a time: first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right, so a read and a record made at one instant while the sides take the same event, or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken, come in an order that need not be the order of their instants; at one instant the trace gives them no order at all. Rewrite the rule so that the side that reads the record also makes it, or make the record before the ROR starts. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `keeper` IS Bob   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:44:1-46:17:
+  The two sides of an ROR read each other's records, so what the read saw depends on which side L4 runs first, not on when the record was made, and evaluation stops here. `whoever` read OFFICIAL's `keeper` at 0 (RECALL, line 32), and saw a record that `winp`, on the other side of the ROR, made at 2 (COMMIT, line 36): a record from the read's future. L4 runs the sides of an ROR in step, one event of the trace at a time: first the deadlines that the event shows have passed, in the order they passed, and then the event itself, each first on the left side and then on the right, so a read and a record made at one instant while the sides take the same event, or inside an EVERY … ONCE ALL HAVE, or an ROR run one side after the other, on one side, which go over events already taken, come in an order that need not be the order of their instants; at one instant the trace gives them no order at all. Rewrite the rule so that the side that reads the record also makes it, or make the record before the ROR starts. (smucclaw/l4-ide#1069.)
+  
+  Official record:
+    COMMIT `keeper` IS Bob   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:47:1-49:18:
+  FULFILLED
+  Official record:
+    COMMIT `keeper` IS Bob   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:50:1-52:18:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      100
+    surpassed the deadline of party
+      Ann
+    who had to do obligatory action
+      MUST repair
+    before their deadline, which was at
+      30
+reads-the-record.l4:58:1-59:18:
+  FULFILLED
+  Official record:
+    COMMIT `flag` IS TRUE   [source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:60:1-61:18:
+  FULFILLED
+reads-the-record.l4:75:1-77:18:
+  FULFILLED
+  Official record:
+    COMMIT `paid` IS TRUE   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+reads-the-record.l4:78:1-80:18:
+  FULFILLED
