@@ -2884,8 +2884,11 @@ export function createRuntime(opts) {
         return f64ToNum(memView.getFloat64(p, true));
       },
       __l4_to_datetime: (sPtrF) => {
-        const s = readCString(Number(f64ToU64(sPtrF)));
-        const t = Date.parse(s);
+        const s = readCString(Number(f64ToU64(sPtrF))).trim();
+        // Every clock here is in UTC; without a zone, Date.parse would read
+        // the time by the clock of the computer this runs on.
+        const zoned = /(Z|UTC|GMT|[+-]\d\d:?\d\d)$/i.test(s);
+        const t = Date.parse(zoned ? s : s + "Z");
         if (Number.isNaN(t)) return mbNothing();
         const p = allocBytes(16);
         memView.setFloat64(p, t / 1000, true);

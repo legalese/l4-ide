@@ -32,8 +32,8 @@ Every form below also takes a time zone as a last input, an IANA name such as `"
 | `Datetime` d m y        | DATETIME       | Midnight on that day                                 |
 | `Datetime` m y          | DATETIME       | Midnight on the 1st of the month                     |
 | `Datetime` y            | DATETIME       | Midnight on 1 January                                |
-| `Datetime` text         | MAYBE DATETIME | Reads ISO 8601 text such as `"2024-06-15T10:30:00Z"` |
-| `Datetime` text tz      | MAYBE DATETIME | The same, shown in the time zone `tz`                |
+| `Datetime` text         | MAYBE DATETIME | Reads ISO 8601 text, such as `"2024-06-15T10:30:00"` |
+| `Datetime` text tz      | MAYBE DATETIME | The same date and time, in the time zone `tz`        |
 
 The number forms take the day before the month, as in `Datetime 15 6 2024 10 30 0`.
 

@@ -99,7 +99,7 @@ GIVETH A MAYBE DATE
     WHEN RIGHT d THEN JUST d
     WHEN LEFT err THEN
         CONSIDER TODATETIME str
-        WHEN JUST dt THEN JUST (DATETIME_DATE dt)
+        WHEN JUST dt THEN TODATE (SUBSTRING (TRIM str) 0 10)
         WHEN NOTHING THEN NOTHING
 
 -- Date dt  -> extract date from DATETIME (ignores time and timezone)

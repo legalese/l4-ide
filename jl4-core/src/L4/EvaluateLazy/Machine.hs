@@ -37,11 +37,12 @@ module L4.EvaluateLazy.Machine
 , parseDateText
 , parseTimeText
 , parseDatetimeText
--- * The string readers JSONDECODE reads a DATE, a TIME and a DATETIME with,
--- for callers that must read what it reads (jl4-service's direct path).
+, datetimeFromText
+-- * The string readers JSONDECODE reads a DATE and a TIME with, for callers
+-- that must read what it reads (jl4-service's direct path). A DATETIME it reads
+-- as TODATETIME does.
 , jsonDateText
 , jsonTimeText
-, jsonDatetimeText
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
 , jsonForMessage
 , Config (..)
@@ -100,6 +101,7 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Print hiding (tryLoadTZ, tryLoadTZPure, formatDateTimeIso)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
 import L4.EvaluateLazy.DeonticStep hiding (Branch)
@@ -3422,17 +3424,11 @@ jsonValueToWHNFTyped jsonValue ty0 = do
             _ -> userException $ UserError $
                   "Expected JSON string for TIME field but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
-          -- DATETIME fields in JSON should be ISO-8601 strings with timezone
+          -- DATETIME fields in JSON should be ISO-8601 strings
           case jsonValue of
             Aeson.String s -> do
-              case jsonDatetimeText s of
-                -- a zone named in the string is the value's; otherwise the
-                -- document's, as for one written with Z or an offset
-                Just (utc, Just (zone, _)) -> pure $ ValDateTime utc zone
-                Just (utc, Nothing) -> do
-                  tc <- getTemporalContext
-                  let tzName = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
-                  pure $ ValDateTime utc tzName
+              readDatetimeText s >>= \case
+                Just datetime -> pure datetime
                 Nothing -> userException $ UserError $
                   "Could not parse datetime string '" <> s <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ"
             _ -> userException $ UserError $
@@ -4167,12 +4163,9 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeText str of
-        Just utc -> do
-          -- Use document timezone as default for the stored tz name
-          tc <- getTemporalContext
-          let tzName = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
-          dtRef <- allocateValue (ValDateTime utc tzName)
+      readDatetimeText str >>= \case
+        Just datetime -> do
+          dtRef <- allocateValue datetime
           continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
         Nothing ->
           continueBackward $ ValConstructor TypeCheck.nothingRef []
@@ -5397,9 +5390,9 @@ parseTimeText raw =
        , Just tod <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
        ]
 
--- | Parse an ISO-8601 datetime string to UTCTime
-parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText raw =
+-- | Parse an ISO-8601 datetime string that says how far its clocks are from UTC
+parseInstantText :: Text -> Maybe UTCTime
+parseInstantText raw =
   let trimmed = Text.strip raw
       formats =
         [ "%Y-%m-%dT%H:%M:%S%Z"
@@ -5419,7 +5412,7 @@ parseDatetimeText raw =
 
 -- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), a
 -- year, month and day whose month and day may have one digit
--- (@"2026-1-5"@), or the date as written of a string 'jsonDatetimeText'
+-- (@"2026-1-5"@), or the date as written of a string 'parseDatetimeText'
 -- reads (@"2026-01-31T10:30:00Z"@).
 --
 -- The forms beyond TODATE's are those jl4-service's direct path read before
@@ -5431,7 +5424,7 @@ jsonDateText :: Text -> Maybe Time.Day
 jsonDateText s =
   parseDateText s
     <|> looseYmd s
-    <|> (jsonDatetimeText s *> looseYmd (Text.take 10 s))
+    <|> (parseDatetimeText s *> looseYmd (Text.take 10 s))
 
 -- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
 -- hours, minutes and optionally seconds, each of one or two digits, with a
@@ -5459,31 +5452,59 @@ jsonTimeText s = parseTimeText s <|> do
     Just (' ', name) -> isJust (tryLoadTZPure name)
     _ -> False
 
--- | A DATETIME as JSONDECODE reads it: the instant, and the zone the string
--- names by name, with the time as written there. What TODATETIME reads
--- ('parseDatetimeText') has no zone name. So does a date and a time
--- (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by nothing, @Z@
--- or @UTC@, which is read in UTC; one whose time has seconds and is followed
--- by the name of a zone (@"2026-01-31 10:30:00 Asia/Singapore"@) is read in
--- that zone (see 'jsonDateText').
-jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeText s = ((, Nothing) <$> parseDatetimeText s) <|> do
+-- | What a string says of a DATETIME: the moment itself, or what clocks show
+-- then, in the time zone it names or, if it names none, in the file's.
+data DatetimeText
+  = Moment !UTCTime
+  | OnClocks !(Maybe Text) !LocalTime
+
+-- | A DATETIME as TODATETIME and JSONDECODE read it. An offset, @Z@ or @UTC@
+-- after the time says which moment it is ('parseInstantText'). A date and a time
+-- (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) with nothing after it is what
+-- clocks show, and so is one whose time has seconds and is followed by the name
+-- of a zone (@"2026-01-31 10:30:00 Asia/Singapore"@).
+parseDatetimeText :: Text -> Maybe DatetimeText
+parseDatetimeText raw = (Moment <$> parseInstantText s) <|> do
   day <- strictYmd (Text.take 10 s)
   (sep, afterDate) <- Text.uncons (Text.drop 10 s)
   if sep == 'T' || sep == ' ' then Just () else Nothing
   (tod, hasSeconds, zone) <- looseClock afterDate
   let written = LocalTime day tod
-  if zone `elem` ["", "Z", " UTC", "UTC"]
-    then Just (Time.UTCTime day (timeOfDayToTime tod), Nothing)
-    else case Text.uncons zone of
-      Just (' ', name)
-        | hasSeconds, Just tz <- tryLoadTZPure name ->
-            Just (TZ.localTimeToUTCTZ tz written, Just (name, written))
-      _ -> Nothing
+  case zone of
+    "" -> Just (OnClocks Nothing written)
+    _ | zone `elem` ["Z", " UTC", "UTC"] -> Just (Moment (Time.localTimeToUTC Time.utc written))
+      | hasSeconds, Just name <- Text.stripPrefix " " zone, isJust (tryLoadTZPure name) -> Just (OnClocks (Just name) written)
+      | otherwise -> Nothing
  where
+  s = Text.strip raw
   strictYmd t = case Text.splitOn "-" t of
     [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
     _ -> Nothing
+
+-- | The DATETIME that a string stands for, if it reads as one: in the time zone
+-- that it names, or in the document's, or in UTC if that sets none.
+readDatetimeText :: Text -> Machine (Maybe WHNF)
+readDatetimeText s = for (parseDatetimeText s) \written -> do
+  tc <- getTemporalContext
+  let document = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
+  case written of
+    Moment utc -> pure (ValDateTime utc document)
+    OnClocks named shown -> do
+      let zone = fromMaybe document named
+      case tryLoadTZPure zone of
+        Just tz -> pure (ValDateTime (TZ.localTimeToUTCTZ tz shown) zone)
+        Nothing -> userException $ UserError $ "Could not load timezone: " <> zone
+
+-- | The DATETIME that a string stands for, as an expression, for a caller that
+-- writes its inputs into one: which moment it is depends on the file it is
+-- evaluated in. The string must read as one ('parseDatetimeText').
+datetimeFromText :: Text -> Expr Resolved
+datetimeFromText s =
+  Consider emptyAnno (App emptyAnno TypeCheck.toDatetimeRef [Lit emptyAnno (StringLit emptyAnno s)])
+    [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno TypeCheck.justRef [PatVar emptyAnno (Def unique name)])) (App emptyAnno (Ref name unique name) []) ]
+ where
+  name = MkName emptyAnno (PreDef "the date and time")
+  unique = MkUnique 't' 0 builtinUri
 
 -- | A year of four digits, and a month and a day of one or two, separated by
 -- hyphens, that make a date.
