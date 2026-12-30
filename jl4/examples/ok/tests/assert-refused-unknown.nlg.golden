@@ -9,3 +9,4 @@ the following must refuse: `x` and `FALSE`
 the following must refuse: `x` or `TRUE`
 the following must refuse: list of `x` and `TRUE`
 the following must refuse: `x` and the model refuses to answer: not modelled because “not modelled”
+the following must refuse: the model refuses to answer: not modelled and `x` because “not modelled”

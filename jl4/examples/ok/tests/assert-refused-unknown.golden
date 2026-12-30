@@ -85,3 +85,5 @@ assert-refused-unknown.l4:32:1-69:
   I could not continue evaluating, because I needed to know the value of
     x
   but it is an assumed term.
+assert-refused-unknown.l4:35:1-69:
+  assertion satisfied
