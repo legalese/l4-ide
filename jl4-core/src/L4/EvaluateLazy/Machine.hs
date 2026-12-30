@@ -15152,6 +15152,16 @@ impossibleOffset raw = do
         <> " Write an offset such as +08:00, or Z for UTC."
     else Nothing
 
+-- | Whether an offset written as a sign, hours and minutes is one a clock has,
+-- by the range 'impossibleOffset' refuses outside of: the readers of a TIME and
+-- of a date with a time after it, which read no instant, ask it of what they
+-- read, so that none of them reads an offset that another refuses
+-- (legalese/l4-ide#1618).
+offsetHasClock :: Char -> Int -> Int -> Bool
+offsetHasClock sign hours minutes = minutes <= 59 && total >= -12 * 60 && total <= 14 * 60
+ where
+  total = (if sign == '-' then negate else id) (hours * 60 + minutes)
+
 -- | An offset in seconds as @+08:00@ or @-05:00@, and with its seconds when it
 -- has some (@+06:55:25@).
 offsetText :: Int -> Text
@@ -15263,9 +15273,12 @@ directDateText s =
 -- ('knownTZ'), because the name is input text (decided by Claude 2026-12-05,
 -- pending Meng's review). Only the form is checked and no instant is read,
 -- so a local time the zone skips or has twice is a form like any other, as it
--- was on main. 'directDateText' reads the date of such a string.
+-- was on main. 'directDateText' reads the date of such a string. A string
+-- whose offset no clock has (@+80:00@) is not a form, as 'readDatetimeText'
+-- refuses it (legalese/l4-ide#1618; decided by Claude 2026-12-30, pending
+-- Meng's review: this refuses what was read).
 mainDatetimeForm :: Text -> Bool
-mainDatetimeForm s = any parses formats || isJust loose
+mainDatetimeForm s = isNothing (impossibleOffset s) && (any parses formats || isJust loose)
  where
   trimmed = Text.unpack (Text.strip s)
   parses fmt = isJust (TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt trimmed :: Maybe UTCTime)
@@ -15323,14 +15336,18 @@ directTimeText s = parseTimeText s <|> do
     else Nothing
  where
   -- a negative offset was refused until review of #779, 2026-11-25
+  -- an offset no clock has (@+80:00@, @+08:75@) is refused, as
+  -- 'readDatetimeText' refuses it (legalese/l4-ide#1618; decided by Claude
+  -- 2026-12-30, pending Meng's review: this refuses what was read)
   isOffset r = case Text.uncons r of
-    Just (sign, o) | sign == '+' || sign == '-' -> isHhMm o
+    Just (sign, o) | sign == '+' || sign == '-' -> maybe False (uncurry (offsetHasClock sign)) (hoursMinutes o)
     _ -> False
-  isHhMm o = case Text.splitOn ":" o of
-    [h, m] -> twoDigits h && twoDigits m
-    [hm] -> Text.length hm == 4 && Text.all Char.isDigit hm
-    _ -> False
+  hoursMinutes o = case Text.splitOn ":" o of
+    [h, m] | twoDigits h && twoDigits m -> Just (digitsOf h, digitsOf m)
+    [hm] | Text.length hm == 4 && Text.all Char.isDigit hm -> Just (digitsOf (Text.take 2 hm), digitsOf (Text.drop 2 hm))
+    _ -> Nothing
   twoDigits t = Text.length t == 2 && Text.all Char.isDigit t
+  digitsOf = Text.foldl' (\a c -> a * 10 + Char.digitToInt c) 0
   -- looked up in the list compiled into the binary, which opens no file,
   -- because the name is input text ('knownTZ')
   isZoneName r = case Text.uncons r of
