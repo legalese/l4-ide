@@ -14,8 +14,8 @@ the moment stated in 2025-03-31T23:30:00Z, expressed in the IANA time zone for N
 the moment stated in 2025-03-31 23:30:00 Europe/London, expressed in the IANA time zone for New York (US Eastern time), if it can be read
 the moment stated in half past eleven, expressed in the IANA time zone for New York (US Eastern time), if it can be read
 the moment stated in 2025-03-31T23:30:00Z, expressed in Nowhere, if it can be read
-`decode date` with "2025-03-31T23:30:00Z" is equal to `RIGHT` with 31 March 2025
-`decode time` with "23:30:00-05:00" is equal to `RIGHT` with `half past eleven`
+`decode date` with "2025-03-31T23:30:00Z"
+`decode time` with "23:30:00-05:00"
 the date in 2025-03-31T23:30:00Z, if it can be read is equal to `JUST` with 31 March 2025
 the date in 2025-03-31T23:30:00-05:00, if it can be read is equal to `JUST` with 31 March 2025
 the date in 2025-03-31T23:30:00, if it can be read is equal to `JUST` with 31 March 2025

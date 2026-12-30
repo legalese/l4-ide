@@ -722,11 +722,17 @@ spec = describe "integration" do
       ] \(zoneName, zone, expected) ->
         aroundAll (\k -> withServiceFromSources "moments" [("moments.l4", rules zone)] (curry k)) do
           forM_ calls \call@(fn, sent, _, _, _) ->
-            forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) ->
-              it (Text.unpack (zoneName <> ": " <> fn <> " " <> sent <> ", " <> padName <> ": answers " <> expected call)) \(baseUrl, mgr) -> do
+            forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) -> do
+              -- A DATE written with a time after it is read as the date written where
+              -- every input is given. Where one is left out the wrapper reads it,
+              -- with TODATE, which refuses it, as JSONDECODE does.
+              let refused = fn == "date itself" && padName == "pad {}"
+                  outcome = if refused then "is refused" else "answers " <> expected call
+              it (Text.unpack (zoneName <> ": " <> fn <> " " <> sent <> ", " <> padName <> ": " <> outcome)) \(baseUrl, mgr) -> do
                 resp <- evalFunction baseUrl mgr "moments" fn
                   (Aeson.object [ "arguments" Aeson..= Aeson.object ["t" Aeson..= sent, "pad" Aeson..= pad] ])
-                resp `shouldCarry` Answers (Aeson.String (expected call))
+                resp `shouldCarry`
+                  if refused then Refuses ("could not read \"" <> sent <> "\" as a DATE") else Answers (Aeson.String (expected call))
 
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do

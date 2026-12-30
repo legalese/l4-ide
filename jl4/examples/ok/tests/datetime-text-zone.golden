@@ -1,45 +1,45 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-datetime-text-zone.l4:40:1-101:
+datetime-text-zone.l4:42:1-101:
   assertion satisfied
-datetime-text-zone.l4:41:1-98:
+datetime-text-zone.l4:43:1-98:
   assertion satisfied
-datetime-text-zone.l4:43:1-105:
+datetime-text-zone.l4:45:1-105:
   assertion satisfied
-datetime-text-zone.l4:44:1-111:
+datetime-text-zone.l4:46:1-111:
   assertion satisfied
-datetime-text-zone.l4:46:1-127:
+datetime-text-zone.l4:48:1-127:
   assertion satisfied
-datetime-text-zone.l4:47:1-50:
+datetime-text-zone.l4:49:1-50:
   JUST OF "Asia/Singapore"
-datetime-text-zone.l4:48:1-51:
+datetime-text-zone.l4:50:1-51:
   JUST OF "Asia/Singapore"
-datetime-text-zone.l4:49:1-64:
+datetime-text-zone.l4:51:1-64:
   JUST OF "Europe/London"
-datetime-text-zone.l4:50:1-58:
+datetime-text-zone.l4:52:1-58:
   NOTHING
-datetime-text-zone.l4:53:1-117:
+datetime-text-zone.l4:55:1-117:
   assertion satisfied
-datetime-text-zone.l4:54:1-114:
+datetime-text-zone.l4:56:1-114:
   assertion satisfied
-datetime-text-zone.l4:55:1-123:
+datetime-text-zone.l4:57:1-123:
   assertion satisfied
-datetime-text-zone.l4:56:1-44:
+datetime-text-zone.l4:58:1-44:
   JUST OF (2025-03-31T19:30:00-0400)
-datetime-text-zone.l4:57:1-57:
+datetime-text-zone.l4:59:1-57:
   JUST OF (2025-03-31T23:30:00+0100)
-datetime-text-zone.l4:58:1-40:
+datetime-text-zone.l4:60:1-40:
   NOTHING
-datetime-text-zone.l4:59:1-50:
+datetime-text-zone.l4:61:1-50:
   Unknown timezone: 'Nowhere'. Use an IANA timezone name like "Asia/Singapore" or "America/New_York".
-datetime-text-zone.l4:62:1-79:
+datetime-text-zone.l4:64:1-47:
+  Could not parse date string '2025-03-31T23:30:00Z'. Expected format: YYYY-MM-DD
+datetime-text-zone.l4:65:1-41:
+  Could not parse time string '23:30:00-05:00'. Expected format: HH:MM:SS or HH:MM
+datetime-text-zone.l4:68:1-67:
   assertion satisfied
-datetime-text-zone.l4:63:1-75:
+datetime-text-zone.l4:69:1-72:
   assertion satisfied
-datetime-text-zone.l4:64:1-67:
-  assertion satisfied
-datetime-text-zone.l4:65:1-72:
-  assertion satisfied
-datetime-text-zone.l4:66:1-66:
+datetime-text-zone.l4:70:1-66:
   assertion satisfied

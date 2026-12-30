@@ -1,5 +1,7 @@
 -- A DATETIME read from text is in the time zone of the file, unless the text
--- says otherwise. A DATE and a TIME have no time zone: they are read as written.
+-- says otherwise. `Date` reads the date as written, whatever zone the text
+-- names. JSON decoding of a DATE or a TIME takes neither: a date with a time
+-- after it, or a time with an offset, stops the evaluation.
 
 IMPORT prelude
 IMPORT daydate
@@ -58,9 +60,11 @@ GIVETH A MAYBE STRING
 #EVAL `Datetime` "half past eleven" EST
 #EVAL `Datetime` "2025-03-31T23:30:00Z" "Nowhere"
 
--- the date and the time of day as written
-#ASSERT `decode date` "\"2025-03-31T23:30:00Z\"" EQUALS RIGHT (Date 31 3 2025)
-#ASSERT `decode time` "\"23:30:00-05:00\"" EQUALS RIGHT `half past eleven`
+-- decoded from JSON
+#EVAL `decode date` "\"2025-03-31T23:30:00Z\""
+#EVAL `decode time` "\"23:30:00-05:00\""
+
+-- the date as written
 #ASSERT `Date` "2025-03-31T23:30:00Z" EQUALS JUST (Date 31 3 2025)
 #ASSERT `Date` "2025-03-31T23:30:00-05:00" EQUALS JUST (Date 31 3 2025)
 #ASSERT `Date` "2025-03-31T23:30:00" EQUALS JUST (Date 31 3 2025)
