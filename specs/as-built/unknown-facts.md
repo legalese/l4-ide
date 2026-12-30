@@ -69,6 +69,9 @@ GIVETH A BOOLEAN
   A batch row has the `status` `undetermined`, the next row is run, and the exit status is 1.
 - B8. Once an unknown has met an operator, 250,000 machine steps are left; then the directive waits for the unknowns met, even if they no longer matter, without saying why.
 
+- B9. `#ASSERT REFUSED e`, where `e` waits for an unknown, is undetermined, exit status 1, and names what it needs, as `#ASSERT e` is: `#ASSERT REFUSED x`, `#ASSERT REFUSED (x AND TRUE)`.
+  It said that the expression "produced a value" until 2026-12-30 (legalese/l4-ide#1609); it produced none.
+  Where the known side decides, `e` is a value and the assertion fails: `#ASSERT REFUSED (x AND FALSE)` (on `main` it waits).
 ## How a fact comes to be unknown
 
 In `l4 run`: an `ASSUME` or, on `unstable`, an input under a section heading, that nobody supplies.
@@ -92,8 +95,6 @@ Ruled, and parked by Meng until a user asks, so waiting today: `x OR NOT x` and 
 
 ## Known faults
 
-- `l4 batch` calls an unknown that is itself the answer a success, `"result":"<assumed:late>"` with exit status 0: `late AND k GREATER THAN 1`, `late` an `ASSUME` in a `WHERE` (legalese/l4-ide#1605).
-- `#ASSERT REFUSED x` fails with "the expression produced a value"; `main` rightly waits (legalese/l4-ide#1609).
 - `#TRACE c AT n`, or an event `AT n`, is an internal error, on both (#1613).
 - `l EQUALS k`, with `k MEANS LIST 1`, keeps only if `k` was read before.
 - The editor marks a waiting `#ASSERT` red, even if `l4 prove` proves it (legalese/l4-ide#1295).

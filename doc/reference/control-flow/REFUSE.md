@@ -148,6 +148,10 @@ different reason than `BECAUSE` named. An expression that RAISES is reported as 
 refusal — an error is not a refusal, and conflating them would destroy the distinction the
 directive exists to test.
 
+An `#ASSERT REFUSED` whose expression waits for a fact that nobody supplied, such as an `ASSUME`d `x` that nothing gives a value, is neither failed nor satisfied.
+It reports `assertion could not be evaluated:` and names what it needs, as a plain `#ASSERT` of the same expression does, because the expression has produced no value and the assertion cannot say whether it would refuse.
+An expression that is decided without the missing fact is judged as it always was: `#ASSERT REFUSED (x AND FALSE)` fails, because `x AND FALSE` is `FALSE` whatever `x` is.
+
 When an `#ASSERT REFUSED` fails or could not be evaluated, `l4 run` exits with a non-zero code, as it does for any failed `#ASSERT`.
 
 ## What each surface prints

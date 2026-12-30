@@ -1,0 +1,11 @@
+the following must refuse: `x`
+the following must refuse: `x` because “some reason”
+the following must refuse: not `x`
+the following must refuse: `x` and `TRUE`
+the following must refuse: `x` or `FALSE`
+the following must refuse: `n` is greater than 1
+the following must refuse: the sum of `n` and 1
+the following must refuse: `x` and `FALSE`
+the following must refuse: `x` or `TRUE`
+the following must refuse: list of `x` and `TRUE`
+the following must refuse: `x` and the model refuses to answer: not modelled because “not modelled”

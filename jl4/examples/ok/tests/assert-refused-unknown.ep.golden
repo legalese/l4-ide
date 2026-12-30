@@ -1,0 +1,32 @@
+-- #ASSERT REFUSED of an expression that waits for a fact nobody supplied cannot say whether the
+-- expression would refuse: it has produced no value, so "the expression produced a value" was not
+-- true of it (legalese/l4-ide#1609). It is undetermined, as a plain #ASSERT of the same expression
+-- is, and names what it needs.
+-- An expression the known side of a connective decides is a value whatever the unknown is, and
+-- fails as any value does.
+-- `l4 run` EXITS 1 ON THIS FILE, BY DESIGN: an undetermined directive fails the run.
+-- Decided by Claude 2026-12-30, pending Meng's review: this replaces row 72 of
+-- UNKNOWN-EVALUATION-SPEC ("failed", which said that the expression produced a value).
+IMPORT prelude
+
+ASSUME x IS A BOOLEAN
+ASSUME n IS A NUMBER
+
+-- undetermined: a bare unknown, with and without a reason, and under NOT
+#ASSERT REFUSED x
+#ASSERT REFUSED x BECAUSE "some reason"
+#ASSERT REFUSED NOT x
+
+-- undetermined: an expression that still depends on an unknown
+#ASSERT REFUSED (x AND TRUE)
+#ASSERT REFUSED (x OR FALSE)
+#ASSERT REFUSED (n GREATER THAN 1)
+#ASSERT REFUSED (n PLUS 1)
+
+-- failed: a value, because the known side decides it, or because the unknown is only below its root
+#ASSERT REFUSED (x AND FALSE)
+#ASSERT REFUSED (x OR TRUE)
+#ASSERT REFUSED (LIST x, TRUE)
+
+-- satisfied: a refusal, which an unknown beside it does not change
+#ASSERT REFUSED (x AND REFUSE "not modelled") BECAUSE "not modelled"

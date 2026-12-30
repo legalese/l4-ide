@@ -443,12 +443,13 @@ The first passes when the rule refuses at all. The second also requires the mess
 
 The outcomes you will see, printed where that instruction's result goes:
 
-| You wrote                       | What happened             | What it reports                                                             |
-| ------------------------------- | ------------------------- | --------------------------------------------------------------------------- |
-| `#ASSERT REFUSED e`             | the rule refused          | `assertion satisfied`                                                       |
-| `#ASSERT REFUSED e`             | the rule produced a value | `assertion failed: expected a refusal, but the expression produced a value` |
-| `#ASSERT REFUSED e BECAUSE "x"` | the rule refused with "y" | `assertion failed: expected the refusal "x", got "y"`                       |
-| `#ASSERT e` or `#ASSERT NOT e`  | the rule refused          | `assertion refused:` followed by the refusal's own two lines                |
+| You wrote                       | What happened                               | What it reports                                                             |
+| ------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------- |
+| `#ASSERT REFUSED e`             | the rule refused                            | `assertion satisfied`                                                       |
+| `#ASSERT REFUSED e`             | the rule produced a value                   | `assertion failed: expected a refusal, but the expression produced a value` |
+| `#ASSERT REFUSED e BECAUSE "x"` | the rule refused with "y"                   | `assertion failed: expected the refusal "x", got "y"`                       |
+| `#ASSERT REFUSED e`             | the answer waits for a fact nobody supplied | `assertion could not be evaluated:` and what it needs                       |
+| `#ASSERT e` or `#ASSERT NOT e`  | the rule refused                            | `assertion refused:` followed by the refusal's own two lines                |
 
 That last row holds whether or not you wrote `NOT`: `NOT` has to look at what it is negating, so negation cannot convert a refusal into a verdict either. A **failed** assertion says your rule disagrees with your expectation. A **refused** assertion says the question never got as far as an answer — a different problem, with a different fix, and sometimes exactly what you wanted.
 
