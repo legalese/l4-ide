@@ -78,7 +78,6 @@ library l4-cli
     L4.Cli.Common
     L4.Cli.Coverage
     L4.Cli.CoverageEngine
-    L4.Cli.CoverageReport
     L4.Cli.ProveShared
     L4.Cli.Style
     L4.Cli.Deploy
