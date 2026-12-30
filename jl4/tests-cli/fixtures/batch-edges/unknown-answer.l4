@@ -1,0 +1,45 @@
+-- An answer that is a fact nobody supplied, whole or inside a record or a list
+-- (legalese/l4-ide#1605). Each `late` is an ASSUME inside a WHERE, so it is no
+-- input of its rule, and a row cannot supply it.
+DECLARE Account HAS flag IS A BOOLEAN, amount IS A NUMBER
+
+@export Whether interest is due
+GIVEN k IS A NUMBER
+GIVETH A BOOLEAN
+`interest is due` MEANS late AND k GREATER THAN 1
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+@export Whether interest is due, the other way round
+GIVEN k IS A NUMBER
+GIVETH A BOOLEAN
+`interest is due again` MEANS k GREATER THAN 1 AND late
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+@export The account
+GIVEN k IS A NUMBER
+GIVETH AN Account
+`the account` MEANS Account late k
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+@export The flags
+GIVEN k IS A NUMBER
+GIVETH A LIST OF BOOLEAN
+`the flags` MEANS LIST late, k GREATER THAN 1
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+-- decided by what is known: FALSE whatever `late` is
+@export Whether interest is due at a high rate
+GIVEN k IS A NUMBER
+GIVETH A BOOLEAN
+`interest is due at a high rate` MEANS late AND k GREATER THAN 10
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+@export Whether k is over one
+GIVEN k IS A NUMBER
+GIVETH A BOOLEAN
+`k is over one` MEANS k GREATER THAN 1

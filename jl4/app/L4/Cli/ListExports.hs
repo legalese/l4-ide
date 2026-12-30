@@ -342,7 +342,9 @@ answerOf fields r0 = case r.result of
   where
     -- an answer cut short at a limit is an error on that export, not a
     -- value with a null where the rest of a list should be
-    r = failedIfCut r0
+    -- and so is an answer that holds a fact nobody supplied: undetermined,
+    -- not a value with the text @<assumed:late>@ in it (legalese/l4-ide#1605)
+    r = waitsOnUnknown (failedIfCut r0)
 
 ----------------------------------------------------------------------------
 -- The line of one file

@@ -661,7 +661,9 @@ processRow opts evalConfig filteredSource decodeCheck exportFn givenParams reads
         tc <- Shake.use Rules.SuccessfulTypeCheck uri
         -- an answer cut short at a limit is a failed row, not a row with a
         -- null where the rest of the list should be (smucclaw/l4-ide#1005)
-        pure ((,) <$> fmap (map failedIfCut) results <*> tc)
+        -- and an answer that holds a fact nobody supplied is a row that waits
+        -- for it, not a success (legalese/l4-ide#1605)
+        pure ((,) <$> fmap (map (waitsOnUnknown . failedIfCut)) results <*> tc)
       let presumed = case mEval of
             Nothing               -> []
             Just (evalResults, _) -> rowPresumed schema evalResults

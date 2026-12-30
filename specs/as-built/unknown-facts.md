@@ -67,11 +67,12 @@ GIVETH A BOOLEAN
   What gives up names only what it looked at, and what is left of a connective around it: `m PLUS (n DIVIDED BY 2)` names n, `x AND (n DIVIDED BY 2 EQUALS 1)` both.
   With `--json` an `#EVAL` has `"kind": "undetermined"` (`main`: `"error"`) and `"needs": ["x","y"]`; an `#ASSERT` or a batch row has `needs` inside `"undetermined"`.
   A batch row has the `status` `undetermined`, the next row is run, and the exit status is 1.
+  So has a row whose answer holds an unknown anywhere, whole or inside a record or a list (`"flag": "<assumed:late>"` was a success, exit 0, until 2026-12-30: legalese/l4-ide#1605), and so has an export of `l4 list-exports`; `l4 run` prints such an answer as the value it is (B6).
 - B8. Once an unknown has met an operator, 250,000 machine steps are left; then the directive waits for the unknowns met, even if they no longer matter, without saying why.
-
 - B9. `#ASSERT REFUSED e`, where `e` waits for an unknown, is undetermined, exit status 1, and names what it needs, as `#ASSERT e` is: `#ASSERT REFUSED x`, `#ASSERT REFUSED (x AND TRUE)`.
   It said that the expression "produced a value" until 2026-12-30 (legalese/l4-ide#1609); it produced none.
   Where the known side decides, `e` is a value and the assertion fails: `#ASSERT REFUSED (x AND FALSE)` (on `main` it waits).
+
 ## How a fact comes to be unknown
 
 In `l4 run`: an `ASSUME` or, on `unstable`, an input under a section heading, that nobody supplies.
