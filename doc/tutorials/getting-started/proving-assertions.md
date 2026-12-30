@@ -81,7 +81,7 @@ l4 prove refund-example.l4
 - **More never gives less:** with a higher income, the tax is not lower.
 - **Two rules never both apply:** nobody is both exempt and liable.
 - **Two wordings mean the same:** the old and the new version of a rule give the same answer.
-- **Dates keep their order:** whoever is born earlier turns 18 no later. A claim about dates is checked for every date, leap years included.
+- **Dates keep their order:** whoever is born earlier turns 18 no later. A claim about dates is checked for every date, leap years included. A `DATETIME` that comes in is in the file's `TIMEZONE`, or in UTC if there is none.
 - **It holds whenever you ask:** in a claim with an `ASSUME`, `TODAY`, `NOW` and `CURRENTTIME` can be any time, and a counterexample names it. A claim without one is only tested for today.
 
 No idea yet? `l4 prove rules.l4 --all` asks about every rule, without any `#ASSERT`: does it answer for every input, and where does it `REFUSE`?

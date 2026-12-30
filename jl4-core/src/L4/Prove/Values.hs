@@ -111,7 +111,7 @@ isClock fv = fv.fvUnique `elem` [TC.nowSerialUnique, TC.todaySerialUnique]
 -- noon of the day by the clocks of the file's time zone.
 clockAt :: ProveEnv -> Expr Resolved -> Maybe Time.UTCTime
 clockAt penv = \case
-  DateValue day -> (\tz -> TZ.localTimeToUTCTZ tz (Time.LocalTime day Time.midday)) <$> (penv.peTimezone >>= tryLoadTZPure)
+  DateValue day -> (\tz -> TZ.localTimeToUTCTZ tz (Time.LocalTime day Time.midday)) <$> (clocksOf penv >>= tryLoadTZPure)
   x -> momentOf x
 
 -- | A time of day by its seconds since midnight.
@@ -121,18 +121,22 @@ timeValue s
   | otherwise = Just (App emptyAnno TC.timeFromHMSRef (map numeral [fromInteger (minutes `div` 60), fromInteger (minutes `mod` 60), s - 60 * fromInteger minutes]))
  where minutes = floor (s / 60) :: Integer
 
--- | A moment by its serial number, as the clocks of this time zone show it; or as
--- those of UTC do, where there is none or its clocks show that time twice.
+-- | A moment by its serial number, as the clocks of this time zone show it. Where
+-- they show that time twice, the second is written in one that is always as far
+-- from UTC, by whose clocks it is the same date and time.
 momentValue :: Maybe Text -> Rational -> Maybe (Expr Resolved)
-momentValue zone n = case zone >>= \name -> (name,) <$> tryLoadTZPure name of
-  Just (name, tz) | there <- TZ.utcToLocalTimeTZ tz moment, TZ.localTimeToUTCTZ tz there == moment -> written name there
-  _ -> written "Etc/UTC" (Time.utcToLocalTime Time.utc moment)
+momentValue zone n = listToMaybe (mapMaybe written (fromMaybe "Etc/UTC" zone : fixed))
  where
   moment = timeOfSerial n
-  written name (Time.LocalTime day time) = do
-    guard (denominator (n * 86400 * 10 ^ (12 :: Int)) == 1)
+  showing name = (`TZ.utcToLocalTimeTZ` moment) <$> tryLoadTZPure name
+  fixed = [ name | Just there <- [zone >>= showing], name <- "Etc/UTC" : [ "Etc/GMT" <> sign <> tshow h | sign <- ["+", "-"], h <- [1 .. 14 :: Int] ], showing name == Just there ]
+  written name = do
+    tz <- tryLoadTZPure name
+    let there@(Time.LocalTime day time) = TZ.utcToLocalTimeTZ tz moment
+    guard (TZ.localTimeToUTCTZ tz there == moment && denominator (n * 86400 * 10 ^ (12 :: Int)) == 1)
     t <- timeValue (toRational (Time.timeOfDayToTime time))
     pure (App emptyAnno TC.datetimeFromDTZRef [dateValue (serialOfDay day), t, text name])
+  tshow = Text.pack . show
 
 -- | ... and back.
 momentOf :: Expr Resolved -> Maybe Time.UTCTime
@@ -273,14 +277,24 @@ overDates f = \case
   Cons a x xs -> Cons a <$> overDates f x <*> overDates f xs
   e -> pure e
 
+-- | Whether every moment in a value is written by the clocks of this time zone.
+inZone :: Maybe Text -> Expr Resolved -> Bool
+inZone zone = \case
+  App _ f [_, _, Lit _ (StringLit _ there)] | getUnique f == getUnique TC.datetimeFromDTZRef -> there == fromMaybe "Etc/UTC" zone
+  App _ _ args -> all (inZone zone) args
+  List _ xs -> all (inZone zone) xs
+  Cons _ x xs -> inZone zone x && inZone zone xs
+  _ -> True
+
 datesIn :: Expr Resolved -> [Time.Day]
 datesIn = getConst . overDates (Const . pure)
 
 -- | The same values with all dates as many years earlier or later, so that the
 -- last is near the present: with their leap years where they were, with their
--- days of the week too, and then with all that repeats in a calendar.
-nearerYears :: [Expr Resolved] -> [[Expr Resolved]]
-nearerYears vs = case [ y | day <- concatMap datesIn vs, let (y, _, _) = Time.toGregorian day ] of
+-- days of the week too, and then with all that repeats in a calendar. A moment
+-- that the clocks of the file's time zone show twice has no such year.
+nearerYears :: Maybe Text -> [Expr Resolved] -> [[Expr Resolved]]
+nearerYears zone vs = case [ y | all (inZone zone) vs, day <- concatMap datesIn vs, let (y, _, _) = Time.toGregorian day ] of
   years@(_ : _) | latest <- maximum years, latest < 2000 || latest > 2050 ->
     nubOrdOn fst [ (by, vs') | (from, period) <- [(2024, 4), (2010, 28), (2000, 400)], let by = from + (latest - from) `mod` period - latest
                  , Just vs' <- [traverse (overDates (later by)) vs] ] <&> snd
@@ -291,11 +305,11 @@ nearerYears vs = case [ y | day <- concatMap datesIn vs, let (y, _, _) = Time.to
 -- | Each date, moment, time of day and number in a value, as the whole value with
 -- that one so many steps later or more: days, seconds, or 1. The dates come
 -- first, the latest before the others.
-movable :: Expr Resolved -> [(Down (Maybe Time.Day), Integer -> Maybe (Expr Resolved))]
-movable x = case x of
+movable :: Maybe Text -> Expr Resolved -> [(Down (Maybe Time.Day), Integer -> Maybe (Expr Resolved))]
+movable zone x = case x of
   DateValue day -> [(Down (Just day), \n -> dateValue (serialOfDay day + n) <$ guard (abs n < 1000000))]
-  App _ f [DateValue day, _, Lit _ (StringLit _ zone)] | getUnique f == getUnique TC.datetimeFromDTZRef, Just now <- momentOf x ->
-    [(Down (Just day), \n -> momentValue (Just zone) (serialOfTime now + fromInteger n / 86400))]
+  App _ f [DateValue day, _, _] | getUnique f == getUnique TC.datetimeFromDTZRef, Just now <- momentOf x ->
+    [(Down (Just day), \n -> momentValue zone (serialOfTime now + fromInteger n / 86400))]
   App _ f [Lit _ (NumericLit _ h), Lit _ (NumericLit _ m), Lit _ (NumericLit _ s)] | getUnique f == getUnique TC.timeFromHMSRef ->
     [(Down Nothing, \n -> timeValue (h * 3600 + m * 60 + s + fromInteger n))]
   Lit _ (NumericLit _ k) -> [(Down Nothing, Just . numeral . (k +) . fromInteger)]
@@ -305,7 +319,7 @@ movable x = case x of
   _ -> []
  where
   inside build args =
-    [ (when', fmap (\y -> build (take i args <> [y] <> drop (i + 1) args)) . by) | (i, arg) <- zip [0 ..] args, (when', by) <- movable arg ]
+    [ (when', fmap (\y -> build (take i args <> [y] <> drop (i + 1) args)) . by) | (i, arg) <- zip [0 ..] args, (when', by) <- movable zone arg ]
 
 -- | Whether a value is easy to read, as 'inPlainValues' asks for.
 isPlain :: Expr Resolved -> Bool

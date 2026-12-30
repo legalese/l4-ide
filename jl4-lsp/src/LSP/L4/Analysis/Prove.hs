@@ -1206,7 +1206,7 @@ simplest desk q same = go simplifyingSteps
         (_, EvStopped _ _) -> pure (p, a)
         (_, r) -> maybe (try' (n - 1) more) (\a' -> go (n - 1) (p', a')) (same r)
       _ -> pure (p, a)
-  simplerPoints p = [ zip (map fst p) vs | vs <- nearerYears (map snd p) ] <> oneSimpler p
+  simplerPoints p = [ zip (map fst p) vs | vs <- nearerYears (clocksOf (programAt desk.inp)) (map snd p) ] <> oneSimpler p
   oneSimpler = \case
     [] -> []
     (fv, x) : more -> [ (fv, x') : more | x' <- simplerValues x ] <> [ (fv, x) : more' | more' <- oneSimpler more ]

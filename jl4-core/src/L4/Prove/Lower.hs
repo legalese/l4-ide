@@ -187,7 +187,7 @@ data Obligation = Obligation
   , obFree      :: ![FreeVar]
   , obDatatypes :: !(Map Sort [CtorDef])
   , obZone      :: !(Maybe Text)
-    -- ^ the time zone that the file sets
+    -- ^ the time zone of a moment that names none ('clocksOf')
   , obUnread    :: !(Set Unique)
     -- ^ the fields of the inputs that nothing in the question reads
   , obIgnored   :: ![(Text, Text)]
@@ -1593,13 +1593,13 @@ builtin env cx at r ts = case ts of
         remembered <- congruent env u ts (momentAt zone d t)
         pure (after (dd <> dt) remembered)
   [] | u == TC.nowSerialUnique -> clock env <&> \now -> Val now always moment
-     | u `elem` [TC.todaySerialUnique, TC.currentTimeUnique, TC.timezoneUnique], isNothing env.enProve.peTimezone -> pure (Stop never)
-     | u == TC.todaySerialUnique, isNothing env.enProve.peNow -> do
+     | u `elem` [TC.todaySerialUnique, TC.currentTimeUnique, TC.timezoneUnique], NoZone <- env.enProve.peTimezone -> pure (Stop never)
+     | u == TC.todaySerialUnique, Zone _ <- env.enProve.peTimezone, isNothing env.enProve.peNow -> do
         sym <- clockInput env u (nameOf r) SDate
         pure (Val sym always SDate)
-     | u == TC.todaySerialUnique -> clock env >>= shown env.enProve.peTimezone >>= \(today, _) -> pure (Val today always SDate)
-     | u == TC.currentTimeUnique -> clock env >>= shown env.enProve.peTimezone >>= \(_, time) -> pure (Val time always timeOfDay)
-     | u == TC.timezoneUnique, Just zone <- env.enProve.peTimezone -> textLiteral zone
+     | u == TC.todaySerialUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(today, _) -> pure (Val today always SDate)
+     | u == TC.currentTimeUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(_, time) -> pure (Val time always timeOfDay)
+     | u == TC.timezoneUnique, Zone zone <- env.enProve.peTimezone -> textLiteral zone
   _ | Just srt <- lookup u textFunctions -> textFunction env cx at u (quoted r) srt ts
     | otherwise -> opaque
  where
@@ -1653,14 +1653,25 @@ builtin env cx at r ts = case ts of
     _ -> Nothing
 
   -- The date or the time of day of a moment, by the clocks of its own time zone.
-  -- Of the zone nothing is known here, unless the moment is NOW or was put
-  -- together by the rules.
+  -- One that is given is in the file's, or in UTC if it sets none; of one that is
+  -- not, or NOW, or was put together by the rules, the zone is not known here.
   localOf x srt which = do
     (v, d) <- asSort env cx moment x
+    given <- gets (isGiven v)
+    known <- gets (Map.member v . (.lsLocal))
+    for_ (guard (given && not known) *> clocksOf env.enProve) \zone -> do
+      parts <- shown zone v
+      modify' \st -> st { lsLocal = Map.insert v parts st.lsLocal }
     gets (Map.lookup v . (.lsLocal)) >>= \case
       Just parts -> pure (Val (which parts) d srt)
       Nothing -> textFunction env cx at u (quoted r) srt ts >>= holding \n ->
         if srt == SDate then nearUTC (sMinus (toReal n) v) 1 else [sCompare ">=" n (realLit 0), sCompare "<" n (realLit 86400)]
+
+  -- whether this is an input, or a part of one
+  isGiven v st = case v of
+    Atom a -> any ((== a) . (.fvSymbol)) st.lsFree
+    SList [Atom sel, inner] -> any (any ((sel `elem`) . (.cdSelectors))) st.lsTypes && isGiven inner st
+    _ -> False
 
   -- Each moment the rules put together is a constant of its own, so that two of
   -- one instant in two time zones are not taken for one value.
@@ -1673,7 +1684,7 @@ builtin env cx at r ts = case ts of
         m <- declare ("|l4.moment." <> Text.pack (show n) <> "|") "Real"
         clocks <- share "shown" "Real" (sPlus (toReal d) (sDivide t (realLit 86400)))
         _ <- holding (\_ -> [sEq m (sMinus clocks (ahead clocks))]) (Val m always moment)
-        parts <- if ahead clocks == realLit 0 then pure (d, t) else shown (Just name) m
+        parts <- if ahead clocks == realLit 0 then pure (d, t) else shown name m
         modify' \st -> st { lsLocal = Map.insert m parts st.lsLocal }
         pure (Val m always moment)
       _ -> gapOver ts cx at (quoted r)
@@ -1756,13 +1767,10 @@ clock env = case env.enProve.peNow of
   Nothing -> do
     now <- clockInput env TC.nowSerialUnique "NOW" (SOther "DATETIME")
     known <- gets (Map.member now . (.lsLocal))
-    unless known do
-      parts <- shown (Just (fromMaybe utc env.enProve.peTimezone)) now
+    for_ (guard (not known) *> clocksOf env.enProve) \zone -> do
+      parts <- shown zone now
       modify' \st -> st { lsLocal = Map.insert now parts st.lsLocal }
     pure now
-
-utc :: Text
-utc = "Etc/UTC"
 
 -- | ... which the evaluator is given as the time.
 clockInput :: Env -> Unique -> Text -> Sort -> L SExpr
@@ -1786,11 +1794,11 @@ oneClock = do
     _ -> pure ()
 
 -- | The date and the time of day that clocks show at a moment, in this time zone.
-shown :: Maybe Text -> SExpr -> L (SExpr, SExpr)
+shown :: Text -> SExpr -> L (SExpr, SExpr)
 shown zone m = do
   st <- get
-  ahead <- maybe (const (realLit 0)) fst . join <$> for zone zoneNamed
-  case (Map.lookup m st.lsLocal, readRational m, zone >>= tryLoadTZPure) of
+  ahead <- maybe (const (realLit 0)) fst <$> zoneNamed zone
+  case (Map.lookup m st.lsLocal, readRational m, tryLoadTZPure zone) of
     (Just parts, _, _) -> pure parts
     (_, Just n, Just tz) ->
       let Time.LocalTime day time = TZ.utcToLocalTimeTZ tz (timeOfSerial n)
@@ -2129,7 +2137,7 @@ finish penv depth st0 refusalAnswers goals = do
     , obOrder     = order
     , obFree      = free
     , obDatatypes = st.lsTypes
-    , obZone      = penv.peTimezone
+    , obZone      = clocksOf penv
     , obUnread    = Set.fromList [ getUnique f | (f, _, _) <- unread ]
     , obIgnored   = nubOrd [ (nameOf f, t) | (f, SOther t, cs) <- unread, Set.member cs inputTypes, t /= "" ]
     , obGaps      = gaps

@@ -460,6 +460,7 @@ coverTargetWith ce t = do
   tc = ce.ceInputs.loaded.checked
   source = ce.ceInputs.source
   secs = ce.ceConfig.timeout
+  zone = clocksOf ce.ceProgram
   params = map fst t.ctRule.inputs
 
   points = map pointOf t.ctConditions
@@ -506,8 +507,8 @@ coverTargetWith ce t = do
     let more' = take (fromIntegral ((candidateAllocation - cost) `div` max 1 (cost `div` max 1 (fromIntegral (length few))))) others
         vals = few <> more'
     patterns <- (patterns1 <>) <$> patternsAt spent pts more'
-    let tried' = Map.map (take perCombination . sortOn (not . null . nearerYears) . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
-        nearer = [ (bs, args') | (bs, args : _) <- Map.toList tried', args' <- nearerYears args ]
+    let tried' = Map.map (take perCombination . sortOn (not . null . nearerYears zone) . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
+        nearer = [ (bs, args') | (bs, args : _) <- Map.toList tried', args' <- nearerYears zone args ]
     readable <- patternsAt spent pts (map snd nearer)
     let tried = Map.unionWith (\new old -> take perCombination (take 1 new <> old)) (Map.fromListWith (flip (<>)) [ (bs, [args]) | ((bs, args), v) <- zip nearer readable, v == bs ]) tried'
         combos = [ [ Just (odd (k `div` (2 ^ i))) | i <- [0 .. n - 1] ] | k <- [0 .. (2 ^ n :: Integer) - 1] ]
@@ -557,7 +558,7 @@ coverTargetWith ce t = do
         near <- (least <) <$> readIORef tooFar
         if near then tried least (edgeFrom i p b args powers) else pure Nothing
    where
-    simplest = sortOn (length . concatMap movable . snd) examples
+    simplest = sortOn (length . concatMap (movable zone) . snd) examples
     edgeFrom i p b args powers = do
       let -- at which of these it is another
           is steps = do
@@ -569,7 +570,7 @@ coverTargetWith ce t = do
           -- day that is looked at
           ways = take 30 . map snd $ sortOn fst
             [ ((day, Down k), (k, fmap (\v -> take k args <> [v] <> drop (k + 1) args) . by))
-            | (k, (arg, column)) <- zip [0 :: Int ..] (zip args columns), readsColumn p column, (day, by) <- movable arg ]
+            | (k, (arg, column)) <- zip [0 :: Int ..] (zip args columns), readsColumn p column, (day, by) <- movable zone arg ]
           narrowed step near far
             | abs (far - near) <= 1 = pure (near, far)
             | otherwise = do
@@ -643,7 +644,7 @@ coverTargetWith ce t = do
   -- The solver's inputs at which the conditions are what they were asked to be,
   -- in years near today where they still are.
   confirmed spent pts replies = do
-    let models = [ (bs, args') | (bs, Input' args _) <- replies, args' <- nearerYears args <> [args] ]
+    let models = [ (bs, args') | (bs, Input' args _) <- replies, args' <- nearerYears zone args <> [args] ]
     was <- patternsAt spent pts (map snd models)
     pure (Map.fromListWith (\_ first' -> first') [ (bs, args) | ((bs, args), v) <- zip models was, v == bs ])
 

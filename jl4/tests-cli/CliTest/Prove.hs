@@ -150,7 +150,8 @@ tooLargeListFixture = fixtureDir </> "prove-too-large.l4"
 datesFixture :: FilePath
 datesFixture = fixtureDir </> "prove" </> "dates.l4"
 
-ownDatesFixture, clockFixture :: FilePath
+ownDatesFixture, clockFixture, momentsFixture :: FilePath
+momentsFixture = fixtureDir </> "prove" </> "moments.l4"
 ownDatesFixture = fixtureDir </> "prove" </> "own-dates.l4"
 clockFixture = fixtureDir </> "prove" </> "clock.l4"
 textNamesFixture = fixtureDir </> "prove" </> "text-names.l4"
@@ -1181,6 +1182,12 @@ spec bin = describe "l4 prove" $ do
       [ (n, v) | n <- [21 .. 24] <> [29 .. 32], let v = verdictOf n sout, v /= "proved" ] `shouldBe` []
       [ (n, v) | n <- [36 .. 39] <> [41], let v = verdictOf n sout, v /= "refuted" ] `shouldBe` []
       unwords (rowFor 36 sout) `shouldSatisfy` ("NOW = 31 July 2012 " `isInfixOf`)
+
+    it "are read off a moment that is given by the file's time zone, and off one of the rules by its own" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", momentsFixture])
+      [ verdictOf n sout | n <- [36, 37, 42, 43, 44, 45, 49] ] `shouldBe` ["proved", "proved", "refuted", "refuted", "refuted", "refuted", "unknown"]
+      unwords (rowFor 42 sout) `shouldSatisfy` ("`a moment` = 11 September 1945 " `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("`a moment` = 15 January 2025 08:00:00 Asia/Singapore, NOW = 15 January 2025 08:00:00 Asia/Singapore" `isInfixOf`)
 
     it "are shown as one reads them" $ withZ3 $ do
       Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])
