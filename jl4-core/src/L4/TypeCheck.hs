@@ -8950,7 +8950,7 @@ refuseLetOverFileName ds = do
     options <- lookupRawNameInEnvironment (rawName n)
     let hidesOwn = any (\ (u, _, _) -> u `Set.member` locals) options
     if | hidesOwn -> pure ()
-       | rawName n `Map.member` inputs -> addError (LetOverSectionInput n)
+       | any hasValue (Map.findWithDefault [] (rawName n) inputs) -> addError (LetOverSectionInput n)
        | rawName n `Set.member` definitions -> addError (LetOverFileDefinition n)
        | otherwise -> pure ()
  where
@@ -8958,23 +8958,29 @@ refuseLetOverFileName ds = do
     LocalDecide _ (MkDecide _ tysig appForm _) -> wholeName tysig appForm
     LocalAssume _ (MkAssume _ tysig appForm _ _) -> wholeName tysig appForm
   wholeName tysig appForm@(MkAppForm _ n _ _) = [ n | isNothing (extractMixfixInfo tysig appForm) ]
+  -- an input that is a type has no value for the LET to differ from
+  hasValue (MkSectionBinderDecl _ _ mty) = case mty of
+    Just Type{} -> False
+    _ -> True
 
 -- | The names, @AKA@ names included, of the rules and @ASSUME@s that a file
--- defines in any of its sections, read off the parsed module. A rule in mixfix
--- form has no name that a call reads by itself, so its words are not here,
--- unless a whole rule has the same name.
+-- defines in any of its sections, read off the parsed module. The words of a
+-- rule in mixfix form are not here, unless a whole rule has the same name,
+-- because a @LET@ named like one is accepted (legalese\/l4-ide#1127). An
+-- @ASSUME@d type is not here either: it has no value for a @LET@ to differ from.
 fileDefinitionNames :: Module Name -> Set RawName
 fileDefinitionNames (MkModule _ _ sect) = goSection sect
  where
   goSection (MkSection _ _ _ _ decls) = foldMap goDecl decls
   goDecl = \ case
     Decide _ (MkDecide _ tysig appForm _) -> wholeNames tysig appForm
+    Assume _ (MkAssume _ _ _ (Just Type{}) _) -> Set.empty
     Assume _ (MkAssume _ tysig appForm _ _) -> wholeNames tysig appForm
     Section _ s -> goSection s
     _ -> Set.empty
-  wholeNames tysig appForm@(MkAppForm _ n _ maka)
-    | isJust (extractMixfixInfo tysig appForm) = Set.empty
-    | otherwise = Set.fromList (rawName n : maybe [] (\ (MkAka _ ns) -> map rawName ns) maka)
+  wholeNames tysig appForm@(MkAppForm _ n _ maka) = Set.fromList $
+    [ rawName n | isNothing (extractMixfixInfo tysig appForm) ]
+      <> maybe [] (\ (MkAka _ ns) -> map rawName ns) maka
 
 -- | The written inputs of a @WITH@ (or fields of a record being built) with the
 -- second and later mention of a name taken out, each of those reported as

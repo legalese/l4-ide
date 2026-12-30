@@ -1182,8 +1182,7 @@ This LET gives `rate` a value of its own, but `rate` is also an input of a secti
 A `LET` that gives a name which a section of the file has as an input (a `GIVEN` below the section's heading) does not change what the rules called from here read.
 This holds in every section of the file, because a rule can read the inputs of them all.
 They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
-A `LET` that gives a name which an outer `LET` or a `WHERE` already gives is refused where that name is read, with a different message: the name is ambiguous.
-A `LET` that gives the name of one of the rule's own inputs is not refused in every file, so give it a name of its own there too.
+A `LET` that gives a name which the rule already uses for something of its own, such as an input, a `WHERE` name or an outer `LET`, is refused in some places and accepted in others, so give it a name of its own there too.
 A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a file that this one imports is not.
 
 **What you wrote:**

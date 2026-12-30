@@ -100,3 +100,22 @@ GIVETH A NUMBER
 `whole rule` MEANS
   LET `days before` MEANS 2
   IN  `days before` PLUS 1
+
+-- ... and the AKA name of a mixfix rule, which a call reads by itself.
+GIVEN p IS A NUMBER
+      q IS A NUMBER
+GIVETH A NUMBER
+p `added to` q AKA total MEANS p PLUS q
+
+GIVETH A NUMBER
+`other name of a mixfix rule` MEANS
+  LET total MEANS 2
+  IN  total PLUS 1
+
+-- NOT refused: an ASSUMEd type has no value that the LET could differ from.
+ASSUME Thing IS A TYPE
+
+GIVETH A NUMBER
+`type name` MEANS
+  LET Thing MEANS 2
+  IN  Thing PLUS 1
