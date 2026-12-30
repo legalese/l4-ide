@@ -964,9 +964,9 @@ analyseBody kn normal written = do
         holdsSomewhereFalse <- sat [] (FNot body)
         pure
           [ mkFinding kn "unreachable-outcome" True "body" body Nothing
-              (if kn.knMayRefuse
-                then "never FALSE: where it answers, it is TRUE"
-                else "TRUE for every input: its conditions do not affect the answer")
+              (answering kn (if kn.knMayRefuse
+                then "it is TRUE, never FALSE: its conditions do not affect the answer"
+                else "TRUE for every input: its conditions do not affect the answer"))
           | not holdsSomewhereFalse ]
 
   -- A rule's TRUE is an answer only where it is TRUE whatever is put for the
@@ -1048,7 +1048,7 @@ analyseBody kn normal written = do
             , unsat ctx' (FNot ei)
             ]
             [ finding "vacuous-guard" True arm ei
-                "already implied by the conditions beside it, so it excludes nothing" ]
+                (answering kn "already implied by the conditions beside it, so it excludes nothing") ]
           (met arm entailed <>) <$> go nv ctx' arm ei
       FOr es -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
         let arm = site <> ".or[" <> tshow i <> "]"
@@ -1063,19 +1063,19 @@ analyseBody kn normal written = do
           , unsat (ctx <> [ei]) (FNot (FOr others))
           ]
           [ finding "vacuous-guard" False arm ei
-              "already covered by the alternatives beside it, so it admits nothing new" ]
+              (answering kn "already covered by the alternatives beside it, so it admits nothing new") ]
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
         ((if isDead then covered else met arm covered) <>) <$>
           if isDead
             then pure
               [ finding "dead-branch" False arm ei
-                  "can never hold here; the rule reads the same without it"
+                  (answering kn "can never hold here; the rule reads the same without it")
               | normalised ]
             else go nv ctx arm ei
       FImplies scope req -> sat ctx scope >>= \case
         False -> pure
           [ finding "vacuous-guard" False (site <> ".scope") scope
-              "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)"
+              (answering kn "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)")
           | normalised ]
         True -> do
           breach <- when'
@@ -1084,7 +1084,7 @@ analyseBody kn normal written = do
             , unsat (ctx <> [scope]) req
             ]
             [ finding "unreachable-outcome" False site (FAnd [scope, req])
-                "nobody in scope can meet the requirement: everyone it reaches is in breach" ]
+                (answering kn "nobody in scope can meet the requirement: everyone it reaches is in breach") ]
           implied <- when'
             [ pure normalised
             , pure (interesting req)
@@ -1092,7 +1092,7 @@ analyseBody kn normal written = do
             , unsat (ctx <> [scope]) (FNot req)
             ]
             [ finding "unreachable-outcome" True site (FImplies scope req)
-                "the scope already implies the requirement, so the requirement adds nothing" ]
+                (answering kn "the scope already implies the requirement, so the requirement adds nothing") ]
           inScope <- go nv ctx (site <> ".scope") scope
           inRequirement <- go nv (ctx <> [scope]) (site <> ".requirement") req
           pure (concat [breach, implied, inScope, inRequirement])
@@ -1105,6 +1105,18 @@ analyseBody kn normal written = do
       FVar _ -> pure []
       FTrue -> pure []
       FFalse -> pure []
+
+-- | A finding that says a condition adds nothing reads the rule as if deleting
+-- it left what the rule answers as it was. A rule that may refuse can refuse
+-- for some inputs and answer for others, and deleting a condition can change
+-- which, so for such a rule the finding holds where the rule answers: it says
+-- so. That covers two findings more, which say what the rule evaluates to and
+-- which a refusal makes false (REFUSES, option D, accepted by Meng 2026-12-26,
+-- condition 2; which seven findings, decided by Claude, pending Meng's review).
+answering :: Known -> Text -> Text
+answering kn msg
+  | kn.knMayRefuse = "where the rule answers, " <> msg
+  | otherwise = msg
 
 -- | Every check holds: made in order, and only until one fails.
 allChecks :: Monad m => [m Bool] -> m Bool

@@ -3,7 +3,9 @@
 -- also holds on unstable a3aa5e187f, which is where its expectations come from.
 module CliTest.Ports (spec) where
 
+import Control.Monad (forM_)
 import Data.Aeson (Value)
+import Data.List (isPrefixOf)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import Test.Hspec
@@ -63,3 +65,15 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   it "verify --fail-on-may-refuse: TBD alone does not fail the run" $ do
     (code, _, _) <- run Nothing ["verify", "--fail-on-may-refuse", fixtureDir </> "verify-refuse-tbd-only.l4"]
     code `shouldBe` ExitSuccess
+
+  -- N3: a finding that says a condition adds nothing, or what the rule comes
+  -- to, holds only where the rule answers, if the rule may refuse, and says so
+  -- (REFUSES D, condition 2).
+  it "verify: a finding about a rule that may refuse says where the rule answers" $ do
+    (_, report) <- verifyJson [fixtureDir </> "verify-refuse-answers.l4"]
+    let said name = [ m | f <- findingsIn report name, stringAt "kind" f /= Just "unsat", Just m <- [stringAt "message" f] ]
+    said "redundant" `shouldSatisfy` \ms -> not (null ms) && not (any ("where the rule answers" `isPrefixOf`) ms)
+    forM_ mayRefuseWithFindings \name ->
+      (name, said name) `shouldSatisfy` \(_, ms) -> not (null ms) && all ("where the rule answers, " `isPrefixOf`) ms
+ where
+  mayRefuseWithFindings = ["`redundant, may refuse`"]
