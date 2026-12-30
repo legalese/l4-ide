@@ -11,3 +11,6 @@ executing contract `asks` or `s2` at 0 with the following events: `WAITUNTIL` wi
 executing contract party `Landlord` may `terminate` has  within 20 or `asks2` at 0 with the following events: `WAITUNTIL` with 100
 executing contract party `Landlord` may `terminate` has  within 2 or `asks2` at 0 with the following events: `WAITUNTIL` with 100
 executing contract `asks2` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `both on day 8` or `s` at 0 with the following events: `WAITUNTIL` with 100
+executing contract `pay, then a way out` or party `Tenant` must `repair` has  within 25 lest `fix if paid` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100
+executing contract party `Tenant` must `repair` has  within 25 lest `fix if paid` at 0 with the following events: party `Landlord` did `pay` at 2 `WAITUNTIL` with 100

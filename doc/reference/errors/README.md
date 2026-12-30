@@ -2680,7 +2680,8 @@ Not said of these, which lapse in the same way and give `FULFILLED` when nobody 
 #### What `l4 run` says
 
 `l4 check` reads the one written shape above, and none of the shapes in the list just above.
-`l4 run` sees the thing itself, so it speaks of those shapes too, at the run in which they happen.
+`l4 run` sees the thing itself, so it speaks of most of those shapes too, at the run in which they happen.
+**The note covers a permission or a ban that is the whole of its side**, also one with a duty after it (`HENCE`), one that is called by name, and one under an `IF`.
 Where an `ROR` is fulfilled because a permission lapsed unused, or a ban was kept, and the other side would end in a breach on its own with nothing more done, the run prints a note beside the answer:
 
 ```
@@ -2694,7 +2695,6 @@ So a duty with `LEST FULFILLED` is not named, nor one that is due after its term
 What was done in that side before the `ROR` was fulfilled counts: a duty that was performed is not named, and a duty that was missed is, also where the ban in its `LEST` was then broken by an act.
 This run leaves nothing behind: it records nothing, sends no request, and is not counted against a limit on the program's work, time or memory.
 The other side may be in one of three states, and the note says which: its duty is still open when the `ROR` is fulfilled; its duty was missed before the permission lapsed; or it was missed and the remedy after it (its `LEST`) is still open.
-The note covers a permission with a duty after it (`HENCE`), a side that is called by name, a side under an `IF`, a side under an `EXPIRES`, and a ban that was kept.
 Where the miss and the lapse fall on the same day, as in "the deposit is returned or applied, each within 30 days", the note says that the duty was missed on that day, and that is what the author has to read.
 The answer, the exit status and every value are as they were without the note.
 
@@ -2703,15 +2703,17 @@ The note stays silent where:
 - the `ROR` is fulfilled by an act, also when a permission lapses later;
 - the other side would not end in a breach, as where it is a permission or a ban;
 - the permission has a `LEST` written, `LEST FULFILLED` included, because then the lapse is meant;
-- the permission has no time, because it lapses only with a term that it is in.
+- the permission has no time, because then it does not lapse by itself.
 
 The note reads what the run has seen, and it has limits:
 
 - **With an input that nobody supplied, the note may stay silent**, also where the answer does not turn on that input: L4 then runs the sides of the `ROR` one after the other, and has no moment at which it could compare them.
 - The note names duties, so it is silent about a side that ends in a breach without one, as where only a ban was broken or a `BREACH` was written.
-- Where the side that fulfils the `ROR` is itself a `RAND` or an `EVERY` of permissions, there is no note.
-- Where the whole `ROR` is in a term (`EXPIRES`) that ends before the permission lapses, the term ends the `ROR`, and there is no note.
-- There is no note where L4 cannot tell how the other side would end: it needs a request to a server or a variable of the computer (`ENV`), it asks what became of a duty (`EVER FAILED`, `OUTSTANDING`), or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
+- There is no note where the permission or the ban is only a part of its side: in a term (`EXPIRES`, `UNTIL`), in a `RAND`, an `EVERY` or another `ROR`, or after another obligation in a `HENCE` or a `LEST`.
+  So of `a ROR b ROR c` with a permission as `c`, which L4 reads as `a ROR (b ROR c)`, the note names the duty in `b` and not the one in `a`; write the permission first, and it names both.
+- There is no note in a file that asks what became of a duty (`EVER FAILED`, `OUTSTANDING` and the like).
+- Where the whole `ROR` is in a term that ends before the permission lapses, the term ends the `ROR`, and there is no note.
+- There is no note where L4 cannot tell how the other side would end: it needs a request to a server or a variable of the computer (`ENV`), or it is not done in 10,000 steps, such as a duty whose `LEST` starts it again each time.
   All these runs together take at most 2,000,000 steps in one directive, and a tenth of that where you have set a limit on time or memory; a note says so if that is reached.
 - In a chain of hundreds of duties, each in the `LEST` of the one before, the note may call a duty open without saying that others were missed before it.
 - `l4 explore` and `l4 lts` do not print the note.

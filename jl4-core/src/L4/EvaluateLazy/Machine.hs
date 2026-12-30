@@ -595,8 +595,6 @@ data RorLapse = MkRorLapse
   , rlAct      :: !Text
   , rlDeadline :: !Rational
   , rlModal    :: !DeonticModal
-  , rlTerm     :: !Bool
-    -- ^ the obligation is the term of an @EXPIRES@, which nobody can perform
   }
   deriving stock Show
 
@@ -605,8 +603,6 @@ data Owing
   = OwedBy !Environment !(Expr Resolved)
   | OwedByValue !WHNF
   | OwedByRef !Reference
-  | OwedByNobody
-    -- ^ the last day of a term
   deriving stock Show
 
 -- | What one side of an @ROR@ has done: the last time it lapsed unused and so was
@@ -5206,8 +5202,6 @@ endPart ls closing = case Seq.lookup 0 ls.lsSlots of
     let left = keptFrom (endingOf ls) closing.at part
         stands = standingIn closing.closeEnv
         goesOn = if isDead stands then Nothing else somethingOf =<< closing.follows
-    -- a last day that ends a part with nothing after it fulfils it: a side of an ROR is fulfilled by it
-    when (isNothing goesOn && isNothing left) $ for_ (lastDayOf closing.how) (noteRorTerm ls)
     for_ now (noteEnded closing part left)
     when (isDead stands) $ for_ closing.follows (noteNotStarted stands closing.at)
     -- nobody's act brought a last day: what follows it is written where the contract
@@ -5993,20 +5987,6 @@ maximumAsideSteps = 2000000
 maximumTermScan :: Int
 maximumTermScan = 20000
 
--- | The sides of the @ROR@s among these compounds ('waitsIn'), innermost first,
--- each by the compound's gate and the number of the side: up to the first
--- compound that is neither an @ROR@ run in step nor an @UNTIL@ or @EXPIRES@ that
--- hands its part's value on, past which the value is not the side's own. The
--- ending lines of an @UNTIL@ hand on nothing, except the last day of an @EXPIRES@,
--- which is the part's own end ('nobodyCan'): @term@ says that is what lapsed.
-rorSidesOf :: Bool -> [LockstepFrame] -> [(Int, Int)]
-rorSidesOf term = \ case
-  [] -> []
-  ls : outer
-    | ValROr <- ls.lsOp, isNothing ls.lsGroup, Just i <- ls.lsRunning -> (ls.lsGate, i) : rorSidesOf False outer
-    | ValRUntil <- ls.lsOp, Just i <- ls.lsRunning, i == 0 || term -> rorSidesOf False outer
-    | otherwise -> []
-
 -- | An obligation's time is over, inside a side of an @ROR@: keep what a note at
 -- the settle of the @ROR@ will want. A permission that lapses with no @LEST@ written
 -- and a ban that was kept with nothing after it are fulfilled by it; a duty that
@@ -6016,23 +5996,34 @@ rorSidesOf term = \ case
 -- @THE DEADLINE@ will be in the @LEST@, and the second the events that follow.
 noteLapse :: RAction Resolved -> MaybeEvaluated -> Maybe RExpr -> RExpr -> Environment -> Rational -> Reference -> Rational -> Reference -> Eval ()
 noteLapse act party lest followup env deadline deadlineRef effective events = case act.modal of
-  DMay     | isNothing lest || nobodyCan act -> unused
+  DMay     | isNothing lest -> unused
            | otherwise -> pure ()
   DMustNot | isNothing (somethingOf followup) -> unused
            | otherwise -> pure ()
   _ -> noteFailed act party lest env deadline (Just deadlineRef) effective events
   where
-    unused = noteUnused (nobodyCan act) events (lapseOf act party env effective)
+    unused = noteUnused env events (lapseOf act party env effective)
 
--- | A side of an @ROR@, or something in it that hands its value on, is fulfilled by this
--- lapse. The events are those that follow, for what lapsed.
-noteUnused :: Bool -> Reference -> RorLapse -> Eval ()
-noteUnused term events lapse = do
-  wanted <- asks (.askSides)
-  beside <- asks (isJust . (.aside))
-  when (wanted && not beside) do
+-- | A side of an @ROR@ is fulfilled by this lapse. Only where the permission or the ban is
+-- the whole of the side, by its name or under an @IF@ too, and not where it is in a term,
+-- in another compound, or comes after another obligation in it. There a side can have
+-- done something before the lapse that the other side reads, or have something to do after
+-- it, and the note was false (three readings of 2026-12-31). The events are those that
+-- follow, for what lapsed.
+--
+-- Nor is there a note in a program that asks the norm log what became of a duty: what the
+-- other side did can turn on this very permission.
+noteUnused :: Environment -> Reference -> RorLapse -> Eval ()
+noteUnused env events lapse = do
+  wanted <- asks (\ st -> st.askSides && isNothing st.aside && not st.normLog)
+  when wanted do
     (around, _) <- waitsIn events
-    recordRor (rorSidesOf term around) \ s -> s {rsUnused = Just lapse}
+    recordRor [ (ls.lsGate, i) | ls <- take 1 around, ValROr <- [ls.lsOp], isNothing ls.lsGroup, Just i <- [ls.lsRunning], isWhole ls ] \ s -> s {rsUnused = Just lapse}
+  where
+    -- a step that follows another in the side has a @THE JOIN@ or a @THE DEADLINE@ from it,
+    -- and the first has what the whole @ROR@ has
+    isWhole ls = and [ at anchor env == at anchor ls.lsEnv | anchor <- [lifecycleJoinUnique, lifecycleDeadlineUnique] ]
+    at anchor = fmap (.pointer) . Map.lookup anchor
 
 -- | A duty is missed, or a ban is broken, in a side of an @ROR@ or in one that is run on
 -- alone. It is a failure of every side that it is in, whatever compound is between, but
@@ -6075,7 +6066,7 @@ waitsIn events0 = do
 lapseOf :: RAction Resolved -> MaybeEvaluated -> Environment -> Rational -> RorLapse
 lapseOf act party env at = MkRorLapse
   { rlSite = rangeOf act, rlParty = either (OwedBy env) OwedByValue party, rlAct = actionText act, rlDeadline = at
-  , rlModal = act.modal, rlTerm = nobodyCan act }
+  , rlModal = act.modal }
 
 -- | Change what is kept of each of these sides of an @ROR@.
 recordRor :: [(Int, Int)] -> (RorSide -> RorSide) -> Eval ()
@@ -6086,12 +6077,6 @@ recordRor sides f = do
   where
     bump acc (g, i) = IntMap.alter (\ inner -> Just (IntMap.alter (Just . f . fromMaybe (MkRorSide Nothing [])) i (fromMaybe IntMap.empty inner))) g acc
 
--- | The last day of an @EXPIRES@ has come, and the part it ends is a side of an @ROR@
--- (or inside one): the term ended, and nothing follows it, so the side is fulfilled.
-noteRorTerm :: LockstepFrame -> Rational -> Eval ()
-noteRorTerm ls day = noteUnused False ls.lsStream
-  MkRorLapse {rlSite = ls.lsSite, rlParty = OwedByNobody, rlAct = "", rlDeadline = day, rlModal = DMay, rlTerm = True}
-
 -- | The text of what an obligation asks: @deliver@, @pay amount@.
 actionText :: RAction Resolved -> Text
 actionText act = Text.strip (docText (printActionPattern act.action))
@@ -6099,12 +6084,11 @@ actionText act = Text.strip (docText (printActionPattern act.action))
 -- | A party as the note says it, which is as an answer prints it: worked out whole, in a
 -- run beside the run ('runAside'), since the run itself may never have needed it. A party
 -- that cannot be worked out so is named as it was written.
-sayWho :: Owing -> Eval (Maybe Text)
+sayWho :: Owing -> Eval Text
 sayWho = \ case
-  OwedByNobody  -> pure Nothing
-  OwedByValue v -> Just <$> said (pure (DoneMachine v)) (prettyLayout <$> peekNF v)
-  OwedBy env e  -> Just <$> said (continueExpr env e) (partyNamed env e)
-  OwedByRef rf  -> Just <$> said (continueRef rf) (readThunk rf >>= \ case
+  OwedByValue v -> said (pure (DoneMachine v)) (prettyLayout <$> peekNF v)
+  OwedBy env e  -> said (continueExpr env e) (partyNamed env e)
+  OwedByRef rf  -> said (continueRef rf) (readThunk rf >>= \ case
     Unevaluated _ e env -> partyNamed env e
     WHNF v              -> prettyLayout <$> peekNF v
     WHNFWhen _ v _ _    -> prettyLayout <$> peekNF v)
@@ -6121,9 +6105,8 @@ besideFrom :: Machine Config -> Stack -> Eval WHNF
 besideFrom start stk = asks (.runBeside) >>= \ run -> run stk start
 
 -- | An @ROR@ run in step is fulfilled. If a lapse at this very instant fulfilled it, say
--- what fell away with it, when a duty did. Silent where an act settled it, or anything else
--- that came after the lapse (a side can lapse in a term, and what follows the term is still
--- to be done), and where the other side would not have ended in a breach.
+-- what fell away with it, when a duty did. Silent where anything else settled it, and where
+-- the other side would not have ended in a breach.
 rorExitNote :: LockstepFrame -> [Int] -> Eval ()
 rorExitNote ls fulfilled = asks (.aside) >>= \ case
   -- what failed in an ROR that is fulfilled is no failure of a side around it
@@ -6375,7 +6358,7 @@ runAside asideTerms asideEnd act = do
 -- | The note's sentence: the @ROR@, the instant, the side that fulfilled it, and
 -- the duties that fell away with the other, in the order they are written, and how many
 -- more there are.
-rorExitSentence :: (Rational -> Text) -> Maybe SrcRange -> RorLapse -> [Fallen (FallenDuty (Maybe Text))] -> Int -> Text
+rorExitSentence :: (Rational -> Text) -> Maybe SrcRange -> RorLapse -> [Fallen (FallenDuty Text)] -> Int -> Text
 rorExitSentence inst rorSite lapse fallen more = Text.unwords
   [ "The ROR" <> atLine rorSite <> " was fulfilled at " <> closed (inst lapse.rlDeadline) <> how <> ","
   , "so " <> joinWith (map describe fallen) <> (if more > 0 then " and " <> Text.textShow more <> " more" else "") <> " fell away with it;"
@@ -6385,10 +6368,9 @@ rorExitSentence inst rorSite lapse fallen more = Text.unwords
     closed t = if "," `Text.isInfixOf` t then t <> "," else t
     atLine = foldMap \ r -> " at line " <> Text.textShow r.start.line
     inLine = foldMap \ r -> " (line " <> Text.textShow r.start.line <> ")"
-    how | lapse.rlTerm              = " when the term" <> atLine lapse.rlSite <> " ended"
-        | lapse.rlModal == DMustNot = " by a ban" <> atLine lapse.rlSite <> " that was kept"
+    how | lapse.rlModal == DMustNot = " by a ban" <> atLine lapse.rlSite <> " that was kept"
         | otherwise                 = " by a permission" <> atLine lapse.rlSite <> " that nobody used"
-    duty d = "the duty" <> foldMap (" of " <>) d.owing <> " to " <> d.ask <> " by " <> inst d.by <> inLine d.site
+    duty d = "the duty of " <> d.owing <> " to " <> d.ask <> " by " <> inst d.by <> inLine d.site
     describe = \ case
       FallenOpen d     -> duty d
       FallenMissed m   -> missed m <> ","

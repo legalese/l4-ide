@@ -1,9 +1,9 @@
 Parsing successful
 Typechecking successful
 Evaluation successful
-when-the-lapse-did-it.l4:13:1-15:18:
+when-the-lapse-did-it.l4:14:1-16:18:
   FULFILLED
-when-the-lapse-did-it.l4:16:1-17:18:
+when-the-lapse-did-it.l4:17:1-18:18:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -17,17 +17,16 @@ when-the-lapse-did-it.l4:16:1-17:18:
       MUST repair
     before their deadline, which was at
       30
-when-the-lapse-did-it.l4:22:1-25:18:
+when-the-lapse-did-it.l4:23:1-26:18:
   FULFILLED
-when-the-lapse-did-it.l4:26:1-29:18:
+when-the-lapse-did-it.l4:27:1-30:18:
   FULFILLED
   NOTE: All that an UNTIL or EXPIRES could end was done before the ending came, so it is over, and what would have followed the ending does not start.
-  NOTE: The ROR at line 26 was fulfilled at 5 by a permission at line 21 that nobody used, so the duty of Landlord to repair by 30 (line 12) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
-when-the-lapse-did-it.l4:35:1-37:18:
+when-the-lapse-did-it.l4:36:1-38:18:
   FULFILLED
-when-the-lapse-did-it.l4:44:1-46:18:
+when-the-lapse-did-it.l4:45:1-47:18:
   FULFILLED
-when-the-lapse-did-it.l4:51:6-45:
+when-the-lapse-did-it.l4:52:6-45:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate WITHIN 5
@@ -46,12 +45,12 @@ when-the-lapse-did-it.l4:51:6-45:
   
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
-when-the-lapse-did-it.l4:52:1-54:18:
+when-the-lapse-did-it.l4:53:1-55:18:
   FULFILLED
-  NOTE: The ROR at line 51 was fulfilled at 5 by a permission at line 51 that nobody used, so the duty of Tenant to compensate by 9 (line 51) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
-when-the-lapse-did-it.l4:58:1-60:18:
+  NOTE: The ROR at line 52 was fulfilled at 5 by a permission at line 52 that nobody used, so the duty of Tenant to compensate by 9 (line 52) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+when-the-lapse-did-it.l4:59:1-61:18:
   FULFILLED
-when-the-lapse-did-it.l4:58:10-44:
+when-the-lapse-did-it.l4:59:10-44:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Bob MAY terminate WITHIN 7
@@ -65,9 +64,9 @@ when-the-lapse-did-it.l4:58:10-44:
   
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
-when-the-lapse-did-it.l4:76:1-78:18:
+when-the-lapse-did-it.l4:77:1-79:18:
   FULFILLED
-when-the-lapse-did-it.l4:79:1-80:18:
+when-the-lapse-did-it.l4:80:1-81:18:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -81,10 +80,10 @@ when-the-lapse-did-it.l4:79:1-80:18:
       MUST repair
     before their deadline, which was at
       30
-when-the-lapse-did-it.l4:88:1-89:18:
+when-the-lapse-did-it.l4:89:1-90:18:
   FULFILLED
-  NOTE: The ROR at line 88 was fulfilled at 20 by a permission at line 88 that nobody used, so the duty of Bob to fix by 3 (line 83), which was missed at 3, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
-when-the-lapse-did-it.l4:88:9-49:
+  NOTE: The ROR at line 89 was fulfilled at 20 by a permission at line 89 that nobody used, so the duty of Bob to fix by 3 (line 84), which was missed at 3, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+when-the-lapse-did-it.l4:89:9-49:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate WITHIN 20
@@ -98,10 +97,10 @@ when-the-lapse-did-it.l4:88:9-49:
   
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
-when-the-lapse-did-it.l4:90:1-91:18:
+when-the-lapse-did-it.l4:91:1-92:18:
   FULFILLED
-  NOTE: The ROR at line 90 was fulfilled at 2 by a permission at line 90 that nobody used, so the duty of Bob to fix by 3 (line 83) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
-when-the-lapse-did-it.l4:90:9-48:
+  NOTE: The ROR at line 91 was fulfilled at 2 by a permission at line 91 that nobody used, so the duty of Bob to fix by 3 (line 84) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
+when-the-lapse-did-it.l4:91:9-48:
   This permission is one side of an ROR, and it has a time. If nobody uses it by then, it lapses, and a permission that lapses is fulfilled, so the whole ROR is fulfilled, and the duty on the other side goes with it, even one that falls due first:
   
     PARTY Landlord MAY terminate WITHIN 2
@@ -115,7 +114,7 @@ when-the-lapse-did-it.l4:90:9-48:
   
   The time there is the time to do the act in: an act after it ends nothing.
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
-when-the-lapse-did-it.l4:92:1-93:18:
+when-the-lapse-did-it.l4:93:1-94:18:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -129,3 +128,11 @@ when-the-lapse-did-it.l4:92:1-93:18:
       MUST repair
     before their deadline, which was at
       12
+when-the-lapse-did-it.l4:105:1-106:18:
+  FULFILLED
+when-the-lapse-did-it.l4:119:1-121:18:
+  FULFILLED
+  Official record:
+    COMMIT `paid` IS TRUE   [party=Landlord, source=COMMIT, at=2025-01-31T15:45:30Z]
+when-the-lapse-did-it.l4:122:1-124:18:
+  FULFILLED

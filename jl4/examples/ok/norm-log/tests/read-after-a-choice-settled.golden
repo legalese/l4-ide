@@ -191,7 +191,6 @@ read-after-a-choice-settled.l4:101:9-38:
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:103:1-104:28:
   FULFILLED
-  NOTE: The ROR at line 95 was fulfilled at 3 by a permission at line 95 that nobody used, so the duty of Bob to a1 by 10 (line 95) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
   Norm log:
     FATE armed MAY a0   [bearer=Alice, effective=0, observed=0, activation=1]
     FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
@@ -202,7 +201,6 @@ read-after-a-choice-settled.l4:103:1-104:28:
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:106:1-107:28:
   FULFILLED
-  NOTE: The ROR at line 101 was fulfilled at 3 by a permission at line 101 that nobody used, so the duty of Bob to a1 by 10 (line 101) fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
   Norm log:
     FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
     FATE armed MAY a0   [bearer=Alice, effective=0, observed=0, activation=1]
@@ -245,7 +243,6 @@ read-after-a-choice-settled.l4:118:9-38:
   L4 notes that a time on an ending line does not end the part by itself, and that is meant here.
 read-after-a-choice-settled.l4:120:1-121:28:
   FULFILLED
-  NOTE: The ROR at line 112 was fulfilled at 3 by a permission at line 112 that nobody used, so the duty of Bob to a1 by 2 (line 112), which was missed at 2, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
   Norm log:
     FATE armed MAY a0   [bearer=Alice, effective=0, observed=0, activation=1]
     FATE armed MUST a1   [bearer=Bob, effective=0, observed=0, activation=1]
@@ -257,7 +254,6 @@ read-after-a-choice-settled.l4:120:1-121:28:
     FATE joined (AND, fulfilled)   [bearer=nobody named, effective=-, observed=-, activation=1]
 read-after-a-choice-settled.l4:123:1-124:28:
   FULFILLED
-  NOTE: The ROR at line 118 was fulfilled at 3 by a permission at line 118 that nobody used, so the duty of Bob to a1 by 2 (line 118), which was missed at 2, fell away with it; on its own, with nothing more done, that side of the ROR would end in a breach.
   Norm log:
     FATE armed MAY look1   [bearer=Obs, effective=0, observed=0, activation=1]
     FATE armed MAY a0   [bearer=Alice, effective=0, observed=0, activation=1]

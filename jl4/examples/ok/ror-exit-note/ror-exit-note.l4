@@ -59,7 +59,7 @@ GIVETH A DEONTIC Party Action
   (IF `it is the end of the lease` THEN PARTY Landlord MAY terminate WITHIN 5 ELSE PARTY Landlord MAY refund WITHIN 5)
   ROR (PARTY Landlord MUST repair WITHIN 20)
 
--- a side under an EXPIRES: the term ends on the 5th
+-- KNOWN LIMIT, no note: the permission or ban has to be the whole side. Here the side is a term, which ends on the 5th
 GIVETH A DEONTIC Party Action
 `a side under an EXPIRES` MEANS
   (EXPIRES ON 5
@@ -76,7 +76,7 @@ GIVETH A DEONTIC Party Action
 `two duties` MEANS
   (PARTY Landlord MAY terminate WITHIN 5) ROR (PARTY Landlord MUST repair WITHIN 20) ROR (PARTY Tenant MUST refund WITHIN 30)
 
--- an ROR in a side of an ROR: the inner one names its own duty, the outer one the other
+-- an ROR in a side of an ROR: the inner one names its own duty; the side of the outer one is no permission, so it has no note
 GIVETH A DEONTIC Party Action
 `an ROR in an ROR` MEANS
   (
