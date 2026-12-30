@@ -3,6 +3,7 @@
 Status, checked 2026-12-29 against `unstable` 3e958e4345: built: `l4 export bpmn FILE --rule NAME` (§3, §5), with its decisions handed to `l4 export dmn` (§8.3).
 P2, the process visualiser, became the list of `l4 lts`; its picture was ruled out ([LTS-VISUALISER.md](./LTS-VISUALISER.md) §7.3).
 `main` has the state graph (`l4 state-graph`) and no BPMN.
+The rules as built, and what the drawing changes or loses without a note: [exports to BPMN, yscript and OpenFisca](../../as-built/export-bpmn-yscript-openfisca.md).
 
 _Scoped 2026-07-25. Track P of [SPEC.md](./SPEC.md). **Deliberately independent**: this track
 shares nothing with the decision-side track ([GUARDED-ROWS.md](./GUARDED-ROWS.md)) except the
@@ -66,6 +67,10 @@ In July 2026 it had one renderer, `stateGraphToDot`; P1 added a second, `l4 expo
 | `labelDeadline`                  | that boundary event's `<timerEventDefinition>`, ISO 8601 duration      |
 | `labelGuard` (`PROVIDED`)        | `<conditionExpression>` on the outgoing flow                           |
 
+_(As built: only `ROR`, `IF` and `CONSIDER` are an `<exclusiveGateway>`; a `RAND` is a `<parallelGateway>`.
+For a ban `HENCE` and `LEST` change places: the forbidden act leaves the task by its normal flow, to `LEST`, and the timer leads to `HENCE`.
+Its `PROVIDED` stands on the timer's flow, which is wrong: legalese/l4-ide#1493.)_
+
 **`LEST` is a boundary interrupting event.** That is the one genuinely satisfying line in this
 table: L4's "if the obligation is not discharged, go here instead" is precisely what BPMN
 boundary events exist to express, and a deadline-carrying `LEST` is exactly a timer boundary
@@ -84,6 +89,8 @@ wrong shape here) or to shell out to GraphViz for positions.
 ---
 
 ## 4. P0 — the IR gap, found while scoping
+
+_(True of `main` still, 2026-12-29: there a `RAND` and a `ROR` give the same graph. On `unstable` P0 is built.)_
 
 `extractExpr` (`StateGraph.hs:240-248`) handles `RAnd` and `ROr` **identically**:
 
@@ -362,6 +369,7 @@ reachable obligation can never be reached. Measured on that fixture before the c
 three arms came out `conforms` / `not(conforms) and conforms` / `not(conforms) and not(conforms)`.
 The guard shape now refuses unless every atom naming the decision is the _same atom text_, and
 names the differing arguments.
+_(2026-12-29: one question can still be the wrong one. ``IF `is large` 7``, or any other value that is not the input `price` itself, such as `(the order's price)`, is given to the decision `is large`, which reads the input `price`, and the report calls the loss "nothing an engine needs": legalese/l4-ide#1616.)_
 
 Nothing in the corpus moved — all three wired goldens have exactly one distinct guard atom, so the
 check is byte-neutral there. What it removes is a dependency on the _other_ backend: the CLI could

@@ -79,7 +79,7 @@ two do not bite and one survives as a constraint rather than a prohibition.
    as a _safe_ position for a partial expression, and says in terms: "`IR.hs:288`'s no-`Collect`
    invariant is what makes the second one true, and R2 promotes that invariant from tidy to
    **load-bearing** — a `Collect` table evaluates every matching rule's output entry"
-   (`DMN-EXPORT-PROGRAM-MODEL-SPEC.md:582-586`). This is a real reason. It survives as **R2 of
+   (`DMN-EXPORT-PROGRAM-MODEL-SPEC.md:597-601`). This is a real reason. It survives as **R2 of
    this spec** (§5.2): the output entries of a multi-hit table are strict positions. It is a rule
    about how to lower, not a reason not to.
 

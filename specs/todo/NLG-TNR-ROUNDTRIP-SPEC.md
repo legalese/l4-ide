@@ -415,6 +415,8 @@ What follows, if pursued:
 
 #### The interim step: a setting in the source (2026-12-21; the design points below were decided by Claude 2026-12-20, and the syntax by Claude 2026-12-21, both pending Meng's review)
 
+> What is built, for a reader who starts from `main` (checked 2026-12-29): [`@modals`](../as-built/writing-forms.md).
+
 The first dialect-shaped thing to be built is smaller than a dialect.
 Meng ruled on 2026-12-19 (legalese/l4-ide#1132, option A of the modal-word question, marked "modify") that the printed words for the four modals come first from **a setting in the L4 source, once per module**, and that this step keeps an upgrade path to the dialect described above: "If the smallest step is forward compatible with the glorious future of D then let’s do the small step first and leave open an upgrade path to D as future requirements evolve."
 It is the line `@modals must=shall must-not="shall not" may=can shall=will` (`doc/reference/syntax/modals.md`; legalese/l4-ide#1132).

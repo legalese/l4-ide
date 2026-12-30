@@ -42,7 +42,7 @@ Ruled 2026-10-12: that a cell of spaces and a quoted `""` are blank, and that `l
 The byte-order mark skip is a plain bugfix and needed no ruling.
 Typing (`parseBatchInput`, `declareInputs`): a CSV cell is read as text, except that a blank one is left out of the case; every case is then typed against the export's inputs, whichever file it came from.
 A blank CSV cell (empty, spaces only, or a quoted `""`) is absent, exactly as if its column were missing from the file, for every type of input.
-This is ruling T3c, `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md:308` on `unstable` at `f48a0ed75`: "In `l4 batch` CSV input, an empty cell is absent, not `null`", RULED 2026-10-02.
+This is ruling T3c, `specs/todo/TYPICALLY-ONE-BEHAVIOUR-SPEC.md:313` on `unstable` at `f48a0ed75`: "In `l4 batch` CSV input, an empty cell is absent, not `null`", RULED 2026-10-02.
 T3c says "empty"; that a cell of only spaces and a quoted `""` are blank too was ruled on 2026-10-12, together with taking unstable's `csvRows` whole.
 An input that has to be given is then reported as `Missing required field '<p>' in JSON object` (status `error`; `--validate-only` says `Missing required field: '<p>'`), and a `MAYBE` input is `NOTHING`.
 A NUMBER or BOOLEAN input (a `MAYBE` one too) given as text is read as the number or boolean the text spells, with aeson's JSON number grammar and `true`/`false` in any case, so `"25"` in a JSON file and a `25` cell in a CSV file both arrive as the number 25; text that does not spell one is left alone, so the decode error names that value.

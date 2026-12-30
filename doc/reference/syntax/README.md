@@ -61,7 +61,7 @@ is subtraction), it has no arithmetic meaning, so it is unambiguous even in
 **argument position**:
 
 ```l4
-xs IS                 -- a plain list
+xs MEANS              -- a plain list
   • 1
   • 2
   • 3                 -- == LIST 1, 2, 3

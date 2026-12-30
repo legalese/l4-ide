@@ -325,6 +325,8 @@ The silent ones are the ones to build around.
 - **`not found` (`404`).** No instance is made up in its place.
 - **`unknown` and `not applied` (`503`).** The act was not applied and the reply says so.
   The ledger gave no answer because the evaluator could not decide, because the request ran past `--eval-timeout` (60 seconds by default) or the ledger's memory limit, because every one of the ledger's evaluation slots was in use, or because the store failed or could not be opened.
+- **A contract with a period in months or years.** `WITHIN 2 months` is accepted when the instance is made, `201`, and then every event is `503`, because the ledger's time is a number of seconds and not a date ([legalese/l4-ide#1639](https://github.com/legalese/l4-ide/issues/1639)).
+  Write such a period as a number of seconds, or keep the contract outside the service.
 - **A misconfigured store at start.** `memory` without `--ledger-allow-nondurable`, `postgres` on a binary built without the flag or with no connection string, and a name the service does not know, each stop the service before it listens (measured for the first two: exit status 1).
 - **A tool error.** The MCP tool answers with `isError` for a deployment or instance that is not there, or a store that cannot be opened.
 - **A refused write tool.** A write tool answers with `isError` and `applied` false when the connection names no party, when the act is not offered to its party, when an argument is missing, of the wrong type or not the tool's, or when the instance is not there; and the ledger's own `refused`, `conflict` and `unknown` come back as `isError` too.
@@ -363,10 +365,15 @@ The silent ones are the ones to build around.
   A `strict` proposal against a whole-head version (no versioned cells) is a `conflict` whenever a tick came first, since the tick moves the head; the library tests that case, and the `conflict` reply lists the tick that caused it.
   No test makes a tick precede an `unknown`: the code lists them there too, and that is not tested.
   Option B, to write no tick when the act is refused, is not what the ledger does; it would change what a refused proposal writes and which head a strict proposal decides against.
+- **An act in time that is reported after its deadline.** The tick row for the deadline is written before the act is looked at, so `claimedAt` comes too late to count, and the act is judged as if it had not been done in time.
+  Ann must buy within 4 seconds, buys after 1, and it is reported after 7: the reply is `200`, `appended`, the act is `passed over`, and only `ticks` says that Ann is in breach.
+  It also works the other way round: where she must not leave within 4 and leaves after 1, a report after 70 finds the contract fulfilled.
+  This is a fault ([legalese/l4-ide#1631](https://github.com/legalese/l4-ide/issues/1631)); until it is mended, report an act before its deadline passes.
 - **An advisory answer that went stale.** It is not an error at all.
   It names the head it was computed at, so a proposer can see how far the instance has moved.
 - **The rule changing under a live instance.** `PUT` to a deployment that holds instances is not refused, and the rows replay against whatever is deployed.
   Each row records its `ruleVersion`, and nothing compares it with the version now live.
+  So a sale that was fulfilled by a payment of 100 owes its payment again after a `PUT` that asks for 200 ([legalese/l4-ide#1632](https://github.com/legalese/l4-ide/issues/1632)).
 - **An act with no write tool.** An act whose fields are not all BOOLEAN, NUMBER or STRING is missing from `tools/list`, with no word there.
   The read tool names every such act under `writeTools.notOffered`, with the reason, and says so when the deployment's acts could not be read, in which case no write tool is listed at all.
 - **A party taken as sent.** The service checks no credentials, on these routes or any other.

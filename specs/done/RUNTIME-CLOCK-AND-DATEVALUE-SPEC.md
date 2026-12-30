@@ -43,8 +43,9 @@ Without these builtins, Excel parity stalls and we keep copying literal dates in
    - Recognized formats (case-insensitive for month names):
      - ISO: `YYYY-MM-DD`, `YYYY/MM/DD`, `YYYY.MM.DD`.
      - Excel default (US): `M/D/YYYY`, `MM-DD-YY`, `Mmm D, YYYY`.
+       (As built, on `main` and `unstable`, run 2026-12-29: to `DATEVALUE`, a month and a day need two digits, and a year of two digits is read as one of the first century: `01-02-26` is 26 February of the year 1. See the second table of [dates from text](../as-built/dates-from-text.md).)
      - Day-first: `DD-MMM-YYYY`, `DD/MM/YYYY`.
-   - Numbers must be in Gregorian range `0001-01-01` .. `9999-12-31`.
+   - Numbers must be in Gregorian range `0001-01-01` .. `9999-12-31` (as built, `DATEVALUE` also reads the years 0, 10000 and -2026; `TODATE` does not).
    - Returns `LEFT "DATEVALUE: <message>"` if parsing fails.
 4. `TIMEVALUE`
    - Accepts `HH:MM[:SS[.mmm]]` plus optional ` AM| PM` suffix.

@@ -7,6 +7,9 @@ PIL_ dialect (jurisdiction tags `#Country`, `solve/3` phases, `negation/1`) is a
 later extension; see "Dialect notes" below. We parse the canonical dialect first
 and keep the grammar modular so the PIL layer can be added later.
 
+> Only the reader and the printer of this grammar are built (checked 2026-12-30): [PROLEG and the burden of proof](../../specs/as-built/extensions-and-proleg.md), part 2.
+> Modes A and B below are plans: nothing works out which facts stand from `plausible` or `admission`, and nothing translates to or from L4.
+
 ## Lexical structure
 
 PROLEG is syntactically ordinary Prolog plus the `<=` operator.

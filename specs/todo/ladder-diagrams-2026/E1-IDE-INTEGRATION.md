@@ -2,7 +2,7 @@
 
 Status, checked 2026-12-29 against `unstable` 3e958e4345: steps 1 to 4 were built, and steps 5 to 8, which were to put the new drawing into the editor, were not.
 The editor took the view that `main` built on `ladder-core` instead (`ts-shared/l4-ladder-visualizer/src/lib/view`); Dagre is gone, and so is step 4's component `LadderSvg`.
-`ladder-svg` lives on for web pages, on `unstable` only.
+`ladder-svg` lives on for web pages, on `unstable` only: [what is built](../../as-built/ladder-and-compiled-backend.md).
 
 _Scoped 2026-07-15, against `mengwong/ladder-diagrams-3` after the `ladder-svg` split
 (G6/E4, `0ad98784`). Companion to [DESIGN.md](./DESIGN.md) §9, §11, §12, §25f._

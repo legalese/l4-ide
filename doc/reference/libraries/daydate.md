@@ -27,8 +27,8 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 | `Date` day month year                  | DATE       | The date from its parts: `Date 25 12 2024`                                   |
 | `YMD` year month day                   | DATE       | The date from its parts, year first: `YMD 2024 12 25`                        |
 | `Date` days                            | DATE       | The date with this day number                                                |
-| `Date` text                            | MAYBE DATE | Reads an ISO date such as `"2025-06-15"`; any time and time zone are ignored |
-| `Date` datetime                        | DATE       | The date part of a DATETIME, ignoring time and time zone                     |
+| `Date` text                            | MAYBE DATE | Reads a date such as `"2025-06-15"`, or a date with a time (explained below) |
+| `Date` datetime                        | DATE       | The date on the clock of the DATETIME's own time zone                        |
 | `Week` week year                       | DATE       | The Monday of that ISO week                                                  |
 | `Month` month year                     | DATE       | The first day of that month                                                  |
 | `Year` year                            | DATE       | 1 January of that year                                                       |
@@ -37,6 +37,12 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 
 When the day is past the end of the month, or the month is past 12, `Date day month year` rolls forward: `Date 29 2 2025` is 1 March 2025, and `Date 7 28 2026` is 7 April 2028.
 `Days to date` is another name for `Date`.
+
+`Date` text reads what [`DATEVALUE`](../builtins/README.md) reads, and otherwise what [`TODATETIME`](datetime.md#the-text-a-datetime-is-read-from) reads; any other text gives `NOTHING`.
+Of a date with a time it gives the day on the document's clock, or on that of the zone that the text names: in a document with `TIMEZONE IS "Asia/Singapore"`, `Date "2026-01-31T20:00:00Z"` is 1 February 2026, because 20:00 UTC is 04:00 the next day in Singapore.
+Two kinds of text give a day that the writer may not have meant, with no message.
+`Date "01/02/2026"` is 2 January, the month first, although `TODATE` and a date read from JSON give 1 February; and a year of two digits is a year of the first century, so `Date "31/01/26"` is 26 January of the year 31.
+A date with the year first, in four digits, such as `"2026-02-01"`, is read as the same day everywhere.
 
 `YMD year month day` takes the year first, the month second and the day third, as ISO 8601 writes a date.
 `YMD` gives the date when that day exists in that month and year: `YMD 2024 2 29` is 29 February 2024, the same date as `Date 29 2 2024`.

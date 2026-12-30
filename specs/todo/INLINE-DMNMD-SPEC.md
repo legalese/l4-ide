@@ -127,7 +127,7 @@ inline table. Anyone weighing this feature should first price the much cheaper i
 **Corollary (the ribbon).** The visual motivation is measured, not asserted: **17 of the 22
 widest ladder diagrams in the corpus have exactly one leaf**, the widest 4372px holding 247
 characters of raw L4, because a whole decision table renders as one opaque box
-(GUARDED-ROWS.md:28-34). GuardedRows fixes that for the reader. Inline syntax fixes it for the
+(GUARDED-ROWS.md:32-38). GuardedRows fixes that for the reader. Inline syntax fixes it for the
 **author** — the thing already renders as a table downstream; let it be one upstream.
 
 ---
@@ -233,6 +233,7 @@ The four conditions, as printed on the card:
    The precedent it avoids is `BUILD-SPEC-dmnmd-to-l4.md`, which exists in both repos, differs between them, and names no canonical copy.
 4. The `dmn-core` package option stays deferred, on the trigger dmnmd's `DMN-CORE-HACKAGE-FINDINGS.md` already sets: reopen it when `DMN-EXPORT-PROGRAM-MODEL-SPEC.md`'s status header stops saying "not yet implemented".
    It still says so (`DMN-EXPORT-PROGRAM-MODEL-SPEC.md:3`).
+   (Since 2026-12-29 that header says "built".)
 
 This ruling adds to §4.1 and does not relax the paragraph above.
 Nothing in it makes dmnmd a dependency of l4-ide, and a differential against dmnmd can never gate CI here, because this repo may use dmnmd only as local evidence that skips silently (`etc/validate-dmn.mjs:25`, "THE dmnmd LEGS (local evidence, not CI)").
