@@ -114,7 +114,7 @@ The list tries one value and names it in the last line.
 To check another price, add that payment to the `#TRACE`.
 
 A rule can also leave the whole action open, and the list then says that the party `does anything` ([lts-list-anything-example.l4](lts-list-anything-example.l4)).
-If you did not expect that, check the spelling of the action: [a name that nothing else uses](consequences.md#a-name-in-an-action) matches any action.
+If you did not expect that, check the spelling of the action: [a name that nothing else uses](consequences.md#action-patterns-reference-or-wildcard) matches any action.
 
 ## Alternatives
 

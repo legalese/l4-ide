@@ -390,12 +390,12 @@ The three flag names, the naming of an event no obligation took and the refusals
 
 **Acts.**
 Each obligation, permission or prohibition in force offers its own act, done by the party it names, and for each distinct deadline there is one move to just past it, which this page calls a _tick_.
-These are the same candidates `l4 lts` tries, and [that page](lts-list.md#the-sections-and-when-each-appears) says which.
+These are the same candidates `l4 lts` tries, and [that page](lts-list.md#sections-of-the-list) says which.
 An event that no obligation in force offers is never tried: the graph is the graph of what the contract's own rules allow.
 There is one move that no obligation offers and that `l4 lts` does not list: the tick that settles a breach that may still grow ([below](#a-breached-state-says-which-failure-decides-it)).
 
 **Acts the rule leaves open.**
-When a rule leaves part of the act open, as in `MAY act` or `MUST payment amount`, `l4 lts` runs one example act and says so ([Acts the rule leaves open](lts-list.md#acts-the-rule-leaves-open)).
+When a rule leaves part of the act open, as in `MAY act` or `MUST payment amount`, `l4 lts` runs one example act and says so ([Open choices](lts-list.md#open-choices)).
 `l4 explore` cannot stop at one: it has to try them all.
 It does so when the open part has a finite set of values, which means a `BOOLEAN`, a `DECLARE … IS ONE OF`, or a record whose fields are all finite in the same sense.
 It **refuses** when the open part is a `NUMBER`, a `STRING`, a `LIST`, or a type with type arguments (a `MAYBE`), or any other type whose values cannot be listed (a recursive type, say), or when the acts it would have to list number more than `--max-acts` (4096).
