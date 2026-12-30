@@ -1,48 +1,624 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-local-date-all.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-local-date-all.l4
 
-Decision `a local __PLUS__`  (own-local-date-all.l4:6:1-16:36)
-  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+  `a local __PLUS__`  6:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x PLUS 1 GREATER THAN y  11:3
+    c2  DATE_YEAR d EQUALS 2000  11:31
+    c1 c2
+    T  T    witnessed   x = 1, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 10, y = 0, d = 1 January 2000  gives TRUE
+                        x = 9, y = 0, d = 1 January 2000  gives TRUE
+                        x = 11, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 1, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 0, d = 15 January 2025  gives FALSE
+                        x = 10, y = 0, d = 15 January 2025  gives FALSE
+                        x = 9, y = 0, d = 15 January 2025  gives FALSE
+                        x = 11, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2, d = 1 January 2000  gives FALSE
+                        x = 0, y = 10, d = 1 January 2000  gives FALSE
+                        x = 1, y = 10, d = 1 January 2000  gives FALSE
+                        x = 0, y = 9, d = 1 January 2000  gives FALSE
+                        x = 0, y = 11, d = 1 January 2000  gives FALSE
+                        x = 1, y = 11, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2, d = 15 January 2025  gives FALSE
+                        x = 0, y = 10, d = 15 January 2025  gives FALSE
+                        x = 1, y = 10, d = 15 January 2025  gives FALSE
+                        x = 0, y = 9, d = 15 January 2025  gives FALSE
+                        x = 0, y = 11, d = 15 January 2025  gives FALSE
+                        x = 1, y = 11, d = 15 January 2025  gives FALSE
+    the edge of c1, at y = 0, d = 15 January 2025
+      x = 0  F  gives FALSE
+      x = 1  T  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __MINUS__`  (own-local-date-all.l4:18:1-28:37)
-  NOT COVERED: out of fragment: the local definition `__MINUS__` takes parameters.
+  `a local __MINUS__`  18:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x MINUS 1 GREATER THAN y  23:3
+    c2  DATE_YEAR d EQUALS 2000  23:32
+    c1 c2
+    T  T    witnessed   x = 1, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 10, y = 0, d = 1 January 2000  gives TRUE
+                        x = 9, y = 0, d = 1 January 2000  gives TRUE
+                        x = 11, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 1, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 0, d = 15 January 2025  gives FALSE
+                        x = 10, y = 0, d = 15 January 2025  gives FALSE
+                        x = 9, y = 0, d = 15 January 2025  gives FALSE
+                        x = 11, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2, d = 1 January 2000  gives FALSE
+                        x = 0, y = 10, d = 1 January 2000  gives FALSE
+                        x = 1, y = 10, d = 1 January 2000  gives FALSE
+                        x = 0, y = 9, d = 1 January 2000  gives FALSE
+                        x = 0, y = 11, d = 1 January 2000  gives FALSE
+                        x = 1, y = 11, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2, d = 15 January 2025  gives FALSE
+                        x = 0, y = 10, d = 15 January 2025  gives FALSE
+                        x = 1, y = 10, d = 15 January 2025  gives FALSE
+                        x = 0, y = 9, d = 15 January 2025  gives FALSE
+                        x = 0, y = 11, d = 15 January 2025  gives FALSE
+                        x = 1, y = 11, d = 15 January 2025  gives FALSE
+    the edge of c1, at y = 0, d = 15 January 2025
+      x = 0  F  gives FALSE
+      x = 1  T  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __TIMES__`  (own-local-date-all.l4:30:1-40:35)
-  NOT COVERED: out of fragment: the local definition `__TIMES__` takes parameters.
+  `a local __TIMES__`  30:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x TIMES 2 GREATER THAN y  35:3
+    c2  DATE_YEAR d EQUALS 2000  35:32
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1, y = 0, d = 1 January 2000  gives TRUE
+                        x = 3, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 2, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 2, d = 15 January 2025  gives FALSE
+    F  T    witnessed   x = 0, y = 2, d = 1 January 2000  gives FALSE
+                        x = 0, y = 3, d = 1 January 2000  gives FALSE
+                        x = 1, y = 3, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 1, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 3, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1999, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 2, d = 15 January 2025  gives FALSE
+                        x = 0, y = 3, d = 15 January 2025  gives FALSE
+                        x = 1, y = 3, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 3, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = 1  T  gives FALSE
+      y = 2  F  gives FALSE
+    the edge of c2, at x = 0, y = 2
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __DIVIDE__`  (own-local-date-all.l4:42:1-52:37)
-  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+  `a local __DIVIDE__`  42:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x DIVIDED BY 2 GREATER THAN y  47:3
+    c2  DATE_YEAR d EQUALS 2000  47:37
+    c1 c2
+    T  T    witnessed   x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1, y = 0, d = 1 January 2000  gives TRUE
+                        x = 3, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 2, d = 1 January 2000  gives TRUE
+                        x = 3, y = 2, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 2, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 2, d = 15 January 2025  gives FALSE
+                        x = 3, y = 2, d = 15 January 2025  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2, d = 1 January 2000  gives FALSE
+                        x = 1, y = 2, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1, d = 1 January 2000  gives FALSE
+                        x = 0, y = 3, d = 1 January 2000  gives FALSE
+                        x = 1, y = 3, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2, y = 2000, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2, d = 15 January 2025  gives FALSE
+                        x = 1, y = 2, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1, d = 15 January 2025  gives FALSE
+                        x = 0, y = 3, d = 15 January 2025  gives FALSE
+                        x = 1, y = 3, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2, y = 2000, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 2, d = 15 January 2025
+      y = 3  T  gives FALSE
+      y = 4  F  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __MODULO__`  (own-local-date-all.l4:54:1-64:37)
-  NOT COVERED: out of fragment: the local definition `__MODULO__` takes parameters.
+  `a local __MODULO__`  54:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x MODULO 4 EQUALS y  59:3
+    c2  DATE_YEAR d EQUALS 2000  59:27
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 0, d = 29 February 2024  gives FALSE
+                        x = 0, y = 0, d = 31 January 2025  gives FALSE
+                        x = 0, y = 0, d = 31 December 2025  gives FALSE
+                        x = 0, y = 0, d = 28 February 1900  gives FALSE
+                        x = 0, y = 0, d = 29 February 0  gives FALSE
+                        x = 0, y = 0, d = 31 December -1  gives FALSE
+    F  T    witnessed   x = 4, y = 0, d = 1 January 2000  gives FALSE
+                        x = 3, y = 0, d = 1 January 2000  gives FALSE
+                        x = 5, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 0, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 4, d = 1 January 2000  gives FALSE
+                        x = 4, y = 4, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 4, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 5, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 4, d = 15 January 2025  gives FALSE
+                        x = 4, y = 4, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = 0  T  gives FALSE
+      y = 1  F  gives FALSE
+    the edge of c2, at x = 4, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __LT__`  (own-local-date-all.l4:66:1-76:40)
-  NOT COVERED: out of fragment: the local definition `__LT__` takes parameters.
+  `a local __LT__`  66:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN y  71:3
+    c2  DATE_YEAR d EQUALS 2000  71:21
+    c1 c2
+    T  T    witnessed   x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 1999, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 1999, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 29 February 2024  gives FALSE
+                        x = 1999, y = 0, d = 29 February 2024  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2001, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2001, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2001, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = -1  T  gives FALSE
+      y = 0   F  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __LEQ__`  (own-local-date-all.l4:78:1-88:41)
-  NOT COVERED: out of fragment: the local definition `__LEQ__` takes parameters.
+  `a local __LEQ__`  78:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x AT MOST y  83:3
+    c2  DATE_YEAR d EQUALS 2000  83:19
+    c1 c2
+    T  T    witnessed   x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 1999, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 1999, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 29 February 2024  gives FALSE
+                        x = 1999, y = 0, d = 29 February 2024  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 0, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 0, y = 2001, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2001, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2001, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = -1  T  gives FALSE
+      y = 0   F  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __GT__`  (own-local-date-all.l4:90:1-100:37)
-  NOT COVERED: out of fragment: the local definition `__GT__` takes parameters.
+  `a local __GT__`  90:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x GREATER THAN y  95:3
+    c2  DATE_YEAR d EQUALS 2000  95:24
+    c1 c2
+    T  T    witnessed   x = 0, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 0, y = 1999, d = 1 January 2000  gives TRUE
+                        x = 0, y = 2001, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 2001, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 2001, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 29 February 2024  gives FALSE
+                        x = 1999, y = 2000, d = 29 February 2024  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 0, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 1999, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 1999, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = 0  F  gives FALSE
+      y = 1  T  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __GEQ__`  (own-local-date-all.l4:102:1-112:38)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `a local __GEQ__`  102:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x AT LEAST y  107:3
+    c2  DATE_YEAR d EQUALS 2000  107:20
+    c1 c2
+    T  T    witnessed   x = 0, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 2000, d = 1 January 2000  gives TRUE
+                        x = 0, y = 1999, d = 1 January 2000  gives TRUE
+                        x = 0, y = 2001, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 2001, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 2001, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 29 February 2024  gives FALSE
+                        x = 1999, y = 2000, d = 29 February 2024  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 0, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 2000, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 1999, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 1999, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 1999, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 0, d = 15 January 2025
+      y = 0  F  gives FALSE
+      y = 1  T  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __EQUALS__`  (own-local-date-all.l4:114:1-124:40)
-  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+  `a local __EQUALS__`  114:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x EQUALS y  119:3
+    c2  DATE_YEAR d AT LEAST 2000  119:18
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 15 January 2025  gives TRUE
+                        x = 2000, y = 0, d = 15 January 2025  gives TRUE
+                        x = 1999, y = 0, d = 15 January 2025  gives TRUE
+                        x = 2001, y = 0, d = 15 January 2025  gives TRUE
+                        x = 2000, y = 2000, d = 15 January 2025  gives TRUE
+                        x = 2001, y = 2000, d = 15 January 2025  gives TRUE
+                        x = 2000, y = 1999, d = 15 January 2025  gives TRUE
+                        x = 1999, y = 1999, d = 15 January 2025  gives TRUE
+    T  F    witnessed   x = 0, y = 0, d = 28 February 1900  gives FALSE
+                        x = 2000, y = 0, d = 28 February 1900  gives FALSE
+                        x = 1999, y = 0, d = 28 February 1900  gives FALSE
+                        x = 2001, y = 0, d = 28 February 1900  gives FALSE
+                        x = 2000, y = 2000, d = 28 February 1900  gives FALSE
+                        x = 2001, y = 2000, d = 28 February 1900  gives FALSE
+                        x = 2000, y = 1999, d = 28 February 1900  gives FALSE
+                        x = 1999, y = 1999, d = 28 February 1900  gives FALSE
+    F  T    witnessed   x = 0, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2000, d = 15 January 2025  gives FALSE
+                        x = 0, y = 1999, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 2001, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2000, d = 29 February 2024  gives FALSE
+                        x = 1999, y = 2000, d = 29 February 2024  gives FALSE
+    F  F    witnessed   x = 0, y = 2000, d = 28 February 1900  gives FALSE
+                        x = 1999, y = 2000, d = 28 February 1900  gives FALSE
+                        x = 0, y = 1999, d = 28 February 1900  gives FALSE
+                        x = 0, y = 2001, d = 28 February 1900  gives FALSE
+                        x = 2000, y = 2001, d = 28 February 1900  gives FALSE
+                        x = 1999, y = 2001, d = 28 February 1900  gives FALSE
+                        x = 0, y = 2000, d = 29 February 0  gives FALSE
+                        x = 1999, y = 2000, d = 29 February 0  gives FALSE
+    the edge of c1, at x = 0, d = 28 February 1900
+      y = 0  T  gives FALSE
+      y = 1  F  gives FALSE
+    the edge of c2, at x = 0, y = 2000
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __CONS__`  (own-local-date-all.l4:126:1-136:34)
-  NOT COVERED: out of fragment: the local definition `__CONS__` takes parameters.
+  `a local __CONS__`  126:1  4 buckets: 4 witnessed, 0 impossible
+    c1  (x FOLLOWED BY y) GREATER THAN 5  131:3
+    c2  DATE_YEAR d EQUALS 2000  131:40
+    c1 c2
+    T  T    witnessed   x = 6, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 5, y = 5, d = 1 January 2000  gives TRUE
+                        x = 4, y = 5, d = 1 January 2000  gives TRUE
+                        x = 6, y = 5, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 5, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 6, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 5, y = 5, d = 15 January 2025  gives FALSE
+                        x = 4, y = 5, d = 15 January 2025  gives FALSE
+                        x = 6, y = 5, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 5, d = 15 January 2025  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives FALSE
+                        x = 5, y = 0, d = 1 January 2000  gives FALSE
+                        x = 4, y = 0, d = 1 January 2000  gives FALSE
+                        x = 0, y = 5, d = 1 January 2000  gives FALSE
+                        x = 0, y = 4, d = 1 January 2000  gives FALSE
+    F  F    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 5, y = 0, d = 15 January 2025  gives FALSE
+                        x = 4, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 5, d = 15 January 2025  gives FALSE
+                        x = 0, y = 4, d = 15 January 2025  gives FALSE
+                        x = 0, y = 0, d = 29 February 2024  gives FALSE
+                        x = 5, y = 0, d = 29 February 2024  gives FALSE
+                        x = 4, y = 0, d = 29 February 2024  gives FALSE
+    the edge of c1, at x = 6, d = 15 January 2025
+      y = -1  F  gives FALSE
+      y = 0   T  gives FALSE
+    the edge of c2, at x = 0, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `a local __AND__`  (own-local-date-all.l4:138:1-148:31)
-  NOT COVERED: out of fragment: the local definition `__AND__` takes parameters.
+  `a local __AND__`  138:1  4 buckets: 4 witnessed, 0 impossible
+    not read by any condition below, so tried at one value: y
+    c1  (DATE_YEAR OF d) EQUALS 2000  143:3
+    c2  x LESS THAN 3  143:33
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 0, y = 3, d = 1 January 2000  gives TRUE
+                        x = 2, y = 3, d = 1 January 2000  gives TRUE
+                        x = 0, y = 2, d = 1 January 2000  gives TRUE
+                        x = 2, y = 2, d = 1 January 2000  gives TRUE
+                        x = 0, y = 4, d = 1 January 2000  gives TRUE
+                        x = 2, y = 4, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 3, y = 0, d = 1 January 2000  gives TRUE
+                        x = 4, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 3, y = 3, d = 1 January 2000  gives TRUE
+                        x = 4, y = 3, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 3, d = 1 January 2000  gives TRUE
+    F  T    witnessed   x = 0, y = 0, d = 15 January 2025  gives TRUE
+                        x = 2, y = 0, d = 15 January 2025  gives TRUE
+                        x = 0, y = 3, d = 15 January 2025  gives TRUE
+                        x = 2, y = 3, d = 15 January 2025  gives TRUE
+                        x = 0, y = 2, d = 15 January 2025  gives TRUE
+                        x = 2, y = 2, d = 15 January 2025  gives TRUE
+                        x = 0, y = 4, d = 15 January 2025  gives TRUE
+                        x = 2, y = 4, d = 15 January 2025  gives TRUE
+    F  F    witnessed   x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 4, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 3, d = 15 January 2025  gives FALSE
+                        x = 4, y = 3, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 3, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 3, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives TRUE
+    the edge of c2, at y = 0, d = 15 January 2025
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __OR__`  (own-local-date-all.l4:150:1-160:31)
-  NOT COVERED: out of fragment: the local definition `__OR__` takes parameters.
+  `a local __OR__`  150:1  4 buckets: 4 witnessed, 0 impossible
+    not read by any condition below, so tried at one value: y
+    c1  (DATE_YEAR OF d) EQUALS 2000  155:3
+    c2  x LESS THAN 3  155:32
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 0, y = 3, d = 1 January 2000  gives TRUE
+                        x = 2, y = 3, d = 1 January 2000  gives TRUE
+                        x = 0, y = 2, d = 1 January 2000  gives TRUE
+                        x = 2, y = 2, d = 1 January 2000  gives TRUE
+                        x = 0, y = 4, d = 1 January 2000  gives TRUE
+                        x = 2, y = 4, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 3, y = 0, d = 1 January 2000  gives FALSE
+                        x = 4, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 0, d = 1 January 2000  gives FALSE
+                        x = 1999, y = 0, d = 1 January 2000  gives FALSE
+                        x = 2001, y = 0, d = 1 January 2000  gives FALSE
+                        x = 3, y = 3, d = 1 January 2000  gives FALSE
+                        x = 4, y = 3, d = 1 January 2000  gives FALSE
+                        x = 2000, y = 3, d = 1 January 2000  gives FALSE
+    F  T    witnessed   x = 0, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2, y = 0, d = 15 January 2025  gives FALSE
+                        x = 0, y = 3, d = 15 January 2025  gives FALSE
+                        x = 2, y = 3, d = 15 January 2025  gives FALSE
+                        x = 0, y = 2, d = 15 January 2025  gives FALSE
+                        x = 2, y = 2, d = 15 January 2025  gives FALSE
+                        x = 0, y = 4, d = 15 January 2025  gives FALSE
+                        x = 2, y = 4, d = 15 January 2025  gives FALSE
+    F  F    witnessed   x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 4, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 3, d = 15 January 2025  gives FALSE
+                        x = 4, y = 3, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 3, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 3, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
+    the edge of c2, at y = 0, d = 15 January 2025
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __IMPLIES__`  (own-local-date-all.l4:162:1-172:35)
-  NOT COVERED: out of fragment: the local definition `__IMPLIES__` takes parameters.
+  `a local __IMPLIES__`  162:1  4 buckets: 4 witnessed, 0 impossible
+    not read by any condition below, so tried at one value: y
+    c1  (DATE_YEAR OF d) EQUALS 2000  167:3
+    c2  x LESS THAN 3  167:37
+    c1 c2
+    T  T    witnessed   x = 0, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2, y = 0, d = 1 January 2000  gives TRUE
+                        x = 0, y = 3, d = 1 January 2000  gives TRUE
+                        x = 2, y = 3, d = 1 January 2000  gives TRUE
+                        x = 0, y = 2, d = 1 January 2000  gives TRUE
+                        x = 2, y = 2, d = 1 January 2000  gives TRUE
+                        x = 0, y = 4, d = 1 January 2000  gives TRUE
+                        x = 2, y = 4, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 3, y = 0, d = 1 January 2000  gives TRUE
+                        x = 4, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 0, d = 1 January 2000  gives TRUE
+                        x = 1999, y = 0, d = 1 January 2000  gives TRUE
+                        x = 2001, y = 0, d = 1 January 2000  gives TRUE
+                        x = 3, y = 3, d = 1 January 2000  gives TRUE
+                        x = 4, y = 3, d = 1 January 2000  gives TRUE
+                        x = 2000, y = 3, d = 1 January 2000  gives TRUE
+    F  T    witnessed   x = 0, y = 0, d = 15 January 2025  gives TRUE
+                        x = 2, y = 0, d = 15 January 2025  gives TRUE
+                        x = 0, y = 3, d = 15 January 2025  gives TRUE
+                        x = 2, y = 3, d = 15 January 2025  gives TRUE
+                        x = 0, y = 2, d = 15 January 2025  gives TRUE
+                        x = 2, y = 2, d = 15 January 2025  gives TRUE
+                        x = 0, y = 4, d = 15 January 2025  gives TRUE
+                        x = 2, y = 4, d = 15 January 2025  gives TRUE
+    F  F    witnessed   x = 3, y = 0, d = 15 January 2025  gives FALSE
+                        x = 4, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 0, d = 15 January 2025  gives FALSE
+                        x = 1999, y = 0, d = 15 January 2025  gives FALSE
+                        x = 2001, y = 0, d = 15 January 2025  gives FALSE
+                        x = 3, y = 3, d = 15 January 2025  gives FALSE
+                        x = 4, y = 3, d = 15 January 2025  gives FALSE
+                        x = 2000, y = 3, d = 15 January 2025  gives FALSE
+    the edge of c1, at x = 3, y = 0
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives TRUE
+    the edge of c2, at y = 0, d = 15 January 2025
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __NOT__`  (own-local-date-all.l4:174:1-182:24)
-  NOT COVERED: out of fragment: the local definition `__NOT__` takes parameters.
+  `a local __NOT__`  174:1  4 buckets: 4 witnessed, 0 impossible
+    c1  (DATE_YEAR OF d) EQUALS 2000  178:3
+    c2  x LESS THAN 3  178:39
+    c1 c2
+    T  T    witnessed   x = 0, d = 1 January 2000  gives TRUE
+                        x = 2, d = 1 January 2000  gives TRUE
+    T  F    witnessed   x = 3, d = 1 January 2000  gives FALSE
+                        x = 4, d = 1 January 2000  gives FALSE
+                        x = 2000, d = 1 January 2000  gives FALSE
+                        x = 1999, d = 1 January 2000  gives FALSE
+                        x = 2001, d = 1 January 2000  gives FALSE
+    F  T    witnessed   x = 0, d = 15 January 2025  gives FALSE
+                        x = 2, d = 15 January 2025  gives FALSE
+                        x = 0, d = 29 February 2024  gives FALSE
+                        x = 2, d = 29 February 2024  gives FALSE
+                        x = 0, d = 31 January 2025  gives FALSE
+                        x = 2, d = 31 January 2025  gives FALSE
+                        x = 0, d = 31 December 2025  gives FALSE
+                        x = 2, d = 31 December 2025  gives FALSE
+    F  F    witnessed   x = 3, d = 15 January 2025  gives FALSE
+                        x = 4, d = 15 January 2025  gives FALSE
+                        x = 2000, d = 15 January 2025  gives FALSE
+                        x = 1999, d = 15 January 2025  gives FALSE
+                        x = 2001, d = 15 January 2025  gives FALSE
+                        x = 3, d = 29 February 2024  gives FALSE
+                        x = 4, d = 29 February 2024  gives FALSE
+                        x = 2000, d = 29 February 2024  gives FALSE
+    the edge of c1, at x = 3
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
+    the edge of c2, at d = 15 January 2025
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Coverage: NOTHING COVERED; NOT COVERED: `a local __PLUS__`, `a local __MINUS__`, `a local __TIMES__`, `a local __DIVIDE__`, `a local __MODULO__`, `a local __LT__`, `a local __LEQ__`, `a local __GT__`, `a local __GEQ__`, `a local __EQUALS__`, `a local __CONS__`, `a local __AND__`, `a local __OR__`, `a local __IMPLIES__`, `a local __NOT__`.
+  15 decisions covered: 60 buckets, 60 witnessed
+  solver: Z3 version $Z3_VERSION

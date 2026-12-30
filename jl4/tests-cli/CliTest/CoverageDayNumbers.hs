@@ -27,12 +27,12 @@ module CliTest.CoverageDayNumbers (spec, fixtures) where
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KM
-import Data.Foldable (toList)
 import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
-import Data.List (intercalate, isInfixOf, isPrefixOf)
+import Data.List (intercalate, isInfixOf)
 import qualified Data.Text as T
+import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
@@ -47,7 +47,7 @@ fixtures = [ dir </> f | f <- sources <> goldens ]
  where
   goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
   names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
-  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range", "step-bound-modulo", "step-bound-modulo-only", "step-bound-divided", "step-bound-answers-vary", "step-bound-answers-budget", "step-bound-tiers", "step-bound-tiers-many"] ]
+  sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range", "step-bound-modulo", "step-bound-modulo-only", "step-bound-divided", "step-bound-answers-vary", "step-bound-answers-budget", "step-bound-tiers", "step-bound-tiers-many", "step-bound-condition"] ]
 
 dir :: FilePath
 dir = "tests-cli/fixtures/coverage-day-numbers"
@@ -86,285 +86,91 @@ spec bin = describe "l4 coverage, over a day number" $ do
   -- has its own definition lowered by its body, a local one that takes parameters or a function that a LET binds is refused by name (checked
   -- against the evaluator with the differential of the specification, 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
   describe "a file's own operator over a date and a number of days" $
-    it "reads the file's own top-level `__PLUS__` by its body, and refuses a local one and a LET-bound one by name" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-plus-days.l4"] (dir </> "expected/own-plus-days.txt")
+    it "reads the file's own `__PLUS__`, top-level, local or bound by LET, by its body" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-plus-days.l4"] (dir </> "expected/own-plus-days.txt")
 
-  -- With the step bound taken away (`--max-steps none`), the evaluator's own stop at its recursion depth is what ends the replay of
-  -- the solver's witness, and that is reported as it was before the bound (18.6 s on nye, 2026-12-20). With the default bound
-  -- the replay goes over the step bound first, a month of 1.17 million or more being far past it, and the report says so
-  -- (decided by Claude 2026-12-22, pending Meng's review).
-  describe "a month beyond the evaluator's recursion depth" $ do
-    it "reports the stop of the evaluator at a month the solver chose as an encoding defect, and not as a limit, where there is no step bound" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "none", dir </> "beyond-a-million-months.l4"]
-      let sout = filter (/= '\r') soutRaw
-      code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("(Date OF 1, m, 2020) AT LEAST (DATE_FROM_DMY OF 1, 1, 100000)" `isInfixOf`)
-      sout `shouldSatisfy` ("UNDECIDED: the solver's witness for a combination does not realise it in L4 (an encoding defect)" `isInfixOf`)
-      sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
-    it "reports it as the step limit, naming --max-steps, at the default bound" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "beyond-a-million-months.l4"]
-      let sout = filter (/= '\r') soutRaw
-      code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("(--max-steps), so L4 did not confirm it" `isInfixOf`)
-      sout `shouldNotSatisfy` ("an encoding defect" `isInfixOf`)
-      sout `shouldSatisfy` ("1 proved impossible by" `isInfixOf`)
+  -- The library's `Date` counts a month in closed form, so the months that once took the evaluator thousands of steps, or past
+  -- its recursion depth, are now quick: a step bound that used to cut decisions short no longer does.
+  describe "a month that the recursive Date could not count" $
+    it "covers in full a decision at a month of more than a million, at the default step bound and with none" $ withZ3 $
+      mapM_
+        (\bound -> do
+           Output code soutRaw _ <- runL4 bin (["coverage", "--all"] <> bound <> [dir </> "beyond-a-million-months.l4"])
+           let sout = filter (/= '\r') soutRaw
+           (bound, code) `shouldBe` (bound, ExitSuccess)
+           sout `shouldSatisfy` ("4 buckets: 3 witnessed, 1 impossible" `isInfixOf`))
+        [[], ["--max-steps", "none"]]
 
-  -- legalese/l4-ide#1173. The library's Date counts months by a rule that calls itself, about 2 steps for each month
-  -- (measured 2026-12-22: `Date 1 1000 2020` takes 2084 steps, `Date 1 10000 2020` 20834 and `Date 1 3000 1` 6250), so a
-  -- month of 3000 takes about 6250. The fixtures have a condition that mentions 3000, or 6000, so that the number before and after it are
-  -- candidates for the month as well, and are run with `--max-steps 3000`, which those go over and the ordinary candidates
-  -- (a month of 14 takes a few dozen) do not. All of it decided by Claude 2026-12-22, pending Meng's review.
   describe "a candidate input that takes more steps than the bound" $ do
-    it "is not tried, with every candidate that holds the same value of an input, is counted in the report, and the decision is covered at leaf level" $ withZ3 $
+    it "is tried like any other, and the decision is covered at leaf level, at a step bound of 3000" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-drop.txt")
-    it "is tried when --max-steps is none, and when --max-steps is more than it takes, and then nothing is counted" $ withZ3 $ do
+    it "is covered the same when --max-steps is none, and when --max-steps is high" $ withZ3 $ do
       expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "none", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
       expectReport bin ExitSuccess ["coverage", "--all", "--max-steps", "10000000", dir </> "step-bound-drop.l4"] (dir </> "expected/step-bound-none.txt")
-    it "is not read as a condition that raises where the rung has a value, and the decision is read at rung level, with the reason, where a later condition may raise" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-guard.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldSatisfy` ("some candidate inputs went over the step bound (--max-steps), and a later condition of a rung may raise (it is more than literals, inputs, AND, OR, NOT, comparisons, PLUS, MINUS, TIMES, and DIVIDED BY a numeric literal other than 0), so the check that no condition raises where an earlier one decides it could not be made at them" `isInfixOf`)
-      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
-      code `shouldBe` ExitFailure 3
-    it "does not read a decision at rung level for the candidates it left out where no later condition of a rung may raise" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-      sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-    it "reads a decision at rung level that has a call after its first condition when a candidate is left out, and not with the comparison of numbers last (a known, conservative limit)" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-swapped.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldSatisfy` ("a later condition of a rung may raise" `isInfixOf`)
-      code `shouldBe` ExitFailure 3
-    it "does not read a date range at rung level where no candidate is left out, though its second condition is a call" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "step-bound-range.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-      sout `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
-      code `shouldBe` ExitSuccess
-    it "does not claim a combination impossible that the decision answers at a candidate it left out, where a later condition raises (the rung level reads it)" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "guard left out", dir </> "step-bound-hidden-guard.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldNotSatisfy` ("proved impossible:" `isInfixOf`)
-      code `shouldBe` ExitFailure 3
-    it "leaves a witness whose answer goes over the bound out of its bucket, which stays witnessed by the others" $ withZ3 $ do
+    -- The fixtures that once showed the report's handling of a candidate over the bound (the rung level, the candidates left
+    -- out, the two counts of its budgets): their decisions are now covered in full at a bound of 3000, with these counts.
+    mapM_
+      (\(file, extra, counts) ->
+         it ("covers in full step-bound-" <> file <> " at a bound of 3000 steps") $ withZ3 $ do
+           Output code soutRaw _ <- runL4 bin (["coverage", "--all", "--max-steps", "3000"] <> extra <> [dir </> "step-bound-" <> file <> ".l4"])
+           let sout = filter (/= '\r') soutRaw
+           code `shouldBe` ExitSuccess
+           mapM_ (\c -> sout `shouldSatisfy` (c `isInfixOf`)) counts
+           sout `shouldNotSatisfy` ("UNDECIDED" `isInfixOf`)
+           sout `shouldNotSatisfy` ("gives no answer" `isInfixOf`))
+      [ ("guard", [], ["4 buckets: 3 witnessed, 1 impossible"])
+      , ("swapped", [], ["4 buckets: 4 witnessed, 0 impossible"])
+      , ("range", [], ["4 buckets: 3 witnessed, 1 impossible"])
+      , ("hidden-guard", ["--decision", "guard left out"], ["22 buckets: 14 witnessed, 8 impossible"])
+      , ("replays", [], ["64 buckets: 48 witnessed, 16 impossible"])
+      , ("product", [], ["4 buckets: 4 witnessed, 0 impossible"])
+      , ("witness", [], ["8 buckets: 6 witnessed, 2 impossible"])
+      , ("modulo", [], ["24 buckets: 16 witnessed, 8 impossible"])
+      , ("modulo-only", [], ["6 buckets: 6 witnessed, 0 impossible"])
+      , ("divided", [], ["2 decisions covered: 8 buckets, 8 witnessed"])
+      , ("tiers", [], ["32 buckets: 10 witnessed, 22 impossible"])
+      , ("tiers-many", [], ["4 buckets: 4 witnessed, 0 impossible"])
+      , ("default", [], ["4 buckets: 4 witnessed, 0 impossible"])
+      ]
+
+    it "shows an answer that runs past the bound as no answer, in a bucket that stays witnessed, and exits 0" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-left-out.l4"]
       let sout = filter (/= '\r') soutRaw
-          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
-      -- the answer at -1 never ends; the bucket where n is not 0 is witnessed by 1, and is not made undecided by -1
       code `shouldBe` ExitSuccess
-      length (rowOf "    F ") `shouldBe` 1
-      rowOf "    F " `shouldSatisfy` all ("witnessed by 1 input; L4 answers 0" `isInfixOf`)
-      sout `shouldNotSatisfy` ("UNDECIDED:" `isInfixOf`)
-      -- a witness left out is not a candidate not tried
-      sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
-    it "stops replaying the solver's witnesses after 8 evaluations of a search went over the bound, and leaves the rest undecided, not impossible" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-replays.l4"]
-      let sout = filter (/= '\r') soutRaw
-          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
-          heavy = rowOf "    T  T "
-      code `shouldBe` ExitFailure 2
-      length heavy `shouldBe` 16
-      -- every combination that needs a heavy month is undecided; the first 8 were replayed (the bound in the reason), the rest were not
-      heavy `shouldSatisfy` all ("UNDECIDED:" `isInfixOf`)
-      length (filter ("UNDECIDED: not replayed: 8 evaluations of this decision went over the bound (--max-steps)" `isInfixOf`) heavy) `shouldBe` 8
-      length (filter ("takes more than 3000 steps" `isInfixOf`) heavy) `shouldBe` 8
-      -- and the combinations the solver says no input makes are still impossible, which costs no evaluation
-      length (rowOf "    F  T ") `shouldBe` 16
-      rowOf "    F  T " `shouldSatisfy` all ("proved impossible" `isInfixOf`)
-    it "stops trying candidates after 8 evaluations of a search went over the bound, where a product of inputs hides the heavy pairs from the probe" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-product.l4"]
-      let sout = filter (/= '\r') soutRaw
-      code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("candidate inputs not tried, because evaluating them, or a value in them, took more than 3000 steps (--max-steps), or because 8 evaluations of its search already had" `isInfixOf`)
-      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-      sout `shouldSatisfy` ("UNDECIDED: not replayed: 8 evaluations of this decision went over the bound (--max-steps)" `isInfixOf`)
-      sout `shouldNotSatisfy` ("so the check that no condition raises" `isInfixOf`)
-    it "leaves a combination undecided, naming --max-steps, where the solver's witness for it takes more steps than the bound, and never calls it impossible" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-witness.l4"]
-      let sout = filter (/= '\r') soutRaw
-          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
-          reason = "UNDECIDED: the solver's witness for a combination takes more than 3000 steps to evaluate in L4 (--max-steps), so L4 did not confirm it"
-      code `shouldBe` ExitFailure 2
-      -- the two combinations that only the candidates over the bound realise: undecided, with the bound in the reason
-      length (rowOf "    T  T  F ") `shouldBe` 1
-      length (rowOf "    T  T  T ") `shouldBe` 1
-      rowOf "    T  T " `shouldSatisfy` all (reason `isInfixOf`)
-      -- the two impossible ones are the solver's own unsat: a month of 6000 or more is a date on or after the 13th month of year 1
-      length (filter ("proved impossible: no input makes these conditions hold together" `isInfixOf`) (lines sout)) `shouldBe` 2
-      rowOf "    F  T " `shouldSatisfy` all ("proved impossible" `isInfixOf`)
-      sout `shouldSatisfy` ("2 proved impossible by" `isInfixOf`)
-      sout `shouldSatisfy` ("UNDECIDED 2;" `isInfixOf`)
-    -- MODULO is not on the list of conditions that cannot raise (round 9 of #1173, finding U1): `x MODULO 1` raises at a fractional x.
-    it "reads a decision at rung level where a candidate is left out and a later condition is MODULO, which raises at a fractional number" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-modulo.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldSatisfy` ("a later condition of a rung may raise" `isInfixOf`)
-      -- the leaf level said that combinations were impossible which the decision answers at (1501, 2.5)
-      sout `shouldNotSatisfy` ("every decision at leaf level" `isInfixOf`)
-      code `shouldBe` ExitFailure 3
-    it "reads a decision at rung level where MODULO is the only later condition that may raise" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-modulo-only.l4"]
-      let sout = filter (/= '\r') soutRaw
-      sout `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      sout `shouldSatisfy` ("a later condition of a rung may raise" `isInfixOf`)
-      code `shouldBe` ExitFailure 3
-    it "keeps a decision at leaf level where the only later condition is a division by a literal other than 0, and reads one at rung level where the divisor is a sum" $ withZ3 $ do
-      Output code1 sout1 _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "halved", dir </> "step-bound-divided.l4"]
-      sout1 `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-      sout1 `shouldNotSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      code1 `shouldBe` ExitSuccess
-      Output code2 sout2 _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "halved by a sum", dir </> "step-bound-divided.l4"]
-      sout2 `shouldSatisfy` ("AT RUNG LEVEL" `isInfixOf`)
-      code2 `shouldBe` ExitFailure 3
-    -- A witness whose answer was left out is said in the row (round 9, finding W1), whether or not a candidate was left out.
-    it "says in the row, the decision and the coverage line that the witnesses whose answer went over the bound were left out, where no candidate was and no budget was spent" $ withZ3 $ do
+      sout `shouldSatisfy` ("2 buckets: 2 witnessed, 0 impossible, 1 with no answer" `isInfixOf`)
+      sout `shouldSatisfy` ("n = -1  gives no answer: stopped at a limit" `isInfixOf`)
+      sout `shouldNotSatisfy` ("UNDECIDED" `isInfixOf`)
+    it "shows it in each row where an answer runs past the bound, and only there" $ withZ3 $ do
       Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "fee", dir </> "step-bound-answers-vary.l4"]
       let sout = filter (/= '\r') soutRaw
-          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
-          heavyRows = [ l | l <- rowOf "    T ", "witnessed by" `isInfixOf` l ]
-          clause = "whose answer was not worked out (--max-steps)"
       code `shouldBe` ExitSuccess
-      length heavyRows `shouldBe` 3
-      heavyRows `shouldSatisfy` all ("L4 answers 9, and " `isInfixOf`)
-      heavyRows `shouldSatisfy` all (clause `isInfixOf`)
-      -- the rows whose witnesses were all worked out say nothing of it
-      [ l | l <- rowOf "    F ", "witnessed by" `isInfixOf` l ] `shouldSatisfy` all (not . ("not worked out" `isInfixOf`))
-      -- the decision and the coverage line say it once each, naming the flag
-      length [ l | l <- lines sout, "Inputs left out of witnessed buckets: L4's answer at them was not worked out" `isInfixOf` l, "(it took more than 3000 steps" `isInfixOf` l, "--max-steps" `isInfixOf` l ] `shouldBe` 1
-      sout `shouldSatisfy` ("; 16 inputs left out of witnessed buckets, answers not worked out (--max-steps)" `isInfixOf`)
-      -- no candidate was left out and no budget was spent
-      sout `shouldNotSatisfy` ("not tried" `isInfixOf`)
-      sout `shouldNotSatisfy` ("evaluations" `isInfixOf`)
-    it "says it in the JSON, as a count in the bucket, the decision and the report, only where a witness was left out" $ withZ3 $ do
-      Output _ with _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", "--decision", "fee", dir </> "step-bound-answers-vary.l4"]
-      Output _ without _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "none", "--decision", "fee", dir </> "step-bound-answers-vary.l4"]
-      let top s = case Aeson.decode (BSL8.pack s) of
-            Just (Aeson.Object o) -> o
-            _ -> error ("not a JSON object: " <> take 200 s)
-          decision o = case KM.lookup (Key.fromString "decisions") o of
-            Just (Aeson.Array ds) | (Aeson.Object d : _) <- toList ds -> d
-            _ -> error "no decision"
-          buckets o = case KM.lookup (Key.fromString "buckets") (decision o) of
-            Just (Aeson.Array bs) -> [ b | Aeson.Object b <- toList bs ]
-            _ -> error "no buckets"
-          leftOut o = case KM.lookup (Key.fromString "witnessesLeftOut") o of
-            Just (Aeson.Number n) -> Just (round n :: Int)
-            _ -> Nothing
-      leftOut (top with) `shouldBe` Just 16
-      leftOut (decision (top with)) `shouldBe` Just 16
-      sum [ n | Just n <- map leftOut (buckets (top with)) ] `shouldBe` 16
-      length [ () | Just _ <- map leftOut (buckets (top with)) ] `shouldBe` 3
-      leftOut (top without) `shouldBe` Nothing
-      leftOut (decision (top without)) `shouldBe` Nothing
-      [ () | Just _ <- map leftOut (buckets (top without)) ] `shouldBe` []
-      -- the bound is said at the top where a witness was left out, and no count of the search was spent by the answers
-      KM.lookup (Key.fromString "stepLimit") (top with) `shouldBe` Just (Aeson.Number 3000)
-      KM.lookup (Key.fromString "candidatesNotTried") (top with) `shouldBe` Nothing
-      KM.lookup (Key.fromString "stopBudgetSpent") (decision (top with)) `shouldBe` Nothing
-      KM.lookup (Key.fromString "probeBudgetSpent") (decision (top with)) `shouldBe` Nothing
-    -- The answers have their own count (round 9, finding W2).
-    it "counts the answers that go over the bound apart from the evaluations that try candidates, so that the combinations whose answers are cheap are all witnessed" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "fee", dir </> "step-bound-answers-budget.l4"]
+      sout `shouldSatisfy` ("8 buckets: 6 witnessed, 2 impossible, 3 with no answer" `isInfixOf`)
+      Output code2 soutRaw2 _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", "--decision", "fee", dir </> "step-bound-answers-budget.l4"]
+      code2 `shouldBe` ExitSuccess
+      filter (/= '\r') soutRaw2 `shouldSatisfy` ("60 buckets: 60 witnessed, 0 impossible, 3 with no answer" `isInfixOf`)
+    it "lists a decision whose conditions run past the bound as not covered, naming the limit, and exits 2" $ withZ3 $ do
+      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-condition.l4"]
       let sout = filter (/= '\r') soutRaw
-          rowOf prefix = [ l | l <- lines sout, prefix `isPrefixOf` l ]
-          light = [ l | l <- rowOf "    F ", length (words l) > 5 ]
-          heavy = [ l | l <- rowOf "    T ", length (words l) > 5 ]
       code `shouldBe` ExitFailure 2
-      length light `shouldBe` 16
-      light `shouldSatisfy` all ("witnessed by" `isInfixOf`)
-      -- every witness of the others goes over the bound: undecided, and that is what the reason says
-      length heavy `shouldBe` 16
-      heavy `shouldSatisfy` all ("UNDECIDED:" `isInfixOf`)
-      heavy `shouldSatisfy` all ("takes more than 3000 steps to work out" `isInfixOf`)
-      -- and the row says that every witness of it went over, where every one was worked out (or that there was only one)
-      heavy `shouldSatisfy` any ("L4's answer at every one of its 8 witnesses takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
-      heavy `shouldSatisfy` any ("L4's answer at its only witness takes more than 3000 steps to work out (--max-steps)" `isInfixOf`)
-      -- no light combination is left to a budget that the answers used up
-      sout `shouldNotSatisfy` ("not replayed" `isInfixOf`)
-    -- The probe has its own count (round 9, finding C1).
-    it "looks for the values that go over the bound up to a cap of its own, so that nine of them in one input do not leave every candidate untried" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-tiers.l4"]
-      let sout = filter (/= '\r') soutRaw
-          witnessed = [ l | l <- lines sout, "witnessed by" `isInfixOf` l, "    " `isPrefixOf` l ]
-      -- the combinations that a month of 3000 or less realises: x at most 0 or at least 1, the date before or after the 13th month
-      length witnessed `shouldBe` 4
-      code `shouldBe` ExitFailure 2
-      sout `shouldNotSatisfy` ("not replayed" `isInfixOf`)
-      sout `shouldNotSatisfy` ("evaluations" `isInfixOf`)
-    it "does not try the values that its cap kept it from looking at, counts them with the candidates not tried, and says why" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", "--max-steps", "3000", dir </> "step-bound-tiers-many.l4"]
-      let sout = filter (/= '\r') soutRaw
-      -- the light months that the probe had found before its cap were tried, and realise buckets
-      sout `shouldSatisfy` ("witnessed by" `isInfixOf`)
-      sout `shouldSatisfy` ("the search for the values that go over the bound had already found 16, and did not look at a value in them" `isInfixOf`)
-      -- none was left out for the budget of the search, which these evaluations did not use
-      sout `shouldNotSatisfy` ("evaluations of its search already had" `isInfixOf`)
-      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
-      code `shouldBe` ExitSuccess
-    it "says in the JSON that the probe's count was spent, with the candidates not tried, and that the search's count was spent, only where each was" $ withZ3 $ do
-      Output _ probe _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-tiers-many.l4"]
-      Output _ search _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-product.l4"]
-      let top s = case Aeson.decode (BSL8.pack s) of
-            Just (Aeson.Object o) -> o
-            _ -> error ("not a JSON object: " <> take 200 s)
-          decision o = case KM.lookup (Key.fromString "decisions") o of
-            Just (Aeson.Array ds) | (Aeson.Object d : _) <- toList ds -> d
-            _ -> error "no decision"
-          key k o = KM.lookup (Key.fromString k) o
-      -- the probe's count was spent and the search's was not
-      key "probeBudgetSpent" (decision (top probe)) `shouldBe` Just (Aeson.Bool True)
-      key "stopBudgetSpent" (decision (top probe)) `shouldBe` Nothing
-      key "candidatesNotTried" (decision (top probe)) `shouldBe` Just (Aeson.Number 1080)
-      key "candidatesNotTried" (top probe) `shouldBe` Just (Aeson.Number 1080)
-      key "stepLimit" (top probe) `shouldBe` Just (Aeson.Number 3000)
-      -- the search's count was spent and the probe's was not (a product of inputs gives the probe nothing to find)
-      key "stopBudgetSpent" (decision (top search)) `shouldBe` Just (Aeson.Bool True)
-      key "probeBudgetSpent" (decision (top search)) `shouldBe` Nothing
-    it "is said in the JSON, as a count in the decision and in the report, only where there is one" $ withZ3 $ do
-      Output _ withDrop _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "3000", dir </> "step-bound-drop.l4"]
-      Output _ without _ <- runL4 bin ["coverage", "--all", "--json", "--max-steps", "none", dir </> "step-bound-drop.l4"]
-      let top s = case Aeson.decode (BSL8.pack s) of
-            Just (Aeson.Object o) -> o
-            _ -> error ("not a JSON object: " <> take 200 s)
-          decision o = case KM.lookup (Key.fromString "decisions") o of
-            Just (Aeson.Array ds) | (Aeson.Object d : _) <- toList ds -> d
-            _ -> error "no decision"
-          count o = case KM.lookup (Key.fromString "candidatesNotTried") o of
-            Just (Aeson.Number n) -> Just (round n :: Int)
-            _ -> Nothing
-      count (top withDrop) `shouldBe` Just 27
-      count (decision (top withDrop)) `shouldBe` Just 27
-      KM.lookup (Key.fromString "stepLimit") (top withDrop) `shouldBe` Just (Aeson.Number 3000)
-      count (top without) `shouldBe` Nothing
-      count (decision (top without)) `shouldBe` Nothing
-      KM.lookup (Key.fromString "stepLimit") (top without) `shouldBe` Nothing
-    it "is bounded by default, at 100000 steps, so that a decision that needs one runs, and says so, with no flag" $ withZ3 $ do
-      Output code soutRaw _ <- runL4 bin ["coverage", "--all", dir </> "step-bound-default.l4"]
-      let sout = filter (/= '\r') soutRaw
-      code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("27 candidate inputs not tried, because evaluating them, or a value in them, took more than 100000 steps (--max-steps)" `isInfixOf`)
-      sout `shouldSatisfy` ("every decision at leaf level" `isInfixOf`)
+      sout `shouldSatisfy` ("its conditions stopped at a limit: I stopped evaluating: it took more than 3000 steps" `isInfixOf`)
+      sout `shouldSatisfy` ("raise the limit that stopped it, or remove it with none" `isInfixOf`)
+    it "stops the run where an evaluation allocates more than --max-eval-memory-mb, and exits 1" $ withZ3 $ do
+      Output code sout serr <- runL4 bin ["coverage", "--all", "--max-eval-memory-mb", "1", dir </> "step-bound-condition.l4"]
+      code `shouldBe` ExitFailure 1
+      (serr <> sout) `shouldSatisfy` ("(--max-eval-memory-mb)" `isInfixOf`)
     it "gives l4 coverage its own default in --help, and leaves l4 run's alone" $ do
       Output _ coverageHelp _ <- runL4 bin ["coverage", "--help"]
       Output _ runHelp _ <- runL4 bin ["run", "--help"]
       unwords (words coverageHelp) `shouldSatisfy` ("(default 100000; none: no limit)" `isInfixOf`)
       unwords (words runHelp) `shouldSatisfy` ("(default 10000000, and 100000 for one that collects a trace" `isInfixOf`)
-    it "says in --help that --eval-timeout and --max-eval-memory-mb limit one evaluation and not a run's total, and that a witnessed bucket's row says how many witnesses were left out" $ do
+    it "says in --help that --eval-timeout and --max-eval-memory-mb stop the run" $ do
       Output _ coverageHelp _ <- runL4 bin ["coverage", "--help"]
-      let h = unwords (words coverageHelp)
-      h `shouldSatisfy` ("not a run's total: --eval-timeout and --max-eval-memory-mb limit one evaluation." `isInfixOf`)
-      h `shouldSatisfy` ("and a witnessed bucket's row says how many were." `isInfixOf`)
-    it "does not change what a stop that has no candidate to leave out does: the decision is NOT COVERED, and the run stops" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["coverage", "--all", "--max-eval-memory-mb", "1", dir </> "step-bound-drop.l4"]
+      unwords (words coverageHelp) `shouldSatisfy` ("or --eval-timeout or --max-eval-memory-mb stopped the run" `isInfixOf`)
+    it "stops where Z3_MEMORY_MB is no number of megabytes, and exits 1" $ withZ3 $ do
+      here <- getEnvironment
+      Output code _ serr <- runL4WithEnv (Just (("Z3_MEMORY_MB", "abc") : filter ((/= "Z3_MEMORY_MB") . fst) here)) bin ["coverage", "--all", dir </> "step-bound-drop.l4"]
       code `shouldBe` ExitFailure 1
-      sout `shouldSatisfy` ("NOT COVERED: the evaluator stopped at a limit at an input it tried" `isInfixOf`)
-      sout `shouldSatisfy` ("(--max-eval-memory-mb)" `isInfixOf`)
+      serr `shouldSatisfy` ("Z3_MEMORY_MB is set to abc, which is not a whole number of megabytes" `isInfixOf`)
 
   describe "against the evaluator" $ do
     -- Cost, measured 2026-12-20 on nye with z3 4.16.0 at a load of about 3: see the specification, the amendment of 2026-12-20.
@@ -588,12 +394,12 @@ checkCase bin tmp c = do
   report <- case Aeson.decode (BSL8.pack sout) of
     Just v -> pure v
     Nothing -> expectationFailure ("no coverage report for " <> why) >> fail "no report"
-  decision <- case [ d | Aeson.Object o <- arrayAt "decisions" report, Just (Aeson.String nm) <- [KM.lookup "name" o], T.unpack nm == c.caseName, d <- [o] ] of
+  decision <- case [ d | Aeson.Object o <- arrayAt "decisions" report, Just (Aeson.String nm) <- [KM.lookup "name" o], filter (/= '`') (T.unpack nm) == c.caseName, d <- [o] ] of
     [d] -> pure d
     _ -> expectationFailure ("no decision " <> c.caseName <> " in its report") >> fail "no decision"
   -- the cover points are the conditions, in order: each is on the line its condition was written on
   let points = arrayAt "coverPoints" (Aeson.Object decision)
-      pointLines = [ lineOfRange (T.unpack r) | Aeson.Object p <- points, Just (Aeson.String r) <- [KM.lookup "range" p] ]
+      pointLines = [ round l | Aeson.Object p <- points, Just (Aeson.Object at) <- [KM.lookup "at" p], Just (Aeson.Number l) <- [KM.lookup "line" at] ] :: [Int]
   (c.caseName, pointLines, KM.lookup "level" decision) `shouldBe` (c.caseName, leafLines, Just (Aeson.String "leaf"))
   let buckets =
         [ (sum [ 2 ^ i | (i, True) <- zip [0 :: Int ..] (boolsAt "assignment" b) ], statusOf b, witnessesOf c b)
@@ -608,24 +414,21 @@ checkCase bin tmp c = do
   let realisedBits = foldr (.|.) 0 (take nsweep results)
       realised = [ k | k <- [0 .. 2 ^ n - 1], testBit realisedBits k ]
   -- no bucket reported proved impossible is one that an input realises
-  (c.caseName, [ k | (k, s, _) <- buckets, s == "proved impossible", k `elem` realised ]) `shouldBe` (c.caseName, [] :: [Int])
+  (c.caseName, [ k | (k, s, _) <- buckets, s == "impossible", k `elem` realised ]) `shouldBe` (c.caseName, [] :: [Int])
   -- and every bucket is witnessed or proved impossible
-  (c.caseName, [ (k, s) | (k, s, _) <- buckets, s `notElem` ["witnessed", "proved impossible"] ]) `shouldBe` (c.caseName, [])
+  (c.caseName, [ (k, s) | (k, s, _) <- buckets, s `notElem` ["witnessed", "impossible"] ]) `shouldBe` (c.caseName, [])
   -- every combination that an input realises is a bucket reported witnessed
   (c.caseName, [ k | k <- realised, not (any (\(k', s, _) -> k' == k && s == "witnessed") buckets) ]) `shouldBe` (c.caseName, [])
   -- at each witness, the evaluator reads the conditions as the combination of the bucket says
   let atWitnesses = drop nsweep results
       expectedAtWitnesses = concat [ replicate (length ws) (toInteger k) | (k, "witnessed", ws) <- buckets ]
   (c.caseName, atWitnesses) `shouldBe` (c.caseName, expectedAtWitnesses)
-  pure (length buckets, length [ () | (_, "witnessed", _) <- buckets ], length [ () | (_, "proved impossible", _) <- buckets ], length witnesses)
+  pure (length buckets, length [ () | (_, "witnessed", _) <- buckets ], length [ () | (_, "impossible", _) <- buckets ], length witnesses)
  where
   safe ch = if ch `elem` (" -,'" :: String) then '_' else ch
   trim = reverse . dropWhile isSpace . reverse . dropWhile isSpace
-  lineOfRange r = case break (== ':') r of
-    (_, ':' : rest) -> read (takeWhile (/= ':') rest)
-    _ -> -1 :: Int
 
--- | The inputs of each witness of a bucket: a date as @DATE_FROM_DMY OF d, m, y@, a number as it is written.
+-- | The inputs of each witness of a bucket: a date as the report writes it, @1 January 2013@, a number as it is written.
 witnessesOf :: Case -> KM.KeyMap Aeson.Value -> [[Val]]
 witnessesOf c b =
   [ vals
@@ -635,20 +438,10 @@ witnessesOf c b =
                            Just (Aeson.String t) -> readVal ty (T.unpack t)
                            _ -> Nothing) c.caseInputs] ]
  where
-  readVal TDate t
-    | Just rest <- stripPrefix' "DATE_FROM_DMY OF " t
-    , [d, m, y] <- splitOn ", " rest = Just (VDate (read d, read m, read y))
-    | otherwise = Nothing
+  readVal TDate t = case words t of
+    [d, m, y] | Just month <- lookup m (zip monthNames [1 ..]) -> Just (VDate (read d, month, read y))
+    _ -> Nothing
   readVal TNum t
     | not (null t), all (`elem` ("-.0123456789" :: String)) t = Just (VNum t)
     | otherwise = Nothing
-  stripPrefix' p s = if p `isPrefixOf` s then Just (drop (length p) s) else Nothing
-  splitOn sep s = case breakOn sep s of
-    (a, Nothing) -> [a]
-    (a, Just r) -> a : splitOn sep r
-  breakOn sep s = go "" s
-   where
-    go acc [] = (reverse acc, Nothing)
-    go acc r@(ch : rest)
-      | sep `isPrefixOf` r = (reverse acc, Just (drop (length sep) r))
-      | otherwise = go (ch : acc) rest
+  monthNames = words "January February March April May June July August September October November December"

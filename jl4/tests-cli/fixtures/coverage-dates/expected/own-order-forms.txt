@@ -1,15 +1,232 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-order-forms.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-order-forms.l4
 
-Decision `at least, a local of a WHERE`  (own-order-forms.l4:8:1-19:57)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `at least, a local of a WHERE`  8:1  8 buckets: 6 witnessed, 2 impossible
+    c1  d AT LEAST e  12:3
+    c2  DATE_YEAR d EQUALS DATE_YEAR e  13:7
+    c3  DATE_MONTH d LESS THAN DATE_MONTH e  14:7
+    c1 c2 c3
+    T  T  T    witnessed   d = 15 January 2025, e = 31 December 2025  gives TRUE
+                           d = 31 January 2025, e = 31 December 2025  gives TRUE
+    T  T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 December 2025, e = 15 January 2025  gives FALSE
+                           d = 29 February 2024, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 December 2025, e = 31 January 2025  gives FALSE
+                           d = 31 December 2025, e = 31 December 2025  gives FALSE
+    T  F  T    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
+                           d = 31 January 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 28 February 1900  gives FALSE
+                           d = 31 January 2025, e = 28 February 1900  gives FALSE
+                           d = 1 January 2000, e = 28 February 1900  gives FALSE
+                           d = 15 January 2025, e = 29 February 0  gives FALSE
+                           d = 31 January 2025, e = 29 February 0  gives FALSE
+                           d = 1 January 2000, e = 29 February 0  gives FALSE
+    T  F  F    witnessed   d = 31 December 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 1 January 2000  gives FALSE
+                           d = 29 February 2024, e = 1 January 2000  gives FALSE
+                           d = 31 January 2025, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 1 January 2000  gives FALSE
+                           d = 29 February 2024, e = 28 February 1900  gives FALSE
+                           d = 31 December 2025, e = 28 February 1900  gives FALSE
+                           d = 29 February 2024, e = 29 February 0  gives FALSE
+    F  T  T    impossible
+    F  T  F    impossible
+    F  F  T    witnessed   d = 1 January 2000, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 31 December 2025  gives FALSE
+                           d = 1 January 2000, e = 31 December 2025  gives FALSE
+                           d = 28 February 1900, e = 31 December 2025  gives FALSE
+                           d = 29 February 0, e = 31 December 2025  gives FALSE
+    F  F  F    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
+                           d = 1 January 2000, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 15 January 2025  gives FALSE
+                           d = 29 February 0, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 29 February 2024  gives FALSE
+                           d = 29 February 0, e = 29 February 2024  gives FALSE
+                           d = 31 December -1, e = 29 February 2024  gives FALSE
+    the edge of c1, at e = 15 January 2025
+      d = 31 December 2024  F  gives FALSE
+      d = 1 January 2025    T  gives FALSE
+    the edge of c2, at d = 15 January 2025
+      e = 31 December 2025  T  gives TRUE
+      e = 1 January 2026    F  gives FALSE
+    the edge of c3, at e = 29 February 2024
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
-Decision `at most, a function that a LET binds`  (own-order-forms.l4:21:1-28:48)
-  NOT COVERED: out of fragment: a call to `__LEQ__`.
+  `at most, a function that a LET binds`  21:1  8 buckets: 6 witnessed, 2 impossible
+    c1  d AT MOST e  26:6
+    c2  DATE_YEAR d EQUALS DATE_YEAR e  27:10
+    c3  DATE_MONTH d GREATER THAN DATE_MONTH e  28:10
+    c1 c2 c3
+    T  T  T    witnessed   d = 31 December 2025, e = 15 January 2025  gives TRUE
+                           d = 31 December 2025, e = 31 January 2025  gives TRUE
+    T  T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 January 2025, e = 15 January 2025  gives FALSE
+                           d = 29 February 2024, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 January 2025, e = 31 January 2025  gives FALSE
+                           d = 15 January 2025, e = 31 December 2025  gives FALSE
+                           d = 31 January 2025, e = 31 December 2025  gives FALSE
+                           d = 31 December 2025, e = 31 December 2025  gives FALSE
+    T  F  T    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 15 January 2025  gives FALSE
+                           d = 29 February 0, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 31 January 2025  gives FALSE
+                           d = 28 February 1900, e = 31 January 2025  gives FALSE
+                           d = 29 February 0, e = 31 January 2025  gives FALSE
+    T  F  F    witnessed   d = 1 January 2000, e = 15 January 2025  gives FALSE
+                           d = 1 January 2000, e = 29 February 2024  gives FALSE
+                           d = 28 February 1900, e = 29 February 2024  gives FALSE
+                           d = 29 February 0, e = 29 February 2024  gives FALSE
+                           d = 1 January 2000, e = 31 January 2025  gives FALSE
+                           d = 29 February 2024, e = 31 December 2025  gives FALSE
+                           d = 1 January 2000, e = 31 December 2025  gives FALSE
+                           d = 28 February 1900, e = 31 December 2025  gives FALSE
+    F  T  T    impossible
+    F  T  F    impossible
+    F  F  T    witnessed   d = 31 December 2025, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 28 February 1900  gives FALSE
+                           d = 31 December 2025, e = 29 February 0  gives FALSE
+    F  F  F    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
+                           d = 31 January 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 1 January 2000  gives FALSE
+                           d = 31 January 2025, e = 1 January 2000  gives FALSE
+                           d = 15 January 2025, e = 28 February 1900  gives FALSE
+                           d = 29 February 2024, e = 28 February 1900  gives FALSE
+                           d = 31 January 2025, e = 28 February 1900  gives FALSE
+                           d = 1 January 2000, e = 28 February 1900  gives FALSE
+    the edge of c1, at d = 15 January 2025
+      e = 31 December 2024  F  gives FALSE
+      e = 1 January 2025    T  gives FALSE
+    the edge of c2, at e = 15 January 2025
+      d = 31 December 2025  T  gives TRUE
+      d = 1 January 2026    F  gives FALSE
+    the edge of c3, at e = 29 February 2024
+      d = 31 December 2025  T  gives FALSE
+      d = 1 January 2026    F  gives FALSE
 
-Decision `before, a top-level function value`  (own-order-forms.l4:33:1-39:42)
-  NOT COVERED: out of fragment: `__LT__` applied to 2 of its 0 parameters.
+  `before, a top-level function value`  33:1  8 buckets: 6 witnessed, 0 impossible, 2 undecided
+    c1  d LESS THAN e  37:3
+    c2  DATE_YEAR d EQUALS DATE_YEAR e  38:7
+    c3  DATE_MONTH d LESS THAN DATE_MONTH e  39:7
+    c1 c2 c3
+    T  T  T    UNDECIDED   whether an input realises it depends on what no solver can work out
+    T  T  F    UNDECIDED   whether an input realises it depends on what no solver can work out
+    T  F  T    witnessed   d = 1 January 2000, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 31 December 2025  gives FALSE
+                           d = 1 January 2000, e = 31 December 2025  gives FALSE
+                           d = 28 February 1900, e = 31 December 2025  gives FALSE
+                           d = 29 February 0, e = 31 December 2025  gives FALSE
+    T  F  F    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
+                           d = 1 January 2000, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 15 January 2025  gives FALSE
+                           d = 29 February 0, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 29 February 2024  gives FALSE
+                           d = 29 February 0, e = 29 February 2024  gives FALSE
+                           d = 31 December -1, e = 29 February 2024  gives FALSE
+    F  T  T    witnessed   d = 15 January 2025, e = 31 December 2025  gives TRUE
+                           d = 31 January 2025, e = 31 December 2025  gives TRUE
+    F  T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 December 2025, e = 15 January 2025  gives FALSE
+                           d = 29 February 2024, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 December 2025, e = 31 January 2025  gives FALSE
+                           d = 31 December 2025, e = 31 December 2025  gives FALSE
+    F  F  T    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
+                           d = 31 January 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 28 February 1900  gives FALSE
+                           d = 31 January 2025, e = 28 February 1900  gives FALSE
+                           d = 1 January 2000, e = 28 February 1900  gives FALSE
+                           d = 15 January 2025, e = 29 February 0  gives FALSE
+                           d = 31 January 2025, e = 29 February 0  gives FALSE
+                           d = 1 January 2000, e = 29 February 0  gives FALSE
+    F  F  F    witnessed   d = 31 December 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 1 January 2000  gives FALSE
+                           d = 29 February 2024, e = 1 January 2000  gives FALSE
+                           d = 31 January 2025, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 1 January 2000  gives FALSE
+                           d = 29 February 2024, e = 28 February 1900  gives FALSE
+                           d = 31 December 2025, e = 28 February 1900  gives FALSE
+                           d = 29 February 2024, e = 29 February 0  gives FALSE
+    the edge of c1, at d = 29 February 2024
+      e = 31 December 2024  F  gives TRUE
+      e = 1 January 2025    T  gives FALSE
+    the edge of c2, at d = 15 January 2025
+      e = 31 December 2025  T  gives TRUE
+      e = 1 January 2026    F  gives FALSE
+    the edge of c3, at e = 29 February 2024
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
+    a combination with – may be missing: where a condition has a value could not be worked out in full
+    that depends on:
+    - no solver can work out `__LT__` without all its inputs in `before, a top-level function value`  37:3
+      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
 
-Decision `after, a function that a WHERE binds`  (own-order-forms.l4:41:1-49:73)
-  NOT COVERED: out of fragment: a call to `__GT__`.
+  `after, a function that a WHERE binds`  41:1  8 buckets: 6 witnessed, 2 impossible
+    c1  d GREATER THAN e  45:3
+    c2  DATE_YEAR d EQUALS DATE_YEAR e  46:7
+    c3  DATE_MONTH d AT LEAST DATE_MONTH e PLUS 1  47:7
+    c1 c2 c3
+    T  T  T    impossible
+    T  T  F    impossible
+    T  F  T    witnessed   d = 31 December 2025, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 1 January 2000  gives FALSE
+                           d = 31 December 2025, e = 28 February 1900  gives FALSE
+                           d = 31 December 2025, e = 29 February 0  gives FALSE
+    T  F  F    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
+                           d = 31 January 2025, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 1 January 2000  gives FALSE
+                           d = 31 January 2025, e = 1 January 2000  gives FALSE
+                           d = 15 January 2025, e = 28 February 1900  gives FALSE
+                           d = 29 February 2024, e = 28 February 1900  gives FALSE
+                           d = 31 January 2025, e = 28 February 1900  gives FALSE
+                           d = 1 January 2000, e = 28 February 1900  gives FALSE
+    F  T  T    witnessed   d = 31 December 2025, e = 15 January 2025  gives TRUE
+                           d = 31 December 2025, e = 31 January 2025  gives TRUE
+    F  T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                           d = 31 January 2025, e = 15 January 2025  gives FALSE
+                           d = 29 February 2024, e = 29 February 2024  gives FALSE
+                           d = 15 January 2025, e = 31 January 2025  gives FALSE
+                           d = 31 January 2025, e = 31 January 2025  gives FALSE
+                           d = 15 January 2025, e = 31 December 2025  gives FALSE
+                           d = 31 January 2025, e = 31 December 2025  gives FALSE
+                           d = 31 December 2025, e = 31 December 2025  gives FALSE
+    F  F  T    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
+                           d = 28 February 1900, e = 15 January 2025  gives FALSE
+                           d = 29 February 0, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 15 January 2025  gives FALSE
+                           d = 31 December -1, e = 29 February 2024  gives FALSE
+                           d = 29 February 2024, e = 31 January 2025  gives FALSE
+                           d = 28 February 1900, e = 31 January 2025  gives FALSE
+                           d = 29 February 0, e = 31 January 2025  gives FALSE
+    F  F  F    witnessed   d = 1 January 2000, e = 15 January 2025  gives FALSE
+                           d = 1 January 2000, e = 29 February 2024  gives FALSE
+                           d = 28 February 1900, e = 29 February 2024  gives FALSE
+                           d = 29 February 0, e = 29 February 2024  gives FALSE
+                           d = 1 January 2000, e = 31 January 2025  gives FALSE
+                           d = 29 February 2024, e = 31 December 2025  gives FALSE
+                           d = 1 January 2000, e = 31 December 2025  gives FALSE
+                           d = 28 February 1900, e = 31 December 2025  gives FALSE
+    the edge of c1, at e = 29 February 2024
+      d = 31 December 2024  F  gives TRUE
+      d = 1 January 2025    T  gives FALSE
+    the edge of c2, at e = 15 January 2025
+      d = 31 December 2025  T  gives TRUE
+      d = 1 January 2026    F  gives FALSE
+    the edge of c3, at e = 29 February 2024
+      d = 31 December 2025  T  gives FALSE
+      d = 1 January 2026    F  gives FALSE
 
-Coverage: NOTHING COVERED; NOT COVERED: `at least, a local of a WHERE`, `at most, a function that a LET binds`, `before, a top-level function value`, `after, a function that a WHERE binds`.
+  4 decisions covered: 32 buckets, 24 witnessed, 6 impossible, 2 undecided, 1 with a combination that may be missing
+  solver: Z3 version $Z3_VERSION

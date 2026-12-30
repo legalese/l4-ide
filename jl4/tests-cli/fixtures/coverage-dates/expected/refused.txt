@@ -1,21 +1,66 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/refused.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/refused.l4
 
-Decision `today`  (refused.l4:7:1-9:32)
-  NOT COVERED: out of fragment: a call to `TODAY`.
+  today  7:1  3 buckets: 1 witnessed, 2 impossible, 1 with an error
+    c1  d AT MOST TODAY  9:17
+    c1
+    T    impossible
+    F    impossible
+    –    witnessed   d = 15 January 2025  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 29 February 2024  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 31 January 2025  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 31 December 2025  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 1 January 2000  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 28 February 1900  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 29 February 0  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 31 December -1  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
 
-Decision `text as a date`  (refused.l4:11:1-13:56)
-  NOT COVERED: out of fragment: STRING.
+  `text as a date`  11:1  2 buckets: 1 witnessed, 0 impossible, 1 undecided
+    c1  DATEVALUE s EQUALS DATEVALUE s  13:26
+    c1
+    T    witnessed   s = "text 1"  gives TRUE
+    F    UNDECIDED   whether an input realises it depends on what no solver can work out
+    a combination with – may be missing: where a condition has a value could not be worked out in full
+    that depends on:
+    - no solver can work out `DATEVALUE` in `text as a date`  13:26
+      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
 
-Decision `a time`  (refused.l4:15:1-17:22)
-  NOT COVERED: out of fragment: the type `TIME`.
+  `rules effective`  23:1  3 buckets: 1 witnessed, 0 impossible, 2 undecided, 1 with an error
+    c1  d AT LEAST `RULES EFFECTIVE DATE`  25:27
+    c1
+    T    UNDECIDED   whether an input realises it depends on what no solver can work out
+    F    UNDECIDED   whether an input realises it depends on what no solver can work out
+    –    witnessed   d = 15 January 2025  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 29 February 2024  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 31 January 2025  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 31 December 2025  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 1 January 2000  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 28 February 1900  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 29 February 0  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 31 December -1  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
+    what is undecided depends on:
+    - no solver can work out `RULES EFFECTIVE DATE` in `rules effective`  25:38
+      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
 
-Decision `a datetime`  (refused.l4:19:1-21:26)
-  NOT COVERED: out of fragment: the type `DATETIME`.
+  ymd  27:1  2 buckets: 2 witnessed, 0 impossible
+    c1  d AT LEAST YMD 2020 1 1  29:15
+    c1
+    T    witnessed   d = 1 January 2020  gives TRUE
+                     d = 2 January 2020  gives TRUE
+                     d = 15 January 2025  gives TRUE
+                     d = 29 February 2024  gives TRUE
+                     d = 31 January 2025  gives TRUE
+                     d = 31 December 2025  gives TRUE
+    F    witnessed   d = 31 December 2019  gives FALSE
+                     d = 1 January 2000  gives FALSE
+                     d = 28 February 1900  gives FALSE
+                     d = 29 February 0  gives FALSE
+                     d = 31 December -1  gives FALSE
+    the edge of c1
+      d = 31 December 2019  F  gives FALSE
+      d = 1 January 2020    T  gives TRUE
 
-Decision `rules effective`  (refused.l4:23:1-25:60)
-  NOT COVERED: out of fragment: a call to `RULES EFFECTIVE DATE`.
-
-Decision `ymd`  (refused.l4:27:1-29:38)
-  NOT COVERED: out of fragment: this kind of expression.
-
-Coverage: NOTHING COVERED; NOT COVERED: `today`, `text as a date`, `a time`, `a datetime`, `rules effective`, `ymd`.
+  4 decisions covered: 10 buckets, 5 witnessed, 2 impossible, 3 undecided, 2 with an error, 1 with a combination that may be missing
+  2 decisions with no condition to branch on not listed
+  solver: Z3 version $Z3_VERSION

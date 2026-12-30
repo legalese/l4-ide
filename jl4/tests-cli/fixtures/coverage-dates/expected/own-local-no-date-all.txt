@@ -1,48 +1,451 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
 
-Decision `a local __PLUS__`  (own-local-no-date-all.l4:6:1-15:36)
-  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+  `a local __PLUS__`  6:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x PLUS 1 GREATER THAN y  10:3
+    c2  x LESS THAN 3  10:31
+    c1 c2
+    T  T    witnessed   x = 1, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 1, y = 1  gives TRUE
+                        x = 2, y = 1  gives TRUE
+                        x = 1, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+                        x = 1, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+    T  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 10, y = 0  gives FALSE
+                        x = 9, y = 0  gives FALSE
+                        x = 11, y = 0  gives FALSE
+                        x = 3, y = 1  gives FALSE
+                        x = 4, y = 1  gives FALSE
+                        x = 10, y = 1  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 0, y = 1  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 0, y = 10  gives FALSE
+                        x = 1, y = 10  gives FALSE
+                        x = 0, y = 9  gives FALSE
+    F  F    witnessed   x = 3, y = 30 (found by the solver)  gives FALSE
+    the edge of c1, at y = 0
+      x = 0  F  gives FALSE
+      x = 1  T  gives TRUE
+    the edge of c2, at y = 0
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __MINUS__`  (own-local-no-date-all.l4:17:1-26:37)
-  NOT COVERED: out of fragment: the local definition `__MINUS__` takes parameters.
+  `a local __MINUS__`  17:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x MINUS 1 GREATER THAN y  21:3
+    c2  x LESS THAN 3  21:32
+    c1 c2
+    T  T    witnessed   x = 1, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 1, y = 1  gives TRUE
+                        x = 2, y = 1  gives TRUE
+                        x = 1, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+                        x = 1, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+    T  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 10, y = 0  gives FALSE
+                        x = 9, y = 0  gives FALSE
+                        x = 11, y = 0  gives FALSE
+                        x = 3, y = 1  gives FALSE
+                        x = 4, y = 1  gives FALSE
+                        x = 10, y = 1  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 0, y = 1  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 0, y = 10  gives FALSE
+                        x = 1, y = 10  gives FALSE
+                        x = 0, y = 9  gives FALSE
+    F  F    witnessed   x = 3, y = 30 (found by the solver)  gives FALSE
+    the edge of c1, at y = 0
+      x = 0  F  gives FALSE
+      x = 1  T  gives TRUE
+    the edge of c2, at y = 0
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __TIMES__`  (own-local-no-date-all.l4:28:1-37:35)
-  NOT COVERED: out of fragment: the local definition `__TIMES__` takes parameters.
+  `a local __TIMES__`  28:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x TIMES 2 GREATER THAN y  32:3
+    c2  x LESS THAN 3  32:32
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 1, y = 0  gives TRUE
+                        x = 2, y = 2  gives TRUE
+                        x = 1, y = 2  gives TRUE
+                        x = 0, y = 1  gives TRUE
+                        x = 2, y = 1  gives TRUE
+                        x = 1, y = 1  gives TRUE
+    T  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 3, y = 1  gives FALSE
+                        x = 4, y = 1  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+    F  T    witnessed   x = 0, y = 2  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 1, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+                        x = 1, y = 4  gives FALSE
+    F  F    witnessed   x = 3, y = 5 (found by the solver)  gives FALSE
+    the edge of c1, at x = 0
+      y = 1  T  gives TRUE
+      y = 2  F  gives FALSE
+    the edge of c2, at y = 2
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __DIVIDE__`  (own-local-no-date-all.l4:39:1-48:37)
-  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+  `a local __DIVIDE__`  39:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x DIVIDED BY 2 GREATER THAN y  43:3
+    c2  x LESS THAN 3  43:37
+    c1 c2
+    T  T    witnessed   x = 2, y = 0  gives TRUE
+                        x = 1, y = 0  gives TRUE
+                        x = 2, y = 2  gives TRUE
+                        x = 2, y = 1  gives TRUE
+                        x = 1, y = 1  gives TRUE
+                        x = 2, y = 3  gives TRUE
+    T  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 3, y = 1  gives FALSE
+                        x = 4, y = 1  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 1, y = 2  gives FALSE
+                        x = 0, y = 1  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 1, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    F  F    witnessed   x = 3, y = 6 (found by the solver)  gives FALSE
+    the edge of c1, at y = 0
+      x = 0  F  gives FALSE
+      x = 1  T  gives TRUE
+    the edge of c2, at y = 0
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local __MODULO__`  (own-local-no-date-all.l4:50:1-59:37)
-  NOT COVERED: out of fragment: the local definition `__MODULO__` takes parameters.
+  `a local __MODULO__`  50:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x MODULO 4 EQUALS y  54:3
+    c2  x LESS THAN 3  54:27
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+    T  F    witnessed   x = 3, y = 12 (found by the solver)  gives FALSE
+    F  T    witnessed   x = 2, y = 0  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 2, y = 2  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+                        x = 0, y = 5  gives FALSE
+    F  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 5, y = 0  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 5, y = 3  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+    the edge of c1, at x = 3
+      y = 12  T  gives FALSE
+      y = 13  F  gives FALSE
+    the edge of c2, at y = 0
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __LT__`  (own-local-no-date-all.l4:61:1-70:40)
-  NOT COVERED: out of fragment: the local definition `__LT__` takes parameters.
+  `a local __LT__`  61:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN y  65:3
+    c2  x AT LEAST 3  65:21
+    c1 c2
+    T  T    witnessed   x = 3, y = 0  gives TRUE
+                        x = 4, y = 0  gives TRUE
+                        x = 4, y = 3  gives TRUE
+                        x = 3, y = 2  gives TRUE
+                        x = 4, y = 2  gives TRUE
+    T  F    witnessed   x = 2, y = 0  gives FALSE
+    F  T    witnessed   x = 3, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    F  F    witnessed   x = 0, y = 0  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 2, y = 2  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    the edge of c1, at x = 2
+      y = 1  T  gives FALSE
+      y = 2  F  gives FALSE
+    the edge of c2, at y = 3
+      x = 2  F  gives FALSE
+      x = 3  T  gives FALSE
 
-Decision `a local __LEQ__`  (own-local-no-date-all.l4:72:1-81:41)
-  NOT COVERED: out of fragment: the local definition `__LEQ__` takes parameters.
+  `a local __LEQ__`  72:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x AT MOST y  76:3
+    c2  x AT LEAST 3  76:19
+    c1 c2
+    T  T    witnessed   x = 3, y = 0  gives TRUE
+                        x = 4, y = 0  gives TRUE
+                        x = 4, y = 3  gives TRUE
+                        x = 3, y = 2  gives TRUE
+                        x = 4, y = 2  gives TRUE
+    T  F    witnessed   x = 2, y = 0  gives FALSE
+    F  T    witnessed   x = 3, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    F  F    witnessed   x = 0, y = 0  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 2, y = 2  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    the edge of c1, at x = 2
+      y = 1  T  gives FALSE
+      y = 2  F  gives FALSE
+    the edge of c2, at y = 3
+      x = 2  F  gives FALSE
+      x = 3  T  gives FALSE
 
-Decision `a local __GT__`  (own-local-no-date-all.l4:83:1-92:37)
-  NOT COVERED: out of fragment: the local definition `__GT__` takes parameters.
+  `a local __GT__`  83:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x GREATER THAN y  87:3
+    c2  x LESS THAN 3  87:24
+    c1 c2
+    T  T    witnessed   x = 0, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 0, y = 4  gives TRUE
+                        x = 2, y = 4  gives TRUE
+    T  F    witnessed   x = 3, y = 4  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 2, y = 0  gives FALSE
+                        x = 2, y = 2  gives FALSE
+    F  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at x = 3
+      y = 3  F  gives FALSE
+      y = 4  T  gives FALSE
+    the edge of c2, at y = 0
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __GEQ__`  (own-local-no-date-all.l4:94:1-103:38)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `a local __GEQ__`  94:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x AT LEAST y  98:3
+    c2  x LESS THAN 3  98:20
+    c1 c2
+    T  T    witnessed   x = 0, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 0, y = 4  gives TRUE
+                        x = 2, y = 4  gives TRUE
+    T  F    witnessed   x = 3, y = 4  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 2, y = 0  gives FALSE
+                        x = 2, y = 2  gives FALSE
+    F  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at x = 3
+      y = 3  F  gives FALSE
+      y = 4  T  gives FALSE
+    the edge of c2, at y = 0
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __EQUALS__`  (own-local-no-date-all.l4:105:1-114:40)
-  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+  `a local __EQUALS__`  105:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x EQUALS y  109:3
+    c2  x LESS THAN 3  109:18
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 2, y = 2  gives TRUE
+    T  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    F  T    witnessed   x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    F  F    witnessed   x = 3, y = 4  gives FALSE
+    the edge of c1, at x = 3
+      y = 3  T  gives FALSE
+      y = 4  F  gives FALSE
+    the edge of c2, at y = 3
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __CONS__`  (own-local-no-date-all.l4:116:1-125:34)
-  NOT COVERED: out of fragment: the local definition `__CONS__` takes parameters.
+  `a local __CONS__`  116:1  4 buckets: 4 witnessed, 0 impossible
+    c1  (x FOLLOWED BY y) GREATER THAN 5  120:3
+    c2  x LESS THAN 3  120:40
+    c1 c2
+    T  T    witnessed   x = 2, y = 4  gives TRUE
+                        x = 2, y = 5  gives TRUE
+                        x = 0, y = 6  gives TRUE
+                        x = 2, y = 6  gives TRUE
+    T  F    witnessed   x = 6, y = 0  gives FALSE
+                        x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 5, y = 3  gives FALSE
+                        x = 6, y = 3  gives FALSE
+                        x = 4, y = 2  gives FALSE
+                        x = 5, y = 2  gives FALSE
+                        x = 6, y = 2  gives FALSE
+    F  T    witnessed   x = 0, y = 0  gives FALSE
+                        x = 2, y = 0  gives FALSE
+                        x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 2  gives FALSE
+                        x = 2, y = 2  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 0, y = 5  gives FALSE
+    F  F    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 5, y = 0  gives FALSE
+                        x = 3, y = 2  gives FALSE
+    the edge of c1, at x = 6
+      y = -1  F  gives FALSE
+      y = 0   T  gives FALSE
+    the edge of c2, at y = 0
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
 
-Decision `a local __AND__`  (own-local-no-date-all.l4:127:1-136:31)
-  NOT COVERED: out of fragment: the local definition `__AND__` takes parameters.
+  `a local __AND__`  127:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN 3  131:3
+    c2  y LESS THAN 3  131:23
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+    T  F    witnessed   x = 0, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+                        x = 0, y = 4  gives TRUE
+                        x = 2, y = 4  gives TRUE
+    F  T    witnessed   x = 3, y = 0  gives TRUE
+                        x = 4, y = 0  gives TRUE
+                        x = 3, y = 2  gives TRUE
+                        x = 4, y = 2  gives TRUE
+    F  F    witnessed   x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at y = 3
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
+    the edge of c2, at x = 3
+      y = 2  T  gives TRUE
+      y = 3  F  gives FALSE
 
-Decision `a local __OR__`  (own-local-no-date-all.l4:138:1-147:31)
-  NOT COVERED: out of fragment: the local definition `__OR__` takes parameters.
+  `a local __OR__`  138:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN 3  142:3
+    c2  y LESS THAN 3  142:22
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+    T  F    witnessed   x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    F  T    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+    F  F    witnessed   x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at y = 3
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
+    the edge of c2, at x = 3
+      y = 2  T  gives FALSE
+      y = 3  F  gives FALSE
 
-Decision `a local __IMPLIES__`  (own-local-no-date-all.l4:149:1-158:35)
-  NOT COVERED: out of fragment: the local definition `__IMPLIES__` takes parameters.
+  `a local __IMPLIES__`  149:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN 3  153:3
+    c2  y LESS THAN 3  153:27
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+    T  F    witnessed   x = 0, y = 3  gives TRUE
+                        x = 2, y = 3  gives TRUE
+                        x = 0, y = 4  gives TRUE
+                        x = 2, y = 4  gives TRUE
+    F  T    witnessed   x = 3, y = 0  gives TRUE
+                        x = 4, y = 0  gives TRUE
+                        x = 3, y = 2  gives TRUE
+                        x = 4, y = 2  gives TRUE
+    F  F    witnessed   x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at y = 3
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
+    the edge of c2, at x = 3
+      y = 2  T  gives TRUE
+      y = 3  F  gives FALSE
 
-Decision `a local __NOT__`  (own-local-no-date-all.l4:160:1-168:24)
-  NOT COVERED: out of fragment: the local definition `__NOT__` takes parameters.
+  `a local __NOT__`  160:1  4 buckets: 4 witnessed, 0 impossible
+    c1  x LESS THAN 3  164:3
+    c2  y LESS THAN 3  164:29
+    c1 c2
+    T  T    witnessed   x = 0, y = 0  gives TRUE
+                        x = 2, y = 0  gives TRUE
+                        x = 0, y = 2  gives TRUE
+                        x = 2, y = 2  gives TRUE
+    T  F    witnessed   x = 0, y = 3  gives FALSE
+                        x = 2, y = 3  gives FALSE
+                        x = 0, y = 4  gives FALSE
+                        x = 2, y = 4  gives FALSE
+    F  T    witnessed   x = 3, y = 0  gives FALSE
+                        x = 4, y = 0  gives FALSE
+                        x = 3, y = 2  gives FALSE
+                        x = 4, y = 2  gives FALSE
+    F  F    witnessed   x = 3, y = 3  gives FALSE
+                        x = 4, y = 3  gives FALSE
+                        x = 3, y = 4  gives FALSE
+                        x = 4, y = 4  gives FALSE
+    the edge of c1, at y = 3
+      x = 2  T  gives FALSE
+      x = 3  F  gives FALSE
+    the edge of c2, at x = 3
+      y = 2  T  gives FALSE
+      y = 3  F  gives FALSE
 
-Coverage: NOTHING COVERED; NOT COVERED: `a local __PLUS__`, `a local __MINUS__`, `a local __TIMES__`, `a local __DIVIDE__`, `a local __MODULO__`, `a local __LT__`, `a local __LEQ__`, `a local __GT__`, `a local __GEQ__`, `a local __EQUALS__`, `a local __CONS__`, `a local __AND__`, `a local __OR__`, `a local __IMPLIES__`, `a local __NOT__`.
+  15 decisions covered: 60 buckets, 60 witnessed
+  solver: Z3 version $Z3_VERSION

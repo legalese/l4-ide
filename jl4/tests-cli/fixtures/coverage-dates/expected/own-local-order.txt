@@ -1,12 +1,97 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-local-order.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-local-order.l4
 
-Decision `serials, a local order of numbers`  (own-local-order.l4:11:1-21:38)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `serials, a local order of numbers`  11:1  4 buckets: 3 witnessed, 1 impossible
+    c1  DATE_SERIAL d AT LEAST DATE_SERIAL e  15:3
+    c2  DATE_YEAR d LESS THAN DATE_YEAR e  16:7
+    c1 c2
+    T  T    witnessed   d = 29 February 2024, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 15 January 2025  gives TRUE
+                        d = 28 February 1900, e = 15 January 2025  gives TRUE
+                        d = 29 February 0, e = 15 January 2025  gives TRUE
+                        d = 31 December -1, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 29 February 2024  gives TRUE
+                        d = 28 February 1900, e = 29 February 2024  gives TRUE
+                        d = 29 February 0, e = 29 February 2024  gives TRUE
+    T  F    witnessed   d = 15 January 2025, e = 31 January 2025  gives FALSE
+                        d = 15 January 2025, e = 31 December 2025  gives FALSE
+                        d = 31 January 2025, e = 31 December 2025  gives FALSE
+    F  T    impossible
+    F  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 December 2025, e = 15 January 2025  gives FALSE
+                        d = 15 January 2025, e = 29 February 2024  gives FALSE
+                        d = 29 February 2024, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 29 February 2024  gives FALSE
+                        d = 31 December 2025, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 31 January 2025  gives FALSE
+    the edge of c1, at d = 15 January 2025
+      e = 15 January 2025  F  gives FALSE
+      e = 16 January 2025  T  gives FALSE
+    the edge of c2, at d = 29 February 2024
+      e = 31 December 2024  F  gives FALSE
+      e = 1 January 2025    T  gives TRUE
 
-Decision `serials, a let order of numbers`  (own-local-order.l4:23:1-29:43)
-  NOT COVERED: out of fragment: a call to `__GEQ__`.
+  `serials, a let order of numbers`  23:1  4 buckets: 3 witnessed, 1 impossible
+    c1  DATE_SERIAL d AT LEAST DATE_SERIAL e  28:6
+    c2  DATE_YEAR d LESS THAN DATE_YEAR e  29:10
+    c1 c2
+    T  T    witnessed   d = 29 February 2024, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 15 January 2025  gives TRUE
+                        d = 28 February 1900, e = 15 January 2025  gives TRUE
+                        d = 29 February 0, e = 15 January 2025  gives TRUE
+                        d = 31 December -1, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 29 February 2024  gives TRUE
+                        d = 28 February 1900, e = 29 February 2024  gives TRUE
+                        d = 29 February 0, e = 29 February 2024  gives TRUE
+    T  F    witnessed   d = 15 January 2025, e = 31 January 2025  gives FALSE
+                        d = 15 January 2025, e = 31 December 2025  gives FALSE
+                        d = 31 January 2025, e = 31 December 2025  gives FALSE
+    F  T    impossible
+    F  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 December 2025, e = 15 January 2025  gives FALSE
+                        d = 15 January 2025, e = 29 February 2024  gives FALSE
+                        d = 29 February 2024, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 29 February 2024  gives FALSE
+                        d = 31 December 2025, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 31 January 2025  gives FALSE
+    the edge of c1, at d = 15 January 2025
+      e = 15 January 2025  F  gives FALSE
+      e = 16 January 2025  T  gives FALSE
+    the edge of c2, at d = 29 February 2024
+      e = 31 December 2024  F  gives FALSE
+      e = 1 January 2025    T  gives TRUE
 
-Decision `days, a local order of numbers`  (own-local-order.l4:31:1-41:38)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `days, a local order of numbers`  31:1  4 buckets: 3 witnessed, 1 impossible
+    c1  Day d AT LEAST Day e  35:3
+    c2  DATE_YEAR d LESS THAN DATE_YEAR e  36:7
+    c1 c2
+    T  T    witnessed   d = 29 February 2024, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 15 January 2025  gives TRUE
+                        d = 28 February 1900, e = 15 January 2025  gives TRUE
+                        d = 29 February 0, e = 15 January 2025  gives TRUE
+                        d = 31 December -1, e = 15 January 2025  gives TRUE
+                        d = 1 January 2000, e = 29 February 2024  gives TRUE
+                        d = 28 February 1900, e = 29 February 2024  gives TRUE
+                        d = 29 February 0, e = 29 February 2024  gives TRUE
+    T  F    witnessed   d = 15 January 2025, e = 31 January 2025  gives FALSE
+                        d = 15 January 2025, e = 31 December 2025  gives FALSE
+                        d = 31 January 2025, e = 31 December 2025  gives FALSE
+    F  T    impossible
+    F  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 January 2025, e = 15 January 2025  gives FALSE
+                        d = 31 December 2025, e = 15 January 2025  gives FALSE
+                        d = 15 January 2025, e = 29 February 2024  gives FALSE
+                        d = 29 February 2024, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 29 February 2024  gives FALSE
+                        d = 31 December 2025, e = 29 February 2024  gives FALSE
+                        d = 31 January 2025, e = 31 January 2025  gives FALSE
+    the edge of c1, at d = 15 January 2025
+      e = 15 January 2025  F  gives FALSE
+      e = 16 January 2025  T  gives FALSE
+    the edge of c2, at d = 29 February 2024
+      e = 31 December 2024  F  gives FALSE
+      e = 1 January 2025    T  gives TRUE
 
-Coverage: NOTHING COVERED; NOT COVERED: `serials, a local order of numbers`, `serials, a let order of numbers`, `days, a local order of numbers`.
+  3 decisions covered: 12 buckets, 9 witnessed, 3 impossible
+  solver: Z3 version $Z3_VERSION

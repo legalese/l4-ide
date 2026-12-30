@@ -1,0 +1,11 @@
+-- A condition that calls a rule which runs past the step bound: `l4 coverage` lists the decision as not covered,
+-- names the limit, and exits 2.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS
+  IF n EQUALS 0 THEN 0 ELSE `count down` (n MINUS 1)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`past the end` n MEANS
+  `count down` 1000000 EQUALS 0 AND n GREATER THAN 5
