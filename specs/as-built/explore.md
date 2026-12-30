@@ -79,13 +79,13 @@ s4 -> s5  time passes the deadline 21   (the buyer is in breach)
 - E5. No choice shorter than every day is known to be complete, and a list that rests on one must say so.
   Ours does not always:
 
-  | What the default leaves out                                                             | Ours says                                       |
-  | --------------------------------------------------------------------------------------- | ----------------------------------------------- |
-  | A later deadline that meets a running one (`the visit`)                                 | status 2; use `--chains`                        |
-  | The same, if the running one comes after two lapses in a row and the act before both    | nothing, status 0, also with `--chains` (#1651) |
-  | A day that a rule reads: Ann may pay, `HENCE IF THE JOIN EQUALS 3 THEN BREACH BY Ben …` | nothing, status 0 (#1645)                       |
-  | A day that the question reads: "was it paid on day 3?"                                  | a false "no", status 4 (#1645)                  |
-  | Positions that differ only in the time left to a fixed day                              | status 2                                        |
+  | What the default leaves out                                                             | Ours says                                    |
+  | --------------------------------------------------------------------------------------- | -------------------------------------------- |
+  | A later deadline that meets a running one (`the visit`)                                 | status 2; use `--chains`                     |
+  | The same, if the running one comes after two lapses in a row and the act before both    | tried, by default too (#1651, 2026-12-30)    |
+  | A day that a rule reads: Ann may pay, `HENCE IF THE JOIN EQUALS 3 THEN BREACH BY Ben …` | status 2; use `--grid 1` (#1645, 2026-12-30) |
+  | A day that the question reads: "was it paid on day 3?"                                  | status 2; use `--grid 1` (#1645, 2026-12-30) |
+  | Positions that differ only in the time left to a fixed day                              | status 2                                     |
 
   `--grid 1` finds them all, up to 256 days for an act (then status 2).
   A deadline of 2.5 gives status 2; an act on day 3.8, which `l4 run` takes, is left out without a word.
@@ -94,7 +94,6 @@ s4 -> s5  time passes the deadline 21   (the buyer is in breach)
   An open choice among named values is tried value by value.
   An open number or text (`pay amount PROVIDED amount AT LEAST 100`) is refused, `REFUSED 1`, and never sampled.
 - E7. "Not tried" (`UNTRIED`) is a move that exists and could not be made: an error in the run, a deadline that cannot be worked out, a duty that began only after a breach (also in `the visit`).
-  In ours also the lapse of a duty due `BEFORE` a calendar date: its breach is not in the list (#1650).
   Ours says it needlessly of a duty or right with no `WITHIN` (#1646), and of `WITHIN days` when the rule is called with a number (#1281).
   If a rule hands on `n + 1` each round, no position comes back; after five rounds ours compares the name only, status 2.
 - E8. "Never" and "always" need a complete list: every position gone through, every day that counts tried (E4), nothing refused or untried, no limit reached.
