@@ -120,8 +120,8 @@ data Surface = Surface
     -- passes contracts over
   , startSeconds :: Int
     -- ^ how long a solver has to say its version, which is how it is found to
-    -- work: a command waits for a slow first start (Axeyum in WebAssembly, or a
-    -- machine that is busy), and an editor does not
+    -- work: a command waits for a slow first start (a machine that is busy), and
+    -- an editor does not
   , heading  :: Bool
     -- ^ whether the report starts with the analysis's name and the file, as
     -- a command's output does; a tool result has its own heading

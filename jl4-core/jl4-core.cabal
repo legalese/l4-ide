@@ -234,7 +234,6 @@ library
     L4.Prove.Lower
     L4.Prove.LowerOurs
     L4.Prove.Pin
-    L4.Prove.Restate
     L4.Prove.Sample
     L4.Prove.Smt
     L4.Print.Columnar
@@ -330,7 +329,6 @@ test-suite jl4-core-test
     CatalaLowerSpec
     ProveApartSpec
     ProvePinSpec
-    ProveRestateSpec
     ProveSampleSpec
     ProveSmtSpec
     ProveSmtOursSpec

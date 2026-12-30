@@ -162,10 +162,6 @@ module L4.Prove.LowerOurs
   , tooLargeConstructors
   , goalSymbol
   , definedSymbol
-  , civilFn
-  , dayPart
-  , monthPart
-  , yearPart
   , dateDeclarations
   , dayNumberDeclarations
   , sameSymbol
@@ -1109,7 +1105,7 @@ dateSort   = "|l4.Date|"
 -- 'validFn' does, where the lowering builds one)
 dateCtor   = "|l4.mk|"
 dateMake   = "|l4.mkdate|"
--- its fields, by name: "L4.Prove.Restate" finds them by these
+-- its fields, by name
 dayPart    = "|l4.dayI|"
 monthPart  = "|l4.monthI|"
 yearPart   = "|l4.yearI|"

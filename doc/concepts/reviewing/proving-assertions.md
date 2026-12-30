@@ -262,7 +262,7 @@ z3 is started with a limit of 2048 MB of memory, and an assertion that needs mor
 To give z3 another limit, set `Z3_MEMORY_MB` to a number of megabytes; every `l4` command that starts z3 reads it, and so does the L4 language server in VS Code.
 
 On macOS and Linux, a solver ends when the `l4 prove` that started it does: when the time is up, on Ctrl-C, when an editor or a CI job stops `l4`, and when its terminal is closed.
-So does a solver started by a script that you named in `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE`, unless the script runs it in a process group of its own, as `timeout` does.
+So does a solver started by a script that you named in `Z3_EXE` or `CVC5_EXE`, unless the script runs it in a process group of its own, as `timeout` does.
 If `l4` is killed outright (SIGKILL), or is stopped by another program on Windows, it cannot end the solver; z3 and cvc5 then stop by themselves two seconds after `--timeout`.
 In VS Code, the L4 language server ends its solver in the same cases, and when you quit the editor.
 
@@ -304,88 +304,20 @@ Its row gives that reason, and then what cvc5 said, as in `cvc5 said sat after z
 | `--solver z3`               | z3 alone, as before there was a second solver               |
 | `--solver cvc5`             | cvc5 alone; z3 need not be installed                        |
 | `--solver cvc5 --solver z3` | cvc5 first, then z3 where cvc5 gave no answer               |
-| `--solver axeyum`           | Axeyum alone, an experiment (below)                         |
 
 A solver you name with `--solver` must be found, or the run stops with exit status 1; only the cvc5 of the first row is optional.
 Whichever solver is asked first is held to the strict reading: output from it that `l4 prove` cannot read is an `ENCODING DEFECT`.
 Only the solver asked second gets the leniency above, so with `--solver cvc5` alone, cvc5 is read as strictly as z3 is by default.
 
-### An experimental solver: Axeyum
-
-[Axeyum](https://github.com/mjbommar/axeyum) is a newer solver that can also run inside a web page, which z3 as `l4 prove` uses it cannot.
-Support for it is an experiment, and `l4 prove` asks it only when you name it.
-At the commit it was tested with (b7cecdf420, in December 2026) it left more of L4's assertions `unknown` than z3 did, and never gave the opposite answer to z3's.
-
-It does not come with `l4`.
-[The experiment's README](https://github.com/legalese/l4-ide/blob/unstable/experiments/axeyum/README.md) has the figures, and says how to build Axeyum together with a small program around it that says more about each answer.
-Set `AXEYUM_EXE` to that program, or put it on your `PATH`, and then:
-
-```
-l4 prove --solver axeyum FILE.l4
-```
-
-Two things differ from the other solvers:
-
-- **The question is put in another form.**
-  `l4 prove` writes its questions with every number a decimal, which suits z3.
-  Axeyum settles more of them when they are about whole numbers, so for Axeyum `l4 prove` rewrites each question into an equivalent one over whole numbers before asking, and turns the answer back.
-  Where a claim gives an input one value, such as the date a notice is given, it puts that value in and works out what follows from it.
-  Sometimes nothing is then left to search for, and the proof rests on L4's own arithmetic.
-  It asks two others first: a narrower one, about everyday values only, from which it takes a counterexample but never a proof, and a wider one, in which a whole number may be a fraction, from which it takes a proof but never a counterexample.
-  `--timeout` covers all three together; with 2 seconds the wider one is left out, and with 1 only the full question is asked.
-  As a precaution, if Axeyum ever contradicted itself between them, or its own checker rejected its proof of the wider one, a later proof would not count: the verdict would be `unknown`, and the row would say why.
-  Neither has happened on any question tried so far.
-  A question that cannot be rewritten, because it is too large or about a type that holds itself (a tree of trees), is sent as it is, and then too only a counterexample counts: if Axeyum finds that there is none, the verdict is `unknown`, and the row says why.
-  With `--solver axeyum`, `--emit-smt` writes the rewritten questions as well, in files ending `-axeyum-whole.smt2`, `-axeyum-everyday.smt2` and `-axeyum-wider.smt2`.
-  In `--json`, `smt_sha256` is the hash of the question before it was rewritten.
-- **The report has more to say about a proof.**
-  Lines under a verdict say whether the question was rewritten, and whether Axeyum's own checker accepted a certificate for the proof.
-  `l4 prove` asks z3 for no certificate, so this is more than it can say of a proof by z3.
-  Where there is none, the proof rests on Axeyum's search, as a proof by z3 rests on z3's.
-  One reason is the limit of 2048 MB of memory, which `l4 prove` gives that program as it does z3: making a certificate can take more, and the proof is then given without it.
-
-Everything else is the same.
-In particular, L4's own evaluator still runs every counterexample, and still tries every proof at sample points.
-
-#### Axeyum in VS Code
-
-The setting `jl4.prove.solver` chooses the solver for the editor's proofs: the hover on an `#ASSERT`, a tracked one in the Inspector, and the proofs that Legalese AI asks for.
-
-| `jl4.prove.solver` | what is asked                                                     |
-| ------------------ | ----------------------------------------------------------------- |
-| `default`          | z3, then cvc5 if you have it, as `l4 prove` does                  |
-| `axeyum`           | Axeyum alone, as `l4 prove --solver axeyum` does; z3 is not asked |
-
-To try Axeyum:
-
-1. Build the program that [the experiment's README](https://github.com/legalese/l4-ide/blob/unstable/experiments/axeyum/README.md) describes.
-2. Put it on your `PATH`, or set `AXEYUM_EXE` to it, in the environment that VS Code starts with, and start VS Code again.
-3. In your user settings, set `jl4.prove.solver` to `axeyum`.
-   What a workspace's settings say of it is ignored.
-
-In a remote window (over SSH, in WSL or in a container), the program has to be on the remote machine, and the setting in the **Remote** tab of your settings.
-
-From then on the editor asks Axeyum, and says with each verdict that it is an experimental solver.
-When you change the setting, what the Inspector shows of your open files is asked again.
-Where Axeyum is not found, the assertion is undecided, and the verdict says so.
-Where Axeyum gives no answer, the verdict says why, and the assertion is undecided unless a trial of values refutes it.
-No other solver is asked in its place: for z3's answer, set `jl4.prove.solver` back to `default`.
-
-A hover or a tracked assertion can take up to six seconds with Axeyum, instead of two and five, because Axeyum is asked up to three questions about one assertion.
-The editor does not keep its answers, as it does z3's, so a tracked assertion is asked again after every edit.
-`l4 prove --solver axeyum` gives it more time, and so can settle an assertion that the editor leaves undecided.
-
-`l4 coverage`, and the same analysis in the editor, ask z3 whatever this setting says.
-
 ### Exit status
 
-| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
-| ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE`, `CVC5_EXE` or `AXEYUM_EXE` names a file that does not exist, `Z3_MEMORY_MB` is not a whole number of megabytes from 1 to 1048576, or an evaluation other than a trial's went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
-| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| status | meaning                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refuted, unknown or in defect: every assertion sent to the solver was proved, and every one the evaluator decided came out TRUE or was a `REFUSE`, the rule's own answer, on which `l4 run` also exits 0                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| 1      | the file did not check, an option was wrong, z3 or a solver named with `--solver` could not be found or run, `Z3_EXE` or `CVC5_EXE` names a file that does not exist, `Z3_MEMORY_MB` is not a whole number of megabytes from 1 to 1048576, or an evaluation other than a trial's went past `--eval-timeout` or `--max-eval-memory-mb` (the run stops there, after printing the report, in which every assertion the solver answered is unknown, those before the stop included, because the evaluator's check of the solver's answer runs after every evaluation; one whose question the solver rejected is still an encoding defect, and the status is 1 even then) |
+| 2      | at least one assertion was refuted, or the evaluator itself found one FALSE or saw it raise                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| 3      | at least one assertion is unknown, and none of the above                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| 4      | an encoding defect (outranks 2 and 3, but not 1: a run stopped at an evaluation limit exits 1)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
 
 ### Machine-readable output: `--json`
 
@@ -398,31 +330,28 @@ Errors that stop the run (a file that does not check, a solver that cannot be fo
 
 Each object has these keys, every one of them present, with `null` where it does not apply:
 
-| key          | value                                                                                                                                                                                                      |
-| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `file`       | the file as given on the command line                                                                                                                                                                      |
-| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                  |
-| `column`     | its first column, counted from 1                                                                                                                                                                           |
-| `end_line`   | the line it ends on                                                                                                                                                                                        |
-| `end_column` | the column it ends on                                                                                                                                                                                      |
-| `assert`     | the assertion, on one line                                                                                                                                                                                 |
-| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                              |
-| `solver`     | the solver that answered, `"z3"`, `"cvc5"` or `"axeyum"`; `null` when none did, or none was asked; a `refuted` assertion with `null` was refuted by trying values                                          |
-| `no_answer`  | the solvers that gave no answer, or one that could not be used where a trial of values then refuted the assertion, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none     |
-| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                         |
-| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                     |
-| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                        |
-| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                                |
-| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at   |
-| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                             |
-| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes (for Axeyum, before it is rewritten); `null` for an `#ASSERT` with no script |
+| key          | value                                                                                                                                                                                                    |
+| ------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `file`       | the file as given on the command line                                                                                                                                                                    |
+| `line`       | the line of the `#ASSERT`, counted from 1                                                                                                                                                                |
+| `column`     | its first column, counted from 1                                                                                                                                                                         |
+| `end_line`   | the line it ends on                                                                                                                                                                                      |
+| `end_column` | the column it ends on                                                                                                                                                                                    |
+| `assert`     | the assertion, on one line                                                                                                                                                                               |
+| `verdict`    | `"proved"`, `"vacuous"` (proved, and no input satisfies the premises), `"refuted"`, `"unknown"`, `"encoding defect"`, or `"decided"` (not an obligation: the evaluator's own)                            |
+| `solver`     | the solver that answered, `"z3"` or `"cvc5"`; `null` when none did, or none was asked; a `refuted` assertion with `null` was refuted by trying values                                                    |
+| `no_answer`  | the solvers that gave no answer, or one that could not be used where a trial of values then refuted the assertion, in the order asked, each as `{"solver": …, "reason": …}`; `[]` when there were none   |
+| `witness`    | for `refuted`, the counterexample: an array of inputs, in the order the report prints them (below)                                                                                                       |
+| `reason`     | the row's explanation: why for `unknown` and `encoding defect`, what the evaluator said for `refuted` and `decided`, `"no input satisfies the premises"` for `vacuous`                                   |
+| `fails`      | for `decided`, whether the evaluator's answer fails the file (FALSE, or an error); `null` otherwise                                                                                                      |
+| `vacuous`    | `true` when the assertion holds only because its premises never do: a `vacuous` proof, or a `decided` assertion whose premises the evaluator found FALSE; `false` otherwise                              |
+| `spot_check` | for `proved` and `vacuous`, `{"sampled": n, "guard_satisfied": k, "agreed": n}`: the points, those where the premises held (`null` for an assertion without premises), and those the evaluator agreed at |
+| `premises`   | for `proved` and `vacuous` with premises, `{"satisfiable": …, "solver": …, "smt_sha256": …, "reason": …, "witness": …, "checked": …}`, below; `null` otherwise                                           |
+| `smt_sha256` | the SHA-256, in lower-case hexadecimal, of the UTF-8 text of the script sent to the solver, the same text `--emit-smt` writes; `null` for an `#ASSERT` with no script                                    |
 
 Another key, `parts`, is an array where the verdict rests on questions asked in parts ([above](#when-it-is-asked-in-parts)), and `null` otherwise.
 Each is `{"about": …, "smt_sha256": …, "proved": …}`, in the order asked: what it asks, in words, the hash of its script, and whether it was proved.
 For an `unknown` assertion it shows which half is open.
-
-One more key, `solver_notes`, appears only when a solver sent notes with its answer, as Axeyum does: an array of the lines the report prints under the verdict.
-Where the notes are about the premises of a vacuous proof, they are in a `solver_notes` of `premises`.
 
 Each input in `witness` is an object with these keys:
 
@@ -738,7 +667,6 @@ These are stated here because you would otherwise find them out from a wrong con
   In the worked example above, "the buggy rebate never rises when income rises" is true.
   With z3 4.16.0 and no cvc5 installed, `l4 prove` reports it `unknown`, with the reason `timeout after 10s` at the default timeout and `timeout after 120s` with `--timeout 120`.
   cvc5 1.4.2 gives no answer in 120 seconds either, though [Two solvers](#two-solvers) above shows cvc5 proving a claim that z3 did not settle in 10 seconds, about a grant rounded to a whole number with `FLOOR`.
-  With `--solver axeyum`, [an experiment](#an-experimental-solver-axeyum), it is proved in about 3 seconds (2026-12-23), because `l4 prove` puts it to Axeyum in a wider form that says less about whole numbers.
   The same question is proved of the fixed rule, and of both rules once the `FLOOR` is taken out, each in a run of about a second or less.
   `unknown` is the honest answer, and it is not a counterexample.
   Treat it as "not decided": say so, run it again with cvc5 installed, or restate the question without the rounding.

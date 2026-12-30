@@ -207,12 +207,6 @@ scheduleFileChecked recorder ide doc = do
           Extra.filterM (fmap (nuri `elem`) . BlockingErrors.importClosure) (filter (/= nuri) open)
     traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) importers
 
--- | Report the check of every open document, in a background thread, where the
--- documents are as they were and what a client asks about them has changed.
-reportOpenFiles :: Recorder (WithPriority Log) -> LSP.LanguageContextEnv Config -> IdeState -> IO ()
-reportOpenFiles recorder env ide = Extra.void $ forkIO $
-  traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) . HashMap.keys =<< getFilesOfInterest ide
-
 -- | Wait until a document's checking and evaluation have finished, then push
 -- its directive results and @l4/fileChecked@, in that order.
 --

@@ -1,7 +1,7 @@
 {-# LANGUAGE CPP #-}
 
 -- | Running a solver so that it ends when the program that asks it does: the
--- one place that starts z3, cvc5 and Axeyum, for the @l4@ commands and for the
+-- one place that starts z3 and cvc5, for the @l4@ commands and for the
 -- language server (legalese/l4-ide#1275).
 --
 -- 'System.Process.readProcessWithExitCode' ends the program it started when an

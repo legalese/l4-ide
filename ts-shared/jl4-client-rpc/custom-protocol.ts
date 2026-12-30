@@ -748,8 +748,7 @@ export interface ProveParams {
   depth?: number
   /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
   timeout?: number
-  /** Up to two of `z3`, `cvc5` and `axeyum` (an experiment), in the order to ask them. Default:
-   *  what the setting `jl4.prove.solver` names, which is z3, then cvc5 if installed, unless changed. */
+  /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
   solvers?: string[]
 }
 
