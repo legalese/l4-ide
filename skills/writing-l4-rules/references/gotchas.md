@@ -293,13 +293,23 @@ L4 never silently converts between types. `"42" + 1` is a type error. Use the ex
 
 ## The `daydate` month-subtraction footgun
 
-After `IMPORT daydate`, you build calendar dates with `YMD year month day` (recommended for new code, and checked) or the little-endian `Date day month year` (lenient). **This footgun is `Date`-specific**: `YMD` refuses a month that does not exist instead of clamping — `YMD 2025 (3 MINUS 6) 1` stops on `YMD: the month is not a whole number from 1 to 12` (an older `dev` build says `` `YMD refused an out-of-range month or day` `` instead, and `main` build 98 has no `YMD`) where `Date 1 (3 MINUS 6) 2025` silently clamps to January 2025. Use `Date` when you _want_ rolling month arithmetic; use `YMD` for literals.
+After `IMPORT daydate`, you build calendar dates with `YMD year month day` (recommended for new code, and checked) or the little-endian `Date day month year` (lenient). **This footgun is `Date`-specific**: `YMD` refuses a month that does not exist instead of clamping — `YMD 2025 (3 MINUS 6) 1` stops on `YMD: the month is not a whole number from 1 to 12` (an older `dev` build says `` `YMD refused an out-of-range month or day` `` instead, and `main` build 98 has no `YMD`) where `Date 1 (3 MINUS 6) 2025` is September 2024 on a build with the change for issue 1625, and silently clamps to January 2025 on an earlier build. Use `Date` when you _want_ rolling month arithmetic; use `YMD` for literals.
 
-The constructor does **not** normalise a non-positive month by rolling back a year — it **clamps a month `≤ 0` to January of the same year**. So `Date 1 (3 MINUS 6) 2025` is **January 2025**, _not_ September 2024. Month **overflow** past 12, by contrast, _does_ roll forward correctly: `month PLUS 6` on a December date lands in the next year.
+Which answer you get depends on the build.
+On a build with the change for issue 1625 the constructor rolls a non-positive month back into the year before: month 0 is December of the year before, and `Date 1 (3 MINUS 6) 2025` is September 2024.
+On an earlier build it **clamps a month `≤ 0` to January of the same year**, so that same call is **January 2025**, _not_ September 2024.
+Month **overflow** past 12, by contrast, rolls forward correctly on both: `month PLUS 6` on a December date lands in the next year.
+To tell which kind of build you have, run `#EVAL Date 10 0 2026`: it gives 10 December 2025 on a build with this change and 10 January 2026 on one without.
+
+A rule that must run on both kinds of build uses `` `add months` `` and not `Date` with a month that can fall below 1.
+`YMD` refuses a month that does not exist, so it suits a date written out, not one counted from another.
 
 ```l4
 -- ✘ WRONG — "6 months before March 2025" by subtracting months:
-Date 1 (3 MINUS 6) 2025          -- clamps to January 2025, NOT September 2024
+Date 1 (3 MINUS 6) 2025          -- September 2024 on a build with the change, but January 2025 on an earlier one
+
+-- ✔ RIGHT on both kinds of build — `add months` rolls the year back, and caps the day:
+`add months` x (0 MINUS 6)
 
 -- ✔ RIGHT — compute "N months before X" by ADDING to the EARLIER date,
 --           then comparing, so the subtraction never happens:
@@ -313,11 +323,11 @@ Date 1 (3 MINUS 6) 2025          -- clamps to January 2025, NOT September 2024
                  (DATE_YEAR  `became-landlord date`)
 
 -- ✔ RIGHT — to go backward a whole year, decrement the YEAR
---           (this can never produce month ≤ 0, so the clamp never fires):
+--           (this can never produce month ≤ 0, so no build's clamp fires):
 Date (DATE_DAY x) (DATE_MONTH x) (DATE_YEAR x MINUS 1)
 ```
 
-**Rule of thumb:** never compute "N months before X" by subtracting months from `X`. Either **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
+**Rule of thumb:** never compute "N months before X" by subtracting months from `X` inside `Date`, because an earlier build reads the result as January. Either use `` `add months` X (0 MINUS N) ``, or **add** N months to the earlier date (`DATE_MONTH earlier PLUS N`) and compare, or step back a whole year via `DATE_YEAR … MINUS 1`. The "≤ 6 months before proceedings" tests in the Housing Act corpus (`ground-2ZC.l4`, `ground-2ZD.l4`) do exactly this.
 
 [`l4 prove`](../../../doc/concepts/reviewing/proving-assertions.md) reads dates in any year, and computes day numbers as `l4 run` does: `DATE_FROM_DMY`, the comparisons of `daydate`, `Date day month year`, `YMD`, a date plus or minus some days, and the days between two dates.
 A claim that holds wherever `YMD` makes a date, and says nothing of where it refuses (a day, month and year that make no date), is `unknown`, saying at which values: add the premises that make a date to prove or refute it.

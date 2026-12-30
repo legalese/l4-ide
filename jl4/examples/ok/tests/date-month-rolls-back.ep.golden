@@ -1,0 +1,58 @@
+-- A month below 1 in `Date day month year` rolls back into the year before,
+-- as a month past 12 rolls on into the year after (legalese/l4-ide#1625).
+--
+-- Month 0 is December of the year before, month -1 is November of the year
+-- before, month -11 is January of the year before, month -12 is December two
+-- years before, and so on, as the DATE function of a spreadsheet counts.
+-- Until this was mended, a month below 1 was read as January of the same year,
+-- so "three months before 10 February" came out as 10 January of the same year.
+--
+-- The expected dates are written with `YMD`, which refuses a date that does not
+-- exist, so each is a real date written out part by part.
+
+IMPORT prelude
+IMPORT daydate
+
+GIVEN date IS A DATE
+GIVETH A DATE
+`three months before` MEANS
+    Date (DATE_DAY date) (DATE_MONTH date MINUS 3) (DATE_YEAR date)
+
+-- The two examples of the issue.
+#ASSERT Date 10 0 2026 EQUALS YMD 2025 12 10
+#ASSERT Date 10 (2 MINUS 3) 2026 EQUALS YMD 2025 11 10
+
+-- Months 0 and below.
+#ASSERT Date 10 0 2026 EQUALS YMD 2025 12 10
+#ASSERT Date 10 (0 MINUS 1) 2026 EQUALS YMD 2025 11 10
+#ASSERT Date 10 (0 MINUS 2) 2026 EQUALS YMD 2025 10 10
+#ASSERT Date 10 (0 MINUS 11) 2026 EQUALS YMD 2025 1 10
+#ASSERT Date 10 (0 MINUS 12) 2026 EQUALS YMD 2024 12 10
+#ASSERT Date 10 (0 MINUS 13) 2026 EQUALS YMD 2024 11 10
+#ASSERT Date 10 (0 MINUS 25) 2026 EQUALS YMD 2023 11 10
+
+-- A fraction of a month is rounded down: 0.5 is month 0, and -0.5 is month -1.
+#ASSERT Date 10 0.5 2026 EQUALS YMD 2025 12 10
+#ASSERT Date 10 (0 MINUS 0.5) 2026 EQUALS YMD 2025 11 10
+
+-- The days of a month before January are counted in that month, and February
+-- of an earlier year has the days that year has.
+#ASSERT Date 0 0 2026 EQUALS YMD 2025 11 30
+#ASSERT Date 29 (0 MINUS 10) 2025 EQUALS YMD 2024 2 29
+#ASSERT Date 28 (0 MINUS 22) 2025 EQUALS YMD 2023 2 28
+#ASSERT Date 29 (0 MINUS 22) 2025 EQUALS YMD 2023 3 1
+
+-- "Three months before", for a day in January, February, March, April and December.
+#ASSERT `three months before` (YMD 2026 1 10) EQUALS YMD 2025 10 10
+#ASSERT `three months before` (YMD 2026 2 10) EQUALS YMD 2025 11 10
+#ASSERT `three months before` (YMD 2026 3 10) EQUALS YMD 2025 12 10
+#ASSERT `three months before` (YMD 2026 4 10) EQUALS YMD 2026 1 10
+#ASSERT `three months before` (YMD 2026 12 10) EQUALS YMD 2026 9 10
+
+-- Months from 1 up are as they were.
+#ASSERT Date 10 1 2026 EQUALS YMD 2026 1 10
+#ASSERT Date 10 2 2026 EQUALS YMD 2026 2 10
+#ASSERT Date 10 12 2026 EQUALS YMD 2026 12 10
+#ASSERT Date 10 13 2026 EQUALS YMD 2027 1 10
+#ASSERT Date 10 14 2026 EQUALS YMD 2027 2 10
+#ASSERT Date 10 1.5 2026 EQUALS YMD 2026 1 10

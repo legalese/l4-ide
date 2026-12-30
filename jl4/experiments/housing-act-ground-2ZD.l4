@@ -67,8 +67,8 @@ DECLARE Ground2ZDClaim HAS
 -- leap-safe by building "6 months after the became-landlord date" (month PLUS 6,
 -- the Date constructor rolling an overflowing month into the next year), then
 -- comparing. (We add to the earlier date rather than subtracting from the later
--- one, because the Date constructor does not roll a month <= 0 back into the
--- previous year.) Shared in shape with Ground 2ZC.
+-- one. An older build of Date read a month <= 0 as January; Date now rolls it
+-- back into the year before, so that is no longer needed.) Shared in shape with 2ZC.
 GIVEN `became-landlord date`       IS A DATE
       `proceedings commenced date` IS A DATE
 GIVETH A BOOLEAN

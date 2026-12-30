@@ -23,6 +23,13 @@ Verified at `afcef88f` (`jl4-core/libraries/daydate.l4`):
 - Serial-day arithmetic (`DATE_SERIAL`/`DATE_FROM_SERIAL`) over proleptic Gregorian dates.
 - **`Date d m y` is the lenient, rolling constructor** — `Date 31 2 y` rolls forward (Feb 31 →
   Mar 3); date arithmetic idioms rely on this (`Date 1 (month PLUS 6) year`).
+- **A month below 1 in `Date d m y` rolls back into the years before** (#1625, checked with `l4 run` on 2026-12-30: `Date 10 0 2026` is 10 December 2025).
+  It rolls back as a day below 1 rolls back into the month before and a month above 12 rolls on into the year after.
+  Month 0 is December of the year before, month -1 is November of the year before, and month -12 is December two years before.
+  A fraction of a month is floored, as every fraction of a month in the library is: `Date 10 1.5 2026` is 10 January 2026, `` `add months` `` of 1.5 months is one month, and `Date 10 0.5 2026` reads 0.5 as month 0, the December of the year before.
+  Flooring a fraction below 1 is decided by Claude 2026-12-30, pending Meng's review.
+  A month below 1, and a fraction of a month below 1, were each before #1625 a silent January of the same year.
+  The closed form that `l4 prove` uses for `Date` follows this reading (`specs/proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md`, the library's `Date day month year`).
 - **`YMD y m d` refuses** a month or a day that does not exist, and a year that is not a whole
   number, via a deliberate `REFUSE` that names which part is wrong.
 - No first-class duration type: durations are `NUMBER`s of days.
@@ -226,7 +233,7 @@ real, not estimates.
   **Amended 2026-12-17 (decided by Claude 2026-12-16, pending Meng's review; built on the branch `feat/prove-dates`, dated 2026-12-17).**
   The text above is kept; this supersedes its middle sentence.
   "Day-granular epoch-integer dates (linear)" are NOT what `l4 prove` covers: it refuses `DATE_SERIAL` and `DATE_FROM_SERIAL` by name, and reads a day number only where two are compared.
-  It covers the calendar triple instead: a `DATE` is a day, a month and a year, and `` `add months` `` (`daydate.l4:464`), which is not recursive, `` `is leap year` ``, the two-argument `` `Days in month` ``, `DATE_FROM_DMY`, the accessors and the order of dates are all lowered.
+  It covers the calendar triple instead: a `DATE` is a day, a month and a year, and `` `add months` `` (`daydate.l4:472`), which is not recursive, `` `is leap year` ``, the two-argument `` `Days in month` ``, `DATE_FROM_DMY`, the accessors and the order of dates are all lowered.
   "Recursive, non-linear" was half stale: `Date` and `YMD` (`daydate.l4:76`, `:126`) are refused, but because they go through a day number, not because the rest cannot be encoded.
   The `add months` proofs of the date fixtures settle in under 0.2 s of CPU time on z3 4.8.12 (the one CI's Ubuntu packages) and under 2 s on 4.16.0, measured 2026-12-18, the number of months an input among them.
   (Corrected 2026-12-22: CI installs z3 4.15.4, `etc/z3.pin`, and not the Ubuntu package; the 0.2 s is a measurement of z3 4.8.12.)

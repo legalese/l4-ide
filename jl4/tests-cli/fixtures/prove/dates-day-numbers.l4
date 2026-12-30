@@ -9,7 +9,7 @@
 -- unknown, saying where, since a refusal is the rule's own answer and not a
 -- counterexample. The same cases on literal inputs, which the evaluator decides
 -- by itself, are in dates-day-numbers-evaluated.l4.
--- Generated from one table, except for the last five cases (see the end); the values are those of `l4 run` (2026-12-18).
+-- Generated from one table, except for the last five cases (see the end); the values are those of `l4 run` (2026-12-18; month 0 and month -5, 2026-12-30).
 IMPORT daydate
 
 § `Day numbers`
@@ -98,13 +98,13 @@ IMPORT daydate
 #ASSERT (d EQUALS 1 AND m EQUALS 26 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 2
 #ASSERT (d EQUALS 1 AND m EQUALS 26 AND y EQUALS 2000) IMPLIES DATE_MONTH (Date d m y) EQUALS 3
 
--- Date reads month 0 as January
-#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 1
-#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 2
+-- Date reads month 0 as December of the year before
+#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 12
+#ASSERT (d EQUALS 1 AND m EQUALS 0 AND y EQUALS 2023) IMPLIES DATE_MONTH (Date d m y) EQUALS 13
 
--- Date reads month -5 as January
+-- Date reads month -5 as July of the year before
+#ASSERT (d EQUALS 1 AND m EQUALS -5 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2022
 #ASSERT (d EQUALS 1 AND m EQUALS -5 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2023
-#ASSERT (d EQUALS 1 AND m EQUALS -5 AND y EQUALS 2023) IMPLIES DATE_YEAR (Date d m y) EQUALS 2024
 
 -- Date reads day 0 as the day before
 #ASSERT (d EQUALS 0 AND m EQUALS 3 AND y EQUALS 2024) IMPLIES DATE_DAY (Date d m y) EQUALS 29

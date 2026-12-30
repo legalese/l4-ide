@@ -328,7 +328,7 @@ The options are:
   `__LEQ__` (predefined) of type FUNCTION FROM STRING AND STRING TO BOOLEAN
   `__LEQ__` (predefined) of type FUNCTION FROM BOOLEAN AND BOOLEAN TO BOOLEAN
   `__LEQ__` (defined at prelude.l4:796:1-10) of type FUNCTION FROM MAYBE OF NUMBER AND MAYBE OF NUMBER TO BOOLEAN
-  `Day & Date Definitions and Helpers`.`Native overloads`.`__LEQ__` (defined at daydate.l4:790:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Native overloads`.`__LEQ__` (defined at daydate.l4:798:1-10) of type FUNCTION FROM DATE AND DATE TO BOOLEAN
 ```
 
 _(Probe `q10b-date-number.l4`, exit 1.)_
@@ -725,9 +725,10 @@ DATE OF 1, 3, 2025
 _(Probe `q15b-date-rolls.l4`, exit 0, one error: 1 March where the clamping answer is 28 February.
 Rolling is right when you \_want_ rolling month arithmetic and wrong for an anniversary.)\_
 
-**Not** "N months before X" computed by subtracting from the month component. `Date` does not roll a
-month of zero or less back into the previous year — it clamps it to January of the **same** year —
-and `YMD`, the constructor that checks the date, refuses it outright:
+**Not** "N months before X" computed by subtracting from the month component.
+On a build with the change for issue 1625, `Date` rolls a month of zero or less back into the previous year; on an earlier build it clamps it to January of the **same** year, so the same rule gives two answers.
+To tell which kind of build you have, run `#EVAL Date 10 0 2026`: it gives 10 December 2025 on a build with this change and 10 January 2026 on one without.
+`YMD`, the constructor that checks the date, refuses it outright on both:
 
 ```l4
 #EVAL Date 1 (3 MINUS 6) 2025
@@ -735,14 +736,15 @@ and `YMD`, the constructor that checks the date, refuses it outright:
 ```
 
 ```text
-DATE OF 1, 1, 2025
+DATE OF 1, 9, 2024
 The model refuses to answer:
   YMD: the month is not a whole number from 1 to 12
 ```
 
-_(Probe `q15c-months-back.l4`, exit 0. January 2025, not September 2024.)_
+_(Run again on 2026-12-30 with a build that has the change for issue 1625, exit 0.
+The probe `q15c-months-back.l4` ran on an earlier build, and its first line was `DATE OF 1, 1, 2025`: January 2025, not September 2024.)_
 An older `dev` build refuses with `YMD refused an out-of-range month or day` instead, and `main` build 98 has no `YMD`.
-Go backwards by adding to
+Go backwards with `` `add months` X (0 MINUS N) ``, which behaves the same on every build, or by adding to
 the **earlier** date and comparing, or by decrementing the year, which can never produce a month of
 zero.
 
@@ -994,8 +996,8 @@ There are multiple definitions for the identifier
 and I do not have sufficient information to make a choice between them.
 The options are:
 
-  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:615:1-13) of type FUNCTION FROM DATE TO BOOLEAN
-  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:609:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:623:1-13) of type FUNCTION FROM DATE TO BOOLEAN
+  `Day & Date Definitions and Helpers`.`Attribute Checkers`.`is weekday` (defined at daydate.l4:617:1-13) of type FUNCTION FROM NUMBER TO BOOLEAN
 ```
 
 Provoke it deliberately, read the list, then delete the `#CHECK` — it is a one-line way to answer

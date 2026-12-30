@@ -285,8 +285,10 @@ binary, exit 0.
 which would make it an `EITHER` like the one above. Do not copy the stopgap into a rule of your own:
 an input the rule rules out returns `LEFT`, so the caller can fix it.
 
-**Not** a silent clamp. `Date 1 (3 MINUS 6) 2025` clamps to January 2025 rather than rolling back to
-September 2024; `YMD` is the constructor that checks the date, and is what new code should use for literals.
+**Not** a silent clamp.
+On an earlier build, `Date 1 (3 MINUS 6) 2025` clamps to January 2025 rather than rolling back to September 2024, and on a build with the change for issue 1625 it rolls back.
+To tell which kind of build you have, run `#EVAL Date 10 0 2026`: it gives 10 December 2025 on a build with this change and 10 January 2026 on one without.
+`YMD` is the constructor that checks the date on both, and is what new code should use for literals.
 
 **See** [gotchas.md](../gotchas.md), "The `daydate` month-subtraction footgun", and
 `concepts/legal-modeling/non-answers.md` (new in this release), section 2.
