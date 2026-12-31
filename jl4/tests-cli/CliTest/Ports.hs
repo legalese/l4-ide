@@ -6,6 +6,7 @@ module CliTest.Ports (spec) where
 import Control.Monad (forM_)
 import Data.Aeson (Value)
 import Data.List (isInfixOf, isPrefixOf)
+import System.IO.Temp (withSystemTempDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
 import System.Timeout (timeout)
@@ -132,6 +133,20 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       let tried words' call = words' `isInfixOf` out || call `isInfixOf` out
       tried "d = 29 February -4 " "d = DATE_FROM_DMY OF 29, 2, -4 " `shouldBe` True
       tried "d = 1 March 1900 " "d = DATE_FROM_DMY OF 1, 3, 1900 " `shouldBe` True
+
+  -- FP1: twenty ORs of eight two-condition ANDs, which took five times
+  -- unstable's time. The bytes allocated do not depend on how busy the machine
+  -- is: unstable allocates 6e9 here, and a walk that compiles all that holds
+  -- beside each part again allocated 31e9.
+  it "verify: a walk over a wide rule compiles what must hold once" $
+    withSystemTempDirectory "l4-ports-verify" \dir -> do
+      let stats = dir </> "stats"
+      Output code _ _ <-
+        runL4WithEnvExtra [("GHCRTS", "-t" <> stats <> " --machine-readable")] bin
+          ["verify", fixtureDir </> "verify" </> "wide-eight-twenty.l4"]
+      code `shouldBe` ExitSuccess
+      counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
+      fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (12000000000 :: Integer))
 
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]

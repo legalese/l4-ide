@@ -779,6 +779,37 @@ satisfiable es = state \ck -> case BDQ.conjunctionIn es ck.ckBdd of
   (Just n, bdd) | Set.notMember n ck.ckImpossible -> (True, ck { ckBdd = bdd, ckMet = Set.insert n ck.ckMet })
   (_, bdd) -> (False, ck { ckBdd = bdd })
 
+-- A walk over a rule carries what must hold where it is as one formula already
+-- compiled, so that a check costs the same however much that is
+-- (legalese/l4-ide#1432). Each formula is compiled once.
+
+-- | The formula, compiled.
+hold :: Known -> Formula Int -> Checks BDQ.Held
+hold kn e = state \ck -> let (h, bdd) = BDQ.holdIn (lowerFormula kn.knDefs e) ck.ckBdd in (h, ck { ckBdd = bdd })
+
+-- | Both.
+both :: BDQ.Held -> BDQ.Held -> Checks BDQ.Held
+both a b = state \ck -> let (h, bdd) = BDQ.conjoinIn a b ck.ckBdd in (h, ck { ckBdd = bdd })
+
+-- | Does some input meet it? As 'satisfiable' asks of a conjunction.
+meets :: BDQ.Held -> Checks Bool
+meets h = state \ck ->
+  if BDQ.possible h && Set.notMember (BDQ.heldNode h) ck.ckImpossible
+    then (True, ck { ckMet = Set.insert (BDQ.heldNode h) ck.ckMet })
+    else (False, ck)
+
+-- | For each of these, the context and all the others: each from what comes
+-- before it and what comes after it, and not from the others one by one.
+besides :: BDQ.Held -> [BDQ.Held] -> Checks [BDQ.Held]
+besides ctx hs = do
+  before <- running ctx hs
+  after <- reverse <$> running BDQ.heldTrue (reverse hs)
+  zipWithM both before after
+ where
+  running acc = \case
+    [] -> pure []
+    h : rest -> (acc :) <$> (both acc h >>= \acc' -> running acc' rest)
+
 -- | How to learn which of these nodes no input makes TRUE.
 type Ask m = [BDQ.Branching Int] -> [BDQ.NodeId] -> m Reply
 
@@ -926,7 +957,7 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 -- part is needed at none of those places, and is then reported once.
 analyseBody :: Known -> Drawn -> Drawn -> Checks (Bool, [Finding])
 analyseBody kn normal written = do
-    whole <- sat [] body
+    whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
         [ mkFinding kn "unsat" False "body" body Nothing
@@ -953,7 +984,7 @@ analyseBody kn normal written = do
              | Just checks <- Map.lookup p needed -> not <$> anyCheck checks
       _ -> pure True
 
-  sat ctx e = sat' kn (ctx <> [e])
+  sat ctx e = hold kn e >>= both ctx >>= meets
 
   isSeam FImplies {} = True
   isSeam _ = False
@@ -961,7 +992,7 @@ analyseBody kn normal written = do
   topTautology
     | isSeam body || not (interesting body) = pure []
     | otherwise = do
-        holdsSomewhereFalse <- sat [] (FNot body)
+        holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
           [ mkFinding kn "unreachable-outcome" True "body" body Nothing
               (answering kn (if kn.knMayRefuse
@@ -990,7 +1021,9 @@ analyseBody kn normal written = do
   walk
     :: Pass -> Drawn -> [(Text, Formula Int)] -> [Formula Int] -> Text
     -> Formula Int -> Checks [Met]
-  walk pass drawn dead = go []
+  walk pass drawn dead ctx0 site0 e0 = do
+    held <- traverse (hold kn) ctx0 >>= foldM both BDQ.heldTrue
+    go [] held site0 e0
    where
     normalised = pass == Normalised
     starts = if normalised then Map.empty else siteMap (.start) drawn.dNode
@@ -1012,7 +1045,7 @@ analyseBody kn normal written = do
 
     -- Only CONTINGENT entailment is reported: a condition true on its own
     -- (@y OR NOT y@) is a different defect.
-    contingent e = sat [] (FNot e)
+    contingent e = sat BDQ.heldTrue (FNot e)
 
     -- Under an odd number of NOTs a conjunct reads as an alternative, and the
     -- normal form may already report it as a dead branch: then it is not
@@ -1024,21 +1057,22 @@ analyseBody kn normal written = do
         [ allChecks
             [ pure (seamPart ds == seamPart site)
             , pure (all (`elem` nv) (varsOf d))
-            , unsat [d] ei
-            , unsat [FNot d] (FNot ei)
+            , hold kn d >>= (`unsat` ei)
+            , hold kn (FNot d) >>= (`unsat` FNot ei)
             ]
         | (ds, d) <- dead ]
     seamPart = takeWhile (`elem` ["body", "scope", "requirement"]) . Text.splitOn "."
 
-    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> Checks [Met]
+    go :: [Int] -> BDQ.Held -> Text -> Formula Int -> Checks [Met]
     go nv ctx site = \case
       e@(FAnd es) -> sat ctx e >>= \case
         False -> pure
           [ finding "unsat" False site e "these can never all hold at once here: a double bind"
           | normalised ]
-        True -> fmap (CanHold (placeAt site) :) . fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
+        True -> do
+         beside <- traverse (hold kn) es >>= besides ctx
+         fmap (CanHold (placeAt site) :) . fmap concat . for (zip3 [0 :: Int ..] es beside) $ \(i, ei, ctx') -> do
           let arm = site <> ".and[" <> tshow i <> "]"
-              ctx' = ctx <> [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
           entailed <- when'
             [ pure (not normalised)
             , pure (Map.member arm starts)
@@ -1050,17 +1084,19 @@ analyseBody kn normal written = do
             [ finding "vacuous-guard" True arm ei
                 (answering kn "already implied by the conditions beside it, so it excludes nothing") ]
           (met arm entailed <>) <$> go nv ctx' arm ei
-      FOr es -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
+      FOr es -> do
+       -- the context with every other alternative denied, for the rule as written
+       denied <- if normalised then pure (ctx <$ es) else traverse (hold kn . FNot) es >>= besides ctx
+       fmap concat . for (zip3 [0 :: Int ..] es denied) $ \(i, ei, others) -> do
         let arm = site <> ".or[" <> tshow i <> "]"
-            others = [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
         covered <- when'
           [ pure (not normalised)
           , pure (Map.member arm starts)
           , pure (interesting ei)
-          , pure (not (null others))
+          , pure (length es > 1)
           , sat ctx ei
           , sat ctx (FNot (FOr es))
-          , unsat (ctx <> [ei]) (FNot (FOr others))
+          , unsat others ei
           ]
           [ finding "vacuous-guard" False arm ei
               (answering kn "already covered by the alternatives beside it, so it admits nothing new") ]
@@ -1078,10 +1114,11 @@ analyseBody kn normal written = do
               (answering kn "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)")
           | normalised ]
         True -> do
+          inside <- hold kn scope >>= both ctx
           breach <- when'
             [ pure normalised
             , pure (interesting req)
-            , unsat (ctx <> [scope]) req
+            , unsat inside req
             ]
             [ finding "unreachable-outcome" False site (FAnd [scope, req])
                 (answering kn "nobody in scope can meet the requirement: everyone it reaches is in breach") ]
@@ -1089,12 +1126,12 @@ analyseBody kn normal written = do
             [ pure normalised
             , pure (interesting req)
             , contingent req
-            , unsat (ctx <> [scope]) (FNot req)
+            , unsat inside (FNot req)
             ]
             [ finding "unreachable-outcome" True site (FImplies scope req)
                 (answering kn "the scope already implies the requirement, so the requirement adds nothing") ]
           inScope <- go nv ctx (site <> ".scope") scope
-          inRequirement <- go nv (ctx <> [scope]) (site <> ".requirement") req
+          inRequirement <- go nv inside (site <> ".requirement") req
           pure (concat [breach, implied, inScope, inRequirement])
       -- Under a negation the polarity flips, and "dead branch" would come to
       -- mean its own opposite, so the normal form's walk stops. A redundant

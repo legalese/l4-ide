@@ -24,6 +24,7 @@ module L4.Decision.BooleanDecisionQuery (
   holdIn,
   conjoinIn,
   possible,
+  heldNode,
   NodeId,
   conjunctionIn,
   Branching (..),
@@ -549,6 +550,10 @@ newtype Held = Held NodeId
 -- | The formula that asks nothing.
 heldTrue :: Held
 heldTrue = Held 1
+
+-- | The node it is in the session's diagram: one node for one boolean function.
+heldNode :: Held -> NodeId
+heldNode (Held nid) = nid
 
 -- | Is there an assignment under which it holds?
 possible :: Held -> Bool
