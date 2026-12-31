@@ -138,6 +138,24 @@ Before trusting printed output, list the head keywords a file defines more than 
 grep -oE '^`[^`]+`' <file> | sort | uniq -d
 ```
 
+### 3.3 Claims of "never" and "always"
+
+Some features tell a user about a run that did not happen, such as a note that one side of a contract “would” end in a breach.
+Others promise that two paths always give the same answer.
+Random tests are not enough for these: thousands of random contracts and three readings of earlier versions missed two ways in which the note in [#1679](https://github.com/legalese/l4-ide/pull/1679) could be wrong.
+
+Before building one:
+
+1. Write the claim as one sentence, with its conditions.
+2. Read the code for a step that a proof of that sentence would need and the code skips. Turn each one into a small contract and run it. This is the cheapest step: on #1679 it found two faults that the tests and the readings had missed.
+3. Give somebody the code and the plain-language description of the feature, but not your sentence. Ask them to write down what must be true, and compare the two.
+4. Ask a maintainer whether the Lean model of the evaluator covers the constructs (the model is not public, 2026-12-31). If it does, have the claim stated and proved there, with one example that meets its conditions, one that refutes it without them, and a comparison with `l4` on generated contracts that include errors and refusals. If it does not, say so in the PR and leave the model as it is.
+5. If the claim turns out false, change the rule and take the new one through steps 2 to 4 before building it. Count how often the feature would still speak.
+
+In the PR, say what is proved, what is only tested, and what the model leaves out.
+A proof is about the model, not the Haskell.
+Skip these steps for wording, layout, speed, or a feature whose rule is still being argued.
+
 ### Extending the `l4` command line
 
 The stock CLI calls `mainWith noExtensions`. Depend on `jl4:l4-cli` to add subcommands, export formats or `explore --emit` targets to your own executable. Cabal plans optional `etc/verify/*.cabal` packages for every target. A malformed package or unsolvable dependency blocks project planning. A compile error in an extension breaks `cabal build all` and branch verification. Recover with `mv etc/verify ../verify-aside`, repair the package and move it back. [Extension API and failure modes](jl4/app/L4/Cli/Extensions.hs)
