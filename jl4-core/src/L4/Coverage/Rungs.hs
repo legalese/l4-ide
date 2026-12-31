@@ -195,7 +195,7 @@ conditionsOf boolean = (`evalState` Set.empty) . answer [] Ahead boolean
     _ -> parts
    where parts = concat <$> traverse (within sc at) (toListOf (gplate @(Expr Resolved)) e)
 
-  choosing sc at isTest choice = (<>) <$> (concat <$> traverse arm choice.arms) <*> maybe (pure []) (answer sc (max at InAnswer) isTest) choice.rest
+  choosing sc at isTest choice = (<>) <$> (concat <$> traverse arm choice.arms) <*> maybe (pure []) (\(more, e) -> answer (sc <> more) (max at InAnswer) isTest e) choice.rest
    where
     arm (Test c, e) = (<>) <$> test sc at c <*> answer sc (max at InAnswer) isTest e
     arm (Match scrut p, e) = (condition sc at (Just (scrut, p)) (isMatch scrut p) :) <$> answer (sc <> [Matching scrut p]) (max at InAnswer) isTest e
@@ -231,10 +231,10 @@ rungsOf boolean = go Set.empty []
     definition r = if Set.member (getUnique r) seen then Nothing else definitionIn sc r
 
 -- | A choice between cases: what leads to each, and what is left when nothing
--- does.
+-- does, with what gives a meaning to a name only that reads.
 data Choice = Choice
   { arms :: [(Lead, Expr Resolved)]
-  , rest :: Maybe (Expr Resolved)
+  , rest :: Maybe ([Around], Expr Resolved)
   }
 
 data Lead
@@ -246,13 +246,13 @@ data Lead
 -- are conditions too, as the same may be asked in an @EQUALS@ there.
 choiceOf :: Bool -> Expr Resolved -> Maybe Choice
 choiceOf isTest e = case e of
-  MultiWayIf _ guards oth -> Just (Choice [ (Test c, b) | MkGuardedExpr _ c b <- guards ] (Just oth))
-  IfThenElse _ c t f -> Just (Choice [(Test c, t)] (Just f))
+  MultiWayIf _ guards oth -> Just (Choice [ (Test c, b) | MkGuardedExpr _ c b <- guards ] (Just ([], oth)))
+  IfThenElse _ c t f -> Just (Choice [(Test c, t)] (Just ([], f)))
   Consider ann scrut branches
     | (firsts, [MkBranch _ (Otherwise _) oth]) <- splitAt (length branches - 1) branches
     , Just literals@(_ : _) <- traverse literal firsts ->
-        Just (Choice [ (Test (Equals ann scrut (Lit ann l)), b) | (l, b) <- literals ] (Just oth))
-    | isTest, Just rows <- GR.normaliseGuarded e -> Just (Choice [ (Test c, b) | (c, b) <- rows.grRows ] rows.grOtherwise)
+        Just (Choice [ (Test (Equals ann scrut (Lit ann l)), b) | (l, b) <- literals ] (Just ([], oth)))
+    | isTest, Just rows <- GR.normaliseGuarded e -> Just (Choice [ (Test c, b) | (c, b) <- rows.grRows ] (([],) <$> rows.grOtherwise))
     | otherwise -> case patterns scrut branches of
         Choice [] Nothing -> Nothing
         choice -> Just choice
@@ -264,9 +264,11 @@ choiceOf isTest e = case e of
   -- what comes after a pattern that matches everything is never read
   patterns scrut = \case
     MkBranch _ (When _ p) b : more -> case p of
-      PatVar {} -> Choice [] (Just (matching scrut p Nothing b))
+      -- its name is given a meaning around the answer: as a CONSIDER of that one
+      -- arm the answer would be the same choice again, without end
+      PatVar {} -> Choice [] (Just ([Matching scrut p], b))
       _ -> let c = patterns scrut more in c { arms = (Match scrut p, b) : c.arms }
-    MkBranch _ (Otherwise _) b : _ -> Choice [] (Just b)
+    MkBranch _ (Otherwise _) b : _ -> Choice [] (Just ([], b))
     [] -> Choice [] Nothing
 
 -- | Whether what is looked at matches a pattern, whatever comes before it.
