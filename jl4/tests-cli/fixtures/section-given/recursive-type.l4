@@ -1,0 +1,22 @@
+-- A type that holds itself. A solver that `l4 prove` asks in other forms than
+-- z3 (Axeyum) gets a question about one as it is written, because it cannot be
+-- put as a question about its fields: there is no end of them.
+
+DECLARE `Family tree` IS ONE OF
+  `nobody known`
+  `a person` HAS `year of birth` IS A NUMBER
+                 `the rest`      IS A `Family tree`
+
+GIVEN tree IS A `Family tree`
+GIVETH A NUMBER
+`first year` tree MEANS
+  CONSIDER tree
+  WHEN `nobody known` THEN 0
+  WHEN `a person` y r THEN y
+
+§ `Claims`
+    GIVEN family IS A `Family tree`
+
+#ASSERT (family EQUALS `nobody known`) IMPLIES `first year` family EQUALS 0
+-- refuted: a year of birth may be any number here
+#ASSERT `first year` family AT LEAST 0
