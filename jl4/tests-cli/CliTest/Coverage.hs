@@ -21,8 +21,8 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 
 coverageNames :: [String]
 coverageNames =
-  [ "apart", "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
-  , "local-helper", "long-list", "many-bands", "many-in-answers", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
+  [ "apart", "assume", "bands", "clock", "countdown", "dates", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
+  , "local-helper", "long-list", "many-bands", "many-in-answers", "missing-days", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
   , "values", "varies" ]
 
 fixtures :: [FilePath]
@@ -51,6 +51,73 @@ spec bin = describe "l4 coverage" $ do
     sout `shouldSatisfy` ("1 decision covered: 4 buckets, 3 witnessed, 1 impossible" `isInfixOf`)
     -- the solver whose claim the impossible bucket is
     sout `shouldSatisfy` ("solver: Z3 version" `isInfixOf`)
+
+  it "shows the two values between which a condition changes, of a date, a number or a time" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "dates"]
+    code `shouldBe` ExitSuccess
+    forM_ ["c1", "c2"] \c -> sout `shouldSatisfy` (("the edge of " <> c <> ", at ") `isInfixOf`)
+    let edgesOf' name = map (\d -> [ [ (field "is" v, stringAt "answer" v) | v <- arrayAt "between" e ] | e <- arrayAt "edges" d ]) . decisionsIn . snd <$> coverageJson [coverageFixture name]
+    -- the last day is in time, and the next is not: whatever dates were found
+    dates <- edgesOf' "dates"
+    take 1 (concat dates) `shouldBe` [[(Just (Bool True), Just "\"in time\""), (Just (Bool False), Just "\"late\"")]]
+    map length dates `shouldBe` [2, 1, 2, 2]
+    bands <- edgesOf' "bands"
+    take 2 (concat bands) `shouldBe`
+      [ [(Just (Bool False), Just "0.25"), (Just (Bool True), Just "0.4")], [(Just (Bool False), Just "0.1"), (Just (Bool True), Just "0.25")] ]
+    -- the nearest, and not midnight, where it is no longer after 9 either
+    (_, clock, _) <- l4 ["coverage", coverageFixture "clock"]
+    forM_ ["08:59:59 Asia/Singapore  F  gives \"closed\"", "09:00:00 Asia/Singapore  T  gives", "31 October 2012 16:59:59 Asia/Singapore  F", "31 October 2012 17:00:00 Asia/Singapore  T"] \said ->
+      clock `shouldSatisfy` (said `isInfixOf`)
+
+  it "takes the time for one more input, so that a rule about TODAY has both its sides" $ withZ3 $ do
+    (code, env) <- coverageJson [coverageFixture "clock"]
+    code `shouldBe` ExitSuccess
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d, s /= "witnessed" ] `shouldBe` []
+
+  it "takes TODAY for the day it is said to be, in the file's time zone" $ withZ3 $ do
+    forM_ [("2026-05-01T00:00:00Z", "1 May 2008 "), ("2025-12-31T17:00:00Z", "1 January 2008 ")] \(now, birthday) -> do
+      (_, sout, _) <- l4 ["coverage", coverageFixture "clock", "--fixed-now", now]
+      -- the last birthday of an adult, and the first of one who is not
+      [ l | l <- lines sout, ("date of birth = " <> birthday) `isInfixOf` l ]
+        `shouldSatisfy` any ("gives TRUE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("TODAY = " `isInfixOf`)
+
+  -- However the rule is written: with the library, by the calendar, or so that a
+  -- missing day runs on into the next month.
+  it "says which days have the same last day, as one of them is missing in some months" $ withZ3 $ do
+    (_, env) <- coverageJson [coverageFixture "missing-days"]
+    let -- a day without its year, of a date, a moment, or the first in a record
+        day = unwords . take 2 . dropWhile (`elem` ["Claim", "OF"]) . words
+        valueOf e v = maybe "" day (stringAt (fromMaybe "" (stringAt "input" e)) =<< field "inputs" v)
+        alike e = ([ day d | Just d <- map stringValue (maybe [] (arrayAt "values") (field "for" e)) ], [ valueOf e v | v <- arrayAt "between" e ])
+        january = ["28 January", "29 January", "30 January", "31 January"]
+    [ (n, map alike (arrayAt "sameEdges" d)) | d <- decisionsIn env, Just n <- [stringAt "name" d], not (null (arrayAt "sameEdges" d)) ] `shouldBe`
+      [ ("`of age`", [(["28 February", "29 February"], ["27 February", "28 February"])])
+      , ("`of age by the calendar`", [(["29 February", "1 March"], ["28 February", "1 March"])])
+      , ("`of age today`", [(["28 February", "29 February"], ["27 February", "28 February"])])
+      , ("`within a month`", [(january, ["28 February", "1 March"])])
+      , ("`within a month that runs on`", [(["31 January", "3 February"], ["3 March", "4 March"])])
+      , ("`within a month, or on the next working day`", [(january <> ["1 February", "2 February"], ["2 March", "3 March"])])
+      -- a leap year, and what is moved is the record with both days
+      , ("`answered within a month`", [(drop 1 january, ["29 January", "29 January"])])
+      , ("`received within a month`", [(drop 1 january, ["29 February", "1 March"])]) ]
+    -- and what depends on such a day is said where no days show it, only there
+    [ n | d <- decisionsIn env, Just n <- [stringAt "name" d], Just (Object _) <- [field "missingDay" d] ] `shouldBe` ["`in the month of the birthday or later`"]
+
+  it "says so in words, with the day before and the day after" $ withZ3 $ do
+    (_, sout, _) <- l4 ["coverage", coverageFixture "missing-days"]
+    sout `shouldSatisfy` ("c1 changes on the same day for the notice = 28 January 2025 to 31 January 2025\n      the reply = 28 February 2025  T  gives \"in time\"\n      the reply = 1 March 2025      F  gives \"late\"" `isInfixOf`)
+
+  it "says where it matters how a missing day is counted, where no days show it" $ withZ3 $ do
+    (_, sout, _) <- l4 ["coverage", coverageFixture "missing-days", "--decision", "in the month of the birthday or later"]
+    sout `shouldSatisfy` ("c1 depends on a day that does not exist, at born = 29 February " `isInfixOf`)
+    sout `shouldSatisfy` ("counts as the last day of the month; FALSE, if it counted as the first day of the next month" `isInfixOf`)
+
+  -- An example that is easier to read takes the place of the solver's only where
+  -- the evaluator agrees with it, too.
+  it "keeps the example a solver found where an easier one is none" $ withZ3 $ do
+    (_, env) <- coverageJson [coverageFixture "dates", "--decision", "there are so many later days"]
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d ] `shouldBe` replicate 4 "witnessed"
 
   -- Three leaves in one condition: every combination of the four cover
   -- points is its own bucket, and each is realised by a candidate input.

@@ -10,7 +10,7 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 [Prove an assertion for every input](../proving-assertions.md) shows how to write a claim, and what to do with each verdict.
 
-It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested, as `l4 run` does.
+It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested, as `l4 run` does, so there `TODAY` is the day you run it.
 
 ## Common tasks
 
@@ -29,12 +29,12 @@ It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested,
 | ------------------- | -------------------------------------------------------------------------------------- |
 | `--all`             | also checks every rule that has an input, with or without an `#ASSERT`                 |
 | `--depth N`         | how many steps to follow a rule that calls itself (20, at most 1000)                   |
-| `--timeout SECONDS` | how long each solver may take for each claim (10)                                      |
+| `--timeout SECONDS` | how long each solver, and each calculation, may take for each claim (10)               |
 | `--solver NAME`     | `z3` or `cvc5`; give it twice to set the order. Otherwise z3, then cvc5 if you have it |
 | `--emit-smt FOLDER` | writes the questions for the solver to files, and stops                                |
 | `--json`            | prints the report as JSON                                                              |
 | `--color WHEN`      | `auto`, `always` or `never`                                                            |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use                                               |
+| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use; without it, a proof is about any time        |
 
 ## Exit status
 

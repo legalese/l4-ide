@@ -126,7 +126,7 @@ data Bearer
 data Countdown
   = NoDeadline
   | UnforcedDeadline !Text
-    -- ^ the @WITHIN@ duration as written, never evaluated
+    -- ^ the @WITHIN@ duration as written: no event has made the machine work it out
   | Remaining !Rational
     -- ^ what is left, relative to the last event seen
   deriving stock (Eq, Show, Generic)

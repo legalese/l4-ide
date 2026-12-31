@@ -38,6 +38,7 @@ runOptions = RunOptions
   { runFile = importer
   , runJsonOut = False
   , runTrace = TraceTextFull
+  , runMost = 2000
   , runFixedNow = FixedNowOpt Nothing
   }
 

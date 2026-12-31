@@ -24,9 +24,13 @@
   } from '@xyflow/svelte'
   import { onMount, untrack } from 'svelte'
   import { nodeValues, type NodeId, type UBoolValue } from '@repo/ladder-core'
-  import { tokenize } from '@repo/l4-highlight'
   import type { LadderModel } from '../model/ladder-model.js'
-  import { look, type Font, type LookScene, type Measure } from './look.js'
+  import { look, type LookScene, type Measure } from './look.js'
+  import { measureIn } from './measure.js'
+  import RuleHead from './rule-head.svelte'
+  import FoldAll from './fold-all.svelte'
+  import Popover from './popover.svelte'
+  import UndoButton from './undo-button.svelte'
   import LeafNode from './leaf-node.svelte'
   import ChipNode from './chip-node.svelte'
   import LookLayer from './look-layer.svelte'
@@ -70,41 +74,11 @@
   const ZOOM_STEP = 1.2
   const nodeId = (id: NodeId) => `n${id}`
 
-  /** Text widths in the type faces the stylesheet uses, in the ladder's own font. */
-  function canvasMeasure(family: string, code: string): Measure {
-    const ctx = document.createElement('canvas').getContext('2d')!
-    const faces: Record<Font, string> = {
-      text: `13px ${family}`,
-      pre: `11px ${family}`,
-      chip: `600 12px ${family}`,
-      bind: `12px ${family}`,
-      small: `11px ${family}`,
-      tab: `600 11px ${family}`,
-      subj: `600 12px ${family}`,
-      code: `12px ${code}`,
-    }
-    const cache = new Map<string, number>()
-    return (text, font) => {
-      const key = `${font}\u0000${text}`
-      let w = cache.get(key)
-      if (w === undefined) {
-        ctx.font = faces[font]
-        w = ctx.measureText(text).width
-        cache.set(key, w)
-      }
-      return w
-    }
-  }
-
   onMount(() => {
-    const style = getComputedStyle(root!)
-    const family = style.fontFamily || 'sans-serif'
-    const code =
-      style.getPropertyValue('--ladder-code-font').trim() || 'monospace'
-    measure = canvasMeasure(family, code)
+    measure = measureIn(root!)
     // A web font that arrives late changes every width: measure again once fonts are in.
     void document.fonts?.ready.then(() => {
-      measure = canvasMeasure(family, code)
+      if (root) measure = measureIn(root)
     })
     const ro = new ResizeObserver(() => {
       if (!moved) fit()
@@ -312,6 +286,10 @@
 
   /** A call drawn open is folded to one box: the bar's button then opens them all, else it
    *  folds them all. */
+  const canUndo = $derived.by(() => {
+    void version
+    return model.canUndo
+  })
   const anyFolded = $derived.by(() => {
     void version
     return [...model.calls.keys()].some((id) => model.isFolded(id))
@@ -358,8 +336,6 @@
   }
 
   setLadderActions({ activate, unfold, fold, open: openCall, toggleList })
-
-  const headPieces = $derived(tokenize(model.head))
 
   const openNode = $derived(
     open === null ? undefined : scene?.nodes.find((n) => n.id === open)
@@ -474,20 +450,7 @@
   {ondblclick}
 >
   <div class="l4-bar">
-    <!-- A Cmd/Ctrl-click shows the rule in its file, as on the Exports tab's cards. -->
-    <!-- svelte-ignore a11y_click_events_have_key_events -->
-    <span
-      class="head"
-      class:nav={onreveal !== undefined}
-      title={model.head}
-      role="presentation"
-      onclick={(e) => {
-        if ((e.metaKey || e.ctrlKey) && onreveal) onreveal()
-      }}
-      >{#each headPieces as t, i (i)}<span class="tok {t.type ?? ''}"
-          >{t.text}</span
-        >{/each}</span
-    >
+    <RuleHead head={model.head} {onreveal} />
     {#if model.declined}
       <span class="declined" title={model.declined}>· no answer</span>
     {/if}
@@ -508,41 +471,13 @@
     >
     <div class="l4-bar-tools" role="toolbar" aria-label="Decision graph">
       {#if model.calls.size > 0}
-        <button
-          type="button"
-          class="l4-bar-icon"
-          title={anyFolded ? 'Expand all' : 'Collapse all'}
-          aria-label={anyFolded ? 'Expand all' : 'Collapse all'}
-          onclick={() => foldAll(!anyFolded)}
-        >
-          <svg viewBox="0 0 16 16" aria-hidden="true"
-            ><path d="M5.5 2.5h7a1 1 0 0 1 1 1v7" /><rect
-              x="2.5"
-              y="5.5"
-              width="8"
-              height="8"
-              rx="1"
-            /><path
-              d={anyFolded ? 'M4.5 9.5h4M6.5 7.5v4' : 'M4.5 9.5h4'}
-            /></svg
-          >
-        </button>
+        <FoldAll folded={anyFolded} ontoggle={() => foldAll(!anyFolded)} />
         <span class="l4-bar-sep"></span>
       {/if}
-      <button
-        type="button"
-        class="l4-bar-icon"
-        disabled={!model.canUndo}
-        onclick={() => void change(() => model.undo())}
-        title="Undo (⌘Z / Ctrl+Z)"
-        aria-label="Undo"
-      >
-        <svg viewBox="0 0 16 16" aria-hidden="true"
-          ><path d="M5.5 3.5 3 6l2.5 2.5" /><path
-            d="M3.5 6H10a3 3 0 0 1 0 6H7.5"
-          /></svg
-        >
-      </button>
+      <UndoButton
+        disabled={!canUndo}
+        onundo={() => void change(() => model.undo())}
+      />
       <span class="l4-bar-sep"></span>
       <ZoomGroup
         onzoomout={() => zoomBy(1 / ZOOM_STEP)}
@@ -594,8 +529,7 @@
           offset={10}
         >
           {#if openNode}
-            <div class="popover" role="dialog" aria-label={openNode.label}>
-              <div class="title">{openNode.label}</div>
+            <Popover label={openNode.label}>
               {#if model.canAnswer(openNode.id)}
                 <div class="answers">
                   {#if openNode.kind === 'chip'}
@@ -653,7 +587,7 @@
                   >Open in its own tab</button
                 >
               {/if}
-            </div>
+            </Popover>
           {/if}
         </NodeToolbar>
         {#if wide}
@@ -676,65 +610,10 @@
     color: var(--eink);
     background: var(--ed);
   }
-  /* The head as written, as code: the editor's font, and the colours it gives L4, which
-     the host passes in as --l4-tok-* (from the theme and the user's own settings). */
-  .head {
-    font-family: var(--ladder-code-font);
-    font-size: var(--vscode-editor-font-size, 13px);
-    color: var(--eink);
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: pre;
-    min-width: 0;
-  }
-  /* while Cmd or Ctrl is held (`nav-key` on the page, set by the app), the head shows the
-     click goes to the rule, as the editor's go-to-definition does */
-  :global(:root.nav-key) .head.nav:hover {
-    cursor: pointer;
-    text-decoration: underline;
-  }
-  .head .keyword,
-  .head .directive {
-    color: var(--l4-tok-keyword, inherit);
-  }
-  .head .variable,
-  .head .identifier {
-    color: var(--l4-tok-variable, inherit);
-  }
-  .head .string {
-    color: var(--l4-tok-string, inherit);
-  }
-  .head .number {
-    color: var(--l4-tok-number, inherit);
-  }
-  .head .operator {
-    color: var(--l4-tok-operator, inherit);
-  }
   .declined {
     color: var(--emut);
     white-space: nowrap;
     cursor: help;
-  }
-  button {
-    font: inherit;
-    font-size: 12px;
-    color: var(--vscode-button-secondaryForeground, var(--eink));
-    background: var(--vscode-button-secondaryBackground, var(--ed));
-    border: 1px solid var(--eline);
-    border-radius: 6px;
-    padding: 3px 10px;
-    cursor: pointer;
-  }
-  button:hover {
-    border-color: var(--emut);
-  }
-  button:focus-visible {
-    outline: 2px solid var(--case);
-    outline-offset: 2px;
-  }
-  button:disabled {
-    opacity: 0.45;
-    cursor: default;
   }
   .canvas {
     position: relative;
@@ -748,59 +627,6 @@
     overflow: hidden;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-  .popover {
-    display: flex;
-    flex-direction: column;
-    gap: 8px;
-    max-width: 300px;
-    padding: 12px;
-    font-size: 13px;
-    background: var(--vscode-editorWidget-background, var(--ed));
-    color: var(--vscode-editorWidget-foreground, var(--eink));
-    border: 1px solid var(--vscode-editorWidget-border, var(--eline));
-    border-radius: 10px;
-    box-shadow: 0 10px 30px rgb(0 0 0 / 0.25);
-  }
-  .popover .title {
-    font-weight: 600;
-  }
-  .popover .answers {
-    display: flex;
-    gap: 6px;
-  }
-  .popover .answers button {
-    flex: 1;
-    padding: 6px 10px;
-  }
-  .popover button[aria-pressed='true'] {
-    background: var(--casebg);
-    color: var(--case);
-    border-color: var(--case);
-    font-weight: 600;
-  }
-  kbd {
-    font:
-      10px ui-monospace,
-      Menlo,
-      monospace;
-    color: var(--emut);
-    border: 1px solid var(--eline);
-    border-radius: 4px;
-    padding: 0 3px;
-    margin-left: 3px;
-  }
-  .popover .note {
-    color: var(--emut);
-  }
-  .popover .link {
-    border: none;
-    background: none;
-    padding: 0;
-    text-align: left;
-    color: var(--case);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
   .l4-ladder :global(.svelte-flow__node) {
     transition: transform 300ms ease;

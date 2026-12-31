@@ -9,6 +9,7 @@ module FileCheckedSpec
   ( spec
     -- * A client, for other examples that speak to a running server
   , Server (..)
+  , withServer
   , withClientUsing
   , send
   , notify

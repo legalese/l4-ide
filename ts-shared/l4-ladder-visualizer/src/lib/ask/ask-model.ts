@@ -94,6 +94,8 @@ export type AskState =
   | { kind: 'result'; value: unknown }
   /** A rule that works out a value cannot be worked out with what is given. */
   | { kind: 'fails'; message: string }
+  /** What is given leads to a REFUSE: the rule's outcome is its reason. */
+  | { kind: 'refused'; reason: string }
   /** Evaluation stops at a CONSIDER with no WHEN for the case given. */
   | { kind: 'stops'; label: string; missing: string[] }
   /** Not decided, and nothing left that can be asked here. */
@@ -367,6 +369,7 @@ export class AskModel {
       return { kind: 'decided', holds: reply.determined }
     if (reply.result) return { kind: 'result', value: reply.result.value }
     if (reply.fails) return { kind: 'fails', message: reply.fails }
+    if (reply.refuses) return { kind: 'refused', reason: reply.refuses }
     if (reply.stops)
       return {
         kind: 'stops',

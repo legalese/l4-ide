@@ -17,6 +17,7 @@ import Control.Monad.Reader (MonadReader (..))
 import Control.Monad.Trans.Reader (ReaderT)
 import Data.Monoid (Ap (..))
 import Data.Tuple (swap)
+import Control.DeepSeq (NFData)
 import UnliftIO (MonadUnliftIO, atomically, evaluateDeep, STM, MonadIO(..))
 import qualified StmContainers.Map as STM
 import Control.Applicative
@@ -78,7 +79,9 @@ import qualified LSP.L4.Analysis.Prove as Prove
 import LSP.L4.Analysis.Report (plainStyle)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
+import qualified LSP.L4.DutyTree as DutyTree
 import L4.EvaluateLazy (EvalConfig)
+import L4.Lts.WhatIf (Trace (..), tracesOf)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
@@ -490,11 +493,17 @@ handlers evalConfig slots proofs recorder =
             , _data_ = Nothing
             }
 
+          -- the #TRACEs by where they start, each with its place among them
+          traces = Map.fromList
+            [ (r.start, i) | (i, t) <- zip [0 ..] (tracesOf typeCheck.module'), Just r <- [rangeOfNode t.trDirective] ]
+
           directiveToCodeLens :: TopDecl Resolved -> [CodeLens]
           directiveToCodeLens = \case
             Directive _ d ->
               case rangeOfNode d of
-                Just node -> [mkRenderResultCodeLens node.start (directiveLabel d)]
+                Just node ->
+                  mkRenderResultCodeLens node.start (directiveLabel d)
+                    : [ dutyTreeLens verTextDocId node.start Nothing (Just i) | Contract {} <- [d], Just i <- [Map.lookup node.start traces] ]
                 _ -> []
             _ -> []
 
@@ -1205,7 +1214,7 @@ handlers evalConfig slots proofs recorder =
         analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           (mLoaded, mToks) <- runAction "l4/coverage" ide $
-            (,) <$> Load.loadUnevaluated safely nuri <*> use GetLexTokens nuri
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
           case mLoaded of
             Just loaded -> case Coverage.unknownCoverDecisions cfg loaded of
               [] -> Solver.lookForZ3 >>= \case
@@ -1240,12 +1249,22 @@ handlers evalConfig slots proofs recorder =
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ObligationsMethodName)) $ \ide params ->
         analysisRequest slots Analysis.obligationsConfigFrom params \(p :: Analysis.ObligationsParams) cfg -> do
           mLoaded <- runAction "l4/obligations" ide $
-            Load.loadUnevaluated safely (toNormalizedUri p.textDocument._uri)
+            Load.load safely (toNormalizedUri p.textDocument._uri)
           case mLoaded of
             Just loaded -> Obligations.listObligations cfg safely loaded <&> \case
               Left why -> Left (BadParams why)
               Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))
             Nothing -> pure (Left (NotRead "listed"))
+      -- The editor's: the Duty tree view, of a contract rule or a #TRACE. The
+      -- #TRACE is run again for each of its events, so safe mode here too.
+    , requestHandler (SMethod_CustomMethod (Proxy @DutyTree.DutyTreeMethodName)) $ \ide params ->
+        analysisRequest slots Right params \(p :: DutyTree.DutyTreeParams) _ -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          (mLoaded, version) <- runAction "l4/dutyTree" ide $
+            (,) <$> Load.load safely nuri <*> FileStore.getVersionedTextDoc p.textDocument
+          case mLoaded of
+            Just loaded -> either (Left . Failed) Right <$> DutyTree.dutyTree safely version loaded p
+            Nothing -> pure (Left (NotRead "drawn"))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.
@@ -1304,11 +1323,11 @@ withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
 -- encoded, on the thread that sends every message to the client, holding up
 -- all of them, out of reach of a cancel, and holding no slot.
 analysisRequest
-  :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
+  :: forall p cfg r (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, Aeson.ToJSON r, NFData r, MessageResult m ~ Aeson.Value)
   => AnalysisSlots
   -> (p -> Either Text cfg)
   -> Aeson.Value
-  -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
+  -> (p -> cfg -> IO (Either AnalysisFailure r))
   -> ServerM c (Either (TResponseError m) Aeson.Value)
 analysisRequest slots toConfig params run = case Aeson.fromJSON params of
   Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))

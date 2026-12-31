@@ -48,8 +48,10 @@ import qualified Data.Set as Set
 import qualified Data.Vector as Vector
 import qualified Data.Yaml as Yaml
 import Control.Monad (void)
+import Data.Bifunctor (bimap)
 import Data.Char (isAlpha, isAlphaNum)
-import Data.Maybe (fromMaybe)
+import Data.Either (isLeft)
+import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
 import Data.Text.Encoding (decodeUtf8, decodeUtf8With, encodeUtf8)
 import Data.Text.Encoding.Error (lenientDecode)
 import Data.Word (Word8)
@@ -68,6 +70,7 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 
+import L4.Annotation (emptyAnno)
 import L4.Export (ExportedFunction(..), ExportedParam(..), getDefaultFunction, getExportedFunctions, prettyExportError, refusalsOf)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy
@@ -77,13 +80,14 @@ import L4.EvaluateLazy
   , AssertionOutcome(..)
   , ReductionOutcome(..)
   , evalDirectiveResultToJsonWithFields
+  , evalExprInEnvironment
   , prettyEvalException
   , prettyRefusal
   )
 import L4.Lexer (showStringLit)
 import L4.Print (extractConstructorFieldNames, prettyLayout)
 import L4.Syntax
-  ( AppForm(..), Declare(..), Module(..), Resolved, Section(..), TopDecl(Declare, Section)
+  ( AppForm(..), Decide(..), Declare(..), Expr(App, Lit), Lit(StringLit), Module(..), Resolved, Section(..), TopDecl(Decide, Declare, Section)
   , Type'(..), TypeDecl(..), Unique, getUnique
   )
 import L4.TypeCheck.Environment (eitherUnique, maybeUnique)
@@ -168,7 +172,7 @@ batchOptionsParser = BatchOptions
         )
   <*> switch
         ( long "validate-only"
-        <> help "Validate each row against the @export parameter schema without evaluating"
+        <> help "Check that a run can read each row, without running the rule"
         )
   <*> fixedNowParser
 
@@ -242,7 +246,10 @@ batchCmd opts = do
 
   -- Step 3: process each row into an envelope, honoring stop-on-error, and
   -- write the results in the requested format.
-  let process = processRow opts evalConfig filteredSource exportFn params schema synonyms declared
+  readCase <- if opts.batchValidateOnly
+    then caseReader evalConfig opts.batchFile filteredSource params
+    else pure \_ -> pure (Right ())
+  let process = processRow opts evalConfig filteredSource exportFn params schema synonyms declared readCase
   withOutputHandle opts.batchOutput \h ->
     case opts.batchOutputFormat of
       -- NDJSON streams line-by-line so huge batches stay memory-flat: we emit
@@ -326,10 +333,11 @@ processRow
   -> [ExportedParam]                         -- ^ full schema for validation
   -> Map.Map Unique (Type' Resolved)         -- ^ the type synonyms, for validation
   -> DeclaredInputs                          -- ^ what each input declares, for reading a case
+  -> (Aeson.Value -> IO (Either [Text] ()))  -- ^ whether a run can read a case, for validation
   -> Int
   -> BatchRow
   -> IO (Aeson.Value, Bool)
-processRow opts _ _ _ _ _ _ _ _ (RefusedRow input reason)
+processRow opts _ _ _ _ _ _ _ _ _ (RefusedRow input reason)
   -- refused while reading the file: an error in either mode
   | opts.batchValidateOnly = pure
       ( Aeson.object
@@ -346,16 +354,20 @@ processRow opts _ _ _ _ _ _ _ _ (RefusedRow input reason)
           , Key.fromString "diagnostics" Aeson..= [reason]
           ]
       , True )
-processRow opts evalConfig filteredSource exportFn params schema synonyms declared idx (BatchRow source cells)
-  | opts.batchValidateOnly =
-      let errs = validateRow synonyms schema input
-          ok   = null errs
-          env  = Aeson.object
+processRow opts evalConfig filteredSource exportFn params schema synonyms declared readCase idx (BatchRow source cells)
+  | opts.batchValidateOnly = do
+      readable <- readCase input
+      let (status, errs) = case readable of
+            Right ()  -> ("valid" :: Text, [])
+            -- what names the input is said instead of the run's own words
+            Left says -> ("invalid", case validateRow synonyms schema input of [] -> says; named -> named)
+      pure
+        ( Aeson.object
             [ Key.fromString "input"  Aeson..= input
-            , Key.fromString "status" Aeson..= (if ok then "valid" else "invalid" :: Text)
+            , Key.fromString "status" Aeson..= status
             , Key.fromString "errors" Aeson..= errs
             ]
-      in pure (env, not ok)
+        , isLeft readable )
   -- An input typed EITHER, sent in another form than {"LEFT": [v]} or
   -- {"RIGHT": [v]}, is refused here, naming the input; the wrapper's
   -- JSONDECODE would refuse it too, but without the input's name.
@@ -446,10 +458,41 @@ resultExceptionMsgs (MkEvalDirectiveResult _ res _) = case res of
 -- Row validation (for --validate-only)
 ----------------------------------------------------------------------------
 
--- | Best-effort validation of one input row against the export schema.
--- Checks that required (non-@MAYBE@) params are present and non-null, and
--- that primitive-typed values have the right JSON kind. Lenient on
--- compound/unknown types (never rejects what it cannot judge).
+-- | Whether a run can read a case, and what it says when it cannot. The case
+-- is given to the decoder of the wrapper that a run adds to the rules
+-- ('generateReader'), so that a case is valid exactly when a run gets past its
+-- facts, whatever their types. The rules are checked and loaded once, for all
+-- the cases.
+caseReader :: EvalConfig -> FilePath -> Text -> [(Text, Maybe (Type' Resolved))] -> IO (Aeson.Value -> IO (Either [Text] ()))
+caseReader _ _ _ [] = pure \_ -> pure (Right ())  -- a run of a rule with no inputs reads nothing
+caseReader evalConfig file source params = do
+  let virtualPath = file ++ ".batch.l4"
+  (errs, loaded) <- runOneshot evalConfig virtualPath \nfp -> do
+    let uri = normalizedFilePathToUri nfp
+    _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) (source <> generateReader params)
+    tc <- Shake.use Rules.SuccessfulTypeCheck uri
+    env <- Shake.use Rules.GetLazyEvaluationDependenciesFile uri
+    pure ((,) <$> tc <*> env)
+  pure \input -> case loaded of
+    Just (tc, (env, _)) | Just decodeArgs <- decoderOf tc.module' ->
+      bimap pure (const ()) <$> evalExprInEnvironment evalConfig tc.entityInfo tc.module' env env
+        (App emptyAnno decodeArgs [Lit emptyAnno (StringLit emptyAnno (jsonText input))])
+    -- the rules do not check with the wrapper, so no case can be run
+    _ -> pure (Left errs)
+ where
+  -- the wrapper's own, which comes after everything in the rules, and so in
+  -- their last section
+  decoderOf (MkModule _ _ section) = decidedLast section
+  decidedLast (MkSection _ _ _ decls) = listToMaybe (mapMaybe decided (reverse decls))
+  decided = \case
+    Decide _ (MkDecide _ _ (MkAppForm _ name _ _) _) -> Just name
+    Section _ section -> decidedLast section
+    _ -> Nothing
+
+-- | What is wrong with a case that a run cannot read, by the name of the input,
+-- as far as the export's schema tells: a required (non-@MAYBE@) input that is
+-- missing or null, a NUMBER, BOOLEAN or STRING of another JSON kind, and an
+-- EITHER in another form. Empty when it is something else.
 validateRow :: Map.Map Unique (Type' Resolved) -> [ExportedParam] -> Aeson.Value -> [Text]
 validateRow synonyms schema input@(Aeson.Object o) = concatMap checkParam schema <> eitherFieldErrors synonyms schema input
   where
@@ -965,18 +1008,24 @@ generateBatchWrapper funName params inputJson
         , "#EVAL " <> quoteIdent funName
         ]
   | otherwise =
-      Text.unlines
+      generateReader params <> Text.unlines
         [ ""
-        , "-- ========== GENERATED WRAPPER =========="
-        , ""
-        , generateInputRecord params
-        , ""
-        , generateDecoder
-        , ""
         , generateJsonPayload inputJson
         , ""
         , generateEvalDirective funName params
         ]
+
+-- | The part of the wrapper that reads a case: its last declaration,
+-- @decodeArgs@, takes the case's JSON.
+generateReader :: [(Text, Maybe (Type' Resolved))] -> Text
+generateReader params = Text.unlines
+  [ ""
+  , "-- ========== GENERATED WRAPPER =========="
+  , ""
+  , generateInputRecord params
+  , ""
+  , generateDecoder
+  ]
 
 generateInputRecord :: [(Text, Maybe (Type' Resolved))] -> Text
 generateInputRecord params = Text.unlines $
@@ -1023,9 +1072,10 @@ generateJsonPayload json =
 -- control character that JSON writes as @\\u0001@, which is no Haskell
 -- escape, is loud: the wrapper fails to lex.
 escapeAsL4String :: Aeson.Value -> Text
-escapeAsL4String val =
-  let jsonText = Text.Lazy.toStrict $ Text.Lazy.Encoding.decodeUtf8 $ Aeson.encode val
-  in showStringLit jsonText
+escapeAsL4String = showStringLit . jsonText
+
+jsonText :: Aeson.Value -> Text
+jsonText = Text.Lazy.toStrict . Text.Lazy.Encoding.decodeUtf8 . Aeson.encode
 
 generateEvalDirective :: Text -> [(Text, Maybe (Type' Resolved))] -> Text
 generateEvalDirective funName params = Text.unlines

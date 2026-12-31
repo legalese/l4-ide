@@ -1,4 +1,5 @@
 import type {
+  DutyTree,
   L4RpcRequestType,
   Ontology,
   L4RpcNotificationType,
@@ -116,6 +117,27 @@ export interface AskShowOnLadderMessage {
 
 export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
   method: 'askShowOnLadder',
+}
+
+/*************************************************************
+                      Duty tree
+**************************************************************/
+
+/** The tree the Duty tree tab draws, sent when it opens and after each edit. */
+export interface DutyTreeInfo {
+  uri: string
+  /** The file's name, for the line of the #TRACE in the bar. */
+  file: string
+  tree: DutyTree
+}
+
+export const ShowDutyTree: RequestType<DutyTreeInfo, RenderAsLadderResponse> = {
+  method: 'showDutyTree',
+}
+
+/** From the Duty tree tab: show this #TRACE of the contract. */
+export const DutyTreePick: NotificationType<{ uri: string; trace: number }> = {
+  method: 'dutyTreePick',
 }
 
 /*************************************************************
@@ -755,6 +777,35 @@ export const SidebarConnectionStatusChanged: NotificationType<GetSidebarConnecti
   {
     method: 'sidebarConnectionStatusChanged',
   }
+
+/** Where the update of an extension that is a minor or major version
+ *  behind stands: `required` until the user presses "Install now",
+ *  `installed` until the window reloads. `none`: no update is required. */
+export type RequiredUpdateStep =
+  | 'none'
+  | 'required'
+  | 'installing'
+  | 'installed'
+
+/** Sidebar asks where the required update stands */
+export const GetRequiredUpdate: RequestType<
+  void,
+  { step: RequiredUpdateStep }
+> = {
+  method: 'getRequiredUpdate',
+}
+
+/** Extension pushes each step of the required update to the sidebar */
+export const RequiredUpdateChanged: NotificationType<{
+  step: RequiredUpdateStep
+}> = {
+  method: 'requiredUpdateChanged',
+}
+
+/** Sidebar's update button: installs, and once installed reloads the window */
+export const RequestRequiredUpdate: NotificationType<void> = {
+  method: 'requestRequiredUpdate',
+}
 
 /*************************************************************
             Legalese AI chat tab messages

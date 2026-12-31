@@ -11,8 +11,16 @@
 -- strings ("L4.Prove.Types"). @MODULO@ is floor-modulo and @ROUND@ is banker's
 -- rounding, because those are the evaluator's conventions.
 --
--- What has no such counterpart (a square root, joining text, the clock, an
--- obligation) does not stop the lowering. It is an /unknown/ ('gap'): a
+-- The day, the month and the year of a date are three more whole numbers, held
+-- to it by the calendar ("L4.Prove.Calendar"), and dates are compared, and
+-- counted from one another, by those where that is what is known of them. A
+-- @TIME@ is its seconds since midnight, and a @DATETIME@ a number of days. The
+-- time that it is, where none is given, is an input like the others: @NOW@, with
+-- @TODAY@ and @CURRENTTIME@ read off it as the clocks of the file's time zone
+-- show them.
+--
+-- What has no such counterpart (a square root, joining text, an obligation) does
+-- not stop the lowering. It is an /unknown/ ('gap'): a
 -- constant that may have any value, and may raise unless it is known not to
 -- ('textFunction'), kept with the reason. That can only give the solver more
 -- ways to break an assertion, never fewer. So
@@ -82,6 +90,7 @@ module L4.Prove.Lower
   , Search (..)
   , obligationScript
   , obBounded
+  , withoutOrder
   , lowerLoosely
   , neverHolds
   , lowerWithoutRules
@@ -93,12 +102,15 @@ module L4.Prove.Lower
   , Meeting (..)
   , lowerAtoms
   , lowerAtomsLoosely
+  , MissingDay (..)
+  , Counted (..)
+  , lowerMissingDay
+  , inPlainValues
   , goalSymbol
   , definedSymbol
   , withinSymbol
+  , endsSymbol
   , answersSymbol
-  , serialOfDay
-  , dayOfSerial
   ) where
 
 import Base
@@ -113,11 +125,15 @@ import qualified Data.Set as Set
 import qualified Data.Text as Text
 import Data.Ratio (numerator, denominator)
 import qualified Data.Time as Time
+import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Parser.SrcSpan (SrcRange)
+import L4.Prove.Calendar
 import L4.Prove.Fold
 import L4.Prove.Smt
+import L4.Print (tryLoadTZPure)
+import L4.Utils.Calendar (formatDateIso)
 import L4.Prove.Total (Answers (..), answersOf, textFunctions)
 import L4.Prove.Types
 import L4.Syntax
@@ -157,14 +173,21 @@ data Gap = Gap
     -- ^ the rule that has it; none where they are too large to write out
   , gapDeep :: !Bool
     -- ^ a call past the depth, which a greater depth would write out
+  , gapEnds :: !Bool
+    -- ^ ... of a rule that gives a value whatever it is given, such as one that
+    -- walks to the end of a list: only which value is not known
   }
   deriving stock (Eq, Ord, Show)
 
 data Obligation = Obligation
   { obPreamble  :: ![SExpr]
     -- ^ everything the script declares, the goal and its definedness included
+  , obOrder     :: ![SExpr]
+    -- ^ ... among it what follows from the rest: the order of the dates
   , obFree      :: ![FreeVar]
   , obDatatypes :: !(Map Sort [CtorDef])
+  , obZone      :: !(Maybe Text)
+    -- ^ the time zone of a moment that names none ('clocksOf')
   , obUnread    :: !(Set Unique)
     -- ^ the fields of the inputs that nothing in the question reads
   , obIgnored   :: ![(Text, Text)]
@@ -175,6 +198,8 @@ data Obligation = Obligation
     -- ^ the depth recursion was written out to
   , obDeep      :: !Bool
     -- ^ some value of the inputs may go past the depth
+  , obPast      :: !(Set Text)
+    -- ^ ... as which of 'withinSymbol' and 'endsSymbol'
   , obRefuses   :: !Bool
     -- ^ the question reaches a @REFUSE@, which is no answer to it
   , obCautious  :: !Bool
@@ -200,6 +225,11 @@ data Obligation = Obligation
 obBounded :: Obligation -> Bool
 obBounded ob = ob.obDeep || ob.obRefuses
 
+-- | The same question without what follows from the rest of it. That mostly
+-- helps to show that there is no solution, and can be in the way of finding one.
+withoutOrder :: Obligation -> Obligation
+withoutOrder ob = ob { obPreamble = filter (`Set.notMember` Set.fromList ob.obOrder) ob.obPreamble }
+
 -- | The symbols the script defines for the goal and its definedness, so the
 -- caller can read them back from @get-value@. They start @l4.@, which no
 -- user symbol does ('userSymbol' always puts @l4_@ or a longer prefix first).
@@ -207,11 +237,13 @@ goalSymbol, definedSymbol :: Text
 goalSymbol    = "|l4.goal|"
 definedSymbol = "|l4.defined|"
 
--- | May evaluation go past the depth, and may it go past a @REFUSE@? Each is
+-- | May evaluation go past the depth, may it where it is known to come to an
+-- end there ('gapEnds'), and may it go past a @REFUSE@? Each is
 -- what stands for the definedness of the terms it is about: false, the
 -- assertion is defined only where none of them is reached.
-withinSymbol, answersSymbol :: Text
+withinSymbol, endsSymbol, answersSymbol :: Text
 withinSymbol  = "|l4.deeper|"
+endsSymbol    = "|l4.longer|"
 answersSymbol = "|l4.refused|"
 
 -- | What a question asks of the values of its inputs.
@@ -228,6 +260,7 @@ data Search
 obligationScript :: Search -> Obligation -> [SExpr]
 obligationScript search ob =
   ob.obPreamble
+    <> [ SList [Atom "assert", Atom endsSymbol] | search == Anywhere, reads' endsSymbol ]
     <> [ SList [Atom "assert", broken]
        , SList [Atom "check-sat"]
        , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol, Atom goalSymbol])]
@@ -237,10 +270,15 @@ obligationScript search ob =
   def = Atom definedSymbol
   broken = case search of
     Anywhere -> SList [Atom "not", SList [Atom "and", def, goal]]
-    Within -> SList [ Atom "or", isFalse, sAnd (limits <> [SList [Atom "not", def]]) ]
+    Within -> SList [ Atom "or", isFalse, sAnd (limitsOf ob <> [SList [Atom "not", def]]) ]
     FalseWithin -> isFalse
-  isFalse = sAnd (map sNot limits <> [def, SList [Atom "not", goal]])
-  limits = [ Atom withinSymbol | ob.obDeep ] <> [ Atom answersSymbol | ob.obRefuses ]
+  isFalse = sAnd (map sNot (limitsOf ob) <> [def, SList [Atom "not", goal]])
+  reads' symbol = Set.member symbol ob.obPast
+
+-- | The symbols that are all false where evaluation stays within the depth and
+-- the rules answer.
+limitsOf :: Obligation -> [SExpr]
+limitsOf ob = [ Atom symbol | symbol <- [withinSymbol, endsSymbol], Set.member symbol ob.obPast ] <> [ Atom answersSymbol | ob.obRefuses ]
 
 ----------------------------------------------------------------------------
 -- The lowering monad
@@ -363,8 +401,30 @@ data LState = LState
   , lsGiven     :: !(IntMap (Set Text, Set Sort))
     -- ^ what each unknown was worked out from: the names it reads, and the
     -- types of the values it was given whole. None of it is in the script.
-  , lsParts     :: !(Map SExpr (SExpr, SExpr, SExpr))
-    -- ^ the day, month and year of a date, where they are already known
+  , lsRanges    :: !(Map Text Range)
+    -- ^ between what the whole numbers with a name lie, where that is known
+  , lsCounted   :: !(Map SExpr (SExpr, Integer))
+    -- ^ a name given to a whole number that is so many more than another
+  , lsApart     :: !(Map SExpr [(SExpr, SExpr)])
+    -- ^ ... that is another and this
+  , lsParts     :: !(Map SExpr Dated)
+    -- ^ the dates whose day, month and year are already known
+  , lsAnchors   :: ![(SExpr, Integer, Dated)]
+    -- ^ ... those of them that are not known from another a fixed number of days
+    -- away, newest first: each is so many days after this
+  , lsLocal     :: !(Map SExpr (SExpr, SExpr))
+    -- ^ the date and the time of day of a moment, where they are known
+  , lsZones     :: !(Map Text (SExpr -> SExpr, SExpr -> SExpr))
+    -- ^ how far a time zone is ahead of UTC, of a moment and of what its clocks show
+  , lsDated     :: ![(SExpr, SExpr)]
+    -- ^ the dates that were turned into text, and the text of each
+  , lsDays      :: !(Set SExpr)
+    -- ^ the days of the month of the dates that were read
+  , lsEither    :: !(Map SExpr [SExpr])
+    -- ^ the values between which a whole number with a name is chosen
+  , lsMissing   :: !(Set Counted)
+    -- ^ how the rules count a day that a month does not have, where they may
+    -- come to one
   , lsWhole     :: !(Set Sort)                -- the datatypes compared as a whole
   , lsTexts     :: !(Map Text SExpr)
   , lsTextOrder :: !Bool
@@ -386,7 +446,8 @@ emptyState = LState
   { lsNext = 0, lsSteps = 0, lsSpent = False, lsRecursed = False
   , lsSymbols = Map.empty, lsSpellings = Map.empty, lsTypes = Map.empty, lsTypeOrder = []
   , lsDefs = [], lsShared = Map.empty, lsForced = Map.empty, lsCalls = Map.empty, lsGroups = Map.empty
-  , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty, lsParts = Map.empty
+  , lsFree = [], lsGaps = IntMap.empty, lsGapOf = Map.empty, lsGiven = IntMap.empty
+  , lsRanges = Map.empty, lsCounted = Map.empty, lsApart = Map.empty, lsParts = Map.empty, lsAnchors = [], lsLocal = Map.empty, lsZones = Map.empty, lsDated = [], lsDays = Set.empty, lsEither = Map.empty, lsMissing = Set.empty
   , lsWhole = Set.empty, lsTexts = Map.empty, lsTextOrder = False, lsNumbers = Set.empty, lsDates = Set.empty
   , lsReached = Set.empty, lsNonLinear = Nothing, lsCautious = False, lsAnswers = False, lsLoosely = False, lsLoosened = False }
 
@@ -397,7 +458,14 @@ data Env = MkEnv
   { enProve :: !ProveEnv
   , enDepth :: !Int
   , enCalls :: !Calls
+  , enAnswers :: Map Unique Bool
+    -- ^ whether a rule gives a value whatever values it is given, worked out for
+    -- those it is asked of
   }
+
+newEnv :: ProveEnv -> Int -> Calls -> Env
+newEnv penv depth calls = MkEnv penv depth calls $ MapLazy.map
+  (\(MkDecide _ _ (MkAppForm _ _ ps _) b) -> answersOf penv (map getUnique ps) b == Always) penv.peDecides
 
 -- | What a call of a rule is written as.
 data Calls
@@ -490,22 +558,69 @@ wasLoose l = modify' \st -> st { lsLoosened = l || st.lsLoosened }
 -- | Give a term a name, so that it can be used more than once and is written
 -- once. A name, a constant and one step away from a name stay as they are.
 share :: Text -> Text -> SExpr -> L SExpr
-share hint ty e
-  | small e = pure e
-  | ty == "Real", Just i <- intView e = toReal <$> share hint "Int" i
-  | otherwise = gets (Map.lookup e . (.lsShared)) >>= \case
+share hint ty e0 = gets (`shorter` e0) >>= \e -> if
+  | small e -> pure e
+  | ty == "Real", Just i <- intView e -> toReal <$> share hint "Int" i
+  -- 'floorInt' is to see what is divided, and what is added to
+  | ty == "Real", SList [Atom "/", a, k] <- e, isConstant k, isJust (intView a) -> (\a' -> SList [Atom "/", a', k]) <$> share hint "Real" a
+  | ty == "Real", SList [Atom op, a, b] <- e, op == "+" || op == "-", isJust (intView a) /= isJust (intView b) ->
+      (\a' b' -> SList [Atom op, a', b']) <$> share hint "Real" a <*> share hint "Real" b
+  | otherwise -> gets (Map.lookup e . (.lsShared)) >>= \case
       Just name -> pure name
       Nothing -> do
         n <- fresh
-        let name = "|l4." <> escapeName hint <> "." <> Text.pack (show n) <> "|"
-        define (Entry [name] [SList [Atom "define-fun", Atom name, SList [], Atom ty, e]])
-        modify' \st -> st { lsShared = Map.insert e (Atom name) st.lsShared }
-        pure (Atom name)
+        let sym = "|l4." <> escapeName hint <> "." <> Text.pack (show n) <> "|"
+        define (Entry [sym] [SList [Atom "define-fun", Atom sym, SList [], Atom ty, e]])
+        modify' \st -> st { lsShared = Map.insert e (Atom sym) st.lsShared }
+        when (ty == "Int") $ learn sym e
+        pure (Atom sym)
  where
   small = \case
     Atom _ -> True
     SList [Atom _, Atom _] -> True
     x -> isConstant x
+
+-- | Keep what is known of a whole number that was given a name.
+learn :: Text -> SExpr -> L ()
+learn sym e = do
+  st <- get
+  let counted = countedFrom st e
+      by (a, b) = second (intOffset b) (countedFrom st a)
+      apart = case e of
+        SList [Atom "ite", c, a, b] | (from, k) <- countedFrom st a, (from', k') <- countedFrom st b, from == from' -> [(from, sIte c (intLit k) (intLit k'))]
+        SList [Atom "+", a, b] -> [by (a, b), by (b, a)]
+        SList [Atom "-", a, b] -> [by (a, SList [Atom "-", intLit 0, b])]
+        _ -> []
+  put st { lsRanges = maybe id (Map.insert sym) (rangeIn st e) st.lsRanges
+         , lsEither = case eitherOf st e of { [_] -> st.lsEither; es -> Map.insert name es st.lsEither }
+         , lsCounted = if snd counted /= 0 then Map.insert name counted st.lsCounted else st.lsCounted
+         , lsApart = if snd counted == 0 && not (null apart) then Map.insert name apart st.lsApart else st.lsApart }
+ where
+  name = Atom sym
+
+-- | The values between which conditions choose.
+eitherOf :: LState -> SExpr -> [SExpr]
+eitherOf st e = case e of
+  SList [Atom "ite", _, a, b] -> nubOrd (eitherOf st a <> eitherOf st b)
+  _ -> Map.findWithDefault [e] e st.lsEither
+
+rangeIn :: LState -> SExpr -> Maybe Range
+rangeIn st e = lengthRange e <|> rangeOfInt (`Map.lookup` st.lsRanges) e
+
+-- | A term written shorter by what is known of the names it reads.
+shorter :: LState -> SExpr -> SExpr
+shorter st e = case e of
+  SList [Atom op, a, _] | op == "+" || op == "-", (from, k) <- countedFrom st e, from /= a -> intOffset from k
+  _ -> byRange difference e
+ where
+  difference = \case
+    SList [Atom "-", a, b] | (from, k) <- countedFrom st a, (from', k') <- countedFrom st b, from == from' -> Just (k - k', k - k')
+    x -> rangeIn st x
+
+-- | What a whole number is so many more than, through the names given.
+countedFrom :: LState -> SExpr -> (SExpr, Integer)
+countedFrom st e = maybe (a, k) (second (+ k)) (Map.lookup a st.lsCounted)
+ where (a, k) = intOffsetOf e
 
 -- | Name what a term holds, before it is used in more than one place. The
 -- fields of a value built here were named when it was built.
@@ -533,7 +648,7 @@ gap = gapOver []
 
 -- | ... worked out from these.
 gapOver :: [Term] -> Ctx -> Maybe SrcRange -> Text -> L Term
-gapOver ts cx at what = newGap ts (Gap what at cx.cxRule False) >>= anything
+gapOver ts cx at what = newGap ts (Gap what at cx.cxRule False False) >>= anything
 
 newGap :: [Term] -> Gap -> L Int
 newGap ts g = do
@@ -558,12 +673,10 @@ anything i = Unk i <$> mayGive i
 mayGive :: Int -> L Ends
 mayGive i = gets (.lsAnswers) >>= \case
   True -> pure always
-  False -> pastDepth i >>= \case
-    True -> pure (raisesUnless (Atom withinSymbol))
-    False -> raisesUnless <$> unknownConst i "Bool" "gives"
-
-pastDepth :: Int -> L Bool
-pastDepth i = gets (maybe False (.gapDeep) . IntMap.lookup i . (.lsGaps))
+  False -> gets (IntMap.lookup i . (.lsGaps)) >>= \case
+    Just g | g.gapDeep -> pure (raisesUnless (Atom (if g.gapEnds then endsSymbol else withinSymbol)))
+           | g.gapEnds -> pure always
+    _ -> raisesUnless <$> unknownConst i "Bool" "gives"
 
 -- | A constant that stands for the unknown.
 unknownConst :: Int -> Text -> Text -> L SExpr
@@ -592,10 +705,25 @@ child i ts = gets (IntMap.lookup i . (.lsGaps)) >>= maybe (pure i) (newGap (Unk 
 fromUnknown :: Int -> [Term] -> L Term
 fromUnknown i ts = child i ts >>= anything
 
+-- | ... where the reading may raise though the unknown has a value.
+fromUnknownAtRisk :: Int -> [Term] -> L Term
+fromUnknownAtRisk i ts = do
+  j <- child i ts
+  modify' \st -> st { lsGaps = IntMap.adjust (\g -> g { gapEnds = False }) j st.lsGaps }
+  anything j
+
 -- | A call past the depth.
-deeper :: Env -> Ctx -> Text -> Maybe SrcRange -> L Term
-deeper env cx name at =
-  newGap [] (Gap ("`" <> name <> "`") at cx.cxRule (env.enCalls /= StepByStep)) >>= anything
+deeper :: Env -> Ctx -> Closure -> [Term] -> Maybe SrcRange -> L Term
+deeper env cx clo args at =
+  newGap [] (Gap ("`" <> clo.clName <> "`") at cx.cxRule (env.enCalls /= StepByStep) ends) >>= anything
+ where
+  ends = Map.findWithDefault False (snd clo.clId) env.enAnswers && all (given (2 :: Int)) args
+  -- a value that is there, or a rule that gives one, whatever it is given: this
+  -- far, a rule that is given rules
+  given fuel = \case
+    Clo d c -> d == always && fuel > 0
+      && answersOf env.enProve (c.clParams <> [ u | u <- nubOrd (map getUnique (toList c.clBody)), Just (Now t) <- [Map.lookup u c.clEnv], given (fuel - 1) t ]) c.clBody == Always
+    t -> defined t == always
 
 ----------------------------------------------------------------------------
 -- Symbols and sorts
@@ -735,7 +863,7 @@ asSort env cx want t = case t of
               pure (value, h <> raisesUnless (sAnd (map ((.gives) . snd) parts)))
       [] -> mismatch
   Clo d _ -> do
-    i <- newGap [t] (Gap "a rule held as a value" Nothing cx.cxRule False)
+    i <- newGap [t] (Gap "a rule held as a value" Nothing cx.cxRule False False)
     (, d) <$> unknownAt env i want
   Unk i d -> (, d) <$> unknownAt env i want
   -- nothing reads the value where evaluation ended: 1, so that dividing by it
@@ -756,7 +884,7 @@ asSort env cx want t = case t of
           declare (renderSExpr none) ty
  where
   mismatch = do
-    i <- newGap [t] (Gap "a value whose type could not be worked out" Nothing cx.cxRule False)
+    i <- newGap [t] (Gap "a value whose type could not be worked out" Nothing cx.cxRule False False)
     (,) <$> unknownAt env i want <*> mayGive i
 
 -- | One of two terms, by a condition the solver has to decide.
@@ -777,9 +905,10 @@ merge env cx c a b
       (Clo {}, _) -> chosenFunction
       (_, Clo {}) -> chosenFunction
       (Unk i d, Unk j e) -> do
-        -- of the two, one that may raise
-        past <- pastDepth i
-        partOf (if past then j else i) (eitherEnd c d e)
+        -- of the two, the one that may more often raise
+        gaps <- gets (.lsGaps)
+        let sure k = maybe (False, False) (\g -> (g.gapEnds, g.gapDeep)) (IntMap.lookup k gaps)
+        partOf (if sure i > sure j then j else i) (eitherEnd c d e)
       _ -> do
         let srt = joinSort (sortOfTerm env a) (sortOfTerm env b)
         (v, d) <- asSort env cx srt a
@@ -800,7 +929,7 @@ lowerExpr env cx e = do
     else do
       modify' \st -> st { lsSpent = True }
       -- another unknown each time: two places that are left out are not the same
-      newGap [] (Gap "the rules it reads" Nothing "" False) >>= anything
+      newGap [] (Gap "the rules it reads" Nothing "" False False) >>= anything
 
 -- | A term lowered where one condition more, or none, has been decided.
 under :: SExpr -> Ctx -> Ctx
@@ -1016,7 +1145,8 @@ inferredType env u = case Map.lookup u env.enProve.peEntities of
 freeVar :: Env -> Unique -> Text -> Sort -> Text -> L ()
 freeVar env u name srt sym = do
   ty <- sortText env srt
-  _ <- declare sym ty
+  v <- declare sym ty
+  when (srt == SOther "TIME") $ define (Entry [sym] [SList [Atom "assert", sAnd [sCompare ">=" v (realLit 0), sCompare "<" v (realLit 86400)]]])
   modify' \st -> st { lsFree = FreeVar u name srt sym : st.lsFree }
 
 topLevel :: Decide Resolved -> Closure
@@ -1039,7 +1169,7 @@ congruent _ u ts make = do
 textFunction :: Env -> Ctx -> Maybe SrcRange -> Unique -> Text -> Sort -> [Term] -> L Term
 textFunction env cx at u what srt ts =
   after (foldMap defined ts) <$> congruent env u ts do
-    i <- newGap ts (Gap what at cx.cxRule False)
+    i <- newGap ts (Gap what at cx.cxRule False False)
     v <- unknownAt env i srt
     pure (Val v always srt)
 
@@ -1047,10 +1177,22 @@ textFunction env cx at u what srt ts =
 asText :: Env -> Ctx -> Maybe SrcRange -> Term -> L Term
 asText env cx at t
   | srt == SText = pure t
-  | srt `elem` [SBool, SReal, SDate] = textFunction env cx at TC.toStringUnique what SText [t]
+  | Val v d SDate <- t, Just k <- readRational v = after d <$> textLiteral (formatDateIso (dayOfSerial (numerator k)))
+  | Val v _ SDate <- t = do
+      written <- worked
+      -- different dates are different texts
+      others <- gets (.lsDated)
+      case written of
+        Val w@(Atom name) _ _ | w `notElem` map snd others -> do
+          define (Entry [name] [ SList [Atom "assert", SList [Atom "=", sEq v v', sEq w w']] | (v', w') <- others ])
+          modify' \st -> st { lsDated = (v, w) : st.lsDated }
+        _ -> pure ()
+      pure written
+  | srt `elem` [SBool, SReal] = worked
   | otherwise = congruent env TC.toStringUnique [t] (gapOver [t] cx at what)
  where
   srt = sortOfTerm env t
+  worked = textFunction env cx at TC.toStringUnique what SText [t]
   what = "turning a value into text"
 
 -- | What a name stands for.
@@ -1069,7 +1211,7 @@ meaning env cx = \case
 apply :: Env -> Ctx -> Maybe SrcRange -> Term -> [Term] -> L Term
 apply env cx at t args = case t of
   Clo d clo -> after d <$> call env cx at clo args
-  Unk i d -> after d <$> fromUnknown i args
+  Unk i d -> after d <$> fromUnknownAtRisk i args
   Stop d -> pure (Stop d)
   _ -> gapOver (t : args) cx at "a rule that is one of the inputs"
 
@@ -1094,7 +1236,7 @@ call env cx at clo args = do
          fromZero <- call env cx at clo (before <> [zero] <> rest) >>= settle env clo.clName
          calculate env cx "+" total fromZero
      | depth > env.enDepth || cx.cxFrames > maxFrames ->
-         if env.enCalls == StepByStep then remember key depth (deeper env cx clo.clName at) else deeper env cx clo.clName at
+         if env.enCalls == StepByStep then remember key depth (deeper env cx clo args at) else deeper env cx clo args at
      | otherwise -> do
          when (fst clo.clId == -1) $ modify' \st -> st { lsReached = Set.insert (snd clo.clId) st.lsReached }
          t <- lowerExpr env Ctx
@@ -1154,7 +1296,8 @@ project env cx at t f = case Map.lookup u env.enProve.peSels of
         -- a field read on the wrong constructor of a type with several raises
         cd : _ -> pure (after (raisesUnless (testerOf cds cd v)) (fieldOf cd i t))
         [] -> unreadable
-    Unk j d -> after d <$> fromUnknown j []
+    -- a value of several constructors may not have the field
+    Unk j d -> after d <$> (case Map.lookup tyU env.enProve.peTypes of Just (Choices _ _ [_]) -> fromUnknown; _ -> fromUnknownAtRisk) j []
     Stop d -> pure (Stop d)
     _ -> unreadable
   -- a field with a MEANS is a rule over the record
@@ -1287,13 +1430,14 @@ equals env cx at = go
     (Val v d s, Val w e s')
       | s == s', comparable Set.empty s -> do
           modify' \st -> st { lsWhole = Set.insert s st.lsWhole }
-          pure (sEq v w, d <> e)
+          gets (`shorter` sEq v w) <&> (, d <> e)
       | otherwise -> gapOver [a, b] cx at "comparing two values of a type that has no equality, or none that is known here," >>= asSort env cx SBool
     (Clo {}, _) -> functions
     (_, Clo {}) -> functions
     (Unk i _, _) -> unknown i a b
     (_, Unk i _) -> unknown i a b
-  unknown i a b = after (headOf a <> headOf b) <$> fromUnknown i [a, b] >>= asSort env cx SBool
+  -- two functions cannot be compared, and two unknowns may be functions
+  unknown i a b = after (headOf a <> headOf b) <$> (case (a, b) of (Unk {}, Unk {}) -> fromUnknownAtRisk; _ -> fromUnknown) i [a, b] >>= asSort env cx SBool
   functions = gap cx at "comparing two rules" >>= asSort env cx SBool
   headOf = \case
     Con _ h _ _ -> h
@@ -1327,7 +1471,7 @@ equals env cx at = go
 
 compareTerms :: Env -> Ctx -> Maybe SrcRange -> Text -> Term -> Term -> L Term
 compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfTerm env b)) of
-  (Unk i d, Unk _ e, _) -> after (d <> e) <$> fromUnknown i [b]
+  (Unk i d, Unk _ e, _) -> after (d <> e) <$> fromUnknownAtRisk i [b]
   (_, _, srt)
     | srt == SBool -> do
         ((v, d), (w, e)) <- both srt
@@ -1338,11 +1482,13 @@ compareTerms env cx at op a b = case (a, b, joinSort (sortOfTerm env a) (sortOfT
           _ -> sImplies w v) (d <> e))
     | srt == SDate -> do
         ((v, d), (w, e)) <- both srt
-        pure (truth (sCompare op v w) (d <> e))
+        holds <- gets (`shorter` sCompare op v w)
+        pure (truth holds (d <> e))
     | srt `elem` [SReal, SText, SOther "TIME", SOther "DATETIME", hole] -> do
         when (srt == SText) $ modify' \st -> st { lsTextOrder = True }
         ((v, d), (w, e)) <- both srt
-        pure (truth (sCompare op v w) (d <> e))
+        holds <- gets (`shorter` sCompare op v w)
+        pure (truth holds (d <> e))
     | otherwise -> gapOver [a, b] cx at "putting two values in order"
  where
   both srt = (,) <$> asSort env cx srt a <*> asSort env cx srt b
@@ -1417,7 +1563,15 @@ builtin env cx at r ts = case ts of
     | u == TC.dateFromSerialUnique -> do
         (v, d) <- real x
         n <- share "day" "Int" (floorInt v)
-        date n d
+        n' <- rolledOver n
+        date n' d
+    | u == TC.timeHourUnique -> ofTime x \s -> sFloor (sDivide s (realLit 3600))
+    | u == TC.timeMinuteUnique -> ofTime x \s -> sModulo (sFloor (sDivide s (realLit 60))) (realLit 60)
+    | u == TC.timeSecondUnique -> ofTime x \s -> sMinus s (sTimes (realLit 60) (sFloor (sDivide s (realLit 60))))
+    | u == TC.timeToSerialUnique -> ofTime x \s -> sDivide s (realLit 86400)
+    | u == TC.datetimeSerialUnique -> asSort env cx moment x <&> \(v, d) -> number v d
+    | u == TC.datetimeDateUnique -> localOf x SDate fst
+    | u == TC.datetimeTimeUnique -> localOf x timeOfDay snd
     | u == TC.dateDayUnique -> part x \(d, _, _) -> d
     | u == TC.dateMonthUnique -> part x \(_, m, _) -> m
     | u == TC.dateYearUnique -> part x \(_, _, y) -> y
@@ -1427,6 +1581,25 @@ builtin env cx at r ts = case ts of
         (d, dd) <- real a; (m, dm) <- real b; (y, dy) <- real c
         let whole = mconcat ([dd, dm, dy] <> map (raisesUnless . sIsInt) [d, m, y])
         dateOf (floorInt d) (floorInt m) (floorInt y) whole
+    | u == TC.timeFromHMSUnique -> do
+        (h, dh) <- real a; (m, dm) <- real b; (s, ds) <- real c
+        let from0to k x = [sCompare ">=" x (realLit 0), sCompare "<" x (realLit k)]
+            -- a second has twelve places
+            s' = if isJust (intView s) then s else sDivide (sFloor (sTimes s (realLit (10 ^ (12 :: Int))))) (realLit (10 ^ (12 :: Int)))
+        pure (Val (sPlus (sTimes h (realLit 3600)) (sPlus (sTimes m (realLit 60)) s'))
+          (mconcat (dh : dm : ds : map raisesUnless (sIsInt h : sIsInt m : from0to 24 h <> from0to 60 m <> from0to 60 s'))) timeOfDay)
+    | u == TC.datetimeFromDTZUnique, Just zone <- known' c -> do
+        (d, dd) <- day a; (t, dt) <- asSort env cx timeOfDay b
+        remembered <- congruent env u ts (momentAt zone d t)
+        pure (after (dd <> dt) remembered)
+  [] | u == TC.nowSerialUnique -> clock env <&> \now -> Val now always moment
+     | u `elem` [TC.todaySerialUnique, TC.currentTimeUnique, TC.timezoneUnique], NoZone <- env.enProve.peTimezone -> pure (Stop never)
+     | u == TC.todaySerialUnique, Zone _ <- env.enProve.peTimezone, isNothing env.enProve.peNow -> do
+        sym <- clockInput env u (nameOf r) SDate
+        pure (Val sym always SDate)
+     | u == TC.todaySerialUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(today, _) -> pure (Val today always SDate)
+     | u == TC.currentTimeUnique, Zone zone <- env.enProve.peTimezone -> clock env >>= shown zone >>= \(_, time) -> pure (Val time always timeOfDay)
+     | u == TC.timezoneUnique, Zone zone <- env.enProve.peTimezone -> textLiteral zone
   _ | Just srt <- lookup u textFunctions -> textFunction env cx at u (quoted r) srt ts
     | otherwise -> opaque
  where
@@ -1436,16 +1609,8 @@ builtin env cx at r ts = case ts of
   unary f x = real x <&> \(v, d) -> number (f v) d
 
   -- What is not worked out is still the same for the same inputs.
-  opaque = congruent env u ts $ gapOver ts cx at case lookup u known of
-    Just what -> what
-    Nothing -> quoted r
+  opaque = congruent env u ts (gapOver ts cx at (quoted r))
   quoted f = "`" <> nameOf f <> "`"
-
-  known =
-    [ (TC.todaySerialUnique, "TODAY, which is another day each day,")
-    , (TC.nowSerialUnique, "NOW, which is another time each time,")
-    , (TC.currentTimeUnique, "CURRENTTIME, which is another time each time,")
-    ]
 
   operators =
     [ (TC.plusUnique, "+"), (TC.minusUnique, "-"), (TC.timesUnique, "*"), (TC.divideUnique, "/"), (TC.moduloUnique, "mod") ]
@@ -1476,9 +1641,66 @@ builtin env cx at r ts = case ts of
             odd' = SList [Atom "not", SList [Atom "=", SList [Atom "mod", f, Atom "2"], Atom "0"]]
         in SList [Atom "to_real", SList [Atom "ite", SList [Atom "and", isHalf, odd'], SList [Atom "-", f, Atom "1"], f]]
 
+  timeOfDay = SOther "TIME"      -- in seconds since midnight
+  moment = SOther "DATETIME"     -- as its serial number, in UTC
+  ofTime x f = do
+    (v, d) <- asSort env cx timeOfDay x
+    s <- share "seconds" "Real" v
+    pure (number (f s) d)
+
+  known' = \case
+    Val v _ SText -> Just v
+    _ -> Nothing
+
+  -- The date or the time of day of a moment, by the clocks of its own time zone.
+  -- One that is given is in the file's, or in UTC if it sets none; of one that is
+  -- not, or NOW, or was put together by the rules, the zone is not known here.
+  localOf x srt which = do
+    (v, d) <- asSort env cx moment x
+    given <- gets (isGiven v)
+    known <- gets (Map.member v . (.lsLocal))
+    for_ (guard (given && not known) *> clocksOf env.enProve) \zone -> do
+      parts <- shown zone v
+      modify' \st -> st { lsLocal = Map.insert v parts st.lsLocal }
+    gets (Map.lookup v . (.lsLocal)) >>= \case
+      Just parts -> pure (Val (which parts) d srt)
+      Nothing -> textFunction env cx at u (quoted r) srt ts >>= holding \n ->
+        if srt == SDate then nearUTC (sMinus (toReal n) v) 1 else [sCompare ">=" n (realLit 0), sCompare "<" n (realLit 86400)]
+
+  -- whether this is an input, or a part of one
+  isGiven v st = case v of
+    Atom a -> any ((== a) . (.fvSymbol)) st.lsFree
+    SList [Atom sel, inner] -> any (any ((sel `elem`) . (.cdSelectors))) st.lsTypes && isGiven inner st
+    _ -> False
+
+  -- Each moment the rules put together is a constant of its own, so that two of
+  -- one instant in two time zones are not taken for one value.
+  momentAt zone d t = do
+    zones <- gets (\st -> [ name | (name, v) <- Map.toList st.lsTexts, v == zone ])
+    known <- join <$> for (listToMaybe zones) zoneNamed
+    case (listToMaybe zones, known) of
+      (Just name, Just (_, ahead)) -> do
+        n <- fresh
+        m <- declare ("|l4.moment." <> Text.pack (show n) <> "|") "Real"
+        clocks <- share "shown" "Real" (sPlus (toReal d) (sDivide t (realLit 86400)))
+        _ <- holding (\_ -> [sEq m (sMinus clocks (ahead clocks))]) (Val m always moment)
+        parts <- if ahead clocks == realLit 0 then pure (d, t) else shown name m
+        modify' \st -> st { lsLocal = Map.insert m parts st.lsLocal }
+        pure (Val m always moment)
+      _ -> gapOver ts cx at (quoted r)
+
+  -- No clock was ever 16 hours from UTC, and a date may be the part of a day less.
+  nearUTC apart part' = [sCompare "<=" apart (realLit (2 / 3)), sCompare ">=" apart (realLit (negate (2 / 3) - part'))]
+
+  -- A constant of which this holds.
+  holding facts t = t <$ case t of
+    Val v@(Atom name) _ _ -> define (Entry [name] [SList [Atom "assert", sAnd (facts v)]])
+    _ -> pure ()
+
   part x f = do
     (v, d) <- day x
     p <- f <$> dateParts v
+    when (u == TC.dateDayUnique) $ modify' \st -> st { lsDays = Set.insert p st.lsDays }
     pure (number (toReal p) d)
 
   date n d = do
@@ -1495,64 +1717,169 @@ builtin env cx at r ts = case ts of
         n <- share "day" "Int" (SList [Atom calendarDay, d', m', y'])
         -- where there is no such day the date is not defined, so these are its
         -- parts wherever they are read
-        modify' \st -> st { lsParts = Map.insert n (d', m', y') st.lsParts }
-        pure (Val n (whole <> raisesUnless (SList [Atom calendarValid, d', m', y'])) SDate)
+        st <- get
+        there <- share "there is such a day" "Bool" (sAnd (map (shorter st) (isDay (d', m', y'))))
+        haveParts n (d', m', y') (if there == tru then Nothing else Just there)
+        n' <- cutShort n (d', m', y')
+        pure (Val n' (whole <> raisesUnless there) SDate)
+
+  -- A date built on the day of another date, or on the last day of the month if
+  -- that comes first; or, counted the other way, the day after that one.
+  cutShort n (d, m, y) = do
+    others <- gets (\st -> [ x | x <- eitherOf st d, x /= d, Set.member x st.lsDays ])
+    counted LastOfMonth (not (null others)) n $
+      pure (intPlus n (sIte (sAnd [sEq d (monthLength m y), sOr [ sCompare "<" d x | x <- others ]]) (intLit 1) (intLit 0)))
+
+  -- A date counted on from the first of a month by the day of another date, so
+  -- that it runs on into the next month if this one is too short; or, counted the
+  -- other way, stops at its last day.
+  rolledOver n = do
+    st <- get
+    let days = [ x | x <- summands st n, Set.member x st.lsDays ]
+    counted IntoNextMonth (not (null days)) n $ foldM stopping n days
+  stopping n x = do
+    first' <- share "day" "Int" (intOffset (SList [Atom "-", n, x]) 1)
+    (d, m, y) <- dateParts first'
+    len <- share "days in month" "Int" (monthLength m y)
+    pure (sIte (sAnd [sEq d (intLit 1), sCompare ">" x len]) (intOffset (intPlus first' len) (-1)) n)
+  summands st e = case fst (countedFrom st e) of
+    SList [Atom "+", x, y] -> summands st x <> summands st y
+    a | (x, y) : _ <- Map.findWithDefault [] a st.lsApart -> summands st x <> summands st y
+      | otherwise -> [a]
+
+  counted way applies n otherwise' = do
+    when applies $ modify' \st -> st { lsMissing = Set.insert way st.lsMissing }
+    if applies && env.enProve.peOtherwise then otherwise' >>= share "day" "Int" else pure n
+
+-- | How a day is counted that a month does not have, such as 31 February: as the
+-- last day of that month, or as so many days into the next.
+data Counted = LastOfMonth | IntoNextMonth
+  deriving stock (Eq, Ord, Show)
 
 ----------------------------------------------------------------------------
--- The calendar
+-- The clock
+----------------------------------------------------------------------------
+
+-- | The moment it is: the one that is given, or one more input.
+clock :: Env -> L SExpr
+clock env = case env.enProve.peNow of
+  Just now -> pure (realLit (serialOfTime now))
+  Nothing -> do
+    now <- clockInput env TC.nowSerialUnique "NOW" (SOther "DATETIME")
+    known <- gets (Map.member now . (.lsLocal))
+    for_ (guard (not known) *> clocksOf env.enProve) \zone -> do
+      parts <- shown zone now
+      modify' \st -> st { lsLocal = Map.insert now parts st.lsLocal }
+    pure now
+
+-- | ... which the evaluator is given as the time.
+clockInput :: Env -> Unique -> Text -> Sort -> L SExpr
+clockInput env u name srt = do
+  sym <- symbolFor "l4_" (u, []) name
+  there <- gets (any ((== u) . (.fvUnique)) . (.lsFree))
+  unless there $ freeVar env u name srt sym
+  pure (Atom sym)
+
+-- | TODAY is an input of its own where nothing else is read off the clock, as
+-- most questions about it are simpler for that. Where something is, it follows.
+oneClock :: L ()
+oneClock = do
+  st <- get
+  let input u = listToMaybe [ fv.fvSymbol | fv <- st.lsFree, fv.fvUnique == u ]
+  case (input TC.todaySerialUnique, input TC.nowSerialUnique) of
+    (Just today, Just now) | Just (day, _) <- Map.lookup (Atom now) st.lsLocal -> do
+      -- by the name of the input that is left, so that it is in every script
+      define (Entry [now] [SList [Atom "assert", sEq (Atom today) day]])
+      modify' \st' -> st' { lsFree = filter ((/= TC.todaySerialUnique) . (.fvUnique)) st'.lsFree }
+    _ -> pure ()
+
+-- | The date and the time of day that clocks show at a moment, in this time zone.
+shown :: Text -> SExpr -> L (SExpr, SExpr)
+shown zone m = do
+  st <- get
+  ahead <- maybe (const (realLit 0)) fst <$> zoneNamed zone
+  case (Map.lookup m st.lsLocal, readRational m, tryLoadTZPure zone) of
+    (Just parts, _, _) -> pure parts
+    (_, Just n, Just tz) ->
+      let Time.LocalTime day time = TZ.utcToLocalTimeTZ tz (timeOfSerial n)
+       in pure (intLit (serialOfDay day), realLit (toRational (Time.timeOfDayToTime time)))
+    _ -> do
+      n <- fresh
+      let name p = "|l4.shown." <> p <> "." <> Text.pack (show n) <> "|"
+          (day, time) = (Atom (name "day"), Atom (name "time"))
+      define (Entry [name "day", name "time"]
+        [ SList [Atom "declare-const", day, Atom "Int"], SList [Atom "declare-const", time, Atom "Real"]
+        , SList [Atom "assert", sAnd [ sCompare ">=" time (realLit 0), sCompare "<" time (realLit 86400)
+                                     , sEq (sPlus (toReal day) (sDivide time (realLit 86400))) (sPlus m (ahead m)) ]] ])
+      pure (day, time)
+
+-- | How far a time zone is ahead of UTC, if there is one of that name: of a
+-- moment, and of what its clocks show.
+zoneNamed :: Text -> L (Maybe (SExpr -> SExpr, SExpr -> SExpr))
+zoneNamed name = gets (Map.lookup name . (.lsZones)) >>= \case
+  Just known -> pure (Just known)
+  Nothing -> for (tryLoadTZPure name) \tz -> do
+    let (ofMoment, ofUTC, ofClock, ofShown) = zoneFunctions name tz
+        ahead f body x = case body of
+          -- one that is always as far
+          SList [_, _, _, _, k] | isConstant k -> k
+          _ -> SList [Atom f, x]
+        both = (ahead ofMoment ofUTC, ahead ofClock ofShown)
+    define (Entry [ofMoment] [ofUTC])
+    define (Entry [ofClock] [ofShown])
+    both <$ modify' \st -> st { lsZones = Map.insert name both st.lsZones }
+
+----------------------------------------------------------------------------
+-- Dates
 ----------------------------------------------------------------------------
 
 -- | The day, month and year of a date. Every whole number is the serial number
--- of exactly one date, so the three are constants held to being that one.
-dateParts :: SExpr -> L (SExpr, SExpr, SExpr)
+-- of exactly one date, so the three are constants held to being that one, unless
+-- they are known from those of a date nearby.
+dateParts :: SExpr -> L Parts
 dateParts n
   | Just k <- readRational n =
       let (y, m, d) = Time.toGregorian (dayOfSerial (numerator k))
        in pure (intLit (toInteger d), intLit (toInteger m), intLit y)
   | otherwise = gets (Map.lookup n . (.lsParts)) >>= \case
-      Just ps -> pure ps
+      Just known -> pure known.daParts
       Nothing -> do
-        i <- fresh
-        let name p = "|l4." <> p <> "." <> Text.pack (show i) <> "|"
-            names = map name ["day", "month", "year"]
-            ps = map Atom names
-        define (Entry names (
-          [ SList [Atom "declare-const", Atom p, Atom "Int"] | p <- names ]
-          <> [ SList [Atom "assert", SList [Atom "and", SList (Atom calendarValid : ps), SList [Atom "=", n, SList (Atom calendarDay : ps)]]] ]))
-        let parts = case ps of
-              [d, m, y] -> (d, m, y)
-              _ -> (n, n, n)
-        modify' \st -> st { lsParts = Map.insert n parts st.lsParts }
-        pure parts
+        st <- get
+        let (from, k) = countedFrom st n
+            near x from' = [ (abs far, known, act) | (from'', k', known) <- st.lsAnchors, from'' == from'
+                           , let away = intOffset x (negate k')
+                           , Just act <- [nearby share (rangeIn st) away known.daParts]
+                           , let far = maybe 0 numerator (readRational away) ]
+            -- through one condition after another, as a walk to the next day
+            -- that is not a holiday
+            apart x from' = case Map.findWithDefault [] from' st.lsApart of
+              [(from'', by)] -> let y = intPlus x by in case near y from'' of
+                [] | Just (l, h) <- rangeIn st y, h - l < 60 -> apart y from''
+                found -> found
+              others -> concat [ near (intPlus x by) from'' | (from'', by) <- others ]
+        case (sortOn (\(far, _, _) -> far) (near (intLit k) from), apart (intLit k) from) of
+          ((_, known, act) : _, _) -> do
+            parts <- act
+            parts <$ modify' \st' -> st' { lsParts = Map.insert n known { daParts = parts } st'.lsParts }
+          (_, (_, known, act) : _) -> do
+            parts <- act
+            parts <$ haveParts n parts known.daIsDay
+          _ -> do
+            i <- fresh
+            let name p = "|l4." <> p <> "." <> Text.pack (show i) <> "|"
+                names = map name ["day", "month", "year"]
+                parts = (Atom (name "day"), Atom (name "month"), Atom (name "year"))
+            define (Entry names ([ SList [Atom "declare-const", Atom p, Atom "Int"] | p <- names ] <> [SList [Atom "assert", sameDay n parts]]))
+            modify' \st' -> st' { lsRanges = Map.insert (name "day") (1, 31) (Map.insert (name "month") (1, 12) st'.lsRanges) }
+            parts <$ haveParts n parts Nothing
 
--- | L4 numbers the days from 1 January of the year 0, which is -1.
-serialOfDay :: Time.Day -> Integer
-serialOfDay d = Time.diffDays d (Time.fromGregorian 0 1 1) - 1
-
-dayOfSerial :: Integer -> Time.Day
-dayOfSerial n = Time.addDays (n + 1) (Time.fromGregorian 0 1 1)
-
-calendarDay, calendarValid, calendarLeap :: Text
-calendarDay = "|l4.calendar.day|"
-calendarValid = "|l4.calendar.valid|"
-calendarLeap = "|l4.calendar.leap|"
-
--- | The serial number of a day, month and year of the Gregorian calendar, and
--- whether there is such a day.
-calendar :: [Entry]
-calendar =
-  [ function calendarLeap ["y"] "Bool"
-      "(and (= (mod y 4) 0) (or (not (= (mod y 100) 0)) (= (mod y 400) 0)))"
-  , function calendarValid ["d", "m", "y"] "Bool"
-      ("(and (<= 1 m 12) (<= 1 d (ite (= m 2) (ite (" <> calendarLeap <> " y) 29 28) (ite (or (= m 4) (= m 6) (= m 9) (= m 11)) 30 31))))")
-  , function calendarDay ["d", "m", "y"] "Int"
-      ("(+ (* 365 (- y 1)) (div (- y 1) 4) (- (div (- y 1) 100)) (div (- y 1) 400) "
-       <> "(ite (<= m 2) (* 31 (- m 1)) (+ 59 (ite (" <> calendarLeap <> " y) 1 0) (div (+ (* 153 (- m 3)) 2) 5))) d 364)")
-  ]
- where
-  function name ps ty body = Entry [name]
-    [ SList ([Atom "define-fun", Atom name, SList [ SList [Atom p, Atom "Int"] | p <- ps ], Atom ty]
-             <> either (const []) (take 1) (parseSExprs body)) ]
+-- | Keep the parts of a date, and whether there is such a day, where that is not
+-- certain.
+haveParts :: SExpr -> Parts -> Maybe SExpr -> L ()
+haveParts n parts there = modify' \st ->
+  let (from, k) = countedFrom st n
+      it = Dated n parts there
+   in st { lsParts = Map.insert n it st.lsParts, lsAnchors = (from, k, it) : st.lsAnchors }
 
 ----------------------------------------------------------------------------
 -- A whole question
@@ -1632,7 +1959,7 @@ lowerRefusal penv depth inputs e = do
   ob <- either (const Nothing) Just (finish penv d st Nothing (goalIs v w))
   guard ob.obRefuses
   pure (ob, ob.obPreamble
-    <> [ SList [Atom "assert", Atom withinSymbol] | ob.obDeep ]
+    <> [ SList [Atom "assert", Atom symbol] | symbol <- Set.toList ob.obPast ]
     <> [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]]
        , SList [Atom "assert", SList [Atom "not", Atom definedSymbol]]
        , SList [Atom "check-sat"]
@@ -1741,7 +2068,7 @@ lowerCalls calls penv depth act
   | st.lsSpent && st.lsRecursed && depth > 1 = lowerCalls calls penv (depth `div` 2) act
   | otherwise = (depth, a, st)
  where
-  (a, st) = runState (traverse_ define calendar >> act (MkEnv penv depth calls)) emptyState
+  (a, st) = runState (for_ calendar (\(name, f) -> define (Entry [name] [f])) >> act (newEnv penv depth calls) <* oneClock) emptyState
 
 bindInputs :: Env -> [Input] -> L (Map Unique Bound)
 bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.inNames of
@@ -1763,28 +2090,33 @@ finish penv depth st0 refusalAnswers goals = do
       keep (acc, want) (Entry names cmds)
         | any (`Set.member` want) names = (cmds <> acc, want <> foldMap symbolsIn cmds)
         | otherwise = (acc, want)
-      env = MkEnv penv depth WrittenOut
+      env = newEnv penv depth WrittenOut
       st = execState (closeTypes env) st0
   when (length st.lsTypeOrder > maxTypes || any tooLargeSort (Map.keys st.lsTypes)) $ Left "a type that holds itself at ever larger parameters, which has no end"
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
     s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, so there is no value of it")
   let texts = Map.toAscList st.lsTexts
-      deep = Set.member withinSymbol wanted
-      preamble =
+      past = Set.intersection (Set.fromList [withinSymbol, endsSymbol]) wanted
+      deep = not (Set.null past)
+      script =
         [ SList [Atom "set-option", Atom ":produce-models", Atom "true"]
         , SList [Atom "set-logic", Atom "ALL"] ]
         <> datatypes st
         <> [ SList [Atom "define-fun", v, SList [], Atom "Real", realLit (fromInteger k)]
            | (k, (_, v)) <- zip [1 ..] texts, Atom a <- [v], Set.member a wanted ]
-        <> [ SList [Atom "declare-const", Atom withinSymbol, Atom "Bool"] | deep ]
+        <> [ SList [Atom "declare-const", Atom symbol, Atom "Bool"] | symbol <- Set.toList past ]
         <> [ case refusalAnswers of
                Just answers -> SList [Atom "define-fun", Atom answersSymbol, SList [], Atom "Bool", if answers then tru else fls]
                Nothing -> SList [Atom "declare-const", Atom answersSymbol, Atom "Bool"]
            | Set.member answersSymbol wanted ]
         <> needed
+        <> order
         <> goals
-  when (exceedsAtoms preamble) $ Left tooLarge
+      order = orderOfDates (take maxOrdered [ x | (_, _, x) <- reverse st.lsAnchors, inScript x ])
+      inScript x = (let (d, m, y) = x.daParts in symbolsIn (SList ([x.daSerial, d, m, y] <> toList x.daIsDay))) `Set.isSubsetOf` wanted
+      preamble = script <> [ year | Set.member calendarLeap wanted, Just year <- [oneCycle script] ]
+  when (exceedsAtoms script) $ Left tooLarge
   let -- what an unknown the question depends on was worked out from is read too
       read' = foldl' readFor wanted st.lsDefs
       readFor want (Entry names cmds)
@@ -1802,13 +2134,16 @@ finish penv depth st0 refusalAnswers goals = do
         <> [ g | deep, g <- IntMap.elems st.lsGaps, g.gapDeep ]
   pure Obligation
     { obPreamble  = preamble
+    , obOrder     = order
     , obFree      = free
     , obDatatypes = st.lsTypes
+    , obZone      = clocksOf penv
     , obUnread    = Set.fromList [ getUnique f | (f, _, _) <- unread ]
     , obIgnored   = nubOrd [ (nameOf f, t) | (f, SOther t, cs) <- unread, Set.member cs inputTypes, t /= "" ]
     , obGaps      = gaps
     , obDepth     = depth
     , obDeep      = deep
+    , obPast      = past
     , obRefuses   = isNothing refusalAnswers && Set.member answersSymbol wanted
     , obCautious  = st.lsCautious
     , obNonLinear = st.lsNonLinear
@@ -1818,6 +2153,10 @@ finish penv depth st0 refusalAnswers goals = do
     , obTextOrder = st.lsTextOrder
     , obReached   = st.lsReached
     }
+
+-- | How many dates the script says the order of: it says it of each two.
+maxOrdered :: Int
+maxOrdered = 8
 
 -- | How many datatypes a script may declare.
 maxTypes :: Int
@@ -1946,12 +2285,7 @@ lowerAtomsBy :: (forall a. L a -> L a) -> ProveEnv -> Int -> [Input] -> Text -> 
 lowerAtomsBy reading penv depth inputs rule atoms = do
   let (d, terms, st) = lowerWithin penv depth \env -> do
         locals <- bindInputs env inputs
-        -- what is known to give a value comes first: a call in it that is met
-        -- again gives one there too
-        reading $ map snd . sortOn fst <$> for (sortOn (Down . fst) [ (answersOf penv (concatMap (.inNames) inputs) a, (i, a)) | (i, a) <- zip [0 :: Int ..] atoms ]) \(answers, (i, a)) -> do
-          modify' \known -> known { lsAnswers = answers > Perhaps }
-          (v, w) <- lowerExpr env (startCtx rule) { cxLocals = locals } a >>= asSort env (startCtx rule) SBool
-          pure (i, (v, if answers == Always then tru else w.gives))
+        reading (conditionsIn env locals inputs rule atoms)
       name k i = "|l4." <> k <> "." <> Text.pack (show (i :: Int)) <> "|"
       goals = concat
         [ [ SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v]
@@ -1974,6 +2308,7 @@ lowerAtomsBy reading penv depth inputs rule atoms = do
     , asScript = \meeting ->
         -- a REFUSE gives no value to any condition
         [ SList [Atom "assert", SList [Atom "not", Atom answersSymbol]] | ob.obRefuses ]
+        <> [ SList [Atom "assert", Atom endsSymbol] | Set.member endsSymbol ob.obPast ]
         <> map (\x -> SList [Atom "assert", x]) (case meeting of
              Exactly vs -> [each vs]
              WhereGiven bs known -> sOr [ given i | (i, _) <- zip [0 ..] bs ] : [ sImplies (given i) (is i b) | (i, b) <- zip [0 ..] bs ] <> map (sNot . each) known
@@ -1983,3 +2318,74 @@ lowerAtomsBy reading penv depth inputs rule atoms = do
                NoneOf _ -> concat [ [given i, point i] | i <- [0 .. count - 1] ]
                _ -> [])] ]
     }
+
+-- | Each of these: its value, and whether it gives one.
+conditionsIn :: Env -> Map Unique Bound -> [Input] -> Text -> [Expr Resolved] -> L [(SExpr, SExpr)]
+conditionsIn env locals inputs rule atoms =
+  -- what is known to give a value comes first: a call in it that is met again
+  -- gives one there too
+  map snd . sortOn fst <$> for (sortOn (Down . fst) [ (answersOf env.enProve (map getUnique (concatMap (.inNames) inputs)) a, (i, a)) | (i, a) <- zip [0 :: Int ..] atoms ]) \(answers, (i, a)) -> do
+    modify' \known -> known { lsAnswers = answers > Perhaps }
+    (v, w) <- lowerExpr env (startCtx rule) { cxLocals = locals } a >>= asSort env (startCtx rule) SBool
+    pure (i, (v, if answers == Always then tru else w.gives))
+
+-- | The question at which inputs it matters how a day is counted that a month
+-- does not have, as 31 January and a month: as the rules count it ('Counted'), or
+-- the other way, which is the first day of the next month where they take the
+-- last of its own, and that last day where they run on into the next.
+data MissingDay = MissingDay
+  { mdSpace  :: Obligation
+  , mdCounted :: Set Counted
+    -- ^ how the rules count it
+  , mdScript :: [SExpr]
+    -- ^ asks for the inputs, and for each condition whether it matters there, and
+    -- what it is as the rules count it
+  }
+
+-- | ... to one of these conditions. 'Nothing' where no date is built on the day
+-- of another, or what comes of it is not known in full.
+lowerMissingDay :: ProveEnv -> Int -> [Input] -> Text -> [Expr Resolved] -> Maybe MissingDay
+lowerMissingDay penv depth inputs rule atoms = do
+  let (d, both, st) = lowerWithin penv depth \env -> do
+        locals <- bindInputs env inputs
+        asItIs <- conditionsIn env locals inputs rule atoms
+        gets (Set.null . (.lsMissing)) >>= \case
+          True -> pure []
+          False -> do
+            modify' \known -> known { lsCalls = Map.empty, lsForced = Map.empty }
+            zip asItIs <$> conditionsIn env { enProve = penv { peOtherwise = True } } locals inputs rule atoms
+      name k i = "|l4." <> k <> "." <> Text.pack (show (i :: Int)) <> "|"
+      turns = [ sAnd [w, w', sNot (sEq v v')] | ((v, w), (v', w')) <- both ]
+      asked = [ Atom (name k i) | i <- [1 .. length both], k <- ["turns", "point"] ]
+  guard (any (/= fls) turns)
+  ob <- either (const Nothing) Just $ finish penv d st Nothing $ concat
+    [ [ SList [Atom "define-fun", Atom (name "turns" i), SList [], Atom "Bool", t]
+      , SList [Atom "define-fun", Atom (name "point" i), SList [], Atom "Bool", v] ]
+    | (i, t, ((v, _), _)) <- zip3 [1 ..] turns both ]
+  guard (null ob.obGaps)
+  pure MissingDay
+    { mdSpace = ob
+    , mdCounted = st.lsMissing
+    , mdScript = ob.obPreamble <> map (\x -> SList [Atom "assert", x])
+        ( sOr [ Atom (name "turns" i) | i <- [1 .. length both] ] : map sNot (limitsOf ob) <> inPlainValues ob )
+        <> [ SList [Atom "check-sat"], SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> asked)] ]
+    }
+
+-- | That the inputs are easy to read, as those of an example should be where they
+-- can: dates of 1900 to 2099, numbers that are whole and not below 0, and times
+-- without parts of a second.
+inPlainValues :: Obligation -> [SExpr]
+inPlainValues ob = concat [ plain (2 :: Int) (Val (Atom fv.fvSymbol) always fv.fvSort) | fv <- ob.obFree ]
+ where
+  plain fuel = \case
+    Val v _ srt -> case srt of
+      SDate -> [sCompare ">=" v (intLit (day 1900)), sCompare "<" v (intLit (day 2100))]
+      SReal -> [sIsInt v, sCompare ">=" v (realLit 0)]
+      SOther "TIME" -> [sIsInt v]
+      SOther "DATETIME" -> [sCompare ">=" v (toReal (intLit (day 1900))), sCompare "<" v (toReal (intLit (day 2100))), sIsInt (sTimes v (realLit 86400))]
+      _ | fuel > 0, Just cds <- Map.lookup srt ob.obDatatypes ->
+            [ sImplies (testerOf cds cd v) (sAnd inner)
+            | cd <- cds, let inner = concat [ plain (fuel - 1) (fieldOf cd i (Val v always srt)) | i <- [0 .. length cd.cdFields - 1] ], not (null inner) ]
+      _ -> []
+    _ -> []
+  day y = serialOfDay (Time.fromGregorian y 1 1)

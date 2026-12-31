@@ -179,6 +179,7 @@ proveConfigFrom p = do
     , depth = deep
     , everyRule = fromMaybe def.everyRule p.everyRule
     , solvers = kinds
+    , solverFirst = def.solverFirst
     , surface = def.surface
     }
 

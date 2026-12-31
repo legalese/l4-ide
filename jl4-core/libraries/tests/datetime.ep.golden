@@ -195,15 +195,13 @@ GIVETH A MAYBE DATETIME
 `Datetime` MEANS
     TODATETIME str
 
--- Datetime str tz  -> parse ISO-8601 string with explicit display timezone
+-- Datetime str tz  -> parse ISO-8601 string, with tz in place of the document TIMEZONE
 GIVEN str IS A STRING
       tz  IS A STRING
 GIVETH A MAYBE DATETIME
-@nlg the moment in %tz% with the same clock reading as %str% in the document's time zone, if it can be read
+@nlg the moment stated in %str%, expressed in %tz%, if it can be read
 `Datetime` MEANS
-    CONSIDER TODATETIME str
-    WHEN JUST dt THEN JUST (DATETIME_FROM_DTZ (DATETIME_DATE dt) (DATETIME_TIME dt) tz)
-    WHEN NOTHING THEN NOTHING
+    DATETIME_FROM_TEXT str tz
 
 
 §§ `DateTime Extractors`

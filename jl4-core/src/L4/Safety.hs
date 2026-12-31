@@ -365,6 +365,8 @@ analyzeSafety inp cg decides =
     , u `elem` [TC.dateFromDMYUnique, TC.timeFromHMSUnique, TC.datetimeFromDTZUnique]
     , not (all isLiteralExpr es) =
         [issue "L6" e "a date/time constructor with a non-literal argument can raise UserError"]
+    | s == StrictPos, u == TC.datetimeFromTextUnique, not (all isLiteralExpr (drop 1 es)) =
+        [issue "L6" e "DATETIME_FROM_TEXT with a non-literal time zone can raise UserError"]
     | s == StrictPos, u `elem` [TC.datetimeDateUnique, TC.datetimeTimeUnique] =
         [issue "L6" e "the DATE/TIME projections off a DATETIME can raise UserError"]
     -- the checker turns FETCH and ENV into applications of builtins, so they

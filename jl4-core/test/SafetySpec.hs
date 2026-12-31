@@ -61,6 +61,7 @@ spec = describe "L4.Safety" $ do
   it "refuses a date built from inputs, which can raise, and not one built from literals" $ do
     issues <- safetyOf source
     clausesOf issues ["a date of inputs", "a date of literals"] `shouldBe` [("a date of inputs", ["L6"])]
+    clausesOf issues ["a moment in a zone given", "a moment in Paris"] `shouldBe` [("a moment in a zone given", ["L6"])]
 
   it "refuses a REFUSE wherever it sits, and names it in each caller's reason" $ do
     issues <- safetyOf source
@@ -166,6 +167,15 @@ source = Text.unlines
   , ""
   , "GIVETH A DATE"
   , "`a date of literals` MEANS DATE_FROM_DMY 1 1 2025"
+  , ""
+  , "GIVEN `the text` IS A STRING"
+  , "      `the zone` IS A STRING"
+  , "GIVETH A MAYBE DATETIME"
+  , "`a moment in a zone given` MEANS DATETIME_FROM_TEXT `the text` `the zone`"
+  , ""
+  , "GIVEN `the text` IS A STRING"
+  , "GIVETH A MAYBE DATETIME"
+  , "`a moment in Paris` MEANS DATETIME_FROM_TEXT `the text` \"Europe/Paris\""
   , ""
   , "GIVETH A NUMBER"
   , "`cycle` MEANS a"
