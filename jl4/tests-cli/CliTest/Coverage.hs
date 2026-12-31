@@ -254,12 +254,13 @@ spec bin = describe "l4 coverage" $ do
     -- the other bucket has one input and one answer, and says so plainly
     any ((== words "T witnessed income = 1001 gives 100.1") . words) (lines sout) `shouldBe` True
 
-  -- An input no condition reads is tried at one value, and the report says
-  -- which, because the answers it prints are only as varied as its inputs.
+  -- An input no condition reads is tried at the values any input of its kind
+  -- is, not at one, and the report says which it is, because an answer can vary
+  -- with it though no bucket does.
   it "names the inputs that no condition reads" $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "unread"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("not read by any condition below, so tried at one value: income" `isInfixOf`)
+    sout `shouldSatisfy` ("not read by any condition below (tried at the same values as any input of the same kind, so the answers below may vary with them): income" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "unread"]
     [ map stringValue (arrayAt "inputsNoConditionReads" d) | d <- decisionsIn env ] `shouldBe` [[Just "income"]]
 

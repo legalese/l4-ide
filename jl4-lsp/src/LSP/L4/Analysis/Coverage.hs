@@ -416,8 +416,9 @@ data Cover = Cover
     -- ^ fields of the inputs that the solver is told nothing of and nothing
     -- here reads
   , cvUnread  :: [Text]
-    -- ^ the inputs no cover point mentions: they are tried at one value, so
-    -- the answer can vary with them where the report shows one
+    -- ^ the inputs no cover point mentions: no bucket depends on them, and they
+    -- are tried at the values of their sort ('sampleValues'), so the answers
+    -- shown can vary with them
   }
 
 -- | Why an evaluation gave no value.
@@ -1005,7 +1006,7 @@ renderEntry style cfg e = case e.enResult of
       <> [ "    " <> yellow style "left out: " <> Text.intercalate ", " c.cvLeftOut | not (null c.cvLeftOut) ]
       <> [ "    " <> yellow style ("left out, in " <> partWithInputs <> ": ") <> Text.intercalate ", " c.cvApart | not (null c.cvApart) ]
       <> [ "    " <> dim style ("  " <> apartAdvice) | not (null c.cvApart) ]
-      <> [ "    " <> yellow style "not read by any condition below, so tried at one value: " <> Text.intercalate ", " c.cvUnread
+      <> [ "    " <> yellow style "not read by any condition below (tried at the same values as any input of the same kind, so the answers below may vary with them): " <> Text.intercalate ", " c.cvUnread
          | not (null c.cvUnread) ]
       <> [ "    " <> dim style (padRight idWidth (pointId i)) <> "  " <> p.cpText
            <> maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) p.cpRange
