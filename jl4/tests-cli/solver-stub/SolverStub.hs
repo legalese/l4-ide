@@ -3,8 +3,9 @@
 --
 -- The tests copy it into @DIR/bin@ under the name of the solver it stands in
 -- for, @z3@ or @cvc5@ (with @.exe@ on Windows), and write its answer to
--- @DIR/NAME.reply@. Asked for @--version@, it says @stub-NAME version 0@ and
--- adds a line to @DIR/NAME.version@. Asked anything else, it keeps the script
+-- @DIR/NAME.reply@. Asked for @--version@, it says what @DIR/NAME.says-version@
+-- holds, else @stub-NAME version 0@, and adds a line to @DIR/NAME.version@.
+-- Asked anything else, it keeps the script
 -- it read on standard input in @DIR/NAME.in@, adds it to @DIR/NAME.all@, keeps
 -- its arguments in @DIR/NAME.args@, and then answers as @DIR/NAME.reply@ says.
 -- While it 'Hangs', it rewrites @DIR/NAME.alive@ with a count every tenth of a
@@ -36,7 +37,8 @@ main = do
   case args of
     _ | "--version" `elem` args -> do
       writeRecord AppendMode (record ".version") "started\n"
-      putStrLn ("stub-" <> name <> " version 0")
+      said <- try @IOException (readFile (record ".says-version"))
+      putStrLn (either (const ("stub-" <> name <> " version 0")) (takeWhile (`notElem` ("\r\n" :: String))) said)
     _ -> do
       writeRecord WriteMode (record ".args") (unwords args <> "\n")
       script <- getContents'

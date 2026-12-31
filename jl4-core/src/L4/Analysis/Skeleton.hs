@@ -100,7 +100,8 @@ data Atom = Atom
 data AtomKey
   = KTerm !(Expr Resolved)
   | KOccurrence !Text !Int
-    -- ^ a term that performs I/O: the drawing it is in, and its occurrence
+    -- ^ a term that performs I/O or reads the ledger: the drawing it is in,
+    -- and its occurrence
   | KScoped !Text !AtomKey
     -- ^ a term that means something only in one drawing ('scopeAtoms')
   | KUnder ![LocalDecl Resolved] !AtomKey
@@ -115,6 +116,10 @@ data SkelOptions = SkelOptions
   , drawing    :: !Text
     -- ^ names this drawing in the keys of atoms that are never the same as
     -- another occurrence, so that two drawings of one rule cannot share one
+  , effectful  :: !(Expr Resolved -> Bool)
+    -- ^ does this term's value depend on when it is read (a ledger read, or a
+    -- call to a rule that makes one: 'L4.Viz.AtomKey.isEffectful')? Such a
+    -- leaf is its own atom at each occurrence, as I\/O is
   }
 
 -- | The skeleton of a BOOLEAN expression. Locals are expected to have been put
@@ -164,7 +169,7 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
 
   atom e = do
     n <- state \i -> (i, i + 1)
-    let k | GR.hasEffectfulNode e = KOccurrence opts.drawing n
+    let k | GR.hasEffectfulNode e || opts.effectful e = KOccurrence opts.drawing n
           | otherwise = atomKey e
     pure (plain (SAtom n (Atom k e (prettyLayout e))))
 
@@ -248,8 +253,10 @@ scanOr = \case
 scopeAtoms :: Text -> Expr Resolved -> Node -> Node
 scopeAtoms tag x = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) x ]
-  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) a.expr)
+  -- the names of the terms only: an annotation holds a type, and the type
+  -- checker records a declared type there as if it were bound there
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (clearAnno x) ]
+  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) (clearAnno a.expr))
   go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)
     SOr xs -> SOr (map go xs)
@@ -274,7 +281,7 @@ scopeUnder :: [LocalDecl Resolved] -> Node -> Node
 scopeUnder [] = id
 scopeUnder ds = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) ds ]
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (map clearAnno ds) ]
   canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
   go (Node st from sk) = Node st from case sk of
     SAnd xs -> SAnd (map go xs)

@@ -1,0 +1,12 @@
+-- One case holds only for a date before the year -2, and one only in March
+-- 1900. With no solver to ask, l4 coverage reaches them only if the dates it
+-- tries hold one of each.
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`band` d MEANS
+  BRANCH
+    IF DATE_YEAR d LESS THAN (0 MINUS 2) THEN 1
+    IF DATE_YEAR d EQUALS 1900 AND DATE_MONTH d EQUALS 3 THEN 2
+    OTHERWISE 3

@@ -37,6 +37,7 @@ module L4.Refusal
   , refusalReasons
   , Refusals (..)
   , refusalReasonsApart
+  , refusalReachApart
   , placeholderDefinitions
   , PlanDecline (..)
   , planDecline
@@ -150,7 +151,15 @@ data Refusals = MkRefusals
 -- own is looked up by the Unique of its name, and the body of the 'Decide'
 -- given is then not read: pass a 'Decide' taken from the modules given.
 refusalReasonsApart :: Set Unique -> [Module Resolved] -> Decide Resolved -> Refusals
-refusalReasonsApart setApart mods = reasonsOf
+refusalReasonsApart setApart mods = fst (refusalReachApart setApart mods)
+
+-- | 'refusalReasonsApart', and beside it the same answer for an expression
+-- that is no definition's whole body, such as one condition of a rule. The two
+-- read the modules once between them.
+refusalReachApart
+  :: Set Unique -> [Module Resolved]
+  -> (Decide Resolved -> Refusals, Expr Resolved -> Refusals)
+refusalReachApart setApart mods = (reasonsOf, expressionOf)
  where
   -- Every top-level definition, under the Unique of its name, which each of
   -- its AKA names shares, with its body; a clause group is one definition,
@@ -219,13 +228,16 @@ refusalReasonsApart setApart mods = reasonsOf
       Just r -> r
       Nothing
         | getUnique h `Set.member` setApart -> MkRefusals {reasons = Set.empty, apart = refusesIn body}
-        | otherwise ->
-            let names = namedIn (const True) body
-                reached = [x | w <- Set.toList (names `Set.difference` setApart), Just x <- [Map.lookup w table]]
-             in MkRefusals
-                  { reasons = Set.unions (refusesIn body : map (.reasons) reached)
-                  , apart = Set.unions ([ownOf a | a <- Set.toList (names `Set.intersection` setApart)] <> map (.apart) reached)
-                  }
+        | otherwise -> expressionOf body
+
+  expressionOf :: Expr Resolved -> Refusals
+  expressionOf body =
+    let names = namedIn (const True) body
+        reached = [x | w <- Set.toList (names `Set.difference` setApart), Just x <- [Map.lookup w table]]
+     in MkRefusals
+          { reasons = Set.unions (refusesIn body : map (.reasons) reached)
+          , apart = Set.unions ([ownOf a | a <- Set.toList (names `Set.intersection` setApart)] <> map (.apart) reached)
+          }
 
 -- | The names, of any kind, that the expression names a definition by, of
 -- those the predicate holds for.

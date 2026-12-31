@@ -30,7 +30,7 @@ import System.Exit (ExitCode (..), exitWith)
 import System.IO (stderr, stdout)
 import Text.Read (readMaybe)
 
-import L4.EvaluateLazy (EvalConfig (..), maximumObligations)
+import L4.EvaluateLazy (EvalConfig (..), maximumObligations, skipLedgerDisplay)
 
 import LSP.L4.Analysis.Load (load)
 import LSP.L4.Analysis.Obligations
@@ -118,10 +118,13 @@ obligationBounds opts = case (opts.ltsMost, opts.ltsLimits.limitOpen) of
   both n = (n, Just n)
 
 ltsWith :: LtsOptions -> EvalConfig -> IO ()
-ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (load evalConfig) >>= \case
+ltsWith opts evalConfig = loadForAnalysis silent opts.ltsFile (load silent) >>= \case
   Left errs -> do
     putDiagnostics errs
     stop (Text.pack opts.ltsFile <> " could not be checked, as it cannot be read as L4, so nothing was listed")
+  Right (_, loaded) | Just why <- obligationsRefusal loaded -> do
+    Text.hPutStrLn stderr why
+    exitWith (ExitFailure 1)
   Right (errs, loaded) -> listObligations cfg evalConfig loaded >>= \case
     Left why -> stop ("--contract: " <> why)
     Right report -> do
@@ -133,6 +136,8 @@ ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (load evalConf
         else hPutLines stdout (Text.lines (obligationsText report))
       exitWith (if null report.leftOut then ExitSuccess else ExitFailure 1)
  where
+  -- what a run records is not printed, so it is not worked out to be shown
+  silent = skipLedgerDisplay evalConfig
   cfg = ObligationsConfig
     { showSteps = opts.ltsSteps, contracts = opts.ltsContracts, everyContract = opts.ltsAll, ahead = opts.ltsAhead, surface = cliSurface }
   stop why = do

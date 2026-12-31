@@ -63,13 +63,10 @@
 -- flag asked for it (Meng's ruling of 2026-12-17 13:34Z on an override flag, with
 -- that condition decided by Claude 2026-12-18, pending review: see R-V7 of the
 -- verification spec).
--- The library's @Date day month year@ is lowered in closed form where it and every
--- definition it reaches are the library's: each has the library's printed text, and
--- each name in it is bound to a binder it defines itself, to a definition checked in
--- turn or to a builtin on a fixed list ('isLibraryDate'): its own body calls a rule
--- that calls itself. Any other @Date@ is read as it is
--- written, as a rule is: a refusal as recursion if it still reaches that rule, and
--- as written if it does not.
+-- The library's @Date day month year@ is lowered in closed form where it is the
+-- library's: it has the library's printed text, and each name in it is bound to a
+-- binder it defines itself or to a builtin on a fixed list ('isLibraryDate'). Any
+-- other @Date@ is read as it is written, as a rule is.
 -- A REFUSE of a sort this module reads (the library's @YMD@ has one, for a DATE, and so
 -- can a rule of the user's) is a point where the question is not defined, and a solver's
 -- model there is reported @unknown@, and not @refuted@ ("L4.Prove.Engine"): see "Refusals"
@@ -243,8 +240,8 @@ dayNumberOfIn decides = \case
     , getUnique g == TC.dateSerialUnique, getUnique q == getUnique p -> Just x
   _ -> Nothing
 
--- | The builtins that the library's five definitions refer to, found in the
--- definitions of these, so empty where none is recognised. 'libraryDateBuiltins'
+-- | The builtins that the library's @Date@ refers to, found in the definitions
+-- of these, so empty where none is recognised. 'libraryDateBuiltins'
 -- is what they are claimed to be, and a test compares the two.
 libraryDatesBuiltinsUsed :: Map Unique (Decide Resolved) -> Set Unique
 libraryDatesBuiltinsUsed decides = Set.unions
@@ -1275,31 +1272,25 @@ dayFacts st = case reverse st.lsAxioms of
 -- | Is this definition the library's @Date day month year@ (daydate.l4, which
 -- gives @Date@ two other meanings, over one number and over a DATE; this is the
 -- one over three numbers)? @Date@ is the entry to a date for a rule that works in
--- days and months, and `Months since year start to days`, which it calls, calls
--- itself once for each month before the one asked for, so a script cannot say it
--- as it is written: it is recursion. What it computes is the day number of the
--- first of the month the month number names (past 12 it counts on into the
--- following years, below 1 it counts back into the years before: month 0 is
--- December of the year before) less the day number of the first
--- of January of the year, and the lowering says that in closed form, so that a
--- proof about @Date@ is a proof about the day number of a date
--- ('dayNumberDeclarations'). That is the library's meaning only if the library's
--- definitions are what is reached, so every definition @Date@ reaches must pass
--- two checks, and all five must be reached. The printed text must be one of
+-- days and months. What it computes is the day number of the first of the month
+-- the month number names (past 12 it counts on into the following years, below 1
+-- it counts back into the years before: month 0 is December of the year before),
+-- plus @day@ less one, and the lowering says that in closed form, so that a proof
+-- about @Date@ is a proof about the day number of a date
+-- ('dayNumberDeclarations') rather than about @DATE_FROM_DMY@, @MODULO@ and
+-- @FLOOR@. That is the library's meaning only if the library's definition is what
+-- is reached, so it must pass two checks. The printed text must be
 -- 'libraryDateDefinitions' (a plain natural-language annotation in square brackets
 -- and the white space between words left out, a name or a string compared exactly:
 -- 'normalisedText'). And every name in the definition, the whole of it, must be
--- bound to a binder the definition defines itself, to a definition in @decides@ (the
--- outermost @Decide@s of the modules) that passes the same checks, or to a builtin
--- on 'libraryDateBuiltins', by unique ('resolvesToKnown'): the text cannot say what a name is bound to, since
--- a section @GIVEN@ or an @ASSUME@ is in no printed text, and a reading written as the library writes it
--- is the nearer of two names when a section @GIVEN@ has it. A name or a module does not say what a
--- definition does, and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where any
--- check fails, @Date@ is not read as the library's but as it is written, like any
--- rule: if it still reaches `Months since year start to days` that is a refusal as
--- recursion, by name, and if it does not (a @Date@ that is @DATE_FROM_DMY day month
--- year@, or one of the user's own in a file with no @daydate@) it is lowered as
--- written, and proved and refuted as the evaluator would say.
+-- bound to a binder the definition defines itself or to a builtin on
+-- 'libraryDateBuiltins', by unique ('resolvesToKnown'): the text cannot say what a
+-- name is bound to, since a section @GIVEN@ or an @ASSUME@ is in no printed text,
+-- and a reading written as the library writes it is the nearer of two names when a
+-- section @GIVEN@ has it. A name or a module does not say what a definition does,
+-- and @JL4_LIBRARY_PATH@ can give a different @daydate@. Where a check fails,
+-- @Date@ is not read as the library's but as it is written, like any rule, and
+-- proved and refuted as the evaluator would say.
 -- (Decided by Claude 2026-12-18, pending Meng's review: recognition by text and
 -- by resolution, over a change to the library, which every rule that calls @Date@
 -- would be evaluated through.)
@@ -1307,15 +1298,14 @@ isLibraryDate :: Map Unique (Decide Resolved) -> Decide Resolved -> Bool
 isLibraryDate decides = isJust . libraryDateBuiltinsUsed decides
 
 -- | Whether a definition is the library's @Date@ (see 'isLibraryDate'), and if it
--- is, the builtins the five definitions between them refer to.
+-- is, the builtins it refers to.
 libraryDateBuiltinsUsed :: Map Unique (Decide Resolved) -> Decide Resolved -> Maybe (Set Unique)
 libraryDateBuiltinsUsed decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
   case libraryDateDefinitions of
     dateText : _
       | normalisedDefinition d0 == dateText ->
-          -- all five are reached: a name that a definition reads and that is not a
-          -- definition at all (an ASSUME of a number where `Months in a year` is 12) is
-          -- not checked by what it is, so it must not be one that the five need
+          -- every definition it reaches is checked in turn, and all of
+          -- 'libraryDateDefinitions' must be reached
           reach (Set.singleton (getUnique r0)) [d0] [dateText] Set.empty
     _ -> Nothing
  where
@@ -1331,27 +1321,24 @@ libraryDateBuiltinsUsed decides d0@(MkDecide _ _ (MkAppForm _ r0 _ _) _) =
       then reach (seen <> Set.fromList reachedNow) (ds <> rest) (texts <> acc) (builtins <> used)
       else Nothing
 
--- | The builtins that the library's five definitions refer to, each by its unique
+-- | The builtins that the library's @Date@ refers to, each by its unique
 -- (never by its name: a name can be written to print as a builtin's). This is
--- exactly the set they use (measured 2026-12-18 on the daydate.l4 of this tree: a
--- test compares it with what the five refer to), and the check below accepts a
--- reference to nothing else that the definitions do not define themselves or reach
--- as a definition of their own:
+-- exactly the set it uses (measured 2026-12-31 on the daydate.l4 of this tree: a
+-- test compares it with what the definition refers to), and the check below accepts
+-- a reference to nothing else that the definition does not define itself:
 --
--- * types: @NUMBER@, @BOOLEAN@, @DATE@;
+-- * types: @NUMBER@, @DATE@;
 -- * functions: @FLOOR@, @DATE_SERIAL@, @DATE_FROM_SERIAL@, @DATE_FROM_DMY@;
 -- * the operators, which the type checker resolves to builtins of their own:
---   @PLUS@, @MINUS@, @TIMES@, @DIVIDED BY@, @MODULO@, @LESS THAN@ (on numbers),
---   @OR@, @AND@, @NOT@ and @EQUALS@.
+--   @PLUS@, @MINUS@, @DIVIDED BY@ and @MODULO@.
 --
 -- (Decided by Claude 2026-12-18, pending Meng's review: a definition that refers
 -- to any other builtin, @CEILING@ for @FLOOR@ say, is not the library's.)
 libraryDateBuiltins :: Set Unique
 libraryDateBuiltins = Set.fromList
-  [ TC.numberUnique, TC.booleanUnique, TC.dateUnique
+  [ TC.numberUnique, TC.dateUnique
   , TC.floorUnique, TC.dateSerialUnique, TC.dateFromSerialUnique, TC.dateFromDMYUnique
-  , TC.plusUnique, TC.minusUnique, TC.timesUnique, TC.divideUnique, TC.moduloUnique
-  , TC.ltNumberUnique, TC.orUnique, TC.andUnique, TC.notUnique, TC.equalsUnique
+  , TC.plusUnique, TC.minusUnique, TC.divideUnique, TC.moduloUnique
   ]
 
 -- | Does every name in this definition, the whole of it (its inputs and their
@@ -1370,8 +1357,7 @@ libraryDateBuiltins = Set.fromList
 --    @WHERE@ nor a @LET@ local of a rule is. (A @Decide@ nested in an @ASSUME@ or a
 --    @DECLARE@ would be taken the same way, by the code; none was built.) That is
 --    harmless today: each one taken is checked like any other, by text and by
---    resolution, and none is in scope of the five, whose references resolve to
---    definitions of their own module or an import;
+--    resolution, and the library's @Date@ refers to none;
 -- 3. a builtin on 'libraryDateBuiltins', by unique.
 --
 -- A reference to a binder or a definition must also be written as that binder or
@@ -1384,9 +1370,9 @@ libraryDateBuiltins = Set.fromList
 --
 -- Why this closes what the printed text leaves open. A section @GIVEN@ is in
 -- neither the printed text of a definition nor in @decides@, so a reference
--- written as the library writes it, @`Months in a year`@ under a section that
--- has a @GIVEN@ of that name, can resolve to one (the nearer) while the text
--- reads as the library's. (Two names could once print as the same text: a local
+-- written as the library writes it, to a name a section also has a @GIVEN@ of,
+-- can resolve to the section's (the nearer) while the text reads as the
+-- library's. (Two names could once print as the same text: a local
 -- written @`y _`@ printed as @y@, so a reference written @y@ could resolve to a
 -- section @GIVEN@ beside it while the text read as the library's. A name that
 -- is written as one quoted word is printed as it is written now ('L4.Print'),
@@ -1394,8 +1380,7 @@ libraryDateBuiltins = Set.fromList
 -- definition has and what it writes at each place; this says what each name
 -- written is bound to. Together: the
 -- binders a definition defines are written in its text, once each, and the library's
--- are written under distinct names within a definition (checked of each of the
--- five, 2026-12-18), so a candidate whose text is the library's has binders that
+-- are written under distinct names within a definition (checked of @Date@), so a candidate whose text is the library's has binders that
 -- print distinct names; every name in it is exactly the declared name of a binder
 -- of its own or of a definition checked in turn, or is a builtin by unique; so it
 -- is bound to what the library's is, or the check refuses it. What it leaves to the
@@ -1433,8 +1418,8 @@ resolvesToKnown decides d = fmap mconcat (traverse one rs)
 -- backtick, a double quote or a backslash in it, up to the first @]@. Anything
 -- else that begins with a @[@ is not left out: the @[@ stays in the text as a
 -- character, and so does what follows, which is read as text; a @[@ with no @]@
--- after it stays too. The library's five definitions have annotations of letters,
--- spaces, @%name%@ and @/@ only (daydate.l4), so they are left out, and every
+-- after it stays too. The library's @Date@ has an annotation of letters, spaces,
+-- @%name%@ and @/@ only (daydate.l4), so it is left out, and every
 -- other kind is kept in the text, where the library's has no @[@, @]@, backslash
 -- or backtick from an annotation, so that text does not match.
 --
@@ -1460,7 +1445,7 @@ resolvesToKnown decides d = fmap mconcat (traverse one rs)
 -- closing @]@.)
 -- (Decided by Claude 2026-12-18, pending Meng's review: a faithful copy whose
 -- annotation has a @[@, a backslash, a backtick or a double quote is not
--- recognised, and its Date is refused as recursion.)
+-- recognised, and its Date is read as it is written.)
 normalisedDefinition :: Decide Resolved -> Text
 normalisedDefinition = normalisedText . prettyLayout
 
@@ -1506,33 +1491,9 @@ libraryDateDefinitions :: [Text]
 libraryDateDefinitions =
   [ Text.unwords
       [ "GIVEN day IS NUMBER month IS NUMBER year IS NUMBER GIVETH DATE DECIDE Date day month"
-      , "year AKA `Days to date` IS DATE_FROM_SERIAL OF (((jan1serial PLUS monthDays) PLUS day)"
-      , "MINUS 1) WHERE DECIDE jan1serial IS DATE_SERIAL OF (DATE_FROM_DMY OF 1, 1, year) DECIDE"
-      , "monthDays IS `Months since year start to days` OF month, year"
-      ]
-  , Text.unwords
-      [ "GIVEN month IS NUMBER year IS NUMBER GIVETH NUMBER DECIDE `Months since year start to"
-      , "days` month year IS IF (month LESS THAN 2) THEN (IF (month LESS THAN 1) THEN"
-      , "((`Months since year start to days` OF (month PLUS 12), (year MINUS 1)) MINUS"
-      , "(`Months since year start to days` OF 13, (year MINUS 1))) ELSE 0) ELSE"
-      , "((`Days in month` OF m, year) PLUS (`Months since year start to days` OF"
-      , "(month MINUS 1), year)) WHERE DECIDE m IS (FLOOR OF month) MINUS 1"
-      ]
-  , Text.unwords
-      [ "GIVEN month IS NUMBER year IS NUMBER GIVETH NUMBER DECIDE `Days in month` month year IS"
-      , "IF (m EQUALS 4 OR m EQUALS 6 OR m EQUALS 9 OR m EQUALS 11) THEN 30 ELSE (IF (m EQUALS 2)"
-      , "THEN (IF (`is leap year` OF y) THEN 29 ELSE 28) ELSE 31) WHERE DECIDE m IS 1 PLUS"
-      , "(((FLOOR OF month) MINUS 1) MINUS ((FLOOR OF ((month MINUS 1) DIVIDED BY `Months in a"
-      , "year`)) TIMES `Months in a year`)) DECIDE y IS (FLOOR OF year) PLUS (FLOOR OF (month"
-      , "DIVIDED BY `Months in a year`))"
-      ]
-  , Text.unwords
-      [ "GIVEN year IS NUMBER GIVETH BOOLEAN DECIDE `is leap year` year IS ((y MODULO 4) EQUALS 0"
-      , "AND (NOT (y MODULO 100) EQUALS 0)) OR (y MODULO 400) EQUALS 0 WHERE DECIDE y IS FLOOR OF"
-      , "year"
-      ]
-  , Text.unwords
-      [ "DECIDE `Months in a year` IS 12"
+      , "year AKA `Days to date` IS DATE_FROM_SERIAL OF ((firstOfMonth PLUS day) MINUS 1) WHERE"
+      , "DECIDE firstOfMonth IS DATE_SERIAL OF (DATE_FROM_DMY OF 1, ((monthsOn MODULO 12) PLUS 1),"
+      , "(year PLUS (FLOOR OF (monthsOn DIVIDED BY 12)))) DECIDE monthsOn IS (FLOOR OF month) MINUS 1"
       ]
   ]
 
@@ -2585,16 +2546,11 @@ lowerApp env cx r args
     pure (term (sApp sym (map (.val) ts)) (sApp dsym (map (.val) ts <> map (.def) ts)) resSort)
 
   -- The library's @Date day month year@ (see 'isLibraryDate'): its body goes
-  -- through a day number and through a rule that calls itself, once for each
-  -- month, which is refused as recursion; here it is the date whose day number
-  -- is that of the first of the month the month number names, plus the whole
-  -- part of the day, less one ('dayNumberDeclarations'). The lowering raises where
-  -- its year is not a whole number (the first thing the library's Date does is
-  -- DATE_FROM_DMY 1 1 year) and nowhere else: a day or a month that is a fraction
-  -- is floored. The evaluator itself stops, for a month of about 500,000 (measured
-  -- 2026-12-22: a value at 498,750, a stack overflow at 499,999), at its recursion
-  -- depth, where this has a value; the replay counts that as a limit and not as a
-  -- raise ("L4.Prove.Engine", isDepthStop).
+  -- through @DATE_FROM_DMY@, @MODULO@ and @FLOOR@ to the first of a month; here it
+  -- is the date whose day number is that of the first of the month the month number
+  -- names, plus the whole part of the day, less one ('dayNumberDeclarations'). The
+  -- lowering raises where its year is not a whole number (@DATE_FROM_DMY@ takes
+  -- it) and nowhere else: a day or a month that is a fraction is floored.
   libraryDate a b c = do
     useDates
     modify \st -> st { lsDays = True }

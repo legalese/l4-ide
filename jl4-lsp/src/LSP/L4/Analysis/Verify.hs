@@ -76,10 +76,11 @@ import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Print (prettyLayout)
 import L4.Cycles (libraryFile)
-import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReasons, refusalReasonsApart)
+import L4.Refusal (Refusals (..), placeholderDefinitions, refusalReachApart)
 import L4.Syntax
 import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
+import L4.Viz.AtomKey (isEffectful, mkKeyEnv)
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 
@@ -160,7 +161,7 @@ findingCount vr = length (concatMap reportFindings vr.decisionReports)
 mayRefuseFails :: VerifyReport -> Bool
 mayRefuseFails vr = vr.config.failOnMayRefuse && any failing vr.decisionReports
  where
-  failing d = not (null d.drRefusals) && not d.drPlaceholderOnly
+  failing d = not (null d.drRefusals)
 
 ----------------------------------------------------------------------------
 -- Result types
@@ -217,9 +218,9 @@ data DecisionReport = DecisionReport
     -- together
   , drRefusals  :: [Text]
     -- ^ the reason of each REFUSE that is written in it or in what it calls
-  , drPlaceholderOnly :: Bool
-    -- ^ every one of them is the prelude's @TBD@, a rule not yet written, which
-    -- does not fail a run under @--fail-on-may-refuse@
+  , drPlaceholders :: [Text]
+    -- ^ the reason of each placeholder it reaches: the prelude's @TBD@, a rule
+    -- not yet written, which is told apart from a refusal (ruling R7)
   }
 
 -- | Why a decision was not analysed. Never silently dropped: a decision this
@@ -246,12 +247,13 @@ noUnfolding = Unfolding 0 []
 instance Aeson.ToJSON DecisionReport where
   toJSON d = case d.drResult of
     Left why ->
-      Aeson.object
+      Aeson.object $
         [ "name" .= d.drName
         , "analysed" .= False
         , "reason" .= skipText why
         , "mayRefuse" .= d.drRefusals
         ]
+          <> placeholdersField
     Right a ->
       Aeson.object $
         [ "name" .= d.drName
@@ -267,6 +269,10 @@ instance Aeson.ToJSON DecisionReport where
         ]
           <> ["constant" .= literalText b | Just b <- [a.anConstant]]
           <> ["neverAnswers" .= True | a.anSilent]
+          <> placeholdersField
+   where
+    -- present only on a decision that reaches a placeholder
+    placeholdersField = ["placeholders" .= d.drPlaceholders | not (null d.drPlaceholders)]
 
 reportFindings :: DecisionReport -> [Finding]
 reportFindings d = either (const []) (.anFindings) d.drResult
@@ -278,13 +284,16 @@ reportFindings d = either (const []) (.anFindings) d.drResult
 analyseModule :: VerifyConfig -> Maybe Solver -> Maybe Text -> Rules.TypeCheckResult -> IO [DecisionReport]
 analyseModule cfg solver source tc =
   for (filter (wanted . decideName) (topLevelDecides tc)) \decide -> do
-    let why = refusals decide
-    report <- analyseDecide (if null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (null why)) cfg source tc callees decide
-    pure report { drRefusals = Set.toList why, drPlaceholderOnly = null (written decide).reasons }
+    -- a placeholder is a rule not yet written, and no refusal (ruling R7)
+    let MkRefusals why later = reachOf decide
+    report <- analyseDecide (if Set.null why then \_ -> pure Set.empty else silentIn decide) (together decide) (not (Set.null why)) cfg source tc callees decide
+    pure report { drRefusals = Set.toList why, drPlaceholders = Set.toList later }
  where
   modules = map (.module') (tc : Rules.transitiveDependencies tc)
-  refusals = refusalReasons modules
-  written = refusalReasonsApart (placeholderDefinitions libraryFile modules) modules
+  (reachOf, reachOfAtom) = refusalReachApart (placeholderDefinitions libraryFile modules) modules
+  -- a condition that reaches nothing but a placeholder is one more opaque
+  -- condition, which can be TRUE or FALSE
+  placeholder a = let MkRefusals why later = reachOfAtom a.expr in Set.null why && not (Set.null later)
   together decide silent sp = case solver of
     Just z3 | cfg.coalesceAtoms ->
       askTogether z3 cfg.effort program (decideName decide) (inputsOf decide) [ c | c@(v, _) <- conditionsIn sp, v `Set.notMember` silent ]
@@ -296,7 +305,7 @@ analyseModule cfg solver source tc =
   -- An atom that is told apart from another of the same term, by the
   -- definitions it reads or as I/O, is not one to a solver. A REFUSE is
   -- neither TRUE nor FALSE.
-  conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a) ]
+  conditionsIn sp = [ (v, a.expr) | v <- spaceOrder sp, Just a@Atom {key = KTerm _} <- [Map.lookup v sp.spAtoms], not (isRefusal a), not (placeholder a) ]
   program = programOf tc
   inputs = Map.fromList [ (getUnique r.called, map fst r.inputs) | r <- rulesOf tc ]
   inputsOf (MkDecide _ _ (MkAppForm _ n _ _) _) = Map.findWithDefault [] (getUnique n) inputs
@@ -392,9 +401,9 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
   returned = returnType tc body0
   isBoolean = returned == Just TC.booleanUnique
   constant = GR.literalBool body0
-  normal = skeletonOf (SkelOptions True (name <> "/normal"))
-  asWritten = skeletonOf (SkelOptions False (name <> "/written"))
-  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] False)
+  normal = skeletonOf (SkelOptions True (name <> "/normal") callees.effectful)
+  asWritten = skeletonOf (SkelOptions False (name <> "/written") callees.effectful)
+  skipped why = pure (DecisionReport name (Left why) noUnfolding 0 [] [])
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
   notBrokenDown =
@@ -414,7 +423,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
     , knMayRefuse = mayRefuse
     , knRuleAt = decideAt decide
     }
-  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] False
+  report meanings analysis unclear = DecisionReport name (Right analysis) (Unfolding (Map.size meanings.cmDefs) meanings.cmOpaque) unclear [] []
 
   deciding body = do
     let normalised = normal body
@@ -589,7 +598,7 @@ callMeanings cfg callees name sp0 =
     Nothing -> Left tooLongReason
     Just x' ->
       let tag = name <> "/call" <> tshow v
-          node = scopeAtoms tag x' (skeletonOf (SkelOptions False tag) x')
+          node = scopeAtoms tag x' (skeletonOf (SkelOptions False tag callees.effectful) x')
        in if nodeCount cfg.maxNodes node > cfg.maxNodes
             then Left ("its meaning has more than " <> tshow cfg.maxNodes <> " nodes (" <> cfg.surface.option "max-nodes" <> ")")
             else Right node
@@ -607,6 +616,9 @@ unfoldBudget = 200000
 data Callees = Callees
   { readable :: Map Unique Transform.Unfoldable
   , tooLong  :: Set Unique
+  , effectful :: Expr Resolved -> Bool
+    -- ^ whether a term reads or writes the ledger or the network, here or in a
+    -- rule of this module that it calls
   }
 
 -- | Every top-level DECIDE that returns a BOOLEAN, in this module and every
@@ -617,8 +629,10 @@ unfoldableRules tc0 =
   Callees
     { readable = Map.mapWithKey (\u (Transform.MkUnfoldable ps rhs) -> Transform.MkUnfoldable ps (zonkFor u rhs)) readsThrough
     , tooLong = Map.keysSet tooLongToRead
+    , effectful = isEffectful keys
     }
  where
+  keys = mkKeyEnv tc0.module'
   (readsThrough, tooLongToRead) =
     Map.partition (\(Transform.MkUnfoldable _ rhs) -> Transform.clausesReadThrough rhs) kept
   candidates = concatMap fromModule (tc0 : Rules.transitiveDependencies tc0)
@@ -764,6 +778,37 @@ satisfiable :: [BDQ.BoolExpr Int] -> Checks Bool
 satisfiable es = state \ck -> case BDQ.conjunctionIn es ck.ckBdd of
   (Just n, bdd) | Set.notMember n ck.ckImpossible -> (True, ck { ckBdd = bdd, ckMet = Set.insert n ck.ckMet })
   (_, bdd) -> (False, ck { ckBdd = bdd })
+
+-- A walk over a rule carries what must hold where it is as one formula already
+-- compiled, so that a check costs the same however much that is
+-- (legalese/l4-ide#1432). Each formula is compiled once.
+
+-- | The formula, compiled.
+hold :: Known -> Formula Int -> Checks BDQ.Held
+hold kn e = state \ck -> let (h, bdd) = BDQ.holdIn (lowerFormula kn.knDefs e) ck.ckBdd in (h, ck { ckBdd = bdd })
+
+-- | Both.
+both :: BDQ.Held -> BDQ.Held -> Checks BDQ.Held
+both a b = state \ck -> let (h, bdd) = BDQ.conjoinIn a b ck.ckBdd in (h, ck { ckBdd = bdd })
+
+-- | Does some input meet it? As 'satisfiable' asks of a conjunction.
+meets :: BDQ.Held -> Checks Bool
+meets h = state \ck ->
+  if BDQ.possible h && Set.notMember (BDQ.heldNode h) ck.ckImpossible
+    then (True, ck { ckMet = Set.insert (BDQ.heldNode h) ck.ckMet })
+    else (False, ck)
+
+-- | For each of these, the context and all the others: each from what comes
+-- before it and what comes after it, and not from the others one by one.
+besides :: BDQ.Held -> [BDQ.Held] -> Checks [BDQ.Held]
+besides ctx hs = do
+  before <- running ctx hs
+  after <- reverse <$> running BDQ.heldTrue (reverse hs)
+  zipWithM both before after
+ where
+  running acc = \case
+    [] -> pure []
+    h : rest -> (acc :) <$> (both acc h >>= \acc' -> running acc' rest)
 
 -- | How to learn which of these nodes no input makes TRUE.
 type Ask m = [BDQ.Branching Int] -> [BDQ.NodeId] -> m Reply
@@ -912,21 +957,21 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 -- part is needed at none of those places, and is then reported once.
 analyseBody :: Known -> Drawn -> Drawn -> Checks (Bool, [Finding])
 analyseBody kn normal written = do
-    whole <- sat [] body
+    whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
         [ mkFinding kn "unsat" False "body" body Nothing
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
-        (neverSaid, refusing) <- onlyRefuses
+        neverSaid <- neverAnswering
         top <- topTautology
         found <- counted =<< walk Normalised normal [] [] "body" body
         -- The limbs the normal form reports dead, for the walk over the rule
         -- as written not to report the same condition again.
         let deadLimbs = [ (f.findingSite, e) | (f, e) <- found, f.findingKind == "dead-branch" ]
         asWritten <- counted =<< walk AsWritten written deadLimbs [] "body" written.dBody
-        pure (neverSaid, top <> refusing <> map fst found <> map fst asWritten)
+        pure (neverSaid, top <> map fst found <> map fst asWritten)
  where
   body = normal.dBody
 
@@ -939,7 +984,7 @@ analyseBody kn normal written = do
              | Just checks <- Map.lookup p needed -> not <$> anyCheck checks
       _ -> pure True
 
-  sat ctx e = sat' kn (ctx <> [e])
+  sat ctx e = hold kn e >>= both ctx >>= meets
 
   isSeam FImplies {} = True
   isSeam _ = False
@@ -947,18 +992,21 @@ analyseBody kn normal written = do
   topTautology
     | isSeam body || not (interesting body) = pure []
     | otherwise = do
-        holdsSomewhereFalse <- sat [] (FNot body)
+        holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
           [ mkFinding kn "unreachable-outcome" True "body" body Nothing
-              (if kn.knMayRefuse
-                then "never FALSE: where it answers, it is TRUE"
-                else "TRUE for every input: its conditions do not affect the answer")
+              (answering kn (if kn.knMayRefuse
+                then "it is TRUE, never FALSE: its conditions do not affect the answer"
+                else "TRUE for every input: its conditions do not affect the answer"))
           | not holdsSomewhereFalse ]
 
   -- A rule's TRUE is an answer only where it is TRUE whatever is put for the
-  -- REFUSEs in it.
-  onlyRefuses
-    | Set.null kn.knRefusals = pure (False, [])
+  -- REFUSEs in it. A rule that can answer neither TRUE nor FALSE is said to
+  -- never answer, and that is all: a REFUSE is not modelled, it is one more
+  -- opaque condition, so no finding comes of it (REFUSES, option D, accepted by
+  -- Meng 2026-12-26).
+  neverAnswering
+    | Set.null kn.knRefusals = pure False
     | otherwise = do
         let answers e = satisfiable [ lowerFormula (Map.map (given b) kn.knDefs) (given b e) | b <- [True, False] ]
             given b = mapFormula \case
@@ -966,17 +1014,16 @@ analyseBody kn normal written = do
               x -> x
         answersTrue <- answers body
         answersFalse <- if answersTrue then pure True else answers (FNot body)
-        pure (not answersFalse,
-          [ mkFinding kn "unsat" False "body" body Nothing
-              "no input makes this rule TRUE: where it is not FALSE, it REFUSEs"
-          | not answersTrue, answersFalse ])
+        pure (not answersFalse)
 
   -- One walk over one drawing. Below an unsatisfiable conjunction, a dead limb
   -- or an unsatisfiable scope everything is entailed, so the walk stops there.
   walk
     :: Pass -> Drawn -> [(Text, Formula Int)] -> [Formula Int] -> Text
     -> Formula Int -> Checks [Met]
-  walk pass drawn dead = go []
+  walk pass drawn dead ctx0 site0 e0 = do
+    held <- traverse (hold kn) ctx0 >>= foldM both BDQ.heldTrue
+    go [] held site0 e0
    where
     normalised = pass == Normalised
     starts = if normalised then Map.empty else siteMap (.start) drawn.dNode
@@ -998,7 +1045,7 @@ analyseBody kn normal written = do
 
     -- Only CONTINGENT entailment is reported: a condition true on its own
     -- (@y OR NOT y@) is a different defect.
-    contingent e = sat [] (FNot e)
+    contingent e = sat BDQ.heldTrue (FNot e)
 
     -- Under an odd number of NOTs a conjunct reads as an alternative, and the
     -- normal form may already report it as a dead branch: then it is not
@@ -1010,21 +1057,22 @@ analyseBody kn normal written = do
         [ allChecks
             [ pure (seamPart ds == seamPart site)
             , pure (all (`elem` nv) (varsOf d))
-            , unsat [d] ei
-            , unsat [FNot d] (FNot ei)
+            , hold kn d >>= (`unsat` ei)
+            , hold kn (FNot d) >>= (`unsat` FNot ei)
             ]
         | (ds, d) <- dead ]
     seamPart = takeWhile (`elem` ["body", "scope", "requirement"]) . Text.splitOn "."
 
-    go :: [Int] -> [Formula Int] -> Text -> Formula Int -> Checks [Met]
+    go :: [Int] -> BDQ.Held -> Text -> Formula Int -> Checks [Met]
     go nv ctx site = \case
       e@(FAnd es) -> sat ctx e >>= \case
         False -> pure
           [ finding "unsat" False site e "these can never all hold at once here: a double bind"
           | normalised ]
-        True -> fmap (CanHold (placeAt site) :) . fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
+        True -> do
+         beside <- traverse (hold kn) es >>= besides ctx
+         fmap (CanHold (placeAt site) :) . fmap concat . for (zip3 [0 :: Int ..] es beside) $ \(i, ei, ctx') -> do
           let arm = site <> ".and[" <> tshow i <> "]"
-              ctx' = ctx <> [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
           entailed <- when'
             [ pure (not normalised)
             , pure (Map.member arm starts)
@@ -1034,53 +1082,56 @@ analyseBody kn normal written = do
             , unsat ctx' (FNot ei)
             ]
             [ finding "vacuous-guard" True arm ei
-                "already implied by the conditions beside it, so it excludes nothing" ]
+                (answering kn "already implied by the conditions beside it, so it excludes nothing") ]
           (met arm entailed <>) <$> go nv ctx' arm ei
-      FOr es -> fmap concat . for (zip [0 :: Int ..] es) $ \(i, ei) -> do
+      FOr es -> do
+       -- the context with every other alternative denied, for the rule as written
+       denied <- if normalised then pure (ctx <$ es) else traverse (hold kn . FNot) es >>= besides ctx
+       fmap concat . for (zip3 [0 :: Int ..] es denied) $ \(i, ei, others) -> do
         let arm = site <> ".or[" <> tshow i <> "]"
-            others = [ ej | (j, ej) <- zip [0 :: Int ..] es, j /= i ]
         covered <- when'
           [ pure (not normalised)
           , pure (Map.member arm starts)
           , pure (interesting ei)
-          , pure (not (null others))
+          , pure (length es > 1)
           , sat ctx ei
           , sat ctx (FNot (FOr es))
-          , unsat (ctx <> [ei]) (FNot (FOr others))
+          , unsat others ei
           ]
           [ finding "vacuous-guard" False arm ei
-              "already covered by the alternatives beside it, so it admits nothing new" ]
+              (answering kn "already covered by the alternatives beside it, so it admits nothing new") ]
         isDead <- allChecks [pure (interesting ei), unsat ctx ei]
         ((if isDead then covered else met arm covered) <>) <$>
           if isDead
             then pure
               [ finding "dead-branch" False arm ei
-                  "can never hold here; the rule reads the same without it"
+                  (answering kn "can never hold here; the rule reads the same without it")
               | normalised ]
             else go nv ctx arm ei
       FImplies scope req -> sat ctx scope >>= \case
         False -> pure
           [ finding "vacuous-guard" False (site <> ".scope") scope
-              "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)"
+              (answering kn "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)")
           | normalised ]
         True -> do
+          inside <- hold kn scope >>= both ctx
           breach <- when'
             [ pure normalised
             , pure (interesting req)
-            , unsat (ctx <> [scope]) req
+            , unsat inside req
             ]
             [ finding "unreachable-outcome" False site (FAnd [scope, req])
-                "nobody in scope can meet the requirement: everyone it reaches is in breach" ]
+                (answering kn "nobody in scope can meet the requirement: everyone it reaches is in breach") ]
           implied <- when'
             [ pure normalised
             , pure (interesting req)
             , contingent req
-            , unsat (ctx <> [scope]) (FNot req)
+            , unsat inside (FNot req)
             ]
             [ finding "unreachable-outcome" True site (FImplies scope req)
-                "the scope already implies the requirement, so the requirement adds nothing" ]
+                (answering kn "the scope already implies the requirement, so the requirement adds nothing") ]
           inScope <- go nv ctx (site <> ".scope") scope
-          inRequirement <- go nv (ctx <> [scope]) (site <> ".requirement") req
+          inRequirement <- go nv inside (site <> ".requirement") req
           pure (concat [breach, implied, inScope, inRequirement])
       -- Under a negation the polarity flips, and "dead branch" would come to
       -- mean its own opposite, so the normal form's walk stops. A redundant
@@ -1091,6 +1142,18 @@ analyseBody kn normal written = do
       FVar _ -> pure []
       FTrue -> pure []
       FFalse -> pure []
+
+-- | A finding that says a condition adds nothing reads the rule as if deleting
+-- it left what the rule answers as it was. A rule that may refuse can refuse
+-- for some inputs and answer for others, and deleting a condition can change
+-- which, so for such a rule the finding holds where the rule answers: it says
+-- so. That covers two findings more, which say what the rule evaluates to and
+-- which a refusal makes false (REFUSES, option D, accepted by Meng 2026-12-26,
+-- condition 2; which seven findings, decided by Claude, pending Meng's review).
+answering :: Known -> Text -> Text
+answering kn msg
+  | kn.knMayRefuse = "where the rule answers, " <> msg
+  | otherwise = msg
 
 -- | Every check holds: made in order, and only until one fails.
 allChecks :: Monad m => [m Bool] -> m Bool
@@ -1144,6 +1207,7 @@ verifyJson file vr =
           , "callsLeftOpaque" .= sum [ length r.drUnfolding.leftOpaque | r <- reports ]
           , "nestedNotVisited" .= nested
           , "mayRefuse" .= length [ () | r <- reports, not (null r.drRefusals) ]
+          , "placeholders" .= length [ () | r <- reports, not (null r.drPlaceholders) ]
           , "constants" .= length [ () | a <- analysed, isJust a.anConstant ]
           ]
     ]
@@ -1220,6 +1284,7 @@ verifyText style file vr =
       <> [ vr.config.surface.option "no-coalesce-atoms" <> ": every occurrence of a condition is its own atom, so only findings that need none repeated are shown"
          | not vr.config.coalesceAtoms ]
       <> [ r.drName <> (if either (const False) (.anSilent) r.drResult then " never answers, it always REFUSEs: " else " may REFUSE: ") <> Text.intercalate "; " (map oneLine r.drRefusals) | r <- reports, not (null r.drRefusals) ]
+      <> [ r.drName <> " reaches a rule not yet written (TBD): " <> Text.intercalate "; " (map oneLine r.drPlaceholders) | r <- reports, not (null r.drPlaceholders) ]
       <> [ vr.config.surface.option "fail-on-may-refuse" <> " is set, so the run fails." | mayRefuseFails vr ]
       <> [ "z3 could not say of " <> countOf r.drUnsettled "combination" <> " of conditions in " <> r.drName <> " whether an input meets it, so a finding can be missed (try " <> vr.config.surface.option "effort" <> " " <> tshow (10 * vr.config.effort) <> ")" | r <- reports, r.drUnsettled > 0 ]
       <> [ (if vr.compared then "" else

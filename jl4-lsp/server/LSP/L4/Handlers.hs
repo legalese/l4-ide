@@ -986,6 +986,7 @@ handlers evalConfig slots proofs recorder =
           mLoaded <- runAction "l4/obligations" ide $
             Load.load safely (toNormalizedUri p.textDocument._uri)
           case mLoaded of
+            Just loaded | Just why <- Obligations.obligationsRefusal loaded -> pure (Left (Failed why))
             Just loaded -> Obligations.listObligations cfg safely loaded <&> \case
               Left why -> Left (BadParams why)
               Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))

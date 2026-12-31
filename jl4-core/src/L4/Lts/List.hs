@@ -54,6 +54,7 @@ module L4.Lts.List
   , Standing (..)
   , reportOf
   , reportOfWith
+  , reportWith
   , reportFrom
     -- * A trace that is not in the file
   , freshTrace
@@ -172,14 +173,20 @@ data Standing
 -- written as a name or an expression is worked out when it is closed
 -- ('closedIn', smucclaw/l4-ide#1107), as @l4 explore@ works it out.
 reportOf :: Int -> Rig -> Trace -> IO (Maybe TraceReport)
-reportOf ahead rig tr = enabledSetWith (closedIn rig) rig tr >>= traverse \es -> do
+reportOf ahead rig = reportWith (closedIn rig) ahead rig
+
+-- | 'reportOf' with the deadline reader given, for the answers here and for
+-- every situation the look ahead comes to: @l4 lts@ gives 'closedInWith' the
+-- modules the file imports, so that a deadline naming an imported rule is held
+-- to what that rule reads.
+reportWith :: Closed -> Int -> Rig -> Trace -> IO (Maybe TraceReport)
+reportWith closed ahead rig tr = enabledSetWith closed rig tr >>= traverse \es -> do
   let rp = reportFrom tr es
   case rp.rpStanding of
-    InProgress | ahead > 0 -> (\a -> rp { rpAhead = Just a }) <$> lookAhead ahead rig tr es
+    InProgress | ahead > 0 -> (\a -> rp { rpAhead = Just a }) <$> lookAhead closed ahead rig tr es
     _ -> pure rp
 
--- | 'reportOf' with the deadline reader given: @l4 lts@ gives
--- 'closedInWith' the modules the file imports, once for all its traces.
+-- | 'reportWith' with no look ahead.
 reportOfWith :: Closed -> Rig -> Trace -> IO (Maybe TraceReport)
 reportOfWith closed rig tr = fmap (reportFrom tr) <$> enabledSetWith closed rig tr
 
@@ -408,6 +415,21 @@ passOverWords inst = \ case
   WrongParty    -> "it is not this party's to do"
   NoTaker       -> "no obligation in force took it"
 
+-- | The words of a deadline as they read for this modal. An obligation is due; a
+-- permission is open until its deadline passes, and a prohibition is in force
+-- until it does (main's words). Only the words differ: what the deadline does is
+-- the machine's.
+modalDue :: DeonticModal -> Text -> Text
+modalDue = \ case
+  DMay     -> said "open until" "open for" "open"
+  DMustNot -> said "in force until" "in force for" "in force"
+  _        -> id
+ where
+  said untilWord forWord bare =
+    Text.replace "— due " ("— " <> bare <> " ")
+      . Text.replace "— due within " ("— " <> forWord <> " ")
+      . Text.replace "— due by " ("— " <> untilWord <> " ")
+
 -- | One place on the norm plane, in words. The clock is what a residual
 -- countdown counts from, so the due date can be given absolutely; an
 -- obligation whose countdown has not started is dated from the confirmed
@@ -419,7 +441,7 @@ placementLine inst confirmed actions clock place = \ case
   InEffect n
     | n.lnEnding == Just LastDayCounts ->
         Text.unwords ("the last day" : map (Text.replace "due by " "") (dueWords n (place >>= \ ix -> lookup ix confirmed)))
-    | otherwise -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember <> endingWords n.lnEnding
+    | otherwise -> Text.unwords $ [ normLine actions place n ] <> map (modalDue n.lnModal) (dueWords n (place >>= \ ix -> lookup ix confirmed)) <> familyWords n.lnMember <> endingWords n.lnEnding
   Awaiting {awProgress} -> case awProgress of
     Nothing -> "the next step is held back until the group has acted (how many have is not known here)"
     Just p ->

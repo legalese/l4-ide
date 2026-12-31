@@ -17,6 +17,7 @@ module LSP.L4.Analysis.Obligations
   , defaultObligationsConfig
   , ObligationsReport (..)
   , listObligations
+  , obligationsRefusal
   , obligationsJson
   , obligationsText
   ) where
@@ -27,9 +28,10 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
 
 import L4.Annotation (emptyAnno)
-import L4.EvaluateLazy (EvalConfig (..))
-import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, notTried, outsetOf, renderReports, reportJson, reportOf)
-import L4.Lts.WhatIf (Rig (..), Trace, isContractType, tracesOf)
+import L4.EvaluateLazy (EvalConfig (..), skipLedgerDisplay)
+import L4.Lts.Explore (readsNormLogRefusal)
+import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, notTried, outsetOf, renderReports, reportJson, reportWith)
+import L4.Lts.WhatIf (Rig (..), Trace, closedInWith, isContractType, tracesOf)
 import L4.Prove.Lower (FreeVar (..), Goal (..), Input (..), Obligation (..), ProveEnv (..), lowerObligation)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Values (SampleValue (..), proofSamples)
@@ -64,6 +66,16 @@ data ObligationsReport = ObligationsReport
   , leftOut :: [LeftOut]
   }
 
+-- | Why nothing of this file can be listed: it, or a module it imports, reads
+-- the norm log, which is answered inside a run that the replay of a step does
+-- not start, so what was listed would not be true.
+obligationsRefusal :: Loaded -> Maybe Text
+obligationsRefusal loaded
+  | any (moduleReadsNormLog . (.module')) (tc : Rules.transitiveDependencies tc) = Just (readsNormLogRefusal "l4 lts")
+  | otherwise = Nothing
+ where
+  tc = loaded.checked
+
 -- | List what the configuration asks for. 'Left' for a contract it names that
 -- the file does not have.
 listObligations :: ObligationsConfig -> EvalConfig -> Loaded -> IO (Either Text ObligationsReport)
@@ -77,13 +89,19 @@ listObligations cfg evalConfig' loaded = case traverse (freshTrace tc.entityInfo
  where
   tc = loaded.checked
   program = programOf tc
-  evalConfig = evalConfig' { safeMode = evalConfig'.safeMode || cfg.everyContract }
+  imported = map (.module') (Rules.transitiveDependencies tc)
+  -- what a run records is not printed here, so it is not worked out to be shown
+  evalConfig = skipLedgerDisplay evalConfig' { safeMode = evalConfig'.safeMode || cfg.everyContract }
   -- each situation is the contract run again, and each run makes every request
   ahead | not evalConfig.safeMode, any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems program.peDecides ] = 0
         | otherwise = cfg.ahead
   list :: (Module Resolved, Trace) -> IO (Maybe TraceReport)
-  list (m, tr) = reportOf ahead MkRig
-    { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m } tr
+  -- a deadline written as a name or an expression is held to what it reads in
+  -- the imported modules too
+  list (m, tr) = reportWith (closedInWith imported rig) ahead rig tr
+   where
+    rig = MkRig
+      { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m }
 
   atOutset r
     | null r.inputs = (, False) <$> start r []

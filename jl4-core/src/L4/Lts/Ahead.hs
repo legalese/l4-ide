@@ -73,8 +73,8 @@ data Situation = MkSituation
 
 -- | Look ahead of a trace in progress, at so many situations at most. The
 -- first is the one the caller has looked at already.
-lookAhead :: Int -> Rig -> Trace -> EnabledSet -> IO Ahead
-lookAhead most rig tr start = summary <$> visit IntMap.empty Map.empty 1 0 (0, 0, 0) 0 [] start.esOutcomes
+lookAhead :: Closed -> Int -> Rig -> Trace -> EnabledSet -> IO Ahead
+lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 0 (0, 0, 0) 0 [] start.esOutcomes
  where
   -- the queue is in the order of deadlines passed, then steps taken
   visit :: IntMap Situation -> Map (Int, Int, Int) (Int, [Outcome]) -> Int -> Int -> (Int, Int, Int) -> Int -> [Outcome] -> [Outcome] -> IO (Bool, Int, IntMap Situation)
@@ -90,7 +90,7 @@ lookAhead most rig tr start = summary <$> visit IntMap.empty Map.empty 1 0 (0, 0
       -- a situation not looked into counts against the number as one that is,
       -- since finding out that it is crowded is a run of the contract too
       | IntMap.size seen + crowded >= most -> pure (False, crowded, seen)
-      | otherwise -> uncurry (enabledSetUpTo aheadMostOwed) (after' path) >>= \case
+      | otherwise -> uncurry (enabledSetUpTo closed aheadMostOwed) (after' path) >>= \case
           Nothing -> next seen queue' unused crowded
           Just (Left _) -> next seen queue' unused (crowded + 1)
           Just (Right es) -> visit seen queue' unused crowded (missed, steps, here) before path es.esOutcomes

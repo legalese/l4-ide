@@ -2694,14 +2694,15 @@ enabledSetWith closed rig tr = positionWith closed rig tr >>= \ case
     outcomes <- for cands (tryCandidate rig tr pos)
     pure (Just MkEnabledSet {esPosition = pos, esOutcomes = outcomes})
 
--- | 'enabledSet' of a position that has at most this many obligations in force.
--- 'Left' how many it has where there are more, and nothing is tried there.
-enabledSetUpTo :: Int -> Rig -> Trace -> IO (Maybe (Either Int EnabledSet))
-enabledSetUpTo most rig tr = positionWith literalOnly rig tr >>= traverse \ pos ->
+-- | 'enabledSetWith' of a position that has at most this many obligations in
+-- force. 'Left' how many it has where there are more, and nothing is tried
+-- there.
+enabledSetUpTo :: Closed -> Int -> Rig -> Trace -> IO (Maybe (Either Int EnabledSet))
+enabledSetUpTo closed most rig tr = positionWith closed rig tr >>= traverse \ pos ->
   case length pos.posMarking of
     n | n > most -> pure (Left n)
     _ -> do
-      cands <- candidatesWith literalOnly rig tr pos
+      cands <- candidatesWith closed rig tr pos
       outcomes <- for cands (tryCandidate rig tr pos)
       pure (Right MkEnabledSet {esPosition = pos, esOutcomes = outcomes})
 

@@ -416,11 +416,14 @@ sampleValues ob = map (.svExpr) . samplesOver ob Set.empty (nubOrd (0 : concat [
 -- then a few whose place in the month or the year is an edge, such as those
 -- that a month or a year later is a day there is not, and last those where a
 -- rule of dates most often goes wrong: 1900, which has no 29 February, year 0,
--- which has one, and a year before it.
+-- which has one, and a year before it. After those come the edges that
+-- "L4.Prove.Sample" lists ('dateOrder' of no written date): leap and common
+-- ends of February, ends of years, 1900 and 2000, and year 0 and the years
+-- before it, -4 among them.
 sampleDates :: Obligation -> [Integer]
-sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial [(2025, 1, 15), (2024, 2, 29), (2025, 1, 31), (2025, 12, 31), (2000, 1, 1), (1900, 2, 28), (0, 2, 29), (-1, 12, 31)])
+sampleDates ob = nubOrd (concat [ [n, n - 1, n + 1] | n <- ob.obDates ] <> map serial ([(2025, 1, 15), (2024, 2, 29), (2025, 1, 31), (2025, 12, 31), (2000, 1, 1), (1900, 2, 28), (0, 2, 29), (-1, 12, 31)] <> [ (y, m, d) | (d, m, y) <- dateOrder [] ]))
  where
-  serial (y, m, d) = serialOfDay (Time.fromGregorian y m d)
+  serial (y, m, d) = serialOfDay (Time.fromGregorian y (fromInteger m) (fromInteger d))
 
 -- | The strings tried: one the rules do not write, then each they do, and
 -- where they put strings in order, one on either side of each.
