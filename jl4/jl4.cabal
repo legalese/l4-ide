@@ -270,6 +270,7 @@ test-suite l4-cli-test
     CliTest.OutputBytes
     CliTest.Prove
     CliTest.RecordUpdate
+    CliTest.Returned
     CliTest.UnknownNames
     CliTest.Yscript
     Paths_jl4

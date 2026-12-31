@@ -1,0 +1,6 @@
+-- A claim that holds at every x, so that no value tried refutes it and the stand-in solver is asked. It
+-- answers that the claim is FALSE at x = 2, and the #ASSERT below says that it is TRUE there.
+ASSUME x IS A NUMBER
+
+#ASSERT x PLUS 1 GREATER THAN x
+#ASSERT 2 PLUS 1 GREATER THAN 2
