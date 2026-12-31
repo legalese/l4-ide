@@ -89,7 +89,7 @@ import System.Exit (ExitCode (..))
 import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
+import L4.Coverage.Rungs (Condition (..), LiteralArm (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
 import L4.Desugar (carameliseExpr, carameliseExprByUnique)
 import L4.Elaborate (elaborateExprs)
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
@@ -488,8 +488,10 @@ coverTargetWith ce t = do
   pointOf c = CoverPoint
     { cpCondition = c
     , cpReads = conditionReads c
-    , cpText = maybe (exprText source c.expr <> meaning c) patternText c.matches
-    , cpRange = rangeOf c.expr <|> (c.matches >>= rangeOf . snd) }
+    , cpText = case (c.literalArm, c.expr) of
+        (Just (LiteralArm _ written), Equals _ scrut _) -> exprText source scrut <> " EQUALS " <> exprText source written
+        _ -> maybe (exprText source c.expr <> meaning c) patternText c.matches
+    , cpRange = (c.literalArm >>= \(LiteralArm arm _) -> arm) <|> rangeOf c.expr <|> (c.matches >>= rangeOf . snd) }
   patternText (scrut, p) = exprText source scrut <> " IS " <> oneLine (prettyLayout p)
   meaning c = maybe "" (\e -> " (" <> clipText 80 (exprText source e) <> ")") (meaningOf c)
 

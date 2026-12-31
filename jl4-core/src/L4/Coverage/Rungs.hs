@@ -16,6 +16,7 @@
 -- fewer: those outside the answers, or the conditions as written ('rungsOf').
 module L4.Coverage.Rungs
   ( Condition (..)
+  , LiteralArm (..)
   , Place (..)
   , conditionsOf
   , rungsOf
@@ -35,7 +36,8 @@ import qualified Data.Text as Text
 import Optics (gplate, toListOf)
 
 import L4.Analysis.Skeleton (AtomKey, atomKey)
-import L4.Annotation (emptyAnno)
+import L4.Annotation (emptyAnno, rangeOf)
+import L4.Parser.SrcSpan (SrcRange)
 import L4.Desugar (carameliseExprByUnique, carameliseNodeByUnique)
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
@@ -48,8 +50,15 @@ data Condition = Condition
   , expr     :: Expr Resolved
   , matches  :: Maybe (Expr Resolved, Pattern Resolved)
     -- ^ for an arm of a CONSIDER, what is looked at and the arm's pattern
+  , literalArm :: Maybe LiteralArm
+    -- ^ for a WHEN that names a number or a text, where to say it is
   , place    :: Place
   }
+
+-- | Where a WHEN that names a number or a text is, and that number or text as
+-- it is written. Its condition is the comparison the WHEN makes, which is
+-- written nowhere.
+data LiteralArm = LiteralArm (Maybe SrcRange) (Expr Resolved)
 
 -- | Where in the decision a condition is.
 data Place
@@ -68,7 +77,7 @@ data Around
 
 -- | A condition, keeping only what it needs from around it.
 condition :: [Around] -> Place -> Maybe (Expr Resolved, Pattern Resolved) -> Expr Resolved -> Condition
-condition sc at m e = Condition { around = fst (needed sc e), expr = e, matches = m, place = at }
+condition sc at m e = Condition { around = fst (needed sc e), expr = e, matches = m, literalArm = Nothing, place = at }
 
 -- | What an expression needs from around it, and every name it then reads.
 needed :: [Around] -> Expr Resolved -> ([Around], Set Unique)
@@ -198,6 +207,7 @@ conditionsOf boolean = (`evalState` Set.empty) . answer [] Ahead boolean
   choosing sc at isTest choice = (<>) <$> (concat <$> traverse arm choice.arms) <*> maybe (pure []) (\(more, e) -> answer (sc <> more) (max at InAnswer) isTest e) choice.rest
    where
     arm (Test c, e) = (<>) <$> test sc at c <*> answer sc (max at InAnswer) isTest e
+    arm (Compare written c, e) = (<>) . map (\k -> k { literalArm = Just written }) <$> test sc at c <*> answer sc (max at InAnswer) isTest e
     arm (Match scrut p, e) = (condition sc at (Just (scrut, p)) (isMatch scrut p) :) <$> answer (sc <> [Matching scrut p]) (max at InAnswer) isTest e
 
   contract = \case
@@ -219,11 +229,15 @@ rungsOf boolean = go Set.empty []
     LetIn _ ds e -> go seen (sc <> [Locals ds]) e
     App _ r [] | Just e <- definition r -> go (Set.insert (getUnique r) seen) sc e
     e | boolean, (base, provisos@(_ : _)) <- peelProvisos e -> map (whole sc) (base : provisos)
-      | Just choice <- choiceOf False e -> [ case t of Test c -> whole sc c; Match s p -> condition sc Ahead (Just (s, p)) (isMatch s p) | (t, _) <- choice.arms ]
+      | Just choice <- choiceOf False e -> map (rung . fst) choice.arms
       | boolean -> [ whole sc e | isNothing (GR.literalBool e) ]
       | otherwise -> snd (foldl' next (seen, []) (toList e))
    where
     whole around' = condition around' Ahead Nothing
+    rung = \case
+      Test c -> whole sc c
+      Compare written c -> (whole sc c) { literalArm = Just written }
+      Match s p -> condition sc Ahead (Just (s, p)) (isMatch s p)
     next (seen', acc) r = case definition r of
       Just e | Set.notMember (getUnique r) seen' ->
         let seen'' = Set.insert (getUnique r) seen' in (seen'', acc <> go seen'' sc e)
@@ -239,6 +253,8 @@ data Choice = Choice
 
 data Lead
   = Test (Expr Resolved)
+  -- | the comparison a WHEN of a number or a text makes
+  | Compare LiteralArm (Expr Resolved)
   | Match (Expr Resolved) (Pattern Resolved)
 
 -- | An @IF@, a @BRANCH@ or a @CONSIDER@ as a choice. A @CONSIDER@ of literals is
@@ -251,7 +267,7 @@ choiceOf isTest e = case e of
   Consider ann scrut branches
     | (firsts, [MkBranch _ (Otherwise _) oth]) <- splitAt (length branches - 1) branches
     , Just literals@(_ : _) <- traverse literal firsts ->
-        Just (Choice [ (Test (Equals ann scrut (Lit ann l)), b) | (l, b) <- literals ] (Just ([], oth)))
+        Just (Choice [ (Compare written (Equals ann scrut (Lit ann l)), b) | (written, l, b) <- literals ] (Just ([], oth)))
     | isTest, Just rows <- GR.normaliseGuarded e -> Just (Choice [ (Test c, b) | (c, b) <- rows.grRows ] (([],) <$> rows.grOtherwise))
     | otherwise -> case patterns scrut branches of
         Choice [] Nothing -> Nothing
@@ -259,7 +275,7 @@ choiceOf isTest e = case e of
   _ -> Nothing
  where
   literal = \case
-    MkBranch _ (When _ (PatLit _ l)) b -> Just (l, b)
+    MkBranch arm (When _ (PatLit written l)) b -> Just (LiteralArm (rangeOf arm) (Lit written l), l, b)
     _ -> Nothing
   -- what comes after a pattern that matches everything is never read
   patterns scrut = \case
