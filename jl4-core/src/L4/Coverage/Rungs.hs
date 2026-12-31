@@ -36,7 +36,7 @@ import Optics (gplate, toListOf)
 
 import L4.Analysis.Skeleton (AtomKey, atomKey)
 import L4.Annotation (emptyAnno)
-import L4.Desugar (carameliseExpr, carameliseNode)
+import L4.Desugar (carameliseExprByUnique, carameliseNodeByUnique)
 import L4.Syntax
 import qualified L4.TypeCheck.Environment as TC
 import qualified L4.Viz.GuardedRows as GR
@@ -108,7 +108,7 @@ type ConditionKey = AtomKey
 conditionKey :: Condition -> ConditionKey
 conditionKey c = atomKey (over (gplate @Resolved) numbered whole)
  where
-  whole = carameliseExpr (foldr (\case Matching s p -> matching s p Nothing; Locals _ -> id) c.expr c.around)
+  whole = carameliseExprByUnique (foldr (\case Matching s p -> matching s p Nothing; Locals _ -> id) c.expr c.around)
   places = Map.fromList (zip (nubOrd ([ u | Matching _ p <- c.around, u <- bound p ] <> maybe [] (bound . snd) c.matches)) [1 :: Int ..])
   numbered r = case Map.lookup (getUnique r) places of
     Just n -> OutOfScope TC.trueUnique (MkName emptyAnno (NormalName (Text.pack (show n))))
@@ -168,7 +168,7 @@ conditionsOf boolean = (`evalState` Set.empty) . answer [] Ahead boolean
 
   -- what is TRUE or FALSE: what AND, OR, NOT and IMPLIES join, each by itself
   test :: [Around] -> Place -> Expr Resolved -> State (Set (Bool, Unique)) [Condition]
-  test sc at e0 = case carameliseNode e0 of
+  test sc at e0 = case carameliseNodeByUnique e0 of
     Where _ e ds -> test (sc <> [Locals ds]) at e
     LetIn _ ds e -> test (sc <> [Locals ds]) at e
     And _ a b -> both a b
@@ -277,6 +277,6 @@ isMatch scrut p = matching scrut p (Just (App emptyAnno TC.falseRef [])) (App em
 
 -- | @c AND NOT d1 AND NOT d2 …@ as @(c, [d1, d2, …])@.
 peelProvisos :: Expr Resolved -> (Expr Resolved, [Expr Resolved])
-peelProvisos e = case carameliseNode e of
-  And _ a b | Not _ d <- carameliseNode b -> second (<> [d]) (peelProvisos a)
+peelProvisos e = case carameliseNodeByUnique e of
+  And _ a b | Not _ d <- carameliseNodeByUnique b -> second (<> [d]) (peelProvisos a)
   _ -> (e, [])

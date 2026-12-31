@@ -55,7 +55,7 @@ import Control.Applicative ((<|>))
 import Optics (gplate, toListOf)
 
 import L4.Annotation
-import L4.Desugar (carameliseExpr)
+import L4.Desugar (carameliseExprByUnique)
 import L4.Lexer (PosToken (..), TokenType (..), TSymbols (..), TKeywords (..))
 import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Print (prettyLayout)
@@ -129,9 +129,10 @@ data SkelOptions = SkelOptions
 --
 -- The type checker turns each operator into a call to a builtin function
 -- (@AND@ into @__AND__@), so the expression is caramelised first, as the ladder
--- diagram does ('carameliseExpr'): its operators are operators again.
+-- diagram does ('carameliseExprByUnique'): its operators are operators again, and
+-- a rule's own definition of one is still a call to that definition.
 skeletonOf :: SkelOptions -> Expr Resolved -> Node
-skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
+skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
  where
   top :: Expr Resolved -> State Int Node
   top = \case
@@ -337,7 +338,7 @@ nodeCount budget root = go 0 [root]
 -- only as far as the budget. A row of a BRANCH counts as one node here and
 -- may be more once drawn, so this count is never more than 'nodeCount''s.
 normalFormWithin :: Int -> Expr Resolved -> Bool
-normalFormWithin budget e0 = count 0 (sides (carameliseExpr e0)) <= budget
+normalFormWithin budget e0 = count 0 (sides (carameliseExprByUnique e0)) <= budget
  where
   sides = \case
     Where _ e _ -> sides e
