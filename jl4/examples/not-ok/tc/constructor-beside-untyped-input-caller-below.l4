@@ -1,0 +1,12 @@
+-- legalese/l4-ide#1567. Twin of -caller-above.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN foo
+`r` foo MEANS foo 3
+
+`c` MEANS `r` 5
+
+#EVAL `c`

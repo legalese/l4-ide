@@ -1,0 +1,4 @@
+-- The library of local-two-meanings-imported.l4: one meaning of `a`, a number.
+
+GIVETH A NUMBER
+`a` MEANS 5

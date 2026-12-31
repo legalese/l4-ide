@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. Twin of -above: the rule read is defined below.
+
+DECLARE Holiday IS ONE OF `New Year`, `Labour Day`
+DECLARE `Day of a holiday` IS ONE OF
+    `does not arise for you`
+    `the holiday` HAS `when it falls` IS A STRING
+
+GIVETH A `Day of a holiday`
+`beside a local` MEANS `the holiday` "1 March"
+    WHERE
+        GIVETH A Holiday
+        `the holiday` MEANS `labour day`
+
+`labour day` MEANS `Labour Day`
+
+#EVAL `beside a local`

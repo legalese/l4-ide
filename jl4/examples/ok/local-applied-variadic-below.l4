@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. A constructor with one LIST field does not take
+-- the inputs from a WHERE local of its name: 3, as its twin -above.
+DECLARE R IS ONE OF
+    none
+    foo HAS items IS A LIST OF NUMBER
+
+`r` MEANS foo 1 2
+    WHERE
+        foo MEANS add2
+
+add2 MEANS GIVEN a, b YIELD a + b
+
+#EVAL `r`

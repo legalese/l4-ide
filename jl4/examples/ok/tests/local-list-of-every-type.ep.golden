@@ -1,0 +1,15 @@
+-- legalese/l4-ide#1567. A list of every type is still no function, so the local
+-- does not hide the field where the name has an input after it: the answer is
+-- the field, 7.
+
+DECLARE P HAS foo IS A NUMBER
+
+GIVEN p IS A P
+GIVETH A NUMBER
+`r` p MEANS foo p
+    WHERE
+        GIVEN a IS A TYPE
+        GIVETH A LIST OF a
+        foo MEANS EMPTY
+
+#EVAL `r` (P OF 7)

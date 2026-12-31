@@ -1,0 +1,17 @@
+-- legalese/l4-ide#1567. The WHERE local reads a name that has two meanings, a
+-- number and a function. Only the function can be applied, so the local is that
+-- one and the answer is 4: the constructor does not come into it.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH A NUMBER
+`a` MEANS 5
+
+GIVETH A FUNCTION FROM NUMBER TO NUMBER
+`a` MEANS GIVEN n YIELD n + 1
+
+`r` MEANS foo 3 WHERE foo MEANS `a`
+
+#EVAL `r`

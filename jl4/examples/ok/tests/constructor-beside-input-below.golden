@@ -1,0 +1,9 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+constructor-beside-input-below.l4:4:1-35:
+  `the holiday` OF "1 January"
+constructor-beside-input-below.l4:5:1-46:
+  `the holiday` OF "1 March"
+constructor-beside-input-below.l4:6:1-23:
+  `the holiday` OF "1 March"

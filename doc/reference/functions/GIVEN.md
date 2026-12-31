@@ -54,6 +54,31 @@ GIVETH A NUMBER
 
 With `WITH`, the inputs can be given in any order. Put the call in parentheses when an operator follows it, as in the `#ASSERT`. This works only for a function with a `GIVEN`; a value declared with [ASSUME](../types/ASSUME.md) cannot be given a value this way.
 
+### An input with the same name as something else
+
+Inside a rule, a name that is one of the rule's inputs means that input.
+There is one exception. Where the name is followed by inputs of its own, it cannot mean an input whose type is not a function, so L4 looks at the definitions of that name outside the rule and takes the one that fits:
+
+```l4
+DECLARE Reason IS ONE OF
+    notice HAS days IS A NUMBER
+    other
+
+GIVEN notice IS A BOOLEAN
+GIVETH A Reason
+`why` notice MEANS IF notice THEN notice 3 ELSE other
+
+#EVAL `why` TRUE
+```
+
+In `IF notice`, the name is the input. In `notice 3`, it is the `notice` of `Reason`, and the result is `notice OF 3`.
+If two definitions outside the rule fit, L4 refuses the file and asks which one is meant ([`check/ambiguous-identifier`](../errors/README.md#check-ambiguous-identifier)).
+
+This goes by the type you wrote. An input with no type keeps its name everywhere, because it might be a function.
+In the body of a rule, a name defined with `WHERE` follows the same rule: with a `GIVETH` that is not a function, `notice 3` can mean the `notice` of `Reason`; without a `GIVETH`, the name keeps its local meaning.
+A name defined with `LET` always keeps its local meaning there, because no type can be written on it.
+When a file fails because of a name kept in this way, L4 says at the name what to write ([the note](../errors/README.md#check-outside-meaning-not-taken)).
+
 ### Type parameters
 
 An input of type `TYPE` makes the function work for any type:
