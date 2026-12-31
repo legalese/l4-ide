@@ -82,6 +82,7 @@ import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.UnknownNames as UnknownNames
 import qualified CliTest.Coverage as Coverage
 import qualified CliTest.Ports as Ports
+import qualified CliTest.PortsProve as PortsProve
 import qualified CliTest.CoverageDates as CoverageDates
 import qualified CliTest.CoverageDayNumbers as CoverageDayNumbers
 import qualified CliTest.BreachText as BreachText
@@ -11229,6 +11230,7 @@ spec bin = do
   Coverage.spec bin
   Verify.spec bin
   Ports.spec bin
+  PortsProve.spec bin
   Lts.spec bin
   CoverageDates.spec bin
   CoverageDayNumbers.spec bin
