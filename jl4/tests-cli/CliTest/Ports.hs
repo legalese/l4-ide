@@ -5,7 +5,7 @@ module CliTest.Ports (spec) where
 
 import Control.Monad (forM_)
 import Data.Aeson (Value)
-import Data.List (isInfixOf, isPrefixOf)
+import Data.List (isInfixOf, isPrefixOf, nub, sort)
 import System.IO.Temp (withSystemTempDirectory)
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -147,6 +147,39 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       code `shouldBe` ExitSuccess
       counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
       fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (12000000000 :: Integer))
+
+  -- A WHEN that is only a name matches whatever is left. The walk over the
+  -- conditions did not end on it, so the run has little memory and time to do it in.
+  it "coverage: ends on a CONSIDER whose last WHEN is only a name" $ do
+    done <- timeout (60 * 1000000) $
+      runL4WithEnvExtra [("GHCRTS", "-M1g")] bin ["coverage", "--all", "--json", fixtureDir </> "ports-when-only-a-name.l4"]
+    fmap (\(Output code _ _) -> code) done `shouldBe` Just ExitSuccess
+    (_, report) <- jsonRun run ["coverage", "--all", "--json", fixtureDir </> "ports-when-only-a-name.l4"]
+    let answers name = nub (sort [ a | b <- arrayAt "buckets" (decision report name), w <- arrayAt "witnesses" b, Just a <- [stringAt "answer" w] ])
+    answers "`fee by colour`" `shouldBe` ["1", "2"]
+    -- the name stands for what is looked at, in a condition of its own arm too
+    answers "`fee by number`" `shouldBe` ["5", "7", "8"]
+    answers "`large, by its other name`" `shouldBe` ["FALSE", "TRUE"]
+
+  -- A rule's own meaning for an operator is not the built-in one's.
+  it "verify: does not take a rule's own operator for the built-in one" $ do
+    forM_ ["ports-own-operators.l4", "ports-own-order-of-dates.l4"] \file -> do
+      (ran, _, _) <- run Nothing ["run", fixtureDir </> file]
+      (file, ran) `shouldBe` (file, ExitSuccess)
+      (_, report) <- verifyJson [fixtureDir </> file]
+      (file, [ (name, kind) | d <- decisionsIn report, Just name <- [stringAt "name" d], f <- arrayAt "findings" d, Just kind <- [stringAt "kind" f], kind == "unsat" ])
+        `shouldBe` (file, [])
+
+  it "verify: still reads the date library's order as the calendar's" $ do
+    (ran, _, _) <- run Nothing ["run", fixtureDir </> "ports-library-order-of-dates.l4"]
+    ran `shouldBe` ExitSuccess
+    (_, report) <- verifyJson [fixtureDir </> "ports-library-order-of-dates.l4"]
+    [ stringAt "kind" f | f <- findingsIn report "`later in the same year`" ] `shouldBe` [Just "unsat"]
+
+  it "coverage, verify: a rule with an @nlg line is found, and reported, by its name alone" $
+    forM_ [["coverage", "--json"], ["verify", "--format", "json"]] \args -> do
+      (code, report) <- jsonRun run (args <> ["--decision", "in order", fixtureDir </> "ports-rule-with-nlg.l4"])
+      (args, code, map (stringAt "name") (decisionsIn report)) `shouldBe` (args, ExitSuccess, [Just "`in order`"])
 
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]
