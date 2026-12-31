@@ -20,6 +20,7 @@ module LSP.L4.Analysis.Load
   , programOf
   , Rule (..)
   , rulesOf
+  , contractRules
   , reachedBodies
   ) where
 
@@ -39,6 +40,7 @@ import LSP.L4.Rules (TypeCheckResult (..))
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
+import L4.Lts.WhatIf (isContractType)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Lower (Input (..), ProveEnv (..), mkProveEnv)
 import L4.Syntax
@@ -53,6 +55,8 @@ data Loaded = Loaded
     -- ^ what its imports evaluate to
   , leftOut     :: [LeftOut]
     -- ^ in the order they are written; empty for a file that checks
+  , written     :: TypeCheckResult
+    -- ^ the file with what is left out, to say where in it a thing is
   }
 
 -- | A declaration or directive that is not analysed.
@@ -70,7 +74,7 @@ load :: EvalConfig -> NormalizedUri -> Action (Maybe Loaded)
 load evalConfig uri = Shake.use Rules.TypeCheck uri >>= traverse \tc -> liftIO do
   let (rest, out) = soundPart tc
   env <- evaluateImports evalConfig id rest
-  pure Loaded { checked = rest, importEnv = env, leftOut = out }
+  pure Loaded { checked = rest, importEnv = env, leftOut = out, written = tc }
 
 -- | The files a file imports, directly or not, in the order they need one
 -- another: what a file imports is all it lists, so one that imports another
@@ -226,6 +230,10 @@ rulesOf tc =
     (MkOptionallyTypedName _ g mty : gs', _) -> (nubOrdOn getUnique (g : take 1 as), mty) : zipLongest gs' (drop 1 as)
     ([], a : as') -> ([a], Nothing) : zipLongest [] as'
     ([], []) -> []
+
+-- | The rules of a file that return a contract, by the unique of their name.
+contractRules :: TypeCheckResult -> Set Unique
+contractRules tc = Set.fromList [ getUnique r.called | r <- rulesOf tc, maybe False (isContractType tc.entityInfo) r.returns ]
 
 -- | The bodies of a rule and of every rule it reads, directly or not.
 reachedBodies :: ProveEnv -> Rule -> [Expr Resolved]

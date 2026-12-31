@@ -1,4 +1,5 @@
 import type {
+  DutyTree,
   L4RpcRequestType,
   Ontology,
   L4RpcNotificationType,
@@ -116,6 +117,27 @@ export interface AskShowOnLadderMessage {
 
 export const AskShowOnLadder: NotificationType<AskShowOnLadderMessage> = {
   method: 'askShowOnLadder',
+}
+
+/*************************************************************
+                      Duty tree
+**************************************************************/
+
+/** The tree the Duty tree tab draws, sent when it opens and after each edit. */
+export interface DutyTreeInfo {
+  uri: string
+  /** The file's name, for the line of the #TRACE in the bar. */
+  file: string
+  tree: DutyTree
+}
+
+export const ShowDutyTree: RequestType<DutyTreeInfo, RenderAsLadderResponse> = {
+  method: 'showDutyTree',
+}
+
+/** From the Duty tree tab: show this #TRACE of the contract. */
+export const DutyTreePick: NotificationType<{ uri: string; trace: number }> = {
+  method: 'dutyTreePick',
 }
 
 /*************************************************************

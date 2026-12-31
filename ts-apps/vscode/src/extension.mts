@@ -49,10 +49,12 @@ import {
   RequestRequiredUpdate,
   makeLspRelayRequestType,
   type DirectiveResult,
+  type DutyTreeTarget,
   type SrcPos,
 } from 'jl4-client-rpc'
 import { cmdRenderResult } from './commands.js'
 import { AskMePanel, cmdAskMe } from './ask-panel.js'
+import { DutyTreePanel, cmdDutyTree } from './duty-tree-panel.js'
 import { RuleTabs } from './rule-tabs.js'
 import {
   EMBEDDED_LIBRARY_SCHEME,
@@ -340,6 +342,16 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
+  // The Duty tree tab ("Duty tree" lens of a contract rule and of a #TRACE)
+  const dutyTreePanel = new DutyTreePanel(context, () => client, outputChannel)
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      cmdDutyTree,
+      (verDocId: { uri: string }, target: DutyTreeTarget) =>
+        dutyTreePanel.open(verDocId.uri, target)
+    )
+  )
+
   // Track open inspector sections so we can push live updates when the file changes.
   // Key: directiveId (e.g. "file:///foo.l4:42:1")
   // Value: info needed to re-request the result from the LSP
@@ -455,6 +467,7 @@ export async function activate(context: ExtensionContext) {
             event.document
           )
         askMePanel.documentChanged(verDocId)
+        dutyTreePanel.documentChanged()
         ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
       },
@@ -582,11 +595,13 @@ export async function activate(context: ExtensionContext) {
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
       ruleTabs.refreshTokenColors()
+      dutyTreePanel.refreshTokenColors()
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (colorSettings.some((s) => e.affectsConfiguration(s))) {
         panelManager.refreshTokenColors()
         ruleTabs.refreshTokenColors()
+        dutyTreePanel.refreshTokenColors()
       }
     })
   )
@@ -1198,6 +1213,7 @@ export async function activate(context: ExtensionContext) {
     }
   }
   askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+  dutyTreePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
   onDecisionGraphActive = (file) => void showFileInSidebar(file)
   ruleTabs.onDidBecomeActive((file) => void showFileInSidebar(file))
 
@@ -1230,6 +1246,7 @@ export async function activate(context: ExtensionContext) {
     const ruleFile = doc
       ? undefined
       : (askMePanel.activeFile() ??
+        dutyTreePanel.activeFile() ??
         (panelManager.getPanel()?.active ? vizFile : undefined) ??
         ruleTabs.activeFile())
     if (ruleFile) {

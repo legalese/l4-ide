@@ -108,6 +108,8 @@ module L4.Lts.WhatIf
   , fillBinders
   , localsIn
   , unqualifiedName
+  , Sought (..)
+  , valueIn
   , reifyExpr
   , reifyNF
   , reifyRef
