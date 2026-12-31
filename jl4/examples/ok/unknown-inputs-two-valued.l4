@@ -188,7 +188,7 @@ GIVETH A BOOLEAN
 #TRACE `must deliver retail` AT 0 WITH
   PARTY alice DOES Deliver (b's kind) AT 1
 
--- An input is a value in every case, so it never refuses: failed (row 72).
+-- An input nobody supplied gives no value: could not be evaluated (row 72, changed by legalese/l4-ide#1609).
 #ASSERT REFUSED x
 
 -- An unknown that is only carried along is printed as it is (row 60).

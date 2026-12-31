@@ -53,6 +53,7 @@ module L4.Cli.Common
   , renderEvalOutput
   , renderEvalValue
   , indentBlockText
+  , waitsOnUnknown
 
     -- * GraphViz format
   , GraphVizFormat(..)
@@ -73,6 +74,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as TextEncoding
 import Data.Maybe (catMaybes, isNothing)
+import Data.Foldable (toList)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import GHC.Stats (getRTSStatsEnabled)
 import Data.Bifunctor (first)
@@ -131,6 +133,7 @@ import L4.EvaluateLazy
   , applyEvalLimits
   , withRunStop
   )
+import L4.Evaluate.ValueLazy (NF (..), Term (..), Value (..), termNames)
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
 import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM)
@@ -755,6 +758,32 @@ traceTextModeReader = eitherReader \input ->
     "text" -> Right TraceTextFull
     "ascii" -> Right TraceTextFull
     other -> Left $ "Invalid trace MODE: " <> Text.unpack other <> " (expected none|full)"
+
+-- | A result that holds a fact nobody supplied, anywhere in the answer, is an
+-- answer that waits for it: the undetermined result, naming what it needs,
+-- as one whose answer is such a fact itself is. For a caller that hands the
+-- answer on to a program, @l4 batch@ and @l4 list-exports@: the program reads
+-- the JSON that 'L4.EvaluateLazy.evalDirectiveResultToJsonWithFields' writes,
+-- where an unknown is the text @<assumed:late>@ (or @<unknown:...>@) in the
+-- place of a boolean, a number or a field, and it would take that text for the
+-- answer (legalese/l4-ide#1605; decided by Claude 2026-12-30, pending Meng's
+-- review). @l4 run@ keeps printing such an answer as the value it is
+-- (@P OF late, 5@), which names the unknown to a reader, and the result of
+-- @#EVAL@ is not changed. The rule that a value holding only bare inputs
+-- below its root is a value (UNKNOWN-EVALUATION-SPEC §4.7.4, C4) is the
+-- reader's of a printed answer, not a program's.
+waitsOnUnknown :: EvalDirectiveResult -> EvalDirectiveResult
+waitsOnUnknown r = case r.result of
+  Reduction (Reduced val)
+    | Just ns <- NonEmpty.nonEmpty (List.nub (unknownsIn val)) ->
+        r { result = Reduction (ReducedUndetermined ns) }
+  _ -> r
+  where
+    unknownsIn = \ case
+      Omitted                -> []
+      MkNF (ValAssumed n ty) -> [TInput n ty]
+      MkNF (ValTerm t)       -> termNames t
+      MkNF v                 -> concatMap unknownsIn (toList v)
 
 renderEvalOutput :: TraceTextMode -> Int -> EvalDirectiveResult -> Text
 renderEvalOutput traceMode idx MkEvalDirectiveResult{range = mRange, result, trace = mTrace, shownLedger = led, notes = ns0, presumed, dated} =

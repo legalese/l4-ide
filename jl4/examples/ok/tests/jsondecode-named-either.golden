@@ -1,0 +1,29 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+jsondecode-named-either.l4:29:1-20:
+  RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:30:1-20:
+  RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:31:1-26:
+  RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:32:1-41:
+  TRUE
+jsondecode-named-either.l4:33:1-13:
+  1
+jsondecode-named-either.l4:39:1-20:
+  Missing required field 'x' in JSON object
+jsondecode-named-either.l4:58:1-13:
+  LIST RIGHT OF (Point OF 1), RIGHT OF (Point OF 2)
+jsondecode-named-either.l4:59:1-21:
+  LIST RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:60:1-25:
+  LIST RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:61:1-33:
+  RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:62:1-45:
+  RIGHT OF (Point OF 1)
+jsondecode-named-either.l4:70:1-24:
+  RIGHT OF (Pair OF (RIGHT OF (Point OF 1)))
+jsondecode-named-either.l4:76:1-16:
+  "{\"RIGHT\":[{\"x\":1}]}"
