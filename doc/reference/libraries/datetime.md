@@ -63,6 +63,7 @@ Those eight zones are what was measured on Node 26.4.0 with tz 2026a; which zone
 | nothing, as in `2026-01-31T10:30:00`                                                              | that clock time in the document's zone | the document's, else `Etc/UTC` |
 | an Area/City zone name in brackets and no offset, as in `2026-07-01T23:00:00[Asia/Singapore]`     | that local time in that zone           | that name                      |
 
+The table holds for `Datetime` of a text and a zone too, with that zone in the place of the document's.
 This is the rule of card Z1b (accepted by Meng, 2026-12-04, option B).
 The forms it leaves to the builder are labelled below "decided by Claude 2026-12-05, pending Meng's review".
 Where an earlier reader refused a form that another reader read, the form is read now, so no way of writing a DATETIME that was read before is refused, except a second 60 as a local time, which no local clock has (with no zone, or with a zone's name after a space, which the direct path read); a zone's name with no `/` in it after a space or in brackets with no offset, such as `EST` (see below); and, in a request to a deployed function, a time with no zone that the document's zone skips, has twice or has after 2037 in a zone that still changes its clocks, which the service's direct way read as UTC (decided by Claude 2026-12-05, pending Meng's review).
