@@ -63,7 +63,7 @@ Two kinds of stamp get no note:
 What comes back, abridged at the residuals (the contract as it stands in each state, which the next section explains):
 
 ```text
-saleContract, explored from its outset at 0: 6 states, 9 transitions
+`sale contract`, explored from its outset at 0: 6 states, 9 transitions
 
 s0  depth 0, residual r0
     at the outset

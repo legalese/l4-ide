@@ -75,11 +75,13 @@ reading =
   , ("ontology", [silent "ontology" \f _ _ -> ["ontology", f]])
   , ("render", [prints "render" \f _ _ -> ["render", f, "--format", "text"]])
   , ("nlg", [silent "nlg" \f _ _ -> ["nlg", f]])
-  , ("lts", [silent "lts" \f _ _ -> ["lts", f]])
+  -- lts, verify, prove and coverage print the results for the rest of the file
+  -- on standard output, under "left out", and still exit 1.
+  , ("lts", [prints "lts" \f _ _ -> ["lts", f]])
   , ("explore", [silent "explore" \f _ _ -> ["explore", f]])
-  , ("verify", [silent "verify" \f _ _ -> ["verify", f]])
-  , ("prove", [silent "prove" \f _ _ -> ["prove", f]])
-  , ("coverage", [silent "coverage" \f _ _ -> ["coverage", f]])
+  , ("verify", [prints "verify" \f _ _ -> ["verify", f]])
+  , ("prove", [prints "prove" \f _ _ -> ["prove", f]])
+  , ("coverage", [prints "coverage" \f _ _ -> ["coverage", f]])
   , ("lint", [prints "lint" \f _ _ -> ["lint", f]])
   , ("deploy", [silent "deploy" \f _ key -> ["deploy", f, "--server", "http://127.0.0.1:9", "--api-key-file", key, "--no-wait"]])
   , ("redeploy", [silent "redeploy" \f _ key -> ["redeploy", f, "--server", "http://127.0.0.1:9", "--api-key-file", key, "--no-wait"]])

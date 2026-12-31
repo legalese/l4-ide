@@ -298,17 +298,17 @@ expectFail bin args = do
     ExitFailure _ -> pure ()
     ExitSuccess   -> expectationFailure "Expected non-zero exit; got success"
 
--- | Assert @l4 verify@ exits 1 on a fixture AND names the expected finding
--- kind. Both halves are needed: exit 1 alone would be satisfied by a fixture
+-- | Assert @l4 verify@ exits 2 (findings) on a fixture AND names the expected finding
+-- kind. Both halves are needed: exit 2 alone would be satisfied by a fixture
 -- that fails to typecheck, which would make the negative control a control over
 -- nothing.
 expectVerifyFinding :: FilePath -> FilePath -> String -> IO ()
 expectVerifyFinding bin fixture kind = do
   Output code sout serr <- runL4 bin ["verify", fixture, "--format", "json"]
   case code of
-    ExitFailure 1 -> pure ()
+    ExitFailure 2 -> pure ()
     other -> expectationFailure $
-      "Expected exit 1 (findings present) but got " ++ show other
+      "Expected exit 2 (findings present) but got " ++ show other
       ++ "\n--- stdout ---\n" ++ sout ++ "\n--- stderr ---\n" ++ serr
   unless (("\"" ++ kind ++ "\"") `isInfixOf` sout) $
     expectationFailure $
