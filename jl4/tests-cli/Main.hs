@@ -6798,7 +6798,7 @@ spec bin = do
       explored.outStdout `shouldSatisfy` isInfixOf "time passes the deadline 42 (WAITUNTIL 43)"
       proved <- runL4 bin ["prove", okDir </> "duty.l4"]
       proved.outExit `shouldBe` ExitSuccess
-      proved.outStdout `shouldSatisfy` isInfixOf "by evaluation: assertion satisfied"
+      proved.outStdout `shouldSatisfy` isInfixOf "1 decided by the evaluator"
       covered <- runL4 bin ["coverage", okDir </> "duty.l4"]
       covered.outExit `shouldBe` ExitSuccess
       covered.outStdout `shouldSatisfy` isInfixOf "2 witnessed"
