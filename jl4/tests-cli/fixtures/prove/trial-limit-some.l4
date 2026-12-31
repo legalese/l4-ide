@@ -1,0 +1,10 @@
+-- For the tests of `l4 prove`'s check of a proof, where a limit ends it at some
+-- values and not at others: the long sum of `trial-limit` is worked out only
+-- where z is above 0. The claim holds, and the check of its proof is not
+-- finished where the limit is too small for the sum.
+IMPORT `trial-limit`
+
+§ `A long sum, at some values`
+    GIVEN z IS A NUMBER
+
+#ASSERT z AT MOST 0 OR `the sum 11` z AT LEAST 0

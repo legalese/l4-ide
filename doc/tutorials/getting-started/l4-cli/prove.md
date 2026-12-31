@@ -38,8 +38,13 @@ It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested,
 | `--max-steps N`          | stops one calculation after this many steps (10,000,000); `none` removes the limit     |
 | `--max-open N`           | stops one calculation that has more than this many duties open (10,000)                |
 | `--max-memory-mb N`      | stops one calculation that keeps more than this much memory, in MB (2048)              |
-| `--eval-timeout S`       | stops the whole run if one calculation takes longer than this many seconds             |
-| `--max-eval-memory-mb N` | stops the whole run if one calculation asks for more than this much memory, in MB      |
+| `--eval-timeout S`       | stops a calculation that takes longer than this many seconds; see below                |
+| `--max-eval-memory-mb N` | stops a calculation that asks for more than this much memory, in MB; see below         |
+
+The last two options act in two ways.
+Where `l4` itself works out an `#ASSERT` that needs no solver, going past one stops the whole run.
+Where it only tries a value, to check a proof or to look for a case that breaks a claim, it ends that one calculation and goes on.
+A proof that `l4` could not finish checking is reported as unknown, not proved.
 
 ## Exit status
 

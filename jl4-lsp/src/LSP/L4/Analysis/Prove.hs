@@ -111,7 +111,7 @@ import L4.EvaluateLazy
   , keepDirectives
   , prettyAssertionOutcome
   )
-import L4.EvaluateLazy.Exceptions (EvalException (..), Refusal (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy.Exceptions (Budget (..), EvalException (..), MemoryMeasure (..), Refusal (..), UserEvalException (..), isLimitStop, prettyEvalException, prettyRefusal, stopsTheRun)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Pin (olderZ3Line, pinnedZ3)
@@ -778,7 +778,7 @@ settled desk chain q ob = go [] tried >>= \case
   go said = \case
     p : more -> second (forGoal q) <$> evaluateAt desk q (min 1 (fromIntegral desk.cfg.timeout)) p >>= \(took, r) -> case failing q p r of
       Just bad -> pure (Left bad)
-      Nothing | EvStopped _ _ <- r -> pure (Right (reverse said))
+      Nothing | EvStopped {} <- r -> pure (Right (reverse said))
               | otherwise -> go ((took, r) : said) more
     [] -> pure (Right (reverse said))
 
@@ -936,7 +936,7 @@ bySolver desk chain q ob said0 = do
     EvRaised msg | exact, says /= SaysRaises -> mismatch ("says it raises there: " <> msg)
                  | otherwise -> (\(p, m) -> Refuted (showPoint p) ("the evaluator agrees: " <> what <> " raises there: " <> m))
                      <$> easiest (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
-    EvStopped msg advice -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
+    EvStopped msg advice _ -> searched (Unknown ("the solver says " <> what <> " fails at " <> at <> ", but the evaluator " <> msg)
                                  (Reason ("the evaluator " <> msg) Nothing advice : open))
     EvUnread ty -> searched (Unknown ("it may fail, depending on a value of the type " <> ty) [unreadable ty])
     EvHolds | exact -> mismatch "says it holds there"
@@ -964,7 +964,7 @@ bySolver desk chain q ob said0 = do
   beyond partProof binding = evalFor (max 1 (allowed / 10)) binding >>= \case
     EvFails -> (\(p, _) -> found q p "is FALSE there") <$> easiest (\case EvFails -> Just (); _ -> Nothing) (binding, ())
     EvRaised msg -> (\(p, m) -> found q p ("raises there: " <> m)) <$> easiest (\case EvRaised m -> Just m; _ -> Nothing) (binding, msg)
-    EvStopped msg _ -> partly (", where the evaluator " <> msg <> ": it may never end")
+    EvStopped msg _ _ -> partly (", where the evaluator " <> msg <> ": it may never end")
     EvRefused msg -> partly (", where the rules REFUSE: " <> msg)
     _ -> partly ""
    where
@@ -1007,7 +1007,7 @@ bySolver desk chain q ob said0 = do
       | otherwise = do
           (took, r) <- maybe (timedFor (maybe allowed (\s -> min allowed (max (allowed / 50) (8 * s))) slowest) p) pure known
           let (stopped', slowest') = case r of
-                EvStopped _ _ -> (stopped + 1, slowest <|> Just 0)
+                EvStopped {} -> (stopped + 1, slowest <|> Just 0)
                 _ -> (stopped, Just (max took (fromMaybe 0 slowest)))
           either (pure . Left) (\acc' -> go stopped' slowest' acc' ps) (step acc p r)
   allowed = fromIntegral cfg.timeout
@@ -1027,19 +1027,25 @@ bySolver desk chain q ob said0 = do
   proof = proofWithin False
   partial allRead past c = Partial c (limits allRead) past
   proofWithin deeperPoints verdict = do
-    r <- atPoints (0, []) check
+    r <- atPoints (0, [], Nothing) check
     pure case r of
       Left bad -> bad
+      -- A check that a limit of the run's ended at some point is not finished,
+      -- and a proof that was not checked is not reported as one. The limit ends
+      -- that evaluation and no other, so this does not depend on what else ran.
+      Right (_, _, Just (at, msg, advice)) ->
+        Unknown "the solver proved it, but the evaluator could not finish checking the proof"
+                [Reason ("at " <> at <> " the evaluator " <> msg) Nothing advice] 0
       -- a proof the evaluator could check at no point is not reported as one
-      Right (0, why) -> Unknown "the solver proved it, but the evaluator could check the proof at no point" (nubOrdOn (.what) (sizes <> why)) 0
-      Right (n, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing Nothing skipped (if snd sampled then Just unused else Nothing))
+      Right (0, why, _) -> Unknown "the solver proved it, but the evaluator could check the proof at no point" (nubOrdOn (.what) (sizes <> why)) 0
+      Right (n, _, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing Nothing skipped (if snd sampled then Just unused else Nothing))
    where
-    check :: (Int, [Reason]) -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either Verdict (Int, [Reason])
-    check (n, why) p =
+    check :: Checked -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either Verdict Checked
+    check (n, why, unfinished) p =
       let bad said = Left (Defect ("the solver proved it, but at " <> showBinding (showPoint p) <> " the evaluator " <> said))
-          passed reason = Right (n, if length why < 3 then why <> [reason] else why)
+          passed reason = Right (n, if length why < 3 then why <> [reason] else why, unfinished)
        in \case
-        EvHolds -> Right (n + 1, why)
+        EvHolds -> Right (n + 1, why, unfinished)
         EvFails | deeperPoints -> Left (found q p "is FALSE there")
                 | otherwise -> bad "says it is FALSE"
         EvRaised msg | deeperPoints -> Left (found q p ("raises there: " <> msg))
@@ -1049,7 +1055,10 @@ bySolver desk chain q ob said0 = do
                       | otherwise -> bad ("says it refuses: " <> msg)
         EvOther said | null ob.obGaps -> bad said
                      | otherwise -> passed (Reason ("the evaluator " <> said) Nothing "")
-        EvStopped msg advice -> passed (Reason ("the evaluator " <> msg) Nothing advice)
+        EvStopped msg advice given'
+          -- past the depth of a proof within it, a rule may never end
+          | given' && not deeperPoints -> Right (n, why, unfinished <|> Just (showBinding (showPoint p), msg, advice))
+          | otherwise -> passed (Reason ("the evaluator " <> msg) Nothing advice)
     sizes = [ Reason ("the smallest value of the type of `" <> fv.fvName <> "` is too large for the evaluator") Nothing ""
             | fv <- ob.obFree, null (proofSampleValues ob fv.fvSort) ]
 
@@ -1073,7 +1082,9 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
   let values = Map.fromList [ (fv.fvUnique, x) | (fv, x) <- binding ]
       MkModule _ here _ = tc.module'
       imported = any (\(fv, _) -> fv.fvUnique.moduleUri /= here) binding
-      config = maybe id (\now c -> c { evalTime = Just now }) (listToMaybe [ now | (fv, x) <- binding, isClock fv, Just now <- [clockAt (programAt desk.inp) x] ]) desk.inp.evalConfig
+      -- A run stop of its own: --eval-timeout and --max-eval-memory-mb end
+      -- this trial and no other, and what stopped before it refuses it nothing.
+      config = maybe id (\now c -> c { evalTime = Just now }) (listToMaybe [ now | (fv, x) <- binding, isClock fv, Just now <- [clockAt (programAt desk.inp) x] ]) desk.inp.evalConfig { runStop = Nothing }
       evaluate' = do
         env <- if imported then evaluateImports config (bindAssumes values) tc
                else pure desk.inp.loaded.importEnv
@@ -1082,7 +1093,7 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
   res <- keeping desk.cfg.memoryCap seconds (crashSaid evaluate')
   took <- subtract before <$> getMonotonicTime
   pure $ (took,) case res of
-    Left stopped -> uncurry EvStopped (stoppedSaid desk.cfg seconds stopped)
+    Left stopped -> let (msg, advice) = stoppedSaid desk.cfg seconds stopped in EvStopped msg advice False
     Right (Left crash) -> EvOther crash
     Right (Right Nothing) -> EvOther "returned no result"
     Right (Right (Just d)) -> case d.result of
@@ -1104,8 +1115,9 @@ evaluateAt desk q seconds binding = withMVar desk.turn \_ -> do
       Reduction (ReducedErrored exc@(InternalEvalException _)) ->
         EvOther ("hits an internal error there: " <> oneLine (Text.unlines (prettyEvalException exc)))
       Reduction (ReducedErrored exc)
+        | Just (msg, advice) <- pastRunLimit desk.cfg.surface exc -> EvStopped msg advice True
         | stoppedByLimit exc ->
-            EvStopped ("stopped at a limit before it could decide it: " <> oneLine (Text.unlines (prettyEvalException exc))) ""
+            EvStopped ("stopped at a limit before it could decide it: " <> oneLine (Text.unlines (prettyEvalException exc))) "" False
         | otherwise -> EvRaised (oneLine (Text.unlines (prettyEvalException exc)))
       Reduction (ReducedRefused r) -> case readsNoValue r.message of
         Just ty -> EvUnread ty
@@ -1153,8 +1165,27 @@ data EvalAt
   | EvUnread Text
     -- ^ it needed a value of this type, which has none to give
   | EvOther Text
-  | EvStopped Text Text
-    -- ^ past its time or memory, which is no answer; and what to do about it
+  | EvStopped Text Text Bool
+    -- ^ past its time or memory, which is no answer; what to do about it; and
+    -- whether it was a limit that the run was given ('pastRunLimit')
+
+-- | What a proof check has so far: the points at which the claim holds, why it
+-- could not be asked at others, and the first one a limit of the run's ended.
+type Checked = (Int, [Reason], Maybe (Text, Text, Text))
+
+-- | Where an evaluation ended at @--eval-timeout@ or @--max-eval-memory-mb@,
+-- what to say of it and what to do about it. Such a limit stops a run where
+-- the evaluator decides an @#ASSERT@; of a value it only tries, it says just
+-- that the evaluation did not finish.
+pastRunLimit :: Surface -> EvalException -> Maybe (Text, Text)
+pastRunLimit surface = \case
+  UserEvalException (OverBudget b) | stopsTheRun b -> case b of
+    TimeLimit n -> said ("took longer than the " <> tshow n <> " s that") "eval-timeout"
+    MemoryLimit Allocated n -> said ("allocated more than the " <> tshow n <> " MB that") "max-eval-memory-mb"
+    _ -> Nothing
+  _ -> Nothing
+ where
+  said what name = Just (what <> " " <> surface.option name <> " allows", "raise " <> surface.option name <> ", or leave it out")
 
 -- | The proof check's points, 'pointLimit' at most: one for each row of
 -- 'combineRows', a value of each input at its position in the row.
@@ -1237,7 +1268,7 @@ simplest desk q same = go simplifyingSteps
    where
     try' (n :: Int) = \case
       p' : more | n > 0 -> evaluateAt desk q 0.5 p' >>= \case
-        (_, EvStopped _ _) -> pure (p, a)
+        (_, EvStopped {}) -> pure (p, a)
         (_, r) -> maybe (try' (n - 1) more) (\a' -> go (n - 1) (p', a')) (same r)
       _ -> pure (p, a)
   simplerPoints p = [ zip (map fst p) vs | vs <- nearerYears (clocksOf (programAt desk.inp)) (map snd p) ] <> oneSimpler p
