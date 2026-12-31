@@ -181,5 +181,21 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       (code, report) <- jsonRun run (args <> ["--decision", "in order", fixtureDir </> "ports-rule-with-nlg.l4"])
       (args, code, map (stringAt "name") (decisionsIn report)) `shouldBe` (args, ExitSuccess, [Just "`in order`"])
 
+  -- A WITH that gives a section GIVEN its value at a call. unstable decided the
+  -- claims that hold, and the walk that reads the claim did not read the call.
+  it "prove: decides a WITH that gives a section GIVEN its value, and asks for every value of one it leaves" $ do
+    (_, report) <- jsonRun run ["prove", "--json", fixtureDir </> "ports-prove-with.l4"]
+    let claims = arrayAt "assertions" report
+    map (stringAt "verdict") claims `shouldBe` map Just ["holds", "holds", "proved", "refuted", "refuted"]
+    [ stringAt "`the rate`" c | a <- claims, Just c <- [field "counterexample" a] ] `shouldBe` [Just "0", Just "5"]
+
+  -- The pass that gives a WITH its meaning does not cross IMPORT, so a call from
+  -- another file reads the GIVEN as it is, whatever the file it is in does.
+  it "prove: reads a section GIVEN of an imported rule that a call from here leaves out" $ do
+    (_, report) <- jsonRun run ["prove", "--json", fixtureDir </> "ports-prove-with-importer.l4"]
+    let claims = arrayAt "assertions" report
+    map (stringAt "verdict") claims `shouldBe` map Just ["holds", "refuted", "refuted"]
+    [ stringAt "`the rate`" c | a <- claims, Just c <- [field "counterexample" a] ] `shouldBe` [Just "3", Just "3"]
+
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]

@@ -18,6 +18,8 @@ module LSP.L4.Analysis.Load
   , leftOutJson
     -- * What it says
   , programOf
+  , suppliedProgramOf
+  , supplying
   , writtenName
   , Rule (..)
   , rulesOf
@@ -38,6 +40,7 @@ import qualified LSP.L4.Rules as Rules
 import LSP.L4.Rules (TypeCheckResult (..))
 
 import L4.Annotation (emptyAnno, rangeOf)
+import L4.Discharge (dischargeModuleWith, implicitSupplySites)
 import L4.Elaborate (elaborateUpdates)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
@@ -188,9 +191,34 @@ labelOf d = case (d, defines d) of
 -- | A file and those it imports, as the lowering reads them: each @BUT WITH@
 -- written out as the constructor call it means ('elaborateUpdates').
 programOf :: TypeCheckResult -> ProveEnv
-programOf tc = mkProveEnv (map (elaborateUpdates . (.module')) files) (foldMap (.entityInfo) files)
+programOf = programWith id
+
+programWith :: (Module Resolved -> Module Resolved) -> TypeCheckResult -> ProveEnv
+programWith change tc = mkProveEnv (map (elaborateUpdates . change . (.module')) files) (foldMap (.entityInfo) files)
  where
   files = tc : Rules.transitiveDependencies tc
+
+-- | 'programOf', each file 'supplying'.
+suppliedProgramOf :: TypeCheckResult -> ProveEnv
+suppliedProgramOf = programWith supplying
+
+-- | A file in which a @WITH@ supplies a section @GIVEN@ at a call, as a
+-- lowering can read it. A call reads a section @GIVEN@ from around it, and the
+-- @WITH@ changes what is around it; a lowering reads calls and has no such
+-- thing. So the file is given to it after 'dischargeModuleWith', the pass the
+-- evaluator runs: each rule that reads a section @GIVEN@ takes it as a
+-- trailing input, which keeps the @GIVEN@'s own 'Unique', and the @WITH@ is an
+-- ordinary argument. No @TYPICALLY@ is filled in, so a @GIVEN@ that nothing
+-- supplies is still asked for every value. A file with no such @WITH@ is given
+-- as it is.
+--
+-- The pass does not cross @IMPORT@: each file is discharged by itself, and a
+-- call from another file gives none of the new inputs, which the lowering
+-- takes as the evaluator does, from the root.
+supplying :: Module Resolved -> Module Resolved
+supplying m
+  | null (implicitSupplySites m) = m
+  | otherwise = dischargeModuleWith False m
 
 -- | A rule's name as it is written, and not the @\@nlg@ of its line after it:
 -- the name is what @--decision@ is given.

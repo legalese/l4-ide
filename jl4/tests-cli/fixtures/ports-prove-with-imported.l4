@@ -1,0 +1,11 @@
+-- Rules of this file are called from ports-prove-with-importer.l4, which gives
+-- them no value for the GIVEN.
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled` n MEANS `the rate` TIMES n
+
+GIVETH A NUMBER
+tripled MEANS `scaled` WITH n IS 2, `the rate` IS 3

@@ -1083,7 +1083,8 @@ lowerNode env cx expr = case expr of
         project env cx (rangeOf expr) t r
     | Just d <- Map.lookup u env.enProve.peDecides = do
         let clo = topLevel d
-        if null args && not (null clo.clParams)
+        -- (a section GIVEN among the parameters need not be given: see 'call')
+        if null args && not (all (`Map.member` env.enProve.peAssumes) clo.clParams)
           then pure (Clo always clo)
           else traverse operand args >>= call env cx (rangeOf expr) clo
     | Just op <- lookup u connectives, [a, b] <- args = lowerExpr env cx (op emptyAnno a b)
@@ -1233,7 +1234,11 @@ call env cx at clo args = do
   known <- gets (Map.lookup key . (.lsCalls))
   when again $ modify' \st -> st { lsRecursed = True }
   if | Just (loose, (n, t)) <- known, n <= depth -> t <$ wasLoose loose
-     | length args /= length clo.clParams -> gap cx at ("`" <> clo.clName <> "` without all its inputs")
+     -- A parameter that is an ASSUME is a section GIVEN, which the pass the
+     -- evaluator runs made an input of the rule, and a call from another file
+     -- does not give it. It is then left unbound, and read at the root.
+     | length args > length clo.clParams || any (`Map.notMember` env.enProve.peAssumes) (drop (length args) clo.clParams) ->
+         gap cx at ("`" <> clo.clName <> "` without all its inputs")
      | env.enCalls == AnyAnswer && fst clo.clId == -1 -> remember key depth (gap cx at ("`" <> clo.clName <> "`"))
      | env.enCalls == StepByStep, Just i <- runningTotal clo, (before, total : rest) <- splitAt i args, termKey total /= termKey zero -> do
          fromZero <- call env cx at clo (before <> [zero] <> rest) >>= settle env clo.clName

@@ -31,6 +31,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import qualified Data.Text as Text
 import qualified Data.Time as Time
+import qualified Optics
 
 import L4.Annotation (emptyAnno)
 import L4.Print (tryLoadTZPure)
@@ -157,16 +158,42 @@ builtinTypes =
 -- reaches. This is the syntactic handle on what an @#ASSERT@ is about: an
 -- @#ASSERT@ is a proof obligation because of what it reads, not because
 -- evaluating it happened to get stuck.
+--
+-- A section @GIVEN@ that 'L4.Discharge.dischargeModule' has made an input of a
+-- rule keeps the name of its @ASSUME@. In that rule the name is the input, and
+-- is not read from outside; a call that leaves the input out reads the @ASSUME@
+-- ('unsuppliedBy'). No rule that was written has an @ASSUME@ for an input.
 assumesReadBy :: ProveEnv -> Expr Resolved -> [Unique]
-assumesReadBy env e0 = go Set.empty Set.empty [e0] []
+assumesReadBy env e0 = go Set.empty Set.empty [(Set.empty, e0)] []
  where
   go _ _ [] acc = reverse acc
-  go seenD seenA (e : es) acc =
-    let refs = [ getUnique r | r <- toList e ]
+  go seenD seenA ((own, e) : es) acc =
+    let refs = [ u | r <- toList e, let u = getUnique r, not (Set.member u own) ] <> unsuppliedBy env e
         newA = [ u | u <- refs, Map.member u env.peAssumes, not (Set.member u seenA) ]
         newD = nubOrd [ u | u <- refs, Map.member u env.peDecides, not (Set.member u seenD) ]
-        bodies = [ b | u <- newD, Just (MkDecide _ _ _ b) <- [Map.lookup u env.peDecides] ]
+        bodies =
+          [ (Set.fromList (map getUnique ps), b)
+          | u <- newD, Just (MkDecide _ _ (MkAppForm _ _ ps _) b) <- [Map.lookup u env.peDecides] ]
     in go (seenD <> Set.fromList newD) (seenA <> Set.fromList newA) (es <> bodies) (reverse (nubOrd newA) <> acc)
+
+-- | The @ASSUME@s that are inputs of a rule, at the calls in an expression
+-- that do not give them: a call from a file other than the rule's, which was
+-- checked before the rule had the input, is given what the root has.
+unsuppliedBy :: ProveEnv -> Expr Resolved -> [Unique]
+unsuppliedBy env e0 =
+  [ u
+  | e <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) e0
+  , (r, given) <- call e
+  , Just (MkDecide _ _ (MkAppForm _ _ ps _) _) <- [Map.lookup (getUnique r) env.peDecides]
+  , u <- map getUnique (drop given ps)
+  , Map.member u env.peAssumes ]
+ where
+  call = \case
+    App _ r args -> [(r, length args)]
+    Var _ r -> [(r, 0)]
+    AppNamed _ r args _ -> [(r, length args)]
+    Proj _ _ f -> [(f, 1)]
+    _ -> []
 
 ----------------------------------------------------------------------------
 -- Sorts

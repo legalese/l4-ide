@@ -1,0 +1,7 @@
+IMPORT prelude
+IMPORT `ports-prove-with-imported`
+
+#ASSERT tripled EQUALS 6
+-- each FALSE only where the rate is 3
+#ASSERT NOT (`scaled` 2 EQUALS 6)
+#ASSERT NOT (sum (map `scaled` (LIST 1, 2)) EQUALS 9)

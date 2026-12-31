@@ -180,6 +180,9 @@ data Question = Question
   , text   :: Text
     -- ^ what is claimed, as the report shows it
   , expr   :: Expr Resolved
+    -- ^ what the evaluator is given
+  , solved :: Expr Resolved
+    -- ^ the same as a solver is asked it ('supplying')
   , inputs :: [Input]
     -- ^ those of its inputs that are no ASSUME
   , goal   :: Goal
@@ -204,18 +207,21 @@ data Decider
 
 lowerQuestions :: ProveConfig -> ProveInputs -> Lowered
 lowerQuestions cfg inp =
-  [ (q, classify program cfg.depth q) | q <- assertQuestions inp.source tc <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
+  [ (q, classify program cfg.depth q) | q <- asserts <> [ q | cfg.everyRule, q <- ruleQuestions program tc ] ]
  where
   -- an #ASSERT with a @BUT WITH@ in it is lowered as the call it means, as
   -- the rules are ('programOf')
   checked = inp.loaded.checked
   tc = checked { Rules.module' = elaborateUpdates checked.module' }
   program = programAt inp
+  asserts = assertQuestions inp.source tc checked { Rules.module' = elaborateUpdates (supplying checked.module') }
 
-assertQuestions :: Maybe Text -> Rules.TypeCheckResult -> [Question]
-assertQuestions source tc =
-  [ Question { asks = AnAssert, range = r, text = "#ASSERT " <> assertionText source r e, expr = e, inputs = [], goal = IsTrue }
-  | (r, e) <- assertsOf tc ]
+-- | The second file is the first as a solver is asked it ('supplying'), its
+-- @#ASSERT@s in the same order.
+assertQuestions :: Maybe Text -> Rules.TypeCheckResult -> Rules.TypeCheckResult -> [Question]
+assertQuestions source tc asked =
+  [ Question { asks = AnAssert, range = r, text = "#ASSERT " <> assertionText source r e, expr = e, solved = e', inputs = [], goal = IsTrue }
+  | ((r, e), (_, e')) <- zip (assertsOf tc) (assertsOf asked) ]
 
 assertsOf :: Rules.TypeCheckResult -> [(Maybe SrcRange, Expr Resolved)]
 assertsOf tc = [ (rangeOf ann, e) | Assert ann e <- _foldNodeType (: []) tc.module' :: [Directive Resolved] ]
@@ -236,7 +242,7 @@ ruleQuestions program tc =
     , let name = nameToText (getOriginal r.called)
           params = map fst r.inputs
           call = App emptyAnno r.called [ App emptyAnno x [] | Input (x : _) _ <- params ]
-          question a t g e = Question { asks = a, range = r.range, text = t, expr = e, inputs = params, goal = g } ]
+          question a t g e = Question { asks = a, range = r.range, text = t, expr = e, solved = e, inputs = params, goal = g } ]
  where
   returnsDeontic r = case r.returns of
     Just (TyApp _ t _) -> getUnique t == TC.contractUnique
@@ -589,8 +595,8 @@ assertionText source mr e =
 -- once the solver has answered.
 classify :: ProveEnv -> Int -> Question -> Decider
 classify program depth q
-  | q.asks /= AnAssert || not (null (assumesReadBy program q.expr)) =
-      case lowerObligation program depth q.inputs q.goal q.expr of
+  | q.asks /= AnAssert || not (null (assumesReadBy program q.solved)) =
+      case lowerObligation program depth q.inputs q.goal q.solved of
         Left why -> Settled (Unknown why [] 0)
         Right ob -> case duplicateDeclarations ob.obPreamble of
           [] -> BySolver ob
@@ -660,7 +666,7 @@ data Desk = Desk
 
 -- | The program, at the time that the run is given, if it is given one.
 programAt :: ProveInputs -> ProveEnv
-programAt inp = maybe id atTime inp.evalConfig.evalTime (programOf inp.loaded.checked)
+programAt inp = maybe id atTime inp.evalConfig.evalTime (suppliedProgramOf inp.loaded.checked)
 
 newDesk :: ProveConfig -> ProveInputs -> IO Desk
 newDesk cfg inp = Desk cfg inp <$> newMVar ()
@@ -681,7 +687,7 @@ decide desk chain q ob = settled desk chain q ob >>= \case
 -- have were counted the other way: what it says is then up to how the text is
 -- read. No rule counts it that way, so the evaluator cannot be asked.
 missingDayMatters :: Desk -> Chain -> Question -> IO (Maybe Text)
-missingDayMatters desk chain q = case lowerMissingDay (programAt desk.inp) desk.cfg.depth q.inputs "the assertion" [q.expr] of
+missingDayMatters desk chain q = case lowerMissingDay (programAt desk.inp) desk.cfg.depth q.inputs "the assertion" [q.solved] of
   Nothing -> pure Nothing
   Just md -> readReply False md.mdSpace <$> chain.chFirst.solverRun (min 2 desk.cfg.timeout) (renderScript md.mdScript) <&> \case
     GotSat pairs | Right p <- pointOf md.mdSpace pairs ->
@@ -695,7 +701,7 @@ whereItAnswers = "wherever the rules answer rather than REFUSE"
 -- | Where a rule that never raises ends in a REFUSE: that is an answer it means
 -- to give, and one worth seeing.
 refusal :: Desk -> Chain -> Question -> IO (Maybe Text)
-refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.inputs q.expr of
+refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.inputs q.solved of
   Nothing -> pure Nothing
   Just (ob, script) -> readReply False ob <$> chain.chFirst.solverRun desk.cfg.timeout (renderScript script) >>= \case
     GotUnsat -> pure Nothing
@@ -713,7 +719,7 @@ refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.i
 -- other is what it leaves untested, where it is the rules that never let its
 -- condition be TRUE. One that ends in FALSE says just that.
 hollowness :: Desk -> Chain -> Question -> IO (Maybe Text, Maybe Text)
-hollowness desk chain q = case conditionOf q.expr of
+hollowness desk chain q = case conditionOf q.solved of
   Just (condition, end) -> neverTrue condition >>= \case
     True | not (callsRules program condition) -> pure (nothing, Nothing)
          | otherwise -> holdsWithoutRules (Not emptyAnno condition) <&> \case
@@ -727,7 +733,7 @@ hollowness desk chain q = case conditionOf q.expr of
   nothing = Just "its condition is never TRUE, so it says nothing about the rules"
   neverTrue condition = either (const (pure False)) (\ob -> isUnsat desk chain ob (neverHolds ob)) (lowerObligation program desk.cfg.depth q.inputs IsTrue (Not emptyAnno condition))
   whatever
-    | callsRules program q.expr = holdsWithoutRules q.expr <&> \case
+    | callsRules program q.solved = holdsWithoutRules q.solved <&> \case
         True -> (Just "it holds whatever the rules say, so it does not test them", Nothing)
         False -> (Nothing, Nothing)
     | otherwise = pure (Nothing, Nothing)
@@ -807,7 +813,7 @@ showPoint p = [ (quoteName fv.fvName, showValue x) | (fv, x) <- p ]
 -- counterexample within them can be believed, and then without.
 bySolver :: Desk -> Chain -> Question -> Obligation -> [(Double, EvalAt)] -> IO (Verdict, Asked)
 bySolver desk chain q ob said0 = do
-  shown <- if ob.obDeep then firstShown (lowerInductions (programAt desk.inp) q.inputs q.goal q.expr ob) else pure Nothing
+  shown <- if ob.obDeep then firstShown (lowerInductions (programAt desk.inp) q.inputs q.goal q.solved ob) else pure Nothing
   case shown of
     Just i -> (, Asked [] (Just (chain.chFirst.solverName, "unsat"))) <$> proof \c -> Proved c { everyLength = Just (shownBy i) }
     Nothing
@@ -839,7 +845,7 @@ bySolver desk chain q ob said0 = do
 
   -- a value at which it is FALSE, among those where a part that no rule reads
   -- would REFUSE, or whether there is none
-  failsUnread = case lowerLoosely (programAt desk.inp) cfg.depth q.inputs q.goal q.expr of
+  failsUnread = case lowerLoosely (programAt desk.inp) cfg.depth q.inputs q.goal q.solved of
     Right loose -> readReply False loose <$> chain.chFirst.solverRun cfg.timeout (renderScript (obligationScript FalseWithin loose)) >>= \case
       GotUnsat -> pure (Right True)
       GotSat pairs | Right binding <- pointOf loose pairs -> evalFor allowed binding >>= \case
