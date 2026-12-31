@@ -93,12 +93,8 @@ What to know before using `YMD`:
   A file that also defines its own `YMD` or `Year month day` that takes three numbers and gives a date fails to check at each place it uses that name, with "There are multiple definitions for the identifier".
 
 [`l4 prove`](../../concepts/reviewing/proving-assertions.md#dates) reads `Date day month year`, `YMD`, a date plus or minus some days and the days between two dates for every date.
-It reads `Date` for every month, which `l4 run` does not: `l4 run` evaluates `Date` by a rule that calls itself once for each month, and stops at a recursion depth of about a million (`Date 1 1000000 2020` gives `Stack overflow: Recursion depth of 1000000 exceeded`), which `l4 prove` does not count as a counterexample.
-`Date` goes through a rule that calls itself, `` `Months since year start to days` ``, which `l4 prove` does not follow, so it reads `Date` in closed form only when `Date` and every definition it reaches are five definitions of this library (the number versions: `Date` of a day, a month and a year; `` `Months since year start to days` `` and `` `Days in month` ``, each of a month and a year; `` `is leap year` `` of a year; and `` `Months in a year` ``), and not by the name of the module.
-Two things are compared: the printed text of each definition, with a natural-language annotation in square brackets (one with no `[`, backtick, double quote or backslash in it) and the white space between words left out, a name between backticks and a string compared exactly; and what every name in it stands for, which must be a name the definition defines itself, one of the five, or one of a short fixed list of built-in names that the five use, written as it is declared.
-The second matters because two names can print alike, and a section `GIVEN` or an `ASSUME` is in no printed text: a name that stands for one of those, for a field of a record, or for any other built-in name is not accepted, whatever the text reads.
-If all five pass both, `Date` is read in closed form.
-If one does not, `Date` is not read as the library's but as it is written, like any rule: where it still reaches `` `Months since year start to days` `` that is refused, by name, as a rule that calls itself, and where it does not (a `Date` that is `DATE_FROM_DMY day month year`, or one of your own with no `daydate`) it is read as written.
+It reads this library's rules as they are written, and knows none of them by name, so a file with its own `Date` is answered from the text of that file.
+It follows a rule that calls itself for 20 calls ([`--depth`](../../tutorials/getting-started/l4-cli/prove.md)): a claim about every month over a `Date` of your own that calls itself once for each month comes out `unknown`, and the same claim over the library's `Date`, which works the month out by a division, is answered.
 
 ## Reading a date
 
