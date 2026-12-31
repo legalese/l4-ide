@@ -561,8 +561,10 @@ share :: Text -> Text -> SExpr -> L SExpr
 share hint ty e0 = gets (`shorter` e0) >>= \e -> if
   | small e -> pure e
   | ty == "Real", Just i <- intView e -> toReal <$> share hint "Int" i
-  -- 'floorInt' is to see what is divided, and what is added to
-  | ty == "Real", SList [Atom "/", a, k] <- e, isConstant k, isJust (intView a) -> (\a' -> SList [Atom "/", a', k]) <$> share hint "Real" a
+  -- 'floorInt' is to see what is divided, and what is added to: a quotient
+  -- keeps its shape where the divisor is a positive whole constant, or what is
+  -- divided is whole and the divisor a constant
+  | ty == "Real", SList [Atom "/", a, k] <- e, isJust (positive k) || isConstant k && isJust (intView a) -> (\a' -> SList [Atom "/", a', k]) <$> share hint "Real" a
   | ty == "Real", SList [Atom op, a, b] <- e, op == "+" || op == "-", isJust (intView a) /= isJust (intView b) ->
       (\a' b' -> SList [Atom op, a', b']) <$> share hint "Real" a <*> share hint "Real" b
   | otherwise -> gets (Map.lookup e . (.lsShared)) >>= \case

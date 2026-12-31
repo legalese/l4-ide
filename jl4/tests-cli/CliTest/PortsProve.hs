@@ -4,8 +4,12 @@ module CliTest.PortsProve (spec) where
 
 import Control.Monad (forM_, replicateM)
 import Data.List (isInfixOf, isPrefixOf, nub)
+import qualified Data.ByteString as BS
+import qualified Data.Text as T
+import qualified Data.Text.Encoding as TE
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
+import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
@@ -39,9 +43,75 @@ unknownReply, unsatReply :: StubReply
 unknownReply = Says "unknown\n((l4_x 0.0) (l4.defined true) (l4.goal true))" 0
 unsatReply = Says "unsat\n(error \"cannot get value unless after a SAT or UNKNOWN response.\")" 0
 
+-- | What is divided, the divisor, and the floor of the quotient: 'Nothing'
+-- where the evaluator raises.
+floorCases :: [(String, String, Maybe Integer)]
+floorCases =
+  [ (x, k, f)
+  | (x, fs) <-
+      [ ("7.5", [Just 7, Just 1, Just 1, Nothing, Just (-2), Just 3])
+      , ("(0 MINUS 0.5)", [Just (-1), Just (-1), Just (-1), Nothing, Just 0, Just (-1)])
+      , ("(0 MINUS 7.5)", [Just (-8), Just (-2), Just (-2), Nothing, Just 1, Just (-3)])
+      , ("9", [Just 9, Just 2, Just 2, Nothing, Just (-3), Just 3])
+      , ("(0 MINUS 8)", [Just (-8), Just (-2), Just (-2), Nothing, Just 2, Just (-4)])
+      ]
+  , (k, f) <- zip floorDivisors fs
+  ]
+
+floorDivisors :: [String]
+floorDivisors = ["1", "4", "(2 PLUS 2)", "0", "(0 MINUS 4)", "2.5"]
+
+-- | A program, written as UTF-8 whatever the locale.
+writeProgram :: FilePath -> [String] -> IO ()
+writeProgram path = BS.writeFile path . TE.encodeUtf8 . T.pack . unlines
+
+-- | A program that reads the section input x, its first line of body on line 4.
+overX :: [String] -> [String]
+overX body = ["§ `Floor of a quotient`", "    GIVEN x IS A NUMBER", ""] <> body
+
 spec :: FilePath -> Spec
 spec bin = describe "l4 prove, ported from unstable's" $ do
   let prove env args = runL4WithEnv (Just env) bin ("prove" : "--solver-first" : args)
+      proveAsIs args = runL4 bin ("prove" : "--solver-first" : args)
+
+  -- A quotient that had been given a name of its own was floored as @to_int@
+  -- of the name, which the solver did not decide in its time.
+  describe "a FLOOR of a quotient by a positive whole constant" $ do
+    it "is decided where what is divided is not whole by its sort" $ withZ3 do
+      Output code sout _ <- proveAsIs [proveFixture "floor-quotient.l4", "--timeout", "10"]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [9, 12, 15, 18] `shouldBe` ["proved", "proved", "proved", "refuted"]
+
+    it "is the integers' own division, for that divisor and no other" $
+      withSystemTempDirectory "l4-prove-floor" \dir -> do
+        let program = dir </> "forms.l4"
+        writeProgram program (overX ["#ASSERT FLOOR (x DIVIDED BY " <> k <> ") AT MOST x" | k <- floorDivisors])
+        Output code _ _ <- proveAsIs [program, "--emit-smt", dir </> "smt"]
+        code `shouldBe` ExitSuccess
+        scripts <- mapM (\n -> readFile (dir </> "smt" </> ("forms-" <> show n <> "-1.smt2"))) [4 .. 9 :: Int]
+        map ("(div (to_int |l4_x|) " `isInfixOf`) scripts `shouldBe` [False, True, True, False, False, False]
+        map ("(div " `isInfixOf`) scripts `shouldBe` [False, True, True, False, False, False]
+
+    it "gives the verdicts of l4 run, whatever is divided and whatever divides it" $ withZ3 $
+      withSystemTempDirectory "l4-prove-floor" \dir -> do
+        -- Two claims a case: the floor, which holds, and one more than it.
+        let claims = [(x, k, f, n) | (x, k, f) <- floorCases, n <- [maybe 1 id f, maybe 2 (+ 1) f]]
+            says x k n = "FLOOR (" <> x <> " DIVIDED BY " <> k <> ") EQUALS " <> (if n < 0 then "(0 MINUS " <> show (negate n) <> ")" else show n)
+            expected (_, _, f, n) = case f of
+              Nothing -> "assertion could not be evaluated:"
+              Just q | q == n -> "assertion satisfied"
+                     | otherwise -> "assertion failed"
+            asVerdict :: String -> String
+            asVerdict said = if said == "assertion satisfied" then "proved" else "refuted"
+            asked = dir </> "asked.l4"
+            given = dir </> "given.l4"
+        writeProgram asked (overX ["#ASSERT x EQUALS " <> x <> " IMPLIES " <> says "x" k n | (x, k, _, n) <- claims])
+        writeProgram given ["#ASSERT " <> says x k n | (x, k, _, n) <- claims]
+        Output _ ran _ <- runL4 bin ["run", given]
+        let evaluated = [unwords (words r) | ("Result:", r) <- zip (lines ran) (drop 1 (lines ran))]
+        evaluated `shouldBe` map expected claims
+        Output _ sout _ <- proveAsIs [asked, "--timeout", "10"]
+        map (`verdictOf` sout) (take (length claims) [4 :: Int ..]) `shouldBe` map (asVerdict . expected) claims
 
   -- A limit that a trial of values went past used to stop the run, and what
   -- else was checking was refused from then on: "proved" or "unknown" as the
