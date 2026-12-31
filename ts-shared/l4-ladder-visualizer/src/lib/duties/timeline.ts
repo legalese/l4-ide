@@ -6,7 +6,7 @@
  */
 import type { Measure } from '../view/look.js'
 import { MONTHS, type Clock } from './clock.js'
-import type { EventAt } from './duty-model.js'
+import type { DutyModel, EventAt, Stage } from './duty-model.js'
 import { fill } from './duty-text.js'
 
 export const LINE = {
@@ -44,10 +44,8 @@ export interface NameAt {
 
 export interface Timeline {
   readonly start: number
-  /** The last thing worth drawing: an event, or a deadline. */
+  /** The last point there is to pick: an event, or when a deadline has passed. */
   readonly end: number
-  /** The clock counts in whole numbers. */
-  readonly whole: boolean
   readonly minZoom: number
   readonly maxZoom: number
   /** The place of a point in time, from the left edge of the line. */
@@ -81,32 +79,66 @@ export interface Timeline {
 const MONTH = 30.4
 const MINUTE = 1 / 1440
 
+/** Whether the clock of a run counts in whole numbers. */
+export const isWhole = (
+  kind: Clock['kind'],
+  m: Pick<DutyModel, 'stages' | 'dues'>
+) =>
+  kind !== 'time' &&
+  kind !== 'datetime' &&
+  [...m.stages.map((s) => s.at), ...m.dues].every(Number.isInteger)
+
+/** When a stage starts to hold: just past a deadline, for one that a passed deadline starts. */
+export function stopOf(
+  stages: readonly Pick<Stage, 'at' | 'cause'>[],
+  i: number,
+  whole: boolean,
+  kind: Clock['kind']
+): number {
+  const s = stages[i]!
+  if (s.cause !== 'passed') return s.at
+  if (whole) return s.at + 1
+  const step = kind === 'number' ? 0.01 : MINUTE
+  const next = stages[i + 1]
+  return next && next.at > s.at
+    ? s.at + Math.min(step, (next.at - s.at) / 2)
+    : s.at + step
+}
+
 export interface TimelineInput {
   readonly clock: Clock
+  /** It counts in whole numbers (`isWhole`). */
+  readonly whole: boolean
   readonly start: number
   readonly events: readonly EventAt[]
   readonly dues: readonly number[]
+  /** When the last stage starts to hold (`stopOf`). */
+  readonly until: number
   /** The width of the view. */
   readonly width: number
   readonly measure: Measure
 }
 
 export function timeline(input: TimelineInput): Timeline {
-  const { clock, start, events, dues, width: W, measure } = input
+  const { clock, whole, start, events, dues, until, width: W, measure } = input
   const { kind } = clock
   const times = events.map((e) => e.at)
-  const timed = kind === 'time' || kind === 'datetime'
-  const whole = !timed && [start, ...times, ...dues].every(Number.isInteger)
 
-  // at zoom 1 the line shows every event, and the deadlines not far beyond the last one
-  const last = times.length
-    ? Math.max(start, ...times)
-    : Math.min(start + 1, ...dues.filter((d) => d > start))
-  const span = Math.max(last - start, 1e-6)
+  // at zoom 1 the line shows every event, and the deadlines not far beyond the last one; the
+  // first deadline when nothing happens after the start
+  const after = (some: readonly number[]) =>
+    some.filter((v) => v > start + 1e-7)
+  const [happened, owed] = [after(times), after(dues)]
+  const last = happened.length
+    ? Math.max(...happened)
+    : owed.length
+      ? Math.min(...owed)
+      : start + 1
+  const span = last - start
   const near = [...times, ...dues].filter((v) => v <= start + span * 1.4)
   const shown = start + (Math.max(last, ...near) - start) * 1.08
   const one = Math.max(whole ? Math.ceil(shown) : shown, start + 1e-6)
-  const end = Math.max(one, ...dues)
+  const end = Math.max(one, until, ...dues)
 
   const base = Math.max(120, W - LINE.LEFT - LINE.RIGHT)
   const per = (zoom: number) => (base / (one - start)) * zoom
@@ -351,7 +383,6 @@ export function timeline(input: TimelineInput): Timeline {
   return {
     start,
     end,
-    whole,
     minZoom,
     maxZoom,
     x,

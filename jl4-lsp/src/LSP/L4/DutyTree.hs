@@ -1,4 +1,4 @@
-{-# LANGUAGE DataKinds, MultiWayIf, PatternSynonyms #-}
+{-# LANGUAGE DataKinds, MultiWayIf, PatternSynonyms, TupleSections #-}
 -- | The duty tree of a contract rule, for the editor's view of that name: who
 -- must, may or must not do what, and what follows (HENCE) or happens instead
 -- (LEST), as the rule is written; and, for a @#TRACE@ of it, what is owed from
@@ -29,6 +29,7 @@ module LSP.L4.DutyTree
   , Happened (..)
   , Input (..)
   , Move (..)
+  , Way (..)
   , Owing (..)
   , Owed (..)
   , Standing (..)
@@ -45,12 +46,13 @@ import Data.Either (rights)
 import Data.Functor ((<&>))
 import Data.IntMap.Lazy (IntMap)
 import qualified Data.IntMap.Lazy as IntMap
+import qualified Data.List as List
 import Language.LSP.Protocol.Types (TextDocumentIdentifier, VersionedTextDocumentIdentifier)
 import qualified Optics
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy
-import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), evalExprInEnvironment, prettyEvalException, prettyRefusal)
+import L4.EvaluateLazy (EvalConfig, EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), evalExprInEnvironment, execEvalModuleWithEnv, keepDirectives, prettyEvalException, prettyRefusal)
 import L4.EvaluateLazy.DeonticStep (DeonticStep (..), NormKey (..), StepOutcome (..))
 import qualified L4.EvaluateLazy.DeonticStep as Step
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
@@ -64,7 +66,7 @@ import L4.TypeCheck.Types (CheckEntity (..))
 import L4.Viz.Ladder (decideHead)
 
 import LSP.L4.Actions (vizConfigOf)
-import LSP.L4.Analysis.Load (Loaded (..))
+import LSP.L4.Analysis.Load (LeftOut (..), Loaded (..))
 import LSP.L4.Rules (TypeCheckResult (..), transitiveDependencies)
 import qualified LSP.L4.Viz.Ladder as Ladder
 import qualified LSP.L4.Viz.VizExpr as V
@@ -101,6 +103,8 @@ data DutyTree = DutyTree
   , title  :: Text
     -- ^ the rule's head as written, else the contract as written
   , line   :: Maybe Int
+  , file   :: Maybe Text
+    -- ^ where the rule is, when that is a file this one imports
   , clock  :: Clock
   , root   :: Node
   , traces :: [TraceRef]
@@ -135,7 +139,8 @@ data Node
     -- ^ whom it is BY, and BECAUSE of what
   | Called Int Int Text [Text] (Maybe Node)
     -- ^ a call of another rule: which, its name and arguments, and its body,
-    -- unless the tree has grown too large to write it out
+    -- unless the tree has grown too large to write it out; or a contract that
+    -- a rule is given, by the rule's name for it
   | Again Int Int Text [Text]
     -- ^ a call of a rule this is already inside
   | Other Int Text
@@ -152,6 +157,8 @@ data DutyNode = DutyNode
     -- ^ which obligation of the file it is: the same number in every place of
     -- the tree that draws it, and in a 'Move' and an 'Owed' of it
   , line     :: Maybe Int
+  , file     :: Maybe Text
+    -- ^ where it is, when that is a file this one imports
   , party    :: Text
   , modal    :: Text
   , action   :: Text
@@ -175,7 +182,10 @@ data Run = Run
   , left   :: Int
     -- ^ how many of its events come after the last stage
   , failed :: Maybe Text
-    -- ^ why there are any: what the evaluator says of the event after it
+    -- ^ why the last stage is the last, when it need not be: what the evaluator
+    -- says of the event, or the passed deadline, after it
+  , more   :: Bool
+    -- ^ there is more to come than the stages say
   }
   deriving stock (Generic)
   deriving anyclass (NFData)
@@ -187,6 +197,8 @@ data Stage = Stage
   , since    :: Int
     -- ^ the stage that 'moves' leads on from
   , moves    :: [Move]
+  , way      :: Way
+    -- ^ how the contract starts, at its start
   , standing :: Standing
   , owing    :: Maybe Owing
   }
@@ -228,10 +240,25 @@ data Move = Move
   , to    :: Maybe Text
     -- ^ @hence@, @lest@ or @breach@, for an obligation that is over
   , at    :: Double
+  , way   :: Way
+    -- ^ how what follows starts
   , tests :: IntMap Bool
     -- ^ for an event of its party and act, what each box of its decision graph
     -- came to, by the box's id
   }
+  deriving stock (Generic)
+  deriving anyclass (NFData)
+
+-- | Which case holds of each IF, BRANCH and CONSIDER that a contract comes to
+-- before the first duties on each way: worked out where the evaluator was, so
+-- that two cases that start with the same duty can be told apart.
+data Way
+  = Ways [Way]
+    -- ^ through each part of a RAND or a ROR
+  | Took Int Way
+    -- ^ by this case, counted from 0, and on
+  | Unsaid
+    -- ^ nothing to say: no case on it, or one that could not be worked out
   deriving stock (Generic)
   deriving anyclass (NFData)
 
@@ -257,7 +284,7 @@ data Owed = Owed
   deriving anyclass (NFData)
 
 instance Aeson.ToJSON DutyTree where
-  toJSON t = Aeson.object ["rule" .= t.rule, "title" .= t.title, "line" .= t.line, "clock" .= t.clock, "root" .= t.root, "traces" .= t.traces, "run" .= t.run]
+  toJSON t = Aeson.object ["rule" .= t.rule, "title" .= t.title, "line" .= t.line, "file" .= t.file, "clock" .= t.clock, "root" .= t.root, "traces" .= t.traces, "run" .= t.run]
 instance Aeson.ToJSON Clock where
   toJSON c = Aeson.object ["kind" .= c.kind, "zone" .= c.zone]
 instance Aeson.ToJSON TraceRef where
@@ -275,15 +302,15 @@ instance Aeson.ToJSON Node where
     Again i r n as -> node "again" i ["rule" .= r, "name" .= n, "args" .= as]
     Other i t -> node "other" i ["text" .= t]
     Duty i d -> node "duty" i
-      [ "site" .= d.site, "line" .= d.line, "party" .= d.party, "modal" .= d.modal, "action" .= d.action, "inputs" .= d.inputs
+      [ "site" .= d.site, "line" .= d.line, "file" .= d.file, "party" .= d.party, "modal" .= d.modal, "action" .= d.action, "inputs" .= d.inputs
       , "provided" .= d.provided, "ladder" .= d.ladder, "within" .= d.within, "hence" .= d.hence, "lest" .= d.lest ]
    where
     node :: Text -> Int -> [(Aeson.Key, Aeson.Value)] -> Aeson.Value
     node k i more = Aeson.object ("kind" .= k : "id" .= i : more)
 instance Aeson.ToJSON Run where
-  toJSON r = Aeson.object ["index" .= r.index, "line" .= r.line, "stages" .= r.stages, "left" .= r.left, "failed" .= r.failed]
+  toJSON r = Aeson.object ["index" .= r.index, "line" .= r.line, "stages" .= r.stages, "left" .= r.left, "failed" .= r.failed, "more" .= r.more]
 instance Aeson.ToJSON Stage where
-  toJSON s = Aeson.object (["at" .= s.at, "since" .= s.since, "moves" .= s.moves, "owing" .= s.owing] <> cause <> standing)
+  toJSON s = Aeson.object (["at" .= s.at, "since" .= s.since, "moves" .= s.moves, "owing" .= s.owing] <> said s.way <> cause <> standing)
    where
     cause = case s.cause of
       Start -> ["cause" .= ("start" :: Text)]
@@ -298,7 +325,22 @@ instance Aeson.ToJSON Happened where
 instance Aeson.ToJSON Input where
   toJSON i = Aeson.object ["name" .= i.name, "value" .= i.value]
 instance Aeson.ToJSON Move where
-  toJSON m = Aeson.object (["site" .= m.site, "did" .= m.did, "to" .= m.to, "at" .= m.at] <> [ "tests" .= Map.fromList [ (Text.pack (show i), v) | (i, v) <- IntMap.toList m.tests ] | not (IntMap.null m.tests) ])
+  toJSON m = Aeson.object (["site" .= m.site, "did" .= m.did, "to" .= m.to, "at" .= m.at] <> said m.way <> [ "tests" .= Map.fromList [ (Text.pack (show i), v) | (i, v) <- IntMap.toList m.tests ] | not (IntMap.null m.tests) ])
+instance Aeson.ToJSON Way where
+  toJSON = \ case
+    Ways ws -> Aeson.toJSON ws
+    Took i w -> Aeson.object ["lane" .= i, "then" .= w]
+    Unsaid -> Aeson.Null
+
+-- | A way, when it says something.
+said :: Way -> [(Aeson.Key, Aeson.Value)]
+said w = [ "way" .= w | speaks w ]
+ where
+  speaks = \ case
+    Ways ws -> any speaks ws
+    Took _ _ -> True
+    Unsaid -> False
+
 instance Aeson.ToJSON Owing where
   toJSON = \ case
     Owes o -> Aeson.toJSON o
@@ -319,9 +361,11 @@ data Rules = Rules
   { version :: VersionedTextDocumentIdentifier
   , main    :: TypeCheckResult
   , rules   :: Map Unique (TypeCheckResult, Decide Resolved)
+  , inner   :: Map Unique (Decide Resolved)
+    -- ^ what the rules define for themselves, in a WHERE or a LET
   , sites   :: Map SrcRange Site
-    -- ^ every obligation written in them, by where its modal and action are,
-    -- which is how the evaluator names one
+    -- ^ every obligation written in them, or in a @#TRACE@, by where its modal
+    -- and action are, which is how the evaluator names one
   }
 
 data Site = Site
@@ -332,16 +376,21 @@ data Site = Site
   }
 
 rulesRead :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Rules
-rulesRead version main = Rules {version, main, rules, sites}
+rulesRead version main = Rules {version, main, rules, inner, sites}
  where
   rules = Map.fromList
     [ (getUnique n, (tc, d))
     | tc <- main : transitiveDependencies main, d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- foldTopLevelDecides (: []) tc.module' ]
   sites = Map.fromList
     [ (r, Site {number = i, written = o, drawn = draw tc =<< o.action.provided})
-    | (i, (r, tc, o)) <- zip [0 ..] (sortOn (\ (r, _, _) -> r) (concatMap obligations (Map.elems rules))) ]
-  obligations (tc, MkDecide _ _ _ b) =
-    [ (r, tc, o) | Regulative _ o <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) b, Just r <- [rangeOf o.action] ]
+    | (i, (r, tc, o)) <- zip [0 ..] (sortOn (\ (r, _, _) -> r) (concatMap obligations written)) ]
+  written = [ (tc, b) | (tc, MkDecide _ _ _ b) <- Map.elems rules ] <> [ (main, t.trContract) | t <- tracesOf main.module' ]
+  obligations (tc, b) = [ (r, tc, o) | Regulative _ o <- within b, Just r <- [rangeOf o.action] ]
+  inner = Map.fromList
+    [ (getUnique n, d)
+    | (_, b) <- written, ds <- mapMaybe (\ case Where _ _ ds -> Just ds; LetIn _ ds _ -> Just ds; _ -> Nothing) (within b)
+    , LocalDecide _ d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- ds ]
+  within = Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved)))
   -- the condition as a rule of its own, which has the decision graph it would
   draw tc e = case Ladder.doVisualize (conditionRule e) (vizConfigOf version tc False) of
     Right (info, st) -> Just (info.funDecl, Ladder.getLeafExprs st)
@@ -353,7 +402,19 @@ siteOf program r = r >>= \ at -> Map.lookup at program.sites
 
 -- | As L4 prints it, on one line.
 shown :: LayoutPrinter a => a -> Text
-shown = Text.unwords . Text.words . prettyLayout
+shown = oneSpace . prettyLayout
+
+-- | With one space for any white space.
+oneSpace :: Text -> Text
+oneSpace = Text.unwords . Text.words
+
+-- | The file a place is in, when it is not this one.
+elsewhere :: Rules -> SrcRange -> Maybe Text
+elsewhere program r
+  | r.moduleUri == here = Nothing
+  | otherwise = Just (getUri (fromNormalizedUri r.moduleUri))
+ where
+  MkModule _ here _ = program.main.module'
 
 nameOf :: Resolved -> Text
 nameOf = shown . getActual
@@ -381,91 +442,143 @@ callOf = \ case
   AppNamed _ f nes order -> Just (f, [ e | (_, MkNamedExpr _ _ e) <- sortOn fst (zip (fromMaybe [0 ..] order) nes) ])
   _ -> Nothing
 
+-- | The cases of an IF, a BRANCH or a CONSIDER.
+data Cased = Cased
+  { considers :: Maybe Text
+  , numbered  :: Expr Resolved
+    -- ^ the same with the number of each case for what it goes on with, which
+    -- the evaluator works out to the case that holds
+  , lanes     :: [(Text, Maybe Text, Expr Resolved -> Expr Resolved, Expr Resolved)]
+    -- ^ each case's keyword and condition, what puts an expression where its
+    -- names are known, and what it goes on with
+  }
+
+casesOf :: Expr Resolved -> Maybe Cased
+casesOf = \ case
+  e@IfThenElse {} -> let (n, ls) = ifs 0 e in Just (Cased Nothing n ls)
+  MultiWayIf a rows e -> Just Cased
+    { considers = Nothing
+    , numbered = MultiWayIf a [ MkGuardedExpr b c (number i) | (i, MkGuardedExpr b c _) <- zip [0 ..] rows ] (number (length rows))
+    , lanes = [ ("IF", Just (shown c), id, b) | MkGuardedExpr _ c b <- rows ] <> [("OTHERWISE", Nothing, id, e)] }
+  Consider a s branches -> Just Cased
+    { considers = Just (shown s)
+    , numbered = Consider a s [ MkBranch b lhs (number i) | (i, MkBranch b lhs _) <- zip [0 ..] branches ]
+    , lanes =
+        [ (word, test, \ x -> Consider a s [MkBranch b lhs x], e)
+        | MkBranch b lhs e <- branches, let (word, test) = case lhs of When _ p -> ("WHEN", Just (shown p)); Otherwise _ -> ("OTHERWISE", Nothing) ] }
+  _ -> Nothing
+ where
+  number = Lit emptyAnno . NumericLit emptyAnno . fromIntegral @Int
+  -- an ELSE that is an IF again is one more case
+  ifs i = \ case
+    IfThenElse a c t e -> let (n, ls) = ifs (i + 1) e in (IfThenElse a c (number i) n, ("IF", Just (shown c), id, t) : ls)
+    e -> (number i, [("ELSE", Nothing, id, e)])
+
+-- | A chain of one connective, however it is bracketed, is one group.
+flat :: Expr Resolved -> [Expr Resolved]
+flat = \ case
+  RAnd _ a b -> parts isAnd a <> parts isAnd b
+  ROr _ a b -> parts isOr a <> parts isOr b
+  e -> [e]
+ where
+  parts same e = if same e then flat e else [e]
+  isAnd = \ case RAnd {} -> True; _ -> False
+  isOr = \ case ROr {} -> True; _ -> False
+
+localsOf :: [LocalDecl Resolved] -> Map Unique (Decide Resolved)
+localsOf ds = Map.fromList [ (getUnique n, d) | LocalDecide _ d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- ds ]
+
 ----------------------------------------------------------------------------
 -- The tree
 ----------------------------------------------------------------------------
 
-data Building = Building { next :: Int, room :: Int }
+data Building = Building { next :: Int, room :: Int, known :: Map Unique Int }
+
+-- | Where an expression stands in a tree.
+data Scope = Scope
+  { inside :: [Unique]
+    -- ^ the rules it is written out in
+  , own    :: Map Unique (Decide Resolved)
+    -- ^ what those define for themselves
+  , given  :: Map Unique (Scope, Expr Resolved)
+    -- ^ what those were given, and where that stands
+  }
+
+-- | What a rule's names for what it takes stand for in a call of it.
+givenIn :: Scope -> Decide Resolved -> [Expr Resolved] -> Map Unique (Scope, Expr Resolved)
+givenIn scope (MkDecide _ _ (MkAppForm _ _ ps _) _) as = Map.fromList (zip (map getUnique ps) (map (scope,) as))
 
 -- | How many duties the calls of a tree may write out. A rule called from many
 -- places is written out in each, so a file can name far more than it writes.
 dutiesDrawn :: Int
 dutiesDrawn = 400
 
--- | A contract as written, with the rules it calls in place.
-treeOf :: Rules -> Maybe Unique -> Expr Resolved -> Node
-treeOf program start e0 = evalState (go (maybeToList start) Map.empty e0) (Building 0 dutiesDrawn)
+-- | A contract as written, with the rules it calls in place: a rule's own, in
+-- a call with these arguments if one is known, or one that is no rule's.
+treeOf :: Rules -> Maybe (Decide Resolved) -> [Expr Resolved] -> Expr Resolved -> Node
+treeOf program mrule args e0 = evalState (go start e0) (Building 0 dutiesDrawn Map.empty)
  where
-  fresh = state \ b -> (b.next, b {next = b.next + 1})
+  start = case mrule of
+    Just r@(MkDecide _ _ (MkAppForm _ n _ _) _) -> Scope [getUnique n] Map.empty (givenIn outside r args)
+    Nothing -> outside
+  outside = Scope [] Map.empty Map.empty
 
-  go :: [Unique] -> Map Unique (Decide Resolved) -> Expr Resolved -> State Building Node
-  go inside own = \ case
-    Where _ e ds -> go inside (locals ds <> own) e
-    LetIn _ ds e -> go inside (locals ds <> own) e
-    e@RAnd {} -> AllOf <$> fresh <*> traverse (go inside own) (flat e)
-    e@ROr {} -> AnyOf <$> fresh <*> traverse (go inside own) (flat e)
-    IfThenElse _ c a b -> Cases <$> fresh <*> pure Nothing <*> ifs inside own c a b
-    MultiWayIf _ rows e -> do
-      i <- fresh
-      ls <- for rows \ (MkGuardedExpr _ c b) -> Lane "IF" (Just (shown c)) <$> go inside own b
-      l <- Lane "OTHERWISE" Nothing <$> go inside own e
-      pure (Cases i Nothing (ls <> [l]))
-    Consider _ s branches -> do
-      i <- fresh
-      Cases i (Just (shown s)) <$> for branches \ (MkBranch _ lhs b) -> case lhs of
-        When _ p -> Lane "WHEN" (Just (shown p)) <$> go inside own b
-        Otherwise _ -> Lane "OTHERWISE" Nothing <$> go inside own b
+  fresh = state \ b -> (b.next, b {next = b.next + 1})
+  -- a rule's number in this tree: its 'Unique' has one only within its file
+  numberOf u = state \ b -> case Map.lookup u b.known of
+    Just i -> (i, b)
+    Nothing -> let i = Map.size b.known in (i, b {known = Map.insert u i b.known})
+
+  go :: Scope -> Expr Resolved -> State Building Node
+  go scope = \ case
+    Where _ e ds -> go scope {own = localsOf ds <> scope.own} e
+    LetIn _ ds e -> go scope {own = localsOf ds <> scope.own} e
+    e@RAnd {} -> AllOf <$> fresh <*> traverse (go scope) (flat e)
+    e@ROr {} -> AnyOf <$> fresh <*> traverse (go scope) (flat e)
     Regulative _ o -> do
       i <- fresh
       modify' \ b -> b {room = b.room - 1}
-      let site = siteOf program (rangeOf o.action)
+      let place = rangeOf o.action
+          site = siteOf program place
           (action, inputs) = actOf o.action
-      hence <- traverse (go inside own) o.hence
-      lest <- traverse (go inside own) o.lest
+      hence <- traverse (go scope) o.hence
+      lest <- traverse (go scope) o.lest
       pure (Duty i DutyNode
-        { site = maybe (-1) (.number) site, line = (.start.line) <$> rangeOf o.action
+        { site = maybe (-1) (.number) site, line = (.start.line) <$> place, file = elsewhere program =<< place
         , party = shown o.party, modal = modalText o.action.modal, action, inputs
         , provided = shown <$> o.action.provided, ladder = Aeson.toJSON . fst <$> (site >>= (.drawn)), within = shown <$> o.due, hence, lest })
-    Breach _ by why -> Breaches <$> fresh <*> pure (shown <$> by) <*> pure (said <$> why)
-    e | Just (f, as) <- callOf e -> called inside own e f as
+    Breach _ by why -> Breaches <$> fresh <*> pure (shown <$> by) <*> pure (reasonOf <$> why)
+    e | Just c <- casesOf e -> do
+          i <- fresh
+          Cases i c.considers <$> for c.lanes \ (word, test, _, body) -> Lane word test <$> go scope body
+      | Just (f, as) <- callOf e -> called scope e f as
       | otherwise -> other e
 
   other e = (\ i -> Other i (shown e)) <$> fresh
 
-  called inside own e f as
+  called scope e f as
     | u == TC.fulfilUnique = Fulfilled <$> fresh
-    | Just (MkDecide _ _ _ b) <- rule = do
-        i <- fresh
-        left <- gets (.room)
-        let as' = map shown as
-        if | u `elem` inside -> pure (Again i u.unique (nameOf f) as')
-           | left <= 0 -> pure (Called i u.unique (nameOf f) as' Nothing)
-           | otherwise -> Called i u.unique (nameOf f) as' . Just <$> go (u : inside) (if Map.member u own then own else Map.empty) b
+    | null as, Just (where', what) <- Map.lookup u scope.given = writtenOut (go where' what)
+    | Just r@(MkDecide _ _ _ b) <- rule =
+        if u `elem` scope.inside
+          then Again <$> fresh <*> numberOf u <*> pure (nameOf f) <*> pure (map shown as)
+          else writtenOut (go Scope
+            { inside = u : scope.inside
+            , own = if Map.member u scope.own then scope.own else Map.empty
+            , given = givenIn scope r as <> if Map.member u scope.own then scope.given else Map.empty } b)
     | otherwise = other e
    where
     u = getUnique f
-    rule = Map.lookup u own <|> (snd <$> Map.lookup u program.rules)
-
-  ifs inside own c a b = do
-    l <- Lane "IF" (Just (shown c)) <$> go inside own a
-    (l :) <$> case b of
-      IfThenElse _ c' a' b' -> ifs inside own c' a' b'
-      _ -> (: []) . Lane "ELSE" Nothing <$> go inside own b
-
-  locals ds = Map.fromList [ (getUnique n, d) | LocalDecide _ d@(MkDecide _ _ (MkAppForm _ n _ _) _) <- ds ]
-
-  -- a chain of one connective, however it is bracketed, is one group
-  flat = \ case
-    RAnd _ a b -> parts isAnd a <> parts isAnd b
-    ROr _ a b -> parts isOr a <> parts isOr b
-    e -> [e]
-  parts same e = if same e then flat e else [e]
-  isAnd = \ case RAnd {} -> True; _ -> False
-  isOr = \ case ROr {} -> True; _ -> False
+    rule = Map.lookup u scope.own <|> (snd <$> Map.lookup u program.rules)
+    writtenOut body = do
+      i <- fresh
+      n <- numberOf u
+      left <- gets (.room)
+      Called i n (nameOf f) (map shown as) <$> if left <= 0 then pure Nothing else Just <$> body
 
 -- | A BECAUSE: the text itself, when it is written out.
-said :: Expr Resolved -> Text
-said = \ case
+reasonOf :: Expr Resolved -> Text
+reasonOf = \ case
   Lit _ (StringLit _ t) -> t
   e -> shown e
 
@@ -504,22 +617,122 @@ clockKind program mtrace = fromMaybe "number" (kindOf inTrace <|> kindOf inRules
            | Just g <- Map.lookup u given -> from seen (Map.delete u given) g
            | Just (_, MkDecide _ _ (MkAppForm _ _ ps _) b) <- Map.lookup u program.rules, not (Set.member u seen) ->
                from (Set.insert u seen) (Map.fromList (zip (map getUnique ps) as) <> given) b
+           -- between two dates there is a number of days
+           | u == TC.minusUnique, [a, b] <- as, let k = from seen given a -> if Set.null (from seen given b) then k else Set.empty
+           | numeric u -> foldMap (from seen given) as
            | otherwise -> Set.empty
+    -- a field of a record that is written out is what it was given there
+    Proj _ e f | Just made <- fieldOf seen given f e -> made
     Where _ e _ -> from seen given e
     LetIn _ _ e -> from seen given e
     IfThenElse _ _ a b -> from seen given a <> from seen given b
     e -> foldMap (from seen given) (Optics.toListOf (Optics.gplate @(Expr Resolved)) e)
+
+  fieldOf seen given f e = case callOf e of
+    Just (r, as)
+      | Just g <- Map.lookup u given -> fieldOf seen (Map.delete u given) f g
+      | Just (_, MkDecide _ _ (MkAppForm _ _ ps _) b) <- Map.lookup u program.rules, not (Set.member u seen) ->
+          fieldOf (Set.insert u seen) (Map.fromList (zip (map getUnique ps) as) <> given) f b
+      | Just i <- List.elemIndex (Just (getUnique f)) (fieldsOf u), a : _ <- drop i as -> Just (from seen given a)
+     where
+      u = getUnique r
+    _ -> Nothing
+
+  -- what is worked out from numbers alone: of what, that can be a date too
+  numeric u = case typeOf u of
+    Just (Fun _ ts r) -> all isNumber (r : [ t | MkOptionallyNamedType _ _ t <- ts ])
+    _ -> False
+  isNumber = \ case
+    TyApp _ n [] -> getUnique n == TC.numberUnique
+    _ -> False
+  -- the fields of a record, in the order its constructor takes them
+  fieldsOf u = case typeOf u of
+    Just (Fun _ ts _) -> [ getUnique <$> n | MkOptionallyNamedType _ n _ <- ts ]
+    _ -> []
+  typeOf u = case Map.lookup u entities of
+    Just (_, KnownTerm t _) -> Just t
+    _ -> Nothing
+  entities = foldMap (.entityInfo) (program.main : transitiveDependencies program.main)
+
+----------------------------------------------------------------------------
+-- Which case holds
+----------------------------------------------------------------------------
+
+-- | The most calls that are followed to the first duties of a contract.
+callsFollowed :: Int
+callsFollowed = 200
+
+-- | How a contract starts, by the number that the evaluator, asked with
+-- @number@, works each of its IFs, BRANCHes and CONSIDERs out to.
+--
+-- A rule it calls is read with what it is given: its text inside a LET of its
+-- arguments. Every name it defines gets a new number there, so that a rule that
+-- calls itself does not take one round's names for another's.
+wayOf :: Rules -> (Expr Resolved -> IO (Maybe Int)) -> Expr Resolved -> IO Way
+wayOf program number e0 = evalStateT (go id outside e0) 0
+ where
+  outside = Scope [] Map.empty Map.empty
+
+  -- 'inside' stays empty here: a rule that starts again is followed
+  go :: (Expr Resolved -> Expr Resolved) -> Scope -> Expr Resolved -> StateT Int IO Way
+  go around scope = \ case
+    Where a e ds -> go (around . \ x -> Where a x ds) scope {own = localsOf ds <> scope.own} e
+    LetIn a ds e -> go (around . LetIn a ds) scope {own = localsOf ds <> scope.own} e
+    e@RAnd {} -> Ways <$> traverse (go around scope) (flat e)
+    e@ROr {} -> Ways <$> traverse (go around scope) (flat e)
+    e | Just c <- casesOf e -> lift (number (around c.numbered)) >>= \ case
+          Just i | (_, _, inCase, body) : _ <- drop i c.lanes -> Took i <$> go (around . inCase) scope body
+          _ -> pure Unsaid
+      | Just (f, as) <- callOf e, let u = getUnique f ->
+          if | null as, Just (where', what) <- Map.lookup u scope.given -> go around where' what
+             | Just r <- Map.lookup u scope.own <|> Map.lookup u program.inner <|> (snd <$> Map.lookup u program.rules) -> do
+                 n <- get
+                 modify' (+ 1)
+                 let r'@(MkDecide _ _ (MkAppForm _ _ ps _) b) = renewed n r
+                 if n >= callsFollowed || length ps /= length as
+                   then pure Unsaid
+                   else go (around . LetIn emptyAnno (zipWith standsFor ps as)) scope {given = givenIn scope r' as <> scope.given} b
+             | otherwise -> pure Unsaid
+    _ -> pure Unsaid
+
+  renewed n r@(MkDecide _ _ (MkAppForm _ self _ _) _) = fmap new r
+   where
+    mine = Set.delete (getUnique self) (Set.fromList [ getUnique d | d@(Def _ _) <- toList r ])
+    new d | Set.member (getUnique d) mine = case d of
+              Def u x -> Def (again u) x
+              Ref x u y -> Ref x (again u) y
+              OutOfScope u x -> OutOfScope u x
+          | otherwise = d
+    -- no file has a sort of name like this, and the number of the call is new
+    again u = u {sort = '\'', unique = u.unique * callsFollowed + n}
+
+-- | A name for an expression.
+standsFor :: Resolved -> Expr Resolved -> LocalDecl Resolved
+standsFor n = LocalDecide emptyAnno . MkDecide emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno n [] Nothing)
 
 ----------------------------------------------------------------------------
 -- What is owed from when
 ----------------------------------------------------------------------------
 
 -- | The most stages of a run, events and passed deadlines together, and the
--- most deadlines that pass one after another with nothing done. Each stage is
--- the @#TRACE@ run again.
+-- most deadlines that pass one after another once there are no more events: a
+-- contract may start again for ever. Each stage is the @#TRACE@ run again.
 stagesShown, passedInARow :: Int
 stagesShown = 600
 passedInARow = 24
+
+-- | How the deadlines that pass one after another end: with none left before
+-- the moment asked for, with more than are shown, or where the evaluator stops.
+data Passing = Settled | Endless | Stopped Text
+  deriving stock (Eq)
+
+-- | What came between two states: an event, with the state just before it and
+-- what the deadlines passed until then came to; or a deadline that passed.
+data Between = AnEvent Position (Expr Resolved) [Move] | Passing
+
+-- | How often each place in the file has looked at what came, so far; and what
+-- of the passed deadlines is not said again yet.
+data Looks = Looks { seen :: Map Int Int, between :: [Move] }
 
 -- | Every state of a @#TRACE@: at its start, after each event, and past each
 -- deadline that no event met, those after its last event included.
@@ -527,43 +740,56 @@ runOf :: Rules -> Rig -> Int -> Trace -> IO Run
 runOf program rig0 index tr = do
   first' <- standAt 0
   case first' of
-    Left why -> pure (made [] (Just why))
-    Right p -> stageOf p Start 0 (stampOf p) (pure []) >>= \ s -> go 0 p [s]
+    Left why -> pure (made [] (Just why) True)
+    Right p -> do
+      way <- wayFrom p p.posDocEnv id tr.trContract
+      s <- stageOf p Start 0 (stampOf p) way (pure [])
+      go 0 p [s]
  where
-  made stages failed = Run
+  made stages failed more = Run
     { index, line = (.start.line) <$> rangeOf tr.trDirective, stages = reverse stages
-    , left = length tr.trEvents - length [ () | Stage {cause = Did _} <- stages ], failed }
+    , left = length tr.trEvents - length [ () | Stage {cause = Did _} <- stages ], failed, more }
 
   -- the state after the k-th event, whose stages so far are given, last first
   go k p stages
-    | length stages >= stagesShown = pure (made stages Nothing)
-    | k == length tr.trEvents = (\ (_, more) -> made more Nothing) <$> passed k Nothing p stages
+    | length stages >= stagesShown = pure (made stages Nothing True)
+    | k == length tr.trEvents = do
+        (_, more, end) <- passed k Nothing p stages
+        pure (made more (failure end) (end /= Settled))
     | otherwise = standAt (k + 1) >>= \ case
-        Left why -> (\ (_, more) -> made more (Just why)) <$> passed k Nothing p stages
+        Left why -> do
+          (_, more, _) <- passed k Nothing p stages
+          pure (made more (Just why) True)
         Right p' -> do
-          (before, more) <- passed k (Just (stampOf p')) p stages
-          s <- stageOf p' (Did (happened (tr.trEvents !! k))) (sinceOf stages) (stampOf p') (movesFrom (Just (before, tr.trEvents !! k)) p p')
-          go (k + 1) p' (s : more)
+          (before, more, end) <- passed k (Just (stampOf p')) p stages
+          case end of
+            -- the event stands on a state that could not be shown
+            Endless -> pure (made more Nothing True)
+            _ -> do
+              let between = concat [ s.moves | s <- reverse (take (length more - length stages) more) ]
+              s <- stageOf p' (Did (happened (tr.trEvents !! k))) (sinceOf stages) (stampOf p') Unsaid (movesFrom (AnEvent before (tr.trEvents !! k) between) p p')
+              go (k + 1) p' (s : more)
   sinceOf stages = length stages - 1
+  failure = \ case Stopped why -> Just why; _ -> Nothing
 
   -- the deadlines that pass, one after another, before a moment
-  passed k until' p stages = again passedInARow [] p stages
+  passed k until' p stages = again (if isJust until' then stagesShown else passedInARow) [] p stages
    where
-    again room ticks q sts
-      | room <= 0 || length sts >= stagesShown = pure (q, sts)
-      | otherwise = do
-          dues <- rights <$> traverse (deadlineOf rig0 q) (owedIn q)
-          case [ d | d <- dues, maybe True (d <) until' ] of
-            [] -> pure (q, sts)
-            ds -> do
+    again :: Int -> [Expr Resolved] -> Position -> [Stage] -> IO (Position, [Stage], Passing)
+    again room ticks q sts = do
+      dues <- rights <$> traverse (deadlineOf rig0 q) (owedIn q)
+      case [ d | d <- dues, maybe True (d <) until' ] of
+        [] -> pure (q, sts, Settled)
+        ds | room <= 0 || length sts >= stagesShown -> pure (q, sts, Endless)
+           | otherwise -> do
               let d = minimum ds
                   ticks' = ticks <> [hypotheticalExpr (Tick (justPast dues d))]
               standWith k ticks' >>= \ case
-                Left _ -> pure (q, sts)
+                Left why -> pure (q, sts, Stopped why)
                 Right q' -> do
-                  s <- stageOf q' Passed (sinceOf sts) d (movesFrom Nothing q q')
+                  s <- stageOf q' Passed (sinceOf sts) d Unsaid (movesFrom Passing q q')
                   -- a deadline that passing does nothing to would be tried for ever
-                  if null s.moves then pure (q, sts) else again (room - 1) ticks' q' (s : sts)
+                  if null s.moves then pure (q, sts, Settled) else again (room - 1) ticks' q' (s : sts)
 
   -- later than a deadline and earlier than any other: what follows the
   -- deadline counts from it, and may itself be due soon after
@@ -604,10 +830,10 @@ runOf program rig0 index tr = do
   stampOf p = fromMaybe 0 p.posClock
   owedIn p = maybe [] liveObligations p.posResidual
 
-  stageOf p cause since at moves' = do
+  stageOf p cause since at way moves' = do
     moves <- moves'
     owing <- maybe (pure Nothing) (owingOf p) p.posResidual
-    pure Stage {at = fromRational at, cause, since, moves, owing, standing = maybe Open standingOf p.posResidual}
+    pure Stage {at = fromRational at, cause, since, moves, way, owing, standing = maybe Open standingOf p.posResidual}
 
   standingOf = \ case
     ValFulfilled -> IsFulfilled
@@ -685,58 +911,102 @@ runOf program rig0 index tr = do
       Fun _ ts _ -> [ nameOf <$> n | MkOptionallyNamedType _ n _ <- ts ]
       _ -> []
 
-  -- What each obligation made of what came between two states: of an event,
-  -- with the state just before it, or of a deadline that passed.
-  movesFrom :: Maybe (Position, Expr Resolved) -> Position -> Position -> IO [Move]
-  movesFrom mevent p p' = do
-    act <- maybe (pure Nothing) (uncurry actDone) mevent
-    evalStateT (catMaybes <$> traverse (move act) (newSteps p.posSteps p'.posSteps)) Map.empty
+  -- What each obligation made of what came between two states: of an event, or
+  -- of a deadline that passed.
+  movesFrom :: Between -> Position -> Position -> IO [Move]
+  movesFrom between p p' = do
+    act <- case between of
+      AnEvent q e _ -> actDone q e
+      Passing -> pure Nothing
+    evalStateT (catMaybes <$> traverse (move act) (newSteps p.posSteps p'.posSteps)) (Looks Map.empty (case between of AnEvent _ _ ms -> ms; Passing -> []))
    where
+    before = case between of AnEvent q _ _ -> q; Passing -> p
+
     move act s = case s.dsNorm >>= \ n -> siteOf program n.nkSite of
       Nothing -> pure Nothing
       Just site -> case s.dsOutcome of
-        PartyMismatch -> looked site >> done site "passed" Nothing mempty
-        ActionMismatch -> looked site >> done site "passed" Nothing mempty
-        GuardFailed -> looked site >>= \ i -> lift (testsOf False act site i) >>= done site "refused" Nothing
-        Matched b -> looked site >>= \ i -> lift (testsOf True act site i) >>= done site "taken" (Just b)
-        Expired b d -> pure (Just Move {site = site.number, did = "expired", to = Just (branch b), at = fromRational d, tests = mempty})
+        PartyMismatch -> looked site >> done site "passed" Nothing Unsaid mempty
+        ActionMismatch -> looked site >> done site "passed" Nothing Unsaid mempty
+        GuardFailed -> looked site >>= lift . theOne act site False >>= lift . testsOf act site >>= done site "refused" Nothing Unsaid
+        Matched b -> do
+          one <- looked site >>= lift . theOne act site True
+          way <- lift (follows (binding act <$> one) b)
+          lift (testsOf act site one) >>= done site "taken" (Just b) way
+        Expired b d -> do
+          way <- expired site d b
+          pure (Just Move {site = site.number, did = "expired", to = Just (branch b), at = fromRational d, way, tests = mempty})
         _ -> pure Nothing
-    done site did way tests = pure (Just Move {site = site.number, did, to = branch <$> way, at = fromRational (stampOf p'), tests})
+    done site did way' way tests = pure (Just Move {site = site.number, did, to = branch <$> way', at = fromRational (stampOf p'), way, tests})
+
     -- the obligations of one place in the file look at an event in the order
     -- they are owed in
-    looked site = state \ seen -> let i = Map.findWithDefault (0 :: Int) site.number seen in (i, Map.insert site.number (i + 1) seen)
+    looked site = state \ l ->
+      let i = Map.findWithDefault (0 :: Int) site.number l.seen in (i, l {seen = Map.insert site.number (i + 1) l.seen})
+    owedAt site = [ r | r <- owedIn before, fmap (.number) (siteOf program (rangeOf r.roAction)) == Just site.number ]
 
-    -- What each box of its decision graph came to. Of several obligations of
-    -- one place the log does not say which this was, so it is the i-th, or
-    -- another whose PROVIDED comes to what the log says.
-    testsOf passed' act site i = case (act, site.drawn, mevent) of
-      (Just (c, as), Just (_, leaves), Just (before, _)) ->
-        let (earlier, later) = splitAt i [ r | r <- owedIn before, fmap (.number) (siteOf program (rangeOf r.roAction)) == Just site.number ]
-            try = \ case
-              [] -> pure mempty
-              raw : more
-                | PatApp _ c' ps <- raw.roAction.action, getUnique c == getUnique c' -> do
-                    let given = Map.fromList (concat (zipWith binds ps as))
-                        fill = Optics.transformOf (Optics.gplate @(Expr Resolved)) \ case
-                          Var _ r | Just e <- Map.lookup (getUnique r) given -> e
-                          e -> e
-                        came = holds before raw.roEnv . fill
-                    whole <- maybe (pure Nothing) came raw.roAction.provided
-                    if whole == Just passed' then IntMap.mapMaybe id <$> traverse came leaves else try more
-                | otherwise -> try more
-         in try (later <> earlier)
+    -- Of several obligations of one place the log does not say which this was,
+    -- so it is the i-th, or another whose PROVIDED comes to what the log says.
+    theOne act site passed' i = try (later <> earlier) <&> (<|> listToMaybe later)
+     where
+      (earlier, later) = splitAt i (owedAt site)
+      try = \ case
+        [] -> pure Nothing
+        raw : more -> do
+          whole <- maybe (pure (Just True)) (came raw (binding act raw)) raw.roAction.provided
+          if whole == Just passed' then pure (Just raw) else try more
+
+    -- what each box of its decision graph came to
+    testsOf act site one = case (act, site.drawn, one) of
+      (Just _, Just (_, leaves), Just raw) | isJust raw.roAction.provided -> IntMap.mapMaybe id <$> traverse (came raw (binding act raw)) leaves
       _ -> pure mempty
-    holds before env e = within' before env e <&> \ case
-      Right (MkNF (ValUnappliedConstructor r)) -> truth r
-      Right (MkNF (ValConstructor r [])) -> truth r
-      _ -> Nothing
-    truth r | getUnique r == TC.trueUnique = Just True
-            | getUnique r == TC.falseUnique = Just False
-            | otherwise = Nothing
+
+    came raw (_, bound) = holds before raw.roEnv . knowing bound
+    knowing bound = if null bound then id else LetIn emptyAnno bound
+
+    -- an obligation, with what its act's names stand for
+    binding act raw = (raw, case (act, raw.roAction.action) of
+      (Just (c, as), PatApp _ c' ps) | getUnique c == getUnique c' -> concat (zipWith binds ps as)
+      _ -> [])
     binds pat a = case (pat, a) of
-      (PatVar _ n, e) -> [(getUnique n, e)]
+      (PatVar _ n, e) -> [standsFor n e]
       (PatApp _ c ps, App _ c' as) | getUnique c == getUnique c' -> concat (zipWith binds ps as)
       _ -> []
+
+    -- how what follows an obligation starts
+    follows one b = case one of
+      Just (raw, bound) | Just e <- next raw b -> wayFrom before raw.roEnv (knowing bound) e
+      _ -> pure Unsaid
+    next raw = \ case
+      Step.ToHence -> Just raw.roHence
+      Step.ToLest -> raw.roLest
+      Step.ToBreach -> Nothing
+
+    -- an event says again which deadlines had passed: that was worked out when
+    -- they did
+    expired site d b = case between of
+      Passing -> do
+        i <- looked site
+        due <- lift (filterM (fmap (== Right d) . deadlineOf rig0 before) (owedAt site))
+        lift (follows ((, []) <$> listToMaybe (drop i due)) b)
+      AnEvent {} -> state \ l ->
+        case break (\ m -> m.site == site.number && m.did == "expired" && m.at == fromRational d) l.between of
+          (ms, m : more) -> (m.way, l {between = ms <> more})
+          _ -> (Unsaid, l)
+
+  -- how a contract starts that stands in this environment
+  wayFrom p env around = wayOf program number
+   where
+    number e = within' p (env <> foldMap (.roEnv) (take 1 (owedIn p)) <> p.posDocEnv) (around e) <&> \ case
+      Right (MkNF (ValNumber n)) -> Just (round n)
+      _ -> Nothing
+
+  holds p env e = within' p env e <&> \ case
+    Right (MkNF (ValUnappliedConstructor r)) -> truth r
+    Right (MkNF (ValConstructor r [])) -> truth r
+    _ -> Nothing
+  truth r | getUnique r == TC.trueUnique = Just True
+          | getUnique r == TC.falseUnique = Just False
+          | otherwise = Nothing
 
   -- The act of an event, its inputs worked out: in the file's own environment,
   -- with what is built in (TRUE, say), which an obligation's has.
@@ -757,28 +1027,45 @@ runOf program rig0 index tr = do
 ----------------------------------------------------------------------------
 
 -- | The duty tree a request asks for. 'Left' when the file no longer has the
--- rule, or the @#TRACE@.
+-- rule, or the @#TRACE@, or it has an error.
 dutyTree :: EvalConfig -> VersionedTextDocumentIdentifier -> Loaded -> DutyTreeParams -> IO (Either Text DutyTree)
 dutyTree evalConfig version loaded params = case (named, asked) of
   (Just r, _) -> Right <$> answer (Just r) (tracesOfRule r)
   (Nothing, Just t) | isNothing params.rule -> Right <$> case ruleOf (snd t) of
     Just r -> answer (Just r) (tracesOfRule r)
     Nothing -> answer Nothing [t]
-  _ -> pure (Left "the file no longer has this rule")
+  _ -> pure (Left (fromMaybe "the file no longer has this rule" broken))
  where
   tc = loaded.checked
   program = rulesRead version tc
-  numbered = zip [0 ..] (tracesOf tc.module')
+  -- by their place among all the file has, those left out for an error included,
+  -- which is how the code lens counts them
+  places = Map.fromList [ (r, i) | (i, t) <- zip [0 ..] (tracesOf loaded.written.module'), Just r <- [rangeOf t.trDirective] ]
+  numbered = [ (i, t) | t <- tracesOf tc.module', Just i <- [rangeOf t.trDirective >>= \ r -> Map.lookup r places] ]
   asked = params.trace >>= \ i -> find ((== i) . fst) numbered
 
-  named = params.rule >>= \ n -> listToMaybe (sortOn distance [ d | d@(MkDecide _ _ (MkAppForm _ r _ _) _) <- foldTopLevelDecides (: []) tc.module', nameOf r == n ])
+  -- a rule of this file, else of one it imports, which a @#TRACE@ here runs
+  named = params.rule >>= \ n ->
+    let called' = filter ((== oneSpace n) . nameOf . nameIn)
+        nearest = listToMaybe . sortOn distance . called'
+     in nearest (foldTopLevelDecides (: []) tc.module') <|> listToMaybe (called' (mapMaybe (ruleOf . snd) (toList asked))) <|> nearest (map snd (Map.elems program.rules))
   distance d = case (params.line, lineOf d) of
     (Just a, Just b) -> abs (a - b)
     _ -> 0
   lineOf d = (.start.line) <$> rangeOf d
+  nameIn (MkDecide _ _ (MkAppForm _ n _ _) _) = n
+
+  -- what the file says of one that is left out
+  broken = listToMaybe
+    [ o.why
+    | o <- loaded.leftOut
+    , case params.rule of
+        Just n -> oneSpace o.name == bare (oneSpace n)
+        Nothing -> isJust o.range && (o.range >>= \ r -> Map.lookup r places) == params.trace ]
+  bare n = if "`" `Text.isPrefixOf` n then n else "`" <> n <> "`"
 
   ruleOf tr = callOf tr.trContract >>= \ (f, _) -> snd <$> Map.lookup (getUnique f) program.rules
-  uniqueOf (MkDecide _ _ (MkAppForm _ n _ _) _) = getUnique n
+  uniqueOf = getUnique . nameIn
   tracesOfRule r = [ t | t@(_, tr) <- numbered, fmap uniqueOf (ruleOf tr) == Just (uniqueOf r) ]
 
   answer mrule own = do
@@ -788,25 +1075,28 @@ dutyTree evalConfig version loaded params = case (named, asked) of
     run <- traverse (uncurry (runOf program rig)) chosen
     zone <- zoneOf rig tc.module'
     pure DutyTree
-      { rule = (\ (MkDecide _ _ (MkAppForm _ n _ _) _) -> nameOf n) <$> mrule
+      { rule = nameOf . nameIn <$> mrule
       , title = case mrule of
-          Just (MkDecide _ _ form@(MkAppForm _ n _ _) _) -> fromMaybe (nameOf n) (decideHead form)
+          Just r@(MkDecide _ _ form _) -> fromMaybe (nameOf (nameIn r)) (decideHead form)
           Nothing -> shown contract
       , line = maybe (chosen >>= lineOfTrace . snd) lineOf mrule
+      , file = mrule >>= rangeOf >>= elsewhere program
       , clock = Clock {kind = clockKind program (snd <$> chosen), zone}
       , root = case mrule of
-          Just r@(MkDecide _ _ _ b) -> treeOf program (Just (uniqueOf r)) b
-          Nothing -> treeOf program Nothing contract
+          Just r@(MkDecide _ _ _ b) -> treeOf program (Just r) (maybe [] snd (chosen >>= callOf . (.trContract) . snd)) b
+          Nothing -> treeOf program Nothing [] contract
       , traces = [ TraceRef {index = i, line = lineOfTrace t} | (i, t) <- own ]
       , run
       }
   lineOfTrace t = (.start.line) <$> rangeOf t.trDirective
 
-  -- a zone's name is a text, or a name for one of a library's
+  -- a zone's name is a text, or a name for one: of a library's, or the file's
   zoneOf rig (MkModule _ _ top) = case zones top of
     [] -> pure Nothing
     Lit _ (StringLit _ z) : _ -> pure (Just z)
-    e : _ -> evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule rig.rigEnv rig.rigEnv e <&> \ case
-      Right (MkNF (ValString z)) -> Just z
-      _ -> Nothing
+    e : _ -> do
+      env <- (<> rig.rigEnv) . fst <$> execEvalModuleWithEnv rig.rigConfig rig.rigEntityInfo rig.rigEnv (keepDirectives (const False) rig.rigModule)
+      evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule env env e <&> \ case
+        Right (MkNF (ValString z)) -> Just z
+        _ -> Nothing
   zones (MkSection _ _ _ ds) = concatMap (\ case Timezone _ z -> [z]; Section _ s -> zones s; _ -> []) ds

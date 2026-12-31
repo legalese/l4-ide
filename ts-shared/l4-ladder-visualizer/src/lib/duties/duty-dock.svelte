@@ -12,7 +12,7 @@
   import type { Measure } from '../view/look.js'
   import { FIELD, type Clock } from './clock.js'
   import { owedOf, stageAt, type DutyModel } from './duty-model.js'
-  import { LINE, timeline } from './timeline.js'
+  import { isWhole, LINE, stopOf, timeline } from './timeline.js'
   import Sign from './sign.svelte'
 
   interface Props {
@@ -49,16 +49,18 @@
   const FOOT = 60
   const BAR = 35
   const CLOSED = 98
-  const SECOND = 1 / 86400
 
   const stages = $derived(model.stages)
   const now = $derived(stages[stage]!)
+  const whole = $derived(isWhole(clock.kind, model))
   const line = $derived(
     timeline({
       clock,
+      whole,
       start: stages[0]!.at,
       events: model.events,
       dues: model.dues,
+      until: stopOf(stages, stages.length - 1, whole, clock.kind),
       width,
       measure,
     })
@@ -114,18 +116,8 @@
 
   /* ---------------------------------------------------------------- moving in time */
 
-  /** Just past a deadline, which is when its stage starts to hold. */
-  const stopOf = (i: number) => {
-    const s = stages[i]!
-    if (s.cause !== 'passed') return s.at
-    if (line.whole) return s.at + 1
-    const step = clock.kind === 'number' ? 0.01 : SECOND
-    const next = stages[i + 1]
-    return next && next.at > s.at
-      ? s.at + Math.min(step, (next.at - s.at) / 2)
-      : s.at + step
-  }
-  const later = $derived(t > stopOf(stage) + 1e-7)
+  const stop = (i: number) => stopOf(stages, i, whole, clock.kind)
+  const later = $derived(t > stop(stage) + 1e-7)
   const before = $derived(later ? stage : stage - 1)
 
   function pick(i: number, v: number, follow = true) {
@@ -141,7 +133,8 @@
     draft = text
     const v = clock.fromField(text)
     // far enough for any contract, and no further than a date can be written
-    if (v >= line.start - 1e-7 && v < line.start + 4e6) pickAt(v, true)
+    if (v >= line.start - 1e-7 && v < line.start + 4e6)
+      pickAt(model.run?.more ? Math.min(v, line.end) : v, true)
   }
 
   /* -------------------------------------------------------------- zoom and scroll */
@@ -160,11 +153,15 @@
   function zoomTo(next: number, px: number) {
     const to = Math.max(line.minZoom, Math.min(line.maxZoom, next))
     const v = line.start + (left() + px - LINE.LEFT) / unit(z)
-    want = clampLeft(LINE.LEFT + (v - line.start) * unit(to) - px, to)
-    scroll = want
-    if (to === z && lane) {
-      lane.scrollLeft = want
+    scrollTo(clampLeft(LINE.LEFT + (v - line.start) * unit(to) - px, to), to)
+  }
+  function scrollTo(left: number, to: number) {
+    scroll = left
+    // the line has its new width only after this
+    if (to !== z || !lane) want = left
+    else {
       want = null
+      lane.scrollLeft = left
     }
     zoom = to
   }
@@ -278,9 +275,10 @@
     })
   })
 
-  const trouble = $derived(
-    model.run?.failed ?? (model.run && model.run.left > 0 ? '…' : undefined)
-  )
+  /** What the evaluator says of what comes after the last stage. */
+  const trouble = $derived(model.run?.failed ?? undefined)
+  /** There is more to come than is worked out. */
+  const cut = $derived(model.run?.more === true && trouble === undefined)
 
   function onlineclick(e: MouseEvent) {
     if ((e.target as HTMLElement).closest('button, [role="slider"]')) return
@@ -307,14 +305,11 @@
       { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key] ?? 0
     const by = { '+': 1.5, '=': 1.5, '-': 1 / 1.5 }[e.key]
     if (step) {
-      const unit = line.whole || clock.kind === 'number' ? 1 : 1 / 96
+      const unit = whole || clock.kind === 'number' ? 1 : 1 / 96
       pickAt(Math.min(line.end, Math.max(line.start, t + step * unit)), true)
     } else if (by) zoomTo(z * by, held())
-    else if (e.key === '0') {
-      zoom = 1
-      want = 0
-      scroll = 0
-    } else if (e.key === 'Enter' || e.key === ' ') onopen(true)
+    else if (e.key === '0') scrollTo(0, 1)
+    else if (e.key === 'Enter' || e.key === ' ') onopen(true)
     else return
     e.preventDefault()
   }
@@ -364,7 +359,7 @@
             title="Previous"
             aria-label="Previous"
             disabled={before < 0}
-            onclick={() => pick(before, stopOf(before))}
+            onclick={() => pick(before, stop(before))}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true"
               ><path d="M9.5 4 5.5 8l4 4" /></svg
@@ -376,7 +371,7 @@
             title="Next"
             aria-label="Next"
             disabled={stage + 1 >= stages.length}
-            onclick={() => pick(stage + 1, stopOf(stage + 1))}
+            onclick={() => pick(stage + 1, stop(stage + 1))}
           >
             <svg viewBox="0 0 16 16" aria-hidden="true"
               ><path d="M6.5 4l4 4-4 4" /></svg
@@ -509,13 +504,14 @@
         ></div>
       </div>
     </div>
-    {#if trouble !== undefined || beyond !== undefined}
+    {#if trouble !== undefined || beyond !== undefined || cut}
       <div class="l4-bar notes">
         {#if trouble !== undefined}
           <span class="trouble" title={trouble}
             ><Sign as="no" /> {displayLabel(trouble)}</span
           >
         {/if}
+        {#if cut}<span title="{clock.long(stages.at(-1)!.at)} …">…</span>{/if}
         {#if beyond !== undefined}
           {@const d = beyond}
           <button

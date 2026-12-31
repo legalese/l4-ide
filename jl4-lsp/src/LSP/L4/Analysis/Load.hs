@@ -55,6 +55,8 @@ data Loaded = Loaded
     -- ^ what its imports evaluate to
   , leftOut     :: [LeftOut]
     -- ^ in the order they are written; empty for a file that checks
+  , written     :: TypeCheckResult
+    -- ^ the file with what is left out, to say where in it a thing is
   }
 
 -- | A declaration or directive that is not analysed.
@@ -72,7 +74,7 @@ load :: EvalConfig -> NormalizedUri -> Action (Maybe Loaded)
 load evalConfig uri = Shake.use Rules.TypeCheck uri >>= traverse \tc -> liftIO do
   let (rest, out) = soundPart tc
   env <- evaluateImports evalConfig id rest
-  pure Loaded { checked = rest, importEnv = env, leftOut = out }
+  pure Loaded { checked = rest, importEnv = env, leftOut = out, written = tc }
 
 -- | The files a file imports, directly or not, in the order they need one
 -- another: what a file imports is all it lists, so one that imports another

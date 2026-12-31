@@ -8,6 +8,7 @@ import {
   RequestRevealLocation,
   ShowDutyTree,
   WebviewFrontendIsReadyNotification,
+  type DutyTree,
   type DutyTreeTarget,
 } from 'jl4-client-rpc'
 import { PanelManager } from './webview-panel.js'
@@ -22,6 +23,12 @@ const dutyFrontend: WebviewTypeMessageParticipant = {
   webviewType: 'l4DutyTree',
 }
 
+/** A tree of a file. */
+interface Asked {
+  readonly uri: string
+  readonly target: DutyTreeTarget
+}
+
 const shown = (name: string) => name.replace(/`/g, '')
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
@@ -31,11 +38,15 @@ const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
  * It follows the file's edits; while the file has an error it keeps the last tree.
  */
 export class DutyTreePanel {
-  #shown: { uri: string; target: DutyTreeTarget } | undefined
+  #shown: Asked | undefined
+  /** What was asked for last, by the reader: an edit asks for that again. */
+  #wanted: Asked | undefined
   #registered: vscode.WebviewPanel | undefined
   #onActive: ((file: vscode.Uri) => void) | undefined
   /** The tree asked for last: an answer to an earlier question must not replace it. */
   #asked = 0
+  /** Stops the work on that, once something else is asked for. */
+  #running: vscode.CancellationTokenSource | undefined
   #pending: ReturnType<typeof setTimeout> | undefined
   readonly #panels: PanelManager
   // The tab may be behind another one: it is still brought to the front when the tree is sent,
@@ -56,9 +67,8 @@ export class DutyTreePanel {
       position: 'below',
       htmlSubpath: 'duties',
       onDispose: async () => {
-        clearTimeout(this.#pending)
-        this.#asked++
-        this.#shown = undefined
+        this.#stop()
+        this.#shown = this.#wanted = undefined
         this.#registered = undefined
       },
     })
@@ -69,16 +79,19 @@ export class DutyTreePanel {
       revealLocation(p.uri, p.line)
     )
     this.#messenger.onNotification(DutyTreePick, ({ uri, trace }) => {
-      if (this.#shown?.uri !== uri) return
-      void this.#show(uri, { ...this.#shown.target, trace })
+      if (this.#shown?.uri === uri)
+        void this.open(uri, { ...this.#shown.target, trace })
     })
   }
 
   /** The "Duty tree" lens: open the tab on this rule, or this `#TRACE`. */
   async open(uri: string, target: DutyTreeTarget) {
+    const wanted = (this.#wanted = { uri, target })
     try {
-      await this.#show(uri, target)
+      await this.#show(wanted)
     } catch (e) {
+      if (this.#wanted !== wanted) return
+      this.#wanted = this.#shown
       this.outputChannel.appendLine(`[duty tree] ${messageOf(e)}`)
       void vscode.window.showWarningMessage(
         `Could not open the duty tree: ${messageOf(e)}`
@@ -86,12 +99,32 @@ export class DutyTreePanel {
     }
   }
 
-  async #show(uri: string, target: DutyTreeTarget, edited = false) {
-    const asked = ++this.#asked
-    const tree = await this.client().sendRequest(DutyTreeRequestType, {
-      textDocument: { uri },
-      ...target,
-    })
+  /** Nothing that was asked for is waited for any more. */
+  #stop() {
+    clearTimeout(this.#pending)
+    this.#running?.cancel()
+    this.#running = undefined
+    return ++this.#asked
+  }
+
+  async #show({ uri, target }: Asked, edited = false) {
+    const asked = this.#stop()
+    const running = (this.#running = new vscode.CancellationTokenSource())
+    let tree: DutyTree | null
+    try {
+      tree = await this.client().sendRequest(
+        DutyTreeRequestType,
+        { textDocument: { uri }, ...target },
+        running.token
+      )
+    } catch (e) {
+      // stopped for something else
+      if (asked !== this.#asked) return
+      throw e
+    } finally {
+      running.dispose()
+      if (this.#running === running) this.#running = undefined
+    }
     if (asked !== this.#asked || !tree) return
     // an edit leaves the tab where it is: it may be behind the file that is edited
     if (!edited) await this.#panels.render(this.context, vscode.Uri.parse(uri))
@@ -108,7 +141,7 @@ export class DutyTreePanel {
     // the rule may be found by its #TRACE; from now on it is followed by its name
     // (and the `#TRACE` by its place, also while an edit has taken it out)
     const trace = tree.run?.index ?? target.trace
-    this.#shown = {
+    this.#shown = this.#wanted = {
       uri,
       target: {
         ...(tree.rule !== null ? { rule: tree.rule } : {}),
@@ -126,15 +159,17 @@ export class DutyTreePanel {
     })
   }
 
-  /** An edit of the file: the tree is drawn again. Typing sends many edits; only the last one
-   *  in a short pause counts. */
-  documentChanged(verDocId: { uri: string }) {
-    if (this.#shown?.uri !== verDocId.uri) return
+  /** An edit of the file, or of another one, which it may import: the tree is drawn again.
+   *  Typing sends many edits; only the last one in a short pause counts. */
+  documentChanged() {
+    if (!this.#wanted) return
     clearTimeout(this.#pending)
     this.#pending = setTimeout(() => {
-      const now = this.#shown
-      if (now?.uri !== verDocId.uri) return
-      this.#show(now.uri, now.target, true).catch((e: unknown) =>
+      const now = this.#wanted
+      if (!now) return
+      // one that the reader still waits for is asked for again
+      if (now !== this.#shown) return void this.open(now.uri, now.target)
+      this.#show(now, true).catch((e: unknown) =>
         this.outputChannel.appendLine(
           `[duty tree] Following the edit failed: ${messageOf(e)}`
         )

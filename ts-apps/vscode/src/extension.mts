@@ -467,7 +467,7 @@ export async function activate(context: ExtensionContext) {
             event.document
           )
         askMePanel.documentChanged(verDocId)
-        dutyTreePanel.documentChanged(verDocId)
+        dutyTreePanel.documentChanged()
         ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
       },

@@ -21,6 +21,7 @@ import type {
   DutyRun,
   DutyStage,
   DutyTree,
+  DutyWay,
 } from 'jl4-client-rpc'
 import { displayLabel as plain } from '../model/ladder-model.js'
 
@@ -49,6 +50,10 @@ export interface Picture {
   readonly lanes: ReadonlyMap<number, number>
   /** The duties this stage is about: those it opened, else those it met or put to the test. */
   readonly about: readonly number[]
+  /** What is owed with no card that says so: a contract that is worked out, or not written out. */
+  readonly loose: readonly DutyOwed[]
+  /** The boxes that stand for such a contract, where this one went on. */
+  readonly ends: ReadonlySet<number>
 }
 
 export interface Stage extends DutyStage {
@@ -93,86 +98,165 @@ interface Live {
   readonly over: boolean
 }
 
+/** What each call that starts a rule again starts: the nearest one of that rule it is inside,
+ *  else the rule of the tree. */
+export function roundsOf(root: DutyNode): ReadonlyMap<number, DutyNode> {
+  const out = new Map<number, DutyNode>()
+  const go = (
+    n: DutyNode,
+    inside: readonly { rule: number; body: DutyNode }[]
+  ): void => {
+    if (n.kind === 'again')
+      out.set(n.id, inside.findLast((c) => c.rule === n.rule)?.body ?? root)
+    const within =
+      n.kind === 'call' && n.body
+        ? [...inside, { rule: n.rule, body: n.body }]
+        : inside
+    childrenOf(n).forEach((c) => go(c, within))
+  }
+  go(root, [])
+  return out
+}
+
+/** A box that stands for a contract the tree does not write out. */
+const isEnd = (n: DutyNode) =>
+  n.kind === 'other' || (n.kind === 'call' && !n.body)
+
+/** The way through one part of a RAND or a ROR, or on from the lane taken. */
+const partOf = (way: DutyWay | undefined, i: number) =>
+  Array.isArray(way) ? way[i] : undefined
+const laneOf = (way: DutyWay | undefined) =>
+  way && !Array.isArray(way) ? way : undefined
+
 export function dutyModel(tree: DutyTree): DutyModel {
-  const calls = new Map<number, DutyNode>()
-  const index = (n: DutyNode | null): void => {
+  const rounds = roundsOf(tree.root)
+
+  /** Go to where a contract starts, by the way it goes as far as that is known, and through
+   *  every case where it is not. A rule that starts again is then gone into only once: that it
+   *  starts again at once in several cases would double the work with each round. */
+  const enter = (
+    n: DutyNode | null,
+    way: DutyWay | undefined,
+    at: (n: DutyNode) => void,
+    been: ReadonlySet<DutyNode> = new Set()
+  ): void => {
     if (!n) return
-    if (n.kind === 'call' && n.body && !calls.has(n.rule))
-      calls.set(n.rule, n.body)
-    childrenOf(n).forEach(index)
-  }
-  index(tree.root)
-
-  /** What a call that starts again starts: a rule it is inside, else the rule of the tree. */
-  const bodyOf = (rule: number) => calls.get(rule) ?? tree.root
-
-  /** The duties a contract starts with. Which case of several holds, what is owed says. */
-  const starts = (n: DutyNode | null, depth = 0): Duty[] => {
-    if (!n || depth > 60) return []
-    switch (n.kind) {
-      case 'duty':
-        return [n]
-      case 'all':
-      case 'any':
-        return n.parts.flatMap((p) => starts(p, depth + 1))
-      case 'cases':
-        return n.lanes.flatMap((l) => starts(l.body, depth + 1))
-      case 'call':
-        return starts(n.body, depth + 1)
-      case 'again':
-        return starts(bodyOf(n.rule), depth + 1)
-      default:
-        return []
-    }
-  }
-
-  /** The duties whose marks go when a contract goes on here: those of a rule that starts again. */
-  const afresh = (n: DutyNode | null): number[] => {
-    if (!n) return []
+    at(n)
     switch (n.kind) {
       case 'all':
       case 'any':
-        return n.parts.flatMap(afresh)
-      case 'cases':
-        return n.lanes.flatMap((l) => afresh(l.body))
+        return n.parts.forEach((p, i) => enter(p, partOf(way, i), at, been))
+      case 'cases': {
+        const took = laneOf(way)
+        const lane = took && n.lanes[took.lane]
+        if (lane) return enter(lane.body, took.then, at, been)
+        return n.lanes.forEach((l) => enter(l.body, undefined, at, been))
+      }
       case 'call':
-        return afresh(n.body)
-      case 'again':
-        return dutiesOf(bodyOf(n.rule)).map((d) => d.id)
-      default:
-        return []
+        return enter(n.body, way, at, been)
+      case 'again': {
+        const body = rounds.get(n.id)!
+        if (way) return enter(body, way, at, been)
+        return been.has(body)
+          ? undefined
+          : enter(body, undefined, at, new Set([...been, body]))
+      }
     }
   }
+  /** The duties a contract starts with. Which case of several holds, what is owed says where
+   *  the way does not. */
+  const starts = (n: DutyNode | null, way?: DutyWay): Duty[] => {
+    const out: Duty[] = []
+    enter(n, way, (n) => {
+      if (n.kind === 'duty') out.push(n)
+    })
+    return out
+  }
 
-  /** Which lanes a contract that goes on here takes: the one with a duty owed, or `done` with
-   *  since, else the only one that has none. */
+  /** Whether a contract that goes on here can come to a box that stands for one. */
+  const reaches = (n: DutyNode): boolean => {
+    let end = false
+    enter(n, undefined, (n) => {
+      if (isEnd(n)) end = true
+    })
+    return end
+  }
+
+  /** The parts of the tree that are gone through afresh when a contract goes on here: the rules
+   *  that start again. */
+  const afresh = (n: DutyNode | null, way?: DutyWay): DutyNode[] => {
+    const out = new Set<DutyNode>()
+    enter(n, way, (n) => {
+      if (n.kind === 'again') out.add(rounds.get(n.id)!)
+    })
+    return [...out]
+  }
+
+  /** What there is to tell the case that holds by: the duties owed, those `done` with since, and
+   *  whether something is owed that has no card. */
+  interface Told {
+    readonly due: Picture['due']
+    readonly done: ReadonlySet<number>
+    readonly loose: boolean
+  }
+
+  /** Which lanes a contract that goes on here takes: as its way says; else the one with a duty
+   *  owed, or `done` with since, else the only one that has none. Where several could be the
+   *  one, none is said to be. On the way it finds the `ends` that the contract came to. */
   const choose = (
     n: DutyNode | null,
-    due: Picture['due'],
-    done: ReadonlySet<number>,
+    way: DutyWay | undefined,
+    by: Told,
     lanes: Map<number, number>,
-    depth = 0
+    ends: Set<number>,
+    been: ReadonlySet<DutyNode> = new Set()
   ): void => {
-    if (!n || depth > 60) return
+    if (!n) return
+    if (isEnd(n)) ends.add(n.id)
+    const on = (n: DutyNode, way?: DutyWay, went = been) =>
+      choose(n, way, by, lanes, ends, went)
     switch (n.kind) {
       case 'all':
       case 'any':
-        return n.parts.forEach((p) => choose(p, due, done, lanes, depth + 1))
+        return n.parts.forEach((p, i) => on(p, partOf(way, i)))
       case 'call':
-        return choose(n.body, due, done, lanes, depth + 1)
-      case 'again':
-        return choose(bodyOf(n.rule), due, done, lanes, depth + 1)
+        return n.body ? on(n.body, way) : undefined
+      case 'again': {
+        const body = rounds.get(n.id)!
+        if (way) return on(body, way)
+        return been.has(body)
+          ? undefined
+          : on(body, undefined, new Set([...been, body]))
+      }
       case 'cases': {
-        const first = n.lanes.map((l) => starts(l.body))
-        let i = first.findIndex((ds) =>
-          ds.some((d) => due.has(d.id) || done.has(d.id))
-        )
-        if (i < 0 && first.filter((ds) => !ds.length).length === 1)
-          i = first.findIndex((ds) => !ds.length)
         lanes.delete(n.id)
-        if (i < 0) return
+        const took = laneOf(way)
+        if (took && n.lanes[took.lane]) {
+          lanes.set(n.id, took.lane)
+          return on(n.lanes[took.lane]!.body, took.then)
+        }
+        const all = n.lanes.map((l, i) => {
+          const duties = starts(l.body)
+          return { i, duties, end: !duties.length && reaches(l.body) }
+        })
+        // the same duty may be how several start
+        const sites = new Set(
+          all.flatMap(({ duties }) =>
+            duties
+              .filter((d) => by.due.has(d.id) || by.done.has(d.id))
+              .map((d) => d.site)
+          )
+        )
+        let fit = all.filter((l) => l.duties.some((d) => sites.has(d.site)))
+        if (!fit.length) {
+          fit = all.filter((l) => !l.duties.length)
+          const ended = fit.filter((l) => l.end === by.loose)
+          if (ended.length) fit = ended
+        }
+        if (fit.length !== 1) return
+        const { i } = fit[0]!
         lanes.set(n.id, i)
-        return choose(n.lanes[i]!.body, due, done, lanes, depth + 1)
+        return on(n.lanes[i]!.body)
       }
     }
   }
@@ -230,6 +314,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
    *  not among them, though a rule that starts again may start with it. */
   interface Entry {
     readonly at: DutyNode | null
+    readonly way: DutyWay | undefined
     readonly done: Set<number>
   }
 
@@ -242,12 +327,14 @@ export function dutyModel(tree: DutyTree): DutyModel {
     entered: readonly Entry[],
     touched: readonly number[],
     opened: ReadonlySet<number>,
+    ends: Set<number>,
     s: DutyStage
   ): State => {
     const owed = owedOf(s.owing)
     const gone = letGo(marks, lanes)
     const due = new Map<number, number | null>()
     const kept = new Set<number>()
+    const left: DutyOwed[] = []
     let from = 0
     for (const o of owed) {
       const fits = (l: Live, i: number) =>
@@ -257,32 +344,49 @@ export function dutyModel(tree: DutyTree): DutyModel {
         l.duty.site === o.site
       let i = live.findIndex((l, j) => j >= from && fits(l, j))
       if (i < 0) i = live.findIndex(fits)
-      if (i < 0) continue
+      if (i < 0) {
+        left.push(o)
+        continue
+      }
       kept.add(i)
       from = i + 1
       const id = live[i]!.duty.id
       const had = due.get(id)
       due.set(id, had == null ? o.due : Math.min(had, o.due ?? had))
     }
+    // one card may stand for several, when the evaluator still has the round before
+    const lit = new Set([...kept].map((i) => live[i]!.duty.site))
+    const loose = left.filter((o) => !lit.has(o.site))
     // what is no longer owed is followed on, unless it only could have been
     const next = live
       .map((l, i) => (kept.has(i) ? l : { ...l, over: true }))
       .filter((l) => due.has(l.duty.id) || !opened.has(l.duty.id))
     const now = [...opened].filter((id) => due.has(id))
-    for (const e of entered) choose(e.at, due, e.done, lanes)
+    for (const { at, way, done } of entered)
+      choose(at, way, { due, done, loose: loose.length > 0 }, lanes, ends)
     return {
       live: next,
       due,
       marks,
       tests,
       lanes,
-      about: now.length ? now : touched.length ? touched : [...due.keys()],
+      about: now.length
+        ? now
+        : loose.length
+          ? [...ends]
+          : touched.length
+            ? touched
+            : [...due.keys()],
+      loose,
+      ends,
     }
   }
 
   const step = (prev: State, s: DutyStage): State => {
     const marks = new Map(prev.marks)
     const tests = new Map(prev.tests)
+    const lanes = new Map(prev.lanes)
+    const ends = new Set(prev.ends)
     const moves = [...s.moves]
     const touched: number[] = []
     const opened = new Set<number>()
@@ -321,11 +425,13 @@ export function dutyModel(tree: DutyTree): DutyModel {
       touched.push(duty.id)
       const next = follow(duty, m.to)
       for (const e of entered) e.done.add(duty.id)
-      entered.push({ at: next, done: new Set() })
-      for (const id of afresh(next)) {
-        marks.delete(id)
-        tests.delete(id)
+      const { way } = m
+      entered.push({ at: next, way, done: new Set() })
+      const forget = (n: DutyNode): void => {
+        for (const of of [marks, tests, lanes, ends]) of.delete(n.id)
+        childrenOf(n).forEach(forget)
       }
+      afresh(next, way).forEach(forget)
       if (test) tests.set(duty.id, test)
       marks.set(duty.id, {
         as:
@@ -338,7 +444,9 @@ export function dutyModel(tree: DutyTree): DutyModel {
         passed: m.did === 'expired',
         to: m.to,
       })
-      const after = starts(next).map((duty): Live => ({ duty, over: false }))
+      const after = starts(next, way).map(
+        (duty): Live => ({ duty, over: false })
+      )
       // the event that only showed that the deadline had passed goes on to what follows
       const on = m.did === 'expired' ? after.flatMap(take) : after
       for (const l of on) if (!l.over) opened.add(l.duty.id)
@@ -356,16 +464,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
         moves.shift()
       live.push(...take(l))
     }
-    return settle(
-      live,
-      marks,
-      tests,
-      new Map(prev.lanes),
-      entered,
-      touched,
-      opened,
-      s
-    )
+    return settle(live, marks, tests, lanes, entered, touched, opened, ends, s)
   }
 
   const stages: Stage[] = []
@@ -375,25 +474,26 @@ export function dutyModel(tree: DutyTree): DutyModel {
     const state =
       s.cause === 'start' || !prev
         ? settle(
-            starts(tree.root).map((duty) => ({ duty, over: false })),
+            starts(tree.root, s.way).map((duty) => ({ duty, over: false })),
             new Map(),
             new Map(),
             new Map(),
-            [{ at: tree.root, done: new Set() }],
+            [{ at: tree.root, way: s.way, done: new Set() }],
             [],
             new Set(dutiesOf(tree.root).map((d) => d.id)),
+            new Set(),
             s
           )
         : step(prev, s)
     states.push(state)
-    const { due, marks, tests, lanes, about } = state
+    const { due, marks, tests, lanes, about, loose, ends } = state
     stages.push({
       ...s,
       against:
         s.cause === 'event' &&
         s.event?.party != null &&
         !s.moves.some((m) => m.did === 'taken' && m.to === 'hence'),
-      picture: { due, marks, tests, lanes, about },
+      picture: { due, marks, tests, lanes, about, loose, ends },
     })
   }
 
@@ -452,11 +552,25 @@ export function dutiesOf(n: DutyNode): Duty[] {
   ]
 }
 
+type When = Pick<Stage, 'at' | 'cause'>
+const begun = (s: When, t: number) =>
+  s.cause === 'passed' ? t > s.at + 1e-7 : t >= s.at - 1e-7
+
 /** The stage that holds at a moment: the last one from then or before. */
-export function stageAt(stages: readonly Stage[], t: number): number {
+export function stageAt(stages: readonly When[], t: number): number {
   let r = 0
   stages.forEach((s, i) => {
-    if (s.cause === 'passed' ? t > s.at + 1e-7 : t >= s.at - 1e-7) r = i
+    if (begun(s, t)) r = i
   })
   return r
+}
+
+/** Whether a stage holds at a moment. Of several from the same moment on, each does. */
+export function holdsAt(stages: readonly When[], i: number, t: number) {
+  const s = stages[i]
+  return (
+    s !== undefined &&
+    begun(s, t) &&
+    !stages.slice(i + 1).some((n) => begun(n, t) && n.at > s.at + 1e-7)
+  )
 }

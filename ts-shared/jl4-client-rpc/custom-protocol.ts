@@ -686,6 +686,8 @@ export type DutyNode = { id: number } & (
   | ({
       kind: 'duty'
       line: number | null
+      /** Where it is, when that is a file this one imports. */
+      file: string | null
       /** Its PROVIDED as a decision graph, when it can be drawn as one. */
       ladder: VizFunDecl | null
       hence: DutyNode | null
@@ -693,8 +695,10 @@ export type DutyNode = { id: number } & (
     } & DutyClause)
   | { kind: 'fulfilled' }
   | { kind: 'breach'; by: string | null; because: string | null }
+  /** A call of a rule; or a contract that a rule is given, by the rule's name for it. */
   | {
       kind: 'call'
+      /** Which rule it is, among those of this tree. */
       rule: number
       name: string
       args: string[]
@@ -713,6 +717,11 @@ export interface DutyOwed extends DutyClause {
 /** What is owed: one obligation, each of several (RAND), or one of several (ROR). */
 export type DutyOwing = DutyOwed | { all: DutyOwing[] } | { any: DutyOwing[] }
 
+/** Which case holds of each IF, BRANCH or CONSIDER that a contract comes to before the first
+ *  duties on each way: through the parts of a RAND or a ROR; by this lane, and on; or null, for
+ *  nothing to say. A call is no step of it. */
+export type DutyWay = DutyWay[] | { lane: number; then: DutyWay } | null
+
 /** What an obligation made of an event. */
 export interface DutyMove {
   site: number
@@ -720,6 +729,8 @@ export interface DutyMove {
   did: 'passed' | 'refused' | 'taken' | 'expired'
   to: 'hence' | 'lest' | 'breach' | null
   at: number
+  /** How what follows starts, if there is something to say. */
+  way?: DutyWay
   /** What each box of its decision graph came to, by the box's id. */
   tests?: Record<string, boolean>
 }
@@ -745,6 +756,8 @@ export interface DutyStage {
   /** The stage that `moves` leads on from. */
   since: number
   moves: DutyMove[]
+  /** How the contract starts, at its start. */
+  way?: DutyWay
   standing: 'open' | 'fulfilled' | 'breached'
   by?: string | null
   because?: string | null
@@ -757,8 +770,10 @@ export interface DutyRun {
   stages: DutyStage[]
   /** How many of its events come after the last stage. */
   left: number
-  /** Why: what the evaluator says of the next one. */
+  /** Why the last stage is the last: what the evaluator says of the next event or deadline. */
   failed: string | null
+  /** There is more to come than the stages say. */
+  more: boolean
 }
 
 export interface DutyTree {
@@ -767,6 +782,8 @@ export interface DutyTree {
   /** The rule's head as written, or the contract. */
   title: string
   line: number | null
+  /** Where the rule is, when that is a file this one imports. */
+  file: string | null
   clock: DutyClock
   root: DutyNode
   /** The #TRACEs of the contract, and the one asked for: null for a rule by itself. */

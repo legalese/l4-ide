@@ -15,8 +15,8 @@
     /** The file it is of: its name, and where it is. */
     uri: string
     file: string
-    /** Show a line of the file. */
-    onreveal?: (line: number) => void
+    /** Show a line of the file, or of one it imports. */
+    onreveal?: (line: number, uri: string) => void
     /** Show another #TRACE of the contract. */
     onpicktrace?: (index: number) => void
   }
@@ -57,7 +57,13 @@
     type Places,
   } from './decide.js'
   import { layoutDuties, paint, type Item } from './duty-layout.js'
-  import { dutiesOf, dutyModel, stageAt, type Picture } from './duty-model.js'
+  import {
+    dutiesOf,
+    dutyModel,
+    holdsAt,
+    stageAt,
+    type Picture,
+  } from './duty-model.js'
   import DutyCard, { type Tone, type When } from './duty-card.svelte'
   import DutyDock from './duty-dock.svelte'
   import EndPill from './end-pill.svelte'
@@ -95,6 +101,8 @@
     tests: new Map(),
     lanes: new Map(),
     about: [],
+    loose: [],
+    ends: new Set(),
   }
 
   /** A #TRACE says what happened; without one, the reader does. */
@@ -164,8 +172,7 @@
       const { stages } = model
       if (same && shown!.trace === next.trace) {
         // the same run after an edit: where the reader was
-        const kept = stages[picked.stage]
-        if (!kept || picked.t < kept.at - 1e-7)
+        if (!holdsAt(stages, picked.stage, picked.t))
           picked = { stage: stageAt(stages, picked.t), t: picked.t }
       } else {
         // as the run leaves it: what is owed after its last event
@@ -461,9 +468,9 @@
   }
 
   function onduty(e: MouseEvent, id: number) {
-    const line = duties.get(id)?.line
+    const d = duties.get(id)
     if (e.metaKey || e.ctrlKey) {
-      if (line != null) onreveal?.(line)
+      if (d && d.line !== null) onreveal?.(d.line, d.file ?? uri)
     } else if (deciding) asked = asked === id ? undefined : id
   }
   const said = (id: number) => {
@@ -492,7 +499,7 @@
     <RuleHead
       head={tree.title}
       onreveal={tree.line !== null && onreveal
-        ? () => onreveal(tree.line!)
+        ? () => onreveal(tree.line!, tree.file ?? uri)
         : undefined}
     />
     <span
@@ -507,6 +514,17 @@
         <b>BREACH{standing.by ? ' BY' : ''}</b>
         {standing.by ? plain(standing.by) : ''}
         {#if standing.because}<b>BECAUSE</b> {plain(standing.because)}{/if}
+      {:else}
+        {#each picture.loose as o, i (i)}
+          <span class="loose"
+            >{plain(o.party)}
+            <b>{o.modal}</b>
+            {plain(o.action)}
+            {o.inputs.map(plain).join(' ')}
+            {#if o.due !== null}<Sign as="due" />
+              {clock.long(o.due)}{/if}</span
+          >
+        {/each}
       {/if}
     </span>
     <span class="l4-bar-spacer"></span>
@@ -524,7 +542,11 @@
         aria-label="#TRACE"
         title="#TRACE"
         value={trace.index}
-        onchange={(e) => onpicktrace?.(Number(e.currentTarget.value))}
+        onchange={(e) => {
+          onpicktrace?.(Number(e.currentTarget.value))
+          // it names the one on screen, until the other one is
+          e.currentTarget.value = String(trace.index)
+        }}
       >
         {#each tree.traces as t (t.index)}
           <option value={t.index}>{place(t.line)}</option>
@@ -535,7 +557,7 @@
         type="button"
         class="l4-bar-text"
         title="#TRACE"
-        onclick={() => onreveal?.(trace.line!)}>{place(trace.line)}</button
+        onclick={() => onreveal?.(trace.line!, uri)}>{place(trace.line)}</button
       >
     {/if}
     <div class="l4-bar-tools" role="toolbar" aria-label="Duty tree">
@@ -848,6 +870,9 @@
   .standing b {
     font-weight: 700;
   }
+  .loose + .loose {
+    margin-left: 16px;
+  }
   .standing.fulfilled {
     color: var(--yes-ink);
   }
@@ -1037,6 +1062,7 @@
   .callbox.folded:hover {
     border-color: var(--emut);
   }
+  .callbox.other.live,
   .callbox.folded.live {
     background: var(--casebg);
     border: 2px solid var(--case);

@@ -54,9 +54,9 @@
       {uri}
       {file}
       {tree}
-      onreveal={(line) =>
+      onreveal={(line, at) =>
         messenger?.sendNotification(RequestRevealLocation, HOST_EXTENSION, {
-          uri,
+          uri: at,
           line,
         })}
       onpicktrace={(trace) =>

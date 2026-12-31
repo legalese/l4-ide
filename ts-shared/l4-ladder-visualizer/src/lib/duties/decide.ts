@@ -254,6 +254,8 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
       tests: new Map(),
       lanes,
       about: about.length || !from ? about : [from.id],
+      loose: [],
+      ends: new Set(),
     },
     again,
   }

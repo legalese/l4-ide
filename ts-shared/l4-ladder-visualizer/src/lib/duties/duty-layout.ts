@@ -492,13 +492,19 @@ export function paint(root: DutyNode, p: Picture): Paint {
       }
       case 'call': {
         if (dark) off.add(n.id)
-        const any = go(n.body, dark, came)
+        const any = n.body
+          ? go(n.body, dark, came)
+          : !dark && p.loose.length > 0 && p.ends.has(n.id)
         if (any) live.add(n.id)
         return any
       }
-      default:
+      default: {
         if (dark) off.add(n.id)
-        return false
+        // what is owed there has no card
+        const any = !dark && p.loose.length > 0 && p.ends.has(n.id)
+        if (any) live.add(n.id)
+        return any
+      }
     }
   }
   go(root, false, true)

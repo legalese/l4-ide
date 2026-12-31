@@ -4,9 +4,9 @@ import { describe, expect, it } from 'vitest'
 import type { DutyNode, DutyOwed, DutyStage, DutyTree } from 'jl4-client-rpc'
 import { makeClock } from '../lib/duties/clock.js'
 import { layoutDuties, paint } from '../lib/duties/duty-layout.js'
-import { dutyModel, stageAt } from '../lib/duties/duty-model.js'
+import { dutyModel, holdsAt, stageAt } from '../lib/duties/duty-model.js'
 import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
-import { LINE, timeline } from '../lib/duties/timeline.js'
+import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
 import type { Measure } from '../lib/view/look.js'
 
 /** Monospaced: 7px a character. */
@@ -24,6 +24,7 @@ const duty = (
   id: ids++,
   site,
   line: site + 1,
+  file: null,
   party,
   modal: 'MUST',
   action: `\`do ${site}\``,
@@ -65,10 +66,11 @@ const treeOf = (root: DutyNode, stages: DutyStage[]): DutyTree => ({
   rule: '`the rule`',
   title: '`the rule`',
   line: 1,
+  file: null,
   clock: { kind: 'number', zone: null },
   root,
   traces: [{ index: 0, line: 9 }],
-  run: { index: 0, line: 9, stages, left: 0, failed: null },
+  run: { index: 0, line: 9, stages, left: 0, failed: null, more: false },
 })
 
 describe('the clock', () => {
@@ -277,6 +279,156 @@ describe('a run followed through the tree', () => {
     expect(p.off.has(only.id)).toBe(false)
   })
 
+  /** A call of a rule, and one that starts it again. */
+  const call = (rule: number, body: DutyNode | null): DutyNode => ({
+    kind: 'call',
+    id: ids++,
+    rule,
+    name: `r${rule}`,
+    args: [],
+    body,
+  })
+  const again = (rule: number): DutyNode => ({
+    kind: 'again',
+    id: ids++,
+    rule,
+    name: `r${rule}`,
+    args: [],
+  })
+  const cases = (...bodies: DutyNode[]): DutyNode => ({
+    kind: 'cases',
+    id: ids++,
+    of: null,
+    lanes: bodies.map((body, i) => ({
+      keyword: i < bodies.length - 1 ? 'IF' : 'ELSE',
+      condition: i < bodies.length - 1 ? `c${i}` : null,
+      body,
+    })),
+  })
+
+  it('goes by the case that holds, where several start with the same duty', () => {
+    const [long, short] = [duty(0, 'Buyer'), duty(0, 'Buyer')]
+    const root = cases(call(1, long), call(1, short))
+    const at = (way?: DutyStage['way']) =>
+      dutyModel(
+        treeOf(root, [
+          stage({ at: 0, cause: 'start', owing: owes(0, 5), way }),
+          stage({
+            at: 1,
+            moves: [{ site: 0, did: 'taken', to: 'hence', at: 1 }],
+            standing: 'fulfilled',
+          }),
+        ])
+      ).stages.map((s) => s.picture)
+    const [start, paid] = at({ lane: 1, then: null })
+    expect([...start!.due.keys()]).toEqual([short.id])
+    expect(start!.lanes.get(root.id)).toBe(1)
+    expect([...paid!.marks.keys()]).toEqual([short.id])
+    expect(paint(root, start!).shut).toEqual(new Set([`${root.id}/0`]))
+    // without a word on it, it does not say that one of them does not hold
+    expect(at()[0]!.lanes.has(root.id)).toBe(false)
+  })
+
+  it('takes no longer for a rule that starts again at once in several cases', () => {
+    const first = duty(0, 'Buyer')
+    const root = cases(first, again(7), again(7), again(7))
+    const stages = [
+      stage({ at: 0, cause: 'start', owing: owes(0, 5) }),
+      stage({
+        at: 0,
+        cause: 'start',
+        owing: owes(0, 5),
+        way: { lane: 2, then: { lane: 1, then: { lane: 0, then: null } } },
+      }),
+    ]
+    for (const s of stages) {
+      const { picture } = dutyModel(treeOf(root, [s])).stages[0]!
+      expect([...picture.due.keys()]).toEqual([first.id])
+      expect(picture.lanes.get(root.id)).toBe(s.way ? 0 : undefined)
+    }
+  })
+
+  it('starts a rule again where it is, when the tree has it in two places', () => {
+    const [alice, bob] = [duty(0, 'Alice'), duty(0, 'Bob')]
+    alice.hence = again(1)
+    bob.hence = again(1)
+    const root: DutyNode = {
+      kind: 'all',
+      id: ids++,
+      parts: [call(1, alice), call(1, bob)],
+    }
+    const m = dutyModel(
+      treeOf(root, [
+        stage({
+          at: 0,
+          cause: 'start',
+          owing: { all: [owes(0, 5), owes(0, 5)] },
+        }),
+        stage({
+          at: 2,
+          moves: [
+            { site: 0, did: 'passed', to: null, at: 2 },
+            { site: 0, did: 'taken', to: 'hence', at: 2 },
+          ],
+          owing: { all: [owes(0, 5), owes(0, 7)] },
+        }),
+      ])
+    )
+    const { due, marks } = m.stages[1]!.picture
+    expect([...due]).toEqual([
+      [alice.id, 5],
+      [bob.id, 7],
+    ])
+    expect([...marks.keys()]).toEqual([bob.id])
+    // another one of the same place is not said again beside its card
+    const three = treeOf(root, [
+      stage({
+        at: 0,
+        cause: 'start',
+        owing: { all: [owes(0, 5), owes(0, 5), owes(0, 5)] },
+      }),
+    ])
+    expect(dutyModel(three).stages[0]!.picture.loose).toEqual([])
+  })
+
+  it('says what is owed that has no card, and where the contract went on to it', () => {
+    const other: DutyNode = { kind: 'other', id: ids++, text: 'foldr both' }
+    const first = duty(0, 'Seller', { hence: other })
+    const m = dutyModel(
+      treeOf(first, [
+        stage({ at: 0, cause: 'start', owing: owes(0, 3) }),
+        stage({
+          at: 1,
+          moves: [{ site: 0, did: 'taken', to: 'hence', at: 1 }],
+          owing: owes(4, 6),
+        }),
+        stage({ at: 2, since: 1, standing: 'fulfilled' }),
+      ])
+    )
+    const live = m.stages.map((s) => [
+      s.picture.loose.map((o) => o.site),
+      [...paint(first, s.picture).live],
+    ])
+    expect(live).toEqual([
+      [[], []],
+      [[4], [other.id]],
+      [[], []],
+    ])
+    expect(m.stages[1]!.picture.about).toEqual([other.id])
+  })
+
+  it('knows whether the stage picked still holds after an edit', () => {
+    const stages = [0, 5, 10, 20].map((at) => stage({ at }))
+    expect(holdsAt(stages, 3, 20)).toBe(true)
+    // an event was added before it
+    expect(holdsAt(stages, 2, 20)).toBe(false)
+    expect(holdsAt(stages, 2, 9)).toBe(false)
+    expect(holdsAt(stages, 7, 20)).toBe(false)
+    // each of two from the same moment on
+    const both = [stage({ at: 0 }), stage({ at: 5 }), stage({ at: 5 })]
+    expect([1, 2].map((i) => holdsAt(both, i, 5))).toEqual([true, true])
+  })
+
   it('finds the stage of a moment: a passed deadline holds after it, not at it', () => {
     const { stages } = dutyModel(
       treeOf(duty(0, 'Tenant'), [
@@ -413,7 +565,9 @@ describe('the timeline', () => {
   const line = (n: number, width = 1000) =>
     timeline({
       clock: makeClock({ kind: 'number', zone: null }, 0),
+      whole: true,
       start: 0,
+      until: 5001,
       events: Array.from({ length: n }, (_, i) => ({
         stage: i + 1,
         at: (i + 1) * 3,
@@ -432,7 +586,6 @@ describe('the timeline', () => {
 
   it('shows every event at zoom 1, and zooms out to the last deadline', () => {
     const l = line(20)
-    expect(l.whole).toBe(true)
     expect(l.x(60, 1)).toBeLessThan(1000)
     // the last name is in view, too
     for (const w of [500, 1000]) {
@@ -442,6 +595,64 @@ describe('the timeline', () => {
     expect(l.x(5000, 1)).toBeGreaterThan(1000)
     expect(l.x(5000, l.minZoom)).toBeLessThanOrEqual(1000)
     expect(l.at(l.x(33, 2), 2)).toBe(33)
+  })
+
+  it('opens on the first deadline when nothing happens after the start', () => {
+    for (const [kind, start, events] of [
+      ['number', 0, []],
+      ['date', 740000, []],
+      ['datetime', 740000.375, [740000.375]],
+    ] as const) {
+      const l = timeline({
+        clock: makeClock({ kind, zone: null }, start),
+        whole: kind !== 'datetime',
+        start,
+        until: start + 31,
+        events: events.map((at) => ({
+          stage: 1,
+          at,
+          party: 'Buyer',
+          action: 'pay',
+          inputs: [],
+          against: false,
+        })),
+        dues: [start + 30],
+        width: 1000,
+        measure: mono,
+      })
+      expect(l.x(start + 30, 1)).toBeGreaterThan(300)
+      expect(l.x(start + 30, 1)).toBeLessThan(1000)
+      expect(l.width(1)).toBeLessThan(1200)
+    }
+  })
+
+  it('goes on to where the last deadline has passed', () => {
+    for (const [kind, due] of [
+      ['number', 30],
+      ['number', 30.5],
+      ['date', 740030],
+      ['datetime', 740030.375],
+    ] as const) {
+      const { stages, dues } = dutyModel(
+        treeOf(duty(0, 'Buyer'), [
+          stage({ at: due - 30, cause: 'start', owing: owes(0, due) }),
+          stage({ at: due, cause: 'passed', standing: 'breached' }),
+        ])
+      )
+      const whole = isWhole(kind, { stages, dues })
+      const l = timeline({
+        clock: makeClock({ kind, zone: null }, due - 30),
+        whole,
+        start: due - 30,
+        until: stopOf(stages, 1, whole, kind),
+        events: [],
+        dues,
+        width: 1000,
+        measure: mono,
+      })
+      expect(stageAt(stages, l.at(1e9, 1))).toBe(1)
+      expect(stageAt(stages, due)).toBe(0)
+    }
   })
 
   it('stacks names clear of each other, keeping those nearest to the point picked', () => {

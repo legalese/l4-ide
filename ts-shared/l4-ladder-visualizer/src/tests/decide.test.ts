@@ -24,6 +24,7 @@ const duty = (
   id: ids++,
   site: ids,
   line: 1,
+  file: null,
   party: 'Tenant',
   modal,
   action,
