@@ -429,7 +429,7 @@ spec bin = describe "l4 prove" $ do
     code `shouldBe` ExitFailure 2
     verdictOf 7 sout `shouldBe` "refuted"
     unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
-    verdictOf 10 sout `shouldBe` "proved"
+    map (`verdictOf` sout) [10, 16, 19, 22, 25] `shouldBe` ["proved", "proved", "refuted", "proved", "refuted"]
 
   it "fails with a named reason when Z3_EXE names a file that does not exist" $ do
     Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", "--solver-first", assumedFixture]
