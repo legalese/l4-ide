@@ -177,76 +177,75 @@ spec bin = describe "l4 lts" do
         (field "standing" r >>= stringAt "why") `shouldSatisfy` maybe False ("the lease does not say what follows payment" `isInfixOf`)
       other -> expectationFailure ("expected an array of reports, got " <> show other)
 
-  -- A party the rule was handed as an input is worked out to try an act by it.
-  -- Most of the traces list the act under the party; the others cannot, and say
-  -- so in the list's own words, as text and as JSON, and never in the
-  -- evaluator's internal error. The clock is pinned, because one party reads it.
-  it "works out a party that is an input of the rule, and says in its own words when it cannot" do
+  -- An act is tried by the party the list has read, and the list reads the party
+  -- as the rule writes it: it does not work the party out from the run first. So
+  -- a party that reads an input or a WHERE name leaves its act untried, and says
+  -- so, and any other party is listed as written. (Main's list works the party
+  -- out before it names the act; this branch keeps the older reading.) The clock
+  -- is pinned, because one party reads it.
+  it "lists an act by a party as written, and says why it cannot try one whose party reads an input" do
     let pinned = ["--fixed-now", "2026-01-01T00:00:00Z", partyInputFixture]
     (code, sout, _) <- l4 ("lts" : pinned)
     code `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
     sout `shouldNotSatisfy` ("is not in scope" `isInfixOf`)
     sout `shouldNotSatisfy` ("what-if" `isInfixOf`)
-    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 16
-    sout `shouldSatisfy` ("the party is an assumed term, which stands for no value, so the list cannot build an act by it" `isInfixOf`)
-    sout `shouldSatisfy` ("the party is a function, so the list cannot build an act by it" `isInfixOf`)
-    sout `shouldSatisfy` ("the party holds a function, so the list cannot build an act by it" `isInfixOf`)
-    sout `shouldSatisfy` ("the party holds a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it" `isInfixOf`)
-    sout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY" `isInfixOf`)
+    length (filter ("What would discharge it" `isInfixOf`) (lines sout)) `shouldBe` 18
+    sout `shouldSatisfy` ("the party reads `agent for`, a name the rule defines with WHERE or LET, which the contract has not worked out yet, so the act cannot be tried here" `isInfixOf`)
+    sout `shouldSatisfy` ("the party reads `borrower`, an input of the rule, which the contract has not worked out yet, so the act cannot be tried here" `isInfixOf`)
+    sout `shouldSatisfy` ("the party reads `f`, an input of the rule, which the contract has not worked out yet, so the act cannot be tried here" `isInfixOf`)
+    sout `shouldSatisfy` ("Division by zero in the operation" `isInfixOf`)
+    sout `shouldSatisfy` ("Trying to check equality on types that do not support it" `isInfixOf`)
     (jcode, json) <- jsonRun run ("lts" : "--json" : pinned)
     jcode `shouldBe` ExitSuccess
     case json of
       Array reports -> do
         let rs = toList reports
-        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]
+        map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 0, 1]
         map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         -- an untried tick is counted as well as an untried act
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 0]
-        -- the act is by the value, not by the name of the input
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 2, 0, 0, 0, 1, 0, 1, 1, 0, 1, 0]
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
           `shouldBe`
-            [ "alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\"", "bank", "bank", "bank", "alice", "bank", "Acct OF 2"
-            , "Booking OF (DATE OF 1, 1, 2000), (TIME OF 9, 30, 0.0)", "alice", "bank", "alice", "Stamp OF (DATE OF 1, 1, 2000), (TIME OF 23, 59, 60.0)" ]
+            [ "alice", "alice", "Person OF \"Ada\"", "Person OF \"Alice\"", "Person OF \"Bea\""
+            , "`agent of` OF alice", "bank", "alice", "bank", "Acct OF 2"
+            , "Booking OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 30, 0)", "Team OF (upto OF 250)"
+            , "DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\""
+            , "IF (TODAY EQUALS (DATE_FROM_DMY OF 31, 12, 2025)) THEN alice ELSE bank", "bank", "alice"
+            , "Meeting OF \"kickoff\", (DATETIME_FROM_DTZ OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_HMS OF 9, 0, 0), \"Asia/Singapore\")"
+            , "Stamp OF (DATE_FROM_DMY OF 1, 1, 2000), (TIME_FROM_SERIAL OF 1)"
+            ]
         [ party | r <- rs, d <- arrayAt "advancing" r, Just ev <- [field "event" d], Just party <- [stringAt "party" ev] ]
           `shouldBe` ["alice", "bank"]
-        [ why | r <- rs, u <- arrayAt "untried" r, Just why <- [stringAt "why" u], "the party" `isPrefixOf` why ]
-          `shouldBe`
-            [ "the party is an assumed term, which stands for no value, so the list cannot build an act by it"
-            , "the party could not be worked out; the evaluator says: Division by zero in the operation: DIVIDED BY"
-            , "the party is nested more than 200 levels deep, which the list does not write out, so the list cannot build an act by it"
-            , "the party is a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it"
-            , "the party is a function, so the list cannot build an act by it"
-            , "the party holds a date with a time and a time zone, which the list does not write out, so the list cannot build an act by it"
-            , "the party holds a function, so the list cannot build an act by it"
-            ]
       other -> expectationFailure ("expected an array, got " <> show other)
 
   -- A rule of an imported file has the imported file's environment, which holds
   -- neither the zone's name (`PST`, of the timezone library) nor the names of the
   -- file that declares the zone. The zone is applied where the module run applies
   -- it, and a party that does not read the clock is worked out under it too.
-  it "works a party out under a time zone that the file names, for a rule of an imported file" do
+  it "tries a party under a time zone that the file names, for a rule of an imported file" do
     (code, sout, _) <- l4 ["lts", "--fixed-now", "2026-01-01T00:00:00Z", zoneFixture]
     code `shouldBe` ExitSuccess
     sout `shouldNotSatisfy` ("TIMEZONE IS must be" `isInfixOf`)
     sout `shouldNotSatisfy` ("What could not be tried:" `isInfixOf`)
-    -- the bare party, and the party that reads TODAY, which is 31 December in Los Angeles at that time
-    length (filter ("alice does repay OF 5 now (at 0) → fulfilled" `isInfixOf`) (lines sout)) `shouldBe` 2
+    -- the bare party, and the party that reads TODAY, which is listed as written
+    -- and is alice, since it is 31 December in Los Angeles at that time
+    length (filter ("does repay OF 5 now (at 0) → fulfilled" `isInfixOf`) (lines sout)) `shouldBe` 2
     length (filter ("alice is in breach" `isInfixOf`) (lines sout)) `shouldBe` 2
 
-  -- The evaluation of a party stops where the replays stop: at the evaluator's
-  -- limit on nested calls, which `JL4_MAX_FRAME_DEPTH` sets. `l4 lts` has no
-  -- time limit, for the party or for the replays, so none is tested.
-  it "stops working out a party at the evaluator's limit on nested calls, and says so" do
+  -- A party that takes many calls to work out stops the trial of its act at the
+  -- evaluator's limit on nested calls, which `JL4_MAX_FRAME_DEPTH` sets. `l4 lts`
+  -- has no time limit, for the party or for the replays, so none is tested.
+  it "stops a trial at the evaluator's limit on nested calls, and says so" do
     (code, sout, _) <- l4 ["lts", partyLimitFixture]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("alice does repay OF 5 now (at 0) → fulfilled" `isInfixOf`)
+    sout `shouldSatisfy` ("does repay OF 5 now (at 0) → fulfilled" `isInfixOf`)
     parent <- getEnvironment
     (lcode, lout, _) <- run (Just (("JL4_MAX_FRAME_DEPTH", "300") : filter ((/= "JL4_MAX_FRAME_DEPTH") . fst) parent)) ["lts", partyLimitFixture]
     lcode `shouldBe` ExitSuccess
     lout `shouldNotSatisfy` ("What would discharge it" `isInfixOf`)
-    lout `shouldSatisfy` ("the party could not be worked out; the evaluator says: Stack overflow: Recursion depth of 300 exceeded." `isInfixOf`)
+    lout `shouldSatisfy` ("Stack overflow" `isInfixOf`)
+    lout `shouldSatisfy` ("Recursion depth of 300" `isInfixOf`)
 
   it "--contract exits 1, and says so, for a name that is no rule" do
     (code, _, serr) <- l4 ["lts", "--contract", "nothing", obligationFixture]
