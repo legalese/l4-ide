@@ -81,6 +81,7 @@ import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
 import qualified CliTest.Returned as Returned
 import qualified CliTest.SectionGiven as SectionGiven
+import qualified CliTest.SolverSays as SolverSays
 import qualified CliTest.UnknownNames as UnknownNames
 import qualified CliTest.Coverage as Coverage
 import qualified CliTest.Ports as Ports
@@ -1345,6 +1346,7 @@ runSuite = do
          , Prove.fixtures
          , Returned.fixtures
          , SectionGiven.fixtures
+         , SolverSays.fixtures
          , BuildIdentity.fixtures
          , Ledger.fixtures
          , Lint.fixtures
@@ -11258,6 +11260,7 @@ spec bin = do
   Prove.spec bin
   Returned.spec bin
   SectionGiven.spec bin
+  SolverSays.spec bin
   Extensions.spec
   BuildVersion.spec bin
   BuildIdentity.spec

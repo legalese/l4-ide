@@ -273,6 +273,7 @@ test-suite l4-cli-test
     CliTest.RecordUpdate
     CliTest.Returned
     CliTest.SectionGiven
+    CliTest.SolverSays
     CliTest.UnknownNames
     CliTest.Yscript
     Paths_jl4
