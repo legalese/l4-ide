@@ -134,6 +134,14 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       tried "d = 29 February -4 " "d = DATE_FROM_DMY OF 29, 2, -4 " `shouldBe` True
       tried "d = 1 March 1900 " "d = DATE_FROM_DMY OF 1, 3, 1900 " `shouldBe` True
 
+  -- A local whose value is a function is kept where it is called with an
+  -- argument. Without its definition the two calls of `helper` read as one
+  -- condition, and the rule was reported as one that no input makes TRUE.
+  it "verify: keeps a local that is still called with arguments, so two of it are not one condition" $ do
+    (code, report) <- verifyJson [fixtureDir </> "ports-local-applied.l4"]
+    findingsIn report "differ" `shouldBe` []
+    code `shouldBe` ExitSuccess
+
   -- FP1: twenty ORs of eight two-condition ANDs, which took five times
   -- unstable's time. The bytes allocated do not depend on how busy the machine
   -- is: unstable allocates 6e9 here, and a walk that compiles all that holds
