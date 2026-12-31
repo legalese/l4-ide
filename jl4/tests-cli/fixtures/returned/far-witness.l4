@@ -1,0 +1,9 @@
+-- `count down` takes a step for each unit of m, so a solver that answers with a large m gives a
+-- witness that takes more steps to evaluate than the bound the test sets.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS IF n AT MOST 0 THEN 0 ELSE 1 PLUS `count down` (n MINUS 1)
+
+GIVEN m IS A NUMBER
+GIVETH A BOOLEAN
+`far` m MEANS `count down` m TIMES 2 EQUALS 101

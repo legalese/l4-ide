@@ -1,0 +1,12 @@
+-- The first #ASSERT is one the evaluator cannot finish (`spin` calls itself for ever), and is stopped at the
+-- memory limit. The two after it are still decided, the last by trying values, since z3 leaves it open.
+ASSUME x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`spin` n MEANS `spin` (n PLUS 1)
+
+#ASSERT `spin` 0 EQUALS 1
+
+#ASSERT x PLUS x EQUALS 2 TIMES x
+#ASSERT 1 DIVIDED BY x EQUALS 1 DIVIDED BY x
