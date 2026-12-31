@@ -49,6 +49,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [An input given twice in one WITH](#an-input-given-twice-in-one-with)
 - [A LET over an input of a section](#a-let-over-an-input-of-a-section)
 - [A LET over a definition of the file](#a-let-over-a-definition-of-the-file)
+- [An input or a local name keeps a name that means something else too](#an-input-or-a-local-name-keeps-a-name-that-means-something-else-too)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
 - [A file passed over because of its capitals](#a-file-passed-over-because-of-its-capitals)
@@ -1250,6 +1251,52 @@ GIVETH A NUMBER
 GIVETH A NUMBER
 `the late fee` MEANS `the fee` WITH `the rate` IS 2
 ```
+
+---
+
+<a id="check-outside-meaning-not-taken"></a>
+
+### An input or a local name keeps a name that means something else too
+
+**Note** (severity Information), beside one or more errors:
+
+```text
+`notice` here is an input for which no type is written.
+So L4 did not look for another meaning of it outside this rule. There is:
+
+  the constructor `notice` of `Reason` (defined at reasons.l4:2:5-11)
+
+If you mean that one, give the input another name.
+Or, if the input is not a function, write its type:
+
+  GIVEN notice IS A ...
+```
+
+**What you wrote:**
+
+```l4
+DECLARE Reason IS ONE OF
+    notice HAS days IS A NUMBER
+    other
+
+GIVEN notice
+GIVETH A Reason
+`why` notice MEANS IF notice THEN notice 3 ELSE other
+```
+
+**What it means:** A name that is one of the rule's inputs means that input.
+There is one exception: where the name is followed by inputs of its own, as in `notice 3`, and the input's type is written and is not a function, L4 looks for something else of that name outside the rule, such as a constructor.
+An input with no type might be a function, so it keeps the name, and the file is then often refused.
+The errors do not say why, and some point at another line.
+The note says it at the name, and lists the meanings outside the rule.
+The same goes for a name that is defined with `WHERE` or `LET`, or that a pattern gives.
+The note is given only when the file has an error.
+
+**How to fix it:** Give the input, or the name inside the rule, another name.
+Or, if it is not a function, write its type: `IS A NUMBER` after an input, or `GIVETH A NUMBER` above a `WHERE` definition.
+No type can be written on a `LET` name or a name from a pattern, so give those another name.
+If two of the meanings outside the rule fit, L4 then asks which one you mean ([`check/ambiguous-identifier`](#check-ambiguous-identifier)).
+If you did mean the input or the name inside the rule, ignore the note; the fault is in one of the errors.
 
 ---
 

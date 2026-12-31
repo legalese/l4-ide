@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. An input that cannot be applied does not hide
+-- a function of its name either, and here only the function fits.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+foo n MEANS n + 1
+
+GIVEN foo IS A BOOLEAN
+GIVETH A NUMBER
+`p2` foo MEANS foo 3
+
+#EVAL `p2` TRUE

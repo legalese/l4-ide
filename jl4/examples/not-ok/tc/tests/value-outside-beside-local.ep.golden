@@ -1,0 +1,10 @@
+-- legalese/l4-ide#1567. The only other `foo` is a value written further down,
+-- which takes no input either, so the errors have no note beside them: there is
+-- no other meaning to offer.
+
+`r` MEANS foo 3
+    WHERE foo MEANS 5
+
+foo MEANS 7
+
+#EVAL `r`

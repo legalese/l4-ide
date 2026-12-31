@@ -1,0 +1,13 @@
+-- legalese/l4-ide#1567. Twin of -applied-first.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN foo
+`r` foo MEANS b
+    WHERE
+        a MEANS foo + 1
+        b MEANS foo 3
+
+#EVAL `r` 5

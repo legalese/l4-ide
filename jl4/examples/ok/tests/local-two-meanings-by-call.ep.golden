@@ -1,0 +1,18 @@
+-- legalese/l4-ide#1567. As local-two-meanings-beside-field.l4, where the local is
+-- the answer of a rule that has two meanings. The answer is 107.
+
+DECLARE P HAS foo IS A NUMBER
+
+GIVEN s IS A STRING
+GIVETH A NUMBER
+`a` s MEANS 5
+
+GIVEN s IS A STRING
+GIVETH A FUNCTION FROM P TO NUMBER
+`a` s MEANS GIVEN z IS A P YIELD 107
+
+GIVEN p IS A P
+GIVETH A NUMBER
+`r` p MEANS foo p WHERE foo MEANS `a` "x"
+
+#EVAL `r` (P OF 7)

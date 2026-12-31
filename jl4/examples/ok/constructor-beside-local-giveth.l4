@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. The mended form of
+-- not-ok/tc/constructor-beside-local-no-giveth.l4, as the note beside its errors
+-- says: with its type written above it the WHERE name gives way, and `foo 3` is
+-- the constructor.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH AN R
+`r` MEANS foo 3
+    WHERE
+        GIVETH A NUMBER
+        foo MEANS 7
+
+#EVAL `r`

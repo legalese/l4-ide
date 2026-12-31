@@ -504,6 +504,7 @@ combineResolvedImports uri imports =
         , TypeCheck.builtinChoices = []
         , TypeCheck.defaultedBuiltins = []
         , TypeCheck.deferralMemo = Nothing
+        , TypeCheck.keptNames = Map.empty
         }
     , finalEnv
     )
@@ -548,6 +549,7 @@ combineResolvedImports uri imports =
              , TypeCheck.builtinChoices = []
              , TypeCheck.defaultedBuiltins = []
              , TypeCheck.deferralMemo = Nothing
+             , TypeCheck.keptNames = Map.empty
              }
          , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry r.operatorInputs r.implicitReaders r.inputDefaults r.untypedAssumeReaders
          )

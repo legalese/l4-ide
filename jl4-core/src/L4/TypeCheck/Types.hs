@@ -169,8 +169,61 @@ data CheckState =
     -- rule is checked), so that it is found once and not for each top-level
     -- declaration. Not part of what tells outcomes apart ('stateKey'): an
     -- outcome that lacks it finds it again.
+    , keptNames :: !(Map (SrcRange, RawName) KeptName)
+    -- ^ The places where a name written with inputs after it was read as an
+    -- input or local of no written type, although a meaning from outside the
+    -- rule could have been applied there (legalese\/l4-ide#1567). Read once
+    -- the module is checked, for a note beside its errors
+    -- ('OutsideMeaningNotTaken'). Nothing that chooses a meaning reads it, and
+    -- it is not part of 'stateKey': the note is about where a name stands.
     }
   deriving stock (Generic)
+
+-- | A name that an input or local kept, although a meaning from outside the
+-- rule could have been applied ('CheckState.keptNames').
+data KeptName = MkKeptName
+  { written :: !Name
+    -- ^ the name as written where the inputs are written after it
+  , keepers :: !(Set Unique)
+    -- ^ the inputs and locals that kept it
+  , others  :: !(Map Unique Resolved)
+    -- ^ the meanings from outside the rule that could have been applied
+  }
+
+-- | What the note beside the errors of a module says where an input or local
+-- kept a name ('OutsideMeaningNotTaken', legalese\/l4-ide#1567).
+data OutsideNote = MkOutsideNote
+  { usedName :: !Name
+    -- ^ as written where the inputs are written after it
+  , keptAs   :: !KeptAs
+  , meanings :: ![OutsideMeaning]
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | What kept the name, and so what its author can write to get another
+-- meaning. Any of them can be given another name.
+data KeptAs
+  = KeptInput
+    -- ^ an input with no type written, on which one can be written
+  | KeptDefinition
+    -- ^ a @WHERE@ definition with no @GIVETH@, over which one can be written
+  | KeptOtherName
+    -- ^ a name from a @LET@, a pattern, an @EVERY@ or an @ASSUME@ in the rule,
+    -- or more than one name of the rule
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
+
+-- | A meaning of a name from outside the rule, as the note names it.
+data OutsideMeaning = MkOutsideMeaning
+  { sort   :: !TermKind
+  , ofType :: !(Maybe Name)
+    -- ^ the type that a constructor or field belongs to
+  , at     :: !(Maybe SrcRange)
+    -- ^ where it is defined; nothing for a built-in one
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass NFData
 
 -- | One use of a built-in name that another module also gives a meaning, where
 -- the branch took the built-in one.
@@ -786,6 +839,13 @@ data CheckError =
     -- associativity, or a non-associative ('@infix') operator chained at the
     -- same level. Carries the chain's range and both operators with their
     -- fixities.
+  | OutsideMeaningNotTaken OutsideNote
+    -- ^ Beside the errors of a module: at a name written with inputs after it,
+    -- an input or local of no written type kept the name, although a meaning
+    -- from outside the rule could have been applied there (legalese\/l4-ide#1567;
+    -- decided by Claude 2026-12-31, pending Meng's review). A file that is
+    -- refused for this has errors that say nothing about it, and some are
+    -- reported at another line. Severity 'SInfo': it changes no verdict.
   | SuspiciousBinderPattern Resolved Resolved
   | SuspiciousClausePattern Name Bool Resolved Resolved
     -- ^ 'SuspiciousBinderPattern' for a pattern of a multi-clause group
@@ -1485,6 +1545,7 @@ severity (MkCheckErrorWithContext e _) =
     -- a ban that ends with its part can be what was meant, and the checker cannot tell
     CheckWarning (EndingRemark BanEndsWithTerm {}) -> SInfo
     CheckWarning {}            -> SWarn
+    OutsideMeaningNotTaken {}  -> SInfo
     SuspiciousBinderPattern {} -> SInfo
     SuspiciousClausePattern {} -> SInfo
     ActionPatternReference {}  -> SInfo
@@ -1643,6 +1704,8 @@ checkErrorCode = \ case
   FixityAnnotationMalformed {}    -> "check/fixity-annotation-malformed"
   FixityConflict {}               -> "check/fixity-conflict"
   FixityReassociationClash {}     -> "check/fixity-reassociation-clash"
+  -- legalese/l4-ide#1567 (code decided by Claude 2026-12-31, pending Meng's review)
+  OutsideMeaningNotTaken {}       -> "check/outside-meaning-not-taken"
   SuspiciousBinderPattern {}      -> "lint/suspicious-binder-pattern"
   SuspiciousClausePattern {}      -> "lint/suspicious-clause-pattern"
   OpenedFieldCollisionAtRead {}   -> "check/opened-field-collision-at-read"
@@ -1865,6 +1928,7 @@ instance HasSrcRange CheckError where
   rangeOf (CheckWarning (EndingRemark n)) = n.site
   rangeOf (CheckWarning (CycleAlarm w)) = w.at
   rangeOf (CheckWarning (OpenedFieldShadowsDefinition s)) = rangeOf s.fieldRead
+  rangeOf (OutsideMeaningNotTaken n)        = rangeOf n.usedName
   rangeOf (SuspiciousBinderPattern b _)     = rangeOf b
   rangeOf (SuspiciousClausePattern _ _ b _) = rangeOf b
   rangeOf (MisattachedSectionGiven n _)     = rangeOf n
@@ -2948,7 +3012,13 @@ data LocalShadowing
   | LocalsSpareSelectors
     -- ^ projection-label occurrence (@base's l@): a local shadows same-named
     -- VALUE bindings, but selectors and constructors stay in the running.
-  deriving stock (Eq, Show)
+  | LocalsSpareIfNotApplicable (Type' Resolved -> Bool)
+    -- ^ the name heads an application (legalese\/l4-ide#1567; decided by Claude
+    -- 2026-12-31, pending Meng's review). The predicate says whether a type could
+    -- be a function's. An input or local whose own type is written, and is not a
+    -- function's, is no candidate there, and every binding of the name from
+    -- outside stays one, so that the choice is made by type. Any other input or
+    -- local shadows as usual.
 
 -- | Resolve the LABEL of a record projection @base's l@ (smucclaw\/l4-ide#930).
 --
@@ -3060,11 +3130,25 @@ resolveTermFilteredIn shadowing p viab n kont = do
   -- applies: it competes, by type, with whatever the name resolves to without
   -- it, and so does not shadow a function that the rule applies.
   let localCandidates = [ c | c@(_, _, u, _, _) <- viable, u `Set.member` locals, not (u `Set.member` placeholders) ]
+      localUniques = Set.fromList [ u | (_, _, u, _, _) <- localCandidates ]
+      outsiders = [ c | c@(_, _, u, _, _) <- viable, not (u `Set.member` localUniques) ]
       isKept (_, isVal, u, _, _) = u `Set.member` locals || case shadowing of
-        LocalsShadowAll      -> False
         LocalsSpareSelectors -> not isVal
+        _                    -> False
       candidates0
         | null localCandidates = viable
+        -- The head of an application that no local of the name could be: every
+        -- binding from outside is a candidate, and they are told apart by type.
+        -- The test is on the type as recorded, not as resolved so far: a local
+        -- with no GIVETH, an input with no type and a pattern variable are
+        -- recorded as a bare variable, and that says "could be a function". What
+        -- is resolved by now can depend on which definition is written first,
+        -- and on which meaning of another name this branch has taken; what is
+        -- written depends on neither.
+        | LocalsSpareIfNotApplicable mayApply <- shadowing
+        , not (null outsiders)
+        , not (or [ mayApply t | (u, _, KnownTerm t _) <- options, u `Set.member` localUniques ])
+        = outsiders
         | otherwise            = filter isKept viable
       -- FIX B (spec §5.3: proximity dominates type-direction). A same-module
       -- value binding whose type is still an unresolved 'InfVar' is a forward
@@ -3143,6 +3227,22 @@ resolveTermFilteredIn shadowing p viab n kont = do
         [ (k, u, (deferred, (u, r), if deferred then markDeferred a else a))
         | (k, isVal, u, r, a) <- filter keepCand candidates0
         , let deferred = isDeferred (k, isVal, u) ]
+  -- Where the name is applied and an input or local of no written type keeps
+  -- it from a meaning outside the rule that could be applied, say so for the
+  -- end of the check ('keptNames'). This reads what was decided above and
+  -- decides nothing.
+  case shadowing of
+    LocalsSpareIfNotApplicable mayApply
+      | let kept = [ (u, t) | (u, _, KnownTerm t _) <- options, u `Set.member` localUniques, mayApply t ]
+      , not (null kept)
+      , all (unwritten . snd) kept
+      , let others = [ (u, r) | (_, _, u, r, (t', _)) <- outsiders
+                              , not (u `Set.member` locals), mayApply t', viab t' ]
+      , not (null others)
+      , Just range <- rangeOf n
+      -> modifying' #keptNames $ Map.insertWith bothKept (range, rawName n)
+           (MkKeptName n (Set.fromList (map fst kept)) (Map.fromList others))
+    _ -> pure ()
   skipD <- asks (.skipDeferred)
   case selectByProximityPerType curUri current paths candidates of
     [] -> do
@@ -3228,6 +3328,14 @@ resolveTermFilteredIn shadowing p viab n kont = do
           pure (rn, v)
       forkWithLazyFallback runs fallback kont
   where
+    -- A type that is not written is recorded as a bare variable.
+    unwritten = \ case
+      Forall _ _ t -> unwritten t
+      InfVar {}    -> True
+      _            -> False
+    bothKept new old =
+      MkKeptName old.written (old.keepers <> new.keepers) (old.others <> new.others)
+
     -- Group by the declared type (via its annotation-insensitive 'typeKey') so
     -- that same-typed bindings shadow lexically while distinct overloads remain
     -- visible for type-directed resolution. We apply the current substitution

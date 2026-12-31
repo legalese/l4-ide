@@ -1,0 +1,4 @@
+-- The constructor imported by local-applied-beside-imported.l4 (legalese/l4-ide#1567).
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
