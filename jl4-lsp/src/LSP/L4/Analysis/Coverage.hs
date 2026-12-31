@@ -90,7 +90,7 @@ import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
-import L4.Desugar (carameliseExpr)
+import L4.Desugar (carameliseExpr, carameliseExprByUnique)
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Exceptions (Refusal (..), isLimitStop, prettyEvalException)
@@ -102,6 +102,7 @@ import L4.Prove.Smt
 import L4.Prove.Values
 import L4.Syntax
 import qualified L4.TypeCheck as TC
+import qualified L4.TypeCheck.Environment as Builtin
 import qualified L4.Viz.GuardedRows as GR
 
 import LSP.L4.Analysis.Limits
@@ -520,8 +521,7 @@ coverTargetWith ce t = do
     patterns1 <- patternsAt spent pts few
     cost <- subtract before <$> readIORef spent.allocated
     let more' = take (fromIntegral ((candidateAllocation - cost) `div` max 1 (cost `div` max 1 (fromIntegral (length few))))) others
-        vals = few <> more'
-    patterns <- (patterns1 <>) <$> patternsAt spent pts more'
+    (patterns, vals) <- andMore spent pts space (patterns1, few) more'
     let tried' = Map.map (take perCombination . sortOn (not . null . nearerYears zone) . reverse) (Map.fromListWith (<>) (zip patterns (map pure vals)))
         nearer = [ (bs, args') | (bs, args : _) <- Map.toList tried', args' <- nearerYears zone args ]
     readable <- patternsAt spent pts (map snd nearer)
@@ -555,6 +555,32 @@ coverTargetWith ce t = do
                   , rowFromSolver = fromSolver }
             | (j, (args, fromSolver)) <- zip [0 :: Int ..] ws ]
       | (i, (bs, r)) <- zip [0 :: Int ..] found ]
+
+  -- The candidates past the first ones, as far as they can change the report.
+  -- Where every input is TRUE or FALSE and every condition is made of inputs by
+  -- AND, OR, NOT and IMPLIES, no candidate leaves a condition without a value,
+  -- and the report keeps the first 'perCombination' of each combination: once
+  -- every combination has that many, no later candidate is in the report.
+  andMore spent pts space (seen0, vals0) rest
+    | all ((== SBool) . (.fvSort)) space.asSpace.obFree && all (ofInputsOnly . (.cpCondition)) pts =
+        inBatches seen0 vals0 (chunksOf candidatesFirst rest)
+    | otherwise = (\seen -> (seen0 <> seen, vals0 <> rest)) <$> patternsAt spent pts rest
+   where
+    inBatches seen vals = \case
+      batch : more | not (full seen) -> patternsAt spent pts batch >>= \new -> inBatches (seen <> new) (vals <> batch) more
+      _ -> pure (seen, vals)
+    full seen =
+      let counts = Map.fromListWith (+) [ (p, 1 :: Int) | p <- seen ]
+       in Map.size counts == 2 ^ length pts && all (>= perCombination) counts
+    inputs = Set.fromList (map (.fvUnique) space.asSpace.obFree)
+    ofInputsOnly c = null c.around && isNothing c.matches && connectives (carameliseExprByUnique c.expr)
+    connectives = \case
+      And _ a b -> connectives a && connectives b
+      Or _ a b -> connectives a && connectives b
+      Implies _ a b -> connectives a && connectives b
+      Not _ a -> connectives a
+      App _ r [] -> getUnique r `elem` [Builtin.trueUnique, Builtin.falseUnique] || Set.member (getUnique r) inputs
+      _ -> False
 
   -- For each condition, where it changes: from an example of what it is, one
   -- date, time or number after another is moved in steps that double until the
