@@ -2015,7 +2015,7 @@ mis-applying a directly-read `ASSUME`. Built and independently verified on four 
 An in-body hypothetical is written as a named application at the call, `` `the issuer's headroom`
 WITH interp IS `the strict reading` ``, which discharge carries down the callee's subtree; at a
 directive supply is likewise `WITH`. `LET` keeps its present meaning: it does not reach callees,
-and a `LET` shadowing a name in scope stays an error _(as built, only over another name of the same rule: its own `GIVEN`, a `WHERE`, `WHEN` or `YIELD` name, an outer `LET`; over a section `GIVEN` or a definition of the file it is accepted, and hides it)_. `WHERE` never supplies. Supplying a name the
+and a `LET` shadowing a name in scope stays an error _(as built: over a `GIVEN` of any section of the file it is `check/let-over-section-input`, and over a rule or an `ASSUME` of the file, in any section, `check/let-over-file-definition` (decided by Claude 2026-12-31, applying R9, pending Meng's review); over a name that the rule has for something of its own (its `GIVEN`, a `WHERE`, `WHEN` or `YIELD` name, another `LET`) it is `check/ambiguous-identifier` in some places and accepted in others (legalese/l4-ide#1676); over a constructor or a field of a `DECLARE`, a word of a mixfix rule, or a name of an imported file it is accepted)_. `WHERE` never supplies. Supplying a name the
 callee neither takes nor reads is the existing check error. For DMN, rebinding the rule date drops
 per ruling R-C of `DMN-EXPORT-PROGRAM-MODEL-SPEC.md` §15.12.1; any other binder overridden at an
 inner site lowers as a tier-2 knowledge model _(planned; the build writes the L4 text of the expression, and reports it as blocking)_. The temporal form `EVAL UNDER RULES EFFECTIVE AT d e`

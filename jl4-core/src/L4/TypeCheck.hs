@@ -194,6 +194,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , computedFields = Map.empty
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
+    , fileDefinitions = Set.empty
     , visibleInputDefaults = Map.empty
     , importedOperatorInputs = Map.empty
     , importedImplicitReaders = Set.empty
@@ -353,6 +354,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         { computedFields = extractComputedFieldNames program
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
+        , fileDefinitions = fileDefinitionNames program
         , openedPhraseItems = phraseOpenings
         , openedReads = readOpenings
         }
@@ -4172,6 +4174,7 @@ checkExprWith pr ec (Where ann e ds) t = pr $ do
 checkExprWith pr ec (LetIn ann ds e) t
   | any isClausesBinding ds = pr $ checkClausesLet ec ann ds e t
 checkExprWith pr ec (LetIn ann ds e) t = pr $ do
+  refuseLetOverFileName ds
   let
     preScanDecl = mapMaybeM scanTyDeclLocalDecl
     scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8180,8 +8183,11 @@ inferExpr' expected g =
               _             -> addError $ WithalRemoved MkWithalRemovedInfo { range = rangeOf ann, name = n }
             inferWithal (not (null nameRivals)) rn t
           else do
-            noDefault <- siteTakesNoDefault rn t nes nameRivals
-            inferAppNamed noDefault rn t nes
+            -- An input written twice is refused, and only its first writing is
+            -- checked and kept ('splitRepeatedNamedInputs').
+            nes' <- refuseRepeatedNamedInputs rn nes
+            noDefault <- siteTakesNoDefault rn t nes' nameRivals
+            inferAppNamed noDefault rn t nes'
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
     -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
@@ -8244,6 +8250,7 @@ inferExpr' expected g =
       t <- inferLit l
       pure (Lit ann l, t)
     List ann es -> do
+      warnListHoldsOnlyBullets ann es
       v <- fresh (NormalName "list")
       res <- traverse (\ e -> checkExpr ExpectHomogeneousListContext e v) es
       pure (List ann res, list v)
@@ -8260,6 +8267,7 @@ inferExpr' expected g =
         extendKnownMany (dedupCheckInfos (concat extends)) $ inferExpr e
       pure (Where ann re rds, t)
     LetIn ann ds e -> do
+      refuseLetOverFileName ds
       let
         preScanDecl = mapMaybeM scanTyDeclLocalDecl
         scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -9001,6 +9009,130 @@ supplyUpdateFields r allOnts = go allOnts
           (_i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | @LIST@ followed by nothing but a block of @•@ bullets (legalese\/l4-ide#1603).
+--
+-- The bullets are a list already ('L4.Parser.bulletBlock' makes the same 'List'
+-- node a @LIST@ literal does, without the word), so @LIST@ above them makes a
+-- list that holds one list, and @count@ of it is 1. Nobody who writes it means
+-- that: the list of one list is written @LIST (LIST 1, 2)@, on one line. The test is made on
+-- what was written, not on the tree: the inner list has no @LIST@ word and its
+-- items begin with a bullet, so a @LIST@ in brackets, or a list that comes from
+-- somewhere else, is not warned about. Decided by Claude 2026-12-30, pending
+-- Meng's review.
+warnListHoldsOnlyBullets :: Anno -> [Expr Name] -> Check ()
+warnListHoldsOnlyBullets ann = \ case
+  [List innerAnn items]
+    | written Lexer.TKList ann
+    , not (written Lexer.TKList innerAnn)
+    , not (null items)
+    , all (\ i -> bulleted (getAnno i)) items ->
+        addWarning (ListHoldsOnlyBullets (rangeOf ann) (singleLines items))
+  _ -> pure ()
+ where
+  tokensOf :: Anno -> [Lexer.TokenType]
+  tokensOf a = [ t.payload | AnnoCsn _ c <- a.payload, t <- allClusterTokens c ]
+  written kw a = Lexer.TKeywords kw `elem` tokensOf a
+  bulleted a = Lexer.TSymbols Lexer.TBullet `elem` tokensOf a
+  -- The items as the printer writes them, when each fits on one line: the
+  -- message shows the bullets only then.
+  singleLines items =
+    let texts = map prettyLayout items
+    in if any (Text.any (== '\n')) texts then [] else texts
+
+-- | A @LET@ that gives a name which this file has as an input of a section, or
+-- as a rule or an @ASSUME@ (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of
+-- 2026-09-04: "a @LET@ shadowing a name in scope stays an error";
+-- legalese\/l4-ide#1587).
+--
+-- The section does not matter: a rule reads the inputs and the definitions of
+-- every section of its file by their bare names, so a rule called from the
+-- @LET@'s body can read the other one wherever it is written. The names are
+-- those the file's text defines ('fileDefinitionNames'), not what the
+-- environment finds, so a neighbour in the same @WHERE@ or @LET@ is not taken
+-- for a rule of the file. Left alone are a name of an imported file, a
+-- constructor or a field of a @DECLARE@, and a word of a mixfix rule, which the
+-- ruling's wording would also cover (decided by Claude 2026-12-31, applying R9,
+-- pending Meng's review). So is a name that the rule already has for something
+-- of its own, such as an input: that is the one the @LET@ hides, whatever a
+-- section has under the same name (legalese\/l4-ide#1676).
+refuseLetOverFileName :: [LocalDecl Name] -> Check ()
+refuseLetOverFileName ds = do
+  inputs      <- asks (.sectionBinderDecls)
+  definitions <- asks (.fileDefinitions)
+  locals      <- asks (.localBindings)
+  for_ (concatMap letNames ds) \ n -> do
+    options <- lookupRawNameInEnvironment (rawName n)
+    let hidesOwn = any (\ (u, _, _) -> u `Set.member` locals) options
+    if | hidesOwn -> pure ()
+       | any hasValue (Map.findWithDefault [] (rawName n) inputs) -> addError (LetOverSectionInput n)
+       | rawName n `Set.member` definitions -> addError (LetOverFileDefinition n)
+       | otherwise -> pure ()
+ where
+  letNames = \ case
+    LocalDecide _ (MkDecide _ tysig appForm _) -> wholeName tysig appForm
+    LocalAssume _ (MkAssume _ tysig appForm _ _) -> wholeName tysig appForm
+  wholeName tysig appForm@(MkAppForm _ n _ _) = [ n | isNothing (extractMixfixInfo tysig appForm) ]
+  -- an input that is a type has no value for the LET to differ from
+  hasValue (MkSectionBinderDecl _ _ mty) = case mty of
+    Just Type{} -> False
+    _ -> True
+
+-- | The names, @AKA@ names included, of the rules and @ASSUME@s that a file
+-- defines in any of its sections, read off the parsed module. The words of a
+-- rule in mixfix form are not here, unless a whole rule has the same name,
+-- because a @LET@ named like one is accepted (legalese\/l4-ide#1127). An
+-- @ASSUME@d type is not here either: it has no value for a @LET@ to differ from.
+fileDefinitionNames :: Module Name -> Set RawName
+fileDefinitionNames (MkModule _ _ sect) = goSection sect
+ where
+  goSection (MkSection _ _ _ _ decls) = foldMap goDecl decls
+  goDecl = \ case
+    Decide _ (MkDecide _ tysig appForm _) -> wholeNames tysig appForm
+    Assume _ (MkAssume _ _ _ (Just Type{}) _) -> Set.empty
+    Assume _ (MkAssume _ tysig appForm _ _) -> wholeNames tysig appForm
+    Section _ s -> goSection s
+    _ -> Set.empty
+  wholeNames tysig appForm@(MkAppForm _ n _ maka) = Set.fromList $
+    [ rawName n | isNothing (extractMixfixInfo tysig appForm) ]
+      <> maybe [] (\ (MkAka _ ns) -> map rawName ns) maka
+
+-- | The written inputs of a @WITH@ (or fields of a record being built) with the
+-- second and later mention of a name taken out, each of those reported as
+-- 'DuplicateNamedInput' at its own position.
+--
+-- Before this, a section input written twice used the first value and said
+-- nothing about the second (legalese\/l4-ide#1577), and the rule's own input
+-- written twice was refused only as an unknown name, because the first mention
+-- had consumed the parameter. Both are one mistake: the program cannot know
+-- which of the two values was meant. The repeated writings are still inferred,
+-- so a mistake inside one is reported on this pass; they are dropped from the
+-- node, which keeps no arguments of an erroneous call that anything could read.
+-- A callee that is not in scope has its own error and nothing is added to it.
+-- Decided by Claude 2026-12-30, pending Meng's review.
+refuseRepeatedNamedInputs :: Resolved -> [NamedExpr Name] -> Check [NamedExpr Name]
+refuseRepeatedNamedInputs callee nes = do
+  let (firsts, repeated) = splitRepeatedNamedInputs nes
+      isField = case resolvedTermKind callee of
+        Just Constructor -> True
+        _                -> False
+  case callee of
+    OutOfScope {} -> pure nes
+    _ -> do
+      for_ repeated \ (MkNamedExpr _ n e) -> do
+        addError (DuplicateNamedInput n isField)
+        void (inferExpr e)
+      pure firsts
+
+-- | The named inputs in order with the first writing of each name, and those
+-- that repeat a name already written, in order.
+splitRepeatedNamedInputs :: [NamedExpr Name] -> ([NamedExpr Name], [NamedExpr Name])
+splitRepeatedNamedInputs = go Set.empty
+  where
+    go _ [] = ([], [])
+    go seen (ne@(MkNamedExpr _ n _) : rest)
+      | rawName n `Set.member` seen = let (fs, rs) = go seen rest in (fs, ne : rs)
+      | otherwise = let (fs, rs) = go (Set.insert (rawName n) seen) rest in (ne : fs, rs)
 
 -- | The names that occur more than once, each reported once, at the position of
 -- the SECOND occurrence — which is the one the author should delete.
@@ -12095,6 +12227,30 @@ prettyCheckError (UpdateHeadTypeUnknown _) =
   , "Give the value a type: write IS A ... after its name in the GIVEN,"
   , "or write a GIVETH on the definition it comes from."
   ]
+prettyCheckError (LetOverSectionInput name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also an input of a section of this file."
+  , "A LET does not reach the rules that this rule calls: they still read the section's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
+  , ""
+  , "  `the rule` WITH " <> quotedName name <> " IS ..."
+  , ""
+  , "If that rule has inputs of its own, give them by name in the same WITH."
+  , ""
+  , "Or give the LET a name that is not an input of a section."
+  ]
+prettyCheckError (LetOverFileDefinition name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also a rule or an ASSUME that this file defines."
+  , "A LET does not reach the rules that this rule calls: they still read the file's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "Give the LET a name that the file does not define."
+  , ""
+  , "A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME."
+  ]
+prettyCheckError (DuplicateNamedInput name isField) =
+  [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
+  , "Remove one of them: " <> (if isField then "a field" else "an input") <> " can be given one value in a call, and L4 cannot tell which of the two you meant."
+  ]
 prettyCheckError (DuplicateUpdateField fieldName) =
   [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."
   , "Remove one of them: a field can only be updated once."
@@ -13152,6 +13308,20 @@ prettyCheckWarning = \ case
       atWrite = case c.writeSite of
         Just rng -> " (" <> c.writeVerb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> c.writeVerb <> ")"
+  ListHoldsOnlyBullets _ items ->
+    [ "LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets."
+    , "A rule that counts the members of it, or asks something of each of them, sees one member."
+    , ""
+    , "If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet"
+        <> (if null items then "." else ":")
+    ]
+      <> (if null items then [] else "" : "  (" : map ("    • " <>) (init items) <> ["    • " <> last items <> ")"])
+      <>
+    [ ""
+    , "Where the bullets are the whole of a definition, they need no brackets: take out the word LIST."
+    , ""
+    , "If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2)."
+    ]
   PercentReachChanged c ->
     [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
     , "Value may change, unless what the call gives is a fixed multiple of that input."

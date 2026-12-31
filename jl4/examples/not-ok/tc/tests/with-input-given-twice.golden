@@ -1,0 +1,52 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: with-input-given-twice.l4
+  Hidden: no
+  Range: 20:33-20:37
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-named-input
+  Message:
+    The input `rate` is given twice in this WITH.
+    Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.
+
+File: with-input-given-twice.l4
+  Hidden: no
+  Range: 23:38-23:42
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-named-input
+  Message:
+    The input `base` is given twice in this WITH.
+    Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.
+
+File: with-input-given-twice.l4
+  Hidden: no
+  Range: 26:52-26:56
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-named-input
+  Message:
+    The field `name` is given twice in this WITH.
+    Remove one of them: a field can be given one value in a call, and L4 cannot tell which of the two you meant.
+
+File: with-input-given-twice.l4
+  Hidden: no
+  Range: 29:33-29:37
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-named-input
+  Message:
+    The input `rate` is given twice in this WITH.
+    Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.
+
+File: with-input-given-twice.l4
+  Hidden: no
+  Range: 29:44-29:48
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/duplicate-named-input
+  Message:
+    The input `rate` is given twice in this WITH.
+    Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.

@@ -27,8 +27,8 @@ GIVETH A NUMBER
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `local via let` n MEANS
-  LET m BE IF rare n THEN REFUSE "let" ELSE NOTHING
-  IN `unwrap` m
+  LET held BE IF rare n THEN REFUSE "let" ELSE NOTHING
+  IN `unwrap` held
 
 § `Claims`
     GIVEN n IS A NUMBER

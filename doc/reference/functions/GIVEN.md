@@ -76,7 +76,8 @@ If two definitions outside the rule fit, L4 refuses the file and asks which one 
 
 This goes by the type you wrote. An input with no type keeps its name everywhere, because it might be a function.
 In the body of a rule, a name defined with `WHERE` follows the same rule: with a `GIVETH` that is not a function, `notice 3` can mean the `notice` of `Reason`; without a `GIVETH`, the name keeps its local meaning.
-A name defined with `LET` always keeps its local meaning there, because no type can be written on it.
+A name defined with `LET` keeps its local meaning there, because no type can be written on it.
+A `LET` over a rule, an `ASSUME` or a section's input of the same file is refused, so this matters for a constructor, a field or an imported name ([the error](../errors/README.md#a-let-over-a-definition-of-the-file)).
 When a file fails because of a name kept in this way, L4 says at the name what to write ([the note](../errors/README.md#check-outside-meaning-not-taken)).
 
 ### Type parameters

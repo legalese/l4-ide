@@ -1,0 +1,132 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: prelude from let-over-file-definition.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from let-over-file-definition.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 12:8-12:22
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+
+      `the base fee`
+
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+
+      § <heading>
+          GIVEN `the base fee` IS A NUMBER
+
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+
+    The manual explains the move: doc/reference/types/ASSUME.md.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 20:7-20:17
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `the rate` a value of its own, but `the rate` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `the rate`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 26:7-26:21
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `the base fee` a value of its own, but `the base fee` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `the base fee`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 37:7-37:19
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `outer rate` a value of its own, but `outer rate` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `outer rate`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 92:7-92:23
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `elsewhere rate` a value of its own, but `elsewhere rate` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `elsewhere rate`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 101:7-101:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `days before` a value of its own, but `days before` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `days before`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 112:7-112:12
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-file-definition
+  Message:
+    This LET gives `total` a value of its own, but `total` is also a rule or an ASSUME that this file defines.
+    A LET does not reach the rules that this rule calls: they still read the file's `total`, so the two would be used side by side with different values.
+
+    Give the LET a name that the file does not define.
+
+    A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME.
+
+File: let-over-file-definition.l4
+  Hidden: no
+  Range: 116:8-116:13
+  Source: check
+  Severity: DiagnosticSeverity_Warning
+  Code: lint/deprecated-assume
+  Message:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one names a kind of thing
+
+      `Thing`
+
+    without saying what it is made of. Write that as a DECLARE with no
+    parts listed:
+
+      DECLARE Thing
+
+    The manual explains the move: doc/reference/types/DECLARE.md,
+    under Opaque Types (a type that is named but not described).

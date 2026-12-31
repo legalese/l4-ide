@@ -1,0 +1,38 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: let-over-section-input.l4
+  Hidden: no
+  Range: 14:7-14:11
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-section-input
+  Message:
+    This LET gives `rate` a value of its own, but `rate` is also an input of a section of this file.
+    A LET does not reach the rules that this rule calls: they still read the section's `rate`, so the two would be used side by side with different values.
+
+    To work out a rule that is called here with another value of `rate`, write it with WITH at the call:
+
+      `the rule` WITH `rate` IS ...
+
+    If that rule has inputs of its own, give them by name in the same WITH.
+
+    Or give the LET a name that is not an input of a section.
+
+File: let-over-section-input.l4
+  Hidden: no
+  Range: 34:7-34:11
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/let-over-section-input
+  Message:
+    This LET gives `rate` a value of its own, but `rate` is also an input of a section of this file.
+    A LET does not reach the rules that this rule calls: they still read the section's `rate`, so the two would be used side by side with different values.
+
+    To work out a rule that is called here with another value of `rate`, write it with WITH at the call:
+
+      `the rule` WITH `rate` IS ...
+
+    If that rule has inputs of its own, give them by name in the same WITH.
+
+    Or give the LET a name that is not an input of a section.

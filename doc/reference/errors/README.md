@@ -28,6 +28,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [A NOT with a connective on a deeper line](#a-not-with-a-connective-on-a-deeper-line)
 - [A percent sign after the last input of a call](#a-percent-sign-after-the-last-input-of-a-call)
 - [Arithmetic over several lines that the layout groups otherwise](#arithmetic-over-several-lines-that-the-layout-groups-otherwise)
+- [LIST above bullets](#list-above-bullets)
 
 **Types**
 
@@ -45,6 +46,9 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 **Names and imports**
 
 - [I could not find a definition for the identifier](#i-could-not-find-a-definition-for-the-identifier)
+- [An input given twice in one WITH](#an-input-given-twice-in-one-with)
+- [A LET over an input of a section](#a-let-over-an-input-of-a-section)
+- [A LET over a definition of the file](#a-let-over-a-definition-of-the-file)
 - [An input or a local name keeps a name that means something else too](#an-input-or-a-local-name-keeps-a-name-that-means-something-else-too)
 - [Module not found](#module-not-found)
 - [An IMPORT below a § heading](#import-under-heading)
@@ -748,6 +752,49 @@ See [A sum over several lines](../operators/arithmetic/README.md#a-sum-over-seve
 
 ---
 
+<a id="lint-list-of-bullets"></a>
+
+### LIST above bullets
+
+**Warning:**
+
+```
+LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets.
+A rule that counts the members of it, or asks something of each of them, sees one member.
+
+If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet:
+
+  (
+    • 1
+    • 2)
+
+Where the bullets are the whole of a definition, they need no brackets: take out the word LIST.
+
+If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2).
+```
+
+**What you wrote:**
+
+```l4
+IMPORT prelude
+
+numbers MEANS LIST
+  • 1
+  • 2
+
+#EVAL count numbers
+```
+
+**What went wrong:** The bullets are a list already, so `LIST` above them makes a list of one list, and `count numbers` is 1, not 2.
+The warning is for `LIST` with nothing after it but a block of bullets.
+`LIST` with its items on the same line, `LIST 1, 2`, and a list that holds such a list, `LIST (LIST 1, 2)`, are not warned about.
+
+**How to fix it:** Here the bullets are the whole of the definition of `numbers`, so take out the word `LIST` and leave the bullets as they are.
+Where the list is an input of a call, as in `count LIST` above bullets, put the bullets in brackets: write `(` in place of `LIST`, and `)` after the last bullet.
+If a list that holds one list is what you want, write `LIST (LIST 1, 2)`.
+
+---
+
 ## Types
 
 ### Pipes in sum types
@@ -1082,6 +1129,127 @@ IMPORT prelude
 
 DECIDE total IS sum (LIST 1, 2, 3)
 DECIDE `is ready` IS TRUE
+```
+
+---
+
+<a id="check-duplicate-named-input"></a>
+
+### An input given twice in one WITH
+
+**Error:**
+
+```
+The input `rate` is given twice in this WITH.
+Remove one of them: an input can be given one value in a call, and L4 cannot tell which of the two you meant.
+```
+
+For a record that is built, the message says "The field" in place of "The input".
+
+A call with `WITH` gives the same name two values.
+This holds for an input of the rule, for an input of the section the rule is in, and for a field of a record or of an alternative that carries fields.
+L4 cannot tell which of the two values you meant, so it does not run the call.
+The error points at the second writing, and at each one after it.
+
+**What you wrote:**
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+#EVAL `the fee` WITH rate IS 1, rate IS 2
+```
+
+**How to fix it:** Delete the writing you did not mean.
+To work out the same rule at two values, write two calls.
+
+A field given twice in a `BUT WITH` has its own message: `check/duplicate-update-field`, "The field ... is given twice in this BUT WITH".
+
+---
+
+<a id="check-let-over-section-input"></a>
+
+### A LET over an input of a section
+
+**Error:**
+
+```
+This LET gives `rate` a value of its own, but `rate` is also an input of a section of this file.
+```
+
+A `LET` that gives a name which a section of the file has as an input (a `GIVEN` below the section's heading) does not change what the rules called from here read.
+This holds in every section of the file, because a rule can read the inputs of them all.
+They read the section's input, so the rule would use two different values of `rate` side by side: the `LET`'s own in its body, and the one supplied to the section in everything it calls.
+A `LET` that gives a name which the rule already uses for something of its own, such as an input, a `WHERE` name or an outer `LET`, is refused in some places and accepted in others, so give it a name of its own there too.
+A `LET` over a name that the file defines is refused too, with [its own message](#a-let-over-a-definition-of-the-file); one over a name from a file that this one imports is not.
+
+**What you wrote:**
+
+```l4
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+GIVETH A NUMBER
+`the late fee` MEANS
+  LET rate MEANS 2
+  IN  `the fee` PLUS rate
+```
+
+**How to fix it:** To work out a rule that is called here with another value, write it with `WITH` at the call: `` `the fee` WITH rate IS 2 ``.
+If the rule that is called has inputs of its own, give them by name in the same `WITH`: `` `the fee` WITH days IS 5, rate IS 2 ``.
+Or give the `LET` a name that is not an input of a section.
+
+---
+
+<a id="check-let-over-file-definition"></a>
+
+### A LET over a definition of the file
+
+**Error:**
+
+```
+This LET gives `the rate` a value of its own, but `the rate` is also a rule or an ASSUME that this file defines.
+```
+
+A `LET` that gives a name which the file defines does not change what the rules called from here read.
+They read the file's definition, so the rule would use two different values of `the rate` side by side: the `LET`'s own in its body, and the file's in everything it calls.
+The definition is a rule (`DECIDE` or `MEANS`) or an `ASSUME`, in any section of the file.
+Four kinds of name are not refused: a name from a file that this one imports (a `LET` over `sum`), a constructor of a `DECLARE`, a field of a `DECLARE`, and a word of a mixfix rule that no whole rule has as its name.
+A `LET` named like a field is common, and it hides nothing that a rule called from its body reads.
+
+**What you wrote:**
+
+```l4
+GIVETH A NUMBER
+`the rate` MEANS 100
+
+GIVETH A NUMBER
+`the late fee` MEANS
+  LET `the rate` MEANS 2
+  IN  `the rate` PLUS 1
+```
+
+**How to fix it:** Give the `LET` a name that the file does not define.
+
+If you meant the rules that are called here to use the other value, make the name an input: `WITH` can give another value to an input, but not to a definition.
+Delete the definition, and write a `GIVEN` for the name directly below a `§` heading, indented.
+Then give its value at each call, and in every other question that reads it, because the file no longer defines one:
+
+```l4
+§ `Fees`
+    GIVEN `the rate` IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 3 TIMES `the rate`
+
+GIVETH A NUMBER
+`the late fee` MEANS `the fee` WITH `the rate` IS 2
 ```
 
 ---

@@ -522,6 +522,28 @@ data CheckError =
     -- not yet known (RECORD-UPDATE-SPEC R3.2, the @InfVar@ fail-safe). Reject
     -- rather than guess: the convention is 'L4.TypeCheck.isPrimitiveType'\'s
     -- @InfVar{} -> False -- Unknown type, don't skip analysis@.
+  | DuplicateNamedInput Name Bool
+    -- ^ The same input (or, for a record, the same field: the 'Bool' is
+    -- 'True' when the call builds a record or a constructor) written twice in
+    -- one @WITH@. It is refused whichever of the two writes the callee's own
+    -- input and whichever a section input: the program cannot know which of
+    -- the two values was meant (decided by Claude 2026-12-30, pending Meng's
+    -- review). A call to a rule's own input used to be refused as an unknown
+    -- name, which says nothing about the cause, and a section input given
+    -- twice was not refused at all (legalese\/l4-ide#1577).
+  | LetOverSectionInput Name
+    -- ^ A @LET@ that gives a section input's name a value of its own
+    -- (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of 2026-09-04: \"a @LET@
+    -- shadowing a name in scope stays an error\"). It was refused only over a
+    -- name of the same rule; over a section input it was accepted, hid the
+    -- input from the @LET@'s own body and left the rules it calls reading the
+    -- supplied one (legalese\/l4-ide#1587). The name is the @LET@'s.
+  | LetOverFileDefinition Name
+    -- ^ A @LET@ that gives a value of its own to the name of a rule or an
+    -- @ASSUME@ that this file defines, in any section: the same ruling R9
+    -- applied to the file's definitions (decided by Claude 2026-12-31, pending
+    -- Meng's review). No @WITH@ can supply such a name, so the message offers
+    -- another name for the @LET@. The name is the @LET@'s.
   | DuplicateUpdateField Name
     -- ^ The same field written twice in one @BUT WITH@ list. Construction gets
     -- this rejection for free from 'L4.TypeCheck.supplyAppNamed' consuming the
@@ -981,6 +1003,15 @@ data CheckWarning
     -- makes its own record, so the ledger holds one for each: ruled by Meng
     -- 2026-12-24 (NORM-LOG-SPEC N19), a @RECALL ALL@ lists them all. A
     -- warning: two copies may be meant.
+  | ListHoldsOnlyBullets (Maybe SrcRange) [Text]
+    -- ^ @LIST@ with nothing after it but a block of @•@ bullets: the bullets
+    -- are a list already, so the @LIST@ makes a list that holds that one list
+    -- (legalese\/l4-ide#1603). The range is the @LIST@ expression, and the
+    -- texts the bullets' items as the printer writes them, to show the
+    -- bullets without it. A warning and not a refusal, because a list of one list
+    -- is a list, and no answer changes (decided by Claude 2026-12-30, pending
+    -- Meng's review; the plain list, without the warning, was the other
+    -- reading and is Meng's to rule).
   | PercentReachChanged PercentReachChange
     -- ^ A @%@ written after the last input of a call: an application, or a
     -- call of a rule that starts with a word, at the top of a phrase or as an
@@ -1622,6 +1653,10 @@ checkErrorCode = \ case
   UpdateHeadNotRecord {}         -> "check/update-base-not-record"
   UpdateHeadTypeUnknown {}       -> "check/update-base-type-unknown"
   DuplicateUpdateField {}        -> "check/duplicate-update-field"
+  -- decided by Claude 2026-12-30, pending Meng's review
+  DuplicateNamedInput {}         -> "check/duplicate-named-input"
+  LetOverSectionInput {}         -> "check/let-over-section-input"
+  LetOverFileDefinition {}       -> "check/let-over-file-definition"
   UpdateNeedsBrackets {}         -> "check/update-needs-brackets"
   -- unstable-only constructors (2026-11 sync; codes assumed, not ruled)
   MisattachedSectionGiven {}      -> "check/misattached-section-given"
@@ -1726,6 +1761,8 @@ checkWarningCode = \ case
     BanEndsWithTerm {}   -> "lint/ban-ends-with-the-term"
   DeprecatedExactly {}            -> "lint/deprecated-exactly"
   PercentReachChanged {}          -> "lint/percent-reach-changed"
+  -- decided by Claude 2026-12-30, pending Meng's review (legalese/l4-ide#1603)
+  ListHoldsOnlyBullets {}         -> "lint/list-of-bullets"
   RenamedBuiltin {}               -> "lint/renamed-builtin"
   RenamedLifecycleNoun {}         -> "lint/renamed-lifecycle-noun"
   DatedTimeOfTheAction {}         -> "lint/dated-time-of-the-action"
@@ -1881,6 +1918,7 @@ instance HasSrcRange CheckError where
   rangeOf (WithalRemoved info) = info.range <|> rangeOf info.name
   rangeOf (CheckWarning (DeprecatedExactly info)) = info.range
   rangeOf (CheckWarning (PercentReachChanged c)) = c.range
+  rangeOf (CheckWarning (ListHoldsOnlyBullets r _)) = r
   rangeOf (CheckWarning (RenamedBuiltin r _ _)) = Just r
   rangeOf (CheckWarning (RenamedLifecycleNoun r _ _)) = r
   rangeOf (CheckWarning (DatedTimeOfTheAction r _ _ _)) = r
@@ -1905,6 +1943,9 @@ instance HasSrcRange CheckError where
   rangeOf (JsonDecodeWithoutType r _)       = rangeOf r
   rangeOf (UpdateNeedsBrackets _ mr)        = mr
   rangeOf (DuplicateUpdateField n)          = rangeOf n
+  rangeOf (DuplicateNamedInput n _)         = rangeOf n
+  rangeOf (LetOverSectionInput n)           = rangeOf n
+  rangeOf (LetOverFileDefinition n)         = rangeOf n
   rangeOf (OpenedFieldCollisionAtRead c)    = rangeOf c.fieldRead
   rangeOf (OpenedFieldCollisionAtOpening _ b _) = rangeOf b.binderName
   rangeOf (OpenedFieldCaptured c)           = rangeOf c.fieldRead
@@ -2072,6 +2113,10 @@ data CheckEnv =
     -- Deliberately NOT unioned across imports ('unionImportedCheckEnv' resets
     -- it): discharge does not cross @IMPORT@, so an imported module's binder is
     -- not suppliable here.
+    , fileDefinitions      :: !(Set RawName)
+    -- ^ The names of the rules and @ASSUME@s this file defines, in any section
+    -- ('L4.TypeCheck.fileDefinitionNames'). Not unioned across imports: a @LET@
+    -- over a name of an imported file is not refused.
     , sectionBinderDecls   :: !(Map RawName [SectionBinderDecl])
     -- ^ The same binders as 'sectionBinderNames', keyed the same way, but
     -- carrying the heading path and the declared type of each
@@ -2300,6 +2345,7 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry depO
     , computedFields = Map.empty
     , sectionBinderNames = mempty
     , sectionBinderDecls = mempty
+    , fileDefinitions = mempty
     , visibleInputDefaults = Map.union accEnv.visibleInputDefaults depInputDefaults
     , importedOperatorInputs = Map.union accEnv.importedOperatorInputs depOperatorInputs
     , importedImplicitReaders =
@@ -4346,6 +4392,7 @@ extendEnv cis env0 =
     , computedFields = e.computedFields
     , sectionBinderNames = e.sectionBinderNames
     , sectionBinderDecls = e.sectionBinderDecls
+    , fileDefinitions = e.fileDefinitions
     , visibleInputDefaults = e.visibleInputDefaults
     , importedOperatorInputs = e.importedOperatorInputs
     , importedImplicitReaders = e.importedImplicitReaders

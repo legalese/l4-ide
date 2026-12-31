@@ -1,0 +1,35 @@
+-- A LET that gives a section input's name a value of its own is refused
+-- (IMPLICIT-PROPS-DESIGN section 11.13, R9: a LET shadowing a name in scope is
+-- an error; legalese/l4-ide#1587). The rules it calls would still read the
+-- section's input.
+
+§ `Rates`
+    GIVEN rate IS A NUMBER
+
+GIVETH A NUMBER
+`the fee` MEANS 100 TIMES rate
+
+GIVETH A NUMBER
+`the late fee` MEANS
+  LET rate MEANS 2
+  IN  `the fee` PLUS rate
+
+-- a LET over a name the section does not have as an input is fine
+GIVETH A NUMBER
+`the other fee` MEANS
+  LET surcharge MEANS 2
+  IN  `the fee` PLUS surcharge
+
+-- a call at another value is written with WITH
+GIVETH A NUMBER
+`the fee at 2` MEANS `the fee` WITH rate IS 2
+
+#EVAL `the late fee` WITH rate IS 0.5
+
+-- a LET in another section is refused too: a rule reads the inputs of every
+-- section of its file, and `the fee` would still read this one
+§ `Late payment`
+GIVETH A NUMBER
+`the fee when late` MEANS
+  LET rate MEANS 2
+  IN  `the fee` PLUS rate

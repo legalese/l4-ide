@@ -81,6 +81,7 @@ A `WHERE` can be nested inside a definition under another `WHERE`.
 - The names are visible only in the expression they belong to: after `IN` for `LET`, and in the body above for `WHERE`.
 - Definitions in one `LET` or one `WHERE` can refer to each other, in any order.
 - They can use the function's `GIVEN` inputs and any name defined outside.
+- A `LET` cannot reuse the name of [an input of a section](../errors/README.md#a-let-over-an-input-of-a-section), or of [a rule or an `ASSUME` of the file](../errors/README.md#a-let-over-a-definition-of-the-file): the functions called from its body would still read the other one.
 - A rule written as [several clauses](DECIDE.md#several-clauses) cannot be defined inside `LET` or `WHERE`.
 
 ## Related pages
