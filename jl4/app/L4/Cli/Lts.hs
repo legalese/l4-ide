@@ -130,7 +130,10 @@ ltsWith opts evalConfig = loadForAnalysis silent opts.ltsFile (load silent) >>= 
     Right report -> do
       noteLeftOut "l4 lts" opts.ltsFile errs report.leftOut
       if opts.ltsJson
-        then BL.putStrLn (AesonPretty.encodePretty' jsonConfig (obligationsJson report))
+        then do
+          -- the JSON holds only what was listed; the text names the rest itself
+          mapM_ (Text.hPutStrLn stderr . ("l4 lts: " <>)) (unlistedNotes report)
+          BL.putStrLn (AesonPretty.encodePretty' jsonConfig (obligationsJson report))
         -- written as @l4 run@ writes its results, so that each newline is a
         -- CR LF on Windows
         else hPutLines stdout (Text.lines (obligationsText report))

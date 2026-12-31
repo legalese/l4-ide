@@ -18,6 +18,9 @@ module LSP.L4.Analysis.Obligations
   , ObligationsReport (..)
   , listObligations
   , obligationsRefusal
+  , Asked (..)
+  , collectReports
+  , unlistedNotes
   , obligationsJson
   , obligationsText
   ) where
@@ -31,7 +34,8 @@ import L4.Annotation (emptyAnno)
 import L4.EvaluateLazy (EvalConfig (..), skipLedgerDisplay)
 import L4.Lts.Explore (readsNormLogRefusal)
 import L4.Lts.List (Standing (..), TraceReport (..), freshTrace, notTried, outsetOf, renderReports, reportJson, reportWith)
-import L4.Lts.WhatIf (Rig (..), Trace, closedInWith, isContractType, tracesOf)
+import L4.Lts.WhatIf (Rig (..), Trace (..), closedInWith, isContractType, tracesOf)
+import L4.Print (prettyLayout)
 import L4.Prove.Lower (FreeVar (..), Goal (..), Input (..), Obligation (..), ProveEnv (..), lowerObligation)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Values (SampleValue (..), proofSamples)
@@ -64,6 +68,23 @@ data ObligationsReport = ObligationsReport
   , sampled :: Bool
     -- ^ some contract was given sample inputs
   , leftOut :: [LeftOut]
+  , unlisted :: [Asked]
+    -- ^ what was asked for and is not in 'traces', because its replay produced
+    -- no result
+  }
+
+-- | What a listing was asked for, with the contract as it is written: a
+-- @#TRACE@ of the file, or a contract at its outset.
+data Asked = FromTrace Text | AtOutset Text
+
+-- | The report of what was asked, each with what listing it came to.
+collectReports :: ObligationsConfig -> Bool -> [LeftOut] -> [(Asked, Maybe TraceReport)] -> ObligationsReport
+collectReports cfg sampled' leftOut' listed = ObligationsReport
+  { config = cfg
+  , traces = [ r | (_, Just r) <- listed ]
+  , sampled = sampled'
+  , leftOut = leftOut'
+  , unlisted = [ a | (a, Nothing) <- listed ]
   }
 
 -- | Why nothing of this file can be listed: it, or a module it imports, reads
@@ -82,10 +103,11 @@ listObligations :: ObligationsConfig -> EvalConfig -> Loaded -> IO (Either Text 
 listObligations cfg evalConfig' loaded = case traverse (freshTrace tc.entityInfo tc.module') cfg.contracts of
   Left why -> pure (Left why)
   Right named -> do
-    own <- traverse list (if null named then map (tc.module',) (tracesOf tc.module') else named)
+    own <- if null named
+      then traverse (list FromTrace . (tc.module',)) (tracesOf tc.module')
+      else traverse (list AtOutset) named
     more <- if cfg.everyContract then traverse atOutset [ r | r <- rulesOf tc, maybe False (isContractType tc.entityInfo) r.returns ] else pure []
-    pure (Right ObligationsReport
-      { config = cfg, traces = catMaybes (own <> map fst more), sampled = any snd more, leftOut = loaded.leftOut })
+    pure (Right (collectReports cfg (any snd more) loaded.leftOut (own <> map fst more)))
  where
   tc = loaded.checked
   program = programOf tc
@@ -95,10 +117,10 @@ listObligations cfg evalConfig' loaded = case traverse (freshTrace tc.entityInfo
   -- each situation is the contract run again, and each run makes every request
   ahead | not evalConfig.safeMode, any hasEffectfulNode [ e | MkDecide _ _ _ e <- Map.elems program.peDecides ] = 0
         | otherwise = cfg.ahead
-  list :: (Module Resolved, Trace) -> IO (Maybe TraceReport)
+  list :: (Text -> Asked) -> (Module Resolved, Trace) -> IO (Asked, Maybe TraceReport)
   -- a deadline written as a name or an expression is held to what it reads in
   -- the imported modules too
-  list (m, tr) = reportWith (closedInWith imported rig) ahead rig tr
+  list asked (m, tr) = (asked (prettyLayout tr.trContract),) <$> reportWith (closedInWith imported rig) ahead rig tr
    where
     rig = MkRig
       { rigConfig = evalConfig, rigEntityInfo = tc.entityInfo, rigEnv = loaded.importEnv, rigModule = m }
@@ -106,15 +128,17 @@ listObligations cfg evalConfig' loaded = case traverse (freshTrace tc.entityInfo
   atOutset r
     | null r.inputs = (, False) <$> start r []
     | otherwise = case sampleInputs program r of
-        Left why -> pure (Just (notTried (App emptyAnno r.called [ App emptyAnno x [] | (Input (x : _) _, _) <- r.inputs ]) why), False)
-        Right samples -> (, True) <$> firstWorkedOut (map (start r) samples)
-  start r args = list (outsetOf tc.module' (App emptyAnno r.called args))
-  firstWorkedOut = \case
-    [] -> pure Nothing
+        Left why ->
+          let contract = App emptyAnno r.called [ App emptyAnno x [] | (Input (x : _) _, _) <- r.inputs ]
+           in pure ((AtOutset (prettyLayout contract), Just (notTried contract why)), False)
+        Right samples -> (, True) <$> firstWorkedOut r (map (start r) samples)
+  start r args = list AtOutset (outsetOf tc.module' (App emptyAnno r.called args))
+  firstWorkedOut r = \case
+    [] -> pure (AtOutset (prettyLayout (App emptyAnno r.called [])), Nothing)
     [one] -> one
     one : more -> one >>= \case
-      Just rp | workedOut rp.rpStanding -> pure (Just rp)
-      _ -> firstWorkedOut more
+      (asked, Just rp) | workedOut rp.rpStanding -> pure (asked, Just rp)
+      _ -> firstWorkedOut r more
   workedOut = \case NotEvaluated _ -> False; _ -> True
 
 -- | A few values of a rule's inputs: those a proof about it would be checked
@@ -136,10 +160,19 @@ sampleInputs program r = case lowerObligation program 1 params Answers call of
 obligationsJson :: ObligationsReport -> Aeson.Value
 obligationsJson r = Aeson.toJSON (map (reportJson r.config.showSteps) r.traces)
 
+-- | A sentence for each thing that was asked for and is not listed.
+unlistedNotes :: ObligationsReport -> [Text]
+unlistedNotes r = map note r.unlisted
+ where
+  note = \case
+    FromTrace c -> "A #TRACE produced no result and is not listed: " <> c
+    AtOutset c -> "A contract produced no result and is not listed: " <> c
+
 obligationsText :: ObligationsReport -> Text
 obligationsText r = Text.intercalate "\n" (filter (not . Text.null)
   [ Text.unlines (leftOutLines plainStyle r.leftOut)
-  , if null r.traces then nothing else renderReports r.config.showSteps r.traces
+  , Text.intercalate "\n" (unlistedNotes r)
+  , if not (null r.traces) then renderReports r.config.showSteps r.traces else if null r.unlisted then nothing else ""
   , if r.sampled then "The inputs shown for a contract that takes any are sample values.\n" else "" ])
  where
   nothing
