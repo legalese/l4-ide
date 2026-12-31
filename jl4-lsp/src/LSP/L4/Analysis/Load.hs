@@ -18,6 +18,7 @@ module LSP.L4.Analysis.Load
   , leftOutJson
     -- * What it says
   , programOf
+  , writtenName
   , Rule (..)
   , rulesOf
   , reachedBodies
@@ -42,6 +43,7 @@ import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Lower (Input (..), ProveEnv (..), mkProveEnv)
+import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TC
 
@@ -189,6 +191,11 @@ programOf :: TypeCheckResult -> ProveEnv
 programOf tc = mkProveEnv (map (elaborateUpdates . (.module')) files) (foldMap (.entityInfo) files)
  where
   files = tc : Rules.transitiveDependencies tc
+
+-- | A rule's name as it is written, and not the @\@nlg@ of its line after it:
+-- the name is what @--decision@ is given.
+writtenName :: Resolved -> Text
+writtenName r = prettyLayout (MkName emptyAnno (rawName (getOriginal r)))
 
 -- | A rule of the file: a top-level DECIDE.
 data Rule = Rule

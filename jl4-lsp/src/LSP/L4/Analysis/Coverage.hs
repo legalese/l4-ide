@@ -170,7 +170,7 @@ isCalled :: Text -> Text -> Bool
 isCalled n m = n == m || n == stripBackticks m
 
 ruleName :: Rule -> Text
-ruleName r = prettyLayout (getOriginal r.called)
+ruleName r = writtenName r.called
 
 -- | Cover the decisions the configuration asks for.
 coverModule :: CoverageConfig -> CoverageInputs -> IO CoverageReport

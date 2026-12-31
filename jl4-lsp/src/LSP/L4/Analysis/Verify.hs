@@ -84,7 +84,7 @@ import L4.Viz.AtomKey (isEffectful, mkKeyEnv)
 import qualified L4.Viz.GuardedRows as GR
 import L4.Annotation (Anno_ (..), getAnno, rangeOf)
 
-import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart)
+import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart, writtenName)
 import LSP.L4.Analysis.Report
 import LSP.L4.Analysis.Solver (Solver)
 import LSP.L4.Analysis.Together (Reply (..), askTogether, neverAnswers)
@@ -328,7 +328,7 @@ nestedNotVisited tc =
 
 -- | A decision's name as the drafter wrote it.
 decideName :: Decide Resolved -> Text
-decideName (MkDecide _ _ (MkAppForm _ n _ _) _) = prettyLayout (getOriginal n)
+decideName (MkDecide _ _ (MkAppForm _ n _ _) _) = writtenName n
 
 decideAt :: Decide Resolved -> Maybe SrcPos
 decideAt (MkDecide _ _ (MkAppForm ann _ _ _) _) = (.start) <$> rangeOf ann
