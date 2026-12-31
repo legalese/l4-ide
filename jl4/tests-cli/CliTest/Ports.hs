@@ -156,6 +156,19 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
       fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (12000000000 :: Integer))
 
+  -- Once every row has its examples there is nothing more to look for. The same
+  -- file took 15e9 bytes where the combinations of TRUE and FALSE were tried to
+  -- the end, and takes 1.2e9.
+  it "coverage: stops trying combinations once every row has its examples" $
+    withSystemTempDirectory "l4-ports-coverage" \dir -> do
+      let stats = dir </> "stats"
+      Output _ out _ <-
+        runL4WithEnvExtra [("GHCRTS", "-t" <> stats <> " --machine-readable")] bin
+          ["coverage", fixtureDir </> "verify" </> "wide-eight-twenty.l4"]
+      out `shouldSatisfy` ("20 decisions covered: 40 buckets, 40 witnessed" `isInfixOf`)
+      counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
+      fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (5000000000 :: Integer))
+
   -- A WHEN that is only a name matches whatever is left. The walk over the
   -- conditions did not end on it, so the run has little memory and time to do it in.
   it "coverage: ends on a CONSIDER whose last WHEN is only a name" $ do
