@@ -14,6 +14,7 @@ import Test.Hspec
 
 import CliTest.Common
 import CliTest.Prove (withStubSolvers)
+import CliTest.Report (arrayAt, jsonRun, runner, stringAt)
 import CliTest.StubReply (StubReply (..))
 
 proveFixture :: String -> FilePath
@@ -115,6 +116,23 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
 
   -- The JSON counterexample is an object by name, so of two inputs of one
   -- name it kept one value, at which the claim could be TRUE.
+  describe "IF p THEN q ELSE TRUE, the other way to write p IMPLIES q" do
+    let never = "its condition is never TRUE, so it says nothing about the rules"
+
+    it "is told that it says nothing where its condition is never TRUE" $ withZ3 do
+      Output code sout _ <- proveAsIs [proveFixture "if-else-true.l4"]
+      code `shouldBe` ExitSuccess
+      map (\n -> never `isInfixOf` saidOf n sout) [7, 9, 12, 15] `shouldBe` [True, True, False, False]
+      (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", proveFixture "if-else-true.l4"]
+      [ stringAt "saysNothing" a | a <- arrayAt "assertions" env ]
+        `shouldBe` [Just never, Just never, Nothing, Nothing]
+
+    it "is told what is not tested where only the rules keep its condition from being TRUE" $ withZ3 do
+      Output _ sout _ <- proveAsIs [proveFixture "vacuous.l4"]
+      let untested word = "the rules never make its condition TRUE, so what comes after " <> word <> " is not tested"
+      saidOf 14 sout `shouldSatisfy` (untested "THEN" `isInfixOf`)
+      saidOf 17 sout `shouldSatisfy` (untested "IMPLIES" `isInfixOf`)
+
   describe "a counterexample with two inputs of one name" do
     it "keeps both, each by its line, in the text and the JSON" $ withZ3 do
       Output code sout _ <- proveAsIs [proveFixture "json-same-name.l4"]

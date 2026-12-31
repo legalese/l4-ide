@@ -725,11 +725,15 @@ hollowness desk chain q = case conditionOf q.solved of
          | otherwise -> holdsWithoutRules (Not emptyAnno condition) <&> \case
              True -> (nothing, Nothing)
              False | isFalse end -> (Nothing, Nothing)
-                   | otherwise -> (Nothing, Just "the rules never make its condition TRUE, so what comes after IMPLIES is not tested")
+                   | otherwise -> (Nothing, Just ("the rules never make its condition TRUE, so what comes after " <> claimFollows <> " is not tested"))
     False -> whatever
   Nothing -> whatever
  where
   program = programAt desk.inp
+  -- the word that the claim follows, in the form that the assertion is written
+  claimFollows = case q.solved of
+    IfThenElse{} -> "THEN"
+    _ -> "IMPLIES"
   nothing = Just "its condition is never TRUE, so it says nothing about the rules"
   neverTrue condition = either (const (pure False)) (\ob -> isUnsat desk chain ob (neverHolds ob)) (lowerObligation program desk.cfg.depth q.inputs IsTrue (Not emptyAnno condition))
   whatever
@@ -744,10 +748,11 @@ hollowness desk chain q = case conditionOf q.solved of
 
 -- | What an assertion is about: all that has to hold before it claims
 -- anything, for @a IMPLIES (b IMPLIES c)@ both @a@ and @b@, and what it then
--- claims.
+-- claims. @IF a THEN b ELSE TRUE@ is the other way to write @a IMPLIES b@.
 conditionOf :: Expr Resolved -> Maybe (Expr Resolved, Expr Resolved)
 conditionOf = \case
   Implies _ a b -> Just (maybe (a, b) (first (And emptyAnno a)) (conditionOf b))
+  IfThenElse _ a b (App _ t []) | getUnique t == TC.trueUnique -> conditionOf (Implies emptyAnno a b)
   App _ r [a, b] | getUnique r == TC.impliesUnique -> conditionOf (Implies emptyAnno a b)
   _ -> Nothing
 

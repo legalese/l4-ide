@@ -1,0 +1,15 @@
+-- `l4 prove` reads `IF p THEN q ELSE TRUE` as it reads `p IMPLIES q`: the
+-- same remark for the same condition, and none for a condition that can be TRUE.
+§ `Demo`
+    GIVEN age IS A NUMBER
+
+-- no age is at least 18 and less than 10
+#ASSERT IF age AT LEAST 18 AND age LESS THAN 10 THEN age GREATER THAN 100 ELSE TRUE
+
+#ASSERT age AT LEAST 18 AND age LESS THAN 10 IMPLIES age GREATER THAN 100
+
+-- the condition can be TRUE
+#ASSERT IF age GREATER THAN 18 THEN age GREATER THAN 10 ELSE TRUE
+
+-- not that form: what follows ELSE is not TRUE itself
+#ASSERT IF age AT LEAST 18 AND age LESS THAN 10 THEN age GREATER THAN 100 ELSE age EQUALS age
