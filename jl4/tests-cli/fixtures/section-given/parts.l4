@@ -1,0 +1,88 @@
+-- For the tests of what `l4 prove` does where no solver settles an assertion whole: it asks the
+-- claim, and whether all that it reads exists, apart. The solver there gives no answer to a
+-- question as a whole, and hands the parts to z3.
+IMPORT daydate
+
+§ `Of the library's months`
+    GIVEN d IS A DATE
+
+-- it holds
+#ASSERT (`add months` d 6) GREATER THAN d
+-- it does not: six months after 31 August is the last day of February
+#ASSERT DATE_DAY (`add months` d 6) EQUALS DATE_DAY d
+
+§ `A month that nobody checked`
+    GIVEN month IS A NUMBER
+
+GIVETH A DATE
+`its first day` MEANS DATE_FROM_DMY 1 month 2024
+
+-- every date it gives is in 2024, and there is none for month 13
+#ASSERT DATE_YEAR `its first day` EQUALS 2024
+-- here there is always one
+#ASSERT (month AT LEAST 1 AND month AT MOST 12 AND ISINTEGER month) IMPLIES DATE_YEAR `its first day` EQUALS 2024
+
+§ `A record that holds one`
+
+DECLARE `Pay period` HAS
+    `month` IS A NUMBER
+    `salary` IS A NUMBER
+
+GIVEN p IS A `Pay period`
+GIVETH A DATE
+`the day it starts` MEANS DATE_FROM_DMY 1 (p's `month`) 2024
+
+GIVEN p IS A `Pay period`
+GIVETH A DATE
+`the pay day of` MEANS `add months` (`the day it starts` p) 1
+
+§§ `What is claimed`
+    GIVEN p IS A `Pay period`
+
+-- as above, through a rule that calls the one that fails
+#ASSERT DATE_YEAR (`the pay day of` p) AT LEAST 2024
+#ASSERT (p's `month` AT LEAST 1 AND p's `month` AT MOST 12 AND ISINTEGER (p's `month`)) IMPLIES DATE_YEAR (`the pay day of` p) AT LEAST 2024
+
+§ `A library with a fault`
+
+-- `add months` as the library has it, but that February has 30 days
+GIVEN date   IS A DATE
+      months IS A NUMBER
+GIVETH A DATE
+`add months, as if February had 30 days` MEANS
+    DATE_FROM_DMY clampedDay newMonth newYear
+    WHERE
+        totalMonths MEANS DATE_MONTH date PLUS FLOOR months
+        newYear     MEANS DATE_YEAR date PLUS FLOOR ((totalMonths MINUS 1) DIVIDED BY 12)
+        newMonth    MEANS ((totalMonths MINUS 1) MODULO 12) PLUS 1
+        lastDay     MEANS IF newMonth EQUALS 2 THEN 30 ELSE `Days in month` newMonth newYear
+        clampedDay  MEANS IF DATE_DAY date GREATER THAN lastDay THEN lastDay ELSE DATE_DAY date
+
+§§ `What is claimed of it`
+    GIVEN d IS A DATE
+
+-- true of every date that it gives, and it gives none for 30 August 2034
+#ASSERT (DATE_YEAR d EQUALS 2034 AND DATE_DAY d EQUALS 30) IMPLIES `add months, as if February had 30 days` d 6 GREATER THAN d
+
+§ `A rule that is safe where it is called`
+
+GIVEN k IS A NUMBER
+GIVETH A NUMBER
+`share` k MEANS 100 DIVIDED BY (k TIMES 3 MINUS 71)
+
+GIVEN k IS A NUMBER
+GIVETH A NUMBER
+`safe share` k MEANS IF k TIMES 3 EQUALS 71 THEN 0 ELSE `share` k
+
+GIVEN k IS A NUMBER
+GIVETH A DATE
+`first of a month, or of the year` k MEANS IF `it is one` THEN DATE_FROM_DMY 1 k 2024 ELSE DATE_FROM_DMY 1 1 2024
+    WHERE `it is one` MEANS k AT LEAST 1 AND k AT MOST 12 AND ISINTEGER k
+
+§§ `What is claimed of them`
+    GIVEN x IS A NUMBER
+
+-- `share` divides by 0 for one number, and is never read there
+#ASSERT `safe share` x EQUALS `safe share` x
+-- the condition that keeps the month one has a name
+#ASSERT DATE_YEAR (`first of a month, or of the year` x) EQUALS 2024
