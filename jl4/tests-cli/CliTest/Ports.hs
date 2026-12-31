@@ -197,6 +197,15 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     map (stringAt "verdict") claims `shouldBe` map Just ["holds", "refuted", "refuted"]
     [ stringAt "`the rate`" c | a <- claims, Just c <- [field "counterexample" a] ] `shouldBe` [Just "3", Just "3"]
 
+  -- A BUT WITH is written out as the record it makes before a condition is
+  -- read, as for l4 prove, and the condition is shown as it was written.
+  it "coverage: reads a BUT WITH inside a condition" $ do
+    (_, report) <- jsonRun run ["coverage", "--json", fixtureDir </> "ports-coverage-update.l4"]
+    let ds = decisionsIn report
+    [ stringAt "status" b | d <- ds, b <- arrayAt "buckets" d ] `shouldBe` [Just "witnessed", Just "witnessed"]
+    [ stringAt "text" p | d <- ds, p <- arrayAt "coverPoints" d ]
+      `shouldBe` [Just "(`the applicant` BUT WITH age IS 43) EQUALS `the applicant`"]
+
   -- How many obligations may be open at once is one number, 10,000, for a run
   -- and for a list of them.
   it "run: 2,051 obligations open at once are within the limit" $ do

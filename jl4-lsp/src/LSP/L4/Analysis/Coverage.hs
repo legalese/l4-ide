@@ -91,6 +91,7 @@ import qualified LSP.L4.Rules as Rules
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
 import L4.Desugar (carameliseExpr, carameliseExprByUnique)
+import L4.Elaborate (elaborateExprs)
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Exceptions (Refusal (..), isLimitStop, prettyEvalException)
@@ -512,7 +513,10 @@ coverTargetWith ce t = do
       , cvIgnored = space.asSpace.obIgnored
       , cvUnread = [ inputName i | i <- params, not (any (`Set.member` foldMap (.cpReads) points) (map getUnique i.inNames)) ] }
    where
-    lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) (map (inScope . (.cpCondition)) pts)
+    lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) conditions
+    -- a BUT WITH is read as the record it makes, as the program's rules are
+    -- ('programOf'); a condition is still shown as it is written
+    conditions = elaborateExprs (map (inScope . (.cpCondition)) pts)
 
   search spent pts space loosely' = do
     let (few, others) = splitAt candidatesFirst (samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ])
