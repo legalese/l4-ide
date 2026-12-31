@@ -415,6 +415,21 @@ passOverWords inst = \ case
   WrongParty    -> "it is not this party's to do"
   NoTaker       -> "no obligation in force took it"
 
+-- | The words of a deadline as they read for this modal. An obligation is due; a
+-- permission is open until its deadline passes, and a prohibition is in force
+-- until it does (main's words). Only the words differ: what the deadline does is
+-- the machine's.
+modalDue :: DeonticModal -> Text -> Text
+modalDue = \ case
+  DMay     -> said "open until" "open for" "open"
+  DMustNot -> said "in force until" "in force for" "in force"
+  _        -> id
+ where
+  said untilWord forWord bare =
+    Text.replace "— due " ("— " <> bare <> " ")
+      . Text.replace "— due within " ("— " <> forWord <> " ")
+      . Text.replace "— due by " ("— " <> untilWord <> " ")
+
 -- | One place on the norm plane, in words. The clock is what a residual
 -- countdown counts from, so the due date can be given absolutely; an
 -- obligation whose countdown has not started is dated from the confirmed
@@ -426,7 +441,7 @@ placementLine inst confirmed actions clock place = \ case
   InEffect n
     | n.lnEnding == Just LastDayCounts ->
         Text.unwords ("the last day" : map (Text.replace "due by " "") (dueWords n (place >>= \ ix -> lookup ix confirmed)))
-    | otherwise -> Text.unwords $ [ normLine actions place n ] <> dueWords n (place >>= \ ix -> lookup ix confirmed) <> familyWords n.lnMember <> endingWords n.lnEnding
+    | otherwise -> Text.unwords $ [ normLine actions place n ] <> map (modalDue n.lnModal) (dueWords n (place >>= \ ix -> lookup ix confirmed)) <> familyWords n.lnMember <> endingWords n.lnEnding
   Awaiting {awProgress} -> case awProgress of
     Nothing -> "the next step is held back until the group has acted (how many have is not known here)"
     Just p ->

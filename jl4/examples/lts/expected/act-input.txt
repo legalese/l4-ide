@@ -112,7 +112,7 @@ sale OF (10 TIMES 100) — before anything has happened, the clock stands at 0 (
   Standing: in progress.
 
   Owed now:
-    - seller SHANT pay OF 1000 — due by 30 (30 from now)
+    - seller SHANT pay OF 1000 — in force until 30 (30 from now)
 
   What would discharge it (the contract ends fulfilled):
     - nothing happens by 30 (the clock reaches 31) → fulfilled
