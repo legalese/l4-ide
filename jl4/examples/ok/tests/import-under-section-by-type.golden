@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+import-under-section-by-type.l4:27:1-40:
+  5
+import-under-section-by-type.l4:37:1-25:
+  2
+import-under-section-by-type.l4:47:1-33:
+  3
+import-under-section-by-type.l4:57:1-32:
+  2
+import-under-section-by-type.l4:68:1-32:
+  1
+import-under-section-by-type.l4:78:1-56:
+  2

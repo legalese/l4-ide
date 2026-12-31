@@ -547,7 +547,11 @@ completions rope nuri typeCheck pos@(Position ln col) = do
         $ Map.unionsWith (\a b -> nub $ a <> b)
         $ map (uncurry combineEnvironmentEntityInfoWithOrigin)
         $ (typeCheck.environment, typeCheck.entityInfo)
-            : map snd (IV.search (lspPositionToSrcPos pos) typeCheck.scopeMap)
+            -- what the IMPORTs of the sections around the cursor bring in
+            : [ (names, typeCheck.entityInfo)
+              | names <- importedEnvironments typeCheck (importsInScopeAt (lspPositionToSrcPos pos) typeCheck.module')
+              ]
+            <> map snd (IV.search (lspPositionToSrcPos pos) typeCheck.scopeMap)
 
       scopedItems
         = filterMatchesOn CompletionItem._label

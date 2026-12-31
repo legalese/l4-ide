@@ -1,0 +1,78 @@
+-- A rule of a section that imports a type can be used outside the section, and
+-- so can what it gives: a field is found by the record's type, and a
+-- constructor in a pattern by the type of the value.
+
+IMPORT prelude
+
+§ `The shop`
+
+IMPORT `section-import-paint`
+
+DECLARE Shade IS A Paint
+
+GIVETH A Tin
+`the tin on offer` MEANS Tin WITH
+  `the paint` IS Green
+  `the litres` IS 5
+
+GIVETH A MAYBE Paint
+`the paint in the window` MEANS JUST Blue
+
+GIVETH A LIST OF Paint
+`the paints in stock` MEANS LIST Green, Red, Blue
+
+§ `The customer`
+
+-- 5
+#EVAL `the tin on offer`'s `the litres`
+
+GIVETH A NUMBER
+`the coats needed` MEANS
+  CONSIDER `the tin on offer`'s `the paint`
+  WHEN Red   THEN 1
+  WHEN Green THEN 2
+  WHEN Blue  THEN 3
+
+-- 2
+#EVAL `the coats needed`
+
+GIVETH A NUMBER
+`the coats for the window` MEANS
+  CONSIDER `the paint in the window`
+  WHEN JUST Red  THEN 1
+  WHEN JUST Blue THEN 3
+  OTHERWISE 0
+
+-- 3
+#EVAL `the coats for the window`
+
+GIVETH A NUMBER
+`the coats for the first` MEANS
+  CONSIDER `the paints in stock`
+  WHEN Red FOLLOWED BY others   THEN 1
+  WHEN Green FOLLOWED BY others THEN 2
+  OTHERWISE 0
+
+-- 2
+#EVAL `the coats for the first`
+
+-- Here the type of the paint is not known yet where its CONSIDER is read.
+GIVETH A NUMBER
+`the red paints in stock` MEANS
+  count (filter (GIVEN paint YIELD CONSIDER paint
+                                   WHEN Red THEN TRUE
+                                   OTHERWISE FALSE)
+                `the paints in stock`)
+
+-- 1
+#EVAL `the red paints in stock`
+
+-- The clauses of a rule read their patterns the same way.
+GIVEN shade IS A Shade
+GIVETH A NUMBER
+DECIDE `the coats of` Red   IS 1
+DECIDE `the coats of` Green IS 2
+DECIDE `the coats of` Blue  IS 3
+
+-- 2
+#EVAL `the coats of` (`the tin on offer`'s `the paint`)

@@ -155,6 +155,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , assumeDeclarations = Map.empty
     , mixfixRegistry = emptyMixfixRegistry
     , sectionImports = Map.empty
+    , membersOutOfScope = Map.empty
     , computedFields = Map.empty
     , moduleUri
     , sectionStack = []
@@ -200,7 +201,10 @@ doCheckProgramWithDependencies checkState checkEnv program =
         [ MkCheckErrorWithContext (NotReachesConnective site) None
         | site <- detectSameLineNotReach program
         ]
-      checkEnv' = checkEnv { computedFields = extractComputedFieldNames program }
+      checkEnv' = checkEnv
+        { computedFields = extractComputedFieldNames program
+        , membersOutOfScope = membersNotInScope checkEnv
+        }
   in case runCheckUnique (checkProgram (desugarComputedFields program)) checkEnv' checkState of
     (w, s) ->
       let
@@ -313,7 +317,7 @@ separateOverloads (MkModule mann uri sec) = MkModule mann uri <$> goSection sec
       Decide tann d -> overloadsOf d >>= \ case
         Just (d1 : ds) -> pure (Decide tann d1 : map (Decide emptyAnno) ds)
         _ -> pure [Decide tann d]
-      Section sann sub -> List.singleton . Section sann <$> goSection sub
+      Section sann sub -> List.singleton . Section sann <$> withSectionImports sub (goSection sub)
       other -> pure [other]
 
     overloadsOf :: Decide Name -> Check (Maybe [Decide Name])
@@ -324,7 +328,7 @@ separateOverloads (MkModule mann uri sec) = MkModule mann uri <$> goSection sec
           , length patterns >= 2
           , Just names <- traverse (traverse barePatternName) patterns -> do
               let asked = [ n | ns <- names, (s, n) <- zip matrix.scrutinees ns, rawName n /= rawName s ]
-              anyConstructor <- or <$> traverse (fmap isJust . quietly . resolveConstructor) asked
+              anyConstructor <- or <$> traverse isConstructor asked
               pure if anyConstructor then Nothing else do
                 bodies <- clauseBodies matrix.scrutinees patterns body
                 guard (length bodies == length names)
@@ -335,6 +339,12 @@ separateOverloads (MkModule mann uri sec) = MkModule mann uri <$> goSection sec
                   | (i, cl, ns, b) <- List.zip4 [0 :: Int ..] matrix.clauses names bodies
                   ]
         _ -> pure Nothing
+
+    -- One whose name is not in scope counts too: the input's type can be in
+    -- reach where its constructors are not ('membersOutOfScope').
+    isConstructor n = do
+      outOfScopeHere <- memberByType (== Constructor) n
+      if null outOfScopeHere then isJust <$> quietly (resolveConstructor n) else pure True
 
     barePatternName = \ case
       PatApp _ n [] -> Just n
@@ -647,25 +657,165 @@ inferImport (MkImport ann n mr) = do
   rn <- ref n m
   pure (MkImport ann rn mr)
 
--- | Checks a section with the names its own IMPORTs bring in ('sectionImports')
--- in scope. They stay in scope for the sections under it, and go out of scope
--- where the section ends. A module imported at the top of the file is in scope
--- everywhere already, and is not in 'sectionImports'.
-withSectionImports :: Section n -> Check a -> Check a
-withSectionImports (MkSection _ _ _ decls) =
-  case [ u | Import _ (MkImport _ _ (Just u)) <- decls ] of
-    [] -> id
-    uris -> local \ env -> List.foldl' (bringIn env.sectionImports) env uris
+-- | Checks a section that has a § heading with the names its own IMPORTs bring
+-- in ('sectionImports') in scope. They stay in scope for the sections under
+-- it, and go out of scope where the section ends.
+--
+-- What the section imports has priority over what comes from outside it: a
+-- definition of the file outside the section, an import at the top of the
+-- file, or an import of a section around it. An outer name gives way when one
+-- of these imports has the name too and fits wherever the outer one does
+-- ('givesWayTo'). An outer name of another type stays, and which of the two is
+-- meant is decided by type, as for any name with several meanings. The
+-- section's own definitions and what it imports are on one level: a clash
+-- between those is reported, as it is at the top of a file.
+withSectionImports :: Section Name -> Check a -> Check a
+withSectionImports sec@(MkSection _ _ _ decls) act = do
+  imports <- asks (.sectionImports)
+  case mapMaybe (`Map.lookup` imports) [ u | Import _ (MkImport _ _ (Just u)) <- decls ] of
+    [] -> act
+    imported -> do
+      subst <- use #substitution
+      local (bringIn subst imported) act
   where
-    bringIn :: Map NormalizedUri SectionImport -> CheckEnv -> NormalizedUri -> CheckEnv
-    bringIn scopes env u = case Map.lookup u scopes of
-      Nothing -> env
-      Just imported ->
-        over #environment (\ names -> Map.unionWith List.union names imported.importedEnvironment)
-          (over #mixfixRegistry (\ forms -> unionMixfixRegistry forms imported.importedMixfixRegistry) env)
+    bringIn :: Substitution -> [SectionImport] -> CheckEnv -> CheckEnv
+    bringIn subst imported env =
+      env
+        { environment = Map.unionWith List.union (foldr (Map.adjust stays) env.environment (Map.keys gaveWay)) names
+        , mixfixRegistry = List.foldl' unionMixfixRegistry env.mixfixRegistry (map (.importedMixfixRegistry) imported)
+        , membersOutOfScope = Map.unionWith List.union (Map.mapKeysWith List.union unqualified (Map.map (filter isMemberOf) gaveWay)) env.membersOutOfScope
+        }
+      where
+        names = Map.unionsWith List.union (map (.importedEnvironment) imported)
+        stays = filter (`Set.notMember` allGaveWay)
+        allGaveWay = Set.fromList (concat gaveWay)
+        isMemberOf u = maybe False (isMember . snd) (Map.lookup u env.entityInfo)
+
+        -- The outer meanings that give way, by name. A type first: its
+        -- constructors are compared as if it were the type it gives way to.
+        gaveWay = Map.filter (not . null) (Map.intersectionWith (losing outerTypes) env.environment names)
+        outerTypes = Set.fromList (concat (Map.intersectionWith (losing Set.empty) env.environment names))
+
+        losing :: Set Unique -> [Unique] -> [Unique] -> [Unique]
+        losing types outer inner =
+          [ u
+          | u <- outer
+          , u `notElem` inner
+          , not (definedHere u)
+          , Just (_, entity) <- [Map.lookup u env.entityInfo]
+          , or [ givesWayTo env subst types entity i | v <- inner, Just (_, i) <- [Map.lookup v env.entityInfo] ]
+          ]
+
+        -- Whether a definition is one of this section, or of one under it.
+        definedHere u =
+          u.moduleUri == env.moduleUri && fromMaybe False do
+            (n, _) <- Map.lookup u env.entityInfo
+            r <- rangeOf n
+            whole <- rangeOf sec
+            pure (whole.start <= r.start && r.end <= whole.end)
+
+-- | Whether an outer meaning of a name gives way to one that a section
+-- imports: whether the imported one fits wherever the outer one does. Then the
+-- outer one could only ever be a second candidate, and never the only one.
+--
+-- - A type gives way to a type with as many parameters, and a section heading
+--   to a section heading.
+-- - A term gives way to a term of the same type, or of a more general one. A
+--   constructor of a type that gives way itself, one of the given set, is
+--   compared as if it made the type of that name that is imported.
+givesWayTo :: CheckEnv -> Substitution -> Set Unique -> CheckEntity -> CheckEntity -> Bool
+givesWayTo env subst types outer inner = case (outer, inner) of
+  (KnownType k _ _, KnownType k' _ _)     -> k == k'
+  (KnownSection _, KnownSection _)        -> True
+  (KnownTerm t tk, KnownTerm t' tk')      -> atLeastAsGeneral env subst (sameType (tk == Constructor && tk' == Constructor)) t' t
+  _                                       -> False
+  where
+    sameType constructors r r' =
+      getUnique r == getUnique r'
+        || constructors && getUnique r' `Set.member` types && unqualified (rawName (getOriginal r)) == unqualified (rawName (getOriginal r'))
+
+-- | Whether the first type, of a term, can be used wherever the second can:
+-- whether some choice of its own type variables makes it the second. A type
+-- that is not known yet can be any. The test for one type name being the other
+-- is given.
+atLeastAsGeneral :: CheckEnv -> Substitution -> (Resolved -> Resolved -> Bool) -> Type' Resolved -> Type' Resolved -> Bool
+atLeastAsGeneral env subst sameName general specific =
+  isJust (go synonymExpansionFuel Map.empty general' specific')
+  where
+    (free, general') = peelForall general
+    (_, specific') = peelForall specific
+
+    go :: Int -> Map Unique (Type' Resolved) -> Type' Resolved -> Type' Resolved -> Maybe (Map Unique (Type' Resolved))
+    go fuel chosen g t
+      | fuel <= 0 = Nothing
+      | otherwise = case (g, t) of
+          (InfVar _ _ i, _) -> maybe (Just chosen) (\ g' -> go fuel chosen g' t) (Map.lookup i subst)
+          (_, InfVar _ _ i) -> maybe (Just chosen) (go fuel chosen g) (Map.lookup i subst)
+          (TyApp _ v [], _) | getUnique v `Set.member` free ->
+            case Map.lookup (getUnique v) chosen of
+              Nothing -> Just (Map.insert (getUnique v) t chosen)
+              Just t' | key t' == key t -> Just chosen
+                      | otherwise -> Nothing
+          (TyApp _ r gs, TyApp _ r' ts)
+            | sameName r r', length gs == length ts -> all' fuel chosen (zip gs ts)
+          (TyApp _ r gs, _) | Just g' <- pureExpandSynonym env r gs -> go (fuel - 1) chosen g' t
+          (_, TyApp _ r ts) | Just t' <- pureExpandSynonym env r ts -> go (fuel - 1) chosen g t'
+          (Fun _ gs g', Fun _ ts t')
+            | length gs == length ts ->
+                all' fuel chosen (zip (optionallyNamedTypeType <$> gs) (optionallyNamedTypeType <$> ts) <> [(g', t')])
+          _ | key g == key t -> Just chosen
+            | otherwise -> Nothing
+
+    all' fuel = foldM (\ chosen (g, t) -> go fuel chosen g t)
+    key = typeKey . substituteInfVars subst
+
+-- | The last part of a name: @age@ of @\`Part A\`.age@.
+unqualified :: RawName -> RawName
+unqualified = \ case
+  QualifiedName _ n -> NormalName n
+  n -> n
+
+-- | Whether an entity is a field or a constructor of a type.
+isMember :: CheckEntity -> Bool
+isMember = \ case
+  KnownTerm _ Selector         -> True
+  KnownTerm _ ComputedSelector -> True
+  KnownTerm _ Constructor      -> True
+  _                            -> False
+
+-- | The fields and constructors a module's imports bring with their names not
+-- in scope ('membersOutOfScope'). There are none unless a file in reach has an
+-- IMPORT under a § heading.
+membersNotInScope :: CheckEnv -> Map RawName [Unique]
+membersNotInScope env =
+  Map.fromListWith (flip (<>))
+    [ (unqualified (rawName n), [u])
+    | (u, (n, entity)) <- Map.toList env.entityInfo
+    , isMember entity
+    , u `Set.notMember` inScope
+    ]
+  where
+    inScope = Set.fromList (concat env.environment)
+
+-- | The fields or constructors of this name that belong to a type in reach and
+-- are not in scope here.
+memberByType :: (TermKind -> Bool) -> Name -> Check [(Unique, Type' Resolved)]
+memberByType wanted n = do
+  env <- ask
+  pure
+    [ (u, t)
+    | u <- Map.findWithDefault [] (rawName n) env.membersOutOfScope
+    , u `notElem` Map.findWithDefault [] (rawName n) env.environment
+    , Just (_, KnownTerm t tk) <- [Map.lookup u env.entityInfo]
+    , wanted tk
+    ]
+
+-- | Runs a check with a name that means these things and nothing else.
+meaningOnly :: Name -> [Unique] -> Check a -> Check a
+meaningOnly n us = local (over #environment (Map.insert (rawName n) us))
 
 inferSection :: Section Name -> Check (Section Resolved, [CheckInfo])
-inferSection s@(MkSection ann mn maka topdecls) = withSectionImports s do
+inferSection (MkSection ann mn maka topdecls) = do
   -- NOTE: we currently treat section names as defining occurrences, but they play no further role
   rmn <- traverse def mn
   rmaka <-
@@ -705,7 +855,7 @@ inferTopDecl (Import ann import_) = do
   rimport_ <- inferImport import_
   pure (Import ann rimport_, [])
 inferTopDecl (Section ann sec) = do
-  (sec', extends) <- inferSection sec
+  (sec', extends) <- withSectionImports sec (inferSection sec)
   pure (Section ann sec', extends)
 inferTopDecl (Timezone ann tzExpr) = errorContext (WhileCheckingExpression tzExpr) do
   -- Both the 'errorContext' and the 'prune' are load-bearing (mirrors LazyEval):
@@ -3505,11 +3655,20 @@ inferExpr' expected g =
 
         -- Original record projection logic
         inferRecordProjection :: Anno -> Expr Name -> Name -> Check (Expr Resolved, Type' Resolved)
-        inferRecordProjection projAnn projE projL = do
+        inferRecordProjection projAnn projE projL =
+          -- A field whose name is not in scope here is found by the type of
+          -- the record: the record can come from a section that imports its
+          -- type, or from a file that does ('membersOutOfScope').
+          memberByType (/= Constructor) projL >>= \ case
+            [] -> project id
+            fields -> project id `orElseFirst` project (meaningOnly projL (map fst fields))
+         where
+         project :: (forall r. Check r -> Check r) -> Check (Expr Resolved, Type' Resolved)
+         project asField = do
           -- Handling this similar to App.
           --
           -- 1.
-          (rl, pt) <- resolveTerm projL
+          (rl, pt) <- asField (resolveTerm projL)
           t <- instantiate pt
 
           -- 2. - 5.
@@ -3727,7 +3886,8 @@ findOptionallyNamedType n [] = do
     (_ : _) -> addError (SuppliedComputedField n)
     []      -> pure ()
   v <- fresh (NormalName "v")
-  rn <- outOfScope n v
+  -- An input of the thing that is called, which no IMPORT can bring in.
+  rn <- outOfScopeUnless n v Nothing
   pure (0, rn, v, [])
 findOptionallyNamedType n ((i, MkOptionallyNamedType _ (Just n') t) : onts)
   | rawName n == rawName (getOriginal n') = do
@@ -3802,8 +3962,10 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
   -- one, 'actionNameReading' decides, and a name that resolves to something
   -- becomes a reference instead of silently shadowing it.
   pos <- asks (.actionPatternPos)
+  ofSlot <- constructorsOfSlot slot n
   case pos of
     NotInActionPattern -> asBinder
+    _ | not (null ofSlot) -> asBinder
     _ -> actionNameReading n >>= \ case
       ReadsAsConstructor              -> asBinder
       ReadsAsConstructorShadowingTerm -> asBinder
@@ -3913,7 +4075,7 @@ inferPatternAt slot g@(PatApp ann n [])   = errorContext (WhileCheckingPattern g
     asReference pos
       | pos == InActionArgument = withoutSelectorsNamed n reference
       | otherwise               = reference
-    asBinder    = inferPatternApp Nothing ann n [] `orElse` inferPatternVar n
+    asBinder    = inferPatternApp slot ann n [] `orElse` inferPatternVar n
 inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g) do
   -- R1, applied form. @MUST `pay invoice` (`fee for` tier)@ — a head that
   -- names something in scope which is NOT a data constructor cannot be a
@@ -3939,7 +4101,8 @@ inferPatternAt slot g@(PatApp ann n ps)   = errorContext (WhileCheckingPattern g
   -- application whose head is a function typed through a type synonym is the
   -- one that #1148 reports for the same text in an expression.
   pos <- asks (.actionPatternPos)
-  reading <- if pos == NotInActionPattern then pure ReadsAsConstructor else actionNameReading n
+  ofSlot <- constructorsOfSlot slot n
+  reading <- if pos == NotInActionPattern || not (null ofSlot) then pure ReadsAsConstructor else actionNameReading n
   -- The 'PatExpr' wrapper gets an annotation of its own; @e@ keeps @ann@ for
   -- an @OF@ application, whose holes match 'App' field for field, and gets
   -- 'phraseAnno' for a juxtaposed one. Note [Hole arity of a synthesised
@@ -4065,9 +4228,13 @@ inferPatternApp slot ann n ps = do
   -- We are employing a similar strategy as in the App case for expressions.
   --
   -- 1.
-  (rn, pt) <- resolveConstructor n
+  ofSlot <- constructorsOfSlot slot n
+  (rn, pt) <- (if null ofSlot then id else meaningOnly n ofSlot) (resolveConstructor n)
   t <- instantiate pt
-  givenToHead slot t (length ps)
+  -- A constructor in the arguments that is found by the type of its place
+  -- needs that type before it is read.
+  byType <- Extra.anyM (fmap (not . null) . memberByType (== Constructor)) (foldMap patternHeads ps)
+  givenToHead byType slot t (length ps)
 
   -- 2. - 5.
   (rps, rt, extend) <- matchPatFunTy slot rn t ps
@@ -4075,6 +4242,49 @@ inferPatternApp slot ann n ps = do
   ann' <- setAnnResolvedType rt (Just Constructor) ann
 
   pure (PatApp ann' rn rps, rt, extend)
+
+-- | The constructors of this name that belong to the type of the slot a pattern
+-- fills and are not in scope here ('membersOutOfScope'). A pattern is about a
+-- value, and the value's type says which constructors it can have, so such a
+-- name is that constructor. Read as a new name instead, as a name that nothing
+-- defines is, it would match every value: @WHEN Red@ would be true of @Green@.
+--
+-- Where the type of the slot is not known yet, as that of the input of a
+-- function given to @filter@ is not, they are the constructors of this name in
+-- reach, unless one is in scope. That is how the name reads where the IMPORT is
+-- at the top of the file. If the type turns out to be another, the check of the
+-- pattern against it reports it.
+constructorsOfSlot :: Maybe (Type' Resolved) -> Name -> Check [Unique]
+constructorsOfSlot slot n =
+  memberByType (== Constructor) n >>= \ case
+    [] -> pure []
+    members -> traverse expandHeadNow slot >>= \ case
+      Just (TyApp _ r _)   -> pure [ u | (u, t) <- members, makes (getUnique r) (snd (peelForall t)) ]
+      Just (InfVar _ _ _)  -> notYetKnown members
+      Nothing              -> notYetKnown members
+      _                    -> pure []
+  where
+    -- In an action, a name that means anything in scope is that thing
+    -- ('actionNameReading').
+    notYetKnown members = do
+      env <- ask
+      let meanings = [ entity | u <- Map.findWithDefault [] (rawName n) env.environment, Just (_, entity) <- [Map.lookup u env.entityInfo] ]
+          settles = \ case
+            KnownTerm _ Constructor -> True
+            _                       -> env.actionPatternPos /= NotInActionPattern
+      pure if any settles meanings then [] else map fst members
+
+    makes r = \ case
+      Fun _ _ t   -> makes r t
+      TyApp _ r' _ -> getUnique r' == r
+      _           -> False
+
+-- | The names a pattern applies or consists of, at any depth.
+patternHeads :: Pattern Name -> [Name]
+patternHeads = \ case
+  PatApp _ n ps   -> n : foldMap patternHeads ps
+  PatCons _ p1 p2 -> patternHeads p1 <> patternHeads p2
+  _               -> []
 
 -- | The head of a regulative action is a constructor applied to arguments, and
 -- the type its slot holds is known ('checkActionPattern'): unify the type the
@@ -4088,11 +4298,14 @@ inferPatternApp slot ann n ps = do
 -- that nothing has bound, which is the rule's own action when it is not told its
 -- type. A head that does not fit is not unified at all, and its error is the one
 -- it was: the check that follows the pattern reports it.
-givenToHead :: Maybe (Type' Resolved) -> Type' Resolved -> Int -> Check ()
-givenToHead slot t nargs = do
+--
+-- Any other constructor pattern does it where the flag says that its arguments
+-- need it ('inferPatternApp').
+givenToHead :: Bool -> Maybe (Type' Resolved) -> Type' Resolved -> Int -> Check ()
+givenToHead needed slot t nargs = do
   pos <- asks (.actionPatternPos)
-  case (pos, slot, t) of
-    (AtActionHead, Just s, Fun _ onts rt) | length onts == nargs -> do
+  case (slot, t) of
+    (Just s, Fun _ onts rt) | pos == AtActionHead || needed, length onts == nargs -> do
       s' <- walkHead s
       case s' of
         InfVar {} -> pure ()
@@ -4961,10 +5174,13 @@ approxArgHeads env subst = goE
     -- is a sound over-approximation of whichever one each branch takes.
     -- 'Nothing' means unknown.
     headsOfName :: (Type' Resolved -> HeadContrib) -> RawName -> Maybe (Set Unique)
-    headsOfName contrib rn =
+    headsOfName contrib rn = headsAmong contrib (Map.findWithDefault [] rn env.environment)
+
+    headsAmong :: (Type' Resolved -> HeadContrib) -> [Unique] -> Maybe (Set Unique)
+    headsAmong contrib us =
       go Set.empty
         [ contrib t
-        | u <- Map.findWithDefault [] rn env.environment
+        | u <- us
         , Just (_o, KnownTerm t _tk) <- [Map.lookup u env.entityInfo]
         ]
       where
@@ -5032,7 +5248,8 @@ approxArgHeads env subst = goE
     projHeads :: Expr Name -> Name -> ArgHeads
     projHeads base l =
       let
-        selM  = headsOfName (appliedHead 1) (rawName l)
+        selM  = headsAmong (appliedHead 1)
+          (Map.findWithDefault [] (rawName l) env.environment <> Map.findWithDefault [] (rawName l) env.membersOutOfScope)
         qualM = case projChainRawName base l of
           Nothing  -> Just Set.empty
           Just qrn -> headsOfName valueHead qrn
@@ -5405,7 +5622,7 @@ inferTyDeclModule (MkModule _ _ sects) =
   inferTyDeclSection sects
 
 inferTyDeclSection :: Section Name -> Check [DeclChecked DeclareOrAssume]
-inferTyDeclSection s@(MkSection _ _ _ topDecls) = withSectionImports s $
+inferTyDeclSection (MkSection _ _ _ topDecls) =
   concat <$> traverse inferTyDeclTopLevel topDecls
 
 inferTyDeclLocalDecl :: LocalDecl Name -> Check (Maybe (DeclChecked DeclareOrAssume))
@@ -5420,7 +5637,7 @@ inferTyDeclTopLevel = \ case
   Assume    _ p -> maybeToList <$> ((Right <$>) <$>) <$> inferTyDeclAssume p
   Directive _ _ -> pure []
   Import    _ _ -> pure []
-  Section   _ s -> inferTyDeclSection s
+  Section   _ s -> withSectionImports s (inferTyDeclSection s)
   Timezone  _ _ -> pure []
 
 inferTyDeclDeclare :: Declare Name -> Check (Maybe (DeclChecked (Declare Resolved)))
@@ -5463,7 +5680,7 @@ scanTyDeclModule (MkModule _ _ sects) =
   scanTyDeclSection sects
 
 scanTyDeclSection :: Section Name -> Check [DeclTypeSig]
-scanTyDeclSection s@(MkSection _ _ _ topDecls) = withSectionImports s $
+scanTyDeclSection (MkSection _ _ _ topDecls) =
   concat <$> traverse scanTyDeclTopLevel topDecls
 
 scanTyDeclTopLevel :: TopDecl Name -> Check [DeclTypeSig]
@@ -5473,7 +5690,7 @@ scanTyDeclTopLevel = \ case
   Assume    _ p -> maybeToList <$> scanTyDeclAssume p
   Directive _ _ -> pure []
   Import    _ _ -> pure []
-  Section   _ s -> scanTyDeclSection s
+  Section   _ s -> withSectionImports s (scanTyDeclSection s)
   Timezone  _ _ -> pure []
 
 scanTyDeclLocalDecl :: LocalDecl Name -> Check (Maybe DeclTypeSig)
@@ -5692,7 +5909,7 @@ scanFunSigModule (MkModule _ _ sects) =
   scanFunSigSection sects
 
 scanFunSigSection :: Section Name -> Check [FunTypeSig]
-scanFunSigSection s@(MkSection _ name maka topDecls) = withSectionImports s $
+scanFunSigSection (MkSection _ name maka topDecls) =
   concat <$> traverse (extendSectionStack . scanFunSigTopLevel) topDecls
   where
     extendSectionStack = case name of
@@ -5709,7 +5926,7 @@ scanFunSigTopLevel = \ case
   Assume    _ p -> maybeToList <$> scanFunSigAssume p
   Directive _ _ -> pure []
   Import    _ _ -> pure []
-  Section   _ s -> scanFunSigSection s
+  Section   _ s -> withSectionImports s (scanFunSigSection s)
   Timezone  _ _ -> pure []
 
 scanFunSigLocalDecl :: LocalDecl Name -> Check (Maybe FunTypeSig)
@@ -6075,6 +6292,20 @@ prettyCheckErrorContext (WhileCheckingExpression _e ctx) e = prettyCheckErrorCon
 prettyCheckErrorContext (WhileCheckingPattern _p ctx)    e = prettyCheckErrorContext ctx e
 prettyCheckErrorContext (WhileCheckingType _t ctx)       e = prettyCheckErrorContext ctx e
 
+-- | For a name that is not in scope here and is in scope under another §
+-- heading: which import brings it in there, and how to have it here.
+importedUnderHint :: Text -> ImportedUnder -> [Text]
+importedUnderHint defines under =
+  [ ""
+  , modul <> " " <> defines <> " and this file imports " <> modul <> " only under " <> places <> ", so it is in scope only there."
+  , "To use it here as well, add `IMPORT " <> prettyLayout under.importedModule <> "` under the heading you are in, or move that IMPORT to the top of the file."
+  ]
+  where
+    modul = quotedName under.importedModule
+    places = case under.headings of
+      [] -> "a section heading"
+      ns -> Text.intercalate " and " [ "§ " <> prettyLayout n | n <- ns ]
+
 prettyCheckError :: CheckError -> [Text]
 prettyCheckError (NotReachesConnective site)               =
   [ "On one line, NOT reaches to the end of the line, so this reads as"
@@ -6104,7 +6335,7 @@ prettyCheckError (NotReachesConnective site)               =
       [ ""
       , "The readings above write " <> site.connective <> " as " <> reading <> ", which is how L4 reads it."
       ]
-prettyCheckError (OutOfScopeError n t)                     =
+prettyCheckError (OutOfScopeError n t elsewhere)           =
   [ "I could not find a definition for the identifier"
   , ""
   , "  " <> prettyLayout n
@@ -6112,7 +6343,7 @@ prettyCheckError (OutOfScopeError n t)                     =
   , "which I have inferred to be of type: "
   , ""
   , "  " <> prettyLayout t
-  ]
+  ] <> foldMap (importedUnderHint "defines it,") elsewhere
 prettyCheckError (KindError k ts)                          =
   [ "The arities of the types do not match."
   , "I expected " <> Text.textShow k <> " arguments, but I found " <> Text.textShow (length ts) <> "."
@@ -6174,7 +6405,7 @@ prettyCheckError (ClausePatternCountMismatch _ n patterns inputs) =
   where
     counted 0 noun = "no " <> noun <> "s"
     counted k noun = Text.textShow k <> " " <> noun <> (if k == 1 then "" else "s")
-prettyCheckError (AmbiguousTermError n rs)                 =
+prettyCheckError (AmbiguousTermError n rs elsewhere)       =
   [ "There are multiple definitions for the identifier"
   , ""
   , "  " <> prettyLayout n
@@ -6183,6 +6414,7 @@ prettyCheckError (AmbiguousTermError n rs)                 =
   , "The options are:"
   , ""
   ] ++ map (\ (r, t) -> "  " <> prettyResolvedWithRange r <> " of type " <> prettyLayout t) rs
+    ++ foldMap (importedUnderHint "also defines it,") elsewhere
 prettyCheckError (AmbiguousTypeError n rs)                 =
   ["There are multiple definitions for the identifier"
   , ""

@@ -9,11 +9,10 @@ module L4.Syntax where
 import Base
 import L4.Annotation
 import L4.Lexer (LangTag (..), PosToken (..), TokenType (TKeywords), TKeywords (TKExact, TKOf), langMatchRank)
-import L4.Parser.SrcSpan (SrcRange)
+import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 
 #if defined(SERIALISE_ENABLED)
 import L4.Instances.Serialise ()
-import L4.Parser.SrcSpan (SrcPos)
 import Codec.Serialise (Serialise (..))
 #endif
 import Data.Default
@@ -491,6 +490,28 @@ topImportUris = foldTopDecls topImport
   where
     topImport (Import _ (MkImport _ _ (Just u))) = [u]
     topImport _ = []
+
+-- | The IMPORTs under the § headings of a module, each with the name of the
+-- heading it is under, in the order of the file.
+sectionImportDecls :: Module n -> [(Maybe n, Import n)]
+sectionImportDecls (MkModule _ _ (MkSection _ _ _ decls)) = concatMap inSection decls
+  where
+    inSection = \ case
+      Section _ (MkSection _ heading _ ds) -> [ (heading, i) | Import _ i <- ds ] <> concatMap inSection ds
+      _ -> []
+
+-- | The IMPORTs whose names are in scope at a position: those at the top of
+-- the file, then those of each section the position is in, from the outermost
+-- in. A section runs from its heading to the next heading that is not under
+-- it, so the empty lines after its last definition are in it as well.
+importsInScopeAt :: SrcPos -> Module n -> [Import n]
+importsInScopeAt pos (MkModule _ _ sec) = go sec
+  where
+    go (MkSection _ _ _ decls) =
+      [ i | Import _ i <- decls ]
+        <> maybe [] go (listToMaybe [ s | Section _ s <- reverse decls, startsBy pos s ])
+
+    startsBy p s = maybe False (\ r -> r.start <= p) (rangeOf s)
 
 -- | Given a @'Decide' n@, runs a 'foldMap' over *all* 'Decide' nodes
 -- within it (including itself *and* nested ones, e.g. in 'Where' clauses).

@@ -1,0 +1,5 @@
+-- Imported under a heading by import-under-section-priority.l4.
+
+GIVEN litres IS A NUMBER
+GIVETH A NUMBER
+`the cost of` litres MEANS litres TIMES 6

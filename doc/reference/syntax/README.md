@@ -42,7 +42,7 @@ There is no date literal; see [Types](../types/README.md#built-in-types).
 
 ## IMPORT
 
-`IMPORT name` at the top of a file, before the first `§` section, makes the definitions of a library or another L4 file available. An `IMPORT` below a section heading is ignored. See [Standard libraries: IMPORT](../libraries/README.md#import).
+`IMPORT name` at the top of a file, before the first `§` section, makes the definitions of a library or another L4 file available. Under a section heading, it does so [for that section only](../libraries/README.md#import-in-one-section). See [Standard libraries: IMPORT](../libraries/README.md#import).
 
 ## Annotations
 

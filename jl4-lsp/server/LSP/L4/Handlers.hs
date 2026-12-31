@@ -1450,7 +1450,7 @@ outOfScopeAssumeQuickFix :: IdeState -> FileDiagnostic -> ServerM Config (Maybe 
 outOfScopeAssumeQuickFix ide fd = case fd ^. messageOfL @CheckErrorWithContext of
   Nothing -> pure Nothing
   Just ctx -> case ctx.kind of
-    OutOfScopeError name ty -> do
+    OutOfScopeError name ty _ -> do
       mTypeCheck <- liftIO $ runAction "codeAction.outOfScope" ide $ do
         use TypeCheck nuri
       case mTypeCheck of

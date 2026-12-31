@@ -1,0 +1,29 @@
+-- IMPORT under a section heading: for that section only
+
+§ `Late payment`
+
+IMPORT daydate
+
+GIVEN `the invoice date` IS A DATE
+GIVETH A DATE
+`the last day to pay` `the invoice date` MEANS `the invoice date` PLUS 30
+
+`the first invoice date` MEANS Date 15 1 2025
+
+#EVAL `the last day to pay` `the first invoice date`
+
+§ `Interest`
+
+IMPORT math
+
+GIVEN `the amount owed` IS A NUMBER
+      `the years overdue` IS A NUMBER
+GIVETH A NUMBER
+`the amount with interest` `the amount owed` `the years overdue` MEANS
+  `the amount owed` TIMES exp (0.05 TIMES `the years overdue`)
+
+#EVAL `the amount with interest` 1000 2
+
+-- The rules of the other section can be used here. Writing a Date here, or
+-- comparing two dates, would need IMPORT daydate in this section as well.
+#EVAL `the last day to pay` `the first invoice date`

@@ -16,6 +16,9 @@ File: import-under-section-out-of-scope.l4
 
       FUNCTION FROM NUMBER TO res3
 
+    `math` defines it, and this file imports `math` only under § Growth, so it is in scope only there.
+    To use it here as well, add `IMPORT math` under the heading you are in, or move that IMPORT to the top of the file.
+
 File: import-under-section-out-of-scope.l4
   Hidden: no
   Range: 14:7-14:10
@@ -30,3 +33,6 @@ File: import-under-section-out-of-scope.l4
     which I have inferred to be of type: 
 
       FUNCTION FROM NUMBER TO res10
+
+    `math` defines it, and this file imports `math` only under § Growth, so it is in scope only there.
+    To use it here as well, add `IMPORT math` under the heading you are in, or move that IMPORT to the top of the file.

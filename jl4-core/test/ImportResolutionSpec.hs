@@ -250,7 +250,7 @@ spec = describe "Import Resolution" $ do
           Left errs -> Left errs
           Right r -> Right
             [ (rawNameToText (rawName n), (\ range -> range.start.line) <$> rangeOf n)
-            | MkCheckErrorWithContext{kind = OutOfScopeError n _} <- r.tcdErrors
+            | MkCheckErrorWithContext{kind = OutOfScopeError n _ _} <- r.tcdErrors
             ]
     it "are in scope in the section and the sections under it" $ do
       let source = Text.unlines
@@ -290,7 +290,7 @@ spec = describe "Import Resolution" $ do
       case checkWithImports vfs source of
         Left errs -> fail $ "Type check failed: " ++ show errs
         Right r ->
-          [ rawNameToText (rawName n) | MkCheckErrorWithContext{kind = OutOfScopeError n _} <- r.tcdErrors ]
+          [ rawNameToText (rawName n) | MkCheckErrorWithContext{kind = OutOfScopeError n _ _} <- r.tcdErrors ]
             `shouldBe` ["twice"]
 
   describe "Error handling" $ do

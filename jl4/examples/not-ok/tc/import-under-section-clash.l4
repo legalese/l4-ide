@@ -1,0 +1,13 @@
+-- A section's own definitions and what it imports are on one level, as a
+-- file's own definitions and the imports at its top are: a clash between them
+-- is reported.
+
+§ `Growth`
+
+IMPORT math
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`exp` n MEANS n TIMES 10
+
+#EVAL exp 1

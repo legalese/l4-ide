@@ -111,7 +111,7 @@ spec = describe "A name with two meanings" $ do
       -- Two failures that nothing after them can tell apart, with different
       -- messages: run as one, and the one is the last, which is the one prune
       -- shows. The first one's message was never shown either.
-      let failing msg = addError (OutOfScopeError (MkName emptyAnno (NormalName msg)) (Type emptyAnno)) >> pure (0 :: Int)
+      let failing msg = addError (OutOfScopeError (MkName emptyAnno (NormalName msg)) (Type emptyAnno) Nothing) >> pure (0 :: Int)
           apart = choose [pure 1, pure 1, failing "failure-one", failing "failure-two"]
           errorsOf (w, _) = show (fst (runWith w))
           surfaced m = map errorsOf (outcomesOf (prune m))
@@ -538,7 +538,7 @@ diagnosticKinds source = case checkWithImports emptyVFS source of
     kindOf (MkCheckErrorWithContext e _) = case e of
       CheckWarning PatternMatchesMissing {} -> "missing warning"
       CheckWarning PatternMatchRedundant {} -> "redundant warning"
-      AmbiguousTermError n _                -> "ambiguous " <> rawNameToText (rawName n)
+      AmbiguousTermError n _ _              -> "ambiguous " <> rawNameToText (rawName n)
       _                                     -> "other"
 
 -- | The watchdog on one check, in microseconds. It is wall-clock time

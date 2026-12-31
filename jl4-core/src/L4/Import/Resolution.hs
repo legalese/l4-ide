@@ -454,10 +454,8 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
 
 -- | Combine resolved imports into initial CheckState and CheckEnv.
 --
--- A module the importer imports at the top of the file is in scope in all of
--- it. Any other (one imported only under § headings, or reached only through
--- another import, whose environment already holds its names) is kept by its
--- file for 'TypeCheck.withSectionImports', and only its entities are merged.
+-- Each is merged by where the importer imports it
+-- ('TypeCheck.unionDependencyCheckEnv').
 combineResolvedImports :: NormalizedUri -> Module Name -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
 combineResolvedImports uri importer imports =
   let
@@ -488,7 +486,7 @@ combineResolvedImports uri importer imports =
     combineOne (accState, accEnv) ri =
       let r = ri.riTypeChecked
           -- IMPORTANT: merge the entityInfo with the substitution applied, to resolve
-          -- type variables ('unionImportedCheckEnv' requires zonked input). Without
+          -- type variables ('unionDependencyCheckEnv' requires zonked input). Without
           -- this, types like 'r25' would leak instead of being resolved to their
           -- actual types (e.g., NUMBER). This matches what the native LSP does in
           -- LSP.L4.Rules when combining TypeCheckResult dependencies (there the
@@ -505,12 +503,10 @@ combineResolvedImports uri importer imports =
              , TypeCheck.bindLog = []
              , TypeCheck.bindLogLen = 0
              }
-         , if ri.riUri `Set.member` topUris
-             then TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry
-             else TypeCheck.unionSectionImportCheckEnv ri.riUri accEnv r.environment resolvedEntityInfo r.mixfixRegistry
+         , unionCheckEnv ri.riUri accEnv r.environment resolvedEntityInfo r.mixfixRegistry
          )
 
-    topUris = Set.fromList (topImportUris importer)
+    unionCheckEnv = TypeCheck.unionDependencyCheckEnv importer
 
 -- | Update a module's import declarations with resolved URIs.
 --

@@ -254,6 +254,17 @@ instance NFData TypeCheckResult where
     `seq` foldr seq () dependencies
     `seq` rnf mixfixRegistry
 
+-- | The names that some of a file's IMPORTs bring in, one environment for each.
+-- Every one of their entities is in the file's own 'entityInfo'. The file's own
+-- 'environment' has the names of the IMPORTs at its top only.
+importedEnvironments :: TypeCheckResult -> [Import n] -> [TypeCheck.Environment]
+importedEnvironments tc imports =
+  [ dep.environment
+  | MkImport _ _ (Just u) <- imports
+  , dep <- tc.dependencies
+  , moduleUriOf dep == u
+  ]
+
 -- | The module a result belongs to.
 moduleUriOf :: TypeCheckResult -> NormalizedUri
 moduleUriOf tc = case tc.module' of MkModule _ u _ -> u
@@ -1589,16 +1600,10 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
-        -- 'unionImportedCheckEnv' requires.
-        -- A module imported at the top of the file is in scope in all of it;
-        -- one imported only under § headings, in those sections
-        -- ('TypeCheck.withSectionImports').
-        topUris = Set.fromList (topImportUris parsedAndAnnotated)
-        unionCheckEnv cEnv (imp, tcRes)
-          | imp.moduleUri `Set.member` topUris =
-              TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
-          | otherwise =
-              TypeCheck.unionSectionImportCheckEnv imp.moduleUri cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
+        -- 'unionDependencyCheckEnv' requires.
+        unionDependency = TypeCheck.unionDependencyCheckEnv parsedAndAnnotated
+        unionCheckEnv cEnv (imp, tcRes) =
+          unionDependency imp.moduleUri cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
         initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) (zip imported dependencies)

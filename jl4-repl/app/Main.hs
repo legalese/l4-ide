@@ -8,7 +8,7 @@ import Control.Monad (forM, unless)
 import Control.Monad.IO.Class (liftIO)
 import qualified Data.ByteString.Char8 as BS8
 import Data.IORef
-import Data.List (nubBy, sortOn, isPrefixOf)
+import Data.List (nub, nubBy, sortOn, isPrefixOf, union)
 import Data.Maybe (catMaybes)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -46,10 +46,10 @@ import L4.TracePolicy (replDefaultPolicy)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.Refusal (declineMessage, planDecline)
 import qualified L4.Print as Print
-import L4.Syntax (Module (..), Resolved, RawName (..), Unique, rawName, rawNameToText, getActual, Name (..), Decide (..), TopDecl (..), Section (..), AppForm (..))
+import L4.Syntax (Import (..), Module (..), Resolved, sectionImportDecls, RawName (..), Unique, rawName, rawNameToText, getActual, Name (..), Decide (..), TopDecl (..), Section (..), AppForm (..))
 import L4.Annotation (Anno_(..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
-import L4.TypeCheck.Types (CheckEntity(..), EntityInfo)
+import L4.TypeCheck.Types (CheckEntity(..), EntityInfo, Environment)
 import qualified Base.Map as Map
 import qualified Data.Map.Strict as MapStrict
 
@@ -178,7 +178,7 @@ completeFunc st = completeWord Nothing " \t" $ \word -> do
           case mTc of
             Nothing -> pure []
             Just tc -> do
-              let env = tc.environment
+              let env = promptEnvironment tc
                   allNames = Map.keys env
                   nameTexts = map rawNameToText allNames
                   matches = filter (\n -> Text.pack word `Text.isPrefixOf` n) nameTexts
@@ -737,6 +737,64 @@ loadedFileRefusal st contextFile = do
       [] -> pure Nothing
       _ -> Just <$> fileImportsHaveErrors st contextUri
 
+-- | Check a line of the REPL against the loaded file: a file is made of what
+-- @:import@ added, the loaded file without its directives, and the line, and
+-- checked. Gives that file and its check, 'Nothing' when it does not check.
+--
+-- The line is about the whole file, not about one of its sections. So in a file
+-- with an IMPORT under a § heading:
+--
+-- - The line is put under a heading of its own, or it would be read in the
+--   file's last section, where that section's imports have priority over the
+--   file's own definitions.
+-- - A line that does not check is checked once more with those IMPORTs at the
+--   top as well, as if @:import@ had added them. So it can use what any section
+--   imports. A name that is then the file's own too, or that two of the
+--   sections' imports have, is ambiguous and the line is refused, never read
+--   as one of them.
+checkLine :: ReplState -> FilePath -> String -> Text -> Int -> Text -> IO (NormalizedUri, Maybe Rules.TypeCheckResult)
+checkLine st contextFile kind comment evalNum line = do
+  importPreamble <- getImportPreamble st
+
+  -- Get filtered source from typechecked module (AST-level filtering)
+  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
+  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
+  originalContent <- case mTc of
+    Just tc -> pure $ Print.prettyLayout (filterIdeDirectives tc.module')
+    Nothing -> do
+      -- Fallback to raw text if typecheck failed
+      mContent <- Shake.getVirtualFileText st.ideState contextUri
+      case mContent of
+        Just content -> pure content
+        Nothing -> Text.IO.readFile contextFile
+  let sectionImports = nub [ "IMPORT " <> Print.prettyLayout n | Just tc <- [mTc], (_, MkImport _ n _) <- sectionImportDecls tc.module' ]
+      ownHeading = if null sectionImports then "" else "\n\n§ `REPL`"
+
+      checkWith suffix more = do
+        -- Create a unique virtual file for the line
+        let replPath = st.curDir <> "/.repl_" <> kind <> "_" <> show evalNum <> suffix <> ".l4"
+            replNfp = toNormalizedFilePath replPath
+            replUri = normalizedFilePathToUri replNfp
+        standInFor st replNfp contextFile
+        _ <- shakeRunDatabase st.ideState.shakeDb
+          [Shake.addVirtualFile replNfp (importPreamble <> more <> originalContent <> ownHeading <> "\n\n" <> comment <> "\n" <> line <> "\n")]
+        [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+        pure (replUri, mtc)
+      checks = maybe False (.success) . snd
+
+  asWritten <- checkWith "" ""
+  if checks asWritten || null sectionImports
+    then pure asWritten
+    else do
+      withSections <- checkWith "_sections" (Text.unlines sectionImports)
+      pure (if checks withSections then withSections else asWritten)
+
+-- | The names a line of the REPL can use: those in scope in all of the loaded
+-- file, and those that a section of it imports ('checkLine').
+promptEnvironment :: Rules.TypeCheckResult -> Environment
+promptEnvironment tc =
+  Map.unionsWith union (tc.environment : Rules.importedEnvironments tc (map snd (sectionImportDecls tc.module')))
+
 -- | Evaluate an expression in the context of a loaded file
 evalExpression :: ReplState -> FilePath -> Text -> IO Text
 evalExpression st contextFile exprText = do
@@ -750,33 +808,7 @@ evalExpression st contextFile exprText = do
                    then exprText
                    else "#EVAL " <> exprText
 
-  -- Get any accumulated imports
-  importPreamble <- getImportPreamble st
-  
-  -- Get filtered source from typechecked module (AST-level filtering)
-  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
-  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
-  originalContent <- case mTc of
-    Just tc -> pure $ Print.prettyLayout (filterIdeDirectives tc.module')
-    Nothing -> do
-      -- Fallback to raw text if typecheck failed
-      mContent <- Shake.getVirtualFileText st.ideState contextUri
-      case mContent of
-        Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
-  let replContent = importPreamble <> originalContent <> "\n\n-- REPL expression " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
-  
-  -- Create a unique virtual file for REPL evaluation
-  let replPath = st.curDir <> "/.repl_eval_" <> show evalNum <> ".l4"
-      replNfp = toNormalizedFilePath replPath
-      replUri = normalizedFilePathToUri replNfp
-
-  -- Add the virtual file
-  standInFor st replNfp contextFile
-  _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
-
-  -- Type check and evaluate
-  [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  (replUri, mtc) <- checkLine st contextFile "eval" ("-- REPL expression " <> Text.pack (show evalNum)) evalNum actualExpr
   refusal <- loadedFileRefusal st contextFile
   case mtc of
     _ | Just why <- refusal -> pure why
@@ -850,32 +882,7 @@ evalWithTrace st contextFile exprText = do
                    then exprText
                    else "#EVALTRACE " <> exprText
   
-  -- Get imports
-  importPreamble <- getImportPreamble st
-  
-  -- Get filtered source
-  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
-  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
-  originalContent <- case mTc of
-    Just tc -> pure $ Print.prettyLayout (filterIdeDirectives tc.module')
-    Nothing -> do
-      mContent <- Shake.getVirtualFileText st.ideState contextUri
-      case mContent of
-        Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
-  
-  let replContent = importPreamble <> originalContent <> "\n\n-- REPL trace " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
-  
-  -- Create virtual file
-  let replPath = st.curDir <> "/.repl_trace_" <> show evalNum <> ".l4"
-      replNfp = toNormalizedFilePath replPath
-      replUri = normalizedFilePathToUri replNfp
-  
-  standInFor st replNfp contextFile
-  _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
-  
-  -- Type check and evaluate
-  [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  (replUri, mtc) <- checkLine st contextFile "trace" ("-- REPL trace " <> Text.pack (show evalNum)) evalNum actualExpr
   refusal <- loadedFileRefusal st contextFile
   case mtc of
     _ | Just why <- refusal -> pure why
@@ -903,32 +910,7 @@ evalWithTraceAscii st contextFile exprText = do
                    then exprText
                    else "#EVALTRACE " <> exprText
 
-  -- Get imports
-  importPreamble <- getImportPreamble st
-
-  -- Get filtered source
-  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
-  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
-  originalContent <- case mTc of
-    Just tc -> pure $ Print.prettyLayout (filterIdeDirectives tc.module')
-    Nothing -> do
-      mContent <- Shake.getVirtualFileText st.ideState contextUri
-      case mContent of
-        Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
-
-  let replContent = importPreamble <> originalContent <> "\n\n-- REPL trace " <> Text.pack (show evalNum) <> "\n" <> actualExpr <> "\n"
-
-  -- Create virtual file
-  let replPath = st.curDir <> "/.repl_trace_ascii_" <> show evalNum <> ".l4"
-      replNfp = toNormalizedFilePath replPath
-      replUri = normalizedFilePathToUri replNfp
-
-  standInFor st replNfp contextFile
-  _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
-
-  -- Type check and evaluate
-  [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  (replUri, mtc) <- checkLine st contextFile "trace_ascii" ("-- REPL trace " <> Text.pack (show evalNum)) evalNum actualExpr
   refusal <- loadedFileRefusal st contextFile
   case mtc of
     _ | Just why <- refusal -> pure why
@@ -1051,7 +1033,7 @@ getNameInfo st contextFile nameText = do
     Nothing -> pure "Failed to type check file"
     Just tc -> do
       let rn = NormalName nameText  -- Convert Text to RawName
-          env = tc.environment
+          env = promptEnvironment tc
           ei = tc.entityInfo
       case Map.lookup rn env of
         Nothing -> pure $ "Not in scope: " <> nameText
@@ -1106,7 +1088,7 @@ listEnvironment st contextFile = do
   case mTc of
     Nothing -> pure "Failed to type check file"
     Just tc -> do
-      let env = tc.environment
+      let env = promptEnvironment tc
           ei = tc.entityInfo
           allNames = Map.toList env
           formatted = [ formatEnvEntry rn uniques ei | (rn, uniques) <- sortOn (rawNameToText . fst) allNames ]
@@ -1138,34 +1120,8 @@ getExpressionType st contextFile exprText = do
   -- Get unique counter for this type query
   evalNum <- atomicModifyIORef' st.evalCounter (\n -> (n + 1, n))
   
-  -- Get any accumulated imports
-  importPreamble <- getImportPreamble st
-  
-  -- Get filtered source from typechecked module (AST-level filtering)
-  let contextUri = normalizedFilePathToUri (toNormalizedFilePath contextFile)
-  [mTc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck contextUri]
-  originalContent <- case mTc of
-    Just tc -> pure $ Print.prettyLayout (filterIdeDirectives tc.module')
-    Nothing -> do
-      -- Fallback to raw text if typecheck failed
-      mContent <- Shake.getVirtualFileText st.ideState contextUri
-      case mContent of
-        Just content -> pure content
-        Nothing -> Text.IO.readFile contextFile
-  -- Build the virtual file content with #CHECK directive
-  let replContent = importPreamble <> originalContent <> "\n\n-- REPL type query " <> Text.pack (show evalNum) <> "\n#CHECK " <> exprText <> "\n"
-  
-  -- Create a unique virtual file for type checking
-  let replPath = st.curDir <> "/.repl_type_" <> show evalNum <> ".l4"
-      replNfp = toNormalizedFilePath replPath
-      replUri = normalizedFilePathToUri replNfp
-
-  -- Add the virtual file
-  standInFor st replNfp contextFile
-  _ <- shakeRunDatabase st.ideState.shakeDb [Shake.addVirtualFile replNfp replContent]
-
-  -- Type check (no evaluation needed)
-  [mtc] <- shakeRunDatabase st.ideState.shakeDb [Shake.use Rules.SuccessfulTypeCheck replUri]
+  -- The type is what the #CHECK directive reports; nothing is evaluated.
+  (_, mtc) <- checkLine st contextFile "type" ("-- REPL type query " <> Text.pack (show evalNum)) evalNum ("#CHECK " <> exprText)
   case mtc of
     Nothing -> pure "Failed to type check expression"
     Just tc -> do

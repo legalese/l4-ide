@@ -1,0 +1,19 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: math from import-under-section-clash.l4Debug | [Import Resolution] Checking VFS URIs: project:/math.l4, math.l4, math.l4Debug | [Import Resolution] VFS MISS: project:/math.l4Debug | [Import Resolution] VFS MISS: math.l4Debug | [Import Resolution] VFS MISS: math.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/math.l4Info | [Import Resolution] Resolving import: math from import-under-section-clash.l4Debug | [Import Resolution] Checking VFS URIs: project:/math.l4, math.l4, math.l4Debug | [Import Resolution] VFS MISS: project:/math.l4Debug | [Import Resolution] VFS MISS: math.l4Debug | [Import Resolution] VFS MISS: math.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/math.l4Info | [Import Resolution] Resolving import: prelude from math.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from math.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: import-under-section-clash.l4
+  Hidden: no
+  Range: 13:7-13:12
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/ambiguous-identifier
+  Message:
+    There are multiple definitions for the identifier
+
+      exp
+
+    and I do not have sufficient information to make a choice between them.
+    The options are:
+
+      exp (defined at import-under-section-clash.l4:11:1-6) of type FUNCTION FROM NUMBER TO NUMBER
+      exp (defined at math.l4:24:1-4) of type FUNCTION FROM NUMBER TO NUMBER

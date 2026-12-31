@@ -51,7 +51,7 @@ import System.Directory
   )
 import System.Environment (getEnvironment, lookupEnv)
 import System.Exit (ExitCode(..), exitFailure)
-import System.FilePath ((<.>), (</>), takeFileName)
+import System.FilePath ((<.>), (</>), takeDirectory, takeFileName)
 import qualified System.Info as Info
 import System.IO (Handle, hClose, hFlush, hSetBinaryMode)
 import System.IO.Error (isPermissionError)
@@ -1238,6 +1238,31 @@ spec bin = do
           Output code sout serr <- runL4 bin ["batch", file, "--inputs", rows]
           code `shouldBe` ExitFailure 1
           (sout <> serr) `shouldSatisfy` ("whose field `test` is a function" `isInfixOf`)
+
+    -- A row's wrapper stands in the rule's own section: what an IMPORT under a
+    -- heading brings in is in scope in that section only.
+    it "runs a rule on a type that only the rule's section imports, whatever section comes last" $
+      withRule
+        [ "§ `Shapes`"
+        , "IMPORT shapes"
+        , "@export default The one it calls"
+        , "GIVEN shape IS A Shape"
+        , "GIVETH A NUMBER"
+        , "`corners` shape MEANS shape's sides"
+        , "§ `Colours`"
+        , "IMPORT colours"
+        , "`first` MEANS Red"
+        ]
+        "[{\"shape\":{\"sides\":4}}]"
+        \file rows -> do
+          writeFile (takeDirectory file </> "shapes.l4") (unlines ["DECLARE Shape HAS", "  sides IS A NUMBER"])
+          writeFile (takeDirectory file </> "colours.l4") (unlines ["DECLARE Shape IS ONE OF Red, Green"])
+          Output code sout _ <- runL4 bin ["batch", file, "--inputs", rows]
+          sout `shouldSatisfy` ("\"result\":4" `isInfixOf`)
+          code `shouldBe` ExitSuccess
+          Output validated vout _ <- runL4 bin ["batch", file, "--inputs", rows, "--validate-only"]
+          vout `shouldSatisfy` ("\"status\":\"valid\"" `isInfixOf`)
+          validated `shouldBe` ExitSuccess
 
     it "refuses only the rule it is calling" $
       withRule
@@ -2736,6 +2761,35 @@ spec bin = do
     it "skips a name that is a type in the printed type" $ withRepl \repl -> do
       rs <- replies repl "repl-type-collision.l4" [":type GIVEN `the application` YIELD approved"]
       rs `shouldBe` ["FUNCTION FROM b TO a"]
+
+  -- What an IMPORT under a § heading brings in is in scope in that section
+  -- only. A line typed at the prompt can still use it, as it can use every
+  -- rule of the file.
+  describe "the REPL with a file that has an IMPORT under a heading" $ do
+    mRepl <- runIO locateReplBinary
+    let withRepl act = maybe (pendingWith "jl4-repl was not found: set L4_REPL_BIN, or build it with `cabal build jl4-repl`") act mRepl
+        replies repl queries = withSystemTempDirectory "l4-repl-section-import" \work -> do
+          writeFile (work </> "shapes.l4") (unlines
+            [ "DECLARE Shape HAS", "  sides IS A NUMBER"
+            , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`twice` n MEANS n TIMES 2" ])
+          writeFile (work </> "main.l4") (unlines
+            [ "§ `Shapes`", "IMPORT shapes"
+            , "GIVEN shape IS A Shape", "GIVETH A NUMBER", "`corners` shape MEANS shape's sides"
+            , "§ `Counting`"
+            , "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`thrice` n MEANS n TIMES 3" ])
+          replRepliesFor work repl (work </> "main.l4") queries
+
+    it "runs the rules of every section, and what the headings' IMPORTs bring in" $ withRepl \repl -> do
+      rs <- replies repl ["`thrice` 2", "`corners` (Shape WITH sides IS 4)", "`twice` 5", ":type `twice`"]
+      rs `shouldBe` ["6", "4", "10", "FUNCTION FROM NUMBER TO NUMBER"]
+
+    it "lists what they bring in, and refuses a name that nothing has" $ withRepl \repl -> do
+      rs <- replies repl [":info twice", "`fourfold` 5"]
+      case rs of
+        [info, unknown] -> do
+          info `shouldSatisfy` ("FUNCTION FROM NUMBER TO NUMBER" `T.isInfixOf`)
+          unknown `shouldBe` "Failed to type check expression"
+        other -> expectationFailure ("Expected 2 replies, got " ++ show other)
 
   -- The REPL's :info and :env print an inferred polymorphic type as #CHECK
   -- does, with `a`, `b`, ..., and not with the checker's internal labels (`z5`).

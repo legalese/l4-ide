@@ -420,6 +420,11 @@ matches the current module's section ancestry. They can only be accessed via the
 qualified names or via unqualified names that happen to be unique. This preserves the
 current behavior for imports.
 
+**An `IMPORT` under a `§` heading is the exception** (2026-12-31): its names are in scope in
+that section and the sections under it, and there they have priority over the same names
+from outside the section. See
+[SECTION-IMPORTS-SPEC](../done/SECTION-IMPORTS-SPEC.md).
+
 ### 5.6 Forward References
 
 L4 currently allows forward references within a module (the three-phase pipeline scans
