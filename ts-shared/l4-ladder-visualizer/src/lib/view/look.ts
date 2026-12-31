@@ -551,7 +551,10 @@ export function look(input: LookInput): LookScene {
   }
 
   function box(e: Leaf, isFolded = false): Lay {
-    const said = e.phrase && !isFolded ? phraseText(e.phrase) : undefined
+    // Not in a small drawing: what draws one (a duty's condition) draws a box's lines and
+    // nothing beside it, so the words of a list would be lost. It says the call's label there.
+    const said =
+      e.phrase && !isFolded && !small ? phraseText(e.phrase) : undefined
     const { pre, text } = splitOwner(said ? said.left : e.label)
     const lines = wrap(text)
     const wid = Math.max(

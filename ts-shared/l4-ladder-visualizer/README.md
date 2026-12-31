@@ -42,6 +42,8 @@ Under `NOT` the group sits inside the group with the small circle.
 The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
 A leaf without a `phrase` is drawn as before.
 
+A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.
+
 ## Using it
 
 - Click a box (or press Enter on it) to answer Yes, No or Not sure. A green wire runs as far
