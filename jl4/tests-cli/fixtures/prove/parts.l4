@@ -1,0 +1,19 @@
+-- One rule here has an error. It is left out, with what reads it, and the rest is
+-- decided.
+ASSUME x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`twice` n MEANS n TIMES 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the wrong rule` n MEANS n PLUS TRUE
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`reads the wrong rule` n MEANS `the wrong rule` n
+
+#ASSERT `reads the wrong rule` x EQUALS x
+
+#ASSERT `twice` x EQUALS x PLUS x

@@ -22,6 +22,7 @@ import {
   InlineExprsResult,
   RenderAsLadderInfo,
 } from '@repo/viz-expr'
+import type { FunDecl as VizFunDecl } from '@repo/viz-expr'
 export {
   EvalAppRequestParams,
   EvalAppResult,
@@ -254,6 +255,9 @@ export type AskReply = {
   result?: { value: unknown } | null
   /** For a rule that works out a value, why it cannot be worked out with what is given. */
   fails?: string | null
+  /** The reason of the REFUSE that what is given leads to: the rule's outcome, and nothing
+   *  more is asked. */
+  refuses?: string | null
 }
 
 /**
@@ -277,8 +281,8 @@ export const RuleLadderRequestType = makeL4RpcRequestType<
 >('l4/ruleLadder')
 
 /**
- * The Interview: the next question for a rule, from the inputs given so far. A rule that may refuse
- * to answer is declined.
+ * The Interview: the next question for a rule, from the inputs given so far. (A language server
+ * from before rules that may refuse were asked declines such a rule.)
  */
 export const AskRequestType = makeL4RpcRequestType<
   AskRequestParams,
@@ -330,7 +334,7 @@ export interface ProveAssertionParams {
 /** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
  *  `#ASSERT` that reads an ASSUME starts there, or the file has errors. */
 export interface ProveAssertionResult {
-  /** `proved`, `refuted`, `unknown` or `DEFECT`. */
+  /** `proved`, `refuted`, `partial`, `unknown` or `DEFECT`. */
   verdict: string
   /** The verdict and what it rests on, as plain text. */
   text: string
@@ -629,19 +633,186 @@ export const OntologyRequestType = makeL4RpcRequestType<
 >('l4/ontology')
 
 // ---------------------------------------------------------------------------
+// l4/dutyTree — a contract rule as the tree of its obligations, and what is
+// owed from when in a #TRACE of it: what the Duty tree view draws
+// ---------------------------------------------------------------------------
+
+/** What the "Duty tree" lens asks for: a rule, which is its tree alone, or a #TRACE by its place
+ *  among the file's. */
+export interface DutyTreeTarget {
+  /** The rule's name, as the lens has it. */
+  rule?: string
+  /** The rule's line, which tells it from another rule of the same name. */
+  line?: number
+  trace?: number
+}
+
+export interface DutyTreeParams extends DutyTreeTarget {
+  textDocument: { uri: string }
+}
+
+/** What the numbers of the contract's clock are, read off the file. */
+export interface DutyClock {
+  kind: 'number' | 'date' | 'time' | 'datetime'
+  /** The file's TIMEZONE. */
+  zone: string | null
+}
+
+export type DutyModal = 'MUST' | 'MAY' | 'MUST NOT' | 'DO'
+
+/** An obligation as written: in the tree, or owed. */
+export interface DutyClause {
+  /** Which obligation of the file it is: the same number wherever it is drawn, moved or owed. */
+  site: number
+  party: string
+  modal: DutyModal
+  action: string
+  inputs: string[]
+  /** Its PROVIDED, as written. */
+  provided: string | null
+  /** Its WITHIN, as written. */
+  within: string | null
+}
+
+export type DutyNode = { id: number } & (
+  | { kind: 'all'; parts: DutyNode[] }
+  | { kind: 'any'; parts: DutyNode[] }
+  | {
+      kind: 'cases'
+      /** What a CONSIDER considers. */
+      of: string | null
+      lanes: { keyword: string; condition: string | null; body: DutyNode }[]
+    }
+  | ({
+      kind: 'duty'
+      line: number | null
+      /** Where it is, when that is a file this one imports. */
+      file: string | null
+      /** Its PROVIDED as a decision graph, when it can be drawn as one. */
+      ladder: VizFunDecl | null
+      hence: DutyNode | null
+      lest: DutyNode | null
+    } & DutyClause)
+  | { kind: 'fulfilled' }
+  | { kind: 'breach'; by: string | null; because: string | null }
+  /** A call of a rule; or a contract that a rule is given, by the rule's name for it. */
+  | {
+      kind: 'call'
+      /** Which rule it is, among those of this tree. */
+      rule: number
+      name: string
+      args: string[]
+      /** Null in a tree too large to write every call out. */
+      body: DutyNode | null
+    }
+  /** A call of a rule this is already inside: it starts again. */
+  | { kind: 'again'; rule: number; name: string; args: string[] }
+  | { kind: 'other'; text: string }
+)
+
+export interface DutyOwed extends DutyClause {
+  due: number | null
+}
+
+/** What is owed: one obligation, each of several (RAND), or one of several (ROR). */
+export type DutyOwing = DutyOwed | { all: DutyOwing[] } | { any: DutyOwing[] }
+
+/** Which case holds of each IF, BRANCH or CONSIDER that a contract comes to before the first
+ *  duties on each way: through the parts of a RAND or a ROR; by this lane, and on; or null, for
+ *  nothing to say. A call is no step of it. */
+export type DutyWay = DutyWay[] | { lane: number; then: DutyWay } | null
+
+/** What an obligation made of an event. */
+export interface DutyMove {
+  site: number
+  /** Not its party or act; its PROVIDED does not hold; taken; or its deadline had passed. */
+  did: 'passed' | 'refused' | 'taken' | 'expired'
+  to: 'hence' | 'lest' | 'breach' | null
+  at: number
+  /** How what follows starts, if there is something to say. */
+  way?: DutyWay
+  /** What each box of its decision graph came to, by the box's id. */
+  tests?: Record<string, boolean>
+}
+
+export interface DutyEvent {
+  /** Null for a WAITUNTIL, which is all in `action`. */
+  party: string | null
+  action: string
+  inputs: DutyInput[]
+}
+
+/** What an act was done with, and the name the file declares it by, if any. */
+export interface DutyInput {
+  name: string | null
+  value: string
+}
+
+export interface DutyStage {
+  /** From when it holds: `passed` stages hold past it, not at it. */
+  at: number
+  cause: 'start' | 'event' | 'passed'
+  event?: DutyEvent
+  /** The stage that `moves` leads on from. */
+  since: number
+  moves: DutyMove[]
+  /** How the contract starts, at its start. */
+  way?: DutyWay
+  standing: 'open' | 'fulfilled' | 'breached'
+  by?: string | null
+  because?: string | null
+  owing: DutyOwing | null
+}
+
+export interface DutyRun {
+  index: number
+  line: number | null
+  stages: DutyStage[]
+  /** How many of its events come after the last stage. */
+  left: number
+  /** Why the last stage is the last: what the evaluator says of the next event or deadline. */
+  failed: string | null
+  /** There is more to come than the stages say. */
+  more: boolean
+}
+
+export interface DutyTree {
+  /** The rule, or null for a #TRACE of a contract that is no single rule. */
+  rule: string | null
+  /** The rule's head as written, or the contract. */
+  title: string
+  line: number | null
+  /** Where the rule is, when that is a file this one imports. */
+  file: string | null
+  clock: DutyClock
+  root: DutyNode
+  /** The #TRACEs of the contract, and the one asked for: null for a rule by itself. */
+  traces: { index: number; line: number | null }[]
+  run: DutyRun | null
+}
+
+export const DutyTreeRequestType = makeL4RpcRequestType<
+  DutyTreeParams,
+  DutyTree
+>('l4/dutyTree')
+
+// ---------------------------------------------------------------------------
 // l4/verify, l4/coverage, l4/prove, l4/obligations — the analyses of
 // `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts`, on a file as the server
 // has it
 // ---------------------------------------------------------------------------
 
-/** `l4/verify`: contradictions, dead branches and redundant conditions in the
- *  AND/OR structure of each BOOLEAN decision. */
+/** `l4/verify`: conditions that can never matter, cases that are never reached,
+ *  and requirements nobody can meet. */
 export interface VerifyParams {
   textDocument: { uri: string }
   /** Only these decisions, with or without backticks. Default: all. */
   decisions?: string[]
   /** Skip a decision whose normal form has more nodes. Default 4096. */
   maxNodes?: number
+  /** How many times as hard as usual z3 tries to say whether some conditions can
+   *  hold together. Default 1. */
+  effort?: number
   /** `false` makes every occurrence of a condition its own atom. Default `true`. */
   coalesceAtoms?: boolean
 }
@@ -655,11 +826,21 @@ export interface CoverageParams {
   all?: boolean
   /** Seconds for each solver call and each evaluation, 1 to 86400. Default 10. */
   timeout?: number
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
 }
 
 /** `l4/prove`: prove or refute each `#ASSERT` that reads an ASSUME. */
 export interface ProveParams {
   textDocument: { uri: string }
+  /** Ask about every rule with an input too, with or without an `#ASSERT`: does
+   *  it answer for every input, and can it be both TRUE and FALSE? Slower.
+   *  Default `false`. */
+  all?: boolean
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
   /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
   timeout?: number
   /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
@@ -673,11 +854,16 @@ export interface ObligationsParams {
   textDocument: { uri: string }
   /** Also list what the contract did with each event. Default `false`. */
   steps?: boolean
+  /** Also list every contract no `#TRACE` runs, as it stands before anything
+   *  has happened. Default `false`. */
+  all?: boolean
 }
 
 /** What every analysis answers. A parameter the matching `l4` command would
- *  refuse is refused with InvalidParams; a file with errors (or importing
- *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
+ *  refuse is refused with InvalidParams; a file that cannot be read as L4
+ *  with RequestFailed. Of a file with other errors, the report covers what does
+ *  not depend on them, and names what it left out. A cancelled request
+ *  answers RequestCancelled. */
 export interface AnalysisResult {
   /** The report, as the analysis's `l4` command prints it with `--json`. */
   report: unknown

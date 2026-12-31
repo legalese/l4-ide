@@ -36,6 +36,7 @@ The month names also build dates: `January 15 2024` is 15 January 2024.
 | `January` day year, ...                | DATE       | The date in that month: `March 1 2025`                                       |
 
 When the day is past the end of the month, or the month is past 12, `Date day month year` rolls forward: `Date 29 2 2025` is 1 March 2025, and `Date 7 28 2026` is 7 April 2028.
+It rolls back in the same way: `Date 0 3 2024` is 29 February 2024, and `Date 15 0 2026` is 15 December 2025.
 `Days to date` is another name for `Date`.
 
 `YMD year month day` takes the year first, the month second and the day third, as ISO 8601 writes a date.
@@ -63,9 +64,8 @@ The model refuses to answer:
   YMD: the year is not a whole number
 ```
 
-(`Date 1 7 2026.5` stops with an internal error, "DATE_FROM_DMY expects integer year", where `YMD` refuses.)
-`YMD` checks the month first, then the year, then the day, and gives the reason of the first that is wrong.
-A wrong month gives the month's reason, even when the year or the day is wrong too, and a wrong year gives the year's reason, even when the day is wrong too.
+(`Date 1 7 2026.5` is an error, where `YMD` refuses.)
+`YMD` checks the month, then the year, then the day, and gives the reason of the first that is wrong.
 `Year month day` is another name for `YMD`.
 
 What to know before using `YMD`:

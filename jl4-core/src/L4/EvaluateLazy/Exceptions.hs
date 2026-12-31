@@ -14,6 +14,7 @@ module L4.EvaluateLazy.Exceptions
 , parseRefusalMarker
 , maximumStackSize
 , maximumFrameDepth
+, maximumObligations
 )
 where
 
@@ -122,10 +123,15 @@ data UserEvalException =
   | StackOverflow Int
     -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
+  | TooManyObligations Int
+    -- ^ More of a contract's obligations were in force at once than this.
   | DivisionByZero BinOp
   | NotAnInteger BinOp Rational
   | Stuck Resolved -- ^ stores the term we got stuck on
   | UserError Text -- ^ general user-facing error (e.g. missing TIMEZONE declaration)
+  | RequestNotMade Text
+    -- ^ A FETCH or a POST, whichever it says, where none is made ('safeMode'). It
+    -- says nothing of the rule that asks for it.
   | ValueTooDeep
     -- ^ An @#ASSERT REFUSED@ of a value that goes deeper than a directive
     -- reads ('maximumStackSize'): whether it refuses below that depth is not
@@ -151,10 +157,12 @@ evalExceptionCode = \ case
     MissingField {}              -> "eval/missing-field"
     WaitUntilPartUsed {}         -> "eval/waituntil-part-used"
     StackOverflow _              -> "eval/stack-overflow"
+    TooManyObligations _         -> "eval/too-many-obligations"
     DivisionByZero {}            -> "eval/division-by-zero"
     NotAnInteger {}              -> "eval/not-an-integer"
     Stuck {}                     -> "eval/stuck"
     UserError {}                 -> "eval/user-error"
+    RequestNotMade {}            -> "eval/request-not-made"
     ValueTooDeep                 -> "eval/value-too-deep"
   RefusalException {} -> "eval/refused"
 
@@ -263,6 +271,10 @@ prettyUserEvalException = \ case
     [ "Stack overflow: "
     , "Recursion depth of " <> Text.textShow depth
     , "exceeded." ]
+  TooManyObligations most ->
+    [ "More than " <> Text.textShow most <> " obligations would be in force at once, so this stops here."
+    , "A HENCE or LEST that leads back to two obligations can double them each time round."
+    , "If the contract is meant to have more, give `l4 lts` or `l4 run` a higher --max-obligations." ]
   DivisionByZero op ->
     [ "Division by zero in the operation:"
     , prettyLayout op
@@ -279,6 +291,8 @@ prettyUserEvalException = \ case
     <> [ "but it is an assumed term." ]
   UserError msg ->
     [ msg ]
+  RequestNotMade verb ->
+    [ "This needs a request (" <> verb <> "), and no request is made here." ]
   ValueTooDeep ->
     [ "The value goes deeper than a directive reads, so whether it refuses below that depth is not known." ]
 
@@ -295,3 +309,10 @@ maximumStackSize = 200
 -- sets another, so that a test can reach the limit without a million frames.
 maximumFrameDepth :: Int
 maximumFrameDepth = 1_000_000
+
+-- | How many obligations of a contract may be in force at once. A contract that
+-- people wrote to be kept has a handful; one whose obligations double each time
+-- round has millions after a few dozen, and no list of them can be read, or
+-- held in memory.
+maximumObligations :: Int
+maximumObligations = 2_000

@@ -1,0 +1,33 @@
+-- Conditions in an answer, in an ELSE IF, in a definition an answer reads and
+-- in a sum; two definitions with one name; and dates, for which PLUS is not the
+-- PLUS of numbers.
+IMPORT daydate
+
+GIVEN age IS A NUMBER, member IS A BOOLEAN
+GIVETH A NUMBER
+`the entry fee` age member MEANS
+    IF age LESS THAN 6 THEN 0
+    ELSE IF age LESS THAN 18 THEN 5
+         ELSE `the full fee`
+    WHERE
+        `the full fee` MEANS IF member THEN 8 ELSE 12
+
+GIVEN guests IS A NUMBER, late IS A BOOLEAN
+GIVETH A NUMBER
+`the bill` guests late MEANS guests TIMES 20 PLUS (IF late THEN 15 ELSE 0)
+
+GIVEN a IS A NUMBER, b IS A NUMBER
+GIVETH A STRING
+`which are high` a b MEANS
+    IF a GREATER THAN 0 THEN `the first` ELSE `the second`
+    WHERE
+        `the first` MEANS
+            IF `is high` THEN "first high" ELSE "first low"
+            WHERE `is high` MEANS a GREATER THAN 7
+        `the second` MEANS
+            IF `is high` THEN "second high" ELSE "second low"
+            WHERE `is high` MEANS b GREATER THAN 7
+
+GIVEN lent IS A DATE, `brought back` IS A DATE
+GIVETH A BOOLEAN
+`is overdue` lent `brought back` MEANS `brought back` GREATER THAN (lent PLUS 21)

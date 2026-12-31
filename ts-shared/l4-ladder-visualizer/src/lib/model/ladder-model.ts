@@ -61,7 +61,7 @@ export function displayLabel(label: string): string {
 }
 
 /** The decoded tree with every label as the editor shows it; ids unchanged. */
-function forDisplay(fn: FunDecl): FunDecl {
+export function forDisplay(fn: FunDecl): FunDecl {
   const go = (e: IRExpr): IRExpr => {
     switch (e.$type) {
       case 'And':

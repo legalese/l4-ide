@@ -1,4 +1,4 @@
--- | @l4 lts FILE [--steps] [--json] [--contract NAME]...@ — for every
+-- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-obligations N]@ — for every
 -- @#TRACE@ in the file, what the contract owes after the trace's events,
 -- what would discharge it, what would breach it, and the next deadline.
 -- A plain list, for a reader who does not program.
@@ -10,33 +10,30 @@
 -- than as a second command a reader has to know to look for.
 --
 -- Every answer is the evaluator's: the list is "L4.Lts.List" over
--- "L4.Lts.WhatIf"'s replay, and this module only loads the file and prints.
--- Exits 1 on a typecheck failure or an unknown @--contract@; exits 0 with a
--- note when the file has nothing to list.
+-- "L4.Lts.WhatIf"'s replay, chosen by "LSP.L4.Analysis.Obligations", which the
+-- language server's @l4/obligations@ request runs too.
+-- Exits 1 on a file that cannot be read, or that has an error (what does not
+-- read it is still listed), or an unknown @--contract@, and 0 otherwise, with a
+-- note when there is nothing to list.
 module L4.Cli.Lts
   ( LtsOptions (..)
   , ltsOptionsParser
   , ltsCmd
   ) where
 
-import Base (catMaybes, for)
 import qualified Base.Text as Text
-import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Encode.Pretty as AesonPretty
 import qualified Data.ByteString.Lazy.Char8 as BL
 import Options.Applicative
-import System.Exit (exitFailure, exitSuccess)
-import System.IO (hPutStrLn, stderr, stdout)
+import System.Exit (ExitCode (..), exitWith)
+import System.IO (stderr, stdout)
+import Text.Read (readMaybe)
 
-import qualified LSP.Core.Shake as Shake
-import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
+import L4.EvaluateLazy (EvalConfig (..))
 
-import L4.EvaluateLazy (EvalConfig)
-import L4.Lts.List
-import L4.Lts.WhatIf (Rig (..), Trace (..), tracesOf)
-import L4.Print (prettyLayout)
-import L4.Syntax (Module, Resolved)
+import LSP.L4.Analysis.Load (load)
+import LSP.L4.Analysis.Obligations
+import LSP.L4.Analysis.Report (cliSurface)
 
 import L4.Cli.Common
 
@@ -49,12 +46,15 @@ data LtsOptions = LtsOptions
   , ltsSteps     :: Bool
   , ltsJson      :: Bool
   , ltsContracts :: [Text.Text]
+  , ltsAll       :: Bool
+  , ltsAhead     :: Int
+  , ltsMost      :: Int
   , ltsFixedNow  :: FixedNowOpt
   }
 
 ltsOptionsParser :: Parser LtsOptions
 ltsOptionsParser = LtsOptions
-  <$> strArgument (metavar "FILE" <> help "Path to the .l4 file with #TRACE directives")
+  <$> strArgument (metavar "FILE" <> help "Path to the .l4 file")
   <*> switch (long "steps" <> help "Also print the step log: what the contract did with each event, in order")
   <*> switch (long "json" <> help "Print the same answers as JSON, one object per trace")
   <*> many (strOption
@@ -62,7 +62,21 @@ ltsOptionsParser = LtsOptions
         <> metavar "NAME"
         <> help "List this rule, at the top level or under a § heading, at its outset (as `#TRACE NAME AT 0 WITH` with no events) instead of the file's own #TRACE directives; repeatable"
         ))
+  <*> switch (long "all" <> help "List every contract as it stands before anything has happened too, with or without a #TRACE; one that takes inputs is given sample values (slower)")
+  <*> option readAhead
+        ( long "ahead"
+        <> metavar "N"
+        <> value defaults.ahead
+        <> showDefault
+        <> help "For a contract in progress, look at up to N situations it can still come to, for a way it ends fulfilled and for steps after which it can only end in breach; 0 does not look (more is slower)"
+        )
+  <*> obligationsOption
   <*> fixedNowParser
+ where
+  defaults = defaultObligationsConfig cliSurface
+  readAhead = eitherReader \s -> case readMaybe s of
+    Just n | n >= 0 -> Right n
+    _ -> Left ("--ahead must be a whole number that is 0 or more, not " <> s)
 
 ----------------------------------------------------------------------------
 -- Entry point
@@ -70,63 +84,30 @@ ltsOptionsParser = LtsOptions
 
 ltsCmd :: LtsOptions -> IO ()
 ltsCmd opts = do
-  evalConfig <- makeEvalConfig opts.ltsFixedNow
+  evalConfig <- (\c -> c { maxObligations = opts.ltsMost }) <$> makeEvalConfig opts.ltsFixedNow
   ltsWith opts evalConfig
 
 ltsWith :: LtsOptions -> EvalConfig -> IO ()
-ltsWith opts evalConfig = do
-  (errs, diags, mLoaded) <- runOneshotWithDiagnostics evalConfig opts.ltsFile \nfp -> do
-    let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFileFromFS nfp
-    mTc <- Shake.use Rules.SuccessfulTypeCheck uri
-    case mTc of
-      Just tcRes | tcRes.success -> do
-        -- The base environment is the imports' heaps, exactly as the
-        -- EvaluateLazy rule assembles it; the module's own heap is built by
-        -- the replay, per candidate.
-        imports <- Rules.dependencyImports uri
-        deps <- catMaybes <$> Shake.uses Rules.GetLazyEvaluationDependenciesFile (map (.moduleUri) imports)
-        pure $ Just MkRig
-          { rigConfig = evalConfig
-          , rigEntityInfo = tcRes.entityInfo
-          , rigEnv = mconcat (fst <$> deps)
-          , rigModule = tcRes.module'
-          }
-      _ -> pure Nothing
-  case mLoaded of
-    Just rig | not (hasBlockingError diags) -> do
-      (rig', traces) <- selectTraces rig opts.ltsContracts
-      reports <- fmap catMaybes $ for traces \tr -> do
-        mr <- reportOf rig' tr
-        case mr of
-          Nothing -> do
-            hPutStrLn stderr ("A #TRACE produced no result and is not listed: " <> Text.unpack (prettyLayout tr.trContract))
-            pure Nothing
-          Just r -> pure (Just r)
+ltsWith opts evalConfig = loadForAnalysis evalConfig opts.ltsFile (load evalConfig) >>= \case
+  Left errs -> do
+    putDiagnostics errs
+    stop (Text.pack opts.ltsFile <> " could not be checked, as it cannot be read as L4, so nothing was listed")
+  Right (errs, loaded) -> listObligations cfg evalConfig loaded >>= \case
+    Left why -> stop ("--contract: " <> why)
+    Right report -> do
+      noteLeftOut "l4 lts" opts.ltsFile errs report.leftOut
       if opts.ltsJson
-        then BL.putStrLn (AesonPretty.encodePretty' jsonConfig (Aeson.toJSON (map (reportJson opts.ltsSteps) reports)))
+        then BL.putStrLn (AesonPretty.encodePretty' jsonConfig (obligationsJson report))
         -- written as @l4 run@ writes its results, so that each newline is a
         -- CR LF on Windows
-        else hPutLines stdout (Text.lines (renderReports opts.ltsSteps reports))
-      exitSuccess
-    _ -> do
-      putDiagnostics errs
-      hPutStrLn stderr "Type checking failed — nothing to list"
-      exitFailure
-
--- | The file's own traces, or the fresh positions asked for with
--- @--contract@. An unknown name is an error, not a silent empty list.
-selectTraces :: Rig -> [Text.Text] -> IO (Rig, [Trace])
-selectTraces rig [] = pure (rig, tracesOf rig.rigModule)
-selectTraces rig names = go rig.rigModule [] names
-  where
-    go :: Module Resolved -> [Trace] -> [Text.Text] -> IO (Rig, [Trace])
-    go m acc [] = pure (rig {rigModule = m}, reverse acc)
-    go m acc (n : ns) = case freshTrace rig.rigEntityInfo m n of
-      Left why -> do
-        hPutStrLn stderr ("--contract: " <> Text.unpack why)
-        exitFailure
-      Right (m', tr) -> go m' (tr : acc) ns
+        else hPutLines stdout (Text.lines (obligationsText report))
+      exitWith (if null report.leftOut then ExitSuccess else ExitFailure 1)
+ where
+  cfg = ObligationsConfig
+    { showSteps = opts.ltsSteps, contracts = opts.ltsContracts, everyContract = opts.ltsAll, ahead = opts.ltsAhead, surface = cliSurface }
+  stop why = do
+    Text.hPutStrLn stderr ("l4 lts: " <> why)
+    exitWith (ExitFailure 1)
 
 jsonConfig :: AesonPretty.Config
 jsonConfig = AesonPretty.defConfig {AesonPretty.confIndent = AesonPretty.Spaces 2, AesonPretty.confCompare = compare}

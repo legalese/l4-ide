@@ -1,0 +1,95 @@
+-- JSONENCODE writes an EVENT as an object with its party, its action and the
+-- time it happened at, and JSONDECODE reads that back. A WAITUNTIL is an event
+-- that nobody acted in, so its party and its action are null.
+
+DECLARE Person HAS
+  name IS A STRING
+
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A STRING
+`the event as JSON` e MEANS JSONENCODE e
+
+-- the party of one event with the action of another
+GIVEN
+  who  IS AN EVENT Person Action
+  what IS AN EVENT Person Action
+GIVETH AN EVENT Person Action
+`put together` who what MEANS
+  CONSIDER who
+  WHEN EVENT party a t THEN
+    CONSIDER what
+    WHEN EVENT p action time THEN EVENT party action time
+
+DECLARE `log entry` HAS
+  note    IS A STRING
+  `event` IS AN EVENT Person Action
+
+#EVAL `the event as JSON` (EVENT (Person "Ann") delivery 3)
+#EVAL `the event as JSON` (EVENT (Person "Ann") (payment 12.5) (3 PLUS 1))
+#EVAL `the event as JSON` (WAITUNTIL 10)
+#EVAL `the event as JSON` (`put together` (WAITUNTIL 10) (EVENT (Person "Ann") delivery 3))
+#EVAL `the event as JSON` (`put together` (EVENT (Person "Ann") delivery 3) (WAITUNTIL 10))
+#EVAL JSONENCODE (PARTY "Ann" DOES (LIST 1, 2) AT 3)
+#EVAL JSONENCODE (EVENT (JUST "Ann") (LEFT 5) 3)
+#EVAL JSONENCODE (LIST (EVENT "Ann" delivery 3), (WAITUNTIL 10))
+#EVAL JSONENCODE (`log entry` WITH note IS "paid", `event` IS EVENT (Person "Ann") (payment 5) 3)
+
+-- read back
+
+GIVEN text IS A STRING
+GIVETH AN EITHER STRING (EVENT Person Action)
+`the event in` text MEANS JSONDECODE text
+
+GIVEN text IS A STRING
+GIVETH A STRING
+`read and written again` text MEANS
+  CONSIDER `the event in` text
+  WHEN RIGHT e THEN JSONENCODE e
+  WHEN LEFT problem THEN problem
+
+GIVEN e IS AN EVENT Person Action
+GIVETH A BOOLEAN
+`reads back` e MEANS
+  `read and written again` (JSONENCODE e) EQUALS JSONENCODE e
+
+#EVAL `the event in` "{\"party\": {\"name\": \"Ann\"}, \"action\": {\"payment\": {\"amount\": 5}}, \"at\": 3}"
+#ASSERT `reads back` (EVENT (Person "Ann") delivery 3)
+#ASSERT `reads back` (EVENT (Person "Ann") (payment 12.5) 3)
+#ASSERT `reads back` (WAITUNTIL 10)
+
+-- an event read from JSON answers a duty as one written in the file does, and
+-- a WAITUNTIL lets its deadline pass
+
+GIVETH A DEONTIC Person Action
+`Ann pays` MEANS
+  PARTY Person "Ann"
+  MUST payment 5
+  WITHIN 7
+
+GIVEN text IS A STRING
+GIVETH A DEONTIC Person Action
+`Ann pays, given` text MEANS
+  CONSIDER `the event in` text
+  WHEN RIGHT e THEN EVALTRACE `Ann pays` 0 (LIST e)
+  WHEN LEFT problem THEN `Ann pays`
+
+#EVAL `Ann pays, given` "{\"party\": {\"name\": \"Ann\"}, \"action\": {\"payment\": {\"amount\": 5}}, \"at\": 3}"
+#EVAL `Ann pays, given` "{\"party\": null, \"action\": null, \"at\": 10}"
+
+-- a party that may be missing: its null is NOTHING, as long as there is an action
+
+GIVETH AN EITHER STRING (EVENT (MAYBE STRING) NUMBER)
+`nobody named` MEANS JSONDECODE "{\"party\": null, \"action\": 1, \"at\": 3}"
+
+#EVAL `nobody named`
+
+-- refused
+
+#EVAL `the event in` "{\"party\": null, \"action\": \"delivery\", \"at\": 3}"
+#EVAL `the event in` "{\"party\": {\"name\": \"Ann\"}, \"action\": \"delivery\"}"
+#EVAL `the event in` "{\"at\": 3}"
+#EVAL `the event in` "\"delivery\""

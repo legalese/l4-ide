@@ -99,14 +99,15 @@ Parses a string to a datetime.
 
 **Accepted formats:**
 
-- ISO-8601 with an offset: `"2024-06-15T10:30:00+08:00"`
-- ISO-8601 with Z (UTC): `"2024-06-15T10:30:00Z"`
-- A space in place of the `T`: `"2024-06-15 10:30:00Z"`
+- A date and a time: `"2024-06-15T10:30:00"`. It is in the file's [time zone](../libraries/timezone.md), or in UTC if the file sets none
+- With an offset: `"2024-06-15T10:30:00+08:00"`, or with Z for UTC: `"2024-06-15T10:30:00Z"`
+- With the name of a time zone: `"2024-06-15 10:30:00 Asia/Singapore"`
+- A space in place of the `T`: `"2024-06-15 10:30:00"`
 
 **Behavior:**
 
 - Returns `NOTHING` for invalid datetime strings
-- The value is stored in UTC: `"2024-06-15T10:30:00+08:00"` becomes `2024-06-15T02:30:00+0000`
+- The value is shown in the file's time zone, unless the text names one: with `TIMEZONE IS "Asia/Singapore"`, `"2024-06-15T10:30:00Z"` is 18:30
 
 ---
 
@@ -126,6 +127,7 @@ Truncates a number toward zero.
 - Non-negative `digits` truncate fractional places
 - Negative `digits` truncate to the left of the decimal point
 - Truncates toward zero (not floor/ceiling)
+- `digits` can be from -1024 to 1024
 
 **Examples:**
 

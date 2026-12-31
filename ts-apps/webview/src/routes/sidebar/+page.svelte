@@ -17,6 +17,9 @@
     RequestCopySignInLink,
     RequestDisconnect,
     SidebarConnectionStatusChanged,
+    GetRequiredUpdate,
+    RequiredUpdateChanged,
+    RequestRequiredUpdate,
     ListSidebarDeployments,
     RequestSidebarDeploy,
     RequestSidebarUndeploy,
@@ -38,6 +41,7 @@
     type WebviewFrontendIsReadyMessage,
     type ExportedFunctionInfo,
     type RuleLens,
+    type RequiredUpdateStep,
     type BlockingErrorInfo,
     type GetSidebarConnectionStatusResponse,
     type SidebarDeploymentInfo,
@@ -77,6 +81,8 @@
     mcpPort: 19415,
   })
   let initialized: boolean = $state(false)
+  /** Other than `none`, the footer asks for the update instead. */
+  let updateStep: RequiredUpdateStep = $state('none')
   let previewDebounceTimer: ReturnType<typeof setTimeout> | null = null
   let activeTab:
     | 'ai-chat'
@@ -1459,6 +1465,14 @@
     }
   }
 
+  function proceedWithUpdate() {
+    messenger?.sendNotification(
+      RequestRequiredUpdate,
+      HOST_EXTENSION,
+      undefined as never
+    )
+  }
+
   function toggleMenu() {
     menuOpen = !menuOpen
   }
@@ -1582,7 +1596,16 @@
       if (status.connected) fetchDeployments()
     })
 
+    messenger.onNotification(RequiredUpdateChanged, ({ step }) => {
+      updateStep = step
+    })
+
     messenger.start()
+
+    void messenger
+      .sendRequest(GetRequiredUpdate, HOST_EXTENSION, undefined as never)
+      .then(({ step }) => (updateStep = step))
+      .catch(() => undefined)
 
     messenger.sendNotification(
       WebviewFrontendIsReadyNotification,
@@ -2774,93 +2797,123 @@
     {/if}
   </div>
 
-  {#if verifying || deploying}
+  {#if verifying || deploying || updateStep === 'installing'}
     <div class="progress-bar"><div class="progress-bar-fill"></div></div>
   {/if}
-  <div class="status-footer">
-    <div class="footer-info">
-      <div class="menu-wrapper">
-        <button class="status-row-btn" onclick={toggleMenu}>
-          <span class="status-dot {statusDotClass(connectionStatus.status)}"
-          ></span>
-          <span class="status-label-inline"
-            >{statusLabel(connectionStatus)}</span
-          >
-          <svg class="dropdown-caret" width="10" height="10" viewBox="0 0 10 10"
-            ><path
-              d="M2 3.5 L5 7 L8 3.5"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="1.5"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            /></svg
-          >
-        </button>
-        {#if menuOpen}
-          <div class="dropdown-menu">
-            <button class="menu-item" onclick={menuAction(installL4Cli)}>
-              Install L4 CLI
-            </button>
-            <div class="menu-separator"></div>
-            {#if connectionStatus.connected}
-              {#if connectionStatus.serviceUrl}
-                <button class="menu-item" onclick={menuAction(openServiceUrl)}>
-                  Visit {connectionStatus.serviceUrl}
-                </button>
-              {/if}
-              {#if !connectionStatus.isLegaleseCloud}
+  {#if updateStep !== 'none'}
+    <div class="status-footer">
+      <p class="update-text" role="status">
+        {updateStep === 'installed'
+          ? 'The update is installed. Reload the window to finish.'
+          : 'An update to the latest version of the L4 Tools is required'}
+      </p>
+      <button
+        class="action-btn"
+        onclick={proceedWithUpdate}
+        disabled={updateStep === 'installing'}
+      >
+        {updateStep === 'installed'
+          ? 'Reload window'
+          : updateStep === 'installing'
+            ? 'Installing…'
+            : 'Install now'}
+      </button>
+    </div>
+  {:else}
+    <div class="status-footer">
+      <div class="footer-info">
+        <div class="menu-wrapper">
+          <button class="status-row-btn" onclick={toggleMenu}>
+            <span class="status-dot {statusDotClass(connectionStatus.status)}"
+            ></span>
+            <span class="status-label-inline"
+              >{statusLabel(connectionStatus)}</span
+            >
+            <svg
+              class="dropdown-caret"
+              width="10"
+              height="10"
+              viewBox="0 0 10 10"
+              ><path
+                d="M2 3.5 L5 7 L8 3.5"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              /></svg
+            >
+          </button>
+          {#if menuOpen}
+            <div class="dropdown-menu">
+              <button class="menu-item" onclick={menuAction(installL4Cli)}>
+                Install L4 CLI
+              </button>
+              <div class="menu-separator"></div>
+              {#if connectionStatus.connected}
+                {#if connectionStatus.serviceUrl}
+                  <button
+                    class="menu-item"
+                    onclick={menuAction(openServiceUrl)}
+                  >
+                    Visit {connectionStatus.serviceUrl}
+                  </button>
+                {/if}
+                {#if !connectionStatus.isLegaleseCloud}
+                  <button class="menu-item" onclick={menuAction(disconnect)}>
+                    Disconnect
+                  </button>
+                {/if}
+                {#if connectionStatus.isLegaleseCloud}
+                  <div class="menu-separator"></div>
+                  <button class="menu-item" onclick={menuAction(openConsole)}>
+                    Legalese Cloud Console
+                  </button>
+                  <button class="menu-item" onclick={menuAction(signOut)}>
+                    Sign out
+                  </button>
+                {/if}
+              {:else if connectionStatus.status === 'connecting'}
                 <button class="menu-item" onclick={menuAction(disconnect)}>
                   Disconnect
                 </button>
-              {/if}
-              {#if connectionStatus.isLegaleseCloud}
-                <div class="menu-separator"></div>
-                <button class="menu-item" onclick={menuAction(openConsole)}>
-                  Legalese Cloud Console
-                </button>
-                <button class="menu-item" onclick={menuAction(signOut)}>
-                  Sign out
+              {:else}
+                <button class="menu-item" onclick={menuAction(copySignInLink)}>
+                  Copy Legalese Cloud Sign-In Link
                 </button>
               {/if}
-            {:else if connectionStatus.status === 'connecting'}
-              <button class="menu-item" onclick={menuAction(disconnect)}>
-                Disconnect
-              </button>
-            {:else}
-              <button class="menu-item" onclick={menuAction(copySignInLink)}>
-                Copy Legalese Cloud Sign-In Link
-              </button>
-            {/if}
-          </div>
-        {/if}
+            </div>
+          {/if}
+        </div>
+        <span class="file-info">
+          {#if blockingErrors.length > 0}
+            {blockingErrors.length} error{blockingErrors.length !== 1
+              ? 's'
+              : ''}
+            block deploying {activeFileName}
+          {:else if functions.length > 0}
+            {functions.length} rule{functions.length !== 1 ? 's' : ''} exported in
+            {activeFileName}
+          {:else if activeFileName}
+            No exported rules in {activeFileName}
+          {:else}
+            No L4 file open
+          {/if}
+        </span>
       </div>
-      <span class="file-info">
-        {#if blockingErrors.length > 0}
-          {blockingErrors.length} error{blockingErrors.length !== 1 ? 's' : ''}
-          block deploying {activeFileName}
-        {:else if functions.length > 0}
-          {functions.length} rule{functions.length !== 1 ? 's' : ''} exported in
-          {activeFileName}
-        {:else if activeFileName}
-          No exported rules in {activeFileName}
-        {:else}
-          No L4 file open
-        {/if}
-      </span>
+      {#if initialized}
+        <button
+          class="action-btn"
+          class:action-btn-danger={isActionDanger()}
+          onclick={handleAction}
+          disabled={isActionDisabled()}
+          title={actionTitle()}
+        >
+          {actionLabel(connectionStatus)}
+        </button>
+      {/if}
     </div>
-    {#if initialized}
-      <button
-        class="action-btn"
-        class:action-btn-danger={isActionDanger()}
-        onclick={handleAction}
-        disabled={isActionDisabled()}
-        title={actionTitle()}
-      >
-        {actionLabel(connectionStatus)}
-      </button>
-    {/if}
-  </div>
+  {/if}
 </div>
 
 <style>
@@ -3083,6 +3136,15 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
+  }
+
+  .update-text {
+    flex: 1;
+    min-width: 0;
+    align-self: center;
+    margin: 0;
+    line-height: 1.35;
+    text-wrap: balance;
   }
 
   .action-btn {

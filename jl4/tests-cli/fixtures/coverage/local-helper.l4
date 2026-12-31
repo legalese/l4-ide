@@ -1,0 +1,25 @@
+-- Helpers under a decision's own WHERE.
+
+-- the days to the next whole week: from a day that is not a whole number, this never ends
+GIVEN `the day` IS A NUMBER
+GIVETH A STRING
+`the notice` `the day` MEANS
+  IF `days to wait from` `the day` LESS THAN 3 THEN "short" ELSE "long"
+  WHERE
+    GIVEN d IS A NUMBER
+    GIVETH A NUMBER
+    `days to wait from` d MEANS
+      IF FLOOR (d DIVIDED BY 7) EQUALS d DIVIDED BY 7 THEN 0 ELSE 1 PLUS `days to wait from` (d PLUS 1)
+
+-- this ends for a list of any length
+GIVEN `the days` IS A LIST OF NUMBER
+GIVETH A STRING
+`the stay` `the days` MEANS
+  IF `the number of` `the days` AT LEAST 2 THEN "long" ELSE "short"
+  WHERE
+    GIVEN ds IS A LIST OF NUMBER
+    GIVETH A NUMBER
+    `the number of` ds MEANS
+      CONSIDER ds
+      WHEN EMPTY THEN 0
+      WHEN d FOLLOWED BY rest THEN 1 PLUS `the number of` rest

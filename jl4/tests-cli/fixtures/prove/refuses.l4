@@ -1,0 +1,15 @@
+-- Rules that answer for every input, some of them with a REFUSE.
+IMPORT daydate
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may sign` age MEANS IF age LESS THAN 18 THEN REFUSE "minors are not covered" ELSE FALSE
+
+-- the day is one there is, so YMD never refuses
+GIVEN day IS A DATE
+GIVETH A BOOLEAN
+`is after the start` day MEANS day AT LEAST YMD 2026 5 1
+
+GIVEN month IS A NUMBER
+GIVETH A DATE
+`the first of` month MEANS YMD 2026 month 1

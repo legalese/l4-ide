@@ -562,6 +562,12 @@ batchTaggedFixture = fixtureDir </> "batch-tagged.l4"
 batchTaggedJson = fixtureDir </> "batch-tagged.json"
 
 -- | An EITHER input, as the input itself and as a record's field.
+batchFactsFixture, batchFactsJson, batchFactsMembersJson, batchFactsShareJson :: FilePath
+batchFactsFixture = fixtureDir </> "batch-facts.l4"
+batchFactsJson = fixtureDir </> "batch-facts.json"
+batchFactsMembersJson = fixtureDir </> "batch-facts-members.json"
+batchFactsShareJson = fixtureDir </> "batch-facts-share.json"
+
 batchEitherFixture, batchEitherJson, batchEitherBoxedJson :: FilePath
 batchEitherFixture = fixtureDir </> "batch-either.l4"
 batchEitherJson = fixtureDir </> "batch-either.json"
@@ -2356,6 +2362,8 @@ spec bin = do
     forM_ [ ("a CONSIDER with no matching branch", "eval-consider-mid.l4", 14, ["reached a CONSIDER that has no branch for it"])
           , ("a division by zero",                 "eval-div0-mid.l4",     5, ["Division by zero"])
           , ("an #ASSERT whose expression raises", "assert-raises-mid.l4", 5, ["assertion could not be evaluated", "Division by zero"])
+          , ("a REPLACE of an empty text", "replace-nothing.l4", 2, ["REPLACE expects a text to look for, and was given an empty one"])
+          , ("a SPLIT at an empty text", "split-at-nothing.l4", 2, ["SPLIT expects a text to split at, and was given an empty one"])
           ] \(what, file, midLine, messages) -> do
       let fixture = fixtureDir </> file
 
@@ -5346,6 +5354,38 @@ spec bin = do
         forM_ (take 1 boxed) (diagnosed "Expected an EITHER written")
         (_, _, validated) <- rowsOf [batchEitherFixture, "--inputs", batchEitherJson, "--validate-only"]
         map (`objField` "status") validated `shouldBe` map (Just . String) ["invalid", "valid", "valid", "invalid", "invalid"]
+
+      -- --validate-only used to look at the top of each input only, so a
+      -- mistake inside a record, a list or a choice, or a wrong date, was
+      -- `valid` and then refused when the case was run.
+      describe "--validate-only calls a case valid when a run can read it" $ do
+        let statuses rows = [ st | row <- rows, Just (String st) <- [objField row "status"] ]
+            validated args = rowsOf ([batchFactsFixture] <> args <> ["--validate-only"])
+
+        it "looks inside a record, and says what the run says" $ do
+          (code, _, rows) <- validated ["--inputs", batchFactsJson]
+          code `shouldSatisfy` (/= ExitSuccess)
+          statuses rows `shouldBe` ["invalid", "invalid", "invalid", "valid", "invalid"]
+          [ e | row <- rows, Just e <- [objField row "errors"] ] `shouldBe` map (toJSON . map (id :: String -> String))
+            [ ["Missing required field 'amount' in JSON object"]
+            , ["Missing required field 'flag' in JSON object"]
+            , ["Expected JSON number but got: \"four\""]
+            , []
+            , ["Missing required field: 'plan'"] ]
+
+        it "agrees with a run on lists, dates, choices and a type with a parameter" $ do
+          let args = ["-e", "dues of", "--inputs", batchFactsMembersJson]
+          (_, _, rows) <- validated args
+          (_, _, ran)  <- rowsOf (batchFactsFixture : args)
+          statuses rows `shouldBe` (replicate 2 "valid" <> replicate 6 "invalid")
+          statuses ran `shouldBe` (replicate 2 "success" <> replicate 6 "error")
+
+        it "does not run the rule, so a case on which the rule fails is valid" $ do
+          let args = ["-e", "share", "--inputs", batchFactsShareJson]
+          (_, _, rows) <- validated args
+          (_, _, ran)  <- rowsOf (batchFactsFixture : args)
+          statuses rows `shouldBe` ["valid", "valid", "invalid"]
+          statuses ran `shouldBe` ["error", "success", "error"]
 
       -- A constructor that carries data is read as {"Card": {its fields}}, and
       -- one that carries none as its name (card J1, option A; HATBOX, Meng,

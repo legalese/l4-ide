@@ -25,6 +25,7 @@
   "tutorials/legalese-cloud/agent-plugin": "tutorials/legalese-cloud/ai-agents#install-one-deployment-as-a-plugin",
   "tutorials/legalese-cloud/mcp-server": "tutorials/legalese-cloud/ai-agents#mcp-endpoint",
   "tutorials/legalese-cloud/using-rules-from-claude": "tutorials/legalese-cloud/ai-agents#example-claude-and-cursor",
+  "tutorials/getting-started/running-checks": "tutorials/getting-started/checking-rules",
   "tutorials/llm-integration/legislative-ingestion": "tutorials/getting-started/encoding-legislation#drafting-with-an-ai-assistant",
   "tutorials/llm-integration/llm-getting-started": "reference/libraries/llm",
   "tutorials/natural-language-functions/natural-language-functions": "tutorials/natural-language-functions/optimising-natural-language-generation#infix-postfix-and-mixfix-functions"

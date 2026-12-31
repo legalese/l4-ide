@@ -42,11 +42,11 @@
 --
 -- == Deadlines
 --
--- A deadline is known when the residual holds it as a number (the machine
--- works a @WITHIN@ out at the first event an obligation looks at) or as a
--- literal. A @WITHIN@ written as a name or an expression that no event has
--- yet made the machine work out is not known here: its obligation gets a
--- 'NoTick' candidate, listed with the reason, and no tick is offered for it.
+-- The machine works a @WITHIN@ out at the first event an obligation looks at,
+-- and the residual then holds it as a number. Before that, 'deadlineOf' works
+-- it out in the obligation's own environment. An obligation whose @WITHIN@
+-- has no value (an assumed term, a division by zero) gets a 'NoTick'
+-- candidate, listed with the reason, and no tick is offered for it.
 -- An obligation with no @WITHIN@ at all has no deadline to tick past, and time
 -- alone never moves it, so it gets no tick candidate and is not listed as
 -- untried.
@@ -66,6 +66,7 @@ module L4.Lts.WhatIf
   , tracesOf
   , decidesOf
   , ruleNamed
+  , isContractType
     -- * The position: the trace as written, replayed
   , Position (..)
   , position
@@ -107,6 +108,8 @@ module L4.Lts.WhatIf
   , fillBinders
   , localsIn
   , unqualifiedName
+  , Sought (..)
+  , valueIn
   , reifyExpr
   , reifyNF
   , reifyRef
@@ -270,6 +273,9 @@ kindOfType info t = case expandSynonyms info t of
     | Just (_, TypeCheck.KnownType {}) <- Map.lookup (getUnique r) info -> NotContract
   Fun {} -> NotContract
   _ -> Unclear
+
+isContractType :: EntityInfo -> Type' Resolved -> Bool
+isContractType info t = kindOfType info t == IsContract
 
 -- | The line a rule is defined on.
 lineOfRule :: NamedRule -> Text
@@ -594,7 +600,7 @@ candidatesOf rig tr pos = case (pos.posResidual, pos.posClock) of
     let hasWithin raw = case raw.roDue of
           Left Nothing -> False
           _            -> True
-    dues <- for (filter (hasWithin . fst) paired) \ (raw, live) -> (\ d -> (live, d)) <$> deadlineOf pos raw
+    dues <- for (filter (hasWithin . fst) paired) \ (raw, live) -> (\ d -> (live, d)) <$> deadlineOf rig pos raw
     let deadlines =
           Map.fromListWith (<>) [ (d, [live]) | (live, Right d) <- dues ]
         ticks =
@@ -752,20 +758,21 @@ unwritable = go True
 -- fresh position and in a continuation armed by the last event), not a proof.
 -- If it is wrong the tick lands short of the real deadline by the gap and
 -- reveals nothing — which 'confirmTick' turns into an 'Untried' naming this
--- function, so the failure is loud. The expression is read after
--- 'reifyExpr'; if it is still not a literal — a name (@WITHIN `ten days`@) or
--- arithmetic (@WITHIN 5 PLUS 5@) — it is not known here, and the reason says
--- so.
-deadlineOf :: Position -> RawObligation NF -> IO (Either Text Rational)
-deadlineOf pos raw = case pos.posClock of
+-- function, so the failure is loud. The expression, a number, a name
+-- (@WITHIN `ten days`@) or a sum, is worked out as the machine does it when an
+-- event arrives: in the obligation's own environment ('evalExprInEnvironment').
+deadlineOf :: Rig -> Position -> RawObligation NF -> IO (Either Text Rational)
+deadlineOf rig pos raw = case pos.posClock of
   Nothing -> pure (Left "the clock is not known here, so a deadline cannot be dated")
   Just clock -> case raw.roDue of
-    Right (ValNumber r) -> pure (Right (clock + r))
-    Right other         -> pure (Left ("the residual deadline is not a number: " <> Text.pack (show other)))
-    Left Nothing        -> pure (Left "no WITHIN: the obligation has no deadline to tick past")
-    Left (Just e) -> reifyExpr raw.roEnv e >>= pure . \ case
-      Lit _ (NumericLit _ r) -> Right (clock + r)
-      _ -> Left "the WITHIN was never evaluated and is not a literal, so its deadline is not known here"
+    Right v       -> pure (dated clock (MkNF v))
+    Left Nothing  -> pure (Left "no WITHIN: the obligation has no deadline to tick past")
+    Left (Just e) -> either (Left . ("its deadline could not be worked out; the evaluator says: " <>)) (dated clock) <$>
+      evalExprInEnvironment rig.rigConfig rig.rigEntityInfo rig.rigModule pos.posDocEnv raw.roEnv e
+ where
+  dated clock = \ case
+    MkNF (ValNumber r) -> Right (clock + r)
+    other -> Left ("its deadline is not a number: " <> prettyLayout other)
 
 -- | The stamp that reveals the expiry of deadline @d@ and of no later one:
 -- the machine expires on @stamp > deadline@, so a tick AT @d@ shows nothing,

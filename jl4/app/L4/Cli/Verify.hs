@@ -58,8 +58,8 @@ import System.Exit (ExitCode (..), exitWith)
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
-import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
+import LSP.L4.Analysis.Solver (lookForZ3)
 import LSP.L4.Analysis.Verify
 
 import L4.Cli.Common
@@ -82,37 +82,53 @@ propositionalBound =
     , "  redundant     a condition its neighbours already imply, or an"
     , "                alternative the others already cover"
     , "  unreachable   an outcome no input can reach"
+    , "  never reached a case of an IF, BRANCH or CONSIDER that no input gets to,"
+    , "                in a rule that returns something other than BOOLEAN"
     , ""
     , "WHAT A CLEAN RUN PROVES, AND WHAT IT DOES NOT"
     , ""
-    , "  The check is PROPOSITIONAL. Each condition that is not AND, OR, NOT,"
-    , "  IMPLIES or IF / BRANCH / CONSIDER over booleans is an opaque atom:"
-    , "  `amount > 5000' and `amount > 1000' are unrelated, so no numeric, date"
-    , "  or string contradiction is visible. Two atoms are one proposition only"
-    , "  when they are the same term (--no-coalesce-atoms makes every occurrence"
-    , "  its own, which can only hide findings). Findings are sound; silence is"
-    , "  not a proof of consistency."
+    , "  AND, OR, NOT, IMPLIES and IF / BRANCH / CONSIDER are read. Every other"
+    , "  condition is TRUE or FALSE, and z3 says which of them can hold together:"
+    , "  never `amount > 5000' and `amount < 1000', nor a < b, b < c and c < a."
+    , "  What z3 cannot work out, such as what a text function gives, is taken to"
+    , "  be possible, and so is what it gives up on: the report names the rule,"
+    , "  and --effort 10 makes it try ten times as hard. Without z3 (Z3_EXE, else"
+    , "  the z3 beside l4, else z3 on PATH) each condition stands alone, and the"
+    , "  report says so. Two conditions are one only when they are the same term"
+    , "  (--no-coalesce-atoms makes every occurrence its own, and does not ask z3,"
+    , "  which can only hide findings). Findings are sound; no findings is not a"
+    , "  proof of consistency."
+    , ""
+    , "  A REFUSE is no answer: a rule that is never TRUE except where it would"
+    , "  REFUSE is reported as one nobody can meet. A rule that has a REFUSE in it,"
+    , "  or in a rule it uses, is named with the reason, also where no input gets"
+    , "  to it (l4 prove --all shows an input that does), and so is one that"
+    , "  never does anything else."
     , ""
     , "  Calls to other BOOLEAN rules, in this file or one it imports, are read"
     , "  through: the called rule's meaning is used, though findings are"
     , "  reported only at this rule's own conditions. A recursive rule, or one"
-    , "  too large to read through, stays an opaque atom and is named."
+    , "  too large to read through, is one condition like any other, and is named."
     , "  WHERE and LET definitions are put in place first. A definition nested"
     , "  in a WHERE is not checked as a rule of its own; the report counts them."
     , ""
     , "  A redundant condition is looked for in the rule as written: the normal"
     , "  form the other checks read makes up clauses nobody wrote. In a guarded"
     , "  chain, only what each row's THEN, the ELSE and the OTHERWISE say is"
-    , "  checked for it, not the tests. A condition in a local definition used"
-    , "  more than once can be reported because another use repeats it."
+    , "  checked for it, not the tests. A condition in a definition used in"
+    , "  several places is reported only if none of them needs it; where each"
+    , "  repeats it for the other, the rule still needs it once."
     , ""
     , "  A rule whose body is the literal TRUE or FALSE is a constant, and is not"
-    , "  checked. A rule that does not return BOOLEAN is skipped."
+    , "  checked. A rule that returns something else is checked for cases"
+    , "  no input gets to, and is skipped if it has none. An OTHERWISE no input"
+    , "  gets to is not reported."
     , ""
     , "EXIT STATUS"
     , ""
     , "  0  no findings"
-    , "  1  the file or an option could not be used"
+    , "  1  the file or an option could not be used, or part of the file has an"
+    , "     error (the rest is still reported)"
     , "  2  at least one finding"
     ]
 
@@ -126,6 +142,7 @@ data VerifyOptions = VerifyOptions
   , verifyDecisions :: [Text]
   , verifyCoalesce  :: Bool
   , verifyMaxNodes  :: Int
+  , verifyEffort    :: Int
   , verifyColor     :: ColorMode
   }
 
@@ -137,25 +154,32 @@ verifyOptionsParser = VerifyOptions
         ( fmap Text.pack $ strOption
             ( long "decision"
            <> metavar "NAME"
-           <> help "Check only this decision (repeatable; default: every BOOLEAN DECIDE)"
+           <> help "Check only this decision (repeatable; default: every one)"
             )
         )
   <*> flag True False
         ( long "no-coalesce-atoms"
        <> help "Treat every occurrence of a condition as its own atom (weaker: can only hide findings)"
         )
-  <*> option (eitherReader readNodes)
+  <*> option (eitherReader (readPositive "--max-nodes"))
         ( long "max-nodes"
        <> metavar "N"
        <> value 4096
        <> showDefault
        <> help "Skip a decision whose normal form has more than N nodes"
         )
+  <*> option (eitherReader (readPositive "--effort"))
+        ( long "effort"
+       <> metavar "N"
+       <> value 1
+       <> showDefault
+       <> help "Let z3 try N times as hard before it gives up on a combination of conditions"
+        )
   <*> colorOption
  where
-  readNodes s = case reads s of
+  readPositive name s = case reads s of
     [(n, "")] | n > 0 -> Right n
-    _ -> Left ("--max-nodes must be a positive whole number, not " <> s)
+    _ -> Left (name <> " must be a positive whole number, not " <> s)
 
 
 ----------------------------------------------------------------------------
@@ -166,30 +190,33 @@ verifyCmd :: VerifyOptions -> IO ()
 verifyCmd opts = do
   evalConfig <- makeEvalConfig (FixedNowOpt Nothing)
   style <- if opts.verifyJson then pure plainStyle else resolveStyle opts.verifyColor
-  (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.verifyFile \nfp -> do
-    let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFileFromFS nfp
-    Shake.use Rules.SuccessfulTypeCheck uri
-  case mTc of
-    Just tc | tc.success && not (hasBlockingError diags) -> do
-      let cfg = VerifyConfig
-            { decisions = opts.verifyDecisions
-            , coalesceAtoms = opts.verifyCoalesce
-            , maxNodes = opts.verifyMaxNodes
-            , surface = cliSurface
-            }
-          unknown = unknownDecisions cfg tc
-      unless (null unknown) $ do
-        Text.hPutStrLn stderr ("l4 verify: no decision named " <> Text.intercalate ", " unknown <> " in " <> Text.pack opts.verifyFile)
+  let stop why = do
+        Text.hPutStrLn stderr ("l4 verify: " <> why)
         exitWith (ExitFailure 1)
+      file = Text.pack opts.verifyFile
+      cfg = VerifyConfig
+        { decisions = opts.verifyDecisions
+        , coalesceAtoms = opts.verifyCoalesce
+        , maxNodes = opts.verifyMaxNodes
+        , effort = opts.verifyEffort
+        , surface = cliSurface
+        }
+  loadForAnalysis evalConfig opts.verifyFile (Shake.use Rules.TypeCheck) >>= \case
+    Left errs -> do
+      putDiagnostics errs
+      stop (file <> " could not be checked, as it cannot be read as L4, so nothing was verified")
+    Right (errs, tc) -> do
+      case unknownDecisions cfg tc of
+        [] -> pure ()
+        unknown -> stop ("no decision named " <> Text.intercalate ", " unknown <> " in " <> file)
       source <- readSource opts.verifyFile
-      let report = verifyModule cfg source tc
-          file = Text.pack opts.verifyFile
+      solver <- lookForZ3 >>= either stop pure
+      report <- verifyModule cfg solver source tc
+      noteLeftOut "l4 verify" opts.verifyFile errs report.leftOut
       if opts.verifyJson
         then BSL8.putStrLn (Aeson.encode (verifyJson file report))
         else Text.putStr (verifyText style file report)
-      exitWith (if findingCount report > 0 then ExitFailure 2 else ExitSuccess)
-    _ -> do
-      putDiagnostics errs
-      Text.hPutStrLn stderr ("l4 verify: " <> Text.pack opts.verifyFile <> " could not be checked, so nothing was verified")
-      exitWith (ExitFailure 1)
+      exitWith $ case (report.leftOut, findingCount report) of
+        (_ : _, _) -> ExitFailure 1
+        ([], 0) -> ExitSuccess
+        _ -> ExitFailure 2

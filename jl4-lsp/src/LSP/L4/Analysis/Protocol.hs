@@ -42,6 +42,8 @@ import L4.Parser.SrcSpan (SrcPos, SrcRange)
 
 import LSP.L4.Inspector (parseSrcPos, srcRangeToJson)
 
+import L4.Prove.Lower (maxDepth)
+
 import LSP.L4.Analysis.Coverage (CoverageConfig (..), defaultCoverageConfig)
 import LSP.L4.Analysis.Obligations (ObligationsConfig (..), defaultObligationsConfig)
 import LSP.L4.Analysis.Prove (ProveConfig (..), defaultProveConfig)
@@ -62,13 +64,15 @@ data VerifyParams = VerifyParams
     -- ^ the @--decision@ names; none means every decision
   , maxNodes      :: Maybe Int
     -- ^ @--max-nodes@
+  , effort        :: Maybe Int
+    -- ^ @--effort@
   , coalesceAtoms :: Maybe Bool
     -- ^ 'False' for @--no-coalesce-atoms@
   }
 
 instance Aeson.FromJSON VerifyParams where
   parseJSON = Aeson.withObject "VerifyParams" \o ->
-    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "coalesceAtoms"
+    VerifyParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "maxNodes" <*> o .:? "effort" <*> o .:? "coalesceAtoms"
 
 -- | @l4/coverage@: as @l4 coverage@.
 data CoverageParams = CoverageParams
@@ -79,11 +83,13 @@ data CoverageParams = CoverageParams
     -- ^ @--all@, named @all@ in JSON
   , timeout      :: Maybe Int
     -- ^ @--timeout@, in seconds
+  , depth        :: Maybe Int
+    -- ^ @--depth@
   }
 
 instance Aeson.FromJSON CoverageParams where
   parseJSON = Aeson.withObject "CoverageParams" \o ->
-    CoverageParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "all" <*> o .:? "timeout"
+    CoverageParams <$> o .: "textDocument" <*> o .:? "decisions" <*> o .:? "all" <*> o .:? "timeout" <*> o .:? "depth"
 
 -- | @l4/prove@: as @l4 prove@, without @--emit-smt@, which writes files.
 data ProveParams = ProveParams
@@ -92,24 +98,30 @@ data ProveParams = ProveParams
     -- ^ @--timeout@, in seconds
   , solvers      :: Maybe [Text]
     -- ^ @--solver@, in order: @z3@ and @cvc5@
+  , depth        :: Maybe Int
+    -- ^ @--depth@
+  , everyRule    :: Maybe Bool
+    -- ^ @--all@, named @all@ in JSON
   }
 
 instance Aeson.FromJSON ProveParams where
   parseJSON = Aeson.withObject "ProveParams" \o ->
-    ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers"
+    ProveParams <$> o .: "textDocument" <*> o .:? "timeout" <*> o .:? "solvers" <*> o .:? "depth" <*> o .:? "all"
 
--- | @l4/obligations@: as @l4 lts@ on the file's own @#TRACE@s. There is no
+-- | @l4/obligations@: as @l4 lts@. There is no
 -- parameter for @--contract@: a request reads the file as the client has it,
 -- and a client that wants another contract listed writes a @#TRACE@ of it.
 data ObligationsParams = ObligationsParams
   { textDocument :: TextDocumentIdentifier
   , steps        :: Maybe Bool
     -- ^ @--steps@
+  , everyContract :: Maybe Bool
+    -- ^ @--all@, named @all@ in JSON
   }
 
 instance Aeson.FromJSON ObligationsParams where
   parseJSON = Aeson.withObject "ObligationsParams" \o ->
-    ObligationsParams <$> o .: "textDocument" <*> o .:? "steps"
+    ObligationsParams <$> o .: "textDocument" <*> o .:? "steps" <*> o .:? "all"
 
 -- | @l4/proveAssertion@: the @#ASSERT@ that starts at @srcPos@ (1-based, as
 -- @l4/evalDirectiveResult@ takes it).
@@ -128,14 +140,17 @@ instance Aeson.FromJSON ProveAssertionParams where
 verifyConfigFrom :: VerifyParams -> Either Text VerifyConfig
 verifyConfigFrom p = do
   let def = defaultVerifyConfig serverSurface
-  nodes <- case p.maxNodes of
-    Nothing -> Right def.maxNodes
-    Just n | n > 0 -> Right n
-    Just n -> Left ("maxNodes must be a positive whole number, not " <> tshow n)
+  let positive name usual = \case
+        Nothing -> Right usual
+        Just n | n > 0 -> Right n
+        Just n -> Left (name <> " must be a positive whole number, not " <> tshow n)
+  nodes <- positive "maxNodes" def.maxNodes p.maxNodes
+  tries <- positive "effort" def.effort p.effort
   pure VerifyConfig
     { decisions = fromMaybe [] p.decisions
     , coalesceAtoms = fromMaybe def.coalesceAtoms p.coalesceAtoms
     , maxNodes = nodes
+    , effort = tries
     , surface = def.surface
     }
 
@@ -143,10 +158,12 @@ coverageConfigFrom :: CoverageParams -> Either Text CoverageConfig
 coverageConfigFrom p = do
   let def = defaultCoverageConfig serverSurface
   secs <- timeoutFrom def.timeout p.timeout
+  deep <- depthFrom def.depth p.depth
   pure CoverageConfig
     { decisions = fromMaybe [] p.decisions
     , showAll = fromMaybe def.showAll p.showAll
     , timeout = secs
+    , depth = deep
     , surface = def.surface
     }
 
@@ -156,14 +173,26 @@ proveConfigFrom p = do
   secs <- timeoutFrom def.timeout p.timeout
   kinds <- traverse (first Text.pack . readSolverKind . Text.unpack) (fromMaybe [] p.solvers)
   for_ (twiceNamed kinds) \k -> Left ("solvers names " <> kindName k <> " twice")
+  deep <- depthFrom def.depth p.depth
   pure ProveConfig
     { timeout = secs
+    , depth = deep
+    , everyRule = fromMaybe def.everyRule p.everyRule
     , solvers = kinds
+    , solverFirst = def.solverFirst
     , surface = def.surface
     }
 
 obligationsConfigFrom :: ObligationsParams -> Either Text ObligationsConfig
-obligationsConfigFrom p = Right ObligationsConfig {showSteps = fromMaybe defaultObligationsConfig.showSteps p.steps}
+obligationsConfigFrom p = Right ObligationsConfig
+  { showSteps = fromMaybe def.showSteps p.steps
+  , contracts = []
+  , everyContract = fromMaybe def.everyContract p.everyContract
+  , ahead = def.ahead
+  , surface = def.surface
+  }
+ where
+  def = defaultObligationsConfig serverSurface
 
 -- | A timeout as @--timeout@ takes it: whole seconds from 1 to 86400.
 timeoutFrom :: Int -> Maybe Int -> Either Text Int
@@ -171,6 +200,13 @@ timeoutFrom def = \case
   Nothing -> Right def
   Just n | n > 0 && n <= 86400 -> Right n
   Just n -> Left ("timeout must be a whole number of seconds between 1 and 86400, not " <> tshow n)
+
+-- | A depth as @--depth@ takes it: from 1 to 'maxDepth'.
+depthFrom :: Int -> Maybe Int -> Either Text Int
+depthFrom def = \case
+  Nothing -> Right def
+  Just n | n > 0 && n <= maxDepth -> Right n
+  Just n -> Left ("depth must be a whole number between 1 and " <> tshow maxDepth <> ", not " <> tshow n)
 
 -- | What every analysis request answers: the report, as the command's
 -- @--json@ gives it, and the same report as text.

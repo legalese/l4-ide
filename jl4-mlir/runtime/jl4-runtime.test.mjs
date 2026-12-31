@@ -16,7 +16,8 @@ import {
 } from "./jl4-runtime.mjs";
 
 const rt = createRuntime();
-rt.attachMemory(new WebAssembly.Memory({ initial: 4 }));
+const memory = new WebAssembly.Memory({ initial: 4 });
+rt.attachMemory(memory);
 const { env } = rt.makeImports();
 
 // Box a JS string into the f64-bit-pattern-of-a-pointer the ABI uses;
@@ -43,6 +44,33 @@ eq(
   unbox(env.__l4_str_concat(box("café "), box("☕"))),
   "café ☕",
 );
+
+// --- __l4_to_datetime, __l4_datetime_from_text ---
+// Text without a time zone is not read by the clock of this computer.
+{
+  const tzWas = process.env.TZ;
+  process.env.TZ = "America/New_York";
+  const f64At = (p) => new DataView(memory.buffer).getFloat64(p, true);
+  const utcOf = (mb) => {
+    const p = Number(rt.f64ToU64(mb));
+    if (f64At(p) === 0) return "NOTHING";
+    const dt = Number(rt.f64ToU64(f64At(p + 8)));
+    return new Date(f64At(dt) * 1000).toISOString();
+  };
+  const read = (s) => utcOf(env.__l4_to_datetime(box(s)));
+  const readIn = (s, tz) => utcOf(env.__l4_datetime_from_text(box(s), box(tz)));
+  const utc = "2025-03-31T23:30:00.000Z";
+  eq("datetime no zone", read("2025-03-31T23:30:00"), utc);
+  eq("datetime no seconds", read("2025-03-31 23:30"), utc);
+  eq("datetime Z", read("2025-03-31T23:30:00Z"), utc);
+  eq("datetime offset", read("2025-03-31T18:30:00-05:00"), utc);
+  eq("datetime not one", read("half past eleven"), "NOTHING");
+  const sg = "Asia/Singapore";
+  eq("datetime in a zone", readIn("2025-04-01T07:30:00", sg), utc);
+  eq("datetime Z in a zone", readIn("2025-03-31T23:30:00Z", sg), utc);
+  if (tzWas === undefined) delete process.env.TZ;
+  else process.env.TZ = tzWas;
+}
 
 // --- __l4_str_len (M1b: was a `() => 0` stub) ---
 eq("len ascii", env.__l4_str_len(box("hello")), 5);

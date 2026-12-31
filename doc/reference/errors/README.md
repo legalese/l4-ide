@@ -60,6 +60,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 
 - [#EVAL shows the rule instead of an outcome](#eval-shows-the-rule-instead-of-an-outcome)
 - [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
+- [Too many obligations](#eval-too-many-obligations)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -680,7 +681,8 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - `l4 run` prints the errors and no results, and exits with status 1.
   `l4 check` fails.
 - `l4 trace` says that evaluation failed.
-  `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+  `l4 batch` refuses the file, as it refuses a file that does not type-check, and prints the errors.
+- `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts` still report on the rules that don't use what has an error, and exit with status 1.
 - The editor shows the errors and no results for the file.
   A decision graph of a rule in the file can still be drawn.
   Where the rule calls another rule, answering the graph's questions makes it say that evaluation failed: `A module this file imports has errors, so nothing is evaluated; the error on its IMPORT names it.`
@@ -1254,6 +1256,23 @@ Use the action only where a test that it EQUALS one of yours has come out TRUE, 
 ```
 
 A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
+
+---
+
+<a id="eval-too-many-obligations"></a>
+
+### Too many obligations
+
+**Error:** `More than 2000 obligations would be in force at once, so this stops here.`
+
+A `HENCE` or `LEST` leads back to two obligations, and each of those does the same. Every round doubles what is owed:
+
+```l4
+`to deliver` MEANS PARTY Carol MUST deliver WITHIN 2 LEST (`may smoke` ROR `to deliver`)
+`may smoke` MEANS PARTY Alice MAY smoke WITHIN 2 LEST (`to deliver` RAND `may smoke`)
+```
+
+**How to fix it:** Let each rule restart only itself, or end the chain with `BREACH` or `FULFILLED`. If the contract is meant to have this many, allow more: `l4 lts contract.l4 --max-obligations 5000`. `l4 run` takes the same option.
 
 ---
 

@@ -18,8 +18,8 @@
 -- * @out-of-order@ is a trace whose events are not in time order, which the
 --   machine reads as written; @named-clock@ is one whose start and last event
 --   are stamped by a name, which the list asks the evaluator to work out.
--- * @named-deadline@ is the limit: a deadline written as a name is not known
---   before an event makes the machine work it out, and the list says so.
+-- * @named-deadline@ is a deadline written as a name, which the list works out
+--   before any event has made the machine do so.
 -- * @party-input@ is a party the rule is handed as an input, in each shape a
 --   @#TRACE@ gives one: a constructor, a name for one, a record by name and
 --   written out, an input of an obligation that follows another, and a
@@ -137,7 +137,7 @@ reportsOf c = do
     Left errs -> fail (c.csStem <> ": typecheck failed: " <> show errs)
     Right r -> pure r
   let rig = MkRig {rigConfig = cfg, rigEntityInfo = r.tcdEntityInfo, rigEnv = emptyEnvironment, rigModule = r.tcdModule}
-  fmap catMaybes $ for (tracesOf r.tcdModule) \ tr -> reportOf rig tr
+  fmap catMaybes $ for (tracesOf r.tcdModule) \ tr -> reportOf 0 rig tr
 
 goldenOf :: String -> String -> Text -> IO (Golden Text)
 goldenOf stem ext output = do
@@ -280,8 +280,9 @@ spec = do
       -- a deadline named by an input, which the party read, is known, and is said as a number
       at 19 `shouldSatisfy` has "due by 7 (7 from now)"
       at 19 `shouldNotSatisfy` has "grace from now"
-      -- the same rule without the party reading it does not know the deadline yet
-      at 20 `shouldSatisfy` has "due within grace from now"
+      -- and so is the one of the same rule without the party reading it
+      at 20 `shouldSatisfy` has "due by 7 (7 from now)"
+      at 20 `shouldNotSatisfy` has "grace from now"
       -- the ones it cannot work out: the list's sentence, and the evaluator's message said to be the evaluator's
       let untried =
             [ (12, "the party is an assumed term, which stands for no value, so the list cannot build an act by it")

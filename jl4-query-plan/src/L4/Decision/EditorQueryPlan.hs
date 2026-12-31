@@ -9,6 +9,7 @@ import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Aeson.Key
 import qualified Data.Aeson.KeyMap as Aeson.KeyMap
 import qualified Data.Map.Strict as Map
+import Data.Maybe (isJust)
 import qualified Data.Text as Text
 import qualified Data.Text.Lazy as LazyText
 import qualified Data.Text.Lazy.Encoding as LazyText
@@ -92,8 +93,7 @@ l4QueryPlanOf source uriText functionName bindingsJson =
 -- | The Interview in the browser: the next question for a rule, given the values
 -- of its inputs (a JSON object by name) and the answers to the boxes asked as
 -- they are drawn (a JSON object by atomId), as the language server's @l4/ask@
--- gives it ('Ask.askRule'). For a rule that may refuse to answer, the
--- decline; or a JSON error object.
+-- gives it ('Ask.askRule'), or a JSON error object.
 l4Ask :: Text.Text -> Text.Text -> Text.Text -> Text.Text -> Text.Text -> IO Text.Text
 l4Ask = l4AskOf . checkedSource
 
@@ -105,9 +105,6 @@ l4AskOf source _uriText functionName valuesJson answersJson =
     Right result
       | any ((== SError) . severity) result.tcdErrors ->
           pure $ encodeJson $ Aeson.object ["error" Aeson..= ("Type check error" :: Text.Text)]
-      | Just declined <- Ladder.findDecideByName result.tcdModule functionName
-          >>= planDecline (result.tcdModule : modulesOf result) ->
-          pure (encodeJson declined)
       | otherwise -> do
           -- Ask works the boxes out unasked: never over the network, with
           -- no trace.
@@ -121,6 +118,7 @@ l4AskOf source _uriText functionName valuesJson answersJson =
                 , imports = editorImports result
                 , declares = concatMap moduleDeclaresOnly (result.tcdModule : modulesOf result)
                 , evaluate = Ask.evaluateExprs evalConfig result.tcdEntityInfo importEnv result.tcdModule
+                , mayRefuse = isJust . planDecline (result.tcdModule : modulesOf result)
                   -- the web editor's decision graph ('L4.API.l4VisualizeByName')
                 , atomIds = Ask.DrawnAtomIds
                 }

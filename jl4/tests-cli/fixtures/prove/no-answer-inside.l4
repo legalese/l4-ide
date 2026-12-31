@@ -1,0 +1,67 @@
+-- Where a rule gives no answer, or a value has a part that gives none, and the
+-- assertion still has to be judged at that input.
+IMPORT prelude
+
+ASSUME `the weight` IS A NUMBER
+ASSUME `the allowance` IS A NUMBER
+ASSUME `the parcels` IS A LIST OF NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`double` n MEANS n TIMES 2
+
+GIVEN price IS A FUNCTION FROM NUMBER TO NUMBER
+      n     IS A NUMBER
+GIVETH A NUMBER
+`charge` price n MEANS price n
+
+-- which rule is passed on is itself refused at one input
+GIVETH A FUNCTION FROM NUMBER TO NUMBER
+`the price` MEANS
+  IF `the weight` LESS THAN `the allowance` TIMES 2.5 THEN `double`
+  ELSE IF `the weight` GREATER THAN `the allowance` TIMES 2.5 THEN `double`
+       ELSE REFUSE "exactly two and a half allowances is not priced"
+
+#ASSERT (`the weight` GREATER THAN 0 AND `the allowance` GREATER THAN 0) IMPLIES `charge` `the price` `the weight` GREATER THAN 0
+
+-- ... or divides by zero at one input
+GIVETH A NUMBER
+`the postage` MEANS
+  `charge` (IF `the weight` GREATER THAN 100 THEN `double`
+            ELSE IF 1 DIVIDED BY (`the weight` TIMES 9 MINUS 2.2) GREATER THAN 0 THEN `double`
+                 ELSE `double`) `the weight`
+
+#ASSERT `the postage` EQUALS `the weight` TIMES 2
+
+-- a part that is refused, and that nothing reads
+DECLARE Parcel IS ONE OF
+    Boxed HAS `the size` IS A NUMBER
+    Loose
+
+GIVETH A Parcel
+`the parcel` MEANS IF `the weight` TIMES 9 EQUALS 2.2 THEN Boxed (REFUSE "not measured") ELSE Loose
+
+GIVETH A BOOLEAN
+`the weight is known` MEANS IF `the weight` LESS THAN 0 THEN REFUSE "a weight below zero" ELSE TRUE
+
+GIVETH A BOOLEAN
+`is loose` MEANS
+  CONSIDER `the parcel`
+  WHEN Loose THEN TRUE
+  OTHERWISE FALSE
+
+#ASSERT `the weight is known` AND `is loose`
+
+-- the same, in a list of any length
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`the rebate on` n MEANS IF n TIMES 9 EQUALS 2.2 THEN REFUSE "not stated" ELSE 1
+
+GIVEN ns IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`the second is another weight` ns MEANS
+  CONSIDER ns
+  WHEN one FOLLOWED BY (two FOLLOWED BY rest) THEN NOT (two TIMES 9 EQUALS 2.2)
+  OTHERWISE TRUE
+
+#ASSERT count (map `the rebate on` `the parcels`) AT LEAST 0 AND `the second is another weight` `the parcels`

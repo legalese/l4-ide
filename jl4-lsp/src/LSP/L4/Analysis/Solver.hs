@@ -8,12 +8,15 @@
 -- z3 is given a memory limit, 'z3MemoryMB' unless @Z3_MEMORY_MB@ sets another.
 module LSP.L4.Analysis.Solver
   ( Solver (..)
+  , runEitherWay
   , SolverKind (..)
   , kindName
   , kindEnv
   , readSolverKind
   , findZ3
   , lookForZ3
+  , chunksOf
+  , askingAtOnce
   , Chain (..)
   , Second (..)
   , resolveChain
@@ -22,11 +25,13 @@ module LSP.L4.Analysis.Solver
 
 import Base
 import qualified Base.Text as Text
-import Control.Concurrent (forkIOWithUnmask)
-import Control.Concurrent.MVar (MVar, newEmptyMVar, putMVar, readMVar)
+import Control.Concurrent (forkIOWithUnmask, threadDelay)
+import Control.Concurrent.Async (waitEither, wait, withAsync)
+import Control.Concurrent.MVar (MVar, modifyMVar, newEmptyMVar, newMVar, putMVar, readMVar)
 import Control.Exception (IOException, SomeException, mask, onException, throwIO, try)
 import Data.Char (isDigit)
 import Data.Functor ((<&>))
+import GHC.Conc (getNumProcessors)
 import System.Directory (canonicalizePath, doesFileExist, findExecutablesInDirectories)
 import System.Environment (getExecutablePath, lookupEnv)
 import System.Exit (ExitCode (..))
@@ -43,6 +48,21 @@ data Solver = Solver
   , solverRun     :: Int -> Text -> IO (Either Text Text)
     -- ^ seconds, script; 'Left' names a timeout or a crash
   }
+
+-- | Ask one question written in two ways: the second way too, where the first
+-- has no answer after a second. Which of the two is quicker is luck, and the
+-- first answer stops the other.
+runEitherWay :: Solver -> Int -> Text -> Text -> IO (Either Text Text)
+runEitherWay solver secs one other =
+  withAsync (solver.solverRun secs one) \a ->
+    withAsync (threadDelay 1000000 *> solver.solverRun (secs - 1) other) \b ->
+      waitEither a b >>= \case
+        Left out | answers out || secs <= 1 -> pure out
+                 | otherwise -> wait b <&> \out' -> if answers out' then out' else out
+        Right out | answers out -> pure out
+                  | otherwise -> wait a
+ where
+  answers = either (const False) (\out -> any (`Text.isPrefixOf` out) ["sat", "unsat"])
 
 -- | The solvers the analyses can ask (smucclaw/l4-ide#1098).
 data SolverKind = Z3 | Cvc5
@@ -67,10 +87,17 @@ kindEnv = \case
 -- so a counterexample whose two fields hold equal records was unknown. On
 -- the 26 scripts of the l4 prove fixtures, the flag changes that one model
 -- and no other byte of output (measured 2026-11-25).
-kindArgs :: SolverKind -> Maybe Int -> [String]
-kindArgs k limit = case k of
-  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ]
+--
+-- 'runBounded' keeps the time. z3 is told to stop by itself 'secondsToSpare'
+-- later, for when this program is killed while it waits: nobody would stop z3
+-- then, and it would work on.
+kindArgs :: SolverKind -> Maybe Int -> Int -> [String]
+kindArgs k limit secs = case k of
+  Z3 -> ["-smt2", "-in"] <> [ "-memory:" <> show mb | Just mb <- [limit] ] <> ["-T:" <> show (secs + secondsToSpare)]
   Cvc5 -> ["--lang=smt2", "--dag-thresh=0"]
+
+secondsToSpare :: Int
+secondsToSpare = 5
 
 -- | The memory z3 may use, in megabytes: a question large enough to need more
 -- is unknown, "the solver ran out of memory". z3 stops itself at the limit,
@@ -201,9 +228,9 @@ openSolver k exe = memoryLimit k >>= \case
         -- z3 says "Z3 version 4.15.4 - 64 bit"; the word size says nothing here
         , solverVersion = Text.strip (Text.replace " - 64 bit" "" (Text.pack (takeWhile (/= '\n') out)))
         , solverRun = \secs script -> do
-            -- the time limit is the driver's, not a solver option: the script
-            -- stays portable, and killing the process is solver-agnostic
-            res <- try (runBounded secs exe (kindArgs k limit) (Text.unpack script))
+            -- the time limit is kept here, by stopping the process, not in the
+            -- script, which stays one that every solver reads
+            res <- try (runBounded secs exe (kindArgs k limit secs) (Text.unpack script))
             pure case res of
               Right Nothing -> Left ("timeout after " <> Text.pack (show secs) <> "s")
               Left (e :: IOException) -> Left ("the solver failed: " <> Text.pack (show e))
@@ -323,17 +350,15 @@ resolveChain surface = \case
       (Left why, _) -> pure (Left why)
       (_, Left why) -> pure (Left why)
       (Right z3, Right mexe) -> do
-        ref <- newIORef Nothing
+        -- several questions may need it at once, and it is started once
+        ref <- newMVar Nothing
         let find' = case mexe of
               Nothing -> pure (Left ("none found (set " <> kindEnv Cvc5 <> " or put cvc5 on PATH)"))
               Just exe -> first (\why -> "none (" <> why <> ")") <$> openSolver Cvc5 exe
-            get' = readIORef ref >>= \case
-              Just found -> pure found
-              Nothing -> do
-                found <- find'
-                writeIORef ref (Just found)
-                pure found
-        pure (Right (Chain z3 (Just (Second get' (readIORef ref)))))
+            get' = modifyMVar ref \known -> do
+              found <- maybe find' pure known
+              pure (Just found, found)
+        pure (Right (Chain z3 (Just (Second get' (readMVar ref)))))
   kinds -> do
     found <- traverse named kinds
     pure case sequence found of
@@ -355,3 +380,13 @@ twiceNamed ks = listToMaybe [ k | (k, n) <- [ (k, length (filter (== k) ks)) | k
 
 tshow :: Show a => a -> Text
 tshow = Text.pack . show
+
+-- | How many solvers run at once, as each may take a core and the memory its
+-- limit allows: half the cores, and four at most.
+askingAtOnce :: IO Int
+askingAtOnce = (\cores -> max 1 (min 4 (cores `div` 2))) <$> getNumProcessors
+
+-- | So many at a time, for many short questions to be asked in one run.
+chunksOf :: Int -> [a] -> [[a]]
+chunksOf _ [] = []
+chunksOf k xs = let (a, b) = splitAt k xs in a : chunksOf k b

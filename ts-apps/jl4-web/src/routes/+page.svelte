@@ -973,13 +973,17 @@
     console.log('✅ runClient() completed')
 
     // The "Interview" lens shows Ask in the right column, in place of what is there (the
-    // ladder, the inspector), as those replace it. jl4-web has no Deploy tab: that lens says so.
+    // ladder, the inspector), as those replace it. jl4-web has no Deploy tab and no duty tree:
+    // those lenses say so.
     commandDisposables.push(
       vscode.commands.registerCommand('l4.askMe', (...args: unknown[]) =>
         openAskMe(args)
       ),
       vscode.commands.registerCommand('l4.showDeployPreview', () =>
         toast.push('Deploy previews are in the L4 extension for VS Code.')
+      ),
+      vscode.commands.registerCommand('l4.dutyTree', () =>
+        toast.push('Duty trees are in the L4 extension for VS Code.')
       )
     )
   })

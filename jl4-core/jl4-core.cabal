@@ -141,6 +141,7 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Lts.Ahead
     L4.Lts.List
     L4.Lts.Marking
     L4.Lts.WhatIf
@@ -157,9 +158,14 @@ library
     L4.Parser.SrcSpan
     L4.ParserCombinators
     L4.Print
+    L4.Prove.Calendar
+    L4.Prove.Fold
     L4.Prove.Lower
     L4.Prove.Sample
     L4.Prove.Smt
+    L4.Prove.Total
+    L4.Prove.Types
+    L4.Prove.Values
     L4.Refusal
     L4.Safety
     L4.Syntax
@@ -174,6 +180,7 @@ library
     L4.TypeCheck.Types
     L4.TypeCheck.Unify
     L4.TypeCheck.With
+    L4.Utils.Calendar
     L4.Utils.IntervalMap
     L4.Utils.RevList
     L4.Utils.Ratio
@@ -250,6 +257,7 @@ test-suite jl4-core-test
     MixfixDefinitionSpec
     WarningViableForkSpec
     NegationAsFailureSpec
+    ProveCalendarSpec
     ProveSampleSpec
     ProveSmtSpec
     SafetySpec
@@ -275,4 +283,5 @@ test-suite jl4-core-test
     megaparsec,
     optics,
     text,
-    time
+    time,
+    tz

@@ -147,7 +147,7 @@ The reason is a line that starts with `Error:`. It is on standard output, where 
 
 ## Good to know
 
-- **`valid` is not a promise.** `--validate-only` looks for missing values and for the wrong kind of number, text, yes-or-no value or `EITHER`. A wrong date, choice, record or list shows up only when you run the case.
+- **`valid` means the rule can read the case,** down to every field of a record and every item of a list. The rule itself is not run, so it can still fail or refuse when you run the case.
 - **CSV files must be UTF-8.** In Excel, save as "CSV UTF-8". Any other encoding stops the run at the first letter it can't read.
 - **Large runs take time.** Each case checks the rules file again.
 - **Every case fails with the same `parse` error?** Then the cause is the rules file. A text used as a condition, such as `a AND "and also" AND b`, does this.

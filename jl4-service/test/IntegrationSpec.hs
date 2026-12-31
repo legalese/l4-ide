@@ -574,6 +574,44 @@ spec = describe "integration" do
               (Aeson.object [ "arguments" Aeson..= Aeson.object ["t" Aeson..= value, "pad" Aeson..= pad] ])
             resp `shouldCarry` Answers (Aeson.Number (fromIntegral answer))
 
+  -- With no time zone of its own, a DATETIME is in the file's, or in UTC if that
+  -- sets none, whichever path reads it. A DATE and a TIME are as written.
+  describe "the time zone of a DATETIME input" do
+    let rules zone = Text.unlines (zone <>
+          [ "@export the date of a moment"
+          , "GIVEN t IS A DATETIME"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A DATE"
+          , "`date of moment` t pad MEANS DATETIME_DATE t"
+          , ""
+          , "@export the date"
+          , "GIVEN t IS A DATE"
+          , "      pad IS A MAYBE NUMBER"
+          , "GIVETH A DATE"
+          , "`date itself` t pad MEANS t"
+          ])
+        late = "2025-03-31T23:30:00"
+        calls = -- what is sent, and the date with no zone, in Singapore and in New York
+          [ ("date of moment", late, "2025-03-31", "2025-03-31", "2025-03-31")
+          , ("date of moment", late <> "Z", "2025-03-31", "2025-04-01", "2025-03-31")
+          , ("date of moment", "2025-04-01T01:30:00Z", "2025-04-01", "2025-04-01", "2025-03-31")
+          , ("date of moment", late <> "-05:00", "2025-04-01", "2025-04-01", "2025-04-01")
+          , ("date of moment", "2025-03-31 23:30:00 Europe/London", "2025-03-31", "2025-03-31", "2025-03-31")
+          , ("date itself", late <> "Z", "2025-03-31", "2025-03-31", "2025-03-31")
+          ] :: [(Text, Text, Text, Text, Text)]
+    forM_
+      [ ("no time zone", [], \(_, _, a, _, _) -> a)
+      , ("Singapore, by name", ["IMPORT timezone", "TIMEZONE IS SGT", ""], \(_, _, _, a, _) -> a)
+      , ("New York", ["TIMEZONE IS \"America/New_York\"", ""], \(_, _, _, _, a) -> a)
+      ] \(zoneName, zone, expected) ->
+        aroundAll (\k -> withServiceFromSources "moments" [("moments.l4", rules zone)] (curry k)) do
+          forM_ calls \call@(fn, sent, _, _, _) ->
+            forM_ [("pad 1", Aeson.Number 1), ("pad {}", Aeson.object [])] \(padName, pad) ->
+              it (Text.unpack (zoneName <> ": " <> fn <> " " <> sent <> ", " <> padName <> ": answers " <> expected call)) \(baseUrl, mgr) -> do
+                resp <- evalFunction baseUrl mgr "moments" fn
+                  (Aeson.object [ "arguments" Aeson..= Aeson.object ["t" Aeson..= sent, "pad" Aeson..= pad] ])
+                resp `shouldCarry` Answers (Aeson.String (expected call))
+
   describe "MAYBE parameter handling" do
     it "handles NOTHING (null) for a MAYBE parameter" do
       withServiceFromSources "maybe-null" [("maybe.l4", maybeParamJL4)] \baseUrl mgr -> do

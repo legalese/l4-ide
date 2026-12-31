@@ -1,0 +1,11 @@
+-- Assertions the evaluator never answers: each is stopped, and the others are not.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`counts up from` n MEANS `counts up from` (n PLUS 1)
+
+`never known` MEANS `counts up from` 0
+
+#ASSERT `never known` EQUALS 1
+#ASSERT `never known` EQUALS 2
+#ASSERT 1 EQUALS 1

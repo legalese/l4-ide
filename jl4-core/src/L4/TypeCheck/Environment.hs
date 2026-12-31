@@ -129,6 +129,7 @@ mkBuiltins
   , "toDatetime" `rename` "TODATETIME"
   -- TIMEZONE (nullary → STRING)
   , "timezone" `rename` "TIMEZONE"
+  , "datetimeFromText" `rename` "DATETIME_FROM_TEXT"
   ]
 
 boolean :: Type' Resolved
@@ -450,6 +451,9 @@ datetimeFromDtzBuiltin = fun_ [date, time, string] datetime
 toDatetimeBuiltin :: Type' Resolved
 toDatetimeBuiltin = fun_ [string] (maybeType datetime)
 
+datetimeFromTextBuiltin :: Type' Resolved
+datetimeFromTextBuiltin = fun_ [string, string] (maybeType datetime)
+
 -- TIMEZONE (nullary → STRING)
 
 timezoneBuiltin :: Type' Resolved
@@ -768,6 +772,9 @@ datetimeFromDtzInfo = KnownTerm datetimeFromDtzBuiltin Computable
 toDatetimeInfo :: CheckEntity
 toDatetimeInfo = KnownTerm toDatetimeBuiltin Computable
 
+datetimeFromTextInfo :: CheckEntity
+datetimeFromTextInfo = KnownTerm datetimeFromTextBuiltin Computable
+
 -- TIMEZONE (nullary → STRING)
 
 timezoneInfo :: CheckEntity
@@ -949,6 +956,7 @@ initialEnvironment =
     , (rawName datetimeTzNameName, [datetimeTzNameUnique])
     , (rawName datetimeFromDTZName, [datetimeFromDTZUnique])
     , (rawName toDatetimeName,   [toDatetimeUnique  ])
+    , (rawName datetimeFromTextName, [datetimeFromTextUnique])
     -- TIMEZONE
     , (rawName timezoneName,     [timezoneUnique    ])
     ]
@@ -1052,6 +1060,7 @@ initialEntityInfo =
     , (datetimeTzNameUnique, (datetimeTzNameName, datetimeTzNameInfo))
     , (datetimeFromDTZUnique, (datetimeFromDTZName, datetimeFromDtzInfo))
     , (toDatetimeUnique,   (toDatetimeName,   toDatetimeInfo  ))
+    , (datetimeFromTextUnique, (datetimeFromTextName, datetimeFromTextInfo))
     -- TIMEZONE
     , (timezoneUnique,     (timezoneName,     timezoneInfo    ))
     ]

@@ -1,0 +1,26 @@
+-- A REFUSE is no answer.
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may sign` age MEANS
+  IF age LESS THAN 18
+  THEN REFUSE "minors are not covered"
+  ELSE FALSE
+
+-- one that calls it can be TRUE no more than it is
+GIVEN age IS A NUMBER
+      `has a witness` IS A BOOLEAN
+GIVETH A BOOLEAN
+`may sign before a witness` age `has a witness` MEANS `may sign` age AND `has a witness`
+
+-- nothing to find: it is TRUE for some
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may vote` age MEANS
+  IF age LESS THAN 18
+  THEN REFUSE "minors are not covered"
+  ELSE age LESS THAN 150
+
+-- nothing to find: it says no more than that it is not covered
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may marry` age MEANS REFUSE "marriage is not covered"

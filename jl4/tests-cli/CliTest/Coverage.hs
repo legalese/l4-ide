@@ -21,8 +21,9 @@ coverageFixture n = fixtureDir </> "coverage" </> (n <> ".l4")
 
 coverageNames :: [String]
 coverageNames =
-  [ "assume", "bands", "countdown", "guard-raises", "guarded-leaf", "io", "lazy-field"
-  , "many-bands", "no-condition", "or-leaves", "refuses", "unread", "varies" ]
+  [ "apart", "assume", "bands", "clock", "countdown", "dates", "guard-raises", "guarded-leaf", "in-answers", "io", "lazy-field", "leap-year"
+  , "local-helper", "long-list", "many-bands", "many-in-answers", "missing-days", "no-condition", "no-value", "or-leaves", "parts", "refuses", "type-input", "unread"
+  , "values", "varies" ]
 
 fixtures :: [FilePath]
 fixtures = map coverageFixture coverageNames
@@ -50,6 +51,73 @@ spec bin = describe "l4 coverage" $ do
     sout `shouldSatisfy` ("1 decision covered: 4 buckets, 3 witnessed, 1 impossible" `isInfixOf`)
     -- the solver whose claim the impossible bucket is
     sout `shouldSatisfy` ("solver: Z3 version" `isInfixOf`)
+
+  it "shows the two values between which a condition changes, of a date, a number or a time" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "dates"]
+    code `shouldBe` ExitSuccess
+    forM_ ["c1", "c2"] \c -> sout `shouldSatisfy` (("the edge of " <> c <> ", at ") `isInfixOf`)
+    let edgesOf' name = map (\d -> [ [ (field "is" v, stringAt "answer" v) | v <- arrayAt "between" e ] | e <- arrayAt "edges" d ]) . decisionsIn . snd <$> coverageJson [coverageFixture name]
+    -- the last day is in time, and the next is not: whatever dates were found
+    dates <- edgesOf' "dates"
+    take 1 (concat dates) `shouldBe` [[(Just (Bool True), Just "\"in time\""), (Just (Bool False), Just "\"late\"")]]
+    map length dates `shouldBe` [2, 1, 2, 2]
+    bands <- edgesOf' "bands"
+    take 2 (concat bands) `shouldBe`
+      [ [(Just (Bool False), Just "0.25"), (Just (Bool True), Just "0.4")], [(Just (Bool False), Just "0.1"), (Just (Bool True), Just "0.25")] ]
+    -- the nearest, and not midnight, where it is no longer after 9 either
+    (_, clock, _) <- l4 ["coverage", coverageFixture "clock"]
+    forM_ ["08:59:59 Asia/Singapore  F  gives \"closed\"", "09:00:00 Asia/Singapore  T  gives", "31 October 2012 16:59:59 Asia/Singapore  F", "31 October 2012 17:00:00 Asia/Singapore  T"] \said ->
+      clock `shouldSatisfy` (said `isInfixOf`)
+
+  it "takes the time for one more input, so that a rule about TODAY has both its sides" $ withZ3 $ do
+    (code, env) <- coverageJson [coverageFixture "clock"]
+    code `shouldBe` ExitSuccess
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d, s /= "witnessed" ] `shouldBe` []
+
+  it "takes TODAY for the day it is said to be, in the file's time zone" $ withZ3 $ do
+    forM_ [("2026-05-01T00:00:00Z", "1 May 2008 "), ("2025-12-31T17:00:00Z", "1 January 2008 ")] \(now, birthday) -> do
+      (_, sout, _) <- l4 ["coverage", coverageFixture "clock", "--fixed-now", now]
+      -- the last birthday of an adult, and the first of one who is not
+      [ l | l <- lines sout, ("date of birth = " <> birthday) `isInfixOf` l ]
+        `shouldSatisfy` any ("gives TRUE" `isInfixOf`)
+      sout `shouldNotSatisfy` ("TODAY = " `isInfixOf`)
+
+  -- However the rule is written: with the library, by the calendar, or so that a
+  -- missing day runs on into the next month.
+  it "says which days have the same last day, as one of them is missing in some months" $ withZ3 $ do
+    (_, env) <- coverageJson [coverageFixture "missing-days"]
+    let -- a day without its year, of a date, a moment, or the first in a record
+        day = unwords . take 2 . dropWhile (`elem` ["Claim", "OF"]) . words
+        valueOf e v = maybe "" day (stringAt (fromMaybe "" (stringAt "input" e)) =<< field "inputs" v)
+        alike e = ([ day d | Just d <- map stringValue (maybe [] (arrayAt "values") (field "for" e)) ], [ valueOf e v | v <- arrayAt "between" e ])
+        january = ["28 January", "29 January", "30 January", "31 January"]
+    [ (n, map alike (arrayAt "sameEdges" d)) | d <- decisionsIn env, Just n <- [stringAt "name" d], not (null (arrayAt "sameEdges" d)) ] `shouldBe`
+      [ ("`of age`", [(["28 February", "29 February"], ["27 February", "28 February"])])
+      , ("`of age by the calendar`", [(["29 February", "1 March"], ["28 February", "1 March"])])
+      , ("`of age today`", [(["28 February", "29 February"], ["27 February", "28 February"])])
+      , ("`within a month`", [(january, ["28 February", "1 March"])])
+      , ("`within a month that runs on`", [(["31 January", "3 February"], ["3 March", "4 March"])])
+      , ("`within a month, or on the next working day`", [(january <> ["1 February", "2 February"], ["2 March", "3 March"])])
+      -- a leap year, and what is moved is the record with both days
+      , ("`answered within a month`", [(drop 1 january, ["29 January", "29 January"])])
+      , ("`received within a month`", [(drop 1 january, ["29 February", "1 March"])]) ]
+    -- and what depends on such a day is said where no days show it, only there
+    [ n | d <- decisionsIn env, Just n <- [stringAt "name" d], Just (Object _) <- [field "missingDay" d] ] `shouldBe` ["`in the month of the birthday or later`"]
+
+  it "says so in words, with the day before and the day after" $ withZ3 $ do
+    (_, sout, _) <- l4 ["coverage", coverageFixture "missing-days"]
+    sout `shouldSatisfy` ("c1 changes on the same day for the notice = 28 January 2025 to 31 January 2025\n      the reply = 28 February 2025  T  gives \"in time\"\n      the reply = 1 March 2025      F  gives \"late\"" `isInfixOf`)
+
+  it "says where it matters how a missing day is counted, where no days show it" $ withZ3 $ do
+    (_, sout, _) <- l4 ["coverage", coverageFixture "missing-days", "--decision", "in the month of the birthday or later"]
+    sout `shouldSatisfy` ("c1 depends on a day that does not exist, at born = 29 February " `isInfixOf`)
+    sout `shouldSatisfy` ("counts as the last day of the month; FALSE, if it counted as the first day of the next month" `isInfixOf`)
+
+  -- An example that is easier to read takes the place of the solver's only where
+  -- the evaluator agrees with it, too.
+  it "keeps the example a solver found where an easier one is none" $ withZ3 $ do
+    (_, env) <- coverageJson [coverageFixture "dates", "--decision", "there are so many later days"]
+    [ s | d <- decisionsIn env, (_, s, _) <- bucketsOf d ] `shouldBe` replicate 4 "witnessed"
 
   -- Three leaves in one condition: every combination of the four cover
   -- points is its own bucket, and each is realised by a candidate input.
@@ -103,16 +171,63 @@ spec bin = describe "l4 coverage" $ do
     sout' `shouldNotSatisfy` ("more impossible" `isInfixOf`)
     length (filter isImpossibleRow (lines sout')) `shouldBe` 502
 
-  -- A leaf that raises where its condition is decided without reaching it:
-  -- the decision is covered by its conditions as written, says so, and the
-  -- status says it is not the finer report.
-  it "covers a decision by its conditions as written, and exits 3, where a leaf raises behind its guard" $ withZ3 $ do
+  -- A condition that raises, REFUSEs or is about what is not there has no value
+  -- at that input, and the input is in a row that says so.
+  it "gives an input at which a condition has no value a row of its own" $ withZ3 $ do
+    let rows = tableOf . lines
     (code, sout, _) <- l4 ["coverage", coverageFixture "guarded-leaf"]
-    code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("covered by its conditions as written" `isInfixOf`)
-    sout `shouldSatisfy` ("instalments = 0" `isInfixOf`)
+    code `shouldBe` ExitSuccess
+    [ r | r <- rows sout, "–" `elem` fst r ] `shouldBe` [(["T", "–", "F"], "witnessed instalments = 0 gives FALSE")]
+    sout `shouldSatisfy` ("–  the condition has no value there" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "guarded-leaf"]
-    map (stringAt "level") (decisionsIn env) `shouldBe` [Just "rung"]
+    map (stringAt "level") (decisionsIn env) `shouldBe` [Just "leaf"]
+    [ (map fst ws, answer) | d <- decisionsIn env, b <- arrayAt "buckets" d, Null `elem` arrayAt "assignment" b
+                           , let ws = [ (ins, ()) | w <- arrayAt "witnesses" b, Just o <- [field "inputs" w], let ins = objectStrings o ]
+                           , let answer = [ a | w <- arrayAt "witnesses" b, Just a <- [stringAt "answer" w] ] ]
+      `shouldBe` [([[("instalments", "0")]], ["FALSE"])]
+    (_, guards, _) <- l4 ["coverage", coverageFixture "guard-raises"]
+    [ r | r <- rows guards, "–" `elem` fst r ] `shouldBe` [(["T", "–"], "witnessed x = 0 gives 1")]
+
+  it "says so for a field that is not there, and for a rule that REFUSEs, and takes no REFUSE for a condition" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "no-value"]
+    code `shouldBe` ExitSuccess
+    [ r | r <- tableOf (lines sout), "–" `elem` fst r ] `shouldBe`
+      [ (["T", "–"], "witnessed seats = 0 gives \"none\"")
+      , (["F", "–", "T"], "witnessed ticket = Pass OF 0 gives FALSE (+3 more)")
+      , (["T", "–"], "witnessed year = 0 gives FALSE (+1 more)")
+      , (["F", "–"], "witnessed year = 0 gives a refusal: no fee is known before 2000 (+1 more)") ]
+    sout `shouldNotSatisfy` ("c1  REFUSE" `isInfixOf`)
+    sout `shouldNotSatisfy` ("c2  REFUSE" `isInfixOf`)
+
+  it "knows which remainders of one number go together" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "leap-year"]
+    code `shouldBe` ExitSuccess
+    [ cells | (cells, said) <- tableOf (lines sout), said == "impossible" ] `shouldBe`
+      map (map pure) ["TFT", "FTT", "FTF", "FFT"]
+
+  -- What an answer branches on is a condition of the decision too.
+  it "covers the conditions in answers, in ELSE IFs, in sums and in the definitions an answer reads" $ withZ3 $ do
+    (code, env) <- coverageJson [coverageFixture "in-answers"]
+    code `shouldBe` ExitSuccess
+    [ (name, map (stringAt "text") (arrayAt "coverPoints" d)) | d <- decisionsIn env, Just name <- [stringAt "name" d] ] `shouldBe`
+      [ ("`the entry fee`", map Just ["age LESS THAN 6", "age LESS THAN 18", "member"])
+      , ("`the bill`", [Just "late"])
+      , ("`which are high`", map Just ["a GREATER THAN 0", "`is high` (a GREATER THAN 7)", "`is high` (b GREATER THAN 7)"])
+      , ("`is overdue`", [Just "`brought back` GREATER THAN (lent PLUS 21)"]) ]
+    map (stringAt "level") (decisionsIn env) `shouldBe` replicate 4 (Just "leaf")
+
+  it "leaves out the conditions in the answers where they are too many, names them, and exits 3" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "many-in-answers"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("covered without the conditions in its answers: 13 separate conditions, past the limit of 12" `isInfixOf`)
+    sout `shouldSatisfy` ("left out: n EQUALS 1, n EQUALS 2," `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "many-in-answers"]
+    [ (stringAt "level" d, length (arrayAt "conditionsLeftOut" d)) | d <- decisionsIn env ] `shouldBe` [(Just "outside answers", 12)]
+
+  it "covers a rule that takes a type" $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "type-input"]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("1 decision covered: 2 buckets, 2 witnessed" `isInfixOf`)
 
   -- Without a solver the impossible bucket is neither reached nor proved, and
   -- a script must not read that as covered.
@@ -128,15 +243,6 @@ spec bin = describe "l4 coverage" $ do
     (code, _, serr) <- run (Just env) ["coverage", coverageFixture "bands"]
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
-
-  -- At x = 0 a later guard raises where an earlier one decides: no
-  -- combination holds that input, and the solver would call the earlier
-  -- guard's combinations impossible.
-  it "does not cover a decision whose split would lose an input it answers at" $ withZ3 $ do
-    (code, sout, _) <- run Nothing ["coverage", "--color", "never", coverageFixture "guard-raises"]
-    code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("a condition raises or refuses at x = 0, where the decision still answers" `isInfixOf`)
-    sout `shouldNotSatisfy` (any isImpossibleRow . lines)
 
   it "asks the solver again before it calls a combination impossible on a cautious reading of a record" $ withZ3 $ do
     (code, env) <- coverageJson [coverageFixture "lazy-field"]
@@ -179,9 +285,72 @@ spec bin = describe "l4 coverage" $ do
   it "names the inputs that no condition reads" $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "unread"]
     code `shouldBe` ExitSuccess
-    sout `shouldSatisfy` ("not read by any condition, so tried at one value: income" `isInfixOf`)
+    sout `shouldSatisfy` ("not read by any condition below, so tried at one value: income" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "unread"]
     [ map stringValue (arrayAt "inputsNoConditionReads" d) | d <- decisionsIn env ] `shouldBe` [[Just "income"]]
+
+  -- A test in a part that has inputs of its own is asked for each value it is
+  -- given, so an input of the decision has no row for it.
+  it "names the conditions it does not count, in a local rule or a function written out in place, and exits 3" do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "apart"]
+    code `shouldBe` ExitFailure 3
+    forM_
+      [ "left out, in a local definition or function with inputs of its own: n GREATER THAN 100"
+      , "left out, in a local definition or function with inputs of its own: p GREATER THAN 200"
+      , "`the band`  21:1  every condition is in a local definition or function with inputs of its own"
+      , "2 with a condition left out; 1 decision not covered" ] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "apart"]
+    [ map stringValue (arrayAt "conditionsLeftOut" d) | d <- decisionsIn env ] `shouldBe` [[Just "n GREATER THAN 100"], [Just "p GREATER THAN 200"], []]
+
+  -- What a list rule gives is known for 20 items. Where a longer list may leave
+  -- a condition without a value, the row for that is not passed over in silence;
+  -- where no list can, nothing is said.
+  it "says that a combination may be missing where a longer list may have it" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "long-list"]
+    code `shouldBe` ExitFailure 2
+    forM_ ["a combination with – may be missing: ", "`go` calls itself more than 20 times", "1 with a combination that may be missing"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "long-list"]
+    [ stringAt "mayBeMissing" d /= Nothing | d <- decisionsIn env ] `shouldBe` [True, False, False]
+    (_, deep, _) <- l4 ["coverage", "--depth", "30", coverageFixture "long-list"]
+    any ((== ["–"]) . take 1 . words) (lines deep) `shouldBe` True
+    -- where only a longer list has a combination, that is what the row says
+    forM_ ["what is undecided depends on:", "1 undecided"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    sout `shouldNotSatisfy` ("please report it" `isInfixOf`)
+    deep `shouldNotSatisfy` ("undecided" `isInfixOf`)
+
+  -- A helper in the decision's own WHERE is looked at as one outside it is.
+  it "notices that a helper in the decision's own WHERE may never end" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "local-helper"]
+    code `shouldBe` ExitFailure 3
+    sout `shouldSatisfy` ("a recursion with no end?" `isInfixOf`)
+    (_, env) <- coverageJson [coverageFixture "local-helper"]
+    [ (stringAt "name" d, field "covered" d, stringAt "mayBeMissing" d) | d <- decisionsIn env ]
+      `shouldMatchList` [(Just "`the notice`", Just (Bool False), Nothing), (Just "`the stay`", Just (Bool True), Nothing)]
+
+  it "covers conditions on dates, text, MAYBE and lists, under a WHERE and in a CONSIDER, and names a field it ignored" $ withZ3 $ do
+    (code, sout, _) <- l4 ["coverage", coverageFixture "values"]
+    code `shouldBe` ExitSuccess
+    forM_
+      [ "c1  claim's `the day it was paid` IS NOTHING"
+      , "c2  claim's `the day it was paid` IS JUST day"
+      , "c3  day AT MOST Date 30 6 2026"
+      , "c1  `is old`"
+      , "c1  amounts IS EMPTY"
+      , "c1  `the total of` amounts GREATER THAN 1000"
+      , "4 decisions covered: 23 buckets, 15 witnessed, 8 impossible"
+      , "ignored, as no rule asked about reads it: `how it is scored`" ] \said ->
+        sout `shouldSatisfy` (said `isInfixOf`)
+
+  -- A file with an error is covered where it is sound, and says what is not.
+  it "leaves out what has an error and what reads it, names both, covers the rest, and exits 1" $ withZ3 $ do
+    (code, sout, serr) <- l4 ["coverage", coverageFixture "parts"]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("could not be checked in full" `isInfixOf`)
+    sout `shouldSatisfy` ("it reads `the wrong rule`, which is left out" `isInfixOf`)
+    sout `shouldSatisfy` ("1 decision covered: 2 buckets, 2 witnessed" `isInfixOf`)
+    (_, env) <- coverageJson ["--depth", "5", coverageFixture "parts"]
+    [ stringAt "name" l | l <- arrayAt "leftOut" env ] `shouldBe` map Just ["`the wrong rule`", "`reads the wrong rule`"]
+    intAt "depth" env `shouldBe` Just 5
 
   it "refuses a --decision that names nothing, exit 1" $ do
     (code, _, serr) <- l4 ["coverage", "--decision", "no such rule", coverageFixture "bands"]
@@ -211,7 +380,7 @@ spec bin = describe "l4 coverage" $ do
   it "does not cover a decision that reads an ASSUME, and says why" $ do
     (code, sout, _) <- l4 ["coverage", coverageFixture "assume"]
     code `shouldBe` ExitFailure 3
-    sout `shouldSatisfy` ("it reads an ASSUME, which a witness input cannot supply" `isInfixOf`)
+    sout `shouldSatisfy` ("it reads the ASSUME `the threshold`, which an input cannot supply: make it a GIVEN of the rule" `isInfixOf`)
     sout `shouldSatisfy` ("nothing covered; 1 decision not covered" `isInfixOf`)
     (_, env) <- coverageJson [coverageFixture "assume"]
     [ field "covered" d | d <- decisionsIn env ] `shouldBe` [Just (Bool False)]
@@ -252,6 +421,11 @@ isImpossibleRow :: String -> Bool
 isImpossibleRow l = case reverse (words l) of
   "impossible" : cells -> not (null cells) && all (`elem` ["T", "F"]) cells
   _ -> False
+
+-- | The rows of the text report: what each condition is, and the rest of the
+-- line.
+tableOf :: [String] -> [([String], String)]
+tableOf ls = [ (cells, unwords rest) | l <- ls, let (cells, rest) = span (`elem` ["T", "F", "–"]) (words l), not (null cells), rest /= [], take 1 rest /= ["the"] ]
 
 -- | Each bucket of a decision in a coverage JSON report: its assignment, its
 -- status, and its witnesses, each with its inputs and the decision's answer.

@@ -13,9 +13,10 @@ import Test.Hspec
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 
-import L4.Prove.Lower (Obligation (..), Sort (..), proofSampleValues)
+import L4.Prove.Lower (Obligation (..), Sort (..))
 import L4.Prove.Sample (numberOrder)
 import L4.Prove.Smt
+import L4.Prove.Values (proofSampleValues)
 import L4.Syntax (Expr (..), Lit (..))
 
 spec :: Spec
@@ -69,7 +70,11 @@ spec = describe "L4.Prove.Smt" $ do
   -- Audit of #784: the unsat-side spot check sampled 0 and +-1 only, all
   -- whole, so an encoding defect behind an ISINTEGER guard passed it.
   it "samples zero and a half, then the numbers a rule writes, then the other fractions and the whole numbers beside them" $ do
-    let ob = Obligation [] [] Map.empty Nothing [0, 10] Set.empty
+    let asking numbers = Obligation
+          { obPreamble = [], obOrder = [], obPast = Set.empty, obFree = [], obDatatypes = Map.empty, obZone = Nothing, obUnread = Set.empty, obIgnored = [], obGaps = []
+          , obDepth = 20, obDeep = False, obRefuses = False, obCautious = False, obNonLinear = Nothing
+          , obLiterals = numbers, obDates = [], obTexts = [], obTextOrder = False, obReached = Set.empty }
+        ob = asking [0, 10]
         nums xs = [ r | Lit _ (NumericLit _ r) <- xs ]
         proofNums = nums (proofSampleValues ob SReal)
     proofNums `shouldSatisfy` (\ns -> all (`elem` ns) [1 / 2, -1 / 2, 21 / 2, 19 / 2, 5, 0, 10, 9, 11, -1, 1])
@@ -78,7 +83,7 @@ spec = describe "L4.Prove.Smt" $ do
     drop 9 proofNums `shouldBe` [1, 9, 11, 21 / 2, 19 / 2, 5]
     -- the order is 'numberOrder' of the numbers written, whatever their count
     -- (its guarantees are tested in ProveSampleSpec)
-    let many = Obligation [] [] Map.empty Nothing (map fromInteger [1000, 2000 .. 70000]) Set.empty
+    let many = asking (map fromInteger [1000, 2000 .. 70000])
     nums (proofSampleValues many SReal) `shouldBe` numberOrder (map fromInteger [1000, 2000 .. 70000])
     take 5 (nums (proofSampleValues many SReal)) `shouldBe` [0, 1 / 2, 1000, 70000, 35000]
 

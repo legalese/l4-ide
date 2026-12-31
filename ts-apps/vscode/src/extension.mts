@@ -44,12 +44,17 @@ import {
   ToggleSimplify,
   EvalDirectiveResultRequestType,
   EmbeddedLibraryRequestType,
+  GetRequiredUpdate,
+  RequiredUpdateChanged,
+  RequestRequiredUpdate,
   makeLspRelayRequestType,
   type DirectiveResult,
+  type DutyTreeTarget,
   type SrcPos,
 } from 'jl4-client-rpc'
 import { cmdRenderResult } from './commands.js'
 import { AskMePanel, cmdAskMe } from './ask-panel.js'
+import { DutyTreePanel, cmdDutyTree } from './duty-tree-panel.js'
 import { RuleTabs } from './rule-tabs.js'
 import {
   EMBEDDED_LIBRARY_SCHEME,
@@ -62,6 +67,7 @@ import {
   sidebarWebviewFrontend,
   initializeSidebarMessenger,
 } from './sidebar-provider.js'
+import { RequiredUpdate } from './required-update.js'
 import { AuthManager } from './auth.js'
 import { ServiceClient } from './service-client.js'
 import {
@@ -336,6 +342,16 @@ export async function activate(context: ExtensionContext) {
     )
   )
 
+  // The Duty tree tab ("Duty tree" lens of a contract rule and of a #TRACE)
+  const dutyTreePanel = new DutyTreePanel(context, () => client, outputChannel)
+  context.subscriptions.push(
+    vscode.commands.registerCommand(
+      cmdDutyTree,
+      (verDocId: { uri: string }, target: DutyTreeTarget) =>
+        dutyTreePanel.open(verDocId.uri, target)
+    )
+  )
+
   // Track open inspector sections so we can push live updates when the file changes.
   // Key: directiveId (e.g. "file:///foo.l4:42:1")
   // Value: info needed to re-request the result from the LSP
@@ -451,6 +467,7 @@ export async function activate(context: ExtensionContext) {
             event.document
           )
         askMePanel.documentChanged(verDocId)
+        dutyTreePanel.documentChanged()
         ruleTabs.documentChanged(verDocId)
         await vscode.commands.executeCommand('l4.visualize', verDocId)
       },
@@ -578,11 +595,13 @@ export async function activate(context: ExtensionContext) {
     vscode.window.onDidChangeActiveColorTheme(() => {
       panelManager.refreshTokenColors()
       ruleTabs.refreshTokenColors()
+      dutyTreePanel.refreshTokenColors()
     }),
     vscode.workspace.onDidChangeConfiguration((e) => {
       if (colorSettings.some((s) => e.affectsConfiguration(s))) {
         panelManager.refreshTokenColors()
         ruleTabs.refreshTokenColors()
+        dutyTreePanel.refreshTokenColors()
       }
     })
   )
@@ -901,6 +920,90 @@ export async function activate(context: ExtensionContext) {
     outputChannel
   )
 
+  // A minor or major version behind the Marketplace: the sidebar's footer
+  // asks for the update.
+  const requiredUpdate = new RequiredUpdate({
+    installed: extensionVersion,
+    editor: {
+      version: vscode.version,
+      platform: `${process.platform}-${process.arch}`,
+    },
+    fetchPublished: async () => {
+      const res = await fetch(
+        `https://marketplace.visualstudio.com/_apis/public/gallery/vscode/${context.extension.id.replace('.', '/')}/latest`,
+        {
+          headers: { Accept: 'application/json;api-version=7.2-preview.1' },
+          signal: AbortSignal.timeout(15_000),
+        }
+      )
+      if (!res.ok) throw new Error(`HTTP ${res.status}`)
+      return res.json()
+    },
+    install: async () => {
+      await vscode.commands.executeCommand(
+        'workbench.extensions.installExtension',
+        context.extension.id
+      )
+    },
+    // VS Code keeps each version in a folder of its own, side by side:
+    // `legalese.l4-vscode-1.7.126`, with the platform after it if it has one.
+    versionsOnDisk: async () => {
+      const prefix = `${context.extension.id.toLowerCase()}-`
+      const folders = await fs.promises.readdir(
+        path.dirname(context.extensionPath)
+      )
+      return folders
+        .filter((name) => name.toLowerCase().startsWith(prefix))
+        .map((name) => name.slice(prefix.length))
+    },
+    reloadedFrom: {
+      get: () => context.globalState.get<string>('requiredUpdate.reloadedFrom'),
+      set: async (version) => {
+        await context.globalState.update('requiredUpdate.reloadedFrom', version)
+      },
+    },
+    // Restarting the extension host alone would start the old version again.
+    reloadWindow: async () => {
+      await vscode.commands.executeCommand('workbench.action.reloadWindow')
+    },
+    stepChanged: (step) => {
+      if (!sidebarProvider.getView()) return
+      sidebarMessenger.sendNotification(
+        RequiredUpdateChanged,
+        sidebarWebviewFrontend,
+        { step }
+      )
+    },
+    installFailed: (reason) => {
+      const download = 'Download from GitHub'
+      void vscode.window
+        .showErrorMessage(
+          `The L4 Tools update could not be installed: ${reason}`,
+          download
+        )
+        .then((choice) => {
+          if (choice !== download) return
+          void vscode.env.openExternal(
+            vscode.Uri.parse(
+              'https://github.com/legalese/l4-ide/releases/latest'
+            )
+          )
+        })
+    },
+    log: (line) => outputChannel.appendLine(line),
+  })
+  sidebarMessenger.onRequest(GetRequiredUpdate, () => ({
+    step: requiredUpdate.step,
+  }))
+  sidebarMessenger.onNotification(RequestRequiredUpdate, () => {
+    void requiredUpdate.proceed()
+  })
+  context.subscriptions.push(requiredUpdate)
+  // An extension run from source can't be updated from the Marketplace.
+  if (context.extensionMode === vscode.ExtensionMode.Production) {
+    requiredUpdate.start()
+  }
+
   // The "Show deploy preview" lens: the sidebar's Deploy tab, on that rule's card.
   context.subscriptions.push(
     vscode.commands.registerCommand(
@@ -1110,6 +1213,7 @@ export async function activate(context: ExtensionContext) {
     }
   }
   askMePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
+  dutyTreePanel.onDidBecomeActive((file) => void showFileInSidebar(file))
   onDecisionGraphActive = (file) => void showFileInSidebar(file)
   ruleTabs.onDidBecomeActive((file) => void showFileInSidebar(file))
 
@@ -1142,6 +1246,7 @@ export async function activate(context: ExtensionContext) {
     const ruleFile = doc
       ? undefined
       : (askMePanel.activeFile() ??
+        dutyTreePanel.activeFile() ??
         (panelManager.getPanel()?.active ? vizFile : undefined) ??
         ruleTabs.activeFile())
     if (ruleFile) {

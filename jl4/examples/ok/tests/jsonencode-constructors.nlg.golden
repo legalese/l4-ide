@@ -1,0 +1,14 @@
+`JSONENCODE` with `payment` with 5
+`JSONENCODE` with `refund` with 5 and damaged
+`JSONENCODE` with `waiver`
+`JSONENCODE` with list of `payment` with 5, `waiver` and `refund` with 5 and damaged
+`JSONENCODE` with `Invoice` where `number` is 7 and `settled with` is `JUST` with `payment` with 5
+`JSONENCODE` with `flat fee` with 5
+`JSONENCODE` with `take` with `payment` with 5
+`JSONENCODE` with `LEFT` with `payment` with 5
+`JSONENCODE` with `the "nick" name` with Al
+`settlements in` with `JSONENCODE` with list of `payment` with 5, `waiver` and `refund` with 5 and damaged is equal to `RIGHT` with list of `payment` with 5, `waiver` and `refund` with 5 and damaged
+`invoice in` with `JSONENCODE` with `Invoice` with 7 and `JUST` with `payment` with 5 is equal to `RIGHT` with `Invoice` with 7 and `JUST` with `payment` with 5
+`fee in` with `JSONENCODE` with `flat fee` with 5 is equal to `RIGHT` with `flat fee` with 5
+`pick in` with `JSONENCODE` with `take` with `payment` with 5 is equal to `RIGHT` with `take` with `payment` with 5
+`nickname in` with `JSONENCODE` with `the "nick" name` with Al is equal to `RIGHT` with `the "nick" name` with Al

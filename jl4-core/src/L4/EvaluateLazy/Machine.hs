@@ -37,11 +37,12 @@ module L4.EvaluateLazy.Machine
 , parseDateText
 , parseTimeText
 , parseDatetimeText
--- * The string readers JSONDECODE reads a DATE, a TIME and a DATETIME with,
--- for callers that must read what it reads (jl4-service's direct path).
+, givenDatetime
+-- * The string readers JSONDECODE reads a DATE and a TIME with, for callers
+-- that must read what it reads (jl4-service's direct path). A DATETIME it reads
+-- as TODATETIME does.
 , jsonDateText
 , jsonTimeText
-, jsonDatetimeText
 -- * A JSON value in an error message, as JSONDECODE's errors write it.
 , jsonForMessage
 , Config (..)
@@ -71,7 +72,6 @@ import qualified Base.Map as Map
 import qualified Base.Set as Set
 import Control.Concurrent
 import System.Environment (lookupEnv)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
@@ -101,6 +101,7 @@ import L4.Parser.SrcSpan (SrcRange)
 import L4.Print hiding (tryLoadTZ, tryLoadTZPure, formatDateTimeIso)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TypeCheck.Types (EntityInfo)
 import L4.EvaluateLazy.ContractFrame
 import L4.EvaluateLazy.DeonticStep hiding (Branch)
@@ -110,6 +111,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
+import L4.Utils.Calendar (calendarDay, formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import Text.Read (readMaybe)
 import qualified Data.IntMap.Strict as IntMap
@@ -166,6 +168,8 @@ data Frame =
   | JsonEncodeListFrame [Text] {- -} Reference Bool -- accumulated JSON strings, tail reference, expecting_tail (True = next value is tail, False = next value is element)
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
+  | JsonEncodeEvent1 {- -} Reference Reference Reference -- party, action and time of an event; waiting for the party
+  | JsonEncodeEvent2 Reference {- -} Reference Reference -- the same; waiting for the action
   deriving stock Show
 
 -- ----------------------------------------------------------------------------
@@ -197,6 +201,7 @@ data EvalState =
     , safeMode   :: !Bool          -- when True, HTTP operations return errors
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
+    , maxObligations :: !Int       -- see 'maximumObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , reofferedEvents :: !(IORef (Map Address Reoffered))
@@ -1715,8 +1720,27 @@ sameObject a b = do
 -- | The residual @l op r@ (NOTE [One residual for the same operand twice]).
 -- The environment is not part of it, because an operand already evaluated
 -- ('Right') never reads it.
+--
+-- One with more than 'maximumObligations' in force raises. They are counted as
+-- a reader would, each as often as it is listed: a HENCE or LEST that leads
+-- back to two obligations doubles that each time round, though what the machine
+-- holds is shared and stays small.
 internResidual :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
 internResidual env op l r = do
+  residual <- residualOf env op l r
+  most <- asks (.maxObligations)
+  when (exceeds most [residual]) $ userException (TooManyObligations most)
+  pure residual
+ where
+  exceeds :: Int -> [WHNF] -> Bool
+  exceeds left = \ case
+    [] -> False
+    ValObligation {} : more -> left == 0 || exceeds (left - 1) more
+    ValROp _ _ a b : more -> exceeds left (toList a <> toList b <> more)
+    _ : more -> exceeds left more
+
+residualOf :: Environment -> RBinOp -> WHNF -> WHNF -> Eval WHNF
+residualOf env op l r = do
   memoR <- asks (.contractMemo)
   liftIO do
     l' <- Control.Exception.evaluate l
@@ -2403,7 +2427,7 @@ backward val = withPoppedFrame $ \ case
             -- All fields encoded! Build the final JSON object
             -- Note: acc is in reverse order, so reverse it
             let allPairs = reverse newAcc
-                jsonFields = map (\(fname, fval) -> "\"" <> fname <> "\":" <> fval) allPairs
+                jsonFields = map (\(fname, fval) -> "\"" <> escapeJson fname <> "\":" <> fval) allPairs
                 jsonObject = "{" <> Text.intercalate "," jsonFields <> "}"
             continueBackward $ ValString jsonObject
           ((nextFieldName, nextFieldRef):rest) -> do
@@ -2414,6 +2438,15 @@ backward val = withPoppedFrame $ \ case
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
+  Just (JsonEncodeEvent1 party act time) -> do
+    party' <- nobodyAsNothing val party
+    pushFrame (JsonEncodeEvent2 party' act time)
+    continueRef act
+  Just (JsonEncodeEvent2 party act time) -> do
+    act' <- nobodyAsNothing val act
+    pushFrame (JsonEncodeConstructorFrame [] "party" [("action", act'), ("at", time)])
+    pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
+    continueRef party
   Just (UpdateThunk _ rf) -> do
     updateThunkToWHNF rf val
     continueBackward val
@@ -3160,10 +3193,15 @@ expectInteger op n = do
     Nothing -> userException (NotAnInteger op n)
     Just i -> pure i
 
+-- | A number as a place in a text. One too long for an Int is a place past
+-- every text, and not the one it comes to as an Int.
+placeInText :: Rational -> Int
+placeInText = fromInteger . max (toInteger (minBound :: Int)) . min (toInteger (maxBound :: Int)) . floor
+
 expectWhole :: Text -> Rational -> Machine Integer
 expectWhole label n =
   case isInteger n of
-    Nothing -> internalException $ RuntimeTypeError label
+    Nothing -> userException $ UserError $ label <> ", but got: " <> prettyRatio n
     Just i -> pure i
 
 -- | Extract field names from a constructor's function type
@@ -3223,6 +3261,10 @@ encodeValueToJson = \case
     | otherwise -> pure $ Text.pack $ show (fromRational n :: Double)
   ValBool True -> pure "true"
   ValBool False -> pure "false"
+  -- "2026-01-31", "10:30:00", and the instant in UTC, "2026-01-31T02:30:00Z"
+  ValDate day -> pure $ aesonText day
+  ValTime tod -> pure $ aesonText tod
+  ValDateTime utc _tzName -> pure $ aesonText utc
   ValNil -> pure "[]"
   ValCons _x _xs ->
     -- This should not be reached as lists are handled in runBuiltin with frames
@@ -3241,23 +3283,25 @@ encodeValueToJson = \case
       nameToText (TypeCheck.getName conRef)
   val -> internalException $ RuntimeTypeError $ "Cannot encode value to JSON: " <> prettyLayout val
   where
-    escapeJson :: Text -> Text
-    escapeJson = Text.concatMap \case
-      '"' -> "\\\""
-      '\\' -> "\\\\"
-      '\n' -> "\\n"
-      '\r' -> "\\r"
-      '\t' -> "\\t"
-      c -> Text.singleton c
+    aesonText :: Aeson.ToJSON a => a -> Text
+    aesonText = TE.decodeUtf8 . BSL.toStrict . Aeson.encode
+
+-- | The text of a JSON string or of an object's key, without its quotes.
+escapeJson :: Text -> Text
+escapeJson = Text.concatMap \case
+  '"' -> "\\\""
+  '\\' -> "\\\\"
+  '\n' -> "\\n"
+  '\r' -> "\\r"
+  '\t' -> "\\t"
+  c -> Text.singleton c
 
 -- | Decode JSON string to L4 value wrapped in EITHER
 -- Returns LEFT errorMsg on parse error, RIGHT value on success
 -- | Type-directed JSON decoding - uses type information to construct proper records
 decodeJsonToValueTyped :: Text -> Type' Resolved -> Machine WHNF
 decodeJsonToValueTyped jsonStr ty = do
-  let jsonBytes :: BS.ByteString
-      jsonBytes = TE.encodeUtf8 jsonStr
-  case Aeson.eitherDecodeStrict' jsonBytes of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -3328,6 +3372,30 @@ jsonValueToWHNFTyped jsonValue ty0 = do
                   _ -> Nothing
           _ -> Nothing
 
+    -- An EVENT is read in the form JSONENCODE writes. One with neither a party
+    -- nor an action is a WAITUNTIL. One with only one of the two null is read
+    -- at the types of its party and its action, so it is refused, unless that
+    -- type is a MAYBE: read as an event that nobody acted in, a null left by a
+    -- mistake would go unnoticed.
+    TyApp _anno eventRef [partyType, actType]
+      | getUnique eventRef == TypeCheck.eventUnique ->
+        case jsonValue of
+          Aeson.Object obj
+            | Just Aeson.Null <- KeyMap.lookup "party" obj
+            , Just Aeson.Null <- KeyMap.lookup "action" obj -> do
+                party <- allocateValue ValNeverMatchesParty
+                act <- allocateValue ValNeverMatchesAct
+                at <- decodeFields [timeField] obj
+                pure $ ValConstructor TypeCheck.eventCRef (party : act : at)
+            | otherwise ->
+                ValConstructor TypeCheck.eventCRef
+                  <$> decodeFields [("party", partyType), ("action", actType), timeField] obj
+          _ ->
+            userException $ UserError $
+              "Expected an EVENT written {\"party\": ..., \"action\": ..., \"at\": ...} but got: " <> jsonForMessage jsonValue
+      where
+        timeField = ("at", TypeCheck.number)
+
     -- A declared type given types (Box OF NUMBER): read as the type is, with
     -- what it is given put in place of its parameters in each constructor's
     -- fields (review of #779, 2026-11-20: without them, every form of such a
@@ -3376,17 +3444,12 @@ jsonValueToWHNFTyped jsonValue ty0 = do
             _ -> userException $ UserError $
                   "Expected JSON string for TIME field but got: " <> jsonForMessage jsonValue
         "DATETIME" -> do
-          -- DATETIME fields in JSON should be ISO-8601 strings with timezone
+          -- DATETIME fields in JSON should be ISO-8601 strings
           case jsonValue of
             Aeson.String s -> do
-              case jsonDatetimeText s of
-                -- a zone named in the string is the value's; otherwise the
-                -- document's, as for one written with Z or an offset
-                Just (utc, Just (zone, _)) -> pure $ ValDateTime utc zone
-                Just (utc, Nothing) -> do
-                  tc <- getTemporalContext
-                  let tzName = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
-                  pure $ ValDateTime utc tzName
+              zone <- documentZone
+              readDatetimeText zone s >>= \case
+                Just datetime -> pure datetime
                 Nothing -> userException $ UserError $
                   "Could not parse datetime string '" <> s <> "'. Expected ISO-8601 format: YYYY-MM-DDTHH:MM:SSZ"
             _ -> userException $ UserError $
@@ -3505,6 +3568,18 @@ isRecordShaped typeName = \case
   [(_, conName, _)] -> nameToText (TypeCheck.getName conName) == nameToText (TypeCheck.getName typeName)
   _ -> False
 
+-- | Whether JSONENCODE writes the fields of a constructor, given the
+-- constructor's type, under its name: when its type is not a record. That is
+-- the form 'jsonValueToDeclared' reads.
+writtenTagged :: EntityInfo -> Type' Resolved -> Bool
+writtenTagged entityInfo conType = case conType of
+  Forall _ _ t -> writtenTagged entityInfo t
+  Fun _ _ t -> writtenTagged entityInfo t
+  TyApp _ tyRef _
+    | Just (typeName, _) <- Map.lookup (getUnique tyRef) entityInfo ->
+        not (isRecordShaped typeName (constructorsOf entityInfo tyRef))
+  _ -> False
+
 -- | A constructor's type with what its type is given put in place of the
 -- type's parameters: @Holding OF NUMBER@'s constructor @Holding@, of type
 -- @FOR ALL a. amount IS AN a -> Holding OF a@, has a field @amount@ of type
@@ -3602,9 +3677,14 @@ decodeConstructorFields :: Resolved -> Type' Resolved -> Aeson.Object -> Machine
 decodeConstructorFields conRef conType obj = do
   -- Extract BOTH field names AND types from the constructor type
   fieldNamesAndTypes <- extractFieldNamesAndTypes conType
-  -- Decode each field from the JSON object WITH TYPE INFORMATION
-  -- Note: We ignore extra fields in the JSON (Postel's Law)
-  fieldRefs <- forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
+  -- Construct the record with the decoded fields
+  ValConstructor conRef <$> decodeFields fieldNamesAndTypes obj
+
+-- | Decode each field from the JSON object WITH TYPE INFORMATION
+-- Note: We ignore extra fields in the JSON (Postel's Law)
+decodeFields :: [(Text, Type' Resolved)] -> Aeson.Object -> Machine [Reference]
+decodeFields fieldNamesAndTypes obj =
+  forM fieldNamesAndTypes $ \(fieldName, fieldType0) -> do
     -- a synonym for MAYBE is a MAYBE: expand before deciding
     fieldType <- expandTypeSynonyms fieldType0
     case KeyMap.lookup (Key.fromText fieldName) obj of
@@ -3620,8 +3700,6 @@ decodeConstructorFields conRef conType obj = do
         -- RECURSIVELY decode the field value WITH TYPE INFORMATION
         fieldWHNF <- jsonValueToWHNFTyped fieldValue fieldType
         allocateValue fieldWHNF
-  -- Construct the record with the decoded fields
-  pure $ ValConstructor conRef fieldRefs
 
 -- | A type with its synonyms expanded at the head, as far as they go. The
 -- checker records a synonym's body on its 'TypeCheck.KnownType'; a
@@ -3660,7 +3738,7 @@ jsonListToWHNFTyped (x:xs) elementType = do
 
 decodeJsonToValue :: Text -> Machine WHNF
 decodeJsonToValue jsonStr = do
-  case Aeson.eitherDecodeStrict' (TE.encodeUtf8 jsonStr) of
+  decodeJsonText jsonStr >>= \case
     Left err -> do
       -- Parse error: return LEFT errorMsg
       errorRef <- allocateValue (ValString (Text.pack err))
@@ -3687,6 +3765,27 @@ jsonValueToWHNF jsonValue = case jsonValue of
     -- Without type information, we can't properly construct typed records
     -- Return NOTHING to indicate we can't decode this
     pure $ ValConstructor TypeCheck.nothingRef []
+
+-- | JSON as aeson reads it, unless a number in it has a power of ten too long
+-- for a machine integer, which aeson reads as another power
+-- ('powerOverflows').
+decodeJsonText :: Text -> Machine (Either String Aeson.Value)
+decodeJsonText json = case overflowing json of
+  Just n -> userException $ UserError $ numberExpected <> ", but got: " <> n
+  Nothing -> pure (Aeson.eitherDecodeStrict' (TE.encodeUtf8 json))
+ where
+  overflowing t = case Text.uncons next of
+    Nothing -> Nothing
+    Just ('"', inside) -> overflowing (afterString inside)
+    _ | powerOverflows number -> Just number
+      | otherwise -> overflowing after
+   where
+    next = Text.dropWhile (\c -> c /= '"' && not (Char.isDigit c)) t
+    (number, after) = Text.span (\c -> Char.isDigit c || c `elem` ("+-.eE" :: String)) next
+  afterString t = case Text.uncons (Text.dropWhile (\c -> c /= '"' && c /= '\\') t) of
+    Just ('\\', escaped) -> afterString (Text.drop 1 escaped)
+    Just (_, after) -> after
+    Nothing -> ""
 
 -- | A JSON number, unless it is too long to write out ('fromScientific').
 jsonNumberToWHNF :: Aeson.Value -> Machine WHNF
@@ -3718,7 +3817,7 @@ runPost :: WHNF -> WHNF -> WHNF -> Machine Config
 runPost urlVal headersVal bodyVal = do
   safe <- getSafeMode
   if safe
-    then internalException (RuntimeTypeError "POST is disabled in safe mode (no HTTP requests allowed)")
+    then userException (RequestNotMade "POST")
     else do
       url <- expectString urlVal
       headersStr <- expectString headersVal
@@ -3796,39 +3895,23 @@ coerceToString val = case val of
         userException $ UserError $
           "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
-formatDateIso :: Time.Day -> Text
-formatDateIso day =
-  let (year, month, dayOfMonth) = Time.toGregorian day
-  in formatDateParts (fromIntegral year) (fromIntegral month) (fromIntegral dayOfMonth)
-
 isDateConstructor :: Resolved -> Bool
 isDateConstructor con =
   Text.toUpper (nameToText (TypeCheck.getName con)) == "DATE"
 
 runDateToString :: Rational -> Rational -> Rational -> Machine Config
 runDateToString dayNum monthNum yearNum = do
-  dayInt <- expectIntegerNamed "day" dayNum
-  monthInt <- expectIntegerNamed "month" monthNum
-  yearInt <- expectIntegerNamed "year" yearNum
+  dayInt <- expectWhole "Expected an integer day" dayNum
+  monthInt <- expectWhole "Expected an integer month" monthNum
+  yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
 
-expectIntegerNamed :: Text -> Rational -> Machine Integer
-expectIntegerNamed label n =
-  case isInteger n of
-    Just i -> pure i
-    Nothing ->
-      internalException $ RuntimeTypeError $
-        "Expected an integer " <> label <> " but got: " <> prettyRatio n
-
-formatDateParts :: Integer -> Integer -> Integer -> Text
-formatDateParts year month day =
-  pad 4 year <> "-" <> pad 2 month <> "-" <> pad 2 day
-  where
-    pad width v =
-      let raw = Text.textShow v
-      in if Text.length raw >= width
-           then raw
-           else Text.replicate (width - Text.length raw) "0" <> raw
+-- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
+-- which nobody acted in, is written as NOTHING is, null.
+nobodyAsNothing :: WHNF -> Reference -> Machine Reference
+nobodyAsNothing val part
+  | isJust (waitUntilPart val) = allocateValue (ValConstructor TypeCheck.nothingRef [])
+  | otherwise                  = pure part
 
 runBuiltin :: WHNF -> UnaryBuiltinFun -> Maybe (Type' Resolved) -> Machine Config
 runBuiltin es op mTy = do
@@ -3858,6 +3941,11 @@ runBuiltin es op mTy = do
             -- JUST wraps a single value, evaluate it and encode
             pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
             continueRef field
+        -- EVENT is builtin and its arguments have no names to take from its
+        -- type, so they are given here.
+        ValEvent party act time -> do
+          pushFrame (JsonEncodeEvent1 party act time)
+          continueRef party
         ValConstructor conRef fields -> do
           -- Encode record constructors as JSON objects with field names
           entityInfo <- getEntityInfo
@@ -3892,6 +3980,10 @@ runBuiltin es op mTy = do
                         jsonStr <- encodeValueToJson (ValString conName)
                         continueBackward $ ValString jsonStr
                       ((fn, fr):rest) -> do
+                        -- {"payment": {its fields}}, except for a record,
+                        -- which is its fields alone
+                        when (writtenTagged entityInfo conType) $
+                          pushFrame (JsonEncodeConstructorFrame [] (nameToText (TypeCheck.getName conRef)) [])
                         -- Start frame-based encoding of fields
                         -- The frame stores: accumulated pairs, current field name being encoded, remaining pairs
                         pushFrame (JsonEncodeConstructorFrame [] fn rest)
@@ -3924,7 +4016,7 @@ runBuiltin es op mTy = do
     UnaryFetch -> do
       safe <- getSafeMode
       if safe
-        then internalException (RuntimeTypeError "FETCH is disabled in safe mode (no HTTP requests allowed)")
+        then userException (RequestNotMade "FETCH")
         else do
           url <- expectString es
           let (url', options) = Text.breakOn "?" url
@@ -4077,15 +4169,8 @@ runBuiltin es op mTy = do
       continueBackward $ ValString tzName
     UnaryToDatetime -> do
       str <- expectString es
-      case parseDatetimeText str of
-        Just utc -> do
-          -- Use document timezone as default for the stored tz name
-          tc <- getTemporalContext
-          let tzName = fromMaybe "Etc/UTC" tc.tcDocumentTimezone
-          dtRef <- allocateValue (ValDateTime utc tzName)
-          continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
-        Nothing ->
-          continueBackward $ ValConstructor TypeCheck.nothingRef []
+      zone <- documentZone
+      readDatetimeText zone str >>= continueWithMaybe
     -- Numeric unary operations (catch-all)
     _ -> do
       val :: Rational <- expectNumber es
@@ -4150,8 +4235,8 @@ runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
   start <- expectNumber val2
   len <- expectNumber val3
-  let startInt = floor start :: Int
-      lenInt = floor len :: Int
+  let startInt = placeInText start
+      lenInt = placeInText len
   -- Use Text.take and Text.drop for substring
   continueBackward $ ValString (Text.take lenInt (Text.drop startInt str))
 runTernaryBuiltin TernaryReplace val1 val2 val3 = do
@@ -4159,7 +4244,9 @@ runTernaryBuiltin TernaryReplace val1 val2 val3 = do
   old <- expectString val2
   new <- expectString val3
   -- Use Text.replace: replace needle replacement haystack
-  continueBackward $ ValString (Text.replace old new str)
+  if Text.null old
+    then userException $ UserError "REPLACE expects a text to look for, and was given an empty one"
+    else continueBackward $ ValString (Text.replace old new str)
 runTernaryBuiltin TernaryPost val1 val2 val3 = runPost val1 val2 val3
 runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dNum <- expectNumber dVal
@@ -4168,7 +4255,7 @@ runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dInt <- expectWhole "DATE_FROM_DMY expects integer day" dNum
   mInt <- expectWhole "DATE_FROM_DMY expects integer month" mNum
   yInt <- expectWhole "DATE_FROM_DMY expects integer year" yNum
-  case Time.fromGregorianValid yInt (fromInteger mInt) (fromInteger dInt) of
+  case calendarDay yInt mInt dInt of
     Just day -> continueBackward (ValDate day)
     Nothing ->
       userException $ UserError $
@@ -4194,7 +4281,10 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
-      userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+      userException (unknownZone tzName)
+
+unknownZone :: Text -> UserEvalException
+unknownZone zone = UserError $ "Unknown timezone: '" <> zone <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
 
 -- | The result of one of the operators of 'arithmetic' on two numbers, or the
 -- error for a division or remainder by 0.
@@ -4249,7 +4339,12 @@ runBinOp BinOpTrunc (ValNumber value) (ValNumber digits) =
           else
             let factor = scale (abs digitsInt)
             in fromInteger (truncate (value / factor)) * factor
-  in continueBackward $ ValNumber truncated
+  -- as many digits are worked out in full
+  in if abs digitsInt > fromIntegral largestPower
+       then userException $ UserError $
+              "TRUNC keeps at most " <> Text.textShow largestPower <> " decimal places, or cuts as many digits before them, but was asked for "
+              <> prettyRatio digits
+       else continueBackward $ ValNumber truncated
 runBinOp BinOpEquals val1             val2                       = runBinOpEquals val1 val2
 runBinOp BinOpLeq    (ValNumber num1) (ValNumber num2)           = continueBackward $ ValBool (num1 <= num2)
 runBinOp BinOpLeq    (ValString str1) (ValString str2)           = continueBackward $ ValBool (str1 <= str2)
@@ -4287,6 +4382,8 @@ runBinOp BinOpIndexOf    (ValString haystack) (ValString needle)
        then continueBackward $ ValNumber (-1)  -- not found
        else continueBackward $ ValNumber (fromIntegral $ Text.length before)
 -- SPLIT: STRING → STRING → LIST OF STRING
+runBinOp BinOpSplit      (ValString _)    (ValString "")    =
+  userException $ UserError "SPLIT expects a text to split at, and was given an empty one"
 runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   -- Text.splitOn returns [Text], convert to ValCons/ValNil list with proper allocation
   let parts = Text.splitOn delim text
@@ -4294,10 +4391,14 @@ runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   continueBackward listVal
 -- CHARAT: STRING → NUMBER → STRING
 runBinOp BinOpCharAt     (ValString text) (ValNumber idx) =
-  let i = floor idx :: Int
+  let i = placeInText idx
   in if i < 0 || i >= Text.length text
      then continueBackward $ ValString ""  -- Out of bounds returns empty string
      else continueBackward $ ValString (Text.singleton (Text.index text i))
+-- DATETIME_FROM_TEXT: STRING → STRING → MAYBE DATETIME
+runBinOp BinOpDatetimeFromText (ValString text) (ValString zone)
+  | isNothing (tryLoadTZPure zone) = userException (unknownZone zone)
+  | otherwise = readDatetimeText zone text >>= continueWithMaybe
 runBinOp _op         (ValAssumed r) _e2                          = stuckOnAssumed r
 runBinOp _op         _e1 (ValAssumed r)                          = stuckOnAssumed r
 runBinOp op          v1               v2
@@ -4999,6 +5100,7 @@ builtinBinOps =
       , (BinOpIndexOf,    [TypeCheck.indexOfUnique])
       , (BinOpSplit,      [TypeCheck.splitUnique])
       , (BinOpCharAt,     [TypeCheck.charAtUnique])
+      , (BinOpDatetimeFromText, [TypeCheck.datetimeFromTextUnique])
       ]
   , unique <- uniques
   ]
@@ -5116,14 +5218,17 @@ toDateFormats =
 
 parseNumberText :: Text -> Maybe Rational
 parseNumberText raw
-  | powerOverflows = Nothing
+  | powerOverflows trimmed = Nothing
   | otherwise = readMaybe (Text.unpack trimmed) >>= fromScientific
  where
   trimmed = Text.strip raw
-  -- 'readMaybe' reads the power into an 'Int', and one with more digits than
-  -- that holds comes out as another: @5e18446744073709551617@ was 50
-  powerOverflows = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
-  power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) trimmed)
+
+-- | Has a number's power of ten more digits than a machine integer holds?
+-- 'readMaybe' and aeson read the power into an 'Int', and such a one comes out
+-- as another: @5e18446744073709551617@ was 50.
+powerOverflows :: Text -> Bool
+powerOverflows number = Text.length (Text.dropWhile (`elem` ("+-0" :: String)) power) > 9
+ where power = Text.drop 1 (Text.dropWhile (`notElem` ("eE" :: String)) number)
 
 parseDateText :: Text -> Maybe Time.Day
 parseDateText raw =
@@ -5295,9 +5400,9 @@ parseTimeText raw =
        , Just tod <- [TimeFormat.parseTimeM True TimeFormat.defaultTimeLocale fmt (Text.unpack trimmed)]
        ]
 
--- | Parse an ISO-8601 datetime string to UTCTime
-parseDatetimeText :: Text -> Maybe UTCTime
-parseDatetimeText raw =
+-- | Parse an ISO-8601 datetime string that says how far its clocks are from UTC
+parseInstantText :: Text -> Maybe UTCTime
+parseInstantText raw =
   let trimmed = Text.strip raw
       formats =
         [ "%Y-%m-%dT%H:%M:%S%Z"
@@ -5317,7 +5422,7 @@ parseDatetimeText raw =
 
 -- | A DATE as JSONDECODE reads it: what TODATE reads ('parseDateText'), a
 -- year, month and day whose month and day may have one digit
--- (@"2026-1-5"@), or the date as written of a string 'jsonDatetimeText'
+-- (@"2026-1-5"@), or the date as written of a string 'parseDatetimeText'
 -- reads (@"2026-01-31T10:30:00Z"@).
 --
 -- The forms beyond TODATE's are those jl4-service's direct path read before
@@ -5329,7 +5434,7 @@ jsonDateText :: Text -> Maybe Time.Day
 jsonDateText s =
   parseDateText s
     <|> looseYmd s
-    <|> (jsonDatetimeText s *> looseYmd (Text.take 10 s))
+    <|> (parseDatetimeText s *> looseYmd (Text.take 10 s))
 
 -- | A TIME as JSONDECODE reads it: what TOTIME reads ('parseTimeText'), or
 -- hours, minutes and optionally seconds, each of one or two digits, with a
@@ -5357,31 +5462,68 @@ jsonTimeText s = parseTimeText s <|> do
     Just (' ', name) -> isJust (tryLoadTZPure name)
     _ -> False
 
--- | A DATETIME as JSONDECODE reads it: the instant, and the zone the string
--- names by name, with the time as written there. What TODATETIME reads
--- ('parseDatetimeText') has no zone name. So does a date and a time
--- (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) followed by nothing, @Z@
--- or @UTC@, which is read in UTC; one whose time has seconds and is followed
--- by the name of a zone (@"2026-01-31 10:30:00 Asia/Singapore"@) is read in
--- that zone (see 'jsonDateText').
-jsonDatetimeText :: Text -> Maybe (UTCTime, Maybe (Text, LocalTime))
-jsonDatetimeText s = ((, Nothing) <$> parseDatetimeText s) <|> do
+-- | What a string says of a DATETIME: the moment itself, or what clocks show
+-- then, in the time zone it names or, if it names none, in the file's.
+data DatetimeText
+  = Moment !UTCTime
+  | OnClocks !(Maybe Text) !LocalTime
+
+-- | A DATETIME as TODATETIME and JSONDECODE read it. An offset, @Z@ or @UTC@
+-- after the time says which moment it is ('parseInstantText'). A date and a time
+-- (@"2026-01-31 10:30"@, @"2026-01-31T10:30:00.5"@) with nothing after it is what
+-- clocks show, and so is one whose time has seconds and is followed by the name
+-- of a zone (@"2026-01-31 10:30:00 Asia/Singapore"@).
+parseDatetimeText :: Text -> Maybe DatetimeText
+parseDatetimeText raw = (Moment <$> parseInstantText s) <|> do
   day <- strictYmd (Text.take 10 s)
   (sep, afterDate) <- Text.uncons (Text.drop 10 s)
   if sep == 'T' || sep == ' ' then Just () else Nothing
   (tod, hasSeconds, zone) <- looseClock afterDate
   let written = LocalTime day tod
-  if zone `elem` ["", "Z", " UTC", "UTC"]
-    then Just (Time.UTCTime day (timeOfDayToTime tod), Nothing)
-    else case Text.uncons zone of
-      Just (' ', name)
-        | hasSeconds, Just tz <- tryLoadTZPure name ->
-            Just (TZ.localTimeToUTCTZ tz written, Just (name, written))
-      _ -> Nothing
+  case zone of
+    "" -> Just (OnClocks Nothing written)
+    _ | zone `elem` ["Z", " UTC", "UTC"] -> Just (Moment (Time.localTimeToUTC Time.utc written))
+      | hasSeconds, Just name <- Text.stripPrefix " " zone, isJust (tryLoadTZPure name) -> Just (OnClocks (Just name) written)
+      | otherwise -> Nothing
  where
+  s = Text.strip raw
   strictYmd t = case Text.splitOn "-" t of
     [_, m, d] | Text.length m == 2, Text.length d == 2 -> looseYmd t
     _ -> Nothing
+
+-- | The DATETIME that a string stands for, if it reads as one: in the time zone
+-- that it names, or in the one given.
+readDatetimeText :: Text -> Text -> Machine (Maybe WHNF)
+readDatetimeText given s = for (parseDatetimeText s) \case
+  Moment utc -> pure (ValDateTime utc given)
+  OnClocks named shown -> do
+    let zone = fromMaybe given named
+    case tryLoadTZPure zone of
+      Just tz -> pure (ValDateTime (TZ.localTimeToUTCTZ tz shown) zone)
+      Nothing -> userException $ UserError $ "Could not load timezone: " <> zone
+
+-- | The document's time zone, or UTC if it sets none.
+documentZone :: Machine Text
+documentZone = fromMaybe "Etc/UTC" . (.tcDocumentTimezone) <$> getTemporalContext
+
+-- | Go on with JUST the value, or with NOTHING.
+continueWithMaybe :: Maybe WHNF -> Machine Config
+continueWithMaybe = \case
+  Nothing -> continueBackward $ ValConstructor TypeCheck.nothingRef []
+  Just val -> do
+    valRef <- allocateValue val
+    continueBackward $ ValConstructor TypeCheck.justRef [valRef]
+
+-- | The DATETIME that a string stands for, as an expression, for a caller that
+-- writes its inputs into one: which moment it is depends on the file it is
+-- evaluated in. The string must read as one ('parseDatetimeText').
+givenDatetime :: Text -> Expr Resolved
+givenDatetime s =
+  Consider emptyAnno (App emptyAnno TypeCheck.toDatetimeRef [Lit emptyAnno (StringLit emptyAnno s)])
+    [ MkBranch emptyAnno (When emptyAnno (PatApp emptyAnno TypeCheck.justRef [PatVar emptyAnno (Def unique name)])) (App emptyAnno (Ref name unique name) []) ]
+ where
+  name = MkName emptyAnno (PreDef "the date and time")
+  unique = MkUnique 't' 0 builtinUri
 
 -- | A year of four digits, and a month and a day of one or two, separated by
 -- hyphens, that make a date.

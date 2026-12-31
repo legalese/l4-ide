@@ -1,0 +1,13 @@
+-- A type that holds itself at another type every time, so it is never written
+-- out in full.
+DECLARE Both a b HAS
+    `the one`   IS A a
+    `the other` IS A b
+
+DECLARE Chain a IS ONE OF
+    Done
+    Next HAS `what follows` IS A Chain OF (Both OF a, a)
+
+ASSUME `the chain` IS A Chain OF NUMBER
+
+#ASSERT `the chain` EQUALS `the chain`

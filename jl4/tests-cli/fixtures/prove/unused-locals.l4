@@ -1,0 +1,96 @@
+-- One rule for each thing that would stop a proof if L4 evaluated it, each in a
+-- local that nothing uses. L4 never evaluates one, so every rule is what its body
+-- says, and all twelve assertions are proved.
+ASSUME x IS A NUMBER
+ASSUME f IS A FUNCTION FROM NUMBER TO NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`refuses` n MEANS IF n EQUALS 0 THEN REFUSE "not modelled" ELSE n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a root` n MEANS n
+  WHERE
+    `root` MEANS SQRT n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a date` n MEANS n
+  WHERE
+    `day` MEANS DATE_FROM_DMY n 1 2025
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an equality of functions` n MEANS n
+  WHERE
+    `same` MEANS f EQUALS f
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a circle` n MEANS n
+  WHERE
+    a MEANS b
+    b MEANS a
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a recursion` n MEANS n
+  WHERE
+    `again` MEANS `with a recursion` n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a refusal` n MEANS n
+  WHERE
+    `stop` MEANS REFUSE "not modelled"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a call to a refusal` n MEANS n
+  WHERE
+    `ask` MEANS `refuses` n
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a post` n MEANS n
+  WHERE
+    `reply` MEANS POST "https://example.com/" "{}" "{}"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a fetch` n MEANS n
+  WHERE
+    `page` MEANS FETCH "https://example.com/"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with an env look` n MEANS n
+  WHERE
+    `key` MEANS ENV "API_KEY"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with a json decoding` n MEANS n
+  WHERE
+    `decoded` MEANS JSONDECODE "1"
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`with the clock` n MEANS n
+  WHERE
+    `moment` MEANS NOW
+
+
+#ASSERT `with a root` x EQUALS x
+#ASSERT `with a date` x EQUALS x
+#ASSERT `with an equality of functions` x EQUALS x
+#ASSERT `with a circle` x EQUALS x
+#ASSERT `with a recursion` x EQUALS x
+#ASSERT `with a refusal` x EQUALS x
+#ASSERT `with a call to a refusal` x EQUALS x
+#ASSERT `with a post` x EQUALS x
+#ASSERT `with a fetch` x EQUALS x
+#ASSERT `with an env look` x EQUALS x
+#ASSERT `with a json decoding` x EQUALS x
+#ASSERT `with the clock` x EQUALS x

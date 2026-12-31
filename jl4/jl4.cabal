@@ -208,6 +208,7 @@ test-suite l4-lsp-test
   other-modules:
     AnalysisRequestsSpec
     DocumentSymbolSpec
+    DutyTreeSpec
     FileCheckedSpec
   build-tool-depends:
     hspec-discover:hspec-discover,

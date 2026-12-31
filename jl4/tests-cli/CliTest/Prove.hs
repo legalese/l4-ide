@@ -38,7 +38,7 @@ import Test.Hspec
 
 import CliTest.Common hiding (runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
 import qualified CliTest.Common as Common
-import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt)
+import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt, within)
 import CliTest.StubReply (StubReply (..))
 
 -- | The runners of "CliTest.Common", with LF newlines on every platform
@@ -55,23 +55,33 @@ runL4WithEnvExtra extra bin args = unixOutput <$> Common.runL4WithEnvExtra extra
 runL4In :: Maybe FilePath -> Maybe [(String, String)] -> FilePath -> [String] -> IO Output
 runL4In mcwd menv bin args = unixOutput <$> Common.runL4In mcwd menv bin args
 
-numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture,
+numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture,
   collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture,
   secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture,
   fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture,
   typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture,
-  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture,
+  roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, unusedLocalsFixture, refuseExitFixture, localsTrickyFixture, raisingFieldFixture, noValueFieldFixture,
   sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture,
   sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture,
-  backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
+  nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture,
   sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture,
-  assumedRightFixture, refuseFixture :: FilePath
+  assumedRightFixture, refuseFixture, noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture, endlessFixture, endlessImportFixture, sampleDatesFixture :: FilePath
 assumedRightFixture  = fixtureDir </> "prove" </> "assumed-right.l4"
 refuseFixture        = fixtureDir </> "prove" </> "refuse.l4"
 numbersFixture       = fixtureDir </> "prove" </> "numbers.l4"
 recordsFixture       = fixtureDir </> "prove" </> "records.l4"
-outOfFragmentFixture = fixtureDir </> "prove" </> "out-of-fragment.l4"
-defectFixture        = fixtureDir </> "prove" </> "defect.l4"
+unknownsFixture      = fixtureDir </> "prove" </> "unknowns.l4"
+lazyArgumentFixture  = fixtureDir </> "prove" </> "lazy-argument.l4"
+recursionFixture     = fixtureDir </> "prove" </> "recursion.l4"
+everyLengthFixture   = fixtureDir </> "prove" </> "every-length.l4"
+saysNothingFixture   = fixtureDir </> "prove" </> "says-nothing.l4"
+refusesFixture       = fixtureDir </> "prove" </> "refuses.l4"
+firstStopFixture     = fixtureDir </> "prove" </> "first-stop.l4"
+valuesFixture        = fixtureDir </> "prove" </> "values.l4"
+partsFixture         = fixtureDir </> "prove" </> "parts.l4"
+everyRuleFixture     = fixtureDir </> "prove" </> "every-rule.l4"
+unreadFieldFixture   = fixtureDir </> "prove" </> "unread-field.l4"
+textFunctionsFixture = fixtureDir </> "prove" </> "text-functions.l4"
 integersFixture      = fixtureDir </> "prove" </> "integers.l4"
 collideFixture       = fixtureDir </> "prove" </> "collide.l4"
 localsFixture        = fixtureDir </> "prove" </> "locals.l4"
@@ -110,11 +120,10 @@ bandsFixture         = fixtureDir </> "prove" </> "bands.l4"
 localsSharedFixture  = fixtureDir </> "prove" </> "locals-shared.l4"
 wideEqualsFixture    = fixtureDir </> "prove" </> "wide-equals.l4"
 deepEqualsFixture    = fixtureDir </> "prove" </> "deep-equals.l4"
-envUnusedFixture     = fixtureDir </> "prove" </> "env-unused.l4"
-safetyClausesFixture = fixtureDir </> "prove" </> "safety-clauses.l4"
+unusedLocalsFixture  = fixtureDir </> "prove" </> "unused-locals.l4"
 refuseExitFixture    = fixtureDir </> "prove" </> "refuse-exit.l4"
 localsTrickyFixture  = fixtureDir </> "prove" </> "locals-tricky.l4"
-strictRuleFalseFixture = fixtureDir </> "prove" </> "strict-rule-false.l4"
+raisingFieldFixture  = fixtureDir </> "prove" </> "raising-field.l4"
 noValueFieldFixture  = fixtureDir </> "prove" </> "novalue-field.l4"
 sampleLiteralsFixture = fixtureDir </> "prove" </> "sample-literals.l4"
 sampleDiagonalFixture = fixtureDir </> "prove" </> "sample-diagonal.l4"
@@ -130,25 +139,50 @@ sampleUpperLiteralFixture = fixtureDir </> "prove" </> "sample-upper-literal.l4"
 sampleRecordsFixture = fixtureDir </> "prove" </> "sample-records.l4"
 sampleRecordsBareFixture = fixtureDir </> "prove" </> "sample-records-bare.l4"
 sampleCtorsFixture = fixtureDir </> "prove" </> "sample-ctors.l4"
-backstopFixture = fixtureDir </> "prove" </> "backstop-consider.l4"
-backstopSixFixture = fixtureDir </> "prove" </> "backstop-consider-six.l4"
+nestedConsiderFixture = fixtureDir </> "prove" </> "nested-consider.l4"
+doublingFixture = fixtureDir </> "prove" </> "doubling.l4"
+tooLargeListFixture, textNamesFixture, requestsFixture :: FilePath
+-- not in the folder of the others: a solver may or may not answer it in time, so
+-- no two runs of it are compared
+tooLargeListFixture = fixtureDir </> "prove-too-large.l4"
+
+-- | What holds of every date there is, and what only seems to.
+datesFixture :: FilePath
+datesFixture = fixtureDir </> "prove" </> "dates.l4"
+
+ownDatesFixture, clockFixture, momentsFixture :: FilePath
+momentsFixture = fixtureDir </> "prove" </> "moments.l4"
+ownDatesFixture = fixtureDir </> "prove" </> "own-dates.l4"
+clockFixture = fixtureDir </> "prove" </> "clock.l4"
+textNamesFixture = fixtureDir </> "prove" </> "text-names.l4"
+requestsFixture = fixtureDir </> "requests.l4"
 deepRecordsCostFixture = fixtureDir </> "prove" </> "deep-records-cost.l4"
 deepDagCostFixture = fixtureDir </> "prove" </> "deep-dag-cost.l4"
 choiceOfChoicesCostFixture = fixtureDir </> "prove" </> "choice-of-choices-cost.l4"
+noAnswerInsideFixture = fixtureDir </> "prove" </> "no-answer-inside.l4"
+textsInOrderFixture = fixtureDir </> "prove" </> "texts-in-order.l4"
+refusesFirstFixture = fixtureDir </> "prove" </> "refuses-before-dividing.l4"
+typeWithoutEndFixture = fixtureDir </> "prove" </> "type-without-end.l4"
+-- not in "prove", whose files are also run through the editor
+endlessFixture = fixtureDir </> "prove-endless.l4"
+endlessImportFixture = fixtureDir </> "prove-endless-import.l4"
+sampleDatesFixture = fixtureDir </> "prove" </> "sample-dates.l4"
 
 fixtures :: [FilePath]
-fixtures = [numbersFixture, recordsFixture, outOfFragmentFixture, defectFixture, integersFixture, sameLineFixture, assumedFixture
+fixtures = [numbersFixture, recordsFixture, integersFixture, sameLineFixture, assumedFixture
            , collideFixture, localsFixture, decidedFailFixture, exactFixture, hashNameFixture, lazyFieldFixture
            , secondHoldsFixture, secondFailsFixture, floorMonotoneFixture, secondMixedFixture, twinModelFixture
            , fieldReadFixture, ctorNamesFixture, throughRuleFixture, nestedSectionFixture, importedAssumeFixture, refundFixture
            , typecheckErrorFixture, cleanFixture, nestedDeepFixture, noValuesFixture, dupFieldFixture, sameFieldFixture, lazySubjectFixture, lazyEqualsFixture, raisesFixture, circularLocalsFixture, operatorsFixture, localsChainFixture, lazySubpatternFixture
-           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, envUnusedFixture, safetyClausesFixture, refuseExitFixture, localsTrickyFixture, strictRuleFalseFixture, noValueFieldFixture
+           , roundsFixture, bandsFixture, localsSharedFixture, wideEqualsFixture, deepEqualsFixture, unusedLocalsFixture, refuseExitFixture, localsTrickyFixture, raisingFieldFixture, noValueFieldFixture
            , sampleLiteralsFixture, sampleDiagonalFixture, sampleDeepFixture, sampleBigArmFixture, sampleWideFixture
            , sampleEqualInputsFixture, sampleFirstLiteralFixture, sampleManyLiteralsFixture, sampleOptionsFixture, sampleBudgetArmFixture
            , sampleUpperLiteralFixture, sampleRecordsFixture, sampleRecordsBareFixture, sampleCtorsFixture
-           , backstopFixture, backstopSixFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
+           , nestedConsiderFixture, doublingFixture, unknownsFixture, lazyArgumentFixture, recursionFixture, everyLengthFixture, saysNothingFixture, refusesFixture, firstStopFixture, valuesFixture, partsFixture, everyRuleFixture, unreadFieldFixture, textFunctionsFixture, deepRecordsCostFixture, deepDagCostFixture, choiceOfChoicesCostFixture
            , fixtureDir </> "prove" </> "same-field" </> "one.l4", fixtureDir </> "prove" </> "same-field" </> "two.l4"
-           , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture]
+           , fixtureDir </> "prove" </> "imports" </> "limits.l4", assumedRightFixture, refuseFixture
+           , noAnswerInsideFixture, textsInOrderFixture, refusesFirstFixture, typeWithoutEndFixture, endlessFixture, endlessImportFixture, sampleDatesFixture
+           , tooLargeListFixture, textNamesFixture, requestsFixture, datesFixture]
 
 -- | The lines of a run's report that belong to the @#ASSERT@ on this line of
 -- the fixture: its row (verdict, line:column, the assertion), and the
@@ -160,7 +194,8 @@ rowFor n sout =
     _ -> []
  where
   isRow l = case words l of
-    _ : loc : "#ASSERT" : _ -> (show n <> ":") `isPrefixOf` loc
+    -- an #ASSERT, or a rule under --all
+    _ : loc : c : _ | c == "#ASSERT" || "`" `isPrefixOf` c -> (show n <> ":") `isPrefixOf` loc
     _ -> False
 
 -- | How many sample points the evaluator checked a proof at, for the
@@ -173,7 +208,7 @@ pointsAt n json =
 -- | A run's JSON report.
 proveJson :: FilePath -> Maybe [(String, String)] -> FilePath -> IO Value
 proveJson bin menv fixture = do
-  Output _ sout _ <- runL4WithEnv menv bin ["prove", "--json", fixture]
+  Output _ sout _ <- runL4WithEnv menv bin ["prove", "--solver-first", "--json", fixture]
   decodeOrFail sout
 
 -- | The lines under an @#ASSERT@'s row, without their indent.
@@ -292,7 +327,7 @@ withCvc5 act = do
 spec :: FilePath -> Spec
 spec bin = describe "l4 prove" $ do
   it "refutes both polarities of the smallest undecidable assertion, with the witness one expects" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", assumedFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", assumedFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 7 sout `shouldBe` "refuted"
     verdictOf 8 sout `shouldBe` "refuted"
@@ -305,7 +340,7 @@ spec bin = describe "l4 prove" $ do
     unwords (rowFor 9 sout) `shouldSatisfy` ("counterexample: b = FALSE" `isInfixOf`)
 
   it "proves, refutes and leaves to the evaluator the right #ASSERTs over NUMBER" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", numbersFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", numbersFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 12 sout `shouldBe` "proved"
     verdictOf 15 sout `shouldBe` "proved"
@@ -321,63 +356,67 @@ spec bin = describe "l4 prove" $ do
     sout `shouldSatisfy` ("solver: " `isInfixOf`)
 
   it "gives the same verdicts in its JSON report, with a count of each" $ withZ3 $ do
-    (_, env) <- jsonRun (runner bin) ["prove", "--json", numbersFixture]
+    (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", numbersFixture]
     field "summary" env `shouldBe` Just (Object (KeyMap.fromList
       [ (Key.fromString k, Number n)
-      | (k, n) <- [ ("proved", 3), ("refuted", 2), ("unknown", 0), ("defect", 0)
+      | (k, n) <- [ ("proved", 3), ("refuted", 2), ("partial", 0), ("unknown", 0), ("defect", 0)
                   , ("holds", 1), ("fails", 0), ("error", 0), ("refused", 0) ] ]))
     [ (l, v) | a <- arrayAt "assertions" env, Just l <- [intAt "line" a], Just v <- [stringAt "verdict" a] ]
       `shouldBe` [(12, "proved"), (15, "proved"), (18, "proved"), (22, "refuted"), (25, "refuted"), (28, "holds")]
 
   it "proves an assertion with an ASSUME on the right of EQUALS, as one with it on the left" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", "--color", "never", assumedRightFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", "--color", "never", assumedRightFixture]
     code `shouldBe` ExitSuccess
     map (`verdictOf` sout) [5, 6] `shouldBe` ["proved", "proved"]
 
-  it "reports a REFUSE as the evaluator's refusal, and as out of fragment under an ASSUME" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", "--color", "never", refuseFixture]
+  it "reports a REFUSE as the evaluator's refusal, and proves the rest in part under an ASSUME" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", "--color", "never", refuseFixture]
     code `shouldBe` ExitFailure 3
-    map (`verdictOf` sout) [17, 18, 19] `shouldBe` ["refused", "holds", "unknown"]
+    map (`verdictOf` sout) [17, 18, 19] `shouldBe` ["refused", "holds", "partial"]
     unwords (rowFor 17 sout) `shouldSatisfy` ("this schedule is not encoded for years before 2000" `isInfixOf`)
-    detailsOf 19 sout `shouldBe` ["out of fragment: REFUSE"]
+    detailsOf 19 sout `shouldBe`
+      [ "it holds wherever the rules answer rather than REFUSE"
+      , "not covered: `some year` = 0, where the rules REFUSE: this schedule is not encoded for years before 2000" ]
 
   reportSpec bin "prove" decidedFailFixture "l4 prove"
 
   it "unfolds a CONSIDER over an enumeration and reads a record's fields" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", recordsFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", recordsFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 19 sout `shouldBe` "proved"
     verdictOf 22 sout `shouldBe` "refuted"
     unwords (rowFor 22 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
-  it "reports what it cannot lower as unknown, naming the reason, and exits 3" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", outOfFragmentFixture]
-    code `shouldBe` ExitFailure 3
-    verdictOf 6 sout `shouldBe` "unknown"
-    unwords (rowFor 6 sout) `shouldSatisfy` ("out of fragment: STRING" `isInfixOf`)
+  -- What no solver can work out does not stop the rest: an assertion is
+  -- decided where it does not depend on it, and otherwise every such thing it
+  -- depends on is named at once, with its place and what to change.
+  it "names everything no solver can work out that an assertion depends on, and decides those that depend on none" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", unknownsFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [19, 21, 23] `shouldBe` ["unknown", "proved", "refuted"]
+    let row = unwords (rowFor 19 sout)
+    forM_ ["no solver can work out `SQRT` in `the side of`", "no solver can work out `LN` in `the growth of`", "13:", "17:"
+          , "pass its value in as an input", "the evaluator tried"] \said ->
+      row `shouldSatisfy` (said `isInfixOf`)
 
-  -- The positive control for the replay of a counterexample: the encoding is known to be
-  -- wrong at p = 0 (a record passed to another rule is lowered as if every
-  -- field were read), and the replay must say so instead of reporting a
-  -- counterexample.
-  it "reports a model the evaluator rejects as a DEFECT, never as refuted, and exits 4" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", defectFixture]
-    code `shouldBe` ExitFailure 4
-    verdictOf 17 sout `shouldBe` "DEFECT"
-    unwords (rowFor 17 sout) `shouldSatisfy` ("counted the assertion as undefined at p = 0, but the evaluator says it holds there" `isInfixOf`)
+  -- L4 is lazy: a value a rule never reads may raise, and the rule still answers.
+  it "reads only what a rule reads of a record it is given, as L4 does" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", lazyArgumentFixture]
+    code `shouldBe` ExitSuccess
+    verdictOf 16 sout `shouldBe` "proved"
 
   -- Soundness: a guard such as ISINTEGER is a hypothesis of its own
   -- obligation and never changes a NUMBER's sort, or the unguarded assertion
   -- below would be "proved" over the integers.
   it "keeps a NUMBER Real whatever guard an assertion carries" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", integersFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", integersFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 7 sout `shouldBe` "refuted"
     unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
     verdictOf 10 sout `shouldBe` "proved"
 
   it "fails with a named reason when Z3_EXE names a file that does not exist" $ do
-    Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", assumedFixture]
+    Output code _ serr <- runL4WithEnvExtra [("Z3_EXE", "/nonexistent/z3")] bin ["prove", "--solver-first", assumedFixture]
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("Z3_EXE is set to /nonexistent/z3, which does not exist" `isInfixOf`)
 
@@ -393,13 +432,13 @@ spec bin = describe "l4 prove" $ do
       installStub dir (rules </> "z3") "z3" stubUnsat
       copyFile assumedFixture (rules </> "rules.l4")
       env <- envWithPath noSolvers
-      Output code _ serr <- runL4In (Just rules) (Just env) bin ["prove", "rules.l4"]
+      Output code _ serr <- runL4In (Just rules) (Just env) bin ["prove", "--solver-first", "rules.l4"]
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("no SMT solver found" `isInfixOf`)
       timesStarted dir "z3" `shouldReturn` 0
       -- the same z3, on PATH, is found and asked
       onPath <- envWithPath rules
-      Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "rules.l4"]
+      Output code' _ _ <- runL4In (Just rules) (Just onPath) bin ["prove", "--solver-first", "rules.l4"]
       code' `shouldNotBe` ExitFailure 1
       timesStarted dir "z3" `shouldReturn` 1
 
@@ -416,7 +455,7 @@ spec bin = describe "l4 prove" $ do
       installStub shipped (shipped </> "bin" </> "z3") "z3" stubUnsat
       installStub other (other </> "bin" </> "z3") "z3" stubUnsat
       onPath <- envWithPath (other </> "bin")
-      Output code _ _ <- runL4WithEnv (Just onPath) l4 ["prove", assumedFixture]
+      Output code _ _ <- runL4WithEnv (Just onPath) l4 ["prove", "--solver-first", assumedFixture]
       code `shouldNotBe` ExitFailure 1
       timesStarted shipped "z3" `shouldReturn` 1
       timesStarted other "z3" `shouldReturn` 0
@@ -425,14 +464,14 @@ spec bin = describe "l4 prove" $ do
         let link = dir </> "link" </> "l4"
         createDirectory (dir </> "link")
         createFileLink l4 link
-        Output code' _ _ <- runL4WithEnv (Just onPath) link ["prove", assumedFixture]
+        Output code' _ _ <- runL4WithEnv (Just onPath) link ["prove", "--solver-first", assumedFixture]
         code' `shouldNotBe` ExitFailure 1
         timesStarted shipped "z3" `shouldReturn` 2
         timesStarted other "z3" `shouldReturn` 0
 
   it "writes portable SMT-LIB2 with every user name prefixed, and needs no solver to do it" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code sout _ <- runL4 bin ["prove", numbersFixture, "--emit-smt", dir]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", numbersFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("no solver was run" `isInfixOf`)
       files <- listDirectory dir
@@ -448,13 +487,47 @@ spec bin = describe "l4 prove" $ do
       pi' `shouldNotSatisfy` ("check-sat-using" `isInfixOf`)
       -- the header names the #ASSERT the script came from, so a second
       -- solver's answer maps back to file:line
-      pi' `shouldSatisfy` ("; l4 prove: the negation of the #ASSERT at numbers.l4:22:" `isPrefixOf`)
+      pi' `shouldSatisfy` ("; l4 prove: the negation of #ASSERT pi GREATER THAN 3, at numbers.l4:22:" `isPrefixOf`)
       twice <- readFile (dir </> "numbers-12-1.smt2")
-      twice `shouldSatisfy` ("(define-fun |l4_twice|" `isInfixOf`)
+      -- a rule is written out where it is called, under a name of its own
+      twice `shouldSatisfy` ("(define-fun |l4.twice." `isInfixOf`)
+
+  it "--emit-smt exits 1 where part of the file has an error and is left out" $
+    withSystemTempDirectory "l4-prove-smt" \dir -> do
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", partsFixture, "--emit-smt", dir]
+      code `shouldBe` ExitFailure 1
+
+  -- What gives no answer has to be seen where it is read, and passed over where
+  -- it is not: in the choice of a rule that is passed on, in a value with a
+  -- part that REFUSEs, and in the step from one length of a list to the next.
+  it "judges an assertion at an input where a rule, or a part of a value, gives no answer" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", noAnswerInsideFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [25, 34, 53, 67] `shouldBe` ["partial", "refuted", "refuted", "refuted"]
+    unwords (rowFor 25 sout) `shouldSatisfy` ("the rules REFUSE: exactly two and a half" `isInfixOf`)
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the assertion raises there: Division by zero" `isInfixOf`)
+    forM_ [53, 67] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+
+  it "finds a text that comes before, after or between those a rule puts in order" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", textsInOrderFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [4, 5, 6] `shouldBe` ["refuted", "refuted", "proved"]
+    forM_ [4, 5] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+
+  it "--all says that a rule REFUSEs where that keeps it from dividing by zero" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", "--all", refusesFirstFixture]
+    code `shouldBe` ExitSuccess
+    map (`verdictOf` sout) [2, 8] `shouldBe` ["proved", "proved"]
+    unwords (rowFor 8 sout) `shouldSatisfy` ("members = 0: there are no members" `isInfixOf`)
+
+  it "says that a type has no end, and does not go on for ever" $ withZ3 $ do
+    Output code sout _ <- inSeconds 30 (runL4 bin ["prove", "--solver-first", typeWithoutEndFixture])
+    code `shouldBe` ExitFailure 3
+    unwords (rowFor 13 sout) `shouldSatisfy` ("holds itself at ever larger parameters, which has no end" `isInfixOf`)
 
   it "gives two #ASSERTs on one source line two scripts, named by line and column" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code _ _ <- runL4 bin ["prove", sameLineFixture, "--emit-smt", dir]
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", sameLineFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       files <- listDirectory dir
       sort files `shouldBe` ["same-line-6-1.smt2", "same-line-6-13.smt2"]
@@ -468,29 +541,46 @@ spec bin = describe "l4 prove" $ do
   -- one symbol gave duplicate binders, and z3's shadowing turned a FALSE
   -- assertion into "proved".
   it "keeps two parameters whose names differ only in `|` and `_` apart" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", collideFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", collideFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 12 sout `shouldBe` "refuted"
     unwords (rowFor 12 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
   -- Every zero-parameter WHERE or LET once looped (<<loop>>).
   it "lowers zero-parameter WHERE and LET locals, including one that reads another" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", localsFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", localsFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 14 sout `shouldBe` "proved"
     verdictOf 17 sout `shouldBe` "proved"
     verdictOf 20 sout `shouldBe` "refuted"
 
   -- A decided FALSE, or a decided raise, is a failing file.
+  it "stops an #ASSERT the evaluator never answers, within --timeout and its memory, and goes on" $ do
+    within 60 (runner bin Nothing ["prove", "--solver-first", endlessFixture, "--timeout", "1"]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 3
+      let undecided at = unwords (rowFor at sout) `shouldSatisfy` \ row ->
+            "unknown" `isInfixOf` row && "the evaluator gave no answer" `isInfixOf` row && not ("loop" `isInfixOf` row)
+      undecided 9
+      undecided 10
+      unwords (rowFor 11 sout) `shouldSatisfy` ("holds" `isInfixOf`)
+    -- with time enough on any machine, its memory runs out first
+    within 120 (runner bin Nothing ["prove", "--solver-first", endlessFixture, "--timeout", "60"]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 9 sout) `shouldSatisfy` ("it ran out of memory" `isInfixOf`)
+
+  it "evaluates no directive of a file it imports, and neither do the other analyses" $ withZ3 $
+    forM_ ["prove", "coverage", "verify", "lts"] \ verb ->
+      within 60 (runner bin Nothing [verb, endlessImportFixture]) \ (code, _, _) -> code `shouldBe` ExitSuccess
+
   it "exits 2 when the evaluator decides an #ASSERT FALSE or it raises" $ do
-    Output code sout _ <- runL4 bin ["prove", decidedFailFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", decidedFailFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 3 sout `shouldBe` "fails"
     verdictOf 4 sout `shouldBe` "error"
 
   -- A counterexample prints exactly, so it reproduces under l4 run.
   it "prints a counterexample that is not a whole number exactly" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", exactFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", exactFixture]
     code `shouldBe` ExitFailure 2
     unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = 4 DIVIDED BY 3" `isInfixOf`)
 
@@ -502,25 +592,24 @@ spec bin = describe "l4 prove" $ do
       let file = tmp </> "a-file"
           target = file </> "x"
       writeFile file ""
-      Output code _ serr <- runL4 bin ["prove", numbersFixture, "--emit-smt", target]
+      Output code _ serr <- runL4 bin ["prove", "--solver-first", numbersFixture, "--emit-smt", target]
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` (("l4 prove: cannot write the scripts to " <> target) `isInfixOf`)
       serr `shouldNotSatisfy` ("CallStack" `isInfixOf`)
       length (lines serr) `shouldBe` 1
       listDirectory tmp `shouldReturn` ["a-file"]
 
-  -- The numbering suffix for a second definition of one spelling (`inner#2`)
-  -- must not meet a name whose own spelling is `inner#2`: '#' is escaped inside
-  -- names.
-  it "keeps a second rule's numbered symbol apart from an ASSUME spelled `inner#2`" $
+  -- The names given to what a rule works out must not meet a name the author
+  -- wrote: they start `l4.`, and '#' is escaped inside an author's.
+  it "keeps the names of what a rule works out apart from an ASSUME spelled `inner#2`" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code _ _ <- runL4 bin ["prove", hashNameFixture, "--emit-smt", dir]
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", hashNameFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       script <- readFile (dir </> "hash-name-17-1.smt2")
       script `shouldSatisfy` ("(declare-const |l4_x| Real)" `isInfixOf`)
       script `shouldSatisfy` ("(declare-const |l4_inner_h2| Real)" `isInfixOf`)
-      script `shouldSatisfy` ("(define-fun |l4_inner| ((|l4p_n| Real)) Real" `isInfixOf`)
-      script `shouldSatisfy` ("(define-fun |l4_inner#2| ((|l4p_b| Bool)) Real" `isInfixOf`)
+      script `shouldSatisfy` ("(define-fun |l4.inner." `isInfixOf`)
+      script `shouldNotSatisfy` ("|l4_inner#2|" `isInfixOf`)
 
   -- cvc5 1.1.2 refuses a quoted symbol as the index of `_ is` (measured
   -- 2026-12-03), and SMT-LIB makes `|c|` and `c` one symbol when `c` is
@@ -529,16 +618,16 @@ spec bin = describe "l4 prove" $ do
   -- field read on a type with several constructors (the next test).
   it "writes a constructor's tester with the constructor bare, the spelling cvc5 1.1.2 needs" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code _ _ <- runL4 bin ["prove", recordsFixture, "--emit-smt", dir]
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", recordsFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       script <- readFile (dir </> "records-19-1.smt2")
-      script `shouldSatisfy` ("((_ is l4C_red) |l4p_c|)" `isInfixOf`)
+      script `shouldSatisfy` ("((_ is l4C_red) (|l4F_Item#colour| |l4_i|))" `isInfixOf`)
       script `shouldNotSatisfy` ("(_ is |" `isInfixOf`)
       script `shouldSatisfy` ("((|l4C_red|) (|l4C_green|) (|l4C_blue|))" `isInfixOf`)
 
   it "writes the tester of a field read on a type with several constructors bare too" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code _ _ <- runL4 bin ["prove", fieldReadFixture, "--emit-smt", dir]
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", fieldReadFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       script <- readFile (dir </> "field-read-12-1.smt2")
       script `shouldSatisfy` ("(_ is l4C_circle)" `isInfixOf`)
@@ -548,7 +637,7 @@ spec bin = describe "l4 prove" $ do
   -- stand; they are spelled in simple-symbol characters instead.
   it "spells a spaced choice name and a shared one so that their testers are bare too" $
     withSystemTempDirectory "l4-prove-smt" \dir -> do
-      Output code _ _ <- runL4 bin ["prove", ctorNamesFixture, "--emit-smt", dir]
+      Output code _ _ <- runL4 bin ["prove", "--solver-first", ctorNamesFixture, "--emit-smt", dir]
       code `shouldBe` ExitSuccess
       script <- readFile (dir </> "ctor-names-34-1.smt2")
       script `shouldSatisfy` ("(_ is l4C_pale_u20_blue)" `isInfixOf`)
@@ -557,7 +646,7 @@ spec bin = describe "l4 prove" $ do
       script `shouldNotSatisfy` ("(_ is |" `isInfixOf`)
 
   it "proves and refutes over those names, reading a spelled constructor back from the model" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", ctorNamesFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", ctorNamesFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 34 sout `shouldBe` "proved"
     verdictOf 38 sout `shouldBe` "refuted"
@@ -565,7 +654,7 @@ spec bin = describe "l4 prove" $ do
     unwords (rowFor 38 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
   it "refutes an assertion over the three, the evaluator agreeing" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", hashNameFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", hashNameFixture]
     code `shouldBe` ExitFailure 2
     verdictOf 17 sout `shouldBe` "refuted"
     unwords (rowFor 17 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
@@ -573,7 +662,7 @@ spec bin = describe "l4 prove" $ do
   -- A projection out of a constructor needs only its
   -- own field defined, as L4 evaluates only the fields it reads.
   it "proves an assertion that reads one field of a record whose other field would raise" $ withZ3 $ do
-    Output code sout _ <- runL4 bin ["prove", lazyFieldFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", lazyFieldFixture]
     code `shouldBe` ExitSuccess
     verdictOf 16 sout `shouldBe` "proved"
 
@@ -581,7 +670,7 @@ spec bin = describe "l4 prove" $ do
   -- what this command makes of it.
   describe "an #ASSERT that reads an ASSUME" $ do
     it "is proved or refuted when it reaches the ASSUME only through a rule, and the evaluator's own answers are not proved again" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", throughRuleFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", throughRuleFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 11 sout `shouldBe` "proved"
       verdictOf 14 sout `shouldBe` "refuted"
@@ -598,14 +687,14 @@ spec bin = describe "l4 prove" $ do
     -- a CONSIDER, as if the ASSUME were a choice that matched no WHEN.
     -- The first is TRUE whichever choice c is, and the second is not.
     it "is sent to the solver even where the evaluator has an answer, because the evaluator's answer can be wrong" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", ctorNamesFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", ctorNamesFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 34 sout `shouldBe` "proved"
       verdictOf 38 sout `shouldBe` "refuted"
       sout `shouldSatisfy` ("2 #ASSERTs: 1 proved, 1 refuted\n" `isInfixOf`)
 
     it "is replayed at its model with the ASSUME bound where the ASSUME is under a nested section" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", nestedSectionFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", nestedSectionFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 8 sout `shouldBe` "refuted"
       unwords (rowFor 8 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
@@ -614,7 +703,7 @@ spec bin = describe "l4 prove" $ do
     -- fixture is refund-example.l4 with the page's two assertions added after a
     -- blank line each, so the positions below are the ones the page prints.
     it "is refuted at a negative price and proved for a price that is not negative, as the tutorial says" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", refundFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", refundFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 10 sout `shouldBe` "refuted"
       -- a negative price, whichever one the solver chooses; the evaluator must agree
@@ -622,20 +711,21 @@ spec bin = describe "l4 prove" $ do
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
       verdictOf 12 sout `shouldBe` "proved"
 
-    it "is unknown, naming the ASSUME, when the ASSUME is declared in an imported file" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", importedAssumeFixture]
-      code `shouldBe` ExitFailure 3
-      verdictOf 6 sout `shouldBe` "unknown"
-      unwords (rowFor 6 sout) `shouldSatisfy` ("`the cap` is an ASSUME of an imported module" `isInfixOf`)
+    it "is given values when the ASSUME is declared in an imported file, too" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", importedAssumeFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [5, 6] `shouldBe` ["refuted", "proved"]
+      unwords (rowFor 5 sout) `shouldSatisfy` ("counterexample: `the cap` = -" `isInfixOf`)
+      unwords (rowFor 5 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
 
   -- A file with nothing to prove, or that cannot be checked.
   it "has nothing to prove in a file with no #ASSERT, and exits 0 without a solver" $ do
-    Output code sout _ <- runL4WithEnvExtra [("PATH", ""), ("Z3_EXE", "")] bin ["prove", cleanFixture]
+    Output code sout _ <- runL4WithEnvExtra [("PATH", ""), ("Z3_EXE", "")] bin ["prove", "--solver-first", cleanFixture]
     code `shouldBe` ExitSuccess
     sout `shouldSatisfy` ("no #ASSERT in this file" `isInfixOf`)
 
   it "exits 1 for a file that does not type-check" $ do
-    Output code sout _ <- runL4 bin ["prove", typecheckErrorFixture]
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", typecheckErrorFixture]
     code `shouldBe` ExitFailure 1
     sout `shouldNotSatisfy` ("coverage:" `isInfixOf`)
 
@@ -644,29 +734,30 @@ spec bin = describe "l4 prove" $ do
   -- run was reported as a DEFECT before any solver saw it.
   describe "the names of fields in the script" $ do
     it "gives two constructors of one type that share a field name a selector each" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", dupFieldFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", dupFieldFixture]
       code `shouldBe` ExitSuccess
       verdictOf 10 sout `shouldBe` "proved"
 
     it "gives two imported types of one name, each with a field of one name, a selector each" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", sameFieldFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", sameFieldFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 10 sout `shouldBe` "refuted"
       unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
+      verdictOf 13 sout `shouldBe` "proved"
 
   -- Where the encoding is stricter than the evaluator, a counterexample the
   -- evaluator does not share is reported as a DEFECT, though nothing
   -- is wrong with the rule: these run the cases that were.
   describe "what the evaluator looks at" $ do
     it "does not evaluate the subject of a CONSIDER that only a variable or OTHERWISE binds, or a field no pattern or body reads" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", lazySubjectFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", lazySubjectFixture]
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [12, 14, 16] `shouldBe` ["proved", "proved", "proved"]
       map (`verdictOf` sout) [18, 20] `shouldBe` ["refuted", "refuted"]
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
 
     it "matches the parts of a constructor pattern in turn, and does not evaluate one after the first that fails to match" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", lazySubpatternFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", lazySubpatternFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 13 sout `shouldBe` "proved"
       verdictOf 17 sout `shouldBe` "refuted"
@@ -674,7 +765,7 @@ spec bin = describe "l4 prove" $ do
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
 
     it "stops comparing two records at the first field that differs, and does not look at the fields of two constructors" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", lazyEqualsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", lazyEqualsFixture]
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [16, 20] `shouldBe` ["proved", "proved"]
       map (`verdictOf` sout) [18, 22] `shouldBe` ["refuted", "refuted"]
@@ -688,34 +779,34 @@ spec bin = describe "l4 prove" $ do
     let sat defined goal x = Says ("sat\n((l4_x " <> x <> ") (l4.defined " <> defined <> ") (l4.goal " <> goal <> "))") 0
 
     -- The solver reaches the failure as a raise and L4 as FALSE: the encoding was
-    -- stricter than L4, which cannot hide a failure. A counterexample, with a note.
-    it "reports as refuted, with a note, a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
+    -- stricter than L4, which cannot hide a failure. A counterexample.
+    it "reports as refuted a counterexample where the solver says the assertion raises and the evaluator says it is FALSE" $
       withStubSolvers [("z3", sat "false" "false" "(- 1.0)")] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", secondFailsFixture]
         code `shouldBe` ExitFailure 2
         verdictOf 6 sout `shouldBe` "refuted"
-        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
+        unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
 
     it "reports a counterexample where the solver says the assertion is FALSE and the evaluator says it raises" $
       withStubSolvers [("z3", sat "true" "false" "0.0")] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", raisesFixture]
         code `shouldBe` ExitFailure 4
         verdictOf 6 sout `shouldBe` "DEFECT"
         unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion is FALSE at x = 0, but the evaluator says it raises there" `isInfixOf`)
 
     it "reports a counterexample where the solver's values say the assertion holds and the evaluator says it is FALSE" $
       withStubSolvers [("z3", sat "true" "true" "(- 1.0)")] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", secondFailsFixture]
         code `shouldBe` ExitFailure 4
         unwords (rowFor 6 sout) `shouldSatisfy` ("the solver says the assertion holds at x = -1, but the evaluator says it is FALSE there" `isInfixOf`)
 
     it "still reports a counterexample where the two agree, whether FALSE or a raise" $ do
       withStubSolvers [("z3", sat "true" "false" "(- 1.0)")] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", secondFailsFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", secondFailsFixture]
         code `shouldBe` ExitFailure 2
         unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
       withStubSolvers [("z3", sat "false" "false" "0.0")] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", raisesFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", raisesFixture]
         code `shouldBe` ExitFailure 2
         unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
 
@@ -723,7 +814,7 @@ spec bin = describe "l4 prove" $ do
     -- the help library re-flows an ordinary footer into one paragraph, which
     -- ran the headings and the lists of the text into running prose
     it "keeps the line breaks of the text on what a verdict means" $ do
-      Output code sout _ <- runL4 bin ["prove", "--help"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", "--help"]
       code `shouldBe` ExitSuccess
       let ls = lines sout
       ls `shouldContain` ["WHAT A VERDICT MEANS"]
@@ -731,7 +822,7 @@ spec bin = describe "l4 prove" $ do
       ls `shouldContain` ["EXIT STATUS"]
 
     it "gives exit status 0 as the page does: nothing refuted, unknown or in defect" $ do
-      Output _ help _ <- runL4 bin ["prove", "--help"]
+      Output _ help _ <- runL4 bin ["prove", "--solver-first", "--help"]
       help `shouldSatisfy` ("0  nothing refuted, unknown or in defect" `isInfixOf`)
       help `shouldNotSatisfy` ("0 every obligation proved" `isInfixOf`)
 
@@ -739,10 +830,10 @@ spec bin = describe "l4 prove" $ do
     -- is a REFUSE (0), as measured; the text of status 0 says all of that, and
     -- the status of a REFUSE is not changed by saying so.
     it "says that a REFUSE the evaluator decided keeps exit status 0, and it does" $ do
-      Output _ help _ <- runL4 bin ["prove", "--help"]
+      Output _ help _ <- runL4 bin ["prove", "--solver-first", "--help"]
       help `shouldSatisfy` ("came out TRUE or was a" `isInfixOf`)
       help `shouldSatisfy` ("REFUSE, the rule's own answer, on which l4 run also exits 0" `isInfixOf`)
-      Output code sout _ <- runL4 bin ["prove", refuseExitFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", refuseExitFixture]
       code `shouldBe` ExitSuccess
       verdictOf 8 sout `shouldBe` "refused"
       unwords (rowFor 8 sout) `shouldSatisfy` ("this case is not modelled" `isInfixOf`)
@@ -750,7 +841,7 @@ spec bin = describe "l4 prove" $ do
     -- A solver that crashes or runs out of memory has given no answer, and
     -- cvc5 is asked next, as after a timeout; the help said only "unknown".
     it "says that a solver that crashes or runs out of memory leaves the assertion to cvc5, which gets the very question" $ do
-      Output _ help _ <- runL4 bin ["prove", "--help"]
+      Output _ help _ <- runL4 bin ["prove", "--solver-first", "--help"]
       let ls = lines help
       ls `shouldContain` ["  Where it gives no answer (a timeout, a crash, running out of memory,"]
       ls `shouldContain` ["  or its own unknown), cvc5 (CVC5_EXE, else cvc5 on PATH) is asked the"]
@@ -759,8 +850,8 @@ spec bin = describe "l4 prove" $ do
       ls `shouldContain` ["  limit, in MB."]
 
     it "says what it does not attempt" $ do
-      Output _ help _ <- runL4 bin ["prove", "--help"]
-      help `shouldSatisfy` ("Not attempted: the #ASSERTs of imported files, #ASSERT" `isInfixOf`)
+      Output _ help _ <- runL4 bin ["prove", "--solver-first", "--help"]
+      unwords (words help) `shouldSatisfy` ("Not attempted: the #ASSERTs of imported files, and #ASSERT REFUSED." `isInfixOf`)
 
   -- The operators the lowering encodes by hand. Each line is proved or refuted,
   -- and the evaluator, which does the sum itself, must agree: a wrong encoding
@@ -768,35 +859,35 @@ spec bin = describe "l4 prove" $ do
   -- ROUND at a half sent to the upper whole number: three lines fail).
   describe "the arithmetic operators" $ do
     it "encodes MODULO, CEILING, FLOOR, a percentage and ROUND (to the even whole number at a half) as the evaluator computes them" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", operatorsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", operatorsFixture]
       code `shouldBe` ExitFailure 2
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
-      map (`verdictOf` sout) [10, 14, 18, 19, 20, 21, 26, 27, 29, 31] `shouldBe` replicate 10 "proved"
-      map (`verdictOf` sout) [12, 16, 23, 24] `shouldBe` replicate 4 "refuted"
+      map (`verdictOf` sout) [10, 14, 18, 19, 20, 21, 26, 27, 29, 31, 33] `shouldBe` replicate 11 "proved"
+      map (`verdictOf` sout) [12, 16, 23, 24, 34] `shouldBe` replicate 5 "refuted"
       -- a MODULO of a number that is not whole, or by zero, raises; the others are FALSE
       forM_ [12, 16] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there" `isInfixOf`)
-      forM_ [23, 24] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
-      sout `shouldSatisfy` ("14 #ASSERTs: 10 proved, 4 refuted\n" `isInfixOf`)
+      forM_ [23, 24, 34] \n -> unwords (rowFor n sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there" `isInfixOf`)
+      sout `shouldSatisfy` ("16 #ASSERTs: 11 proved, 5 refuted\n" `isInfixOf`)
 
   -- A local definition and the argument of a ROUND are each bound once in the
   -- solver's question, so a chain of them does not multiply it; a limit stays as
   -- a backstop, and is met where the question is large for another reason.
   describe "the size of the question" $ do
     it "proves a chain of twenty-two local definitions that each double the one before, and a short one" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", localsChainFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", localsChainFixture]
       code `shouldBe` ExitSuccess
       verdictOf 48 sout `shouldBe` "proved"
       verdictOf 49 sout `shouldBe` "proved"
 
     it "proves ROUNDs inside ROUNDs, and local definitions that are each a ROUND of the one before, twelve deep" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", roundsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", roundsFixture]
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [28, 29] `shouldBe` ["proved", "proved"]
       verdictOf 31 sout `shouldBe` "refuted"
       unwords (rowFor 31 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
     it "proves a banded rule of twenty-four local definitions, each used three times, and refutes its unguarded form" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", bandsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", bandsFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 36 sout `shouldBe` "proved"
       verdictOf 38 sout `shouldBe` "refuted"
@@ -804,7 +895,7 @@ spec bin = describe "l4 prove" $ do
 
     -- what a local can raise is charged where it is used, not where it is bound
     it "charges what a shared local can raise where it is used" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", localsSharedFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", localsSharedFixture]
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [42, 45, 49, 53] `shouldBe` replicate 4 "proved"
       map (`verdictOf` sout) [47, 51] `shouldBe` ["refuted", "refuted"]
@@ -815,7 +906,7 @@ spec bin = describe "l4 prove" $ do
     -- record, in a rule called twice, as a CONSIDER subject, and in both arms of
     -- an IF: all nine rows, each the verdict its comment in the file says
     it "gives the right verdict for a shared local first used in each tricky scope, on all nine assertions" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", localsTrickyFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", localsTrickyFixture]
       code `shouldBe` ExitFailure 2
       map (`verdictOf` sout) [29, 31, 35, 37, 39, 41, 43, 45, 47]
         `shouldBe` ["proved", "proved", "refuted", "proved", "proved", "refuted", "refuted", "proved", "proved"]
@@ -828,7 +919,7 @@ spec bin = describe "l4 prove" $ do
     -- first constructor and no further: records seventeen levels deep that a rule
     -- returns are compared in one step, and the proof is checked at a few points.
     it "proves a comparison of two records seventeen deep that a rule returns, and checks it" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", deepEqualsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", deepEqualsFixture]
       code `shouldBe` ExitSuccess
       verdictOf 82 sout `shouldBe` "proved"
       sout `shouldNotSatisfy` ("too large to send to a solver" `isInfixOf`)
@@ -839,77 +930,29 @@ spec bin = describe "l4 prove" $ do
     -- proof against: both rows say so, in plain words. (The backstop on the
     -- question's size is tested above, with CONSIDERs.)
     it "stops two records nested twenty deep, whether or not they come out of a rule, for the size of their values, in plain words" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", wideEqualsFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", wideEqualsFixture]
       code `shouldBe` ExitFailure 3
       forM_ [75, 76] \n -> do
         verdictOf n sout `shouldBe` "unknown"
-        unwords (rowFor n sout) `shouldSatisfy` ("is too large for the evaluator to check a proof against" `isInfixOf`)
+        unwords (rowFor n sout) `shouldSatisfy` ("the evaluator could check the proof at no point" `isInfixOf`)
         unwords (rowFor n sout) `shouldNotSatisfy` (\t -> any (`isInfixOf` t) ["steps", "symbols and numbers", "too large to send"])
-        -- two inputs, so not read as one type
-        unwords (rowFor n sout) `shouldSatisfy` ("the smallest value of the type of each of `x` and `y` is too large" `isInfixOf`)
+        forM_ ["`x`", "`y`"] \input ->
+          unwords (rowFor n sout) `shouldSatisfy` (("the smallest value of the type of " <> input <> " is too large for the evaluator") `isInfixOf`)
 
-  describe "what the report says of a rule the safety check refuses" $ do
-    it "says it in the words of a rule author, with no clause code and no name of an evaluator error" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
-      code `shouldBe` ExitFailure 3
-      verdictOf 13 sout `shouldBe` "unknown"
-      let row = unwords (rowFor 13 sout)
-      row `shouldSatisfy` ("out of fragment: the local definitions of a WHERE or LET refer to each other in a circle" `isInfixOf`)
-      row `shouldNotSatisfy` ("L12" `isInfixOf`)
-      row `shouldNotSatisfy` ("BlackholeForced" `isInfixOf`)
+  -- L4 never evaluates a local that nothing uses, whatever is in it: a square
+  -- root, a circle, a REFUSE, a FETCH, the clock. So it is no reason not to
+  -- prove what the rule answers.
+  describe "a local that nothing uses" $ do
+    it "does not stop a proof, whatever it holds" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", unusedLocalsFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("12 #ASSERTs: 12 proved\n" `isInfixOf`)
 
-    -- A local that nothing uses is never lowered and never evaluated, and was
-    -- proved even when it called ENV or FETCH; the safety check now refuses the
-    -- rule, as it already refused one whose unused local calls POST, and names
-    -- the keyword L4 has (ENV), not the builtin behind it.
-    it "refuses a rule whose unused local reads the environment or calls FETCH, naming the keyword" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", envUnusedFixture]
-      code `shouldBe` ExitFailure 3
-      verdictOf 20 sout `shouldBe` "unknown"
-      unwords (rowFor 20 sout) `shouldSatisfy` ("out of fragment: ENV reads the environment" `isInfixOf`)
-      verdictOf 21 sout `shouldBe` "unknown"
-      unwords (rowFor 21 sout) `shouldSatisfy` ("out of fragment: FETCH performs I/O" `isInfixOf`)
-      sout `shouldNotSatisfy` ("GETENV" `isInfixOf`)
-
-    -- Every clause of the analysis that `l4 prove` can print, each reached
-    -- through a local that nothing uses (the lowering never sees it): twelve
-    -- rules, for L5, L6, L7, L12, TERMINATES, REFUSE (its own and a callee's),
-    -- PURE (POST, FETCH, ENV, JSONDECODE) and DETERMINISTIC. Not here: L1, L3, L4
-    -- and TOTAL, which the lowering encodes and the report leaves out, and L8,
-    -- which the checker rejects. A clause added to the analysis needs a rule here.
-    it "says each clause it can refuse a rule by in a rule author's words, with no code, exception name or export" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", safetyClausesFixture]
-      code `shouldBe` ExitFailure 3
-      let expected =
-            [ (89, "a square root, logarithm or inverse sine or cosine")
-            , (90, "a date or time built from a value that may not make one")
-            , (91, "an equality between values that hold a function")
-            , (92, "refer to each other in a circle")
-            , (93, "a rule that calls itself")
-            , (94, "refuses: not modelled")
-            , (95, "calls `refuses`, which can refuse")
-            , (96, "POST performs I/O")
-            , (97, "FETCH performs I/O")
-            , (98, "ENV reads the environment")
-            , (99, "a JSON decoding")
-            , (100, "reads the clock/timezone, so its answer can differ from one day to the next")
-            ]
-          -- L1, L3 and L4 are not printed by the report; "L4" is also what a sentence
-          -- calls the language, so only the codes of the clauses that are printed
-          codes = [ "L" <> show k | k <- [5 .. 12 :: Int] ]
-          names = [ "TERMINATES", "PURE", "DETERMINISTIC", "TOTAL", "BlackholeForced", "UserError", "DivisionByZero"
-                  , "NotAnInteger", "NonExhaustivePatterns", "EqualityOnUnsupportedType", "GETENV", "DMN", "FEEL", "artifact" ]
-      forM_ expected \(n, plain) -> do
-        verdictOf n sout `shouldBe` "unknown"
-        let row = unwords (rowFor n sout)
-        row `shouldSatisfy` (plain `isInfixOf`)
-        row `shouldSatisfy` \t -> not (any (`isInfixOf` t) names) && not (any (`elem` codes) (words (map (\c -> if c `elem` ("(),:;." :: String) then ' ' else c) t)))
-
-    it "refuses locals that refer to each other in a circle also where they are used" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", circularLocalsFixture]
-      code `shouldBe` ExitFailure 3
-      verdictOf 24 sout `shouldBe` "unknown"
-      unwords (rowFor 24 sout) `shouldSatisfy` ("out of fragment" `isInfixOf`)
+    it "is a counterexample where it is used and refers to itself in a circle" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", circularLocalsFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [13, 24] `shouldBe` ["proved", "refuted"]
+      unwords (rowFor 24 sout) `shouldSatisfy` ("the evaluator agrees: the assertion raises there: Infinite loop detected" `isInfixOf`)
 
   -- A solver that says "unsat" to everything stands for a wrong encoding that
   -- proves too much, and a z3 that is right cannot show what the evaluator's
@@ -917,7 +960,7 @@ spec bin = describe "l4 prove" $ do
   -- at a point only a careful enough check tries, and the check must find it.
   describe "the evaluator's check of a proof, against a solver that says unsat to everything" $ do
     let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
-          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          out <- runL4WithEnv (Just env) bin ["prove", "--solver-first", fixture]
           body out
 
     it "tries a number the rule mentions, however many it mentions" $
@@ -925,6 +968,12 @@ spec bin = describe "l4 prove" $ do
         code `shouldBe` ExitFailure 4
         verdictOf 7 sout `shouldBe` "DEFECT"
         unwords (rowFor 7 sout) `shouldSatisfy` ("at x = 5000 the evaluator says it is FALSE" `isInfixOf`)
+
+    it "tries a date in 1900, one in year 0 and one before it" $
+      againstUnsat sampleDatesFixture \(Output code sout _) -> do
+        code `shouldBe` ExitFailure 4
+        map (`verdictOf` sout) [13, 14, 15] `shouldBe` ["DEFECT", "DEFECT", "DEFECT"]
+        unwords (rowFor 13 sout) `shouldSatisfy` ("1900" `isInfixOf`)
 
     it "does not give two inputs the same value at every point" $
       againstUnsat sampleDiagonalFixture \(Output code sout _) -> do
@@ -949,7 +998,7 @@ spec bin = describe "l4 prove" $ do
   -- them would never try, and the check must find it.
   describe "the points of the evaluator's check of a proof, against a solver that says unsat to everything" $ do
     let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
-          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          out <- runL4WithEnv (Just env) bin ["prove", "--solver-first", fixture]
           body out
         againstUnsatJson fixture body = withStubSolvers [("z3", stubUnsat)] \_ env ->
           proveJson bin (Just env) fixture >>= body
@@ -1020,7 +1069,7 @@ spec bin = describe "l4 prove" $ do
   -- the stub that says unsat must be caught by the check at each.
   describe "the check of a proof, at the levels together, against a solver that says unsat to everything" $ do
     let againstUnsat fixture body = withStubSolvers [("z3", stubUnsat)] \_ env -> do
-          out <- runL4WithEnv (Just env) bin ["prove", fixture]
+          out <- runL4WithEnv (Just env) bin ["prove", "--solver-first", fixture]
           body out
         againstUnsatJson fixture body = withStubSolvers [("z3", stubUnsat)] \_ env ->
           proveJson bin (Just env) fixture >>= body
@@ -1064,25 +1113,25 @@ spec bin = describe "l4 prove" $ do
   describe "the cost of the evaluator's check of a proof" $ do
     it "finds that a record twenty-eight levels deep is too large to check against in seconds, not in minutes" $
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
-        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", deepRecordsCostFixture])
+        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", "--solver-first", deepRecordsCostFixture])
         code `shouldBe` ExitFailure 3
         verdictOf 122 sout `shouldBe` "unknown"
-        unwords (rowFor 122 sout) `shouldSatisfy` ("the smallest value of the type of `x` is too large for the evaluator to check a proof against" `isInfixOf`)
+        unwords (rowFor 122 sout) `shouldSatisfy` ("the smallest value of the type of `x` is too large for the evaluator" `isInfixOf`)
 
     -- a record that holds the two before it, so that a value of the last has
     -- more parts than anything could hold, and every record above the size
     -- has a first field with no value that small
     it "finds that a record built from the two before it, thirty-six levels up, is too large to check against in seconds" $
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
-        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", deepDagCostFixture])
+        Output code sout _ <- inSeconds 20 (runL4WithEnv (Just env) bin ["prove", "--solver-first", deepDagCostFixture])
         code `shouldBe` ExitFailure 3
         verdictOf 160 sout `shouldBe` "unknown"
-        unwords (rowFor 160 sout) `shouldSatisfy` ("the smallest value of the type of `r` is too large for the evaluator to check a proof against" `isInfixOf`)
+        unwords (rowFor 160 sout) `shouldSatisfy` ("the smallest value of the type of `r` is too large for the evaluator" `isInfixOf`)
 
     -- the values of the inner choice are the same for every option of the outer
     it "proves a choice of a hundred and twelve options that each hold a choice of as many, in seconds" $
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
-        Output code sout _ <- inSeconds 10 (runL4WithEnv (Just env) bin ["prove", choiceOfChoicesCostFixture])
+        Output code sout _ <- inSeconds 10 (runL4WithEnv (Just env) bin ["prove", "--solver-first", choiceOfChoicesCostFixture])
         code `shouldBe` ExitSuccess
         verdictOf 239 sout `shouldBe` "proved"
         json <- proveJson bin (Just env) choiceOfChoicesCostFixture
@@ -1091,36 +1140,220 @@ spec bin = describe "l4 prove" $ do
   describe "the size of the evaluator's check of a proof" $ do
     it "asks at a few points, and not sixty-four, of two records of about a hundred thousand parts each" $
       withStubSolvers [("z3", stubUnsat)] \_ env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", sampleWideFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", sampleWideFixture]
         code `shouldBe` ExitSuccess
         verdictOf 56 sout `shouldBe` "proved"
         json <- proveJson bin (Just env) sampleWideFixture
         pointsAt 56 json `shouldBe` Just 6
 
-  -- The backstop: a question whose full text would be enormous is not sent to a
-  -- solver. Eight CONSIDERs, each the subject of the next, reach it; six do not.
-  describe "the backstop on the size of a question" $ do
-    it "calls eight CONSIDERs nested as subjects too large to send to a solver, and does not ask the solver" $
-      withStubSolvers [("z3", stubUnsat)] \dir env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", backstopFixture]
-        code `shouldBe` ExitFailure 3
-        verdictOf 12 sout `shouldBe` "unknown"
-        unwords (rowFor 12 sout) `shouldSatisfy` ("too large to send to a solver" `isInfixOf`)
-        wasAsked dir "z3" `shouldReturn` False
+  -- Each value a rule works out is written once, so CONSIDERs nested as each
+  -- other's subjects are a short question. One that cannot be short is not
+  -- written to its end: what is left of it may be anything.
+  describe "dates" $ do
+    it "are proved about for every date, whatever its year, and TODAY and the time of day too" $ withZ3 $ do
+      Output code sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])
+      code `shouldBe` ExitFailure 2
+      [ (n, v) | n <- [15 .. 23] <> [27], let v = verdictOf n sout, v /= "proved" ] `shouldBe` []
+      [ (n, v) | n <- [31 .. 35], let v = verdictOf n sout, v /= "refuted" ] `shouldBe` []
 
-    -- The question is about 3 MB, far more than a pipe holds, and the stub reads
-    -- all of it before it answers: the input must keep flowing while l4 waits
-    -- for the answer, and a wait that blocks the writer fails here, not hangs.
-    it "sends six CONSIDERs nested as subjects to the solver" $
-      withStubSolvers [("z3", stubUnsat)] \dir env -> do
-        Output code sout _ <- inSeconds 120 (runL4WithEnv (Just env) bin ["prove", backstopSixFixture])
-        code `shouldBe` ExitSuccess
-        verdictOf 9 sout `shouldBe` "proved"
-        wasAsked dir "z3" `shouldReturn` True
+    it "are proved about for one day as TODAY where that is given" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture, "--fixed-now", "2025-12-31T17:00:00Z"])
+      verdictOf 22 sout `shouldBe` "proved"
+      -- it is no input then: only the other date is one
+      unwords (rowFor 33 sout) `shouldSatisfy` ("counterexample: `one date` = " `isInfixOf`)
+      unwords (rowFor 33 sout) `shouldNotSatisfy` ("TODAY = " `isInfixOf`)
+
+    it "are said to matter where a missing day is counted another way" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])
+      [ n | n <- [15 .. 35], "a day that a month does not have" `isInfixOf` unwords (rowFor n sout) ] `shouldBe` [27]
+      unwords (rowFor 27 sout) `shouldSatisfy` ("it would be FALSE at `one date` = 29 February " `isInfixOf`)
+
+    -- by what the rules do, not by what they are called or where they are from
+    it "are proved about where a file has month rules of its own, with what a missing day is to them" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", ownDatesFixture])
+      [ verdictOf n sout | n <- [40, 41, 44, 45, 47] ] `shouldBe` ["proved", "proved", "proved", "proved", "refuted"]
+      unwords (rowFor 41 sout) `shouldNotSatisfy` ("a month does not have" `isInfixOf`)
+      unwords (rowFor 44 sout) `shouldSatisfy` ("counts as the last day of the month; if it counted as the first day of the next month, it would be FALSE at `one date` = 29 February " `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("runs on into the next month; if it counted as the last day of the month, it would be FALSE at `one date` = 31 " `isInfixOf`)
+
+    it "are proved about for any time that it is, with TODAY and CURRENTTIME what clocks then show" $ withZ3 $ do
+      Output code sout _ <- inSeconds 60 (runL4 bin ["prove", clockFixture])
+      code `shouldBe` ExitFailure 2
+      [ (n, v) | n <- [21 .. 24] <> [29 .. 32], let v = verdictOf n sout, v /= "proved" ] `shouldBe` []
+      [ (n, v) | n <- [36 .. 39] <> [41], let v = verdictOf n sout, v /= "refuted" ] `shouldBe` []
+      unwords (rowFor 36 sout) `shouldSatisfy` ("NOW = 31 July 2012 " `isInfixOf`)
+
+    it "are read off a moment that is given by the file's time zone, and off one of the rules by its own" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", momentsFixture])
+      [ verdictOf n sout | n <- [36, 37, 42, 43, 44, 45, 49] ] `shouldBe` ["proved", "proved", "refuted", "refuted", "refuted", "refuted", "unknown"]
+      unwords (rowFor 42 sout) `shouldSatisfy` ("`a moment` = 11 September 1945 " `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("`a moment` = 15 January 2025 08:00:00 Asia/Singapore, NOW = 15 January 2025 08:00:00 Asia/Singapore" `isInfixOf`)
+
+    it "are shown as one reads them" $ withZ3 $ do
+      Output _ sout _ <- inSeconds 60 (runL4 bin ["prove", datesFixture])
+      unwords (rowFor 31 sout) `shouldSatisfy` ("counterexample: `one date` = 31 January 2025 " `isInfixOf`)
+      unwords (rowFor 33 sout) `shouldSatisfy` ("TODAY = 29 February 2024" `isInfixOf`)
+      unwords (rowFor 34 sout) `shouldSatisfy` ("`the time` = 23:59:59" `isInfixOf`)
+      sout `shouldNotSatisfy` ("DATE_FROM_DMY" `isInfixOf`)
+
+  describe "the values that are tried first" $ do
+    it "refute an assertion with no solver's answer" $
+      withStubSolvers [("z3", Says "unknown" 0)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", refundFixture]
+        code `shouldBe` ExitFailure 2
+        unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator found this one: the assertion is FALSE there" `isInfixOf`)
+
+    it "refute one that a solver would wrongly say is proved" $
+      withStubSolvers [("z3", stubUnsat)] \_ env -> do
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", sampleDatesFixture]
+        code `shouldBe` ExitFailure 2
+        map (`verdictOf` sout) [13, 14, 15] `shouldBe` ["refuted", "refuted", "refuted"]
+
+  describe "the size of a question that nests" $ do
+    it "proves eight CONSIDERs nested as subjects" $ withZ3 $ do
+      Output code sout _ <- inSeconds 20 (runL4 bin ["prove", "--solver-first", nestedConsiderFixture])
+      code `shouldBe` ExitSuccess
+      verdictOf 9 sout `shouldBe` "proved"
+
+    it "says so where the rules are too large to write out in full" $
+      withStubSolvers [("z3", Says "unknown" 0)] \_ env -> do
+        Output code sout _ <- inSeconds 60 (runL4WithEnv (Just env) bin ["prove", "--solver-first", doublingFixture])
+        code `shouldBe` ExitFailure 3
+        unwords (rowFor 78 sout) `shouldSatisfy` ("the rules it reads are too large to write out in full" `isInfixOf`)
+
+    it "does not prove for every length what a longer list makes FALSE" $ withZ3 $ do
+      Output code sout _ <- inSeconds 90 (runL4 bin ["prove", "--solver-first", "--depth", "1", tooLargeListFixture])
+      code `shouldBe` ExitFailure 3
+      verdictOf 113 sout `shouldBe` "partial"
+      sout `shouldNotSatisfy` ("for every length" `isInfixOf`)
+
+  describe "rules that call themselves" $ do
+    it "proves what ends by itself, proves the rest as far as the depth, and finds counterexamples" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", recursionFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [21, 23, 25, 27, 34] `shouldBe` ["proved", "proved", "proved", "refuted", "partial"]
+      unwords (rowFor 34 sout) `shouldSatisfy` ("it holds wherever no rule calls itself more than 20 times (raise --depth for more)" `isInfixOf`)
+      unwords (rowFor 34 sout) `shouldSatisfy` ("not covered: x = " `isInfixOf`)
+
+    it "proves an assertion about a list for every length of it, and shows a short list where it is false" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", everyLengthFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [41, 42, 43, 45, 46, 48] `shouldBe` ["proved", "proved", "proved", "refuted", "refuted", "refuted"]
+      forM_ [41, 42] \row -> unwords (rowFor row sout) `shouldSatisfy` ("for every length of `the amounts`: it holds for an empty list, and one more item never breaks it" `isInfixOf`)
+      unwords (rowFor 43 sout) `shouldSatisfy` ("for every length of `members` of `the household`" `isInfixOf`)
+      unwords (rowFor 45 sout) `shouldSatisfy` ("`the amounts` = LIST -1 " `isInfixOf`)
+
+    it "goes as deep as --depth says, and says so in the report" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", "--depth", "3", recursionFixture]
+      code `shouldBe` ExitFailure 2
+      unwords (rowFor 34 sout) `shouldSatisfy` ("more than 3 times" `isInfixOf`)
+      (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", "--depth", "3", recursionFixture]
+      intAt "depth" env `shouldBe` Just 3
+      [ stringAt "verdict" a | a <- arrayAt "assertions" env ] `shouldBe` map Just ["proved", "proved", "proved", "refuted", "partial"]
+
+    it "refuses a depth that is no whole number of steps" $ do
+      Output code _ serr <- runL4 bin ["prove", "--solver-first", "--depth", "0", recursionFixture]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("--depth" `isInfixOf`)
+
+  it "decides assertions over dates, text, lists, MAYBE and a field with one" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", valuesFixture]
+    code `shouldBe` ExitFailure 2
+    sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
+    sout `shouldSatisfy` ("5 #ASSERTs: 4 proved, 1 refuted\n" `isInfixOf`)
+
+  it "says of an assertion that holds whether it says anything about the rules" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", saysNothingFixture]
+    code `shouldBe` ExitSuccess
+    map (`verdictOf` sout) [9, 11, 13, 15, 26, 28] `shouldBe` replicate 6 "proved"
+    unwords (rowFor 9 sout) `shouldSatisfy` ("its condition is never TRUE, so it says nothing about the rules" `isInfixOf`)
+    unwords (rowFor 11 sout) `shouldSatisfy` ("it holds whatever the rules say, so it does not test them" `isInfixOf`)
+    forM_ [13, 15, 26] \row -> length (rowFor row sout) `shouldBe` 1
+    unwords (rowFor 28 sout) `shouldSatisfy` ("the rules never make its condition TRUE, so what comes after IMPLIES is not tested" `isInfixOf`)
+    sout `shouldSatisfy` ("6 #ASSERTs: 6 proved, 2 of them say nothing about the rules\n" `isInfixOf`)
+    (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", saysNothingFixture]
+    [ stringAt "saysNothing" a /= Nothing | a <- arrayAt "assertions" env ] `shouldBe` [True, True, False, False, False, False]
+
+  it "shows a text no rule writes under a name no rule writes" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", textNamesFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [5, 6, 7] `shouldBe` replicate 3 "refuted"
+    unwords (rowFor 5 sout) `shouldSatisfy` ("`the code` = \"other text 1\"" `isInfixOf`)
+
+  -- A request is never made, so what depends on its reply is not known, and is
+  -- not said to raise.
+  it "leaves open what depends on the reply to a request" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", requestsFixture]
+    code `shouldBe` ExitFailure 3
+    verdictOf 26 sout `shouldBe` "unknown"
+    unwords (rowFor 26 sout) `shouldSatisfy` ("no solver can work out `FETCH` in `the reply`" `isInfixOf`)
+
+  it "ignores a field nothing reads, whatever its type, and says so" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", unreadFieldFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldSatisfy` ("ignored, as no rule asked about reads it: `scoring` (FUNCTION" `isInfixOf`)
+
+  -- What a text function gives is not worked out, but it always gives
+  -- something. REPLACE of an empty text does not, and only a field's own values
+  -- show that, though the field is read by nothing the solver is given.
+  it "proves what holds whatever a text function gives, and tries the texts it is given" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver-first", textFunctionsFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [22, 24, 26, 28, 30, 32, 34]
+      `shouldBe` ["proved", "proved", "proved", "refuted", "unknown", "refuted", "refuted"]
+    unwords (rowFor 32 sout) `shouldSatisfy` ("Division by zero" `isInfixOf`)
+    unwords (rowFor 34 sout) `shouldSatisfy` ("the evaluator found this one: the assertion raises there: REPLACE expects a text to look for" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ignored" `isInfixOf`)
+
+  -- A file with an error is decided where it is sound, and says what is not.
+  it "leaves out what has an error and what reads it, names both, decides the rest, and exits 1" $ withZ3 $ do
+    Output code sout serr <- runL4 bin ["prove", "--solver-first", partsFixture]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("type-mismatch" `isInfixOf`)
+    serr `shouldSatisfy` ("could not be checked in full" `isInfixOf`)
+    sout `shouldSatisfy` ("`the wrong rule`" `isInfixOf`)
+    sout `shouldSatisfy` ("it reads `the wrong rule`, which is left out" `isInfixOf`)
+    verdictOf 19 sout `shouldBe` "proved"
+    (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", partsFixture]
+    [ stringAt "name" l | l <- arrayAt "leftOut" env ] `shouldBe` map Just ["`the wrong rule`", "`reads the wrong rule`", "#ASSERT"]
+
+  describe "--all" $ do
+    it "asks about every rule with an input, with no #ASSERT in the file" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", "--all", everyRuleFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [3, 7, 13] `shouldBe` ["proved", "refuted", "proved"]
+      unwords (rowFor 7 sout) `shouldSatisfy` ("the evaluator agrees: the rule raises there: Division by zero" `isInfixOf`)
+      unwords (rowFor 13 sout) `shouldSatisfy` ("it is never FALSE: TRUE is the only answer it gives" `isInfixOf`)
+      sout `shouldSatisfy` ("3 rules: 2 proved, 1 refuted\n" `isInfixOf`)
+      (_, env) <- jsonRun (runner bin) ["prove", "--solver-first", "--json", "--all", everyRuleFixture]
+      [ (stringAt "rule" r, stringAt "verdict" r) | r <- arrayAt "rules" env ]
+        `shouldBe` [ (Just "is large", Just "proved"), (Just "share each", Just "refuted"), (Just "is any number", Just "proved") ]
+
+    it "shows where a rule REFUSEs, and with what reason, but not where it never does" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", "--all", refusesFixture]
+      code `shouldBe` ExitSuccess
+      unwords (rowFor 4 sout) `shouldSatisfy` ("it REFUSEs at age = 0: minors are not covered" `isInfixOf`)
+      unwords (rowFor 4 sout) `shouldSatisfy` ("it is never TRUE: FALSE is the only answer it gives" `isInfixOf`)
+      length (rowFor 9 sout) `shouldBe` 1
+      unwords (rowFor 13 sout) `shouldSatisfy` ("it REFUSEs at month = 0: YMD: the month is not a whole number from 1 to 12" `isInfixOf`)
+
+    it "goes by what ends a rule first, a REFUSE, a division by 0 or the last step it follows" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", "--all", firstStopFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [7, 13, 20, 28, 38] `shouldBe` ["proved", "refuted", "refuted", "proved", "proved"]
+      unwords (rowFor 7 sout) `shouldSatisfy` ("it REFUSEs at n = 0: nothing to share" `isInfixOf`)
+      unwords (rowFor 38 sout) `shouldSatisfy` ("for every length of `answers`" `isInfixOf`)
+      verdictOf 47 sout `shouldBe` "partial"
+      unwords (rowFor 47 sout) `shouldSatisfy` ("it holds wherever the rules answer rather than REFUSE" `isInfixOf`)
+
+    it "is pointed to by a file with nothing to prove" $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", everyRuleFixture]
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("no #ASSERT in this file (--all asks about every rule instead)" `isInfixOf`)
 
   describe "the check of a proof" $ do
     it "asks the evaluator at values of a record nested three deep, and not at none" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", nestedDeepFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", nestedDeepFixture]
       code `shouldBe` ExitSuccess
       verdictOf 16 sout `shouldBe` "proved"
       json <- proveJson bin Nothing nestedDeepFixture
@@ -1132,14 +1365,14 @@ spec bin = describe "l4 prove" $ do
     -- the stub that says `unsat` is the evidence, a z3 that would have said so.
     it "does not report a proof it had no value to check, and does not ask the solver for one" $
       withStubSolvers [("z3", stubUnsat)] \dir env -> do
-        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", noValuesFixture]
+        Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", noValuesFixture]
         code `shouldBe` ExitFailure 3
         verdictOf 10 sout `shouldBe` "unknown"
-        unwords (rowFor 10 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
+        unwords (rowFor 10 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, so there is no value of it" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
     it "gives the same answer with the real solver, where it used to be a DEFECT" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", noValuesFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", noValuesFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 10 sout `shouldBe` "unknown"
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
@@ -1147,19 +1380,16 @@ spec bin = describe "l4 prove" $ do
     -- a type with no values held in a field of one that has some: z3 rejects the
     -- whole script, so the check has to look through the fields
     it "refuses a type with no values held in a field of a type that has values, as unknown" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", noValueFieldFixture]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", noValueFieldFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 17 sout `shouldBe` "unknown"
-      unwords (rowFor 17 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
+      unwords (rowFor 17 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, so there is no value of it" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
 
-    it "reports as refuted, with a note, and as a DEFECT, the two assertions that a record read whole turns the wrong way" $ withZ3 $ do
-      Output code sout _ <- runL4 bin ["prove", strictRuleFalseFixture]
-      code `shouldBe` ExitFailure 4
-      verdictOf 16 sout `shouldBe` "refuted"
-      unwords (rowFor 16 sout) `shouldSatisfy` ("the evaluator agrees: the assertion is FALSE there (the solver counted it as raising" `isInfixOf`)
-      verdictOf 19 sout `shouldBe` "DEFECT"
-      unwords (rowFor 19 sout) `shouldSatisfy` ("the solver counted the assertion as undefined at x = 0, but the evaluator says it holds there" `isInfixOf`)
+    it "decides both assertions about a record with a part that raises and that nothing reads" $ withZ3 $ do
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", raisingFieldFixture]
+      code `shouldBe` ExitFailure 2
+      map (`verdictOf` sout) [15, 16] `shouldBe` ["refuted", "proved"]
 
   secondSolverSpec bin
 
@@ -1173,7 +1403,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
   -- each test: symbols that need no bars printed without them, a negative
   -- fraction as `(/ (- 3) 4)`, and after `unsat` an error for the script's
   -- closing get-value, on standard output, with exit status 0.
-  let run env args = runL4WithEnv (Just env) bin ("prove" : args)
+  let run env args = runL4WithEnv (Just env) bin ("prove" : "--solver-first" : args)
       unknownReply = Says "unknown\n((l4_x 0.0) (l4.defined true) (l4.goal true))" 0
       unsatReply = stubUnsat
       -- a counterexample to second-fails.l4
@@ -1187,7 +1417,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
       unwords (rowFor 6 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer: the solver said unknown" `isInfixOf`)
-      sout `shouldSatisfy` ("second solver: stub-cvc5 version 0, asked where z3 gave no answer: 1 obligation" `isInfixOf`)
+      sout `shouldSatisfy` ("second solver: stub-cvc5 version 0, asked where z3 gave no answer: 1 question" `isInfixOf`)
       -- the same bytes, and the same text as --emit-smt writes (each with the
       -- platform's newline)
       z3In <- readUtf8 (dir </> "z3.in")
@@ -1224,7 +1454,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run env [secondFailsFixture]
       code `shouldBe` ExitFailure 2
       verdictOf 6 sout `shouldBe` "refuted"
-      unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = -1 DIVIDED BY 3" `isInfixOf`)
+      unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = -1 " `isInfixOf`) -- a simpler one than cvc5's
       unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
       unwords (rowFor 6 sout) `shouldSatisfy` ("refuted by cvc5 after z3 gave no answer" `isInfixOf`)
 
@@ -1284,8 +1514,8 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
-      detailsOf 6 sout `shouldBe` ["the solver said unknown"]
-      sout `shouldSatisfy` ("second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 1 obligation z3 gave no answer to was not retried" `isInfixOf`)
+      detailsOf 6 sout `shouldBe` ["the solver said unknown", "the evaluator tried 12 points, and it holds at each"]
+      sout `shouldSatisfy` ("second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 1 question z3 gave no answer to was not retried" `isInfixOf`)
 
   -- A file with several obligations: z3 answers the one on line 7, and
   -- gives no answer to those on lines 6 and 8.
@@ -1299,7 +1529,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       unwords (rowFor 6 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer: the solver said unknown" `isInfixOf`)
       rowFor 7 sout `shouldSatisfy` ((== 1) . length)
       unwords (rowFor 8 sout) `shouldSatisfy` ("proved by cvc5 after z3 gave no answer: the solver said unknown" `isInfixOf`)
-      sout `shouldSatisfy` ("second solver: stub-cvc5 version 0, asked where z3 gave no answer: 2 obligations" `isInfixOf`)
+      sout `shouldSatisfy` ("second solver: stub-cvc5 version 0, asked where z3 gave no answer: 2 questions" `isInfixOf`)
       timesAsked dir "z3" `shouldReturn` 3
       timesAsked dir "cvc5" `shouldReturn` 2
       timesStarted dir "cvc5" `shouldReturn` 1
@@ -1309,8 +1539,8 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run env [secondMixedFixture]
       code `shouldBe` ExitFailure 3
       map (`verdictOf` sout) [6, 7, 8] `shouldBe` ["unknown", "proved", "unknown"]
-      detailsOf 6 sout `shouldBe` ["the solver said unknown"]
-      sout `shouldSatisfy` ("second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 2 obligations z3 gave no answer to were not retried" `isInfixOf`)
+      detailsOf 6 sout `shouldBe` ["the solver said unknown", "the evaluator tried 12 points, and it holds at each"]
+      sout `shouldSatisfy` ("second solver: none found (set CVC5_EXE or put cvc5 on PATH), so 2 questions z3 gave no answer to were not retried" `isInfixOf`)
       length (filter ("second solver" `isPrefixOf`) (map (dropWhile (== ' ')) (lines sout))) `shouldBe` 1
 
   it "never starts cvc5 when z3 answers every obligation" $
@@ -1399,7 +1629,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
-      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048\n"
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:2048 -T:15\n"
 
   -- Z3_MEMORY_MB sets another limit, for a machine with less memory to spare,
   -- and the row names the limit z3 was given.
@@ -1409,7 +1639,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 1024 MB)" `isInfixOf`)
-      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024\n"
+      readUtf8 (dir </> "z3.args") `shouldReturn` "-smt2 -in -memory:1024 -T:15\n"
 
   -- A limit that was asked for is not guessed at: a value that is not a whole
   -- number of megabytes is refused, as a Z3_EXE that names nothing is.
@@ -1536,9 +1766,9 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run (("CVC5_EXE", notRunnable) : env) [secondHoldsFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
-      detailsOf 6 sout `shouldBe` ["the solver said unknown"]
+      detailsOf 6 sout `shouldBe` ["the solver said unknown", "the evaluator tried 12 points, and it holds at each"]
       sout `shouldSatisfy` ("second solver: none (could not run " `isInfixOf`)
-      sout `shouldSatisfy` ("so 1 obligation z3 gave no answer to was not retried" `isInfixOf`)
+      sout `shouldSatisfy` ("so 1 question z3 gave no answer to was not retried" `isInfixOf`)
 
   -- --solver chooses the solvers and their order.
   it "--solver z3 asks z3 alone, as before there was a second solver" $
@@ -1546,7 +1776,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       Output code sout _ <- run env [secondHoldsFixture, "--solver", "z3"]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
-      detailsOf 6 sout `shouldBe` ["the solver said unknown"]
+      detailsOf 6 sout `shouldBe` ["the solver said unknown", "the evaluator tried 12 points, and it holds at each"]
       sout `shouldNotSatisfy` ("second solver" `isInfixOf`)
       wasAsked dir "cvc5" `shouldReturn` False
 
@@ -1564,7 +1794,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
       code `shouldBe` ExitSuccess
       verdictOf 6 sout `shouldBe` "proved"
       unwords (rowFor 6 sout) `shouldSatisfy` ("proved by z3 after cvc5 gave no answer: the solver said unknown" `isInfixOf`)
-      sout `shouldSatisfy` ("second solver: stub-z3 version 0, asked where cvc5 gave no answer: 1 obligation" `isInfixOf`)
+      sout `shouldSatisfy` ("second solver: stub-z3 version 0, asked where cvc5 gave no answer: 1 question" `isInfixOf`)
 
   -- How strictly a reply is read goes by the order the solvers are asked
   -- in, not by which solver it is: the first one's output that cannot be
@@ -1606,13 +1836,13 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
   -- includes CI today (pr-checks.yml installs z3 only).
   describe "with the real cvc5" $ do
     it "proves the issue's FLOOR-of-a-product monotonicity claim with cvc5 alone" $ withCvc5 $ do
-      Output code sout _ <- runL4 bin ["prove", floorMonotoneFixture, "--solver", "cvc5", "--timeout", "30"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", floorMonotoneFixture, "--solver", "cvc5", "--timeout", "30"]
       code `shouldBe` ExitSuccess
       verdictOf 18 sout `shouldBe` "proved"
       sout `shouldSatisfy` ("solver: " `isInfixOf`)
 
     it "proves it by default, cvc5 answering where z3 gives no answer" $ withZ3 $ withCvc5 $ do
-      Output code sout _ <- runL4 bin ["prove", floorMonotoneFixture, "--timeout", "5"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", floorMonotoneFixture, "--timeout", "5"]
       code `shouldBe` ExitSuccess
       verdictOf 18 sout `shouldBe` "proved"
       if "proved by cvc5 after z3 gave no answer" `isInfixOf` unwords (rowFor 18 sout)
@@ -1620,7 +1850,7 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
         else pendingWith "z3 proved it on its own within 5 s, so the second solver was not exercised"
 
     it "reads cvc5's own model for a counterexample that is not a whole number" $ withCvc5 $ do
-      Output code sout _ <- runL4 bin ["prove", exactFixture, "--solver", "cvc5"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", exactFixture, "--solver", "cvc5"]
       code `shouldBe` ExitFailure 2
       unwords (rowFor 6 sout) `shouldSatisfy` ("counterexample: x = 4 DIVIDED BY 3" `isInfixOf`)
       unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
@@ -1629,30 +1859,30 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
     -- is told not to, and the model reader reads only constructors, numbers
     -- and truth values: this counterexample's two fields hold equal records.
     it "reads cvc5's own model for a record whose two fields hold equal values" $ withCvc5 $ do
-      Output code sout _ <- runL4 bin ["prove", twinModelFixture, "--solver", "cvc5"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", twinModelFixture, "--solver", "cvc5"]
       code `shouldBe` ExitFailure 2
       verdictOf 16 sout `shouldBe` "refuted"
       unwords (rowFor 16 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
     it "reads cvc5's own model for a negative counterexample" $ withCvc5 $ do
-      Output code sout _ <- runL4 bin ["prove", secondFailsFixture, "--solver", "cvc5"]
+      Output code sout _ <- runL4 bin ["prove", "--solver-first", secondFailsFixture, "--solver", "cvc5"]
       code `shouldBe` ExitFailure 2
       verdictOf 6 sout `shouldBe` "refuted"
       unwords (rowFor 6 sout) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)
 
     -- The emitted scripts are portable: cvc5 reaches z3's verdicts.
     it "reaches z3's verdicts on the NUMBER and record fixtures" $ withCvc5 $ do
-      Output _ numbers _ <- runL4 bin ["prove", numbersFixture, "--solver", "cvc5"]
+      Output _ numbers _ <- runL4 bin ["prove", "--solver-first", numbersFixture, "--solver", "cvc5"]
       map (`verdictOf` numbers) [12, 15, 18, 22, 25, 28]
         `shouldBe` ["proved", "proved", "proved", "refuted", "refuted", "holds"]
-      Output _ records _ <- runL4 bin ["prove", recordsFixture, "--solver", "cvc5"]
+      Output _ records _ <- runL4 bin ["prove", "--solver-first", recordsFixture, "--solver", "cvc5"]
       map (`verdictOf` records) [19, 22] `shouldBe` ["proved", "refuted"]
 
     -- Every one of these scripts tests for a constructor, which cvc5 1.1.2
     -- reads only when the tester names it bare (measured 2026-12-03).
     it "reaches z3's verdicts on a field read and on spelled choice names" $ withCvc5 $ do
-      Output _ fieldRead _ <- runL4 bin ["prove", fieldReadFixture, "--solver", "cvc5"]
+      Output _ fieldRead _ <- runL4 bin ["prove", "--solver-first", fieldReadFixture, "--solver", "cvc5"]
       verdictOf 12 fieldRead `shouldBe` "refuted"
-      Output _ names _ <- runL4 bin ["prove", ctorNamesFixture, "--solver", "cvc5"]
+      Output _ names _ <- runL4 bin ["prove", "--solver-first", ctorNamesFixture, "--solver", "cvc5"]
       map (`verdictOf` names) [34, 38] `shouldBe` ["proved", "refuted"]
       unwords (rowFor 38 names) `shouldSatisfy` ("the evaluator agrees" `isInfixOf`)

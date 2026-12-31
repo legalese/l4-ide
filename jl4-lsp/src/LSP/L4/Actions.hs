@@ -10,6 +10,7 @@ import Control.Monad.Trans.Maybe
 import qualified Data.Aeson as Aeson
 import Data.Char (isAlphaNum, toLower)
 import qualified Data.List as List
+import qualified Data.Set as Set
 import Data.Ord (Down (..))
 import GHC.Generics (Generically (..))
 import Data.Text.Mixed.Rope (Rope)
@@ -29,6 +30,7 @@ import qualified L4.EvaluateLazy.Machine as EL
 import qualified L4.Utils.IntervalMap as IV
 import LSP.Core.PositionMapping
 import LSP.Core.Shake
+import LSP.L4.Analysis.Load (contractRules)
 import LSP.L4.Rules
 import LSP.L4.SemanticTokens (srcPosToPosition)
 
@@ -380,8 +382,8 @@ askedDecide srcPos fnName tc =
   stripTicks t = fromMaybe t (Text.stripPrefix "`" t >>= Text.stripSuffix "`")
 
 -- | The Interview, by the rule's inputs ('Ask.askRule'), of the rule 'askedDecide'
--- finds, or its decline if it may refuse to answer. The boxes are worked out
--- with the inputs given in the module's own evaluation environment.
+-- finds. The boxes are worked out with the inputs given in the module's own
+-- evaluation environment.
 askedInputs
   :: EL.EvalConfig
   -> EL.Environment
@@ -394,9 +396,8 @@ askedInputs
 askedInputs evalConfig evalEnv srcPos fnName values answers tc =
   case askedDecide srcPos fnName tc of
     Nothing -> pure (Left ("No DECIDE starts at line " <> Text.textShow srcPos.line <> ", and none is called " <> fnName))
-    Just decide@(MkDecide _ _ (MkAppForm _ n _ _) _) -> case drawnDecline tc decide of
-      Just declined -> pure (Right (Aeson.toJSON declined))
-      Nothing -> fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
+    Just (MkDecide _ _ (MkAppForm _ n _ _) _) ->
+      fmap Aeson.toJSON <$> Ask.askRule (askSourceOf evalConfig evalEnv tc) (prettyLayout (getActual n)) values answers
 
 -- | The Interview's reply to @l4/ask@: 'askedInputs', for a module that is
 -- evaluated. The Interview works the rule's boxes out in the module's evaluation
@@ -440,6 +441,7 @@ askSourceOf evalConfig evalEnv tc = Ask.MkAskSource
   , declares = concatMap moduleDeclaresOnly (tc.module' : map (.module') (transitiveDependencies tc))
   , evaluate = \ exprs -> fromMaybe (map (const Nothing) exprs) <$>
       timeout askEvaluationMicroseconds (Ask.evaluateExprs quiet tc.entityInfo evalEnv tc.module' exprs)
+  , mayRefuse = isJust . drawnDecline tc
     -- as 'visualise' names them in the decision graph it sends
   , atomIds = Ask.PlannedAtomIds
   }
@@ -729,7 +731,9 @@ deployableExports blocked tc
 --    ('deployableExports'): command @l4.showDeployPreview@, arguments the
 --    document and the name the deploy lists it under.
 -- 2. The decision-graph lens ('decisionGraphCodeLenses').
--- 3. "Interview", on a rule its Deploy would publish whose decision graph is
+-- 3. "Duty tree", on a rule that returns a contract, which has no decision
+--    graph ("LSP.L4.DutyTree"): command @l4.dutyTree@ ('dutyTreeLens').
+-- 4. "Interview", on a rule its Deploy would publish whose decision graph is
 --    drawn, or that works out a value and so has none ("L4.Decision.Ask"):
 --    command @l4.askMe@, arguments the document, the rule's position (as
 --    @l4.visualize@ has it) and the rule's name as L4 prints it (as its
@@ -747,16 +751,29 @@ decideCodeLenses verTextDocId deployable typeCheck =
             drawn = lensDraw verTextDocId typeCheck decide
         in [ mkLens srcPos "Show deploy preview" "l4.showDeployPreview" [Aeson.toJSON verTextDocId, Aeson.toJSON n] | Just n <- [exported] ]
            <> graphLensOf verTextDocId decide drawn
+           <> [ dutyTreeLens verTextDocId srcPos (Just (prettyLayout (getActual name))) Nothing | Set.member (getUnique name) contracts ]
            <> [ mkLens srcPos "Interview" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON (prettyLayout (getActual name))]
               | Just _ <- [exported], askable drawn ]
+
+    contracts = contractRules typeCheck
 
     askable = \case
       Right _ -> True
       Left Ladder.InvalidDecideMustHaveBoolRetType -> True
       Left _ -> False
 
-    mkLens srcPos title command args = CodeLens
-      { _command = Just Command { _title = title, _command = command, _arguments = Just args }
-      , _range = pointRange $ srcPosToPosition srcPos
-      , _data_ = Nothing
-      }
+mkLens :: SrcPos -> Text -> Text -> [Aeson.Value] -> CodeLens
+mkLens srcPos title command args = CodeLens
+  { _command = Just Command { _title = title, _command = command, _arguments = Just args }
+  , _range = pointRange $ srcPosToPosition srcPos
+  , _data_ = Nothing
+  }
+
+-- | "Duty tree", above a rule or a @#TRACE@: command @l4.dutyTree@, arguments
+-- the document and what @l4/dutyTree@ is asked for, the rule's name and line,
+-- or the place of the @#TRACE@ among the file's.
+dutyTreeLens :: VersionedTextDocumentIdentifier -> SrcPos -> Maybe Text -> Maybe Int -> CodeLens
+dutyTreeLens verTextDocId srcPos rule place =
+  mkLens srcPos "Duty tree" "l4.dutyTree"
+    [ Aeson.toJSON verTextDocId
+    , Aeson.object (catMaybes [("rule" Aeson..=) <$> rule, ("line" Aeson..= srcPos.line) <$ rule, ("trace" Aeson..=) <$> place]) ]

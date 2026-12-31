@@ -79,7 +79,7 @@ export function isAssertion(body: string): boolean {
 }
 
 /** How a verdict colours its section: proved as a pass, refuted and DEFECT
- *  as a failure, unknown as neither. */
+ *  as a failure, partial and unknown as neither. */
 export function verdictSuccess(verdict: string): boolean | null {
   if (verdict === 'proved') return true
   if (verdict === 'refuted' || verdict === 'DEFECT') return false

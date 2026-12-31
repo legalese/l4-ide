@@ -10,13 +10,14 @@ import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
 import Control.Concurrent.Strict (Chan, writeChan)
 import Control.Exception.Safe (MonadCatch, MonadMask, MonadThrow, SomeException, displayException, handleAny)
-import Control.Lens ((^.))
+import Control.Lens ((^.), (<&>))
 import Control.Monad.Extra (guard)
 import qualified Control.Monad.Extra as Extra
 import Control.Monad.Reader (MonadReader (..))
 import Control.Monad.Trans.Reader (ReaderT)
 import Data.Monoid (Ap (..))
 import Data.Tuple (swap)
+import Control.DeepSeq (NFData)
 import UnliftIO (MonadUnliftIO, atomically, evaluateDeep, STM, MonadIO(..))
 import qualified StmContainers.Map as STM
 import Control.Applicative
@@ -71,13 +72,16 @@ import LSP.L4.EmbeddedLibrary
 import qualified LSP.L4.BlockingErrors as BlockingErrors
 import qualified LSP.L4.Inspector as Inspector
 import qualified LSP.L4.Analysis.Coverage as Coverage
+import qualified LSP.L4.Analysis.Load as Load
 import qualified LSP.L4.Analysis.Obligations as Obligations
 import qualified LSP.L4.Analysis.Protocol as Analysis
 import qualified LSP.L4.Analysis.Prove as Prove
 import LSP.L4.Analysis.Report (plainStyle)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
+import qualified LSP.L4.DutyTree as DutyTree
 import L4.EvaluateLazy (EvalConfig)
+import L4.Lts.WhatIf (Trace (..), tracesOf)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.Export as Export
 import qualified L4.Export.Shape as Shape
@@ -489,11 +493,17 @@ handlers evalConfig slots proofs recorder =
             , _data_ = Nothing
             }
 
+          -- the #TRACEs by where they start, each with its place among them
+          traces = Map.fromList
+            [ (r.start, i) | (i, t) <- zip [0 ..] (tracesOf typeCheck.module'), Just r <- [rangeOfNode t.trDirective] ]
+
           directiveToCodeLens :: TopDecl Resolved -> [CodeLens]
           directiveToCodeLens = \case
             Directive _ d ->
               case rangeOfNode d of
-                Just node -> [mkRenderResultCodeLens node.start (directiveLabel d)]
+                Just node ->
+                  mkRenderResultCodeLens node.start (directiveLabel d)
+                    : [ dutyTreeLens verTextDocId node.start Nothing (Just i) | Contract {} <- [d], Just i <- [Map.lookup node.start traces] ]
                 _ -> []
             _ -> []
 
@@ -1189,66 +1199,72 @@ handlers evalConfig slots proofs recorder =
         analysisRequest slots Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
           (mTc, mToks) <- runAction "l4/verify" ide $
-            (,) <$> use SuccessfulTypeCheck nuri <*> use GetLexTokens nuri
-          pure case mTc of
-            Just tc | tc.success && tc.importsOk -> case Verify.unknownDecisions cfg tc of
-              [] ->
-                let r = Verify.verifyModule cfg (snd <$> mToks) tc
-                    file = uriLabel nuri
-                 in Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r))
-              unknown -> Left (BadParams (noDecisionNamed unknown))
-            _ -> Left (NotChecked "verified")
+            (,) <$> use TypeCheck nuri <*> use GetLexTokens nuri
+          case mTc of
+            Just tc -> case Verify.unknownDecisions cfg tc of
+              [] -> Solver.lookForZ3 >>= \case
+                Left why -> pure (Left (Failed why))
+                Right msolver -> do
+                  r <- Verify.verifyModule cfg msolver (snd <$> mToks) tc
+                  let file = uriLabel nuri
+                  pure (Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r)))
+              unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
+            Nothing -> pure (Left (NotRead "verified"))
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
         analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
-          ((mTc, importEnv), mToks) <- runAction "l4/coverage" ide $
-            (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
-          case mTc of
-            Just tc | tc.success && tc.importsOk -> case Coverage.unknownCoverDecisions cfg tc of
+          (mLoaded, mToks) <- runAction "l4/coverage" ide $
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+          case mLoaded of
+            Just loaded -> case Coverage.unknownCoverDecisions cfg loaded of
               [] -> Solver.lookForZ3 >>= \case
                 Left why -> pure (Left (Failed why))
                 Right msolver -> do
                   r <- Coverage.coverModule cfg Coverage.CoverageInputs
-                    { evalConfig = evalConfig { EL.safeMode = True }
-                    , checked = tc
-                    , importEnv = importEnv
+                    { evalConfig = safely
+                    , loaded = loaded
                     , solver = msolver
                     , source = snd <$> mToks
                     }
                   let file = uriLabel nuri
                   pure (Right (Analysis.AnalysisResult (Coverage.coverageJson file r) (Coverage.coverageText plainStyle file r)))
               unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
-            _ -> pure (Left (NotChecked "covered"))
+            Nothing -> pure (Left (NotRead "covered"))
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
         analysisRequest slots Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
-          ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
-            (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
-          case (mTc, mEvals) of
-            (Just tc, Just evals) | tc.success && tc.importsOk -> do
+          (mLoaded, mToks) <- runAction "l4/prove" ide $
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+          case mLoaded of
+            Just loaded -> do
               r <- Prove.proveModule cfg Prove.ProveInputs
-                { evalConfig = evalConfig { EL.safeMode = True }
-                , checked = tc
-                , evaluations = evals
-                , importEnv = importEnv
-                , source = snd <$> mToks
-                }
+                { evalConfig = safely, loaded = loaded, source = snd <$> mToks }
               let file = uriLabel nuri
               pure case r of
                 Left why -> Left (Failed why)
                 Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
-            _ -> pure (Left (NotChecked "proved"))
+            Nothing -> pure (Left (NotRead "proved"))
       -- A contract is run once more for every act and deadline tried, so an
       -- outbound call in it would be made as often: safe mode makes none.
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ObligationsMethodName)) $ \ide params ->
         analysisRequest slots Analysis.obligationsConfigFrom params \(p :: Analysis.ObligationsParams) cfg -> do
-          (mTc, importEnv) <- runAction "l4/obligations" ide $
-            Coverage.loadCoverageInputs (toNormalizedUri p.textDocument._uri)
-          case mTc of
-            Just tc | tc.success && tc.importsOk -> do
-              r <- Obligations.listObligations cfg evalConfig { EL.safeMode = True } tc importEnv
-              pure (Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r)))
-            _ -> pure (Left (NotChecked "listed"))
+          mLoaded <- runAction "l4/obligations" ide $
+            Load.load safely (toNormalizedUri p.textDocument._uri)
+          case mLoaded of
+            Just loaded -> Obligations.listObligations cfg safely loaded <&> \case
+              Left why -> Left (BadParams why)
+              Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))
+            Nothing -> pure (Left (NotRead "listed"))
+      -- The editor's: the Duty tree view, of a contract rule or a #TRACE. The
+      -- #TRACE is run again for each of its events, so safe mode here too.
+    , requestHandler (SMethod_CustomMethod (Proxy @DutyTree.DutyTreeMethodName)) $ \ide params ->
+        analysisRequest slots Right params \(p :: DutyTree.DutyTreeParams) _ -> do
+          let nuri = toNormalizedUri p.textDocument._uri
+          (mLoaded, version) <- runAction "l4/dutyTree" ide $
+            (,) <$> Load.load safely nuri <*> FileStore.getVersionedTextDoc p.textDocument
+          case mLoaded of
+            Just loaded -> either (Left . Failed) Right <$> DutyTree.dutyTree safely version loaded p
+            Nothing -> pure (Left (NotRead "drawn"))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.
@@ -1267,14 +1283,17 @@ handlers evalConfig slots proofs recorder =
                 , range = r
                 }
     ]
+ where
+  -- An analysis must not act on the world: FETCH and POST make no request.
+  safely = evalConfig { EL.safeMode = True }
 
 -- | Why an analysis request has no report.
 data AnalysisFailure
   = BadParams Text
     -- ^ a parameter the command would refuse as an option, or a decision the
     -- file does not have
-  | NotChecked Text
-    -- ^ the file, or a file it imports, does not check; what was not done
+  | NotRead Text
+    -- ^ the file cannot be read as L4 at all; what was not done
   | Failed Text
     -- ^ the analysis could not run, such as a solver that cannot be used
 
@@ -1304,11 +1323,11 @@ withAnalysisSlot (AnalysisSlots q) = bracket_ (waitQSem q) (signalQSem q)
 -- encoded, on the thread that sends every message to the client, holding up
 -- all of them, out of reach of a cancel, and holding no slot.
 analysisRequest
-  :: forall p cfg (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, MessageResult m ~ Aeson.Value)
+  :: forall p cfg r (m :: Method ClientToServer Request) c. (Aeson.FromJSON p, Aeson.ToJSON r, NFData r, MessageResult m ~ Aeson.Value)
   => AnalysisSlots
   -> (p -> Either Text cfg)
   -> Aeson.Value
-  -> (p -> cfg -> IO (Either AnalysisFailure Analysis.AnalysisResult))
+  -> (p -> cfg -> IO (Either AnalysisFailure r))
   -> ServerM c (Either (TResponseError m) Aeson.Value)
 analysisRequest slots toConfig params run = case Aeson.fromJSON params of
   Aeson.Error why -> pure (Left (failure (BadParams (Text.pack why))))
@@ -1320,9 +1339,9 @@ analysisRequest slots toConfig params run = case Aeson.fromJSON params of
  where
   failure = \case
     BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
-    NotChecked what ->
+    NotRead what ->
       TResponseError (InL LSPErrorCodes_RequestFailed)
-        ("the file, or a file it imports, has errors, so nothing was " <> what <> ": fix them first") Nothing
+        ("the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again") Nothing
     Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
 
 noDecisionNamed :: [Text] -> Text
@@ -1401,23 +1420,19 @@ proveAssertionWith
 proveAssertionWith slots proofs evalConfig ide nuri cfg at = do
   mtc <- runAction "prove.assert" ide $ use SuccessfulTypeCheck nuri
   case mtc of
-    Just tc | tc.success, Prove.hasAssertion tc at -> do
-      ((mTc, mEvals, importEnv), mToks) <- runAction "prove.one" ide $
-        (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
-      case (mTc, mEvals) of
-        (Just checked, Just evals) | checked.success && checked.importsOk ->
+    Just tc | tc.success, tc.importsOk, Prove.hasAssertion tc at -> do
+      (mLoaded, mToks) <- runAction "prove.one" ide $
+        (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+      case mLoaded of
+        Nothing -> pure Nothing
+        Just loaded ->
           -- what the verdict says is worked out here, in the slot, not while
           -- the answer is sent (see 'analysisRequest')
           withAnalysisSlot slots $ traverse settled =<< Prove.proveOne proofs cfg Prove.ProveInputs
-            { evalConfig = evalConfig { EL.safeMode = True }
-            , checked = checked
-            , evaluations = evals
-            , importEnv = importEnv
-            , source = snd <$> mToks
-            } at
-        _ -> pure Nothing
+            { evalConfig = safely, loaded = loaded, source = snd <$> mToks } at
     _ -> pure Nothing
  where
+  safely = evalConfig { EL.safeMode = True }
   settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote "" cfg v asked)
 
 -- | A hover with the proof's verdict on top, over what the hover said already.

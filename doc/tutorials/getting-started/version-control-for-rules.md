@@ -149,7 +149,7 @@ Three details worth knowing:
 
 - `l4 check` exits non-zero on any parse or type error, so the typecheck step needs no extra logic.
 - `l4 run` exits non-zero on a type error, on a failed `#ASSERT`, and on a directive that can't be evaluated. An `#ASSERT` the rules decline to answer prints `assertion refused` and leaves the exit code at `0`, so the test step also searches the output for `assertion refused`. Instead of searching the text, you can run `l4 run --json` and check that every result with `"kind": "assertion"` has `"value": true`.
-- A file with an `ASSUME` is checked with `l4 prove` instead, because `l4 run` cannot evaluate what reads an `ASSUME`. `l4 prove` decides every `#ASSERT` in the file: one that reads an `ASSUME` for every value, the others by evaluating them. It exits non-zero when an assertion is refuted or fails, or is still undecided when the solver's time runs out: see [Prove an assertion for every input](proving-assertions.md#exit-status).
+- A file with an `ASSUME` is checked with `l4 prove` instead, because `l4 run` cannot evaluate what reads an `ASSUME`. `l4 prove` decides every `#ASSERT` in the file: one that reads an `ASSUME` for every value, the others by evaluating them. It exits non-zero when an assertion is refuted or fails, or is still undecided when the solver's time runs out: see [l4 prove](l4-cli/prove.md#exit-status).
 
 If rules use `NOW` or `TODAY`, add `--fixed-now <ISO8601>` to the `l4 run` calls so CI results do not depend on the day the job runs.
 

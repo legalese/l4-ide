@@ -1,0 +1,35 @@
+-- What holds of dates for every date there is, and what only seems to.
+
+IMPORT daydate
+TIMEZONE IS "Asia/Singapore"
+
+ASSUME `a year`       IS A NUMBER
+ASSUME `a month`      IS A NUMBER
+ASSUME `one date`     IS A DATE
+ASSUME `another date` IS A DATE
+ASSUME `the time`     IS A TIME
+ASSUME `the moment`   IS A DATETIME
+
+§ `True of every date`
+
+#ASSERT ISINTEGER `a year` IMPLIES DATE_YEAR (Date 1 1 `a year`) EQUALS `a year`
+#ASSERT (ISINTEGER `a month` AND `a month` AT LEAST 1) IMPLIES DATE_DAY (Date 1 `a month` 2020) EQUALS 1
+#ASSERT `one date` AT MOST `another date` IMPLIES `add months` `one date` 18 AT MOST `add months` `another date` 18
+#ASSERT DATE_DAY (Date 1 (DATE_MONTH `one date` PLUS 1) (DATE_YEAR `one date`)) EQUALS 1
+#ASSERT Month `one date` AT MOST `one date`
+#ASSERT `Weekday of` (`one date` PLUS 7) EQUALS `Weekday of` `one date`
+#ASSERT (NOT `one date` EQUALS `another date`) IMPLIES NOT (TOSTRING `one date` EQUALS TOSTRING `another date`)
+#ASSERT (`add years` `one date` 18) AT MOST TODAY IMPLIES `one date` LESS THAN TODAY
+#ASSERT TIME_HOUR `the time` AT MOST 23 AND TIME_HOUR (DATETIME_TIME `the moment`) AT MOST 23
+
+§ `True only as a missing day is the last of its month`
+
+#ASSERT DATE_MONTH (`add months` `one date` 12) EQUALS DATE_MONTH `one date`
+
+§ `False for some dates`
+
+#ASSERT `add months` (`add months` `one date` 1) 1 EQUALS `add months` `one date` 2
+#ASSERT `one date` PLUS 365 EQUALS `add years` `one date` 1
+#ASSERT `one date` AT MOST TODAY
+#ASSERT TIME_MINUTE `the time` LESS THAN 59
+#ASSERT DATE_YEAR `one date` TIMES DATE_DAY `one date` LESS THAN 62900 OR DATE_YEAR `one date` GREATER THAN 2100

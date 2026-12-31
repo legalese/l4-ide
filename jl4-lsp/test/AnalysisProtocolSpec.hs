@@ -55,6 +55,11 @@ spec = describe "the analysis requests' parameters" do
     it "refuses a maxNodes below 1" do
       refusal (verifyWith ["maxNodes" .= (0 :: Int)])
         `shouldBe` Just "maxNodes must be a positive whole number, not 0"
+    it "takes an effort of 1 or more" do
+      fmap (.effort) (verifyWith []) `shouldBe` Right 1
+      fmap (.effort) (verifyWith ["effort" .= (10 :: Int)]) `shouldBe` Right 10
+      refusal (verifyWith ["effort" .= (0 :: Int)])
+        `shouldBe` Just "effort must be a positive whole number, not 0"
 
   describe "l4/coverage" do
     it "reads --all as all" do

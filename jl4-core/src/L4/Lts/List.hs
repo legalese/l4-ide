@@ -55,6 +55,8 @@ module L4.Lts.List
   , reportFrom
     -- * A trace that is not in the file
   , freshTrace
+  , notTried
+  , outsetOf
     -- * Rendering
   , renderReport
   , renderStep
@@ -83,6 +85,7 @@ import L4.EvaluateLazy
   )
 import L4.EvaluateLazy.DeonticStep
 import L4.EvaluateLazy.Machine (pattern ValFulfilled)
+import L4.Lts.Ahead (Ahead (..), lookAhead)
 import L4.Lts.Marking
 import L4.Lts.WhatIf
 -- the fields are what @rangeOf …@'s @.start.line@ resolves through
@@ -128,6 +131,9 @@ data TraceReport = MkTraceReport
     -- names this rather than the pattern when it is known
   , rpSteps    :: ![DeonticStep]
     -- ^ the step log of the trace as written
+  , rpAhead    :: !(Maybe Ahead)
+    -- ^ what it can still come to, for a contract in progress, if that was
+    -- looked at
   }
 
 -- | Where the contract stands after the events.
@@ -138,9 +144,14 @@ data Standing
   | NotEvaluated !Text   -- ^ the directive errored or refused; the text says why
   deriving stock (Eq, Show)
 
--- | Replay the trace, try every candidate, and gather the answers.
-reportOf :: Rig -> Trace -> IO (Maybe TraceReport)
-reportOf rig tr = fmap (reportFrom tr) <$> enabledSet rig tr
+-- | Replay the trace, try every candidate, and gather the answers. A contract
+-- in progress is followed further, over so many situations at most.
+reportOf :: Int -> Rig -> Trace -> IO (Maybe TraceReport)
+reportOf ahead rig tr = enabledSet rig tr >>= traverse \es -> do
+  let rp = reportFrom tr es
+  case rp.rpStanding of
+    InProgress | ahead > 0 -> (\a -> rp { rpAhead = Just a }) <$> lookAhead ahead rig tr es
+    _ -> pure rp
 
 -- | The answers, read off an enabled set already tried. Pure, so that a test
 -- can hand it an outcome the replay would not produce on its own.
@@ -161,6 +172,7 @@ reportFrom tr es =
     , rpDeadlines = [ (n, d) | (d, ns) <- confirmedTicks, n <- ns ]
     , rpActions  = [ (n, prettyLayout a) | o <- es.esOutcomes, ActBy n <- [o.ocCandidate.cdKind], Just a <- [o.ocCandidate.cdShape] ]
     , rpSteps    = pos.posSteps
+    , rpAhead    = Nothing
     }
   where
     pos = es.esPosition
@@ -178,6 +190,13 @@ reportFrom tr es =
     hasDeadline n = case n.lnDue of
       NoDeadline -> False
       _          -> True
+
+-- | The report on a contract that could not be tried at its outset, and why.
+notTried :: Expr Resolved -> Text -> TraceReport
+notTried contract why = MkTraceReport
+  { rpContract = Text.unwords (Text.words (prettyLayout contract)), rpLine = Nothing, rpEvents = [], rpClock = Just 0
+  , rpStanding = NotEvaluated why, rpOwed = [], rpEnabled = [], rpNext = Nothing, rpUnknown = [], rpDeadlines = []
+  , rpActions = [], rpSteps = [], rpAhead = Nothing }
 
 standingOf :: EvalDirectiveResult -> Standing
 standingOf res = case res.result of
@@ -199,24 +218,25 @@ standingOf res = case res.result of
 -- the module carries); it names the rule by its unique, so a rule under a
 -- heading resolves from there.
 freshTrace :: EntityInfo -> Module Resolved -> Text -> Either Text (Module Resolved, Trace)
-freshTrace info m@(MkModule a uri (MkSection sa sn saka decls)) wanted = do
-  contract <- ruleNamed info m wanted
-  let start     = Lit emptyAnno (NumericLit emptyAnno 0)
-      directive = Contract emptyAnno contract start []
-      m' = MkModule a uri (MkSection sa sn saka (decls <> [Directive emptyAnno directive]))
-  Right (m', MkTrace {trDirective = directive, trContract = contract, trStart = start, trEvents = []})
+freshTrace info m wanted = outsetOf m <$> ruleNamed info m wanted
+
+-- | The @#TRACE@ of a contract at its @AT 0@ with no events, and the module
+-- with it.
+outsetOf :: Module Resolved -> Expr Resolved -> (Module Resolved, Trace)
+outsetOf (MkModule a uri (MkSection sa sn saka decls)) contract =
+  (m', MkTrace {trDirective = directive, trContract = contract, trStart = start, trEvents = []})
+ where
+  start     = Lit emptyAnno (NumericLit emptyAnno 0)
+  directive = Contract emptyAnno contract start []
+  m' = MkModule a uri (MkSection sa sn saka (decls <> [Directive emptyAnno directive]))
 
 ----------------------------------------------------------------------------
 -- Text
 ----------------------------------------------------------------------------
 
--- | The lists of a file's traces, one after another. A file with no @#TRACE@
--- has nothing to list, and is told so: which traces a file holds is its
--- author's choice, so its rules are not listed in their place.
+-- | The lists of a file's traces, one after another.
 renderReports :: Bool -> [TraceReport] -> Text
-renderReports withSteps = \ case
-  [] -> "No #TRACE directives found in this file. Nothing to do."
-  rs -> Text.intercalate "\n" (map (renderReport withSteps) rs)
+renderReports withSteps = Text.intercalate "\n" . map (renderReport withSteps)
 
 -- | The list, as text. The step log is appended when asked for.
 renderReport :: Bool -> TraceReport -> Text
@@ -231,6 +251,7 @@ renderReport withSteps rp = Text.unlines $
   <> block "What the contract would pass over (nothing changes):" ignored
   <> block "What could not be tried:" untriable
   <> nextLine
+  <> maybe [] (block "Looking further ahead:" . map pure . aheadLines) rp.rpAhead
   <> stepsBlock
   where
     heading =
@@ -245,7 +266,7 @@ renderReport withSteps rp = Text.unlines $
       InProgress     -> "Standing: in progress."
       Fulfilled      -> "Standing: FULFILLED — nothing more is owed."
       InBreach b     -> "Standing: BREACHED — " <> blameLine b <> "."
-      NotEvaluated t -> "Standing: could not be worked out — " <> Text.strip t
+      NotEvaluated t -> "Standing: could not be worked out — " <> Text.replace "\n" "\n    " (Text.strip t)
 
     owedBlock = case rp.rpStanding of
       InProgress | null rp.rpOwed -> ["", "  Owed now: nothing."]
@@ -291,6 +312,21 @@ renderReport withSteps rp = Text.unlines $
 
     -- the clock a candidate's outcome is relative to: the hypothetical's stamp
     stampOf o = either (const rp.rpClock) (Just . (.hyAt)) o.ocCandidate.cdHypothetical
+
+-- | What a contract can still come to, in words. One step to fulfilment is
+-- not said again.
+aheadLines :: Ahead -> [Text]
+aheadLines a = case (a.ahDoomed, a.ahFulfilled) of
+  (Just who, _) -> [ "whatever anyone does or leaves undone, it ends in breach" <> byWhom who ]
+  (_, Just path@(_ : _ : _)) -> ("it can end fulfilled: " <> pathText path) : deadEnds
+  (_, Nothing) -> [ notFound | not a.ahFinished || a.ahLooked > 1 ] <> deadEnds
+  _ -> deadEnds
+ where
+  byWhom who = if null who then "" else " (by " <> Text.intercalate " or " (toList who) <> ")"
+  deadEnds = [ "once " <> pathText path <> ", it can only end in breach" | path <- take 3 (nubOrdOn (fmap stepText . listToMaybe . reverse) a.ahDeadEnds) ]
+  notFound = "no way to end fulfilled was found in " <> count a.ahLooked "situation" <> ", each act tried once, as early as it can be done"
+  pathText = Text.intercalate ", then " . map stepText
+  stepText = candidateLine
 
 -- | Why the contract passed an act over, in words. The classification is the
 -- what-if's ('confirmAct', read from the machine's steps); this only puts
@@ -624,9 +660,20 @@ reportJson withSteps rp = Aeson.object $
   , "nextDeadline" .= fmap (\ (d, ns) -> Aeson.object ["at" .= ratio d, "whose" .= map (normJson rp.rpActions) ns]) rp.rpNext
   , "deadlineNotKnown" .= map (normJson rp.rpActions) rp.rpUnknown
   ]
+  <> [ "ahead" .= aheadJson a | Just a <- [rp.rpAhead] ]
   <> [ "steps" .= map stepJson rp.rpSteps | withSteps ]
   where
     stampOf o = either (const rp.rpClock) (Just . (.hyAt)) o.ocCandidate.cdHypothetical
+
+aheadJson :: Ahead -> Aeson.Value
+aheadJson a = Aeson.object
+  [ "situations"      .= a.ahLooked
+  , "allSituations"   .= a.ahFinished
+  , "fulfilledBy"     .= fmap (map candidateJson) a.ahFulfilled
+  , "alwaysBreached"  .= isJust a.ahDoomed
+  , "breachedBy"      .= maybe [] toList a.ahDoomed
+  , "breachedOnce"    .= map (map candidateJson) a.ahDeadEnds
+  ]
 
 ratio :: Rational -> Aeson.Value
 ratio r = Aeson.toJSON (fromRational r :: Double)

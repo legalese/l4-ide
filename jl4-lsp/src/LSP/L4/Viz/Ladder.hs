@@ -19,6 +19,7 @@ module LSP.L4.Viz.Ladder (
   -- * Viz State helpers
   lookupAppExprMaker,
   calledRule,
+  getLeafExprs,
   getAtomDeps,
   InputRef (..),
   getAtomInputRefs,
@@ -171,6 +172,9 @@ data VizState = MkVizState
   , openedCalls    :: IntMap Unique
     -- ^ each call drawn open, by its box's id: the rule it calls, which a
     -- tab of its own can draw ('calledRule')
+  , leafExprs      :: IntMap (Expr Resolved)
+    -- ^ what each box that is asked as a whole stands for, by its id, so that
+    -- it can be evaluated ('getLeafExprs')
   }
   deriving stock (Generic)
 
@@ -198,6 +202,7 @@ mkInitialVizState cfg =
     , callees = StrictMap.empty
     , expansionRoom = callExpansionBudget
     , openedCalls = Map.empty
+    , leafExprs = Map.empty
     }
 
 ------------------------------------------------------
@@ -267,6 +272,9 @@ recordAtomDeps :: V.Unique -> IntSet -> Viz ()
 recordAtomDeps uniq deps =
   #atomDeps %= Map.insertWith (<>) uniq deps
 
+
+recordLeafExpr :: V.ID -> Expr Resolved -> Viz ()
+recordLeafExpr vid e = #leafExprs %= Map.insert vid.id e
 
 recordAtomInputRefs :: V.Unique -> Set InputRef -> Viz ()
 recordAtomInputRefs uniq refs = do
@@ -341,6 +349,10 @@ lookupAppExprMaker vs vid = Map.lookup vid.id vs.appExprMakers
 -- | The rule a call drawn open calls, by the id of the call's box.
 calledRule :: VizState -> Int -> Maybe Unique
 calledRule vs i = Map.lookup i vs.openedCalls
+
+-- | The expression each box of a drawing stands for, by the box's id.
+getLeafExprs :: VizState -> IntMap (Expr Resolved)
+getLeafExprs = (.leafExprs)
 
 getAtomDeps :: VizState -> IntMap IntSet
 getAtomDeps vs = vs.atomDeps
@@ -554,7 +566,9 @@ translateExpr simp = go CtxNone <=< prep
           case getUnique resolved of
             u | u == TC.trueUnique  -> pure $ V.TrueE vid vname
               | u == TC.falseUnique -> pure $ V.FalseE vid vname
-            _ -> openCall e =<< varLeaf vid vname resolved
+            _ -> do
+              recordLeafExpr vid e
+              openCall e =<< varLeaf vid vname resolved
             -- TODO: Check how exactly a function of no args, as opposed to a var, would be represented?
             -- There was some discussion of this at a meeting, but can't remember exactly what was said
 
@@ -565,6 +579,7 @@ translateExpr simp = go CtxNone <=< prep
             then do
               vid <- getFresh
               prepEvalAppMaker vid e
+              recordLeafExpr vid e
               label <- callLabel e
               let uniq = Lanes.syntheticUnique vid.id
                   vname = V.MkName uniq label
@@ -790,6 +805,7 @@ leafFromExpr expr = leafWithLabel (pure (prettyLayout expr)) expr
 leafWithLabel :: Viz Text -> Expr Resolved -> Viz IRExpr
 leafWithLabel shown expr = do
   vid <- getFresh
+  recordLeafExpr vid expr
   uniq <- Lanes.syntheticUnique . (.id) <$> getFresh
   refs <- freeInputRefsExpanded Set.empty expr
   recordAtomInputRefs uniq refs

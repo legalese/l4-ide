@@ -1,0 +1,6 @@
+-- Texts put in order: a counterexample is a text that comes where it has to.
+ASSUME `the title` IS A STRING
+
+#ASSERT `the title` AT LEAST "k"
+#ASSERT `the title` AT LEAST "k" OR `the title` AT MOST "h"
+#ASSERT NOT (`the title` GREATER THAN "k" AND `the title` LESS THAN "k")

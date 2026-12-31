@@ -7,7 +7,7 @@
 module CliTest.Lts (spec) where
 
 import Data.Aeson (Value (..))
-import Data.Foldable (toList)
+import Data.Foldable (forM_, toList)
 import Data.List (isInfixOf, isPrefixOf)
 import System.Environment (getEnvironment)
 import System.Exit (ExitCode (..))
@@ -15,9 +15,9 @@ import System.FilePath ((</>))
 import Test.Hspec
 
 import CliTest.Common
-import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture)
+import CliTest.Report (arrayAt, field, jsonRun, runner, stringAt, typeErrorFixture, within)
 
-obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture :: FilePath
+obligationFixture, prohibitionFixture, partyInputFixture, partyLimitFixture, zoneFixture, promissoryFixture, refuseFixture, saleFixture, noTraceFixture, contractsFixture, aheadFixture, notTriedFixture :: FilePath
 obligationFixture = "examples" </> "lts" </> "obligation.l4"
 -- rules whose party is an input of the rule, handed over or worked out in many shapes by the #TRACEs
 partyInputFixture = "examples" </> "lts" </> "party-input.l4"
@@ -33,6 +33,17 @@ saleFixture = ".." </> "doc" </> "reference" </> "regulative" </> "lts-list-exam
 -- a rule whose HENCE is a REFUSE the evaluator reaches
 refuseFixture = fixtureDir </> "lts-refuse.l4"
 noTraceFixture = fixtureDir </> "assert-clean.l4"
+-- a contract nobody can keep, one with a wrong turn, and one with no end
+aheadFixture = fixtureDir </> "lts-ahead.l4"
+-- two contracts and no #TRACE
+contractsFixture = fixtureDir </> "lts-contracts.l4"
+-- a contract no sample value can be made for, and one that makes a request
+notTriedFixture = fixtureDir </> "lts-not-tried.l4"
+-- a contract whose obligations double, run for a long time, a short one, and none
+doublingFixture :: FilePath
+doublingFixture = fixtureDir </> "lts-doubling.l4"
+requestsFixture :: FilePath
+requestsFixture = fixtureDir </> "requests.l4"
 
 -- | The other worked examples on the reference page, in the page's own directory.
 pageExample :: String -> FilePath
@@ -111,11 +122,29 @@ spec bin = describe "l4 lts" do
     ecode `shouldBe` ExitSuccess
     either' `shouldSatisfy` ("`either duty` — after 1 event, the clock stands at 8 (the #TRACE on line 15)" `isInfixOf`)
     either' `shouldSatisfy` ("Standing: BREACHED — Landlord is in breach — \"no repair\"." `isInfixOf`)
-    (gcode, grace, _) <- l4 ["lts", pageExample "grace"]
-    gcode `shouldBe` ExitSuccess
-    grace `shouldSatisfy` ("time runs out on Tenant MUST `pay rent` — the WITHIN was never evaluated and is not a literal, so its deadline is not known here" `isInfixOf`)
-    grace `shouldSatisfy` ("Next deadline: not known here — Tenant: `pay rent` has a deadline this list could not work out" `isInfixOf`)
-    grace `shouldSatisfy` ("Next deadline: 7 (Tenant: `pay rent`)" `isInfixOf`)
+
+  -- Its obligations double every two units of time, so at 60 there are a
+  -- billion: without the limit the command grows until something stops it.
+  it "stops at a contract with too many obligations in force, says so, and lists the rest" do
+    within 60 (l4 ["lts", doublingFixture]) \ (code, sout, _) -> do
+      code `shouldBe` ExitSuccess
+      sout `shouldSatisfy` ("Standing: could not be worked out — More than 2000 obligations would be in force at once, so this stops here." `isInfixOf`)
+      sout `shouldSatisfy` ("Next deadline: 2 (Carol: deliver)" `isInfixOf`)
+    within 60 (l4 ["run", doublingFixture]) \ (code, sout, _) -> do
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("More than 2000 obligations would be in force at once" `isInfixOf`)
+
+  it "--max-obligations sets how many may be in force, for l4 lts and l4 run" do
+    -- at 7 there are ten
+    forM_ ["lts", "run"] \ verb -> do
+      (_, few, _) <- l4 [verb, doublingFixture, "--max-obligations", "3"]
+      few `shouldSatisfy` ("More than 3 obligations would be in force at once" `isInfixOf`)
+      (_, enough, _) <- l4 [verb, doublingFixture, "--max-obligations", "50"]
+      enough `shouldNotSatisfy` ("More than 3 obligations" `isInfixOf`)
+      length (filter ("More than 50 obligations" `isInfixOf`) (lines enough)) `shouldBe` 1
+    (code, _, serr) <- l4 ["lts", doublingFixture, "--max-obligations", "0"]
+    code `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--max-obligations must be a whole number that is 1 or more, not 0" `isInfixOf`)
 
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]
@@ -167,7 +196,7 @@ spec bin = describe "l4 lts" do
         map (length . arrayAt "discharging") rs `shouldBe` [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 1, 0, 0, 0, 1, 1, 1, 0, 0, 1]
         map (length . arrayAt "advancing") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         -- an untried tick is counted as well as an untried act
-        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 1, 1, 1, 0]
+        map (length . arrayAt "untried") rs `shouldBe` [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 0, 0, 0, 1, 1, 0]
         -- the act is by the value, not by the name of the input
         [ party | r <- rs, d <- arrayAt "discharging" r, Just party <- [stringAt "party" d] ]
           `shouldBe`
@@ -218,13 +247,66 @@ spec bin = describe "l4 lts" do
     code `shouldBe` ExitFailure 1
     serr `shouldSatisfy` ("--contract: no rule named `nothing` that takes no inputs" `isInfixOf`)
 
-  it "exits 1 for a file that does not type-check, and lists nothing" do
+  it "exits 1 for a file that does not type-check, naming what it left out" do
     (code, sout, serr) <- l4 ["lts", typeErrorFixture]
     code `shouldBe` ExitFailure 1
-    sout `shouldBe` ""
-    serr `shouldSatisfy` ("Type checking failed — nothing to list" `isInfixOf`)
+    sout `shouldSatisfy` ("left out: " `isInfixOf`)
+    serr `shouldSatisfy` ("could not be checked in full" `isInfixOf`)
 
   it "says there is nothing to do, and exits 0, for a file with no #TRACE" do
     (code, sout, _) <- l4 ["lts", noTraceFixture]
     code `shouldBe` ExitSuccess
-    lines sout `shouldBe` ["No #TRACE directives found in this file. Nothing to do."]
+    sout `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `isPrefixOf`)
+    sout `shouldSatisfy` ("give --all to list every contract as it stands before anything has happened" `isInfixOf`)
+
+  -- A contract in progress is followed further: whether it can still be
+  -- fulfilled, and what makes that impossible.
+  it "looks further ahead, over as many situations as --ahead says" do
+    (code, sout, _) <- l4 ["lts", "--all", aheadFixture]
+    code `shouldBe` ExitSuccess
+    [ line | line <- lines sout, any (`isInfixOf` line) ["it can end", "it ends in breach", "it can only end", "no way to end"] ] `shouldBe`
+      [ "    - whatever anyone does or leaves undone, it ends in breach (by Alice)"
+      , "    - it can end fulfilled: Alice does pay now (at 0), then Bob does deliver now (at 0)"
+      , "    - once nothing happens by 5 (the clock reaches 6), it can only end in breach"
+      , "    - no way to end fulfilled was found in 40 situations, each act tried once, as early as it can be done" ]
+    (_, fewer, _) <- l4 ["lts", "--all", "--ahead", "7", aheadFixture]
+    fewer `shouldSatisfy` ("was found in 7 situations" `isInfixOf`)
+    (_, none, _) <- l4 ["lts", "--all", "--ahead", "0", aheadFixture]
+    none `shouldNotSatisfy` ("Looking further ahead" `isInfixOf`)
+    (bad, _, serr) <- l4 ["lts", "--ahead", "-1", aheadFixture]
+    bad `shouldBe` ExitFailure 1
+    serr `shouldSatisfy` ("--ahead must be a whole number that is 0 or more" `isInfixOf`)
+    (_, listed) <- jsonRun run ["lts", "--json", "--all", aheadFixture]
+    case listed of
+      Array reports -> [ field "alwaysBreached" =<< field "ahead" r | r <- toList reports ] `shouldBe` map (Just . Bool) [True, False, False]
+      other -> expectationFailure ("expected an array, got " <> show other)
+
+  -- With --all, a contract needs no #TRACE: it is listed from its outset, and
+  -- one with inputs at values that are named.
+  it "--all lists every contract with no #TRACE in the file" do
+    (code, sout, _) <- l4 ["lts", "--all", contractsFixture]
+    code `shouldBe` ExitSuccess
+    forM_ ["`the sale`", "Seller MUST deliver", "`the loan` OF 0, Lender", "sample values"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+    (_, listed) <- jsonRun run ["lts", "--json", "--all", contractsFixture]
+    case listed of
+      Array reports -> map (stringAt "contract") (toList reports) `shouldBe` [Just "`the sale`", Just "`the loan` OF 0, Lender"]
+      other -> expectationFailure ("expected an array, got " <> show other)
+
+  -- Neither is passed over, and no request is made for a contract nobody
+  -- wrote a #TRACE of.
+  it "--all lists the contracts it cannot try, says why, and makes no request" do
+    (code, sout, _) <- l4 ["lts", "--all", notTriedFixture]
+    code `shouldBe` ExitSuccess
+    forM_ [ "`the yearly review` OF `the employee`", "there are no sample values for its inputs"
+          , "`the order by post` OF", "This needs a request (POST), and no request is made here." ] \said ->
+      sout `shouldSatisfy` (said `isInfixOf`)
+
+  -- The address is one that nothing answers at, so a request that is made fails.
+  it "--all makes no request for a #TRACE or a later step either, and a #TRACE without it makes its own" do
+    (code, sout, _) <- l4 ["lts", "--all", requestsFixture]
+    code `shouldBe` ExitSuccess
+    sout `shouldNotSatisfy` ("Internal error" `isInfixOf`)
+    forM_ ["`the order` OF \"Main Street 1\"", "Ann MUST pay", "Ann does pay now (at 0) — This needs a request (FETCH), and no request is made here."] \said ->
+      sout `shouldSatisfy` (said `isInfixOf`)
+    (_, own, _) <- l4 ["lts", requestsFixture]
+    own `shouldNotSatisfy` ("no request is made here" `isInfixOf`)

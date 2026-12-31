@@ -17,6 +17,9 @@
 -- as a ladder's are, and the inputs each part of the value reads once the
 -- conditions lead to it. It is worked out with the values given, each one
 -- not given standing for itself, until the value is the answer.
+--
+-- A rule that may REFUSE is asked as any other, until it is settled or a REFUSE
+-- is reached, which is then its outcome.
 module L4.Decision.Ask
   ( AskSource (..)
   , AtomIds (..)
@@ -45,7 +48,7 @@ import L4.Annotation (emptyAnno)
 import qualified L4.EvaluateLazy as EL
 import qualified L4.EvaluateLazy.Machine as Machine
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..), resolvedNameText)
-import L4.EvaluateLazy.Machine (jsonDateText, jsonDatetimeText, jsonForMessage, jsonTimeText)
+import L4.EvaluateLazy.Machine (givenDatetime, jsonDateText, jsonForMessage, jsonTimeText, parseDatetimeText)
 import L4.Export.ModuleInfo
 import L4.Print (prettyLayout)
 import L4.Syntax
@@ -72,6 +75,8 @@ data AskSource = MkAskSource
   , evaluate :: [Expr Resolved] -> IO [Maybe EL.ReductionOutcome]
     -- ^ each expression worked out in the module ('evaluateExprs'):
     -- 'Nothing' when it is not worked out at all (it took too long)
+  , mayRefuse :: Decide Resolved -> Bool
+    -- ^ whether a rule may reach a REFUSE ('L4.Refusal.refusalReasons')
   , atomIds :: AtomIds
     -- ^ the atomIds of the decision graph the client draws beside it, which
     -- the boxes asked and the answers settled are named by
@@ -174,6 +179,8 @@ data AskReply = MkAskReply
   , fails :: Maybe Text
     -- ^ for a rule that works out a value, why it cannot be worked out with
     -- what is given (it divides by zero, or has no WHEN for the case)
+  , refuses :: Maybe Text
+    -- ^ the reason of the REFUSE that what is given leads to: the rule's outcome
   , estimate :: Bool
     -- ^ whether 'open' may hold questions that do not matter: for a rule too
     -- large to plan, the inputs it reads, whatever the case
@@ -192,6 +199,7 @@ instance Aeson.ToJSON AskReply where
       -- an object, so that a value of none (@null@) is an answer too
     , "result" .= fmap (\ v -> Aeson.object ["value" .= v]) r.result
     , "fails" .= r.fails
+    , "refuses" .= r.refuses
     , "estimate" .= r.estimate
     ]
 
@@ -204,10 +212,12 @@ askRule src fnName values answers =
     (Nothing, _) -> pure (Left ("no rule " <> fnName))
     (Just decide, Left Ladder.InvalidDecideMustHaveBoolRetType) -> askValue src fnName decide values
     (_, Left err) -> pure (Left (Ladder.prettyPrintVizError err))
-    (Just decide@(MkDecide _ _ _ ruleBody), Right (info, st)) -> case bindingsFor mi src.uri decide values of
+    (Just decide@(MkDecide _ _ _ ruleBody), Right (info, st)) -> case standIns mi src.uri (paramsOf decide) values of
       Left err -> pure (Left err)
-      Right (params, bindings) -> do
-        let body = info.funDecl.body
+      Right standing -> do
+        let params = paramsOf decide
+            bindings = withStandIns src.uri standing (const Nothing)
+            body = info.funDecl.body
             refsOf u = IntMap.findWithDefault Set.empty u (Ladder.getAtomAskRefs st)
             given = givenRef mi params values
             name = info.funDecl.fnName.label
@@ -224,11 +234,15 @@ askRule src fnName values answers =
               , not (Map.member aid answers)
               , all given (Set.toList (refsOf u))
               ]
-        results <- map (>>= boolOf) <$> src.evaluate [ Where emptyAnno e bindings | e <- ruleBody : map snd toWorkOut ]
-        let (value, boxResults) = case results of
-              r : rs -> (r, rs)
-              [] -> (Nothing, [])
-            worked = Map.fromList [ (aid, b) | ((aid, _), Just b) <- zip toWorkOut boxResults ]
+        outcomes <- src.evaluate [ Where emptyAnno e bindings | e <- ruleBody : map snd toWorkOut ]
+        let ruleOutcome = join (listToMaybe outcomes)
+            boxes = [ (aid, o) | ((aid, _), Just o) <- zip toWorkOut (drop 1 outcomes) ]
+            value = boolOf =<< ruleOutcome
+            refuses = refusalOf =<< ruleOutcome
+            waitsFor = inputStoppedAt standing =<< ruleOutcome
+            worked = Map.mapMaybe boolOf (Map.fromList boxes)
+            -- a box that is or reaches a REFUSE has no yes or no to give
+            refusing = Set.fromList [ aid | (aid, o) <- boxes, isJust (refusalOf o) ]
             settled = answers <> worked
             plan = QP.queryPlanWith (QP.QueryPlanOptions True) name paramsByUnique cache (Map.toList settled)
             choiceOf u = listToMaybe [ c | c <- plan.choices, any (\ l -> l.unique == u) c.lanes ]
@@ -236,7 +250,8 @@ askRule src fnName values answers =
             -- the box itself when they all are.
             questionsFor (a :: QP.QueryAtom) =
               case [ r | r <- Set.toList (refsOf a.unique), not (given r) ] of
-                [] -> [maybe (AskBox a.atomId a.label) AskChoice (choiceOf a.unique)]
+                [] | Set.member a.atomId refusing -> []
+                   | otherwise -> [maybe (AskBox a.atomId a.label) AskChoice (choiceOf a.unique)]
                 missing -> [ inputQuestion mi params r | r <- missing ]
             routeFirst = case plan.route of
               Just QP.QueryRoute {next = QP.NextAtom a} -> questionsFor a
@@ -245,11 +260,19 @@ askRule src fnName values answers =
                 , l : _ <- c.lanes ->
                     questionsFor (QP.QueryAtom l.unique l.atomId l.label [])
               _ -> []
-            questions = nubOrdOn questionKey (routeFirst <> concatMap questionsFor (plan.ranked <> plan.stillNeeded))
-            determined = plan.determined <|> value
+            planned = nubOrdOn questionKey (routeFirst <> concatMap questionsFor (plan.ranked <> plan.stillNeeded))
+            -- where the plan has nothing more to ask, evaluation may still
+            -- wait for an input
+            questions = if null planned then map (inputQuestion mi params) (maybeToList waitsFor) else planned
+            -- The plan reads an OR as settled by one part that is TRUE, while
+            -- evaluation goes from left to right and may reach a REFUSE first.
+            planSettles = isNothing waitsFor || not (src.mayRefuse decide)
+            determined
+              | isJust refuses = Nothing
+              | otherwise = (guard planSettles *> plan.determined) <|> value
             -- a value worked out means evaluation did not stop
-            stops = if isJust determined then Nothing else plan.stopsAt
-            done = isJust determined || isJust stops
+            stops = if isJust determined || isJust refuses then Nothing else plan.stopsAt
+            done = isJust determined || isJust stops || isJust refuses
         pure $ Right MkAskReply
           { determined
           , value
@@ -260,15 +283,35 @@ askRule src fnName values answers =
           , graph = True
           , result = Nothing
           , fails = Nothing
+          , refuses
           , estimate = False
           }
   where
     mi = buildModuleInfo src.declares
-    -- yes or no, or 'Nothing' when it is not worked out to one (it reads an
-    -- input not given)
-    boolOf = \case
-      EL.Reduced (MkNF v) -> Machine.boolView v
-      _ -> Nothing
+
+-- | Yes or no, or 'Nothing' when it is not worked out to one (it reads an
+-- input not given).
+boolOf :: EL.ReductionOutcome -> Maybe Bool
+boolOf = \case
+  EL.Reduced (MkNF v) -> Machine.boolView v
+  _ -> Nothing
+
+-- | The reason, of an outcome that is a refusal.
+refusalOf :: EL.ReductionOutcome -> Maybe Text
+refusalOf = \case
+  EL.ReducedRefused ref -> Just ref.message
+  _ -> Nothing
+
+-- | The input not given that evaluation stopped at, or that its value holds.
+inputStoppedAt :: StandIns -> EL.ReductionOutcome -> Maybe Ladder.InputRef
+inputStoppedAt (_, holes) o = assumedAt o >>= \ r -> listToMaybe [ ref | (d, ref) <- holes, getUnique d == getUnique r ]
+
+-- | The assumed term that evaluation stopped at, or that its value holds.
+assumedAt :: EL.ReductionOutcome -> Maybe Resolved
+assumedAt = \case
+  EL.Reduced v -> assumedIn v
+  EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck r)) -> Just r
+  _ -> Nothing
 
 -- | The Interview of a rule that works out a value, not yes or no. Such a rule
 -- has no decision graph: its plan reads it as whether it is worked out
@@ -287,7 +330,6 @@ askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
     Left err -> pure (Left err)
     Right standing -> do
       let bindings = withStandIns src.uri standing (const Nothing)
-          holes = Map.fromList [ (getUnique d, ref) | (d, ref) <- snd standing ]
           planned = either (const Nothing) Just
             (Ladder.valueLadderByName src.imports src.missingCases src.uri src.module' src.substitution fnName)
           toWorkOut = case planned of
@@ -304,17 +346,13 @@ askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
           -- of an AND whose right is FALSE first, say. The value is then the
           -- one it has whatever that input holds ('whatever'), or else only
           -- the input itself gives it for certain.
-          stoppedAt r = case Map.lookup (getUnique r) holes of
-            Nothing -> pure (reply Nothing [] Nothing Nothing False)
+          stoppedAt o = case inputStoppedAt standing o of
+            Nothing -> pure noAnswer
             Just hole
               | Just (info, st) <- planned
               , Just (q : qs) <- plannedQuestions info st worked hole ->
-                  pure (reply (Just q) (q : qs) Nothing Nothing False)
-              | otherwise -> do
-                  same <- whatever (16 :: Int) Map.empty hole
-                  pure case fst same of
-                    Just (result, fails) -> reply Nothing [] result fails False
-                    Nothing -> inOrder hole
+                  pure noAnswer { next = Just q, open = q : qs }
+              | otherwise -> fromMaybe (inOrder hole) . fst <$> whatever (16 :: Int) Map.empty hole
           -- The value, when it is the same for each value an input of a type
           -- with a few can hold ('fewValues'), and so for the next such input
           -- evaluation then stops at, up to so many evaluations: these being
@@ -332,35 +370,29 @@ askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
                 (fill', out) : rest -> do
                   (r, b') <- case out of
                     Just o
-                      | Just a <- answered o -> pure (Just (a.result, a.fails), b)
-                      | Just next <- stuckAt o, Map.notMember next fill' -> whatever b fill' next
+                      | Just a <- answered o -> pure (Just a, b)
+                      | Just next <- inputStoppedAt standing o, Map.notMember next fill' -> whatever b fill' next
                     _ -> pure (Nothing, b)
+                  let answer a = (a.result, a.fails, a.refuses)
                   case (r, acc) of
-                    (Just x, Just y) | x == y -> each b' acc rest
+                    (Just x, Just y) | answer x == answer y -> each b' acc rest
                     (Just x, Nothing) -> each b' (Just x) rest
                     _ -> pure (Nothing, b')
-          stuckAt = \case
-            EL.Reduced v | Just r <- assumedIn v -> Map.lookup (getUnique r) holes
-            EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck r)) -> Map.lookup (getUnique r) holes
-            _ -> Nothing
           -- a rule too large to plan, or an input the plan does not ask: the
           -- input evaluation stopped at, and the others the rule reads
           inOrder hole =
             let q = inputQuestion mi params hole
-            in reply (Just q) (nubOrdOn questionKey (q : others)) Nothing Nothing True
-          failing msg = reply Nothing [] Nothing (Just (Text.unwords (map Text.strip msg))) False
+            in noAnswer { next = Just q, open = nubOrdOn questionKey (q : others), estimate = True }
           -- what an outcome answers, when it is not stuck
-          answered = \case
-            EL.Reduced v | isNothing (assumedIn v) -> Just (reply Nothing [] (Just (answerJSON mi v)) Nothing False)
-            EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck _)) -> Nothing
-            EL.ReducedErrored exc -> Just (failing (EL.prettyEvalException exc))
-            EL.ReducedRefused ref -> Just (failing (EL.prettyRefusal ref))
-            _ -> Nothing
-      case take 1 outcomes of
-        [Just o] | Just r <- answered o -> pure (Right r)
-        [Just (EL.Reduced v)] | Just r <- assumedIn v -> Right <$> stoppedAt r
-        [Just (EL.ReducedErrored (Machine.UserEvalException (Machine.Stuck r)))] -> Right <$> stoppedAt r
-        _ -> pure (Left "the rule could not be worked out in time")
+          answered o
+            | isJust (assumedAt o) = Nothing
+            | otherwise = Just case o of
+                EL.Reduced v -> noAnswer { result = Just (answerJSON mi v) }
+                EL.ReducedErrored exc -> noAnswer { fails = Just (Text.unwords (map Text.strip (EL.prettyEvalException exc))) }
+                EL.ReducedRefused ref -> noAnswer { refuses = Just ref.message }
+      case join (listToMaybe outcomes) of
+        Just o -> Right <$> maybe (stoppedAt o) pure (answered o)
+        Nothing -> pure (Left "the rule could not be worked out in time")
   where
     mi = buildModuleInfo src.declares
     params = paramsOf decide
@@ -372,9 +404,6 @@ askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
       ty <- typeAt mi pty ref.path
       vs <- fewValues (inputType mi ty)
       traverse (either (const Nothing) Just . valueExpr mi (snd (notGivenAt src.uri 0)) ty) vs
-    boolOf = \case
-      EL.Reduced (MkNF v) -> Machine.boolView v
-      _ -> Nothing
     -- The plan, given the conditions worked out (by unique): the questions
     -- that still matter, the one its route asks first. An atom is asked by
     -- its inputs not given, each field of a record one at a time; one whose
@@ -414,17 +443,18 @@ askValue src fnName decide@(MkDecide _ _ _ ruleBody) values =
       , not (given leaf)
       , let q = inputQuestion mi params leaf
       ]
-    reply next open result fails estimate = MkAskReply
+    noAnswer = MkAskReply
       { determined = Nothing
       , value = Nothing
-      , next
-      , open
+      , next = Nothing
+      , open = []
       , settled = Map.empty
       , stops = Nothing
       , graph = False
-      , result
-      , fails
-      , estimate
+      , result = Nothing
+      , fails = Nothing
+      , refuses = Nothing
+      , estimate = False
       }
 
 -- | The first assumed term in a value: an input not given that the value
@@ -570,21 +600,6 @@ inputType mi = go (4 :: Int)
           TyApp _ n [] -> getUnique n == u
           _ -> False
 
--- | The rule's inputs by unique (name, the name's 'Resolved', type), and
--- what the boxes are worked out with: each input given bound to its value,
--- each not given to an assumption, so that a box that reads it is not worked
--- out. A record given in part has an assumption in place of each field not
--- given.
-bindingsFor :: ModuleInfo -> NormalizedUri -> Decide Resolved -> Aeson.Object -> Either Text (IntMap (Text, Resolved, Type' Resolved), [LocalDecl Resolved])
-bindingsFor mi uri decide@(MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) values = do
-  let params = [ (n, ty) | MkOptionallyTypedName _ n (Just ty) <- names ]
-      key n = rawNameToText (rawName (getActual n))
-      (notGiven, notGivenRef) = notGivenAt uri 0
-  bound <- for params \ (n, ty) -> case KeyMap.lookup (Key.fromText (key n)) values of
-    Nothing -> Right (localAssume n)
-    Just v -> first (\ err -> key n <> ": " <> err) (localDecide n <$> valueExpr mi notGivenRef ty v)
-  pure (paramsOf decide, localAssume notGiven : bound)
-
 -- | The rule's inputs by unique: name, the name's 'Resolved', type.
 paramsOf :: Decide Resolved -> IntMap (Text, Resolved, Type' Resolved)
 paramsOf (MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) = IntMap.fromList
@@ -592,14 +607,16 @@ paramsOf (MkDecide _ (MkTypeSig _ (MkGivenSig _ names) _) _ _) = IntMap.fromList
   | MkOptionallyTypedName _ n (Just ty) <- names
   ]
 
--- | What a rule that works out a value is worked out with ('askValue'): each
--- input given bound to its value, and each input not given, and each field of
+-- | The inputs' bindings, and each assumption with the input or field it stands
+-- for ('withStandIns').
+type StandIns = ([LocalDecl Resolved], [(Resolved, Ladder.InputRef)])
+
+-- | What a rule is worked out with: each input given bound to its value, and each input not given, and each field of
 -- a record not given, to an assumption of its own, which evaluation stops at
 -- when it needs it. A record not given, or given in part, is built of its
 -- fields, so that what is asked is a field the rule reads, never the record
--- whole. The inputs' bindings, and each assumption with the input or field it
--- stands for ('withStandIns').
-standIns :: ModuleInfo -> NormalizedUri -> IntMap (Text, Resolved, Type' Resolved) -> Aeson.Object -> Either Text ([LocalDecl Resolved], [(Resolved, Ladder.InputRef)])
+-- whole.
+standIns :: ModuleInfo -> NormalizedUri -> IntMap (Text, Resolved, Type' Resolved) -> Aeson.Object -> Either Text StandIns
 standIns mi uri params values = runStateT (traverse bind (IntMap.toList params)) []
   where
     -- in a list, or a case's fields, where no question reaches
@@ -630,7 +647,7 @@ standIns mi uri params values = runStateT (traverse bind (IntMap.toList params))
 
 -- | The bindings a rule is worked out with: the inputs', and each stand-in
 -- bound to what this gives for its input, or else to an assumption.
-withStandIns :: NormalizedUri -> ([LocalDecl Resolved], [(Resolved, Ladder.InputRef)]) -> (Ladder.InputRef -> Maybe (Expr Resolved)) -> [LocalDecl Resolved]
+withStandIns :: NormalizedUri -> StandIns -> (Ladder.InputRef -> Maybe (Expr Resolved)) -> [LocalDecl Resolved]
 withStandIns uri (bound, holes) fill =
   localAssume (fst (notGivenAt uri 0)) : [ maybe (localAssume d) (localDecide d) (fill ref) | (d, ref) <- holes ] <> bound
 
@@ -686,9 +703,7 @@ valueExpr mi notGiven ty0 v
         | is TC.stringUnique -> Right (Lit emptyAnno (StringLit emptyAnno s))
         | is TC.dateUnique, Just day <- jsonDateText s -> Right (date day)
         | is TC.timeUnique, Just tod <- jsonTimeText s -> Right (time tod)
-        | is TC.datetimeUnique, Just (utc, named) <- jsonDatetimeText s ->
-            let (zone, written) = fromMaybe ("UTC", Time.utcToLocalTime Time.utc utc) named
-            in Right (App emptyAnno TC.datetimeFromDTZRef [date (Time.localDay written), time (Time.localTimeOfDay written), Lit emptyAnno (StringLit emptyAnno zone)])
+        | is TC.datetimeUnique, isJust (parseDatetimeText s) -> Right (givenDatetime s)
         | Just cases <- lookupEnum mi ty, Just c <- lookup s cases -> Right (App emptyAnno c [])
         | Just (_, ctors) <- lookupTagged mi ty, Just c <- listToMaybe [ c | (name, c, []) <- ctors, name == s ] -> Right (App emptyAnno c [])
       Aeson.Object o

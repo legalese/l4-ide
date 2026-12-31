@@ -1659,6 +1659,7 @@ lowerExprCases expr expectedTy = case expr of
             ("DATETIME_TZ",      [dt_])        -> runtimeCall "__l4_datetime_tz"      [dt_]
             ("DATETIME_SERIAL",  [dt_])        -> runtimeCall "__l4_datetime_serial"  [dt_]
             ("TODATETIME",       [s_])         -> runtimeCall "__l4_to_datetime"      [s_]
+            ("DATETIME_FROM_TEXT",[s_, z_])    -> runtimeCall "__l4_datetime_from_text"[s_, z_]
             -- Numeric intrinsics (uppercase prelude aliases that L4 users
             -- can call directly; the lowercase 'min'/'max'/'abs' entries
             -- above handle the prelude's lowercased wrappers).

@@ -1,0 +1,107 @@
+-- Rules that count from a day that not every month or year has. Some do it with
+-- the library, and some in their own way.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT time
+IMPORT datetime
+
+TIMEZONE IS "Asia/Singapore"
+
+DECLARE Claim HAS
+    `made on`     IS A DATE
+    `answered on` IS A DATE
+
+§ `Several days have the same last day`
+
+GIVEN born      IS A DATE
+      `the day` IS A DATE
+GIVETH A STRING
+`of age` MEANS
+    IF `the day` AT LEAST `add years` born 18 THEN "adult" ELSE "minor"
+
+-- who was born on 29 February comes of age on 1 March
+GIVEN born      IS A DATE
+      `the day` IS A DATE
+GIVETH A STRING
+`of age by the calendar` MEANS
+    IF   DATE_YEAR `the day` MINUS DATE_YEAR born GREATER THAN 18
+      OR DATE_YEAR `the day` MINUS DATE_YEAR born EQUALS 18
+         AND DATE_MONTH `the day` TIMES 100 PLUS DATE_DAY `the day` AT LEAST DATE_MONTH born TIMES 100 PLUS DATE_DAY born
+    THEN "adult"
+    ELSE "minor"
+
+GIVEN born IS A DATE
+GIVETH A STRING
+`of age today` MEANS
+    IF TODAY AT LEAST `add years` born 18 THEN "adult" ELSE "minor"
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`within a month` MEANS
+    IF `the reply` AT MOST `add months` `the notice` 1 THEN "in time" ELSE "late"
+
+-- 31 February is 3 March
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`within a month that runs on` MEANS
+    IF `the reply` AT MOST `Date` 1 (DATE_MONTH `the notice` PLUS 1) (DATE_YEAR `the notice`) PLUS DATE_DAY `the notice` MINUS 1 THEN "in time" ELSE "late"
+
+GIVEN d IS A DATE
+GIVETH A DATE
+`the working day from` d MEANS
+    IF DATE_SERIAL d MODULO 7 EQUALS 5
+    THEN d PLUS 2
+    ELSE IF DATE_SERIAL d MODULO 7 EQUALS 6
+         THEN d PLUS 1
+         ELSE d
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`within a month, or on the next working day` MEANS
+    IF `the reply` AT MOST `the working day from` (`add months` `the notice` 1) THEN "in time" ELSE "late"
+
+-- whatever the order of the inputs, the days to count from are the earlier ones
+GIVEN `the claim` IS A Claim
+GIVETH A STRING
+`answered within a month` MEANS
+    IF `the claim`'s `answered on` AT MOST `add months` (`the claim`'s `made on`) 1 THEN "in time" ELSE "late"
+
+GIVEN received IS A DATETIME
+      sent     IS A DATETIME
+GIVETH A STRING
+`received within a month` MEANS
+    IF DATETIME_DATE received AT MOST `add months` (DATETIME_DATE sent) 1 THEN "in time" ELSE "late"
+
+§ `Every day has its own last day, or all have the same`
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`within 30 days` MEANS
+    IF `the reply` AT MOST `the notice` PLUS 30 THEN "in time" ELSE "late"
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`by the end of the month` MEANS
+    IF `the reply` LESS THAN `Date` 1 (DATE_MONTH `the notice` PLUS 1) (DATE_YEAR `the notice`) THEN "in time" ELSE "late"
+
+GIVEN `the notice` IS A DATE
+      `the reply`  IS A DATE
+GIVETH A STRING
+`by the next working day` MEANS
+    IF `the reply` AT MOST `the working day from` `the notice` THEN "in time" ELSE "late"
+
+§ `Whole months: only another way to count shows it`
+
+GIVEN born        IS A DATE
+      `the month` IS A DATE
+GIVETH A STRING
+`in the month of the birthday or later` MEANS
+    IF DATE_YEAR `the month` TIMES 12 PLUS DATE_MONTH `the month` AT LEAST DATE_YEAR (`add years` born 65) TIMES 12 PLUS DATE_MONTH (`add years` born 65)
+    THEN "pension"
+    ELSE "no pension"

@@ -26,6 +26,8 @@ Click _Decision graph_ above any rule and open an interactive ladder diagram tha
 
 Click _Interview_ above an `@export` rule and answer one question at a time, in the order that needs the fewest, until the rule is decided — yes or no, or the amount, date or record the rule works out.
 
+Click _Duty tree_ above a contract rule to see who must do what, by when, and what follows if they do or don't. Click it above a `#TRACE` to step through the events and see what is owed after each.
+
 ### Live result inspector and solving
 
 Annotate rules with `#EVAL`, `#EVALTRACE`, `#CHECK`, `#TRACE`, or `#ASSERT` and watch results update live as you edit. Click _Track result_ in the codelens to pin it to the Inspector tab — no re-running, no extra terminal.
@@ -111,6 +113,19 @@ Above an `@export` rule that can be deployed, two more codelenses come first and
 - _Interview_ opens an Interview tab beside the editor that asks the rule's questions one at a time, the fewest first. _Decision graph_ carries the answers over to the decision graph, for a rule that answers yes or no.
 
 A rule that works out something other than yes or no (a number, a date, a record) has no decision graph, so only _Show deploy preview_ and _Interview_ appear above it. Its Interview asks first the inputs that settle the value soonest, and ends with the value the rule works out.
+
+### Duty tree
+
+Open an L4 file with a contract, a rule that gives a `DEONTIC`, and click the _Duty tree_ codelens above the rule. Each duty is a card with its `PARTY`, what they `MUST`, `MAY` or `MUST NOT` do, its `PROVIDED` drawn as a decision graph, and its `WITHIN`. An arrow to the right leads to the `HENCE`, an arrow down to the `LEST`.
+
+Click a duty and answer _Yes_ or _No_, or press `Y` or `N`, to see what follows from it. Click a case to take it. _Undo_ and _Reset_ work as in the decision graph.
+
+Click _Duty tree_ above a `#TRACE` to see the same tree with the events of that `#TRACE` on a timeline at the bottom:
+
+- Click the timeline to see in the tree what is owed at that point. _Hide_ folds the timeline up again.
+- Use the mouse wheel to zoom, and swipe sideways to scroll.
+
+Cmd+click (Ctrl+click) a card to see where it is written.
 
 ### MCP — AI agent integration
 
