@@ -2123,7 +2123,7 @@ finish penv depth st0 refusalAnswers goals = do
   when (length st.lsTypeOrder > maxTypes || any tooLargeSort (Map.keys st.lsTypes)) $ Left "a type that holds itself at ever larger parameters, which has no end"
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
-    s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, so there is no value of it")
+    s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, which the solver cannot represent")
   let texts = Map.toAscList st.lsTexts
       past = Set.intersection (Set.fromList [withinSymbol, endsSymbol]) wanted
       deep = not (Set.null past)
@@ -2240,8 +2240,8 @@ wholeTypes penv = go Set.empty . Set.toList
     | Set.member s seen || Set.size seen > maxTypes = go seen more
     | otherwise = go (Set.insert s seen) (concatMap (map snd . snd) (ctorsOfSort penv s) <> more)
 
--- | The types, among those the script declares, that have no value: one is
--- inhabited when some constructor of it has fields that are all inhabited. z3
+-- | The types, among those the script declares, that have no finite value: one
+-- has one when some constructor of it has fields that all have one. z3
 -- rejects a script that declares one ("datatype is not well-founded"), even
 -- when it is only a field of a type that does have values.
 uninhabitedTypes :: Map Sort [CtorDef] -> [Sort]
