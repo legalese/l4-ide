@@ -6,7 +6,10 @@
 -- A file has one line of the table for each of its @#ASSERT@s, and one line
 -- @about@ that says what the file is there to check. An example runs
 -- @l4 prove FILE --json@ once and compares the whole list of line, verdict and
--- reason with the table, in both directions.
+-- reason with the table, in both directions. The words of a line are looked
+-- for in what the answer says: the inputs of its counterexample, why it is
+-- partial, why it says nothing, the detail, and how many points were tried,
+-- in that order and joined by " | ".
 --
 -- A line marked @pending@ states what is right and is not so today: the
 -- example is reported as pending while the program says otherwise, and fails
@@ -24,7 +27,7 @@ import Test.Hspec.Core.Runner (Config (configConcurrentJobs))
 import Test.Hspec.Core.Spec (modifyConfig)
 
 import CliTest.Common
-import CliTest.Report (arrayAt, decodeOrFail, intAt, stringAt)
+import CliTest.Report (arrayAt, decodeOrFail, field, intAt, objectStrings, stringAt)
 
 tablePath :: FilePath
 tablePath = fixtureDir </> "section-given" </> "verdicts.tsv"
@@ -76,7 +79,10 @@ answer expected a = case expected of
  where
   line' = fromMaybe 0 (intAt "line" a)
   word = fromMaybe "" (stringAt "verdict" a) <> maybe "" (const ", says nothing") (stringAt "saysNothing" a)
-  said = intercalate " | " (mapMaybe (`stringAt` a) ["notCovered", "saysNothing", "detail"])
+  said = intercalate " | " (filter (not . null) (found : told <> [points]))
+  found = intercalate ", " [ k <> " = " <> v | (k, v) <- sort (maybe [] objectStrings (field "counterexample" a)) ]
+  told = mapMaybe (`stringAt` a) ["notCovered", "saysNothing", "detail"]
+  points = maybe "" (\n -> "tried at " <> show n <> " points") (intAt "samplePointsChecked" a)
 
 -- | The answers of a run beside the table's lines. A line number may stand for
 -- more than one @#ASSERT@, which are taken in their order.
