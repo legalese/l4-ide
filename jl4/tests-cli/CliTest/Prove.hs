@@ -19,25 +19,32 @@
 -- PENDING when it is absent, as 'withZ3' does for z3.
 module CliTest.Prove (spec, fixtures) where
 
-import Control.Exception (IOException, try)
-import Control.Monad (forM_, when)
+import Control.Concurrent (threadDelay)
+import Control.Exception (IOException, onException, try)
+import Control.Monad (forM_, unless, void, when)
 import Data.Aeson (Value (..))
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.List (isInfixOf, isPrefixOf, sort)
 import Data.Maybe (listToMaybe)
-import System.Directory (copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, exeExtension, findExecutable, listDirectory)
+import Data.Time.Clock (diffUTCTime, getCurrentTime)
+import System.Directory
+  ( copyFile, createDirectory, createDirectoryIfMissing, createFileLink, doesFileExist, exeExtension, findExecutable
+  , getPermissions, listDirectory, makeAbsolute, setOwnerExecutable, setPermissions )
 import System.Environment (lookupEnv)
 import System.Exit (ExitCode (..))
 import System.FilePath (takeFileName, (<.>), (</>))
 import System.Info (os)
 import System.IO.Temp (withSystemTempDirectory)
-import System.Process (proc, readCreateProcessWithExitCode)
+import System.Process
+  ( CreateProcess (..), StdStream (..), callProcess, getPid, getProcessExitCode, proc
+  , readCreateProcessWithExitCode, readProcessWithExitCode, withCreateProcess )
 import System.Timeout (timeout)
 import Test.Hspec
 
 import CliTest.Common hiding (cleanFixture, runL4, runL4In, runL4WithEnv, runL4WithEnvExtra)
 import qualified CliTest.Common as Common
+import CliTest.HangupHeard (withHangupHeard)
 import CliTest.Report (arrayAt, decodeOrFail, envWithPath, field, intAt, jsonRun, reportSpec, runner, stringAt, within)
 import CliTest.StubReply (StubReply (..))
 
@@ -95,6 +102,13 @@ secondHoldsFixture   = fixtureDir </> "prove" </> "second-holds.l4"
 secondFailsFixture   = fixtureDir </> "prove" </> "second-fails.l4"
 floorMonotoneFixture = fixtureDir </> "prove" </> "floor-monotone.l4"
 secondMixedFixture   = fixtureDir </> "prove" </> "second-mixed.l4"
+
+-- | Rules that go past a limit of the evaluator, and a claim about a month of a million.
+evalLimitFixture, evalLimitAfterFixture, trialLimitFixture, datesBigMonthFixture :: FilePath
+evalLimitFixture      = fixtureDir </> "prove" </> "eval-limit.l4"
+evalLimitAfterFixture = fixtureDir </> "prove" </> "eval-limit-after.l4"
+trialLimitFixture     = fixtureDir </> "prove" </> "trial-limit.l4"
+datesBigMonthFixture  = fixtureDir </> "prove" </> "dates-big-month.l4"
 twinModelFixture     = fixtureDir </> "prove" </> "twin-model.l4"
 fieldReadFixture     = fixtureDir </> "prove" </> "field-read.l4"
 ctorNamesFixture     = fixtureDir </> "prove" </> "ctor-names.l4"
@@ -1405,6 +1419,171 @@ spec bin = describe "l4 prove" $ do
       map (`verdictOf` sout) [15, 16] `shouldBe` ["refuted", "proved"]
 
   secondSolverSpec bin
+
+  limitsSpec bin
+
+-- | What stops an evaluation, a solver and l4 itself: unstable's limits, kept
+-- when this command became main's.
+limitsSpec :: FilePath -> Spec
+limitsSpec bin = describe "what stops it" $ do
+  let run env args = runL4WithEnv (Just env) bin ("prove" : "--solver-first" : args)
+      within60 args = runL4Within 60 bin args >>= \case
+        Just out -> pure (unixOutput out)
+        Nothing -> expectationFailure "l4 did not finish within 60 s" >> fail "l4 did not finish within 60 s"
+      unknownReply = Says "unknown\n((l4_x 0.0) (l4.defined true) (l4.goal true))" 0
+
+  it "says in --help that an evaluation stopped at --eval-timeout or --max-eval-memory-mb gives status 1, and it does" $ do
+    Output _ help _ <- runL4 bin ["prove", "--help"]
+    unwords (words help) `shouldSatisfy` ("went past --eval-timeout or --max-eval-memory-mb" `isInfixOf`)
+    Output code sout _ <- within60 ["prove", "--eval-timeout", "1", "--max-eval-memory-mb", "200", evalLimitFixture]
+    code `shouldBe` ExitFailure 1
+    verdictOf 10 sout `shouldBe` "unknown"
+    unwords (rowFor 10 sout) `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
+
+  -- legalese/l4-ide#1322: this rule took 5 GB in 11 seconds. Only its own
+  -- assertion is unknown for it, and the row says how to allow more.
+  it "stops an evaluation that uses too much memory though no limit was given, and answers the other assertions" $ withZ3 $ do
+    Output code sout serr <- within60 ["prove", evalLimitAfterFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [11, 12, 18] `shouldBe` ["proved", "refuted", "unknown"]
+    unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("it used more than 2048 MB of memory." `isInfixOf`)
+    unwords (words (unwords (rowFor 18 sout))) `shouldSatisfy` ("--max-memory-mb N to change the limit, and --max-memory-mb none to remove it" `isInfixOf`)
+    serr `shouldNotSatisfy` ("I stopped the run" `isInfixOf`)
+
+  it "takes another memory limit from --max-memory-mb, and none, and refuses 0" $ withZ3 $ do
+    Output code sout _ <- within60 ["prove", "--max-memory-mb", "200", evalLimitFixture]
+    code `shouldBe` ExitFailure 3
+    unwords (rowFor 10 sout) `shouldSatisfy` ("used more than 200 MB of memory" `isInfixOf`)
+    -- with no such limit, the next one stops it
+    Output _ _ serr <- within60 ["prove", "--max-memory-mb", "none", "--eval-timeout", "1", evalLimitFixture]
+    serr `shouldSatisfy` ("took longer than 1 second (--eval-timeout)" `isInfixOf`)
+    Output code' _ serr' <- runL4 bin ["prove", "--max-memory-mb", "0", evalLimitFixture]
+    code' `shouldNotBe` ExitSuccess
+    serr' `shouldSatisfy` ("expected a whole number above 0, or none" `isInfixOf`)
+
+  it "ends a trial that goes past a limit of the evaluator, and not the run" $
+    withStubSolvers [("z3", ByPosition [("trial-limit.l4:54:", unknownReply)] stubUnsat)] \_ env -> do
+      Output code sout _ <- run env [trialLimitFixture, "--max-eval-memory-mb", "1000"]
+      code `shouldBe` ExitFailure 3
+      map (`verdictOf` sout) [54, 59] `shouldBe` ["unknown", "proved"]
+
+  it "gives a trial no longer than a solver" $
+    withStubSolvers [("z3", unknownReply)] \_ env -> do
+      started <- getCurrentTime
+      Output _ sout _ <- run env [trialLimitFixture, "--timeout", "1"]
+      verdictOf 54 sout `shouldBe` "unknown"
+      ended <- getCurrentTime
+      -- without a limit it tries some thirty values, at three seconds each or so
+      realToFrac (diffUTCTime ended started) `shouldSatisfy` (< (25 :: Double))
+
+  describe "is stopped, with whatever it started, when l4 ends" $ do
+    let endedBy what (l4Itself :: [String] -> CreateProcess) stubborn seconds end expected = it what $
+          withHangingZ3 stubborn \dir env -> do
+            let started = doesFileExist (dir </> "z3.pids") >>= \there ->
+                  if there then words <$> readUtf8 (dir </> "z3.pids") else pure []
+                stopAll = started >>= \pids -> unless (null pids) $
+                  void (readProcessWithExitCode "sh" ["-c", "kill -9 " <> unwords pids] "")
+                l4With = (l4Itself ["prove", "--solver", "z3", "--timeout", seconds, secondMixedFixture])
+                  { env = Just env, std_in = NoStream, std_out = CreatePipe, std_err = CreatePipe }
+            code <- (`onException` stopAll) $ withCreateProcess l4With \_ _ _ l4 -> do
+              soon "a solver to work" $ started >>= \pids -> do
+                -- the last one started, as the first may have had its time
+                working <- mapM running (drop (length pids - 2) pids)
+                pure (if length working == 2 && and working then Just () else Nothing)
+              () <- end l4
+              ended <- soon "l4 to end" (getProcessExitCode l4)
+              soon "every solver to be gone" $ started >>= \pids -> do
+                working <- mapM running pids
+                pure (if or working then Nothing else Just ())
+              pure ended
+            expected code
+        plainly = proc bin
+        -- as @nohup@ does, and without its file for the output
+        ignoringHup args = proc "/bin/sh" (["-c", "trap '' HUP; exec \"$0\" \"$@\"", bin] <> args)
+        signalled sig l4 = getPid l4 >>= \case
+          Just pid -> callProcess "sh" ["-c", "p=" <> show pid <> "; kill -" <> sig <> " $p"]
+          Nothing -> expectationFailure "l4 ended before it was sent a signal"
+    endedBy "by its time limit" plainly True "2" (const (pure ())) (`shouldBe` ExitFailure 3)
+    endedBy "by Ctrl-C" plainly True "80" (signalled "INT") (`shouldBe` ExitFailure (-2))
+    endedBy "by Ctrl-C twice" plainly True "80" (signalled "INT $p; kill -INT") (`shouldBe` ExitFailure (-2))
+    -- l4 ends as the signal would have ended it
+    forM_ [("SIGTERM", "TERM", 15), ("SIGHUP", "HUP", 1)] \(name, sig, number) -> around_ withHangupHeard do
+      endedBy ("by " <> name) plainly True "80" (signalled sig) (`shouldBe` ExitFailure (-number))
+      endedBy ("by " <> name <> ", with a solver that stops when it is asked") plainly False "80" (signalled sig) (`shouldBe` ExitFailure (-number))
+    endedBy "by its time limit, and not by a SIGHUP it was told to ignore" ignoringHup True "2" (signalled "HUP") (`shouldBe` ExitFailure 3)
+
+
+  -- z3 is started with a memory limit, and says so when it stops at it: what
+  -- it prints is `(error "out of memory")`, on standard error, and its status is
+  -- 101 (z3 4.16.0, measured on the question that took it past 4 GB).
+  it "starts z3 with a memory limit, and reports its running out of it as unknown, naming the limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run env [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      verdictOf 6 sout `shouldBe` "unknown"
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 2048 MB)" `isInfixOf`)
+      sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") >>= (`shouldSatisfy` ("-memory:2048" `isInfixOf`))
+
+  it "gives z3 the memory that Z3_MEMORY_MB says, and names that limit" $
+    withStubSolvers [("z3", SaysOnStderr "(error \"out of memory\")" 101)] \dir env -> do
+      Output code sout _ <- run (("Z3_MEMORY_MB", "512") : env) [secondHoldsFixture]
+      code `shouldBe` ExitFailure 3
+      unwords (rowFor 6 sout) `shouldSatisfy` ("the solver ran out of memory (limit 512 MB)" `isInfixOf`)
+      readUtf8 (dir </> "z3.args") >>= (`shouldSatisfy` ("-memory:512" `isInfixOf`))
+
+  it "stops where Z3_MEMORY_MB is no number of megabytes, and asks no solver" $
+    withStubSolvers [("z3", stubUnsat)] \dir env ->
+      forM_ ["0", "-1", "2g", "99999999"] \bad -> do
+        Output code _ serr <- run (("Z3_MEMORY_MB", bad) : env) [secondHoldsFixture]
+        code `shouldBe` ExitFailure 1
+        serr `shouldSatisfy` (("Z3_MEMORY_MB is set to " <> bad) `isInfixOf`)
+        wasAsked dir "z3" `shouldReturn` False
+
+  it "decides a claim about a month of a million, which the closed-form Date counts" $ withZ3 $ do
+    Output code sout _ <- runL4 bin ["prove", "--solver", "z3", datesBigMonthFixture]
+    code `shouldBe` ExitFailure 2
+    map (`verdictOf` sout) [12, 14] `shouldBe` ["proved", "refuted"]
+    unwords (rowFor 14 sout) `shouldSatisfy` ("counterexample: m = 1000000" `isInfixOf`)
+    sout `shouldNotSatisfy` ("ENCODING DEFECT" `isInfixOf`)
+
+-- | Ask every twentieth of a second, for half a minute at most.
+soon :: String -> IO (Maybe a) -> IO a
+soon what ask = go (600 :: Int)
+ where
+  go n = ask >>= \case
+    Just a -> pure a
+    Nothing | n > 0 -> threadDelay 50000 *> go (n - 1)
+    Nothing -> expectationFailure ("waited half a minute for " <> what) *> fail what
+
+-- | Is there a process of this id? One that has ended and that nobody has asked about does not count.
+running :: String -> IO Bool
+running pid = do
+  (there, _, _) <- readProcessWithExitCode "sh" ["-c", "kill -0 " <> pid] ""
+  (_, state, _) <- readProcessWithExitCode "sh" ["-c", "ps -o stat= -p " <> pid] ""
+  pure (there == ExitSuccess && not ("Z" `isPrefixOf` state))
+
+-- | Run the body with a stand-in @z3@ that never answers and leaves the work to a
+-- program of its own, both process ids a line of @DIR/z3.pids@; with @stubborn@ the
+-- two take no notice of a request to stop. It is a shell script, so the examples
+-- are left out on Windows.
+withHangingZ3 :: Bool -> (FilePath -> [(String, String)] -> IO ()) -> IO ()
+withHangingZ3 stubborn body
+  | os == "mingw32" = pendingWith "the hanging stub is a POSIX shell script"
+  | otherwise = withSystemTempDirectory "l4-prove-hang" \dir -> do
+      let stubBin = dir </> "bin"
+          z3 = stubBin </> "z3"
+      createDirectory stubBin
+      sleep <- maybe (pure "/bin/sleep") makeAbsolute =<< findExecutable "sleep"
+      writeFile z3 $ unlines $
+        [ "#!/bin/sh"
+        , "case \" $* \" in *' --version '*) echo 'stub-z3 version 0'; exit 0;; esac" ]
+        <> [ "trap '' TERM HUP INT" | stubborn ] <>
+        [ "'" <> sleep <> "' 90 &", "echo $$ $! >> '" <> (dir </> "z3.pids") <> "'", "wait" ]
+      perms <- getPermissions z3
+      setPermissions z3 (setOwnerExecutable True perms)
+      env <- envWithPath stubBin
+      body dir env
 
 -- | smucclaw/l4-ide#1098: where z3 gives no answer, cvc5 is asked the same
 -- question. second-holds.l4 and second-fails.l4 have their one #ASSERT on
