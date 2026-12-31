@@ -128,7 +128,7 @@ import qualified Data.Time as Time
 import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Parser.SrcSpan (SrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Calendar
 import L4.Prove.Fold
 import L4.Prove.Smt
@@ -151,6 +151,9 @@ data FreeVar = FreeVar
   , fvName   :: !Text
   , fvSort   :: !Sort
   , fvSymbol :: !Text
+  , fvWhere  :: !Text
+    -- ^ what is said after the name to tell this input from another of the
+    -- same name: empty where no other has it ('toldApart')
   }
   deriving stock (Eq, Show)
 
@@ -1153,7 +1156,7 @@ freeVar env u name srt sym = do
   ty <- sortText env srt
   v <- declare sym ty
   when (srt == SOther "TIME") $ define (Entry [sym] [SList [Atom "assert", sAnd [sCompare ">=" v (realLit 0), sCompare "<" v (realLit 86400)]]])
-  modify' \st -> st { lsFree = FreeVar u name srt sym : st.lsFree }
+  modify' \st -> st { lsFree = FreeVar u name srt sym "" : st.lsFree }
 
 topLevel :: Decide Resolved -> Closure
 topLevel (MkDecide _ _ (MkAppForm _ r ps _) body) =
@@ -2089,12 +2092,27 @@ bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.in
     freeVar env (getUnique r) (nameOf r) srt sym
     pure [ (getUnique r', Now (Val (Atom sym) always srt)) | r' <- i.inNames ]
 
+-- | Where one name is that of more than one input, say which each is by the
+-- line that declares it, and by its file too where the lines are the same.
+toldApart :: ProveEnv -> [FreeVar] -> [FreeVar]
+toldApart penv free = [ fv { fvWhere = if length (namesakes fv) > 1 then said fv else "" } | fv <- free ]
+ where
+  namesakes fv = filter ((== fv.fvName) . (.fvName)) free
+  lineOf :: FreeVar -> Maybe Int
+  lineOf fv = (.start.line) <$> (Map.lookup fv.fvUnique penv.peEntities >>= rangeOf . fst)
+  said fv = case lineOf fv of
+    Nothing -> ""
+    Just n ->
+      let file = Text.takeWhileEnd (/= '/') (fromNormalizedUri fv.fvUnique.moduleUri).getUri
+          alsoThere = length (filter ((== Just n) . lineOf) (namesakes fv)) > 1
+      in " (line " <> Text.pack (show n) <> (if alsoThere then " of " <> file else "") <> ")"
+
 -- | The script's declarations: what the last commands read, directly or
 -- through another definition, and nothing else. A REFUSE counts as an answer,
 -- as none, or, where that is not said, as either.
 finish :: ProveEnv -> Int -> LState -> Maybe Bool -> [SExpr] -> Either Text Obligation
 finish penv depth st0 refusalAnswers goals = do
-  let free = reverse st0.lsFree
+  let free = toldApart penv (reverse st0.lsFree)
       roots = foldMap symbolsIn goals <> Set.fromList (map (.fvSymbol) free)
       (needed, wanted) = foldl' keep ([], roots) st0.lsDefs
       keep (acc, want) (Entry names cmds)

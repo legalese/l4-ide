@@ -113,6 +113,28 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
         Output _ sout _ <- proveAsIs [asked, "--timeout", "10"]
         map (`verdictOf` sout) (take (length claims) [4 :: Int ..]) `shouldBe` map (asVerdict . expected) claims
 
+  -- The JSON counterexample is an object by name, so of two inputs of one
+  -- name it kept one value, at which the claim could be TRUE.
+  describe "a counterexample with two inputs of one name" do
+    it "keeps both, each by its line, in the text and the JSON" $ withZ3 do
+      Output code sout _ <- proveAsIs [proveFixture "json-same-name.l4"]
+      code `shouldBe` ExitFailure 2
+      saidOf 14 sout `shouldSatisfy` ("counterexample: age (line 5) = 6, age (line 11) = -3" `isInfixOf`)
+      Output _ json _ <- proveAsIs [proveFixture "json-same-name.l4", "--json"]
+      forM_ ["\"age (line 5)\":\"6\"", "\"age (line 11)\":\"-3\""] \entry ->
+        json `shouldSatisfy` (entry `isInfixOf`)
+
+    it "names the file too where both are declared on a line of one number" $ withZ3 $
+      withSystemTempDirectory "l4-prove-names" \dir -> do
+        writeProgram (dir </> "limits.l4")
+          ["§ `Library`", "", "ASSUME age IS A NUMBER", "", "GIVETH A BOOLEAN", "`old enough` MEANS age GREATER THAN 5"]
+        writeProgram (dir </> "main.l4")
+          ["IMPORT limits", "§ `Main`", "    GIVEN age IS A NUMBER", "", "#ASSERT `old enough` IMPLIES Main.age GREATER THAN 0"]
+        Output code sout _ <- proveAsIs [dir </> "main.l4"]
+        code `shouldBe` ExitFailure 2
+        forM_ ["age (line 3 of limits.l4) = ", "age (line 3 of main.l4) = "] \named ->
+          saidOf 5 sout `shouldSatisfy` (named `isInfixOf`)
+
   -- A limit that a trial of values went past used to stop the run, and what
   -- else was checking was refused from then on: "proved" or "unknown" as the
   -- race went, and the run ended with "I stopped the run" and status 1.

@@ -708,7 +708,7 @@ refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.i
     GotSat pairs | Right p <- pointOf ob pairs -> evaluateAt desk q (fromIntegral desk.cfg.timeout) p >>= \case
       (_, EvRefused why) -> do
         (p', why') <- simplest desk q (\case EvRefused w | w == why -> Just w; _ -> Nothing) (p, why)
-        pure (Just ("it REFUSEs at " <> showBinding [ (quoteName fv.fvName, showValue x) | (fv, x) <- p' ] <> ": " <> why'))
+        pure (Just ("it REFUSEs at " <> showBinding (showPoint p') <> ": " <> why'))
       _ -> pure unsure
     _ -> pure unsure
  where
@@ -805,7 +805,7 @@ claimed q = case q.asks of
   _ -> "the rule"
 
 showPoint :: [(FreeVar, Expr Resolved)] -> [(Text, Text)]
-showPoint p = [ (quoteName fv.fvName, showValue x) | (fv, x) <- p ]
+showPoint p = [ (quoteName fv.fvName <> fv.fvWhere, showValue x) | (fv, x) <- p ]
 
 -- | The verdict where the first points show nothing, given what the evaluator
 -- said at them: for every length of a list at once, where that
