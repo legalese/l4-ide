@@ -543,6 +543,50 @@ describe('the layout', () => {
     }
   })
 
+  it('ends at the far right in the one FULFILLED of the whole contract, written or not', () => {
+    const ended = (root: DutyNode) => {
+      const { items, end } = layoutDuties({
+        tree: treeOf(root, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      })
+      for (const i of items)
+        if (i !== end && end) expect(i.x + i.w).toBeLessThanOrEqual(end.x)
+      const into = items.filter(
+        (i) => i.k === 'arrow' && !i.down && end && i.x + i.w + 1 === end.x
+      )
+      return {
+        id: end?.id,
+        from: into.map((i) => i.id),
+        ends: items.filter((i) => i.k === 'end').length,
+      }
+    }
+    const bare = duty(0, 'Tenant')
+    expect(ended(bare)).toEqual({ id: -1, from: [bare.id], ends: 1 })
+    const said = end()
+    const second = duty(1, 'Tenant', { hence: said })
+    const row = duty(0, 'Tenant', { hence: second })
+    expect(ended(row)).toEqual({ id: said.id, from: [second.id], ends: 1 })
+    // what follows on LEST may be wider
+    const lest = duty(1, 'Tenant', { hence: duty(2, 'Tenant') })
+    const wide = duty(0, 'Tenant', { hence: end(), lest })
+    expect(ended(wide)).toMatchObject({ from: [wide.id], ends: 1 })
+    // each part of a RAND has its own
+    const all: DutyNode = {
+      kind: 'all',
+      id: ids++,
+      parts: [duty(0, 'Tenant', { hence: end() }), duty(1, 'Tenant')],
+    }
+    expect(ended(all)).toEqual({ id: -1, from: [all.id], ends: 2 })
+    // a BREACH leads nowhere, and a contract that is one has no other end
+    const not = duty(0, 'Tenant', { hence: breach() })
+    expect(ended(not)).toEqual({ id: -1, from: [], ends: 2 })
+    expect(ended(breach())).toEqual({ id: undefined, from: [], ends: 1 })
+    const only = end()
+    expect(ended(only)).toEqual({ id: only.id, from: [], ends: 1 })
+  })
+
   it('folds a call to one box, which then stands for its duties', () => {
     const t = tree()
     const at = (folded: string[]) =>

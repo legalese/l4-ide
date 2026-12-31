@@ -40,8 +40,15 @@
   .tall {
     border-radius: 10px;
   }
+  /* where the contract came to: filled, as the badge of a duty that was decided */
   .reached {
-    box-shadow: inset 0 0 0 1px currentColor;
+    color: var(--oncase);
+    background: var(--yes-ink);
+    border-color: var(--yes-ink);
+  }
+  .breach.reached {
+    background: var(--no-ink);
+    border-color: var(--no-ink);
   }
   .head {
     display: flex;

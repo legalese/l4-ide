@@ -3,7 +3,7 @@
  * it. What follows on LEST stands as high as it can without touching what follows on HENCE.
  * A RAND or a ROR is a panel with its parts one under another; an IF, a BRANCH or a CONSIDER
  * is a panel with a lane for each case; a call of another rule is a frame named for it, or
- * one box while it is folded.
+ * one box while it is folded. To the right of it all is how the whole contract is FULFILLED.
  *
  * The places are the same at every stage of a run, so that going through it moves nothing:
  * `paint` says what a stage changes.
@@ -45,6 +45,9 @@ const GAP = {
   /** The widest an end, or a call that starts again, gets. */
   END: 240,
 } as const
+
+/** The id of an end that is not written. */
+const NO_NODE = -1
 
 export type Side = 'hence' | 'lest'
 
@@ -96,12 +99,23 @@ export interface DutyScene {
   readonly calls: ReadonlyMap<number, string>
   /** Which item shows a duty: its card, or the box of the folded call it is in. */
   readonly shows: ReadonlyMap<number, Item>
+  /** The FULFILLED of the whole contract, which is always there, unless it is a BREACH. */
+  readonly end: Item | undefined
 }
 
 interface Placed {
   readonly items: Item[]
   /** Where a line into it arrives, from its top. */
   readonly ay: number
+}
+
+/** The node that a contract's first row ends with, by way of each HENCE. A FULFILLED after it is
+ *  that of the whole contract. */
+function lastOf(root: DutyNode): DutyNode {
+  let n = root
+  while (n.kind === 'duty' && n.hence && n.hence.kind !== 'fulfilled')
+    n = n.hence
+  return n
 }
 
 const move = (items: readonly Item[], dx: number, dy: number): Item[] =>
@@ -173,6 +187,7 @@ export interface LayoutInput {
 export function layoutDuties(input: LayoutInput): DutyScene {
   const { tree, folded, when, measure } = input
   const calls = callKeys(tree.root)
+  const last = lastOf(tree.root)
   /** The duties in each folded call. */
   const inside = new Map<number, number[]>()
 
@@ -220,36 +235,45 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     }
   }
 
+  const label = (id: number, side: Side, x: number, y: number): Item => ({
+    k: 'label',
+    id,
+    side,
+    x,
+    y,
+    w: Math.ceil(measure(side, 'bind')),
+    h: 16,
+  })
+  /** The arrow to what follows on HENCE, with its word where it leaves. */
+  const hence = (id: number, from: number, to: number): Item[] => {
+    const l = label(id, 'hence', 0, GAP.HENCE - 20)
+    return [
+      {
+        k: 'arrow',
+        id,
+        side: 'hence',
+        down: false,
+        x: from,
+        y: GAP.HENCE,
+        w: to - from - 1,
+        h: 0,
+      },
+      { ...l, x: from + Math.round((GAP.X - 8 - l.w) / 2) },
+    ]
+  }
+
   const duty = (n: NodeOf<'duty'>): Placed => {
     const card = cardText(n, n.ladder, when, measure)
     const items: Item[] = [
       { k: 'card', id: n.id, card, x: 0, y: 0, w: card.w, h: card.h },
     ]
-    const label = (side: Side, x: number, y: number): Item => ({
-      k: 'label',
-      id: n.id,
-      side,
-      x,
-      y,
-      w: Math.ceil(measure(side, 'bind')),
-      h: 16,
-    })
-    if (n.hence) {
+    // the last one's goes to the right of everything
+    if (n.hence && n !== last) {
       const to = place(n.hence)
-      const l = label('hence', 0, GAP.HENCE - 20)
+      const x = card.w + GAP.X
       items.push(
-        {
-          k: 'arrow',
-          id: n.id,
-          side: 'hence',
-          down: false,
-          x: card.w,
-          y: GAP.HENCE,
-          w: GAP.X - 1,
-          h: 0,
-        },
-        { ...l, x: card.w + Math.round((GAP.X - 8 - l.w) / 2) },
-        ...move(to.items, card.w + GAP.X, GAP.HENCE - to.ay)
+        ...hence(n.id, card.w, x),
+        ...move(to.items, x, GAP.HENCE - to.ay)
       )
     }
     if (n.lest) {
@@ -266,7 +290,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
           w: 0,
           h: y - card.h - 1,
         },
-        label('lest', GAP.LEST + 10, card.h + 12),
+        label(n.id, 'lest', GAP.LEST + 10, card.h + 12),
         ...move(to.items, 0, y)
       )
     }
@@ -416,8 +440,18 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     }
   }
 
+  const { items, ay } = place(tree.root)
+  if (tree.root.kind !== 'fulfilled' && tree.root.kind !== 'breach') {
+    const from = items.find((i) => i.id === last.id)!
+    const x = from.x + from.w
+    const to = Math.max(x + GAP.X, right(items) + GAP.CLEAR)
+    const written = last.kind === 'duty' ? last.hence : null
+    const own = end({ kind: 'fulfilled', id: written?.id ?? NO_NODE })
+    if (last.kind !== 'breach')
+      items.push(...move(hence(last.id, x, to), 0, ay - GAP.HENCE))
+    items.push(...move(own.items, to, ay - own.ay))
+  }
   // what a first arrow would reach may stand above where it starts
-  const { items } = place(tree.root)
   const top = items.reduce((m, i) => Math.min(m, i.y), 0)
   const all = top < 0 ? move(items, 0, -top) : items
   const shows = new Map<number, Item>()
@@ -425,7 +459,15 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     if (i.k === 'card') shows.set(i.id, i)
     else if (i.k === 'box')
       for (const d of inside.get(i.id) ?? []) shows.set(d, i)
-  return { w: right(all), h: bottom(all), items: all, calls, shows }
+  const e = all.at(-1)!
+  return {
+    w: right(all),
+    h: bottom(all),
+    items: all,
+    calls,
+    shows,
+    end: e.k === 'end' && e.text.as === 'fulfilled' ? e : undefined,
+  }
 }
 
 /** What a stage of a run changes in the picture. */

@@ -29,11 +29,10 @@ interface Asked {
   readonly target: DutyTreeTarget
 }
 
-const shown = (name: string) => name.replace(/`/g, '')
 const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
 
 /**
- * The Duty tree tab ("Duty tree · rule"): one panel, which the "Duty tree" lens of a contract
+ * The Duty tree tab: one panel, which the "Duty tree" lens of a contract
  * rule, or of a `#TRACE`, opens: the rule's is the tree alone, the `#TRACE`'s has its timeline.
  * It follows the file's edits; while the file has an error it keeps the last tree.
  */
@@ -149,7 +148,6 @@ export class DutyTreePanel {
         ...(trace !== undefined ? { trace } : {}),
       },
     }
-    panel.title = `Duty tree · ${shown(tree.rule ?? tree.title)}`
     await this.#panels.getWebviewFrontendIsReadyPromise()
     if (asked !== this.#asked) return
     await this.#messenger.sendRequest(ShowDutyTree, dutyFrontend, {
