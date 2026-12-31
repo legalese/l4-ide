@@ -20,6 +20,7 @@ module LSP.L4.Analysis.Load
   , programOf
   , Rule (..)
   , rulesOf
+  , contractRules
   , reachedBodies
   ) where
 
@@ -39,6 +40,7 @@ import LSP.L4.Rules (TypeCheckResult (..))
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (Environment)
 import L4.EvaluateLazy (EvalConfig, execEvalModuleWithEnv, keepDirectives)
+import L4.Lts.WhatIf (isContractType)
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Lower (Input (..), ProveEnv (..), mkProveEnv)
 import L4.Syntax
@@ -226,6 +228,10 @@ rulesOf tc =
     (MkOptionallyTypedName _ g mty : gs', _) -> (nubOrdOn getUnique (g : take 1 as), mty) : zipLongest gs' (drop 1 as)
     ([], a : as') -> ([a], Nothing) : zipLongest [] as'
     ([], []) -> []
+
+-- | The rules of a file that return a contract, by the unique of their name.
+contractRules :: TypeCheckResult -> Set Unique
+contractRules tc = Set.fromList [ getUnique r.called | r <- rulesOf tc, maybe False (isContractType tc.entityInfo) r.returns ]
 
 -- | The bodies of a rule and of every rule it reads, directly or not.
 reachedBodies :: ProveEnv -> Rule -> [Expr Resolved]

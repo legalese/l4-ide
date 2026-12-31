@@ -22,6 +22,7 @@ import {
   InlineExprsResult,
   RenderAsLadderInfo,
 } from '@repo/viz-expr'
+import type { FunDecl as VizFunDecl } from '@repo/viz-expr'
 export {
   EvalAppRequestParams,
   EvalAppResult,
@@ -630,6 +631,153 @@ export const OntologyRequestType = makeL4RpcRequestType<
   OntologyParams,
   OntologyResult
 >('l4/ontology')
+
+// ---------------------------------------------------------------------------
+// l4/dutyTree — a contract rule as the tree of its obligations, and what is
+// owed from when in a #TRACE of it: what the Duty tree view draws
+// ---------------------------------------------------------------------------
+
+/** What the "Duty tree" lens asks for: a rule, which is its tree alone, or a #TRACE by its place
+ *  among the file's. */
+export interface DutyTreeTarget {
+  /** The rule's name, as the lens has it. */
+  rule?: string
+  /** The rule's line, which tells it from another rule of the same name. */
+  line?: number
+  trace?: number
+}
+
+export interface DutyTreeParams extends DutyTreeTarget {
+  textDocument: { uri: string }
+}
+
+/** What the numbers of the contract's clock are, read off the file. */
+export interface DutyClock {
+  kind: 'number' | 'date' | 'time' | 'datetime'
+  /** The file's TIMEZONE. */
+  zone: string | null
+}
+
+export type DutyModal = 'MUST' | 'MAY' | 'MUST NOT' | 'DO'
+
+/** An obligation as written: in the tree, or owed. */
+export interface DutyClause {
+  /** Which obligation of the file it is: the same number wherever it is drawn, moved or owed. */
+  site: number
+  party: string
+  modal: DutyModal
+  action: string
+  inputs: string[]
+  /** Its PROVIDED, as written. */
+  provided: string | null
+  /** Its WITHIN, as written. */
+  within: string | null
+}
+
+export type DutyNode = { id: number } & (
+  | { kind: 'all'; parts: DutyNode[] }
+  | { kind: 'any'; parts: DutyNode[] }
+  | {
+      kind: 'cases'
+      /** What a CONSIDER considers. */
+      of: string | null
+      lanes: { keyword: string; condition: string | null; body: DutyNode }[]
+    }
+  | ({
+      kind: 'duty'
+      line: number | null
+      /** Its PROVIDED as a decision graph, when it can be drawn as one. */
+      ladder: VizFunDecl | null
+      hence: DutyNode | null
+      lest: DutyNode | null
+    } & DutyClause)
+  | { kind: 'fulfilled' }
+  | { kind: 'breach'; by: string | null; because: string | null }
+  | {
+      kind: 'call'
+      rule: number
+      name: string
+      args: string[]
+      /** Null in a tree too large to write every call out. */
+      body: DutyNode | null
+    }
+  /** A call of a rule this is already inside: it starts again. */
+  | { kind: 'again'; rule: number; name: string; args: string[] }
+  | { kind: 'other'; text: string }
+)
+
+export interface DutyOwed extends DutyClause {
+  due: number | null
+}
+
+/** What is owed: one obligation, each of several (RAND), or one of several (ROR). */
+export type DutyOwing = DutyOwed | { all: DutyOwing[] } | { any: DutyOwing[] }
+
+/** What an obligation made of an event. */
+export interface DutyMove {
+  site: number
+  /** Not its party or act; its PROVIDED does not hold; taken; or its deadline had passed. */
+  did: 'passed' | 'refused' | 'taken' | 'expired'
+  to: 'hence' | 'lest' | 'breach' | null
+  at: number
+  /** What each box of its decision graph came to, by the box's id. */
+  tests?: Record<string, boolean>
+}
+
+export interface DutyEvent {
+  /** Null for a WAITUNTIL, which is all in `action`. */
+  party: string | null
+  action: string
+  inputs: DutyInput[]
+}
+
+/** What an act was done with, and the name the file declares it by, if any. */
+export interface DutyInput {
+  name: string | null
+  value: string
+}
+
+export interface DutyStage {
+  /** From when it holds: `passed` stages hold past it, not at it. */
+  at: number
+  cause: 'start' | 'event' | 'passed'
+  event?: DutyEvent
+  /** The stage that `moves` leads on from. */
+  since: number
+  moves: DutyMove[]
+  standing: 'open' | 'fulfilled' | 'breached'
+  by?: string | null
+  because?: string | null
+  owing: DutyOwing | null
+}
+
+export interface DutyRun {
+  index: number
+  line: number | null
+  stages: DutyStage[]
+  /** How many of its events come after the last stage. */
+  left: number
+  /** Why: what the evaluator says of the next one. */
+  failed: string | null
+}
+
+export interface DutyTree {
+  /** The rule, or null for a #TRACE of a contract that is no single rule. */
+  rule: string | null
+  /** The rule's head as written, or the contract. */
+  title: string
+  line: number | null
+  clock: DutyClock
+  root: DutyNode
+  /** The #TRACEs of the contract, and the one asked for: null for a rule by itself. */
+  traces: { index: number; line: number | null }[]
+  run: DutyRun | null
+}
+
+export const DutyTreeRequestType = makeL4RpcRequestType<
+  DutyTreeParams,
+  DutyTree
+>('l4/dutyTree')
 
 // ---------------------------------------------------------------------------
 // l4/verify, l4/coverage, l4/prove, l4/obligations — the analyses of

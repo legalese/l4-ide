@@ -10,6 +10,7 @@ import Control.Monad.Trans.Maybe
 import qualified Data.Aeson as Aeson
 import Data.Char (isAlphaNum, toLower)
 import qualified Data.List as List
+import qualified Data.Set as Set
 import Data.Ord (Down (..))
 import GHC.Generics (Generically (..))
 import Data.Text.Mixed.Rope (Rope)
@@ -29,6 +30,7 @@ import qualified L4.EvaluateLazy.Machine as EL
 import qualified L4.Utils.IntervalMap as IV
 import LSP.Core.PositionMapping
 import LSP.Core.Shake
+import LSP.L4.Analysis.Load (contractRules)
 import LSP.L4.Rules
 import LSP.L4.SemanticTokens (srcPosToPosition)
 
@@ -729,7 +731,9 @@ deployableExports blocked tc
 --    ('deployableExports'): command @l4.showDeployPreview@, arguments the
 --    document and the name the deploy lists it under.
 -- 2. The decision-graph lens ('decisionGraphCodeLenses').
--- 3. "Interview", on a rule its Deploy would publish whose decision graph is
+-- 3. "Duty tree", on a rule that returns a contract, which has no decision
+--    graph ("LSP.L4.DutyTree"): command @l4.dutyTree@ ('dutyTreeLens').
+-- 4. "Interview", on a rule its Deploy would publish whose decision graph is
 --    drawn, or that works out a value and so has none ("L4.Decision.Ask"):
 --    command @l4.askMe@, arguments the document, the rule's position (as
 --    @l4.visualize@ has it) and the rule's name as L4 prints it (as its
@@ -747,16 +751,29 @@ decideCodeLenses verTextDocId deployable typeCheck =
             drawn = lensDraw verTextDocId typeCheck decide
         in [ mkLens srcPos "Show deploy preview" "l4.showDeployPreview" [Aeson.toJSON verTextDocId, Aeson.toJSON n] | Just n <- [exported] ]
            <> graphLensOf verTextDocId decide drawn
+           <> [ dutyTreeLens verTextDocId srcPos (Just (prettyLayout (getActual name))) Nothing | Set.member (getUnique name) contracts ]
            <> [ mkLens srcPos "Interview" "l4.askMe" [Aeson.toJSON verTextDocId, Aeson.toJSON (Generically srcPos), Aeson.toJSON (prettyLayout (getActual name))]
               | Just _ <- [exported], askable drawn ]
+
+    contracts = contractRules typeCheck
 
     askable = \case
       Right _ -> True
       Left Ladder.InvalidDecideMustHaveBoolRetType -> True
       Left _ -> False
 
-    mkLens srcPos title command args = CodeLens
-      { _command = Just Command { _title = title, _command = command, _arguments = Just args }
-      , _range = pointRange $ srcPosToPosition srcPos
-      , _data_ = Nothing
-      }
+mkLens :: SrcPos -> Text -> Text -> [Aeson.Value] -> CodeLens
+mkLens srcPos title command args = CodeLens
+  { _command = Just Command { _title = title, _command = command, _arguments = Just args }
+  , _range = pointRange $ srcPosToPosition srcPos
+  , _data_ = Nothing
+  }
+
+-- | "Duty tree", above a rule or a @#TRACE@: command @l4.dutyTree@, arguments
+-- the document and what @l4/dutyTree@ is asked for, the rule's name and line,
+-- or the place of the @#TRACE@ among the file's.
+dutyTreeLens :: VersionedTextDocumentIdentifier -> SrcPos -> Maybe Text -> Maybe Int -> CodeLens
+dutyTreeLens verTextDocId srcPos rule place =
+  mkLens srcPos "Duty tree" "l4.dutyTree"
+    [ Aeson.toJSON verTextDocId
+    , Aeson.object (catMaybes [("rule" Aeson..=) <$> rule, ("line" Aeson..= srcPos.line) <$ rule, ("trace" Aeson..=) <$> place]) ]

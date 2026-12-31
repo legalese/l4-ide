@@ -224,6 +224,8 @@ lspCustomTable =
   , ("l4/coverage", NotRunHere "runs l4 coverage's analysis, whose answer at a refusal l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/prove", NotRunHere "runs l4 prove's analysis, whose verdict on an #ASSERT the evaluator decides l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
   , ("l4/obligations", NotRunHere "runs each #TRACE of a file as l4 lts does, whose words for a refusal l4-cli-test pins for the command; this test's \"each analysis of jl4-lsp reports what its l4 command reports\" holds its report to the command's")
+  , ("l4/dutyTree", NotRunHere "draws a contract rule as the tree of its obligations, and runs a #TRACE of it up to each event, for the states l4 lts lists; l4-lsp-test drives it")
+  , ("l4.dutyTree", NotResult "the client command the Duty tree lens names; the client asks l4/dutyTree for the rule or the #TRACE the lens is on")
   , ("l4/proveAssertion", NotRunHere "proves, for the Inspector, the one #ASSERT that starts at a position, as l4/prove proves it, and answers null for an #ASSERT the evaluator decides, so it gives no verdict of the evaluator's; jl4-lsp-test drives it")
   ]
 
