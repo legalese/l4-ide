@@ -57,6 +57,7 @@ module LSP.L4.Analysis.Prove
   , lowerQuestions
   , obligationsOf
   , scriptText
+  , conditionScripts
   , ProveReport (..)
   , proveModule
   , proveStatus
@@ -735,7 +736,9 @@ hollowness desk chain q = case conditionOf q.solved of
     IfThenElse{} -> "THEN"
     _ -> "IMPLIES"
   nothing = Just "its condition is never TRUE, so it says nothing about the rules"
-  neverTrue condition = either (const (pure False)) (\ob -> isUnsat desk chain ob (neverHolds ob)) (lowerObligation program desk.cfg.depth q.inputs IsTrue (Not emptyAnno condition))
+  neverTrue condition = askCondition desk chain q condition <&> \case
+    Just (_, GotUnsat) -> True
+    _ -> False
   whatever
     | callsRules program q.solved = holdsWithoutRules q.solved <&> \case
         True -> (Just "it holds whatever the rules say, so it does not test them", Nothing)
@@ -745,6 +748,36 @@ hollowness desk chain q = case conditionOf q.solved of
   isFalse = \case
     App _ r [] -> getUnique r == TC.falseUnique
     _ -> False
+
+-- | Whether the condition of an assertion can ever be TRUE, as a solver is
+-- asked it. 'Nothing' where it cannot be put to one.
+conditionObligation :: ProveEnv -> Int -> Question -> Expr Resolved -> Maybe Obligation
+conditionObligation program depth q condition =
+  either (const Nothing) Just (lowerObligation program depth q.inputs IsTrue (Not emptyAnno condition))
+
+-- | That question's script, as a run asks it and as @--emit-smt@ writes it.
+conditionScript :: Obligation -> Maybe SrcRange -> Text -> Text
+conditionScript ob at what =
+  "; l4 prove: whether the condition of " <> what <> ", at " <> maybe "?" prettySrcRange at <> ", can ever be TRUE\n" <> renderScript (neverHolds ob)
+
+-- | The first solver's answer to that question, with the obligation that reads
+-- it. A 'GotSat' carries the values at which, by the solver's account, the
+-- condition is TRUE.
+askCondition :: Desk -> Chain -> Question -> Expr Resolved -> IO (Maybe (Obligation, Reply))
+askCondition desk chain q condition =
+  traverse (\ob -> (ob,) . readReply False ob <$> chain.chFirst.solverRun (min 5 desk.cfg.timeout) (conditionScript ob q.range q.text))
+           (conditionObligation (programAt desk.inp) desk.cfg.depth q condition)
+
+-- | The scripts of the questions about conditions: one for each claim that a
+-- solver is asked and that has a condition.
+conditionScripts :: ProveConfig -> ProveInputs -> Lowered -> [(Maybe SrcRange, Text)]
+conditionScripts cfg inp lowered =
+  [ (q.range, conditionScript ob q.range q.text)
+  | (q, BySolver _) <- lowered
+  , q.asks == AnAssert
+  , Just (condition, _) <- [conditionOf q.solved]
+  , Just ob <- [conditionObligation (programAt inp) cfg.depth q condition]
+  ]
 
 -- | What an assertion is about: all that has to hold before it claims
 -- anything, for @a IMPLIES (b IMPLIES c)@ both @a@ and @b@, and what it then

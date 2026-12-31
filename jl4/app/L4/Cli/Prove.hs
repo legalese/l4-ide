@@ -159,7 +159,7 @@ proveOptionsParser = ProveOptions
         ( strOption
             ( long "emit-smt"
            <> metavar "DIR"
-           <> help "Write each question's SMT-LIB2 script to DIR and stop, without running a solver"
+           <> help "Write each question's SMT-LIB2 script to DIR and stop, without running a solver; beside the script of an implication, one ending -premises.smt2 asks whether its condition can ever be TRUE"
             )
         )
   <*> many
@@ -220,7 +220,8 @@ proveWith opts evalConfig = do
             }
       case opts.proveEmitSmt of
         Just dir -> do
-          emitScripts opts dir (obligationsOf (lowerQuestions cfg inp))
+          let lowered = lowerQuestions cfg inp
+          emitScripts opts dir (obligationsOf lowered) (conditionScripts cfg inp lowered)
           exitWith (if null loaded.leftOut then ExitSuccess else ExitFailure 1)
         Nothing -> proveModule cfg inp >>= \case
           Left why -> failWith why
@@ -237,9 +238,11 @@ failWith why = do
   Text.hPutStrLn stderr ("l4 prove: " <> why)
   exitWith (ExitFailure 1)
 
--- | @--emit-smt@: write each obligation's script and stop.
-emitScripts :: ProveOptions -> FilePath -> [(Maybe SrcRange, Text, Obligation)] -> IO ()
-emitScripts opts dir obligations = do
+-- | @--emit-smt@: write each obligation's script, and beside it, where the
+-- assertion has a condition, the script that asks whether it can ever be TRUE
+-- (ending @-premises.smt2@), and stop.
+emitScripts :: ProveOptions -> FilePath -> [(Maybe SrcRange, Text, Obligation)] -> [(Maybe SrcRange, Text)] -> IO ()
+emitScripts opts dir obligations conditions = do
   let cannotWrite (e :: IOException) =
         failWith ("cannot write the scripts to " <> Text.pack dir <> ": " <> oneLine (Text.pack (show e)))
   either cannotWrite pure =<< try (createDirectoryIfMissing True dir)
@@ -250,16 +253,18 @@ emitScripts opts dir obligations = do
   -- With --all, a rule's questions share its place and are numbered.
   let count seen (r, _, _) = let n = Map.findWithDefault (1 :: Int) r seen in (Map.insert r (n + 1) seen, n)
       nth = snd (List.mapAccumL count Map.empty obligations)
+      named r suffix = dir </> (takeBaseName opts.proveFile <> "-" <> posOf r <> suffix <> ".smt2")
       targets =
-        [ (dir </> (takeBaseName opts.proveFile <> "-" <> posOf r <> (if n > 1 then "-" <> show n else "") <> suffix <> ".smt2"), r, what, search, ob)
+        [ (named r ((if n > 1 then "-" <> show n else "") <> suffix), scriptText ob search r what)
         | ((r, what, ob), n) <- zip obligations nth
         , (search, suffix) <- if obBounded ob then [(Within, "-within"), (Anywhere, "")] else [(Anywhere, "")] ]
-      clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _, _, _, _) <- targets ]), n > 1 ]
+        <> [ (named r "-premises", script) | (r, script) <- conditions ]
+      clashes = [ f | (f, n) <- Map.toList (Map.fromListWith (+) [ (f, 1 :: Int) | (f, _) <- targets ]), n > 1 ]
   unless (null clashes) $
     failWith ("two questions would be written to the same file, so neither was written: "
               <> Text.intercalate ", " (map Text.pack clashes))
-  for_ targets \(f, r, what, search, ob) -> do
-    either cannotWrite pure =<< try (Text.writeFile f (scriptText ob search r what))
+  for_ targets \(f, script) -> do
+    either cannotWrite pure =<< try (Text.writeFile f script)
     Text.putStrLn ("wrote " <> Text.pack f)
   Text.putStrLn (countOf (length targets) "script" <> " written; no solver was run")
  where

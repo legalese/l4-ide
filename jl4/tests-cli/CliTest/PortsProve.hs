@@ -3,13 +3,15 @@
 module CliTest.PortsProve (spec) where
 
 import Control.Monad (forM_, replicateM)
-import Data.List (isInfixOf, isPrefixOf, nub)
+import Data.List (isInfixOf, isPrefixOf, isSuffixOf, nub, sort)
 import qualified Data.ByteString as BS
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as TE
 import System.Exit (ExitCode (..))
+import System.Directory (doesFileExist, listDirectory)
 import System.FilePath ((</>))
 import System.IO.Temp (withSystemTempDirectory)
+import System.Process (readProcessWithExitCode)
 import Test.Hspec
 
 import CliTest.Common
@@ -132,6 +134,44 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
       let untested word = "the rules never make its condition TRUE, so what comes after " <> word <> " is not tested"
       saidOf 14 sout `shouldSatisfy` (untested "THEN" `isInfixOf`)
       saidOf 17 sout `shouldSatisfy` (untested "IMPLIES" `isInfixOf`)
+
+  describe "--emit-smt and the question whether a condition can ever be TRUE" do
+    it "writes it beside the claim's script, and none for a claim that has no condition" $
+      withSystemTempDirectory "l4-prove-conditions" \dir -> do
+        Output code _ _ <- proveAsIs [proveFixture "vacuous.l4", "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        written <- sort . filter ("-premises.smt2" `isSuffixOf`) <$> listDirectory dir
+        written `shouldBe` ["vacuous-" <> show n <> "-1-premises.smt2" | n <- [14, 17, 20, 23, 29 :: Int]]
+        doesFileExist (dir </> "vacuous-26-1.smt2") `shouldReturn` True
+        script <- readFile (dir </> "vacuous-14-1-premises.smt2")
+        script `shouldSatisfy` ("; l4 prove: whether the condition of #ASSERT IF `premises` age THEN" `isPrefixOf`)
+        takeWhile (/= '\n') script `shouldSatisfy` ("at vacuous.l4:14:1-89, can ever be TRUE" `isInfixOf`)
+        script `shouldSatisfy` ("(assert (not |l4.goal|))\n(check-sat)\n(get-value (|l4_age| |l4.defined| |l4.goal|))" `isInfixOf`)
+
+    it "is the script a run asks, byte for byte" $
+      withStubSolvers [("z3", ByPosition [] unsatReply)] \stubs env -> do
+        _ <- prove env [proveFixture "vacuous.l4"]
+        asked <- readUtf8 (stubs </> "z3.all")
+        withSystemTempDirectory "l4-prove-conditions" \dir -> do
+          Output code _ _ <- prove env [proveFixture "vacuous.l4", "--emit-smt", dir]
+          code `shouldBe` ExitSuccess
+          forM_ [14, 17, 20, 23, 29 :: Int] \n -> do
+            written <- readUtf8 (dir </> ("vacuous-" <> show n <> "-1-premises.smt2"))
+            unixNewlines asked `shouldSatisfy` (unixNewlines written `isInfixOf`)
+
+    it "states the facts about day numbers in it, as in the claim's script" $
+      withSystemTempDirectory "l4-prove-conditions" \dir -> do
+        Output code _ _ <- proveAsIs [proveFixture "dates-day-arithmetic.l4", "--emit-smt", dir]
+        code `shouldBe` ExitSuccess
+        scripts <- mapM (\suffix -> readFile (dir </> ("dates-day-arithmetic-125-1" <> suffix <> ".smt2"))) ["", "-premises"]
+        forM_ scripts \script ->
+          script `shouldSatisfy` ("(assert (and (|l4.calendar.valid| |l4.day.1| |l4.month.1| |l4.year.1|)" `isInfixOf`)
+
+    it "is answered unsat by z3 where nothing meets the condition, and sat where something does" $ withZ3 $
+      withSystemTempDirectory "l4-prove-conditions" \dir -> do
+        Output _ _ _ <- proveAsIs [proveFixture "vacuous.l4", "--emit-smt", dir]
+        answers <- mapM (\n -> readProcessWithExitCode "z3" ["-smt2", dir </> ("vacuous-" <> show n <> "-1-premises.smt2")] "") [14, 20 :: Int]
+        [ takeWhile (/= '\n') out | (_, out, _) <- answers ] `shouldBe` ["unsat", "sat"]
 
   describe "a counterexample with two inputs of one name" do
     it "keeps both, each by its line, in the text and the JSON" $ withZ3 do

@@ -266,7 +266,7 @@ obligationScript search ob =
     <> [ SList [Atom "assert", Atom endsSymbol] | search == Anywhere, reads' endsSymbol ]
     <> [ SList [Atom "assert", broken]
        , SList [Atom "check-sat"]
-       , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol, Atom goalSymbol])]
+       , modelOf ob
        ]
  where
   goal = Atom goalSymbol
@@ -1979,9 +1979,15 @@ lowerRefusal penv depth inputs e = do
        , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol])] ])
 
 -- | The script that asks for values at which the goal is FALSE, whether or not
--- it is defined there: @unsat@ is that it is never FALSE.
+-- it is defined there: @unsat@ is that it is never FALSE, and @sat@ comes with
+-- such values, asked for as 'obligationScript' asks for them.
 neverHolds :: Obligation -> [SExpr]
-neverHolds ob = ob.obPreamble <> [ SList [Atom "assert", SList [Atom "not", Atom goalSymbol]], SList [Atom "check-sat"] ]
+neverHolds ob = ob.obPreamble <> [ SList [Atom "assert", SList [Atom "not", Atom goalSymbol]], SList [Atom "check-sat"], modelOf ob ]
+
+-- | What a script asks of a solver's model: what it reads, and the two parts of
+-- the question.
+modelOf :: Obligation -> SExpr
+modelOf ob = SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol, Atom goalSymbol])]
 
 ----------------------------------------------------------------------------
 -- Every length

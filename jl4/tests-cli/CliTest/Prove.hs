@@ -491,7 +491,10 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("no solver was run" `isInfixOf`)
       files <- listDirectory dir
-      length files `shouldBe` 5
+      -- five obligations, and beside the one on line 15, an implication, the
+      -- question whether its condition can ever be TRUE
+      length files `shouldBe` 6
+      doesFileExist (dir </> "numbers-15-1-premises.smt2") `shouldReturn` True
       pi' <- readFile (dir </> "numbers-22-1.smt2")
       -- `pi` is a theory symbol in some solvers; the user's must not be it
       pi' `shouldSatisfy` ("(declare-const |l4_pi| Real)" `isInfixOf`)
