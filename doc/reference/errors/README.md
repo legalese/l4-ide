@@ -2700,7 +2700,7 @@ w3 MEANS PARTY Alice MAY smoke WITHIN 2 LEST (w1 RAND w3)
 
 Each time `w1`'s window closes, its `LEST` starts two obligations, `w3` and a new `w1`, and each of those does the same when its own window closes. What is open doubles every two units of time, so by time 60 it would be in the hundreds of millions. L4 counts the obligations a `#TRACE` or `#EVAL` has started and still holds, including any left waiting when the trace ends, and stops at 10,000. An obligation stops counting once it is handed on to its `HENCE` or `LEST`, once it is broken with no `LEST` to go to, or once the `RAND` or `ROR` it belongs to is decided without it, as when the other side of an `RAND` is broken or the other side of an `ROR` is kept. L4 does not decide an `RAND` or `ROR` while either side is still meeting events, so a side that can no longer matter may count until the trace ends.
 
-A rule that starts itself again in its `HENCE` or `LEST`, as monthly rent does, holds one obligation open at a time, however long its trace, and never comes near the limit. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-open N` to set the limit to N, and `--max-open none` to remove it. `l4 lts` stops at 2,000 rather than 10,000, unless `--max-open` or `--max-obligations` gives another number.
+A rule that starts itself again in its `HENCE` or `LEST`, as monthly rent does, holds one obligation open at a time, however long its trace, and never comes near the limit. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-open N` to set the limit to N, and `--max-open none` to remove it. `l4 lts` stops at the same number, and `--max-obligations` changes it too.
 
 **How to fix it:** Make sure that the `HENCE` or `LEST` of a rule that leads back to itself names one obligation, not two. If the rule really does mean that obligations multiply, give the trace fewer steps.
 
@@ -2756,7 +2756,7 @@ A rule that reads events was given a `WAITUNTIL`, and used its party or action a
 
 ### Too many obligations
 
-**Error:** `More than 2000 obligations would be in force at once, so this stops here.`
+**Error:** `More than 10000 obligations would be in force at once, so this stops here.`
 
 A `HENCE` or `LEST` leads back to two obligations, and each of those does the same. Every round doubles what is owed:
 
@@ -2765,7 +2765,7 @@ A `HENCE` or `LEST` leads back to two obligations, and each of those does the sa
 `may smoke` MEANS PARTY Alice MAY smoke WITHIN 2 LEST (`to deliver` RAND `may smoke`)
 ```
 
-**How to fix it:** Let each rule restart only itself, or end the chain with `BREACH` or `FULFILLED`. If the contract is meant to have this many, allow more: `l4 run contract.l4 --max-obligations 5000`. (`l4 lts` takes the same option, but says [More obligations were open at once than the limit](#eval-too-many-open-obligations) when it stops.)
+**How to fix it:** Let each rule restart only itself, or end the chain with `BREACH` or `FULFILLED`. If the contract is meant to have this many, allow more: `l4 run contract.l4 --max-obligations 20000`. (`l4 lts` takes the same option, but says [More obligations were open at once than the limit](#eval-too-many-open-obligations) when it stops.)
 
 ---
 

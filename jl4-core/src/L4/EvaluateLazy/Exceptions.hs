@@ -609,6 +609,8 @@ maximumFrameDepth = 1_000_000
 -- | How many obligations of a contract may be in force at once. A contract that
 -- people wrote to be kept has a handful; one whose obligations double each time
 -- round has millions after a few dozen, and no list of them can be read, or
--- held in memory.
+-- held in memory. The number is 'maximumOpenObligations', which counts what
+-- the machine holds, so that @l4 run@, @l4 lts@, @l4 batch@, the service and
+-- the editor agree on how many are too many.
 maximumObligations :: Int
-maximumObligations = 2_000
+maximumObligations = maximumOpenObligations

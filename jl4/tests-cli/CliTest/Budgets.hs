@@ -265,11 +265,11 @@ spec bin = describe "limits on one directive (smucclaw/l4-ide#1075)" $ do
   -- Ruled by Meng 2026-11-21, extending L2: every other command that evaluates
   -- counts too, by default, with the same flags.
   describe "every command that evaluates (ruled by Meng 2026-11-21, extending L2)" $ do
-    -- `lts` takes `--max-obligations` too (legalese/l4-ide#1659), whose default is 2000, and it is the open number that
+    -- `lts` takes `--max-obligations` too (legalese/l4-ide#1659), whose default is the open number, 10000, and it is the number that
     -- `lts` has by default
     it "l4 lts stops the issue's #TRACE at the default open number, where it used to run out of memory" $ do
       Output _ sout _ <- within bin ["lts", runaway]
-      sout `shouldSatisfy` ("more than 2000 obligations were open at once" `isInfixOf`)
+      sout `shouldSatisfy` ("more than 10000 obligations were open at once" `isInfixOf`)
 
     it "l4 lts takes --max-open" $ do
       Output _ sout _ <- within bin ["lts", "--max-open", "100", runaway]

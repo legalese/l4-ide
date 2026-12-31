@@ -105,12 +105,12 @@ late-fee.l4:18:1-35  true
 
 ## Options
 
-| Option                | What it does                                                               |
-| --------------------- | -------------------------------------------------------------------------- |
-| `--trace none`        | leaves out the `Trace:` part, which also makes a long run faster           |
-| `--json`              | prints the results as one JSON object, without traces                      |
-| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (2000) |
-| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`   |
+| Option                | What it does                                                                |
+| --------------------- | --------------------------------------------------------------------------- |
+| `--trace none`        | leaves out the `Trace:` part, which also makes a long run faster            |
+| `--json`              | prints the results as one JSON object, without traces                       |
+| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (10000) |
+| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`    |
 
 It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
 

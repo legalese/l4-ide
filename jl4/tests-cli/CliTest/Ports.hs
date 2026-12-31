@@ -197,5 +197,12 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     map (stringAt "verdict") claims `shouldBe` map Just ["holds", "refuted", "refuted"]
     [ stringAt "`the rate`" c | a <- claims, Just c <- [field "counterexample" a] ] `shouldBe` [Just "3", Just "3"]
 
+  -- How many obligations may be open at once is one number, 10,000, for a run
+  -- and for a list of them.
+  it "run: 2,051 obligations open at once are within the limit" $ do
+    (code, sout, _) <- run Nothing ["run", fixtureDir </> "ports-open-2050.l4"]
+    (code, "obligations would be in force" `isInfixOf` sout, "obligations were open at once" `isInfixOf` sout)
+      `shouldBe` (ExitSuccess, False, False)
+
  where
   mayRefuseWithFindings = ["`redundant, may refuse`"]
