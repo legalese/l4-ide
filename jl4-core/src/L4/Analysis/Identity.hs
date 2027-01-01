@@ -244,17 +244,18 @@ steadyBuiltins = Set.fromList $
 -- | The names of these modules that stand for one value, or for one function,
 -- all through a run: the built-in functions of 'steadyBuiltins', constructors,
 -- stored fields, and each rule, computed fields among them, whose body is steady
--- by the same test. With 'True' the inputs of a section, and what is ASSUMEd,
--- are among them, except what can be, or hold, a function ('holdsFunction').
+-- by the same test. With 'True' the inputs of a section, which are given, and
+-- what is ASSUMEd, are among them, except what can be, or hold, a function ('holdsFunction').
 --
 -- A rule is taken to be steady until something in it is not, so one that calls
 -- itself can be.
-steadyNames :: [(TC.EntityInfo, Section Resolved)] -> Bool -> Unique -> Bool
-steadyNames modules givens = \u -> plain u || u `Set.member` steadyRules
+steadyNames :: [(TC.EntityInfo, Section Resolved)] -> Set Unique -> Bool -> Unique -> Bool
+steadyNames modules sectionInputs givens = \u -> plain u || u `Set.member` steadyRules
  where
   info = Map.unions (map fst modules)
   functionIn = holdsFunction info
   plain u = u `Set.member` steadyBuiltins || case Map.lookup u info of
+    Just (_, TC.KnownTerm ty _) | u `Set.member` sectionInputs -> givens && not (functionIn ty)
     Just (_, TC.KnownTerm ty kind) -> case kind of
       Constructor -> True
       Selector -> True

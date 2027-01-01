@@ -767,6 +767,7 @@ evaluatedTable =
   , ("record-read-twice", ["33", "33", "2", "2", "FALSE", "1", "2", "1"])
   , ("function-in-an-input", ["TRUE", "TRUE", "TRUE", "2", "FALSE"])
   , ("rule-that-calls-itself", ["TRUE", "TRUE", "0", "TRUE"])
+  , ("section-input-twice", ["FALSE", "FALSE", "TRUE", "TRUE"])
   , ("two-values-of-one-name", ["33", "33", "33", "1", "1", "TRUE", "TRUE"])
   ]
 
@@ -825,6 +826,7 @@ verifyFindingsTable =
       [ ("`a requirement that adds nothing`", "unreachable-outcome")
       , ("`a rule that reaches nobody`", "vacuous-guard")
       , ("`everyone in scope is in breach`", "unreachable-outcome") ])
+  , ("section-input-twice", [("`asked twice, by a rule`", "unsat"), ("`asked twice, in place`", "unsat")])
   , ("two-values-of-one-name", [])
   , ("unfold-calls", [("`the arrow is broken`", "unsat")])
   , ("unfold-imports", [("`the arrow is broken across an import`", "unsat")])

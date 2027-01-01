@@ -72,6 +72,7 @@ import Optics (gplate, toListOf, traverseOf)
 
 import qualified LSP.L4.Rules as Rules
 
+import L4.Discharge (sectionBinders)
 import L4.Analysis.Identity (Reading, countingFrom, holdsFunction, newReading, steadyNames, tellNamesApart, wasToldApart)
 import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
@@ -676,8 +677,9 @@ unfoldableRules tc0 =
  where
   modules = tc0 : Rules.transitiveDependencies tc0
   roots = [ (m.entityInfo, root) | m <- modules, MkModule _ _ root <- [m.module'] ]
-  kept = steadyNames roots True
-  unkept = steadyNames roots False
+  sectionInputs = foldMap (Map.keysSet . sectionBinders . (.module')) modules
+  kept = steadyNames roots sectionInputs True
+  unkept = steadyNames roots sectionInputs False
   disturbers = rulesThat disturbing (map snd roots)
   disturbing = \case
     Record {} -> True
