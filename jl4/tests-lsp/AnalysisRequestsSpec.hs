@@ -958,7 +958,7 @@ spec = describe "the analysis requests" do
       answer <- reportAfter []
       field "ok" answer `shouldBe` Just (Bool True)
       (field "summary" answer >>= parseMaybe (Aeson.withObject "summary" (.: "mayRefuse"))) `shouldBe` Just (Number 1)
-      reportText answer `shouldSatisfy` maybe False ("MAY REFUSE; no propositional findings where it answers" `Text.isInfixOf`)
+      reportText answer `shouldSatisfy` maybe False ("combo may REFUSE: minors are not modelled" `Text.isInfixOf`)
     it "fails it, with failOnMayRefuse" do
       answer <- reportAfter ["failOnMayRefuse" .= True]
       field "ok" answer `shouldBe` Just (Bool False)
