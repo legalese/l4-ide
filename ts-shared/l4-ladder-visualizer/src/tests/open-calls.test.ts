@@ -4,7 +4,6 @@
  * written, works its value out from the body, and can fold it to one box.
  */
 import { describe, expect, it } from 'vitest'
-import { nodeValues } from '@repo/ladder-core'
 import type { FunDecl as VizFunDecl, IRExpr } from '@repo/viz-expr'
 import { LadderModel } from '../lib/model/ladder-model.js'
 import { look, type Measure } from '../lib/view/look.js'
@@ -51,7 +50,7 @@ const mk = () => new LadderModel(readingRoom, deps)
 function sceneOf(m: LadderModel, openable = false) {
   return look({
     fn: m.drawn,
-    values: nodeValues(m.drawn.body, m.valuation),
+    values: m.valuation,
     moot: m.moot,
     measure: mono,
     lamp: lampOf(m.shownVerdict, m.questionsLeft, m.declined),

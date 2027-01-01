@@ -113,8 +113,8 @@ describe('LadderModel — projection and elicitation', () => {
 
   it('before recompute, valuation falls back to the lifted inline values', () => {
     const m = mk()
-    // all UnknownV inline ⇒ empty valuation, and the verdict is Undetermined, not a crash
-    expect(m.valuation.size).toBe(0)
+    // all UnknownV inline ⇒ no node has a value, and the verdict is Undetermined, not a crash
+    expect(new Set(m.valuation.values())).toEqual(new Set(['UnknownV']))
     expect(m.verdict).toBe('Undetermined')
   })
 

@@ -771,11 +771,10 @@ export class LadderModel {
   /** Positional T/F/U per node, as the picture reads it: the leaves (and the calls answered
    *  as a whole) from the evaluator, and every group by ladder-core's own rule
    *  (`nodeValues`), so that a group where evaluation refuses has no value here either. Before
-   *  the first `recompute()`, the inline values the decoder lifted. */
+   *  the first `recompute()`, the leaves have the inline values the decoder lifted. The
+   *  picture, the verdict and the lamp all read these, so the view draws them as they are. */
   get valuation(): Map<NodeId, UBoolValue> {
-    const given = this.#given()
-    if (!this.#evalResult) return given
-    return nodeValues(this.decoded.fn.body, given)
+    return nodeValues(this.decoded.fn.body, this.#given())
   }
 
   /** The values that do not derive from others. The evaluator's `intermediate` is keyed by the
