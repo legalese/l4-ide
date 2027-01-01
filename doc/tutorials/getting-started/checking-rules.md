@@ -107,11 +107,11 @@ ASSUME `some income` IS A NUMBER
 ```
   proved    6:1   #ASSERT `the tax on` `some income` AT LEAST 0
   refuted   7:1   #ASSERT `the tax on` `some income` AT MOST `some income` TIMES 0.3
-                  counterexample: `some income` = -5
-                  the evaluator agrees: the assertion is FALSE there
+                  counterexample: `some income` = -0.5
+                  the evaluator found this one: the assertion is FALSE there
 ```
 
-The second claim fails for a negative income: the rule gives 0, which is more than 30% of -5.
+The second claim fails for a negative income: the rule gives 0, which is more than 30% of -0.5.
 
 No `#ASSERT` yet? `l4 prove rules.l4 --all` checks every rule for missed cases and errors.
 
