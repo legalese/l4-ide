@@ -9,8 +9,13 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refuse.l4
                      flag = TRUE, d = 29 February 2024  gives TRUE
                      flag = TRUE, d = 31 January 2025  gives TRUE
                      flag = TRUE, d = 31 December 2025  gives TRUE
+                     flag = TRUE, d = 28 February 2024  gives TRUE
+                     flag = TRUE, d = 1 March 2024  gives TRUE
     F    witnessed   flag = TRUE, d = 31 December 2019  gives FALSE
                      flag = TRUE, d = 1 January 2000  gives FALSE
+                     flag = TRUE, d = 29 February 2000  gives FALSE
+                     flag = TRUE, d = 28 February 2000  gives FALSE
+                     flag = TRUE, d = 1 March 2000  gives FALSE
                      flag = TRUE, d = 28 February 1900  gives FALSE
                      flag = TRUE, d = 29 February 0  gives FALSE
                      flag = TRUE, d = 31 December -1  gives FALSE
@@ -37,9 +42,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refuse.l4
                      d = 31 January 2025  gives a refusal: no date at all
                      d = 31 December 2025  gives a refusal: no date at all
                      d = 1 January 2000  gives a refusal: no date at all
-                     d = 28 February 1900  gives a refusal: no date at all
-                     d = 29 February 0  gives a refusal: no date at all
-                     d = 31 December -1  gives a refusal: no date at all
+                     d = 29 February 2000  gives a refusal: no date at all
+                     d = 28 February 2024  gives a refusal: no date at all
+                     d = 1 March 2024  gives a refusal: no date at all
     –  the condition has no value there: it raises, REFUSEs, or is about what is not there
 
   `late and not refused`  26:1  2 buckets: 2 witnessed, 0 impossible
@@ -51,8 +56,13 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refuse.l4
                      d = 29 February 2024  gives TRUE
                      d = 31 January 2025  gives TRUE
                      d = 31 December 2025  gives TRUE
+                     d = 28 February 2024  gives TRUE
+                     d = 1 March 2024  gives TRUE
     F    witnessed   d = 31 December 2019  gives FALSE
                      d = 1 January 2000  gives FALSE
+                     d = 29 February 2000  gives FALSE
+                     d = 28 February 2000  gives FALSE
+                     d = 1 March 2000  gives FALSE
                      d = 28 February 1900  gives FALSE
                      d = 29 February 0  gives FALSE
                      d = 31 December -1  gives FALSE

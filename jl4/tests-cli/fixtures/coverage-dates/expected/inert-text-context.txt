@@ -14,85 +14,93 @@ l4 coverage  tests-cli/fixtures/coverage-dates/inert-text-context.l4
       a = 0  F  gives FALSE
       a = 1  T  gives TRUE
 
-  `own or with text`  19:1  6 buckets: 2 witnessed, 0 impossible, 4 undecided
+  `own or with text`  19:1  4 buckets: 4 witnessed, 0 impossible
     c1  c  23:3
-    c2  n  23:9
+    c2  n OR "the amount is positive"  23:9
     c1 c2
-    T  T    UNDECIDED   whether an input realises it depends on what no solver can work out
-    T  F    UNDECIDED   whether an input realises it depends on what no solver can work out
-    T  –    witnessed   gives FALSE
-    F  T    UNDECIDED   whether an input realises it depends on what no solver can work out
-    F  F    UNDECIDED   whether an input realises it depends on what no solver can work out
-    F  –    witnessed   gives FALSE
-    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
-    what is undecided depends on:
-    - no solver can work out a value whose type could not be worked out in `own or with text`
-      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
+    T  T    witnessed   n = 1  gives TRUE
+    T  F    witnessed   n = 0  gives FALSE
+                        n = -1  gives FALSE
+    F  T    witnessed   n = 1  gives FALSE
+    F  F    witnessed   n = 0  gives FALSE
+                        n = -1  gives FALSE
+    the edge of c2, at c = FALSE
+      n = 0  F  gives FALSE
+      n = 1  T  gives FALSE
 
-  `own or alone`  25:1  3 buckets: 1 witnessed, 0 impossible, 2 undecided
-    c1  n  28:3
+  `own or alone`  25:1  2 buckets: 2 witnessed, 0 impossible
+    c1  n OR "the amount is positive"  28:3
     c1
-    T    UNDECIDED   whether an input realises it depends on what no solver can work out
-    F    UNDECIDED   whether an input realises it depends on what no solver can work out
-    –    witnessed   gives FALSE
-    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
-    what is undecided depends on:
-    - no solver can work out a value whose type could not be worked out in `own or alone`
-      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
+    T    witnessed   n = 1  gives TRUE
+    F    witnessed   n = 0  gives FALSE
+                     n = -1  gives FALSE
+    the edge of c1
+      n = 0  F  gives FALSE
+      n = 1  T  gives TRUE
 
   `__OR__`  30:1  4 buckets: 4 witnessed, 0 impossible
     c1  DATE_YEAR a EQUALS 2000  33:20
     c2  b  33:47
     c1 c2
     T  T    witnessed   a = 1 January 2000  gives TRUE
+                        a = 29 February 2000  gives TRUE
+                        a = 28 February 2000  gives TRUE
+                        a = 1 March 2000  gives TRUE
     T  F    witnessed   a = 1 January 2000  gives TRUE
+                        a = 29 February 2000  gives TRUE
+                        a = 28 February 2000  gives TRUE
+                        a = 1 March 2000  gives TRUE
     F  T    witnessed   a = 15 January 2025  gives TRUE
                         a = 29 February 2024  gives TRUE
                         a = 31 January 2025  gives TRUE
                         a = 31 December 2025  gives TRUE
-                        a = 28 February 1900  gives TRUE
-                        a = 29 February 0  gives TRUE
-                        a = 31 December -1  gives TRUE
+                        a = 28 February 2024  gives TRUE
+                        a = 1 March 2024  gives TRUE
+                        a = 28 February 2023  gives TRUE
+                        a = 1 March 2023  gives TRUE
     F  F    witnessed   a = 15 January 2025  gives FALSE
                         a = 29 February 2024  gives FALSE
                         a = 31 January 2025  gives FALSE
                         a = 31 December 2025  gives FALSE
-                        a = 28 February 1900  gives FALSE
-                        a = 29 February 0  gives FALSE
-                        a = 31 December -1  gives FALSE
+                        a = 28 February 2024  gives FALSE
+                        a = 1 March 2024  gives FALSE
+                        a = 28 February 2023  gives FALSE
+                        a = 1 March 2023  gives FALSE
     the edge of c1, at b = FALSE
       a = 31 December 1999  F  gives FALSE
       a = 1 January 2000    T  gives TRUE
 
-  `own or of a date with text`  35:1  6 buckets: 2 witnessed, 0 impossible, 4 undecided
+  `own or of a date with text`  35:1  4 buckets: 4 witnessed, 0 impossible
     c1  c  39:3
-    c2  d  39:9
+    c2  d OR "the year is 2000"  39:9
     c1 c2
-    T  T    UNDECIDED   whether an input realises it depends on what no solver can work out
-    T  F    UNDECIDED   whether an input realises it depends on what no solver can work out
-    T  –    witnessed   answers differ: FALSE, TRUE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives TRUE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-    F  T    UNDECIDED   whether an input realises it depends on what no solver can work out
-    F  F    UNDECIDED   whether an input realises it depends on what no solver can work out
-    F  –    witnessed   gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-                        gives FALSE
-    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
-    what is undecided depends on:
-    - no solver can work out a value whose type could not be worked out in `own or of a date with text`
-      pass its value in as an input (a GIVEN or an ASSUME), and it is only one more value to try
+    T  T    witnessed   d = 1 January 2000  gives TRUE
+                        d = 29 February 2000  gives TRUE
+                        d = 28 February 2000  gives TRUE
+                        d = 1 March 2000  gives TRUE
+    T  F    witnessed   d = 15 January 2025  gives FALSE
+                        d = 29 February 2024  gives FALSE
+                        d = 31 January 2025  gives FALSE
+                        d = 31 December 2025  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+                        d = 28 February 2023  gives FALSE
+                        d = 1 March 2023  gives FALSE
+    F  T    witnessed   d = 1 January 2000  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2000  gives FALSE
+                        d = 1 March 2000  gives FALSE
+    F  F    witnessed   d = 15 January 2025  gives FALSE
+                        d = 29 February 2024  gives FALSE
+                        d = 31 January 2025  gives FALSE
+                        d = 31 December 2025  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+                        d = 28 February 2023  gives FALSE
+                        d = 1 March 2023  gives FALSE
+    the edge of c2, at c = FALSE
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives FALSE
 
   `if text in a leaf`  41:1  4 buckets: 3 witnessed, 1 impossible
     c1  n EQUALS (IF "the default applies" THEN 1 ELSE 2)  44:6
@@ -125,5 +133,5 @@ l4 coverage  tests-cli/fixtures/coverage-dates/inert-text-context.l4
     F  T    witnessed   gives TRUE
     F  F    impossible
 
-  8 decisions covered: 33 buckets, 20 witnessed, 3 impossible, 10 undecided
+  8 decisions covered: 28 buckets, 25 witnessed, 3 impossible
   solver: Z3 version $Z3_VERSION

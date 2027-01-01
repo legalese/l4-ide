@@ -10,9 +10,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refused.l4
                      d = 31 January 2025  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
                      d = 31 December 2025  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
                      d = 1 January 2000  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
-                     d = 28 February 1900  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
-                     d = 29 February 0  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
-                     d = 31 December -1  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 29 February 2000  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 28 February 2024  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
+                     d = 1 March 2024  gives an error: TIMEZONE is not declared. TODAY requires 'TIMEZONE IS "<IANA timezone>"' in your document.
     –  the condition has no value there: it raises, REFUSEs, or is about what is not there
 
   `text as a date`  11:1  2 buckets: 1 witnessed, 0 impossible, 1 undecided
@@ -35,9 +35,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refused.l4
                      d = 31 January 2025  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
                      d = 31 December 2025  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
                      d = 1 January 2000  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
-                     d = 28 February 1900  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
-                     d = 29 February 0  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
-                     d = 31 December -1  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 29 February 2000  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 28 February 2024  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
+                     d = 1 March 2024  gives an error: TIMEZONE is not declared. RULES EFFECTIVE DATE (with no EVAL UNDER RULES EFFECTIVE AT or EVAL UNDER VALID TIME in sco...
     –  the condition has no value there: it raises, REFUSEs, or is about what is not there
     what is undecided depends on:
     - no solver can work out `RULES EFFECTIVE DATE` in `rules effective`  25:38
@@ -52,8 +52,13 @@ l4 coverage  tests-cli/fixtures/coverage-dates/refused.l4
                      d = 29 February 2024  gives TRUE
                      d = 31 January 2025  gives TRUE
                      d = 31 December 2025  gives TRUE
+                     d = 28 February 2024  gives TRUE
+                     d = 1 March 2024  gives TRUE
     F    witnessed   d = 31 December 2019  gives FALSE
                      d = 1 January 2000  gives FALSE
+                     d = 29 February 2000  gives FALSE
+                     d = 28 February 2000  gives FALSE
+                     d = 1 March 2000  gives FALSE
                      d = 28 February 1900  gives FALSE
                      d = 29 February 0  gives FALSE
                      d = 31 December -1  gives FALSE

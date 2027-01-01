@@ -8,12 +8,19 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-floor.l4
     T  F    impossible
     F  T    witnessed   d = 29 February 0  gives FALSE
                         d = 31 December -1  gives FALSE
+                        d = 1 January 0  gives FALSE
+                        d = 28 February -1  gives FALSE
+                        d = 1 March -1  gives FALSE
+                        d = 1 March 0  gives FALSE
+                        d = 29 February -4  gives FALSE
     F  F    witnessed   d = 15 January 2025  gives FALSE
                         d = 29 February 2024  gives FALSE
                         d = 31 January 2025  gives FALSE
                         d = 31 December 2025  gives FALSE
                         d = 1 January 2000  gives FALSE
-                        d = 28 February 1900  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
     the edge of c1
       d = 31 December 125  T  gives TRUE
       d = 1 January 126    F  gives FALSE
@@ -29,12 +36,19 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-floor.l4
     T  F    impossible
     F  T    witnessed   d = 29 February 0  gives FALSE
                         d = 31 December -1  gives FALSE
+                        d = 1 January 0  gives FALSE
+                        d = 28 February -1  gives FALSE
+                        d = 1 March -1  gives FALSE
+                        d = 1 March 0  gives FALSE
+                        d = 29 February -4  gives FALSE
     F  F    witnessed   d = 15 January 2025  gives FALSE
                         d = 29 February 2024  gives FALSE
                         d = 31 January 2025  gives FALSE
                         d = 31 December 2025  gives FALSE
                         d = 1 January 2000  gives FALSE
-                        d = 28 February 1900  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
     the edge of c1
       d = 31 December 125  T  gives TRUE
       d = 1 January 126    F  gives FALSE
@@ -50,12 +64,19 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-floor.l4
     T  F    impossible
     F  T    witnessed   d = 29 February 0  gives FALSE
                         d = 31 December -1  gives FALSE
+                        d = 1 January 0  gives FALSE
+                        d = 28 February -1  gives FALSE
+                        d = 1 March -1  gives FALSE
+                        d = 1 March 0  gives FALSE
+                        d = 29 February -4  gives FALSE
     F  F    witnessed   d = 15 January 2025  gives FALSE
                         d = 29 February 2024  gives FALSE
                         d = 31 January 2025  gives FALSE
                         d = 31 December 2025  gives FALSE
                         d = 1 January 2000  gives FALSE
-                        d = 28 February 1900  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
     the edge of c1
       d = 31 December 125  T  gives TRUE
       d = 1 January 126    F  gives FALSE

@@ -8,18 +8,21 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
     T  T  T    impossible
     T  T  F    witnessed   d = 30 December 2023, n = 1  gives FALSE
                            d = 1 January 2000, n = 1  gives FALSE
+                           d = 29 February 2000, n = 1  gives FALSE
+                           d = 28 February 2023, n = 1  gives FALSE
+                           d = 1 March 2023, n = 1  gives FALSE
+                           d = 28 February 2000, n = 1  gives FALSE
+                           d = 1 March 2000, n = 1  gives FALSE
                            d = 28 February 1900, n = 1  gives FALSE
-                           d = 29 February 0, n = 1  gives FALSE
-                           d = 31 December -1, n = 1  gives FALSE
     T  F  T    witnessed   d = 31 December 2023, n = 0  gives FALSE
     T  F  F    witnessed   d = 30 December 2023, n = 0  gives FALSE
                            d = 1 January 2000, n = 0  gives FALSE
+                           d = 29 February 2000, n = 0  gives FALSE
+                           d = 28 February 2023, n = 0  gives FALSE
+                           d = 1 March 2023, n = 0  gives FALSE
+                           d = 28 February 2000, n = 0  gives FALSE
+                           d = 1 March 2000, n = 0  gives FALSE
                            d = 1 January 2000, n = 2  gives FALSE
-                           d = 1 January 2000, n = 12  gives FALSE
-                           d = 1 January 2000, n = 11  gives FALSE
-                           d = 1 January 2000, n = 13  gives FALSE
-                           d = 1 January 2000, n = 31  gives FALSE
-                           d = 1 January 2000, n = 30  gives FALSE
     F  T  T    witnessed   d = 31 December 2023, n = 1  gives FALSE
                            d = 1 January 2024, n = 1  gives FALSE
                            d = 2 January 2024, n = 1  gives FALSE
@@ -27,6 +30,7 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
                            d = 29 February 2024, n = 1  gives FALSE
                            d = 31 January 2025, n = 1  gives FALSE
                            d = 31 December 2025, n = 1  gives FALSE
+                           d = 28 February 2024, n = 1  gives FALSE
     F  T  F    impossible
     F  F  T    witnessed   d = 1 January 2024, n = 0  gives FALSE
                            d = 2 January 2024, n = 0  gives FALSE
@@ -34,8 +38,8 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
                            d = 29 February 2024, n = 0  gives FALSE
                            d = 31 January 2025, n = 0  gives FALSE
                            d = 31 December 2025, n = 0  gives FALSE
-                           d = 31 December 2023, n = 2  gives FALSE
-                           d = 1 January 2024, n = 2  gives FALSE
+                           d = 28 February 2024, n = 0  gives FALSE
+                           d = 1 March 2024, n = 0  gives FALSE
     F  F  F    witnessed   d = 30 December 2023, n = 2  gives FALSE
                            d = 30 December 2023, n = 12  gives FALSE
                            d = 30 December 2023, n = 11  gives FALSE
@@ -59,17 +63,21 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
     c2  n EQUALS 1  26:7
     c1 c2
     T  T    witnessed   d = 1 January 2000, n = 1  gives TRUE
+                        d = 29 February 2000, n = 1  gives TRUE
+                        d = 28 February 2023, n = 1  gives TRUE
+                        d = 1 March 2023, n = 1  gives TRUE
+                        d = 28 February 2000, n = 1  gives TRUE
+                        d = 1 March 2000, n = 1  gives TRUE
                         d = 28 February 1900, n = 1  gives TRUE
                         d = 29 February 0, n = 1  gives TRUE
-                        d = 31 December -1, n = 1  gives TRUE
     T  F    witnessed   d = 31 December 2023, n = 0  gives FALSE
                         d = 1 January 2000, n = 0  gives FALSE
+                        d = 29 February 2000, n = 0  gives FALSE
+                        d = 28 February 2023, n = 0  gives FALSE
+                        d = 1 March 2023, n = 0  gives FALSE
+                        d = 28 February 2000, n = 0  gives FALSE
+                        d = 1 March 2000, n = 0  gives FALSE
                         d = 1 January 2000, n = 2  gives FALSE
-                        d = 1 January 2000, n = 2024  gives FALSE
-                        d = 1 January 2000, n = 2023  gives FALSE
-                        d = 1 January 2000, n = 2025  gives FALSE
-                        d = 28 February 1900, n = 0  gives FALSE
-                        d = 29 February 0, n = 0  gives FALSE
     F  T    witnessed   d = 1 January 2024, n = 1  gives FALSE
                         d = 31 December 2023, n = 1  gives FALSE
                         d = 2 January 2024, n = 1  gives FALSE
@@ -77,14 +85,15 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
                         d = 29 February 2024, n = 1  gives FALSE
                         d = 31 January 2025, n = 1  gives FALSE
                         d = 31 December 2025, n = 1  gives FALSE
+                        d = 28 February 2024, n = 1  gives FALSE
     F  F    witnessed   d = 1 January 2024, n = 0  gives FALSE
                         d = 2 January 2024, n = 0  gives FALSE
                         d = 15 January 2025, n = 0  gives FALSE
                         d = 29 February 2024, n = 0  gives FALSE
                         d = 31 January 2025, n = 0  gives FALSE
                         d = 31 December 2025, n = 0  gives FALSE
-                        d = 1 January 2024, n = 2  gives FALSE
-                        d = 31 December 2023, n = 2  gives FALSE
+                        d = 28 February 2024, n = 0  gives FALSE
+                        d = 1 March 2024, n = 0  gives FALSE
     the edge of c1, at n = 0
       d = 31 December 2023  T  gives FALSE
       d = 1 January 2024    F  gives FALSE
@@ -92,44 +101,6 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/own-plus-days.l4
       n = 1  T  gives FALSE
       n = 2  F  gives FALSE
 
-  `a let plus`  33:1  4 buckets: 4 witnessed, 0 impossible
-    c1  DATE_SERIAL (d PLUS n) AT MOST DATE_SERIAL (DATE_FROM_DMY 1 1 2024)  38:6
-    c2  n EQUALS 1  38:78
-    c1 c2
-    T  T    witnessed   d = 1 January 2000, n = 1  gives TRUE
-                        d = 28 February 1900, n = 1  gives TRUE
-                        d = 29 February 0, n = 1  gives TRUE
-                        d = 31 December -1, n = 1  gives TRUE
-    T  F    witnessed   d = 31 December 2023, n = 0  gives FALSE
-                        d = 1 January 2000, n = 0  gives FALSE
-                        d = 1 January 2000, n = 2  gives FALSE
-                        d = 1 January 2000, n = 2024  gives FALSE
-                        d = 1 January 2000, n = 2023  gives FALSE
-                        d = 1 January 2000, n = 2025  gives FALSE
-                        d = 28 February 1900, n = 0  gives FALSE
-                        d = 29 February 0, n = 0  gives FALSE
-    F  T    witnessed   d = 1 January 2024, n = 1  gives FALSE
-                        d = 31 December 2023, n = 1  gives FALSE
-                        d = 2 January 2024, n = 1  gives FALSE
-                        d = 15 January 2025, n = 1  gives FALSE
-                        d = 29 February 2024, n = 1  gives FALSE
-                        d = 31 January 2025, n = 1  gives FALSE
-                        d = 31 December 2025, n = 1  gives FALSE
-    F  F    witnessed   d = 1 January 2024, n = 0  gives FALSE
-                        d = 2 January 2024, n = 0  gives FALSE
-                        d = 15 January 2025, n = 0  gives FALSE
-                        d = 29 February 2024, n = 0  gives FALSE
-                        d = 31 January 2025, n = 0  gives FALSE
-                        d = 31 December 2025, n = 0  gives FALSE
-                        d = 1 January 2024, n = 2  gives FALSE
-                        d = 31 December 2023, n = 2  gives FALSE
-    the edge of c1, at n = 0
-      d = 31 December 2023  T  gives FALSE
-      d = 1 January 2024    F  gives FALSE
-    the edge of c2, at d = 1 January 2024
-      n = 1  T  gives FALSE
-      n = 2  F  gives FALSE
-
-  3 decisions covered: 16 buckets, 14 witnessed, 2 impossible
+  2 decisions covered: 12 buckets, 10 witnessed, 2 impossible
   1 decision with no condition to branch on not listed
   solver: Z3 version $Z3_VERSION

@@ -18,9 +18,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/two-dates.l4
                            opened = 28 February 1900, closed = 1 January 2020  gives FALSE
                            opened = 29 February 0, closed = 1 January 2020  gives FALSE
                            opened = 31 December -1, closed = 1 January 2020  gives FALSE
-                           opened = 31 December 2019, closed = 31 December 2019  gives FALSE
-                           opened = 1 January 2000, closed = 31 December 2019  gives FALSE
-                           opened = 28 February 1900, closed = 31 December 2019  gives FALSE
+                           opened = 29 February 2000, closed = 1 January 2020  gives FALSE
+                           opened = 1 January 0, closed = 1 January 2020  gives FALSE
+                           opened = 1 March 1900, closed = 1 January 2020  gives FALSE
     T  F  T    witnessed   opened = 1 January 2020, closed = 1 January 2021  gives FALSE
                            opened = 2 January 2020, closed = 1 January 2021  gives FALSE
                            opened = 31 December 2020, closed = 1 January 2021  gives FALSE
@@ -34,9 +34,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/two-dates.l4
                            opened = 28 February 1900, closed = 1 January 2021  gives FALSE
                            opened = 29 February 0, closed = 1 January 2021  gives FALSE
                            opened = 31 December -1, closed = 1 January 2021  gives FALSE
-                           opened = 31 December 2019, closed = 15 January 2025  gives FALSE
-                           opened = 1 January 2000, closed = 15 January 2025  gives FALSE
-                           opened = 28 February 1900, closed = 15 January 2025  gives FALSE
+                           opened = 29 February 2000, closed = 1 January 2021  gives FALSE
+                           opened = 1 January 0, closed = 1 January 2021  gives FALSE
+                           opened = 1 March 1900, closed = 1 January 2021  gives FALSE
     F  T  T    witnessed   opened = 2 January 2020, closed = 1 January 2020  gives FALSE
                            opened = 31 December 2020, closed = 1 January 2020  gives FALSE
                            opened = 30 December 2020, closed = 1 January 2020  gives FALSE
@@ -46,21 +46,21 @@ l4 coverage  tests-cli/fixtures/coverage-dates/two-dates.l4
                            opened = 31 January 2025, closed = 1 January 2020  gives FALSE
                            opened = 31 December 2025, closed = 1 January 2020  gives FALSE
     F  T  F    witnessed   opened = 31 December 2019, closed = 1 January 2000  gives FALSE
+                           opened = 29 February 2000, closed = 1 January 2000  gives FALSE
+                           opened = 28 February 2000, closed = 1 January 2000  gives FALSE
+                           opened = 1 March 2000, closed = 1 January 2000  gives FALSE
                            opened = 31 December 2019, closed = 28 February 1900  gives FALSE
                            opened = 1 January 2000, closed = 28 February 1900  gives FALSE
-                           opened = 31 December 2019, closed = 29 February 0  gives FALSE
-                           opened = 1 January 2000, closed = 29 February 0  gives FALSE
-                           opened = 31 December 2019, closed = 31 December -1  gives FALSE
-                           opened = 1 January 2000, closed = 31 December -1  gives FALSE
-                           opened = 28 February 1900, closed = 29 February 0  gives FALSE
+                           opened = 29 February 2000, closed = 28 February 1900  gives FALSE
+                           opened = 28 February 2000, closed = 28 February 1900  gives FALSE
     F  F  T    witnessed   opened = 15 January 2025, closed = 1 January 2021  gives FALSE
                            opened = 29 February 2024, closed = 1 January 2021  gives FALSE
                            opened = 31 January 2025, closed = 1 January 2021  gives FALSE
                            opened = 31 December 2025, closed = 1 January 2021  gives FALSE
-                           opened = 31 January 2025, closed = 15 January 2025  gives FALSE
-                           opened = 31 December 2025, closed = 15 January 2025  gives FALSE
-                           opened = 15 January 2025, closed = 29 February 2024  gives FALSE
-                           opened = 31 January 2025, closed = 29 February 2024  gives FALSE
+                           opened = 28 February 2024, closed = 1 January 2021  gives FALSE
+                           opened = 1 March 2024, closed = 1 January 2021  gives FALSE
+                           opened = 28 February 2023, closed = 1 January 2021  gives FALSE
+                           opened = 1 March 2023, closed = 1 January 2021  gives FALSE
     F  F  F    impossible
     the edge of c1, at opened = 31 December 2019
       closed = 30 December 2019  F  gives FALSE

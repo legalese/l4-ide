@@ -1,9 +1,32 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/rungs-own-connectives-let.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/rungs-own-connectives-let.l4
 
-Decision `let lambdas`  (rungs-own-connectives-let.l4:5:1-12:19)
-  NOT COVERED: out of fragment: a call to `__AND__`.
+  `let lambdas`  5:1  2 buckets: 2 witnessed, 0 impossible
+    c1  c AND NOT d  12:8
+    c1
+    T    witnessed   c = TRUE, d = TRUE  gives TRUE
+                     c = FALSE, d = TRUE  gives TRUE
+                     c = TRUE, d = FALSE  gives TRUE
+    F    witnessed   c = FALSE, d = FALSE  gives FALSE
 
-Decision `let lambdas with a date`  (rungs-own-connectives-let.l4:14:1-22:47)
-  NOT COVERED: out of fragment: a call to `__AND__`.
+  `let lambdas with a date`  14:1  2 buckets: 2 witnessed, 0 impossible
+    c1  c AND NOT d AND DATE_YEAR y EQUALS 2000  22:8
+    c1
+    T    witnessed   c = TRUE, d = TRUE, y = 15 January 2025  gives TRUE
+                     c = FALSE, d = TRUE, y = 15 January 2025  gives TRUE
+                     c = TRUE, d = FALSE, y = 15 January 2025  gives TRUE
+                     c = TRUE, d = TRUE, y = 29 February 2024  gives TRUE
+                     c = FALSE, d = TRUE, y = 29 February 2024  gives TRUE
+                     c = TRUE, d = FALSE, y = 29 February 2024  gives TRUE
+                     c = TRUE, d = TRUE, y = 31 January 2025  gives TRUE
+                     c = FALSE, d = TRUE, y = 31 January 2025  gives TRUE
+    F    witnessed   c = FALSE, d = FALSE, y = 15 January 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 29 February 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 31 January 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 31 December 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 28 February 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 1 March 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 28 February 2023  gives FALSE
+                     c = FALSE, d = FALSE, y = 1 March 2023  gives FALSE
 
-Coverage: NOTHING COVERED; NOT COVERED: `let lambdas`, `let lambdas with a date`.
+  2 decisions covered: 4 buckets, 4 witnessed
+  solver: Z3 version $Z3_VERSION

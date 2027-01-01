@@ -6,6 +6,7 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/plus-months.l4
     c1 c2
     T  T    witnessed   d = 31 January 2025  gives TRUE
                         d = 31 December 2025  gives TRUE
+                        d = 31 December 2023  gives TRUE
     T  F    witnessed   d = 31 December 2015  gives FALSE
                         d = 31 December -1  gives FALSE
     F  T    witnessed   d = 1 March 2023  gives FALSE
@@ -13,9 +14,17 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/plus-months.l4
                         d = 2 March 2023  gives FALSE
                         d = 15 January 2025  gives FALSE
                         d = 29 February 2024  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+                        d = 1 January 2024  gives FALSE
     F  F    witnessed   d = 1 January 2000  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2000  gives FALSE
+                        d = 1 March 2000  gives FALSE
                         d = 28 February 1900  gives FALSE
                         d = 29 February 0  gives FALSE
+                        d = 1 January 0  gives FALSE
+                        d = 1 March 1900  gives FALSE
     the edge of c1
       d = 31 December 2015  T  gives FALSE
       d = 1 January 2016    F  gives FALSE
@@ -34,40 +43,48 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/plus-months.l4
     T  T  F    witnessed   d = 31 December 2025, k = 2  gives FALSE
                            d = 31 January 2025, k = 13  gives FALSE
     T  F  T    witnessed   d = 28 February 2024, k = 1  gives FALSE
+                           d = 28 February 2023, k = 1  gives FALSE
+                           d = 28 February 2000, k = 1  gives FALSE
                            d = 28 February 1900, k = 1  gives FALSE
-    T  F  F    witnessed   d = 29 February 2024, k = 12  gives FALSE
-                           d = 28 February 1900, k = 0  gives FALSE
-                           d = 28 February 1900, k = -1  gives FALSE
-                           d = 28 February 1900, k = 2  gives FALSE
-                           d = 28 February 1900, k = 3  gives FALSE
-                           d = 28 February 1900, k = 4  gives FALSE
-                           d = 28 February 1900, k = 5  gives FALSE
-                           d = 28 February 1900, k = 6  gives FALSE
+                           d = 28 February -1, k = 1  gives FALSE
+    T  F  F    witnessed   d = 28 February 2024, k = 0  gives FALSE
+                           d = 28 February 2023, k = 0  gives FALSE
+                           d = 28 February 2000, k = 0  gives FALSE
+                           d = 28 February 2024, k = -1  gives FALSE
+                           d = 28 February 2023, k = -1  gives FALSE
+                           d = 28 February 2000, k = -1  gives FALSE
+                           d = 28 February 2024, k = 2  gives FALSE
+                           d = 28 February 2023, k = 2  gives FALSE
     F  T  T    witnessed   d = 31 December 2025, k = 1  gives FALSE
+                           d = 31 December 2023, k = 1  gives FALSE
                            d = 31 December -1, k = 1  gives FALSE
     F  T  F    witnessed   d = 31 January 2025, k = 0  gives FALSE
                            d = 31 December 2025, k = 0  gives FALSE
+                           d = 31 December 2023, k = 0  gives FALSE
                            d = 31 January 2025, k = -1  gives FALSE
                            d = 31 December 2025, k = -1  gives FALSE
+                           d = 31 December 2023, k = -1  gives FALSE
                            d = 31 January 2025, k = 2  gives FALSE
-                           d = 31 January 2025, k = 3  gives FALSE
-                           d = 31 December 2025, k = 3  gives FALSE
-                           d = 31 January 2025, k = 4  gives FALSE
+                           d = 31 December 2023, k = 2  gives FALSE
     F  F  T    witnessed   d = 15 January 2025, k = 1  gives FALSE
                            d = 29 February 2024, k = 1  gives FALSE
                            d = 1 January 2000, k = 1  gives FALSE
-                           d = 29 February 0, k = 1  gives FALSE
+                           d = 29 February 2000, k = 1  gives FALSE
+                           d = 1 March 2024, k = 1  gives FALSE
+                           d = 1 March 2023, k = 1  gives FALSE
+                           d = 1 January 2024, k = 1  gives FALSE
+                           d = 1 March 2000, k = 1  gives FALSE
     F  F  F    witnessed   d = 15 January 2025, k = 0  gives FALSE
                            d = 29 February 2024, k = 0  gives FALSE
                            d = 1 January 2000, k = 0  gives FALSE
-                           d = 15 January 2025, k = -1  gives FALSE
-                           d = 29 February 2024, k = -1  gives FALSE
-                           d = 1 January 2000, k = -1  gives FALSE
-                           d = 15 January 2025, k = 2  gives FALSE
-                           d = 29 February 2024, k = 2  gives FALSE
-    the edge of c1, at k = 12
-      d = 29 February 2024  T  gives FALSE
-      d = 1 March 2024      F  gives FALSE
+                           d = 29 February 2000, k = 0  gives FALSE
+                           d = 1 March 2024, k = 0  gives FALSE
+                           d = 1 March 2023, k = 0  gives FALSE
+                           d = 1 January 2024, k = 0  gives FALSE
+                           d = 1 March 2000, k = 0  gives FALSE
+    the edge of c1, at k = 0
+      d = 28 February 2024  T  gives FALSE
+      d = 29 February 2024  F  gives FALSE
     the edge of c2, at k = 0
       d = 31 January 2025  T  gives FALSE
       d = 1 February 2025  F  gives FALSE

@@ -339,89 +339,65 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
       x = 2  T  gives FALSE
       x = 3  F  gives FALSE
 
-  `a local __AND__`  127:1  4 buckets: 4 witnessed, 0 impossible
-    c1  x LESS THAN 3  131:3
-    c2  y LESS THAN 3  131:23
-    c1 c2
-    T  T    witnessed   x = 0, y = 0  gives TRUE
-                        x = 2, y = 0  gives TRUE
-                        x = 0, y = 2  gives TRUE
-                        x = 2, y = 2  gives TRUE
-    T  F    witnessed   x = 0, y = 3  gives TRUE
-                        x = 2, y = 3  gives TRUE
-                        x = 0, y = 4  gives TRUE
-                        x = 2, y = 4  gives TRUE
-    F  T    witnessed   x = 3, y = 0  gives TRUE
-                        x = 4, y = 0  gives TRUE
-                        x = 3, y = 2  gives TRUE
-                        x = 4, y = 2  gives TRUE
-    F  F    witnessed   x = 3, y = 3  gives FALSE
-                        x = 4, y = 3  gives FALSE
-                        x = 3, y = 4  gives FALSE
-                        x = 4, y = 4  gives FALSE
-    the edge of c1, at y = 3
-      x = 2  T  gives TRUE
-      x = 3  F  gives FALSE
-    the edge of c2, at x = 3
+  `a local __AND__`  127:1  2 buckets: 2 witnessed, 0 impossible
+    c1  x LESS THAN 3 AND y LESS THAN 3  131:3
+    c1
+    T    witnessed   x = 0, y = 0  gives TRUE
+                     x = 3, y = 0  gives TRUE
+                     x = 2, y = 0  gives TRUE
+                     x = 4, y = 0  gives TRUE
+                     x = 0, y = 3  gives TRUE
+                     x = 2, y = 3  gives TRUE
+                     x = 0, y = 2  gives TRUE
+                     x = 3, y = 2  gives TRUE
+    F    witnessed   x = 3, y = 3  gives FALSE
+                     x = 4, y = 3  gives FALSE
+                     x = 3, y = 4  gives FALSE
+                     x = 4, y = 4  gives FALSE
+    the edge of c1, at x = 3
       y = 2  T  gives TRUE
       y = 3  F  gives FALSE
 
-  `a local __OR__`  138:1  4 buckets: 4 witnessed, 0 impossible
-    c1  x LESS THAN 3  142:3
-    c2  y LESS THAN 3  142:22
-    c1 c2
-    T  T    witnessed   x = 0, y = 0  gives TRUE
-                        x = 2, y = 0  gives TRUE
-                        x = 0, y = 2  gives TRUE
-                        x = 2, y = 2  gives TRUE
-    T  F    witnessed   x = 0, y = 3  gives FALSE
-                        x = 2, y = 3  gives FALSE
-                        x = 0, y = 4  gives FALSE
-                        x = 2, y = 4  gives FALSE
-    F  T    witnessed   x = 3, y = 0  gives FALSE
-                        x = 4, y = 0  gives FALSE
-                        x = 3, y = 2  gives FALSE
-                        x = 4, y = 2  gives FALSE
-    F  F    witnessed   x = 3, y = 3  gives FALSE
-                        x = 4, y = 3  gives FALSE
-                        x = 3, y = 4  gives FALSE
-                        x = 4, y = 4  gives FALSE
-    the edge of c1, at y = 3
-      x = 2  T  gives FALSE
-      x = 3  F  gives FALSE
-    the edge of c2, at x = 3
-      y = 2  T  gives FALSE
+  `a local __OR__`  138:1  2 buckets: 2 witnessed, 0 impossible
+    c1  x LESS THAN 3 OR y LESS THAN 3  142:3
+    c1
+    T    witnessed   x = 0, y = 0  gives TRUE
+                     x = 2, y = 0  gives TRUE
+                     x = 0, y = 2  gives TRUE
+                     x = 2, y = 2  gives TRUE
+    F    witnessed   x = 3, y = 0  gives FALSE
+                     x = 4, y = 0  gives FALSE
+                     x = 0, y = 3  gives FALSE
+                     x = 3, y = 3  gives FALSE
+                     x = 2, y = 3  gives FALSE
+                     x = 4, y = 3  gives FALSE
+                     x = 3, y = 2  gives FALSE
+                     x = 4, y = 2  gives FALSE
+    the edge of c1, at x = 0
+      y = 2  T  gives TRUE
       y = 3  F  gives FALSE
 
-  `a local __IMPLIES__`  149:1  4 buckets: 4 witnessed, 0 impossible
-    c1  x LESS THAN 3  153:3
-    c2  y LESS THAN 3  153:27
-    c1 c2
-    T  T    witnessed   x = 0, y = 0  gives TRUE
-                        x = 2, y = 0  gives TRUE
-                        x = 0, y = 2  gives TRUE
-                        x = 2, y = 2  gives TRUE
-    T  F    witnessed   x = 0, y = 3  gives TRUE
-                        x = 2, y = 3  gives TRUE
-                        x = 0, y = 4  gives TRUE
-                        x = 2, y = 4  gives TRUE
-    F  T    witnessed   x = 3, y = 0  gives TRUE
-                        x = 4, y = 0  gives TRUE
-                        x = 3, y = 2  gives TRUE
-                        x = 4, y = 2  gives TRUE
-    F  F    witnessed   x = 3, y = 3  gives FALSE
-                        x = 4, y = 3  gives FALSE
-                        x = 3, y = 4  gives FALSE
-                        x = 4, y = 4  gives FALSE
-    the edge of c1, at y = 3
-      x = 2  T  gives TRUE
-      x = 3  F  gives FALSE
-    the edge of c2, at x = 3
+  `a local __IMPLIES__`  149:1  2 buckets: 2 witnessed, 0 impossible
+    c1  (x LESS THAN 3) IMPLIES (y LESS THAN 3)  153:3
+    c1
+    T    witnessed   x = 0, y = 0  gives TRUE
+                     x = 3, y = 0  gives TRUE
+                     x = 2, y = 0  gives TRUE
+                     x = 4, y = 0  gives TRUE
+                     x = 0, y = 3  gives TRUE
+                     x = 2, y = 3  gives TRUE
+                     x = 0, y = 2  gives TRUE
+                     x = 3, y = 2  gives TRUE
+    F    witnessed   x = 3, y = 3  gives FALSE
+                     x = 4, y = 3  gives FALSE
+                     x = 3, y = 4  gives FALSE
+                     x = 4, y = 4  gives FALSE
+    the edge of c1, at x = 3
       y = 2  T  gives TRUE
       y = 3  F  gives FALSE
 
   `a local __NOT__`  160:1  4 buckets: 4 witnessed, 0 impossible
-    c1  x LESS THAN 3  164:3
+    c1  NOT x LESS THAN 3  164:3
     c2  y LESS THAN 3  164:29
     c1 c2
     T  T    witnessed   x = 0, y = 0  gives TRUE
@@ -447,5 +423,5 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date-all.l4
       y = 2  T  gives FALSE
       y = 3  F  gives FALSE
 
-  15 decisions covered: 60 buckets, 60 witnessed
+  15 decisions covered: 54 buckets, 54 witnessed
   solver: Z3 version $Z3_VERSION

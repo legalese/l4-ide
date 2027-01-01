@@ -10,9 +10,9 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/days-between.l4
                            d = 29 February 2024, e = 1 January 2000  gives TRUE
                            d = 31 January 2025, e = 1 January 2000  gives TRUE
                            d = 31 December 2025, e = 1 January 2000  gives TRUE
-                           d = 15 January 2025, e = 28 February 1900  gives TRUE
-                           d = 29 February 2024, e = 28 February 1900  gives TRUE
-                           d = 31 January 2025, e = 28 February 1900  gives TRUE
+                           d = 28 February 2024, e = 1 January 2000  gives TRUE
+                           d = 1 March 2024, e = 1 January 2000  gives TRUE
+                           d = 28 February 2023, e = 1 January 2000  gives TRUE
     T  T  F    impossible
     T  F  T    impossible
     T  F  F    impossible
@@ -20,24 +20,27 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/days-between.l4
                            d = 15 January 2025, e = 29 February 2024  gives FALSE
                            d = 31 January 2025, e = 29 February 2024  gives FALSE
                            d = 31 December 2025, e = 31 January 2025  gives FALSE
-                           d = 29 February 0, e = 31 December -1  gives FALSE
+                           d = 29 February 2000, e = 1 January 2000  gives FALSE
+                           d = 28 February 2000, e = 1 January 2000  gives FALSE
+                           d = 1 March 2000, e = 1 January 2000  gives FALSE
+                           d = 15 January 2025, e = 28 February 2024  gives FALSE
     F  T  F    impossible
     F  F  T    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
                            d = 31 January 2025, e = 15 January 2025  gives FALSE
                            d = 29 February 2024, e = 29 February 2024  gives FALSE
+                           d = 1 March 2024, e = 29 February 2024  gives FALSE
                            d = 31 January 2025, e = 31 January 2025  gives FALSE
                            d = 31 December 2025, e = 31 December 2025  gives FALSE
                            d = 1 January 2000, e = 1 January 2000  gives FALSE
-                           d = 28 February 1900, e = 28 February 1900  gives FALSE
-                           d = 29 February 0, e = 29 February 0  gives FALSE
+                           d = 29 February 2000, e = 29 February 2000  gives FALSE
     F  F  F    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
                            d = 1 January 2000, e = 15 January 2025  gives FALSE
                            d = 28 February 1900, e = 15 January 2025  gives FALSE
                            d = 29 February 0, e = 15 January 2025  gives FALSE
                            d = 31 December -1, e = 15 January 2025  gives FALSE
-                           d = 1 January 2000, e = 29 February 2024  gives FALSE
-                           d = 28 February 1900, e = 29 February 2024  gives FALSE
-                           d = 29 February 0, e = 29 February 2024  gives FALSE
+                           d = 29 February 2000, e = 15 January 2025  gives FALSE
+                           d = 1 January 0, e = 15 January 2025  gives FALSE
+                           d = 28 February 2024, e = 15 January 2025  gives FALSE
     the edge of c1, at e = 29 February 2024
       d = 28 February 2025  F  gives FALSE
       d = 1 March 2025      T  gives TRUE

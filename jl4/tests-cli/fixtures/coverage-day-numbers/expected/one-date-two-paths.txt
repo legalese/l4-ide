@@ -6,14 +6,18 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/one-date-two-paths.l4
     c3  DATE_YEAR d EQUALS 2020  12:7
     c4  DATE_SERIAL d MODULO 7 EQUALS 0  13:7
     c1 c2 c3 c4
-    T  T  T  T    witnessed   d = 27 December 2020 (found by the solver)  gives TRUE
+    T  T  T  T    witnessed   d = 5 July 2020 (found by the solver)  gives TRUE
     T  T  T  F    witnessed   d = 1 June 2020  gives FALSE
                               d = 2 June 2020  gives FALSE
-    T  T  F  T    witnessed   d = 27 June 2021 (found by the solver)  gives FALSE
+    T  T  F  T    witnessed   d = 31 December 2023  gives FALSE
     T  T  F  F    witnessed   d = 15 January 2025  gives FALSE
                               d = 29 February 2024  gives FALSE
                               d = 31 January 2025  gives FALSE
                               d = 31 December 2025  gives FALSE
+                              d = 28 February 2024  gives FALSE
+                              d = 1 March 2024  gives FALSE
+                              d = 28 February 2023  gives FALSE
+                              d = 1 March 2023  gives FALSE
     T  F  T  T    witnessed   d = 31 May 2020  gives FALSE
     T  F  T  F    witnessed   d = 1 January 2020  gives FALSE
                               d = 2 January 2020  gives FALSE
@@ -25,9 +29,12 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/one-date-two-paths.l4
     F  T  F  F    impossible
     F  F  T  T    impossible
     F  F  T  F    impossible
-    F  F  F  T    witnessed   d = 6 January 2002 (found by the solver)  gives FALSE
+    F  F  F  T    witnessed   d = 28 February -1  gives FALSE
     F  F  F  F    witnessed   d = 31 December 2019  gives FALSE
                               d = 1 January 2000  gives FALSE
+                              d = 29 February 2000  gives FALSE
+                              d = 28 February 2000  gives FALSE
+                              d = 1 March 2000  gives FALSE
                               d = 28 February 1900  gives FALSE
                               d = 29 February 0  gives FALSE
                               d = 31 December -1  gives FALSE
@@ -41,8 +48,8 @@ l4 coverage  tests-cli/fixtures/coverage-day-numbers/one-date-two-paths.l4
       d = 31 December 2019  F  gives FALSE
       d = 1 January 2020    T  gives FALSE
     the edge of c4
-      d = 6 January 2002  T  gives FALSE
-      d = 7 January 2002  F  gives FALSE
+      d = 28 February -1  T  gives FALSE
+      d = 1 March -1      F  gives FALSE
 
   1 decision covered: 16 buckets, 8 witnessed, 8 impossible
   solver: Z3 version $Z3_VERSION

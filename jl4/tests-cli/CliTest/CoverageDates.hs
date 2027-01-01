@@ -145,23 +145,23 @@ spec bin = describe "l4 coverage, over a DATE" $ do
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-no-date.l4"] (dir </> "expected/own-local-no-date.txt")
     -- A file's own top-level definition of an operator's name, called from a leaf, is lowered as the call of that definition: the
     -- file's own order of dates, its own `__CONS__` over numbers and its own `__NOT__` over dates, each in a decision that reads a
-    -- date. Some buckets of the last are undecided, so the exit status is 2.
-    it "reads a decision that calls the file's own top-level order of dates, CONS and NOT by their definitions, and leaves undecided what no solver can work out" $ withZ3 $
-      expectReport bin (ExitFailure 2) ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
+    -- date.
+    it "reads a decision that calls the file's own top-level order of dates, CONS and NOT by their definitions" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
     -- A text that is a direct operand of an AND or an OR is an inert element in the context the checker gave it, which the evaluator
-    -- reads (an OR's is FALSE). Where the file's own OR takes a text, no solver can work out the text's value, and the buckets are
-    -- undecided, so the exit status is 2.
-    it "keeps the context the checker gave a text in a leaf, and leaves undecided the buckets of a file's own OR over a text" $ withZ3 $
-      expectReport bin (ExitFailure 2) ["coverage", "--all", dir </> "inert-text-context.l4"] (dir </> "expected/inert-text-context.txt")
+    -- reads (an OR's is FALSE). Where the file's own OR takes a text, the call is one
+    -- condition, and is read by the file's definition.
+    it "keeps the context the checker gave a text in a leaf, also where a file's own OR takes it" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "inert-text-context.l4"] (dir </> "expected/inert-text-context.txt")
     -- The six forms in which a file's own definition of `__AND__` and `__NOT__` can reach a decision (locals of a WHERE and lambdas
-    -- of a LET, each with and without a date; top-level over a DATE; top-level over a record; the two of a LET are the next test). Some buckets are undecided, so the
-    -- exit status is 2.
-    it "reads a decision that calls a file's own __AND__ and __NOT__ by their definitions, and leaves undecided what no solver can work out" $ withZ3 $
-      expectReport bin (ExitFailure 2) ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
+    -- of a LET, each with and without a date; top-level over a DATE; top-level over a record; the two of a LET are the next
+    -- test).
+    it "reads a decision that calls a file's own __AND__ and __NOT__ by their definitions" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
     -- The two that a LET binds are in a file of their own: a LET over the name of a rule of the same file is refused by the checker
     -- (legalese/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file.
     it "reads a decision whose `__AND__` and `__NOT__` are lambdas that a LET binds, by their definitions" $ withZ3 $
-      expectReport bin (ExitFailure 2) ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
     -- A BRANCH whose first two guards are `d LESS THAN e` and `d AT LEAST e` over two dates, beside the same two over numbers.
     it "reports a BRANCH over the complementary guards of two dates and of two numbers alike" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "branch-complements.l4"] (dir </> "expected/branch-complements.txt")

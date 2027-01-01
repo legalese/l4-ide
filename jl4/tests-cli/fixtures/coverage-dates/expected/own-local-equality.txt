@@ -4,111 +4,124 @@ l4 coverage  tests-cli/fixtures/coverage-dates/own-local-equality.l4
     c1  d EQUALS e  13:3
     c2  DATE_MONTH d LESS THAN DATE_MONTH e  14:7
     c1 c2
-    T  T    witnessed   d = 15 January 2025, e = 31 December 2025  gives TRUE
+    T  T    witnessed   d = 1 January 2024, e = 29 February 2024  gives TRUE
+                        d = 15 January 2025, e = 31 December 2025  gives TRUE
                         d = 31 January 2025, e = 31 December 2025  gives TRUE
+                        d = 1 January 2000, e = 29 February 2000  gives TRUE
+                        d = 1 January 2024, e = 28 February 2024  gives TRUE
+                        d = 29 February 2024, e = 1 March 2024  gives TRUE
+                        d = 28 February 2024, e = 1 March 2024  gives TRUE
+                        d = 1 January 2024, e = 1 March 2024  gives TRUE
     T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
                         d = 31 January 2025, e = 15 January 2025  gives FALSE
                         d = 31 December 2025, e = 15 January 2025  gives FALSE
                         d = 29 February 2024, e = 29 February 2024  gives FALSE
+                        d = 28 February 2024, e = 29 February 2024  gives FALSE
+                        d = 1 March 2024, e = 29 February 2024  gives FALSE
                         d = 15 January 2025, e = 31 January 2025  gives FALSE
                         d = 31 January 2025, e = 31 January 2025  gives FALSE
-                        d = 31 December 2025, e = 31 January 2025  gives FALSE
-                        d = 31 December 2025, e = 31 December 2025  gives FALSE
     F  T    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
                         d = 31 January 2025, e = 29 February 2024  gives FALSE
                         d = 1 January 2000, e = 29 February 2024  gives FALSE
+                        d = 1 January 0, e = 29 February 2024  gives FALSE
                         d = 29 February 2024, e = 31 December 2025  gives FALSE
                         d = 1 January 2000, e = 31 December 2025  gives FALSE
                         d = 28 February 1900, e = 31 December 2025  gives FALSE
                         d = 29 February 0, e = 31 December 2025  gives FALSE
-                        d = 15 January 2025, e = 28 February 1900  gives FALSE
     F  F    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
                         d = 1 January 2000, e = 15 January 2025  gives FALSE
                         d = 28 February 1900, e = 15 January 2025  gives FALSE
                         d = 29 February 0, e = 15 January 2025  gives FALSE
                         d = 31 December -1, e = 15 January 2025  gives FALSE
-                        d = 31 December 2025, e = 29 February 2024  gives FALSE
-                        d = 28 February 1900, e = 29 February 2024  gives FALSE
-                        d = 29 February 0, e = 29 February 2024  gives FALSE
-    the edge of c1, at d = 15 January 2025
-      e = 31 December 2025  T  gives TRUE
-      e = 1 January 2026    F  gives FALSE
-    the edge of c2, at d = 15 January 2025
-      e = 31 December 2025  T  gives TRUE
-      e = 1 January 2026    F  gives FALSE
+                        d = 29 February 2000, e = 15 January 2025  gives FALSE
+                        d = 1 January 0, e = 15 January 2025  gives FALSE
+                        d = 28 February 2024, e = 15 January 2025  gives FALSE
+    the edge of c1, at e = 29 February 2024
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
+    the edge of c2, at e = 29 February 2024
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
 
   `a let equality of dates`  21:1  4 buckets: 4 witnessed, 0 impossible
     c1  d EQUALS e  26:6
     c2  DATE_MONTH d LESS THAN DATE_MONTH e  27:10
     c1 c2
-    T  T    witnessed   d = 15 January 2025, e = 31 December 2025  gives TRUE
+    T  T    witnessed   d = 1 January 2024, e = 29 February 2024  gives TRUE
+                        d = 15 January 2025, e = 31 December 2025  gives TRUE
                         d = 31 January 2025, e = 31 December 2025  gives TRUE
+                        d = 1 January 2000, e = 29 February 2000  gives TRUE
+                        d = 1 January 2024, e = 28 February 2024  gives TRUE
+                        d = 29 February 2024, e = 1 March 2024  gives TRUE
+                        d = 28 February 2024, e = 1 March 2024  gives TRUE
+                        d = 1 January 2024, e = 1 March 2024  gives TRUE
     T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
                         d = 31 January 2025, e = 15 January 2025  gives FALSE
                         d = 31 December 2025, e = 15 January 2025  gives FALSE
                         d = 29 February 2024, e = 29 February 2024  gives FALSE
+                        d = 28 February 2024, e = 29 February 2024  gives FALSE
+                        d = 1 March 2024, e = 29 February 2024  gives FALSE
                         d = 15 January 2025, e = 31 January 2025  gives FALSE
                         d = 31 January 2025, e = 31 January 2025  gives FALSE
-                        d = 31 December 2025, e = 31 January 2025  gives FALSE
-                        d = 31 December 2025, e = 31 December 2025  gives FALSE
     F  T    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
                         d = 31 January 2025, e = 29 February 2024  gives FALSE
                         d = 1 January 2000, e = 29 February 2024  gives FALSE
+                        d = 1 January 0, e = 29 February 2024  gives FALSE
                         d = 29 February 2024, e = 31 December 2025  gives FALSE
                         d = 1 January 2000, e = 31 December 2025  gives FALSE
                         d = 28 February 1900, e = 31 December 2025  gives FALSE
                         d = 29 February 0, e = 31 December 2025  gives FALSE
-                        d = 15 January 2025, e = 28 February 1900  gives FALSE
     F  F    witnessed   d = 29 February 2024, e = 15 January 2025  gives FALSE
                         d = 1 January 2000, e = 15 January 2025  gives FALSE
                         d = 28 February 1900, e = 15 January 2025  gives FALSE
                         d = 29 February 0, e = 15 January 2025  gives FALSE
                         d = 31 December -1, e = 15 January 2025  gives FALSE
-                        d = 31 December 2025, e = 29 February 2024  gives FALSE
-                        d = 28 February 1900, e = 29 February 2024  gives FALSE
-                        d = 29 February 0, e = 29 February 2024  gives FALSE
-    the edge of c1, at d = 15 January 2025
-      e = 31 December 2025  T  gives TRUE
-      e = 1 January 2026    F  gives FALSE
-    the edge of c2, at d = 15 January 2025
-      e = 31 December 2025  T  gives TRUE
-      e = 1 January 2026    F  gives FALSE
+                        d = 29 February 2000, e = 15 January 2025  gives FALSE
+                        d = 1 January 0, e = 15 January 2025  gives FALSE
+                        d = 28 February 2024, e = 15 January 2025  gives FALSE
+    the edge of c1, at e = 29 February 2024
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
+    the edge of c2, at e = 29 February 2024
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives TRUE
 
   `serials, a local equality of numbers`  29:1  4 buckets: 4 witnessed, 0 impossible
     c1  DATE_SERIAL d EQUALS DATE_SERIAL e  33:3
     c2  DATE_MONTH d LESS THAN DATE_MONTH e  34:7
     c1 c2
     T  T    witnessed   d = 1 January 2000, e = 29 February 2024  gives TRUE
+                        d = 1 January 0, e = 29 February 2024  gives TRUE
+                        d = 1 January 2024, e = 29 February 2024  gives TRUE
                         d = 15 January 2025, e = 31 December 2025  gives TRUE
                         d = 29 February 2024, e = 31 December 2025  gives TRUE
                         d = 31 January 2025, e = 31 December 2025  gives TRUE
                         d = 1 January 2000, e = 31 December 2025  gives TRUE
                         d = 28 February 1900, e = 31 December 2025  gives TRUE
-                        d = 29 February 0, e = 31 December 2025  gives TRUE
     T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
                         d = 29 February 2024, e = 15 January 2025  gives FALSE
                         d = 1 January 2000, e = 15 January 2025  gives FALSE
                         d = 28 February 1900, e = 15 January 2025  gives FALSE
                         d = 29 February 0, e = 15 January 2025  gives FALSE
                         d = 31 December -1, e = 15 January 2025  gives FALSE
-                        d = 29 February 2024, e = 29 February 2024  gives FALSE
-                        d = 28 February 1900, e = 29 February 2024  gives FALSE
+                        d = 29 February 2000, e = 15 January 2025  gives FALSE
+                        d = 1 January 0, e = 15 January 2025  gives FALSE
     F  T    witnessed   d = 15 January 2025, e = 29 February 2024  gives FALSE
                         d = 31 January 2025, e = 29 February 2024  gives FALSE
                         d = 15 January 2025, e = 28 February 1900  gives FALSE
                         d = 31 January 2025, e = 28 February 1900  gives FALSE
                         d = 1 January 2000, e = 28 February 1900  gives FALSE
+                        d = 1 January 2024, e = 28 February 1900  gives FALSE
                         d = 15 January 2025, e = 29 February 0  gives FALSE
                         d = 31 January 2025, e = 29 February 0  gives FALSE
-                        d = 1 January 2000, e = 29 February 0  gives FALSE
     F  F    witnessed   d = 31 January 2025, e = 15 January 2025  gives FALSE
                         d = 31 December 2025, e = 15 January 2025  gives FALSE
                         d = 31 December 2025, e = 29 February 2024  gives FALSE
+                        d = 1 March 2024, e = 29 February 2024  gives FALSE
                         d = 31 December 2025, e = 31 January 2025  gives FALSE
                         d = 15 January 2025, e = 1 January 2000  gives FALSE
                         d = 29 February 2024, e = 1 January 2000  gives FALSE
                         d = 31 January 2025, e = 1 January 2000  gives FALSE
-                        d = 31 December 2025, e = 1 January 2000  gives FALSE
     the edge of c1, at d = 15 January 2025
       e = 14 January 2025  F  gives FALSE
       e = 15 January 2025  T  gives FALSE

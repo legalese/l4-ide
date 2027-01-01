@@ -10,12 +10,13 @@ l4 coverage  tests-cli/fixtures/coverage-dates/branch-complements.l4
     T  T  T  F    impossible
     T  T  F  T    witnessed   d = 2 January 2004, e = 1 June 2004 (found by the solver)  gives TRUE
     T  T  F  F    witnessed   d = 1 January 2000, e = 15 January 2025  gives TRUE
+                              d = 1 January 0, e = 15 January 2025  gives TRUE
+                              d = 1 January 2024, e = 15 January 2025  gives TRUE
                               d = 1 January 2000, e = 29 February 2024  gives TRUE
+                              d = 1 January 0, e = 29 February 2024  gives TRUE
+                              d = 1 January 2024, e = 29 February 2024  gives TRUE
                               d = 15 January 2025, e = 31 January 2025  gives TRUE
                               d = 1 January 2000, e = 31 January 2025  gives TRUE
-                              d = 15 January 2025, e = 31 December 2025  gives TRUE
-                              d = 31 January 2025, e = 31 December 2025  gives TRUE
-                              d = 1 January 2000, e = 31 December 2025  gives TRUE
     T  F  T  T    impossible
     T  F  T  F    impossible
     T  F  F  T    witnessed   d = 2 February 2004, e = 1 June 2004 (found by the solver)  gives FALSE
@@ -23,10 +24,10 @@ l4 coverage  tests-cli/fixtures/coverage-dates/branch-complements.l4
                               d = 28 February 1900, e = 15 January 2025  gives FALSE
                               d = 29 February 0, e = 15 January 2025  gives FALSE
                               d = 31 December -1, e = 15 January 2025  gives FALSE
-                              d = 28 February 1900, e = 29 February 2024  gives FALSE
-                              d = 29 February 0, e = 29 February 2024  gives FALSE
-                              d = 31 December -1, e = 29 February 2024  gives FALSE
-                              d = 29 February 2024, e = 31 January 2025  gives FALSE
+                              d = 29 February 2000, e = 15 January 2025  gives FALSE
+                              d = 28 February 2024, e = 15 January 2025  gives FALSE
+                              d = 1 March 2024, e = 15 January 2025  gives FALSE
+                              d = 28 February 2023, e = 15 January 2025  gives FALSE
     F  T  T  T    witnessed   d = 31 January 2000, e = 30 June 1904 (found by the solver)  gives TRUE
     F  T  T  F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
                               d = 31 January 2025, e = 15 January 2025  gives FALSE
@@ -42,11 +43,11 @@ l4 coverage  tests-cli/fixtures/coverage-dates/branch-complements.l4
     F  F  T  F    witnessed   d = 31 December 2025, e = 15 January 2025  gives FALSE
                               d = 29 February 2024, e = 29 February 2024  gives FALSE
                               d = 31 December 2025, e = 29 February 2024  gives FALSE
+                              d = 1 March 2024, e = 29 February 2024  gives FALSE
                               d = 31 December 2025, e = 31 January 2025  gives FALSE
                               d = 31 December 2025, e = 31 December 2025  gives FALSE
                               d = 29 February 2024, e = 1 January 2000  gives FALSE
                               d = 31 December 2025, e = 1 January 2000  gives FALSE
-                              d = 29 February 2024, e = 28 February 1900  gives FALSE
     F  F  F  T    impossible
     F  F  F  F    impossible
     the edge of c1, at d = 15 January 2025

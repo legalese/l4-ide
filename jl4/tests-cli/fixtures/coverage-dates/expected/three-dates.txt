@@ -5,72 +5,72 @@ l4 coverage  tests-cli/fixtures/coverage-dates/three-dates.l4
     c2  b AT MOST c  13:7
     c3  c GREATER THAN a  14:7
     c1 c2 c3
-    T  T  T    witnessed   a = 29 February 2024, b = 15 January 2025, c = 15 January 2025  gives TRUE
-                           a = 1 January 2000, b = 15 January 2025, c = 15 January 2025  gives TRUE
-                           a = 28 February 1900, b = 15 January 2025, c = 15 January 2025  gives TRUE
-                           a = 29 February 0, b = 15 January 2025, c = 15 January 2025  gives TRUE
-                           a = 31 December -1, b = 15 January 2025, c = 15 January 2025  gives TRUE
-                           a = 29 February 2024, b = 29 February 2024, c = 15 January 2025  gives TRUE
-                           a = 1 January 2000, b = 29 February 2024, c = 15 January 2025  gives TRUE
-                           a = 28 February 1900, b = 29 February 2024, c = 15 January 2025  gives TRUE
+    T  T  T    witnessed   a = 29 February -4, b = 28 February 1900, c = 28 February 2023  gives TRUE
+                           a = 1 March 0, b = 1 January 2000, c = 1 March 2024  gives TRUE
+                           a = 1 January 0, b = 1 March 0, c = 28 February 2000  gives TRUE
+                           a = 28 February 1900, b = 28 February 2000, c = 1 March 2023  gives TRUE
+                           a = 29 February 0, b = 1 March 2000, c = 31 December 2023  gives TRUE
+                           a = 1 March 0, b = 1 March 2023, c = 1 March 2023  gives TRUE
+                           a = 29 February 2000, b = 15 January 2025, c = 15 January 2025  gives TRUE
+                           a = 29 February -4, b = 31 December 2023, c = 31 December 2023  gives TRUE
     T  T  F    witnessed   a = 15 January 2025, b = 15 January 2025, c = 15 January 2025  gives FALSE
+                           a = 31 December 2023, b = 31 December 2023, c = 31 December 2023  gives FALSE
+                           a = 28 February 2024, b = 28 February 2024, c = 28 February 2024  gives FALSE
                            a = 29 February 2024, b = 29 February 2024, c = 29 February 2024  gives FALSE
+                           a = 1 January 2024, b = 1 January 2024, c = 1 January 2024  gives FALSE
+                           a = 1 March 2024, b = 1 March 2024, c = 1 March 2024  gives FALSE
                            a = 31 January 2025, b = 31 January 2025, c = 31 January 2025  gives FALSE
-                           a = 31 December 2025, b = 31 December 2025, c = 31 December 2025  gives FALSE
-                           a = 1 January 2000, b = 1 January 2000, c = 1 January 2000  gives FALSE
-                           a = 28 February 1900, b = 28 February 1900, c = 28 February 1900  gives FALSE
-                           a = 29 February 0, b = 29 February 0, c = 29 February 0  gives FALSE
-                           a = 31 December -1, b = 31 December -1, c = 31 December -1  gives FALSE
-    T  F  T    witnessed   a = 29 February 2024, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 1 January 2000, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 28 February 1900, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 29 February 0, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 31 December -1, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 29 February 2024, b = 31 December 2025, c = 15 January 2025  gives FALSE
-                           a = 1 January 2000, b = 31 December 2025, c = 15 January 2025  gives FALSE
-                           a = 28 February 1900, b = 31 December 2025, c = 15 January 2025  gives FALSE
-    T  F  F    witnessed   a = 15 January 2025, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 31 January 2025, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 15 January 2025, b = 31 December 2025, c = 15 January 2025  gives FALSE
-                           a = 31 January 2025, b = 31 December 2025, c = 15 January 2025  gives FALSE
-                           a = 31 December 2025, b = 31 December 2025, c = 15 January 2025  gives FALSE
-                           a = 15 January 2025, b = 15 January 2025, c = 29 February 2024  gives FALSE
-                           a = 29 February 2024, b = 15 January 2025, c = 29 February 2024  gives FALSE
-                           a = 15 January 2025, b = 31 January 2025, c = 29 February 2024  gives FALSE
-    F  T  T    witnessed   a = 29 February 2024, b = 1 January 2000, c = 15 January 2025  gives FALSE
-                           a = 29 February 2024, b = 28 February 1900, c = 15 January 2025  gives FALSE
-                           a = 1 January 2000, b = 28 February 1900, c = 15 January 2025  gives FALSE
-                           a = 29 February 2024, b = 29 February 0, c = 15 January 2025  gives FALSE
-                           a = 1 January 2000, b = 29 February 0, c = 15 January 2025  gives FALSE
-                           a = 28 February 1900, b = 29 February 0, c = 15 January 2025  gives FALSE
-                           a = 29 February 2024, b = 31 December -1, c = 15 January 2025  gives FALSE
-                           a = 1 January 2000, b = 31 December -1, c = 15 January 2025  gives FALSE
-    F  T  F    witnessed   a = 31 January 2025, b = 15 January 2025, c = 15 January 2025  gives FALSE
-                           a = 31 December 2025, b = 15 January 2025, c = 15 January 2025  gives FALSE
-                           a = 15 January 2025, b = 29 February 2024, c = 15 January 2025  gives FALSE
-                           a = 31 January 2025, b = 29 February 2024, c = 15 January 2025  gives FALSE
-                           a = 31 December 2025, b = 29 February 2024, c = 15 January 2025  gives FALSE
-                           a = 15 January 2025, b = 1 January 2000, c = 15 January 2025  gives FALSE
-                           a = 31 January 2025, b = 1 January 2000, c = 15 January 2025  gives FALSE
-                           a = 31 December 2025, b = 1 January 2000, c = 15 January 2025  gives FALSE
+                           a = 28 February 2023, b = 28 February 2023, c = 28 February 2023  gives FALSE
+    T  F  T    witnessed   a = 1 January 2000, b = 28 February 2024, c = 28 February 2000  gives FALSE
+                           a = 28 February 1900, b = 1 March 2024, c = 1 March 2000  gives FALSE
+                           a = 28 February -1, b = 31 January 2025, c = 1 January 0  gives FALSE
+                           a = 1 March -1, b = 31 December 2025, c = 28 February 2024  gives FALSE
+                           a = 29 February -4, b = 1 March 2024, c = 31 December -1  gives FALSE
+                           a = 28 February -1, b = 29 February 2000, c = 1 January 2000  gives FALSE
+                           a = 28 February -1, b = 31 December 2025, c = 31 January 2025  gives FALSE
+                           a = 29 February 0, b = 1 March 2023, c = 28 February 2023  gives FALSE
+    T  F  F    witnessed   a = 29 February 2000, b = 31 December 2023, c = 1 March 0  gives FALSE
+                           a = 1 March 2000, b = 29 February 2024, c = 29 February 2000  gives FALSE
+                           a = 1 January 0, b = 1 January 2024, c = 29 February -4  gives FALSE
+                           a = 29 February 0, b = 28 February 2023, c = 28 February -1  gives FALSE
+                           a = 31 December -1, b = 1 March 2023, c = 1 March -1  gives FALSE
+                           a = 28 February 2000, b = 15 January 2025, c = 31 December -1  gives FALSE
+                           a = 29 February 2024, b = 31 December 2025, c = 29 February 2024  gives FALSE
+                           a = 29 February 0, b = 29 February 2000, c = 29 February 0  gives FALSE
+    F  T  T    witnessed   a = 1 March 2023, b = 28 February -1, c = 31 December 2025  gives FALSE
+                           a = 28 February 2024, b = 1 March 1900, c = 15 January 2025  gives FALSE
+                           a = 28 February 2023, b = 1 March 2000, c = 31 January 2025  gives FALSE
+                           a = 1 March 1900, b = 28 February 1900, c = 29 February 2024  gives FALSE
+                           a = 31 December -1, b = 28 February -1, c = 1 January 2024  gives FALSE
+                           a = 28 February 2000, b = 29 February 0, c = 31 January 2025  gives FALSE
+                           a = 1 January 2000, b = 1 March 1900, c = 28 February 2023  gives FALSE
+                           a = 1 March 2000, b = 31 December -1, c = 31 December 2025  gives FALSE
+    F  T  F    witnessed   a = 15 January 2025, b = 29 February 0, c = 1 March 2023  gives FALSE
+                           a = 31 December 2023, b = 1 March -1, c = 1 January 2000  gives FALSE
+                           a = 29 February 2024, b = 31 December -1, c = 31 December 2023  gives FALSE
+                           a = 1 January 2024, b = 1 March 0, c = 28 February 1900  gives FALSE
+                           a = 1 March 2024, b = 28 February 2000, c = 29 February 2024  gives FALSE
+                           a = 31 January 2025, b = 29 February 2000, c = 1 January 2024  gives FALSE
+                           a = 31 December 2025, b = 1 January 0, c = 1 March 1900  gives FALSE
+                           a = 31 December 2023, b = 1 March 1900, c = 31 December 2023  gives FALSE
     F  F  T    impossible
-    F  F  F    witnessed   a = 31 December 2025, b = 31 January 2025, c = 15 January 2025  gives FALSE
-                           a = 31 January 2025, b = 15 January 2025, c = 29 February 2024  gives FALSE
-                           a = 31 December 2025, b = 15 January 2025, c = 29 February 2024  gives FALSE
-                           a = 31 December 2025, b = 31 January 2025, c = 29 February 2024  gives FALSE
-                           a = 31 January 2025, b = 15 January 2025, c = 1 January 2000  gives FALSE
-                           a = 31 December 2025, b = 15 January 2025, c = 1 January 2000  gives FALSE
-                           a = 15 January 2025, b = 29 February 2024, c = 1 January 2000  gives FALSE
-                           a = 31 January 2025, b = 29 February 2024, c = 1 January 2000  gives FALSE
+    F  F  F    witnessed   a = 15 January 2025, b = 28 February 2023, c = 29 February 2000  gives FALSE
+                           a = 29 February 2024, b = 1 March 2023, c = 1 January 0  gives FALSE
+                           a = 31 December 2023, b = 1 March 0, c = 1 March -1  gives FALSE
+                           a = 28 February 2024, b = 28 February 2000, c = 1 March 1900  gives FALSE
+                           a = 29 February 2024, b = 29 February 2000, c = 31 December -1  gives FALSE
+                           a = 1 March 2024, b = 1 March 2000, c = 28 February 2000  gives FALSE
+                           a = 31 December 2025, b = 28 February 2024, c = 1 January 0  gives FALSE
+                           a = 1 March 2023, b = 1 March -1, c = 28 February -1  gives FALSE
     the edge of c1, at a = 15 January 2025, c = 15 January 2025
       b = 14 January 2025  F  gives FALSE
       b = 15 January 2025  T  gives FALSE
-    the edge of c2, at a = 31 January 2025, b = 15 January 2025
+    the edge of c2, at a = 15 January 2025, b = 15 January 2025
       c = 14 January 2025  F  gives FALSE
       c = 15 January 2025  T  gives FALSE
-    the edge of c3, at a = 15 January 2025, b = 31 January 2025
-      c = 15 January 2025  F  gives FALSE
-      c = 16 January 2025  T  gives FALSE
+    the edge of c3, at a = 1 January 2000, b = 28 February 2024
+      c = 1 January 2000  F  gives FALSE
+      c = 2 January 2000  T  gives FALSE
 
   1 decision covered: 8 buckets, 7 witnessed, 1 impossible
   solver: Z3 version $Z3_VERSION

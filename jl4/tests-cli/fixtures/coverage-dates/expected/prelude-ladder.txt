@@ -10,12 +10,17 @@ l4 coverage  tests-cli/fixtures/coverage-dates/prelude-ladder.l4
                         d = 29 February 2024  gives 6.25
                         d = 31 January 2025  gives 6.25
                         d = 31 December 2025  gives 6.25
+                        d = 28 February 2024  gives 6.25
+                        d = 1 March 2024  gives 6.25
     T  F    impossible
     F  T    witnessed   d = 1 January 2012  gives 4
                         d = 2 January 2012  gives 4
                         d = 31 December 2012  gives 4
     F  F    witnessed   d = 31 December 2011  gives 1
                         d = 1 January 2000  gives 1
+                        d = 29 February 2000  gives 1
+                        d = 28 February 2000  gives 1
+                        d = 1 March 2000  gives 1
                         d = 28 February 1900  gives 1
                         d = 29 February 0  gives 1
                         d = 31 December -1  gives 1
@@ -36,12 +41,16 @@ l4 coverage  tests-cli/fixtures/coverage-dates/prelude-ladder.l4
                         d = 15 January 2025  gives FALSE
                         d = 31 January 2025  gives FALSE
                         d = 1 January 2000  gives FALSE
+                        d = 1 January 2024  gives FALSE
+                        d = 1 January 0  gives FALSE
     F  F    witnessed   d = 31 December 2012  gives FALSE
                         d = 29 February 2024  gives FALSE
                         d = 31 December 2025  gives FALSE
-                        d = 28 February 1900  gives FALSE
-                        d = 29 February 0  gives FALSE
-                        d = 31 December -1  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+                        d = 28 February 2023  gives FALSE
+                        d = 1 March 2023  gives FALSE
     the edge of c1
       d = 1 January 2013  T  gives TRUE
       d = 2 January 2013  F  gives FALSE

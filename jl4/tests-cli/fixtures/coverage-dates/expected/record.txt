@@ -4,38 +4,38 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
     c1  m's `heard on` AT LEAST m's `the filing`'s `filed on`  16:3
     c2  m's `the filing`'s `fee` GREATER THAN 100  17:7
     c1 c2
-    T  T    witnessed   m = Matter OF (Filing OF 29 February 2024, 101), 31 December 2025  gives TRUE
-                        m = Matter OF (Filing OF 28 February 1900, 101), 29 February 2024  gives TRUE
-                        m = Matter OF (Filing OF 29 February 0, 101), 1 January 2000  gives TRUE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 15 January 2025  gives TRUE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 31 January 2025  gives TRUE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 31 December 2025  gives TRUE
-                        m = Matter OF (Filing OF 31 December 2025, 101), 31 December 2025  gives TRUE
-                        m = Matter OF (Filing OF 29 February 2024, 101), 15 January 2025  gives TRUE
+    T  T    witnessed   m = Matter OF (Filing OF 29 February 2024, 101), 1 March 2024  gives TRUE
+                        m = Matter OF (Filing OF 31 December -1, 101), 31 December 2023  gives TRUE
+                        m = Matter OF (Filing OF 28 February 1900, 101), 28 February 2023  gives TRUE
+                        m = Matter OF (Filing OF 28 February -1, 101), 1 January 2024  gives TRUE
+                        m = Matter OF (Filing OF 29 February 0, 101), 1 March 2000  gives TRUE
+                        m = Matter OF (Filing OF 29 February 2000, 101), 31 December 2025  gives TRUE
+                        m = Matter OF (Filing OF 28 February 2023, 101), 1 January 2024  gives TRUE
+                        m = Matter OF (Filing OF 1 March 1900, 101), 1 January 2000  gives TRUE
     T  F    witnessed   m = Matter OF (Filing OF 15 January 2025, 0), 15 January 2025  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 31 January 2025  gives FALSE
-                        m = Matter OF (Filing OF 29 February 2024, 100), 31 January 2025  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 31 December 2025  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 99), 31 December 2025  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 100), 15 January 2025  gives FALSE
-                        m = Matter OF (Filing OF 1 January 2000, 0), 15 January 2025  gives FALSE
                         m = Matter OF (Filing OF 15 January 2025, 100), 31 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 29 February 2024, 100), 31 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 29 February 2024, 100), 15 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 15 January 2025, 99), 31 December 2025  gives FALSE
+                        m = Matter OF (Filing OF 15 January 2025, 0), 31 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 15 January 2025, 100), 15 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 29 February 2024, 100), 29 February 2024  gives FALSE
     F  T    witnessed   m = Matter OF (Filing OF 15 January 2025, 101), 28 February 1900  gives FALSE
                         m = Matter OF (Filing OF 31 December 2025, 101), 29 February 0  gives FALSE
-                        m = Matter OF (Filing OF 31 January 2025, 101), 15 January 2025  gives FALSE
+                        m = Matter OF (Filing OF 31 January 2025, 101), 28 February 2000  gives FALSE
+                        m = Matter OF (Filing OF 1 March 2024, 101), 29 February -4  gives FALSE
                         m = Matter OF (Filing OF 1 January 2000, 101), 29 February 0  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 29 February 2024  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 1 January 2000  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 29 February 0  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 101), 31 December -1  gives FALSE
+                        m = Matter OF (Filing OF 1 January 2024, 101), 31 December -1  gives FALSE
+                        m = Matter OF (Filing OF 28 February 2024, 101), 1 January 0  gives FALSE
+                        m = Matter OF (Filing OF 1 March 2023, 101), 1 March 2000  gives FALSE
     F  F    witnessed   m = Matter OF (Filing OF 15 January 2025, 0), 29 February 2024  gives FALSE
                         m = Matter OF (Filing OF 15 January 2025, 100), 29 February 2024  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 1 January 2000  gives FALSE
                         m = Matter OF (Filing OF 31 January 2025, 99), 1 January 2000  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 28 February 1900  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 29 February 0  gives FALSE
-                        m = Matter OF (Filing OF 15 January 2025, 0), 31 December -1  gives FALSE
                         m = Matter OF (Filing OF 29 February 2024, 0), 31 December -1  gives FALSE
+                        m = Matter OF (Filing OF 29 February 2024, 99), 1 January 0  gives FALSE
+                        m = Matter OF (Filing OF 31 January 2025, 0), 1 March 2023  gives FALSE
+                        m = Matter OF (Filing OF 31 January 2025, 100), 1 January 2024  gives FALSE
+                        m = Matter OF (Filing OF 29 February 2000, 0), 1 March 1900  gives FALSE
     the edge of c1
       m = Matter OF (Filing OF 15 January 2025, 0), 15 January 2025  T  gives FALSE
       m = Matter OF (Filing OF 16 January 2025, 0), 15 January 2025  F  gives FALSE
@@ -64,6 +64,8 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
                                  s = Open OF 29 February 2024  gives TRUE
                                  s = Open OF 31 January 2025  gives TRUE
                                  s = Open OF 31 December 2025  gives TRUE
+                                 s = Open OF 28 February 2024  gives TRUE
+                                 s = Open OF 1 March 2024  gives TRUE
     T  F  T  T  T    impossible
     T  F  T  T  F    impossible
     T  F  T  F  T    impossible
@@ -74,6 +76,9 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
     T  F  F  F  F    impossible
     T  F  F  –  –    witnessed   s = Open OF 31 December 2019  gives FALSE
                                  s = Open OF 1 January 2000  gives FALSE
+                                 s = Open OF 29 February 2000  gives FALSE
+                                 s = Open OF 28 February 2000  gives FALSE
+                                 s = Open OF 1 March 2000  gives FALSE
                                  s = Open OF 28 February 1900  gives FALSE
                                  s = Open OF 29 February 0  gives FALSE
                                  s = Open OF 31 December -1  gives FALSE
@@ -112,19 +117,19 @@ l4 coverage  tests-cli/fixtures/coverage-dates/record.l4
     F  –  T  F  T    witnessed   s = Closed OF 29 February 2024, 4  gives FALSE
                                  s = Closed OF 31 January 2025, 2020  gives FALSE
                                  s = Closed OF 31 December 2025, 2019  gives FALSE
+                                 s = Closed OF 28 February 2024, 2020  gives FALSE
+                                 s = Closed OF 1 March 2024, 2019  gives FALSE
+                                 s = Closed OF 28 February 2023, 2021  gives FALSE
                                  s = Closed OF 2 January 2020, 4  gives FALSE
                                  s = Closed OF 2 January 2020, 2020  gives FALSE
-                                 s = Closed OF 2 January 2020, 2019  gives FALSE
-                                 s = Closed OF 2 January 2020, 2021  gives FALSE
-                                 s = Closed OF 15 January 2025, 4  gives FALSE
     F  –  T  F  F    witnessed   s = Closed OF 2 January 2020, 2  gives FALSE
                                  s = Closed OF 15 January 2025, 3  gives FALSE
                                  s = Closed OF 2 January 2020, 0  gives FALSE
                                  s = Closed OF 2 January 2020, 1  gives FALSE
+                                 s = Closed OF 1 March 2023, 0  gives FALSE
                                  s = Closed OF 2 January 2020, 3  gives FALSE
-                                 s = Closed OF 15 January 2025, 0  gives FALSE
-                                 s = Closed OF 15 January 2025, 1  gives FALSE
-                                 s = Closed OF 15 January 2025, 2  gives FALSE
+                                 s = Closed OF 31 December 2023, 1  gives FALSE
+                                 s = Closed OF 1 January 2024, 2  gives FALSE
     –  the condition has no value there: it raises, REFUSEs, or is about what is not there
     the edge of c2
       s = Open OF 31 December 2019  F  gives FALSE
