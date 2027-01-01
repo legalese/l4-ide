@@ -219,7 +219,8 @@ One that does is `unknown`, and the line says which and where:
 
 The advice is to move the value out of the rule: let the rule take the length of a name as an input, for example, and not work it out.
 
-A claim whose rules read a setting of the computer it runs on, with `ENV`, may have another answer on another computer, and its line says so.
+A claim whose rules read a setting of the computer it runs on, with `ENV`, may have another answer on another computer.
+Where the evaluator gave the answer, its line says so and names the setting; a proof holds whatever the setting is.
 
 ## Dates
 

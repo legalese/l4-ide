@@ -317,8 +317,10 @@ reportOf cfg inp lowered answers =
  where
   directives = _foldNodeType (: []) inp.loaded.checked.module' :: [Directive Resolved]
 
--- | A verdict that the evaluator had a hand in says so where what was asked
--- about uses @ENV@: the answer may be this machine's and not the file's.
+-- | A verdict that the evaluator gave says so where what was asked about uses
+-- @ENV@: the answer may be this machine's and not the file's. A proof is the
+-- solver's, which takes what @ENV@ gives as any text at all, so it holds on
+-- every machine and says nothing of this one.
 sayingEnv :: ProveInputs -> Question -> Verdict -> Verdict
 sayingEnv inp q verdict = case envReads modules q.expr of
   [] -> verdict
@@ -328,7 +330,7 @@ sayingEnv inp q verdict = case envReads modules q.expr of
     in case verdict of
       Refuted cex said -> Refuted cex (after said)
       Evaluated o said -> Evaluated o (after said)
-      Proved c -> Proved c { usesEnv = Just note }
+      Proved _ -> verdict
       Partial c limits beyond -> Partial c { usesEnv = Just note } limits beyond
       Unknown {} -> verdict
       Defect _ -> verdict

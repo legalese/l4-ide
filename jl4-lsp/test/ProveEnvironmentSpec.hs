@@ -67,10 +67,9 @@ spec = describe "an answer about something that uses ENV" do
       T.unpack out `shouldContain` T.unpack said
       T.unpack out `shouldContain` name
 
-  it "is said of an #ASSERT that holds, and of a proof" do
-    flip mapM_ [held, proved] \v -> do
-      report <- reportOn "prove-env-held" source [v]
-      flip mapM_ (shown report) \out -> T.unpack out `shouldContain` T.unpack said
+  it "is said of an #ASSERT that holds" do
+    report <- reportOn "prove-env-held" source [held]
+    flip mapM_ (shown report) \out -> T.unpack out `shouldContain` T.unpack said
 
   it "is said where ENV is in an imported file, or its name is worked out" do
     _ <- checkSource "prove-env-lib" (T.unlines reader)
@@ -81,6 +80,10 @@ spec = describe "an answer about something that uses ENV" do
       ["ASSUME x IS A STRING", "", "#ASSERT ENV x EQUALS NOTHING"] [refuted]
     flip mapM_ (shown computed) \out ->
       T.unpack out `shouldContain` "which reads a variable whose name the file works out there"
+
+  it "is not said of a proof, which holds whatever the environment" do
+    report <- reportOn "prove-env-proof" source [proved]
+    flip mapM_ (shown report) \out -> T.unpack out `shouldNotContain` "environment"
 
   it "is not said of one that uses none" do
     report <- reportOn "prove-env-none" (reader <> ["", "#ASSERT 1 EQUALS 1", "#ASSERT 2 EQUALS 2"]) [held, proved]
