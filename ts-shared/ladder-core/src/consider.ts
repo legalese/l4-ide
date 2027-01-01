@@ -41,6 +41,13 @@ export const and3 = (a: UBoolValue, b: UBoolValue): UBoolValue =>
       ? "TrueV"
       : "UnknownV";
 
+export const or3 = (a: UBoolValue, b: UBoolValue): UBoolValue =>
+  a === "TrueV" || b === "TrueV"
+    ? "TrueV"
+    : a === "FalseV" && b === "FalseV"
+      ? "FalseV"
+      : "UnknownV";
+
 export const not3 = (a: UBoolValue): UBoolValue =>
   a === "TrueV" ? "FalseV" : a === "FalseV" ? "TrueV" : "UnknownV";
 

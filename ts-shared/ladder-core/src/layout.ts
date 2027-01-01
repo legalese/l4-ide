@@ -27,11 +27,19 @@ import type {
   UBoolValue,
   Flow,
   Implies,
+  Inert,
+  ClickAct,
   Grounding,
   LeafWrap,
   Orient,
 } from "./types.js";
-import type { Verdict } from "@repo/boolean-analysis";
+import {
+  isConnective,
+  nodeValues,
+  readTree,
+  takesValue,
+  type TreeReading,
+} from "./values.js";
 
 /**
  * The kernel's geometry, injected (DESIGN §3.2). TextMetrics was always
@@ -233,74 +241,10 @@ function renderState(ctx: Ctx, id: NodeId): State {
   );
 }
 
-/** Three-valued evaluation with per-node OVERRIDE (pins): a node listed in `val`
- *  takes that value opaquely (children not consulted); otherwise groups derive from
- *  operative children and leaves are unknown / constant. Fills `out` for every id. */
-function nodeValue(
-  e: IRExpr,
-  val: ReadonlyMap<NodeId, UBoolValue>,
-  out: Map<NodeId, UBoolValue>,
-): UBoolValue {
-  let v: UBoolValue;
-  if (e.$type === "And" || e.$type === "Or") {
-    const kids = e.args
-      .map((a) => nodeValue(a, val, out))
-      .filter((_, i) => isOperative(e.args[i]));
-    if (val.has(e.id)) v = val.get(e.id)!;
-    else if (e.$type === "And")
-      v = kids.some((k) => k === "FalseV")
-        ? "FalseV"
-        : kids.every((k) => k === "TrueV")
-          ? "TrueV"
-          : "UnknownV";
-    else
-      v = kids.some((k) => k === "TrueV")
-        ? "TrueV"
-        : kids.every((k) => k === "FalseV")
-          ? "FalseV"
-          : "UnknownV";
-  } else if (e.$type === "Not") {
-    const c = nodeValue(e.negand, val, out);
-    v = val.has(e.id)
-      ? val.get(e.id)!
-      : c === "TrueV"
-        ? "FalseV"
-        : c === "FalseV"
-          ? "TrueV"
-          : "UnknownV";
-  } else if (e.$type === "Implies") {
-    // P → Q, three-valued (DESIGN §25). Note it is TRUE when the scope is FALSE —
-    // vacuously — and that is correct; L4's #EVAL says so too. The picture, not the
-    // logic, is what must distinguish "true because satisfied" from "true because
-    // never reached" (§25.3), and it does that with the lamps (§25.4).
-    const p = nodeValue(e.scope, val, out);
-    const q = nodeValue(e.requirement, val, out);
-    v = val.has(e.id)
-      ? val.get(e.id)!
-      : p === "FalseV" || q === "TrueV"
-        ? "TrueV"
-        : p === "TrueV" && q === "FalseV"
-          ? "FalseV"
-          : "UnknownV";
-  } else if (e.$type === "InertE") {
-    v = "TrueV"; // inert conducts (identity); nominal, excluded from derivation
-  } else {
-    v = val.has(e.id)
-      ? val.get(e.id)!
-      : e.$type === "TrueE"
-        ? "TrueV"
-        : e.$type === "FalseE"
-          ? "FalseV"
-          : "UnknownV";
-  }
-  out.set(e.id, v);
-  return v;
-}
-
-/** An ATOM — a leaf the reader could actually answer. Grounding reaches these and
- *  nothing else: groups derive, and constants are already settled. */
-const isAtom = (e: IRExpr): boolean =>
-  e.$type === "UBoolVar" || e.$type === "App";
+/** An ATOM — a leaf the reader could actually answer (`takesValue`). Grounding reaches these
+ *  and nothing else: groups derive, constants are already settled, and a leaf that can only
+ *  refuse has no answer to assume. */
+const isAtom = (e: IRExpr): boolean => isLeafKind(e) && takesValue(e);
 
 /** Every node in the tree, once, in source order. */
 function allNodes(e: IRExpr, out: IRExpr[] = []): IRExpr[] {
@@ -349,21 +293,19 @@ function effectiveValuation(vs: ViewSpec): ReadonlyMap<NodeId, UBoolValue> {
 function groundValues(
   body: IRExpr,
   valuation: ReadonlyMap<NodeId, UBoolValue>,
-  honest: Map<NodeId, UBoolValue>,
+  honest: TreeReading,
   grounding: Grounding,
-): { values: Map<NodeId, UBoolValue>; assumed: Set<NodeId> } {
-  if (grounding === "none") return { values: honest, assumed: new Set() };
+): { reading: TreeReading; assumed: Set<NodeId> } {
+  if (grounding === "none") return { reading: honest, assumed: new Set() };
   const fill: UBoolValue = grounding === "closed" ? "FalseV" : "TrueV";
   const assumed = new Set<NodeId>();
   const seed = new Map(valuation);
   for (const n of allNodes(body))
-    if (isAtom(n) && honest.get(n.id) === "UnknownV") {
+    if (isAtom(n) && honest.values.get(n.id) === "UnknownV") {
       seed.set(n.id, fill);
       assumed.add(n.id);
     }
-  const values = new Map<NodeId, UBoolValue>();
-  nodeValue(body, seed, values);
-  return { values, assumed };
+  return { reading: readTree(body, seed), assumed };
 }
 
 /** Which lamp is lit (DESIGN §25.4). The whole verdict, in two booleans.
@@ -389,140 +331,47 @@ function lampsFor(
   };
 }
 
-/**
- * The verdict for a decision, from its top-level shape and a valuation (§E1/S9, DESIGN §25f).
- *
- * This is the PICTURE's verdict: it reads the same three-valued node values the render draws
- * (`nodeValue`), so it says exactly what the ladder shows. That makes it the right thing for
- * the IDE header, for print, and for any headless context — and it means it can be computed
- * without a BDD engine, which is why it lives in the drawing core and not in `boolean-analysis`.
- *
- *   no seam (body is not an Implies): the function's own value — TrueV `Holds`, FalseV
- *     `Fails`, else `Undetermined`.
- *   seam, scope FALSE:      `NotApplicable`   — the rule never bit; the function is vacuously
- *                                               TRUE, and that TRUE is not compliance.
- *   seam, scope UNKNOWN:    `Undetermined`    — even if the requirement is already met and the
- *                                               function is settled TRUE, we do not know WHICH
- *                                               true it is (N/A vs complies).
- *   seam, scope TRUE + req TRUE:    `Complies`
- *   seam, scope TRUE + req FALSE:   `InBreach`
- *   seam, scope TRUE + req UNKNOWN: `Undetermined`
- *
- * **Relationship to `BooleanDecisionQuery.verdictOf` (the wizard's engine): SOUND, not COMPLETE.**
- * Wherever the picture's Kleene evaluation is determinate, the two agree row-for-row — and the
- * §25f rows are exactly there, so the header never commits the N/A-vs-complies error. They part
- * on ONE thing: `verdictOf` reduces with an ROBDD and so recognises boolean identities across
- * repeated propositions (`a ∨ ¬a` ⇒ TRUE, `a ∧ ¬a` ⇒ FALSE) even while `a` is unknown; `nodeValue`
- * evaluates each occurrence independently and leaves such a subtree `UnknownV`. So on a
- * tautological/contradictory subformula with an unknown atom, `verdictFor` is conservatively
- * `Undetermined` where `verdictOf` would settle. This is SOUND — every *definite* verdict here
- * is correct; the imprecision is always toward `Undetermined`, never toward a wrong Complies /
- * InBreach / NotApplicable — and it is faithful to the grey the ladder actually draws for that
- * unresolved subtree. A caller that needs the sharper reduced verdict (the wizard does, to avoid
- * asking a redundant question) should read it off the query engine; a caller annotating the
- * picture wants this. The boundary is pinned in `verdict.test.ts`.
- *
- * `valuation` is the same map `layout` takes (`ViewSpec.valuation`): positional per-node
- * pins/values, three-valued-evaluated through the tree exactly as the render is.
- *
- * **Pass `reading` whenever the picture beside it has a knob turned.** "Says exactly what
- * the ladder shows" is the whole contract, and it is false the moment the two evaluate under
- * different epistemics: a header reading `Undetermined` above two lit lamps is worse than no
- * header. The fields mirror `ViewSpec` exactly, and omitting `reading` is the honest Kleene
- * default, so existing callers keep their behaviour unchanged.
- */
-export function verdictFor(
-  fn: FunDecl,
-  valuation: ReadonlyMap<NodeId, UBoolValue>,
-  reading: {
-    grounding?: Grounding;
-    defaults?: ReadonlyMap<NodeId, UBoolValue>;
-    respectDefaults?: boolean;
-  } = {},
-): Verdict {
-  const { grounding = "none", defaults, respectDefaults = true } = reading;
-  let eff = valuation;
-  if (respectDefaults && defaults?.size) {
-    const merged = new Map(defaults);
-    for (const [id, v] of valuation) merged.set(id, v); // an answer beats a presumption
-    eff = merged;
-  }
-  const honest = new Map<NodeId, UBoolValue>();
-  nodeValue(fn.body, eff, honest);
-  const values = groundValues(fn.body, eff, honest, grounding).values;
-  const body = fn.body;
-  if (body.$type !== "Implies") {
-    const v = values.get(body.id);
-    return v === "TrueV" ? "Holds" : v === "FalseV" ? "Fails" : "Undetermined";
-  }
-  const scope = values.get(body.scope.id);
-  if (scope === "FalseV") return "NotApplicable";
-  if (scope !== "TrueV") return "Undetermined"; // unknown scope: verdict not settled
-  const req = values.get(body.requirement.id);
-  return req === "TrueV"
-    ? "Complies"
-    : req === "FalseV"
-      ? "InBreach"
-      : "Undetermined";
-}
-
 interface Energ {
   inE: boolean;
   outE: boolean;
 }
 
-/** Current-flow propagation from the source (DESIGN §20). A node CONDUCTS when its
- *  value is TRUE (inert conducts trivially); energization (current reaches a port)
- *  flows top-down — a series stops at the first non-conducting child; an OR's output
- *  closes iff some branch conducts. Fills `em` for every node id.
- *
- *  `overrides` holds the ids that carry a value of their own in the valuation the layout
- *  reads (after `dropOpenPanels`). An AND or OR among them is an override (DESIGN §19): it
- *  conducts by its own value, as a leaf does, and its children are still energized for
- *  their own entries but do not decide its output. Without this a folded call answered
- *  "as a whole" turned its box green while the circuit followed the hidden contents. */
+/** Current-flow propagation from the source (DESIGN §20). A node passes current on iff
+ *  current reaches it and it is TRUE, whatever it is: a leaf, a group by its parts or by a
+ *  value of its own (DESIGN §19), words of the text by what they count as where they were
+ *  written. So the circuit is made end to end exactly when the rule's own value is TRUE.
+ *  Energization (current reaches a port) flows top-down: a series stops at the first part
+ *  that does not conduct, and every branch of an OR sees the OR's input, down to the first
+ *  branch where evaluation refuses or may refuse; L4 does not get past that one, so no
+ *  current is drawn into the branches after it. Fills `em` for every node id. */
 function energize(
   e: IRExpr,
   inE: boolean,
-  values: Map<NodeId, UBoolValue>,
+  reading: TreeReading,
   em: Map<NodeId, Energ>,
-  overrides: ReadonlyMap<NodeId, UBoolValue>,
 ): void {
-  const conducts = (n: IRExpr) =>
-    n.$type === "InertE" ? true : values.get(n.id) === "TrueV";
-  let outE: boolean;
   if (e.$type === "And") {
     let cur = inE;
     for (const a of e.args) {
-      energize(a, cur, values, em, overrides);
+      energize(a, cur, reading, em);
       cur = em.get(a.id)!.outE; // current after this child (false past the first non-conductor)
     }
-    outE = overrides.has(e.id) ? inE && conducts(e) : e.args.length ? cur : inE;
   } else if (e.$type === "Or") {
-    let any = false;
+    let cur = inE;
     for (const a of e.args) {
-      if (a.$type === "InertE") {
-        em.set(a.id, { inE, outE: inE });
-        continue;
-      }
-      energize(a, inE, values, em, overrides); // every operative branch sees the OR's input
-      if (em.get(a.id)!.outE) any = true;
+      energize(a, cur, reading, em);
+      if (reading.refuses.get(a.id) !== "FalseV") cur = false;
     }
-    outE = inE && (overrides.has(e.id) ? conducts(e) : any);
   } else if (e.$type === "Not") {
-    energize(e.negand, inE, values, em, overrides);
-    outE = inE && values.get(e.id) === "TrueV";
+    energize(e.negand, inE, reading, em);
   } else if (e.$type === "Implies") {
     // The scope sees the rule's own input. The requirement sees current ONLY IF the
     // scope conducts — which is exactly why vacuity needs no bypass: when the scope
     // is open, nothing downstream is energized and NEITHER lamp lights (§25.4).
-    energize(e.scope, inE, values, em, overrides);
-    energize(e.requirement, em.get(e.scope.id)!.outE, values, em, overrides);
-    outE = inE && values.get(e.id) === "TrueV"; // the node's own truth (¬P ∨ Q)
-  } else {
-    outE = inE && conducts(e);
+    energize(e.scope, inE, reading, em);
+    energize(e.requirement, em.get(e.scope.id)!.outE, reading, em);
   }
-  em.set(e.id, { inE, outE });
+  em.set(e.id, { inE, outE: inE && reading.values.get(e.id) === "TrueV" });
 }
 
 /** Does a node contribute LOCAL closure (a real closed contact)? Inert pass-throughs
@@ -584,11 +433,13 @@ function flowFor(
   return local ? "streamer" : "open";
 }
 
-/** Leading run of inert text = the group's Pre / heading. */
-function leadingInert(args: readonly IRExpr[]): string | undefined {
+/** Leading run of inert text = the group's Pre / heading. In an OR only the words that count
+ *  as FALSE are one (`isConnective`); words that count as TRUE are a branch. */
+function leadingInert(e: And | Or): string | undefined {
   const lead: string[] = [];
-  for (const a of args) {
-    if (a.$type === "InertE") lead.push(a.text);
+  for (const a of e.args) {
+    if (e.$type === "Or" ? isConnective(a) : a.$type === "InertE")
+      lead.push((a as Inert).text);
     else break;
   }
   return lead.length ? lead.join(" ") : undefined;
@@ -598,9 +449,11 @@ function leadingInert(args: readonly IRExpr[]): string | undefined {
  *  synthesized. The explicit/Pre branches answer "does the IR need a way to label
  *  a subtree?" (DESIGN §16.1). */
 function foldLabel(e: And | Or): string {
-  const explicit = e.label ?? leadingInert(e.args);
+  const explicit = e.label ?? leadingInert(e);
   if (explicit) return explicit;
-  const n = e.args.filter(isOperative).length;
+  const n = e.args.filter((a) =>
+    e.$type === "Or" ? !isConnective(a) : isOperative(a),
+  ).length;
   return e.$type === "And" ? `ALL of ${n}` : `ANY of ${n}`;
 }
 
@@ -728,8 +581,16 @@ function leafBox(
   tag?: { text: string; kind: "typically" | "assumed" },
   /** Word-wrap the label of a LEAF (`ViewSpec.leafWrap`); a placeholder never wraps. */
   wrap?: LeafWrap,
+  /** A box that takes no value (`takesValue`: a constant, a refusal) has no act, so nothing
+   *  offers to answer it. A folded group that takes none still opens when it is clicked. */
+  answerable = true,
 ): Measured {
   const { FONT, PAD_X, PAD_Y, CARET_PAD, TAG_RISE } = k;
+  const act: { act?: ClickAct } = answerable
+    ? { act: { t: "value", id } }
+    : role === "placeholder"
+      ? { act: { t: "fold", id } }
+      : {};
   const caretW = role === "placeholder" ? tm.width("▸", FONT) + CARET_PAD : 0;
   // `lines` is set only when the label wrapped; everything below that reads it is then the
   // old arithmetic with one line replaced by several, so an unwrapped box is as it was.
@@ -767,7 +628,7 @@ function leafBox(
         role,
         state,
         tentative: tentative || undefined,
-        act: { t: "value", id },
+        ...act,
       });
       if (role === "placeholder")
         out.push({
@@ -788,7 +649,7 @@ function leafBox(
         id,
         // The words are the box for clicking: the label is a sibling of the rect, not a child,
         // so delegation (`closest("[data-value]")`) misses a click on it unless it carries the act.
-        act: { t: "value", id },
+        ...act,
         // A wrapped label stays ONE text, centred on the box, and says how it breaks.
         ...(lines ? { lines, pitch: lineH } : {}),
       });
@@ -1180,6 +1041,7 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
       declared || assumed || withheld,
       tag,
       leafWrapOf(ctx),
+      takesValue(e),
     );
   }
 
@@ -1191,6 +1053,10 @@ function measure(e: IRExpr, ctx: Ctx): Measured {
       "placeholder",
       tm,
       k,
+      false,
+      undefined,
+      undefined,
+      takesValue(e),
     );
   }
 
@@ -1481,6 +1347,9 @@ function measureAnd(e: And, ctx: Ctx): Measured {
  *  A DISJUNCTIVE MEDIAL inert (an inert BETWEEN two rungs, e.g. "or") just sits
  *  unboxed, centered in the gap between the boxes — the gap only widens if the text
  *  needs the room (DESIGN §17). Not connected to the buses; it carries no current.
+ *  Words that count as TRUE (`inertValue`: a rewriting of the rule put them here, or they are
+ *  a whole alternative) are not that: the OR holds by them, so they are a branch of their
+ *  own, text on a wire that conducts.
  *
  *  A rung that draws a TAG above its box (`Measured.tagBand`: the otiose tag of an
  *  ELIMINABLE leaf) has to keep it clear of what sits above it. Under a medial inert the
@@ -1494,17 +1363,17 @@ function measureOr(e: Or, ctx: Ctx): Measured {
   const { tm } = ctx;
   const { FONT, INERT_PAD, GAP_PARALLEL, BUS_PAD, HEAD_PAD, HEAD_DROP } = ctx.k;
   const lineH = tm.lineHeight(FONT);
-  const head = leadingInert(e.args);
+  const head = leadingInert(e);
   // drop the leading inert run (the heading); fold the remaining inerts into the
   // gaps between the operative rungs they sit between.
   let start = 0;
-  while (start < e.args.length && e.args[start].$type === "InertE") start++;
+  while (start < e.args.length && isConnective(e.args[start])) start++;
 
   const rungs: { node: IRExpr; m: Measured }[] = [];
   const gapLabel: (string | null)[] = []; // gapLabel[k] = inert between rung k and k+1
   let pending: string[] = [];
   for (const it of e.args.slice(start)) {
-    if (it.$type === "InertE") {
+    if (isConnective(it)) {
       pending.push(it.text);
     } else {
       if (rungs.length >= 1)
@@ -1566,8 +1435,6 @@ function measureOr(e: Or, ctx: Ctx): Measured {
       const groupIn: Pt = { x: leftX, y: centerY };
       const groupOut: Pt = { x: rightX, y: centerY };
       let y = top;
-      // the leader reaches the fan iff the OR's input is energized (DESIGN §20)
-      const leaderIn = !!ctx.em?.get(e.id)?.inE;
       // Place every branch first, each into its own buffer, so the fan can be routed
       // knowing where all of them are; the buffers go out in the old order, so the
       // drawing order (and every scene that does not collide) is unchanged.
@@ -1608,6 +1475,9 @@ function measureOr(e: Or, ctx: Ctx): Measured {
         const fold = { t: "fold", id: e.id } as const;
         const local = trueConducts(ctx.gvalues, node); // this branch is a closed contact
         const tentative = provisionalConducts(ctx, node); // …on a rebuttable presumption (§22)
+        // the leader reaches a branch iff the OR's input is energized (DESIGN §20) and no
+        // branch before it refuses
+        const leaderIn = !!ctx.em?.get(node.id)?.inE;
         const leaderOut = !!ctx.em?.get(node.id)?.outE;
         const inFlow = flowFor(ctx.em, leaderIn, local, tentative);
         const outFlow = flowFor(ctx.em, leaderOut, local, tentative);
@@ -1625,6 +1495,16 @@ function measureOr(e: Or, ctx: Ctx): Measured {
         outCurve.act = fold;
         outCurve.flow = outFlow;
         out.push(outCurve);
+        // the wire under a branch that is words of the text, as in a series
+        if (node.$type === "InertE" && ctx.vs.connectiveStyle !== "on-wire")
+          out.push({
+            kind: "wire",
+            path: [p.inPort, p.outPort],
+            role: "rung",
+            state: "inert",
+            act: fold,
+            flow: outFlow,
+          });
         if (lanes && p.inPort.x > laneIn.x)
           out.push({
             kind: "wire",
@@ -1919,23 +1799,23 @@ export function layout(
   // An override on an OPEN call panel is set aside (see `dropOpenPanels`).
   const open = openPanelIds(fn.body, vs.foldSet);
   const valuation = dropOpenPanels(effectiveValuation(vs), open);
-  const values = new Map<NodeId, UBoolValue>();
-  nodeValue(fn.body, valuation, values);
-  const { values: gvalues, assumed } = groundValues(
+  const honest = readTree(fn.body, valuation);
+  const values = honest.values;
+  const { reading, assumed } = groundValues(
     fn.body,
     valuation,
-    values,
+    honest,
     vs.grounding,
   );
+  const gvalues = reading.values;
   // …and once more on `valuation` ALONE, which is the yardstick `provisionalConducts`
   // measures against. Cheap (one more three-valued walk) and it is the only formulation
   // that catches an assumption contributing through a NOT or through vacuity.
-  const strict = new Map<NodeId, UBoolValue>();
-  nodeValue(fn.body, dropOpenPanels(vs.valuation, open), strict);
+  const strict = nodeValues(fn.body, dropOpenPanels(vs.valuation, open));
   const em = vs.showCurrent ? new Map<NodeId, Energ>() : null;
   // Current flows under the READING, not under the bare facts — that is what makes the
   // knob visible at all. Render state below still reads `values`.
-  if (em) energize(fn.body, true, gvalues, em, valuation);
+  if (em) energize(fn.body, true, reading, em);
   const ctx: Ctx = {
     vs,
     tm,

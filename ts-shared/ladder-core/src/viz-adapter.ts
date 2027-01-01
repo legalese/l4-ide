@@ -113,6 +113,8 @@ interface Sink {
   readonly uniqueByNode: Map<NodeId, Unique>;
   readonly atomIdByNode: Map<NodeId, string>;
   readonly chipsByConsider: Map<NodeId, NodeId[]>;
+  /** Why evaluation can only refuse at a leaf, by the leaf's `unique` (`FunDecl.refusals`). */
+  readonly refusals: ReadonlyMap<Unique, string>;
   /** Node ids already decoded (expand mode only — see `convert`). */
   readonly seen: Set<NodeId>;
   /** The next id free for a node the adapter adds itself (a CONSIDER's lanes and heading):
@@ -120,7 +122,12 @@ interface Sink {
   next: NodeId;
 }
 
-const emptySink = (opts: FromVizOpts, wire: unknown): Sink => ({
+const emptySink = (
+  opts: FromVizOpts,
+  wire: unknown,
+  refusals: VizFunDecl["refusals"] = [],
+): Sink => ({
+  refusals: new Map(refusals.map((r) => [r.unique, r.reason])),
   calls: opts.calls ?? "leaf",
   valuation: new Map(),
   provenance: new Map(),
@@ -191,7 +198,7 @@ export function fromVizFunDecl(
   viz: VizFunDecl,
   opts: FromVizOpts = {},
 ): DecodedViz {
-  const sink = emptySink(opts, viz);
+  const sink = emptySink(opts, viz, viz.refusals);
   const body = convert(viz.body, sink);
   const fn: FunDecl = {
     id: viz.id.id,
@@ -337,6 +344,12 @@ function callPanel(
   };
 }
 
+/** `Leaf.refuses`, for a leaf the wire says evaluation can only refuse at. */
+function refusalOf(unique: Unique, sink: Sink): { refuses?: string } {
+  const refuses = sink.refusals.get(unique);
+  return refuses === undefined ? {} : { refuses };
+}
+
 function convert(e: VizIRExpr, sink: Sink): IRExpr {
   const { valuation, provenance } = sink;
   // An expansion merges a second run of server ids into one tree. If the server ever broke
@@ -423,6 +436,7 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         unique: e.name.unique,
         canInline: e.canInline,
         ...(e.phrase ? { phrase: e.phrase } : {}),
+        ...refusalOf(e.name.unique, sink),
       };
       return leaf;
     }
@@ -438,6 +452,7 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         id: e.id.id,
         label: e.fnName.label,
         atomId: e.atomId,
+        ...refusalOf(e.fnName.unique, sink),
       };
       return leaf;
     }

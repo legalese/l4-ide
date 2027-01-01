@@ -12,17 +12,21 @@
 export * from "./types.js";
 export { layout, estimateMetrics, PIXEL_GEOMETRY } from "./layout.js";
 export type { Geometry, Lamps } from "./layout.js";
-/** `verdictFor` is the one in `values.ts`, which reads a CONSIDER drawn as a switch by
- *  `considerOutcome`; `layout.ts` keeps its own copy for the Scene's lamps. */
+/** The reading of a tree (`values.ts`): the Scene's ink, its current and its lamps are read
+ *  off the same functions as the verdict. */
 export {
   nodeValues,
+  readTree,
+  inertValue,
+  isConnective,
+  takesValue,
   lanesOf,
   considerOf,
   verdictFor,
   stopsFor,
 } from "./values.js";
-export type { Stop } from "./values.js";
-export { considerOutcome, and3, not3 } from "./consider.js";
+export type { Stop, TreeReading } from "./values.js";
+export { considerOutcome, and3, or3, not3 } from "./consider.js";
 export type { ConsiderKind, ConsiderOutcome } from "./consider.js";
 /** The verdict vocabulary is defined ONCE, in `@repo/boolean-analysis` (the "what a
  *  wizard may tell a user" module), and re-exported here so ladder-core's `verdictFor`

@@ -112,11 +112,23 @@ export const IRNode = Schema.Struct({
      IR node for Ladder viz
 ********************************/
 
+/** A leaf that evaluation can only refuse at, and the reason it refuses with: a
+ *  `REFUSE "…"`, or the bare name of a rule that always refuses. */
+export interface LeafRefusal {
+  /** The leaf's `name.unique`, which every box of that leaf in the drawing has. */
+  readonly unique: Unique
+  readonly reason: string
+}
+
 export interface FunDecl extends IRNode {
   readonly $type: 'FunDecl'
   readonly name: Name
   readonly params: readonly Name[] // TODO: Will worry about adding type info later
   readonly body: IRExpr
+  /** The leaves of `body`, and of the expansions in it, that evaluation can only refuse at.
+   *  Such a leaf is not a question: it has no value and takes no answer. Absent when the
+   *  drawing has none, and from older servers. */
+  readonly refusals?: readonly LeafRefusal[]
   /** The DECIDE's head as written, its arguments in place (`a \`is before\` b`),
    *  on one line; an input only the GIVEN names follows as `OF input`. Absent from older
    *  servers. */
@@ -350,12 +362,18 @@ export const App = Schema.Struct({
 //   args: Schema.Array(NamedExpr),
 // }).annotations({ identifier: 'AppNamed' })
 
+export const LeafRefusal = Schema.Struct({
+  unique: Schema.Number,
+  reason: Schema.String,
+}).annotations({ identifier: 'LeafRefusal' })
+
 export const FunDecl = Schema.Struct({
   $type: Schema.tag('FunDecl'),
   id: IRId,
   name: Name,
   params: Schema.Array(Name),
   body: IRExpr,
+  refusals: Schema.optional(Schema.Array(LeafRefusal)),
   head: Schema.optional(Schema.String),
   line: Schema.optional(Schema.Number),
 }).annotations({ identifier: 'FunDecl' })
