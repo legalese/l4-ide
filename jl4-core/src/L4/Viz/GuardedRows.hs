@@ -33,10 +33,13 @@ module L4.Viz.GuardedRows
   ) where
 
 import Base
+import Control.Applicative ((<|>))
 import qualified Data.List as List
 import Optics
 
 import L4.Annotation (HasSrcRange (..), emptyAnno)
+import L4.Lexer (PosToken (..), TKeywords (..), TokenType (..))
+import L4.Lint.NotReach (writtenTokens)
 import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Syntax
 import qualified L4.TypeCheck as TC
@@ -71,13 +74,15 @@ normaliseGuarded = \case
   _ -> Nothing
 
 -- | Where each row of a chain starts in the source, its @IF@ or its @WHEN@, in the
--- order of 'grRows', and where the rest does: its @OTHERWISE@, or the @IF@ or
--- @BRANCH@ that it is the rest of, which starts at the place given. Nothing for a
--- row that nobody wrote.
+-- order of 'grRows', and where the rest does: its @OTHERWISE@, or the @IF@ that it
+-- is the rest of, which starts at the place given. Nothing for a row that nobody
+-- wrote.
 rowStarts :: Maybe SrcPos -> Expr Resolved -> ([Maybe SrcPos], Maybe SrcPos)
 rowStarts chain = \case
   IfThenElse {} -> ([chain], chain)
-  MultiWayIf _ guardeds _ -> (map from guardeds, chain)
+  MultiWayIf ann guardeds _ ->
+    ( map from guardeds
+    , listToMaybe [ t.range.start | t <- writtenTokens ann, t.payload == TKeywords TKOtherwise ] <|> chain )
   Consider _ scrutinee branches ->
     ( [ from b | b@(MkBranch _ (When _ pat) _) <- branches, isJust (fst (patternGuard scrutinee pat)) ]
     , listToMaybe (mapMaybe from [ b | b@(MkBranch _ (Otherwise _) _) <- branches ]) )

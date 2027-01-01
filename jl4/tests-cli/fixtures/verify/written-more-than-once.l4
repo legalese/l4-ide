@@ -64,3 +64,23 @@ GIVEN p IS A BOOLEAN, q IS A BOOLEAN
 GIVETH A BOOLEAN
 `is ready` p q MEANS
   q AND (IF p THEN q ELSE p)
+
+-- the OTHERWISE is dead, and the rows above it are not
+GIVEN n IS A NUMBER, p IS A BOOLEAN, q IS A BOOLEAN
+GIVETH A BOOLEAN
+`is in the band` n p q MEANS
+  BRANCH
+    IF n LESS THAN 5 THEN p
+    IF n LESS THAN 9 THEN q
+    OTHERWISE n LESS THAN 2
+
+-- the same with a BRANCH in the last row of another
+GIVEN n IS A NUMBER, p IS A BOOLEAN, q IS A BOOLEAN
+GIVETH A BOOLEAN
+`is in the inner band` n p q MEANS
+  BRANCH
+    IF n LESS THAN 5 THEN p
+    OTHERWISE
+      BRANCH
+        IF n LESS THAN 9 THEN q
+        OTHERWISE n LESS THAN 2

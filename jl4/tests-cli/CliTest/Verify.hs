@@ -347,6 +347,9 @@ spec bin = describe "l4 verify" $ do
     take 1 (placesOf "`may enter`") `shouldBe` [("dead-branch", 56, 6)]
     take 1 (placesOf "`is ready`") `shouldBe` [("dead-branch", 66, 10)]
     placesOf "`is over the limit`" `shouldBe` [("dead-branch", 47, 10)]
+    -- and the last row of a BRANCH at its OTHERWISE
+    placesOf "`is in the band`" `shouldBe` [("dead-branch", 75, 5)]
+    placesOf "`is in the inner band`" `shouldBe` [("dead-branch", 86, 9)]
     (_, text, _) <- l4 ["verify", verifyFixture "written-more-than-once", "--decision", "`may drive`"]
     any ((== ["dead", "branch", "11:12", "age", "LESS", "THAN", "18"]) . words) (lines text) `shouldBe` True
 
@@ -735,7 +738,8 @@ comparedFindingsTable =
       [ ("`in a circle`", "unsat"), ("`is a sum of cubes`", "vacuous-guard"), ("`is paid too little`", "unsat")
       , ("`the order`", "never-reached") ])
   , ("written-more-than-once",
-      [ ("`is let in`", "dead-branch"), ("`is open`", "dead-branch"), ("`is over the limit`", "dead-branch")
+      [ ("`is in the band`", "dead-branch"), ("`is in the inner band`", "dead-branch")
+      , ("`is let in`", "dead-branch"), ("`is open`", "dead-branch"), ("`is over the limit`", "dead-branch")
       , ("`is ready`", "dead-branch"), ("`is ready`", "vacuous-guard")
       , ("`may drive too`", "dead-branch"), ("`may drive`", "dead-branch")
       , ("`may enter`", "dead-branch"), ("`may enter`", "vacuous-guard") ])
