@@ -151,6 +151,35 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
         code `shouldBe` ExitSuccess
         verdictOf 7 sout `shouldBe` "proved"
 
+  -- A stand-in that answers unsat to everything is a wrong solver. Where the
+  -- program is about to say that a claim holds with no exception, a sample
+  -- point at which the rules REFUSE contradicts it.
+  describe "a proof with no exception, checked where the rules REFUSE" do
+    it "is a DEFECT where the solver says unsat to everything, in each position" $
+      withStubSolvers [("z3", unsatReply)] \_ env -> do
+        Output code sout _ <- prove env [proveFixture "refuse-positions.l4"]
+        code `shouldBe` ExitFailure 4
+        forM_ [ (89, "negative in an if"), (93, "negative in a branch"), (97, "negative in a consider")
+              , (101, "negative in a where"), (105, "negative in a let"), (109, "negative in an operand")
+              , (113, "negative in an argument"), (117, "never answers") ] \(n, sentence) -> do
+          verdictOf n sout `shouldBe` "DEFECT"
+          forM_ ["the solver proved it, but at ", "the evaluator says it refuses: ", sentence] \said ->
+            saidOf n sout `shouldSatisfy` (said `isInfixOf`)
+        -- the evaluator never reaches a REFUSE in these, so they stay proved
+        forM_ [120, 121, 122, 123, 124] \n -> verdictOf n sout `shouldBe` "proved"
+
+    it "is a DEFECT where the REFUSE is in an imported file, and a solver's point there is not one" do
+      withStubSolvers [("z3", unsatReply)] \_ env -> do
+        Output code sout _ <- prove env [proveFixture "refuse-imported/main.l4"]
+        code `shouldBe` ExitFailure 4
+        verdictOf 10 sout `shouldBe` "DEFECT"
+        forM_ ["the solver proved it, but at ", "the evaluator says it refuses: ", "no such date"] \said ->
+          saidOf 10 sout `shouldSatisfy` (said `isInfixOf`)
+      -- a point at which the solver says FALSE and the rules REFUSE settles nothing
+      withStubSolvers [("z3", Says "sat\n((|l4_n| (- 1.0)) (|l4.defined| true) (|l4.goal| false))" 0)] \_ env -> do
+        Output _ sout _ <- prove env [proveFixture "refuse-imported/main.l4"]
+        verdictOf 10 sout `shouldBe` "unknown"
+
   describe "--emit-smt and the question whether a condition can ever be TRUE" do
     it "writes it beside the claim's script, and none for a claim that has no condition" $
       withSystemTempDirectory "l4-prove-conditions" \dir -> do

@@ -900,7 +900,7 @@ bySolver desk chain q ob said0 = do
           unread <- case within of
             GotUnsat | ob.obRefuses, ob.obCautious -> failsUnread
             _ -> pure (Right True)
-          let partProof = proofWithin ob.obDeep . partial (either (const True) id unread)
+          let partProof = proofWithin False ob.obDeep . partial (either (const True) id unread)
           case within of
             GotUnsat | Left bad <- unread -> pure (bad, asked)
             GotUnsat -> do
@@ -1099,11 +1099,15 @@ bySolver desk chain q ob said0 = do
   -- say otherwise at any point it is asked about. A point where it does is an
   -- encoding that rules too much out, which would otherwise prove everything.
   --
+  -- A proof with no exception is contradicted by a point where the rules
+  -- REFUSE too. Only one that holds wherever the rules answer is not, and it
+  -- says so.
+  --
   -- Of a proof within the depth, a point where it does is one that goes deeper,
   -- as at a number a rule counts down from without end: a counterexample.
-  proof = proofWithin False
+  proof = proofWithin True False
   partial allRead past c = Partial c (limits allRead) past
-  proofWithin deeperPoints verdict = do
+  proofWithin noException deeperPoints verdict = do
     r <- atPoints (0, [], Nothing) check
     pure case r of
       Left bad -> bad
@@ -1128,7 +1132,7 @@ bySolver desk chain q ob said0 = do
         EvRaised msg | deeperPoints -> Left (found q p ("raises there: " <> msg))
                      | otherwise -> bad ("says it raises: " <> msg)
         EvUnread ty -> passed (unreadable ty)
-        EvRefused msg | ob.obRefuses -> passed (Reason ("the rules REFUSE at every value tried: " <> msg) Nothing "")
+        EvRefused msg | ob.obRefuses, not noException -> passed (Reason ("the rules REFUSE at every value tried: " <> msg) Nothing "")
                       | otherwise -> bad ("says it refuses: " <> msg)
         EvOther said | null ob.obGaps -> bad said
                      | otherwise -> passed (Reason ("the evaluator " <> said) Nothing "")
