@@ -52,7 +52,6 @@ import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Servant
-import System.Timeout (timeout)
 
 -- | The data plane API — per-deployment function evaluation.
 type DataPlaneApi =
@@ -443,15 +442,17 @@ queryPlanHandler' vis deployId fnName fnArgs = do
   -- review: the ruling is about the question list, not the picture).
   forM_ (vf.fnCompiled >>= (.compiledDecline)) \declined ->
     throwError err400 {errBody = Aeson.encode declined}
-  cached <- requireDecisionQueryCache deployId fnName vf
-  tooLarge <- withinEvalTimeout (evaluate (planTooLarge cached))
+  -- One limit for the whole request: the drawing, the diagram and the plan.
+  deadline <- evalDeadline
+  cached <- requireDecisionQueryCache deadline deployId fnName vf
+  tooLarge <- planBefore deadline (evaluate (planTooLarge cached))
   when tooLarge $
     throwError err400
       { errBody = jsonError
           ( "No query plan for `" <> fnName <> "`: working out which of its conditions settle the \
             \answer takes a decision diagram past the limit of this service. The ladder route still \
             \draws the rule. Split the decision into named sub-decisions to get a plan." ) }
-  withinEvalTimeout $ do
+  planBefore deadline $ do
     let plan = queryPlan fnName cached fnArgs
     -- Encoding computes all of the plan that is sent.
     _ <- evaluate (LBS.length (Aeson.encode plan))
@@ -520,7 +521,8 @@ ladderHandler vis deployId fnName = do
     ]
   (fns, meta) <- requireDeploymentReady deployId
   vf <- requireFunction vis meta fns fnName
-  cached <- requireDecisionQueryCache deployId fnName vf
+  deadline <- evalDeadline
+  cached <- requireDecisionQueryCache deadline deployId fnName vf
   pure cached.ladderInfo
 
 -- | Fetch a function's memoised decision-query cache, building and storing it
@@ -551,15 +553,15 @@ ladderHandler vis deployId fnName = do
 --
 -- What that does NOT cover is the decision diagram that a plan is read off. It
 -- is built when it is first read, so the ladder route never pays for it, and
--- 'queryPlanHandler'' reads it under the timeout and under a budget of its own
--- ('planTooLarge').
+-- 'queryPlanHandler'' reads it under what is left of the same timeout and under
+-- limits of its own ('planTooLarge').
 --
 -- Nor does it cover serialization: Servant encodes the response after
 -- this returns, outside the timeout. That holds for 'ladderHandler';
 -- 'queryPlanHandler'' encodes its plan itself, under the timeout. It is not an
 -- oversight, it is why the node budget exists and why it is a separate limit.
-requireDecisionQueryCache :: DeploymentId -> Text -> ValidatedFunction -> AppM CachedDecisionQuery
-requireDecisionQueryCache deployId fnName vf =
+requireDecisionQueryCache :: EvalLimits.Deadline -> DeploymentId -> Text -> ValidatedFunction -> AppM CachedDecisionQuery
+requireDecisionQueryCache deadline deployId fnName vf =
   case vf.fnDecisionQueryCache of
     Just c -> pure c
     Nothing -> do
@@ -571,7 +573,7 @@ requireDecisionQueryCache deployId fnName vf =
           attempt =
             buildDecisionQueryCacheFromCompiled
               opts.maxLadderNodes fnName compiled vf.fnSourceText
-      settled <- liftIO $ timeout (opts.evalTimeout * 1_000_000) (evaluate attempt)
+      settled <- liftIO $ EvalLimits.beforeDeadline deadline (evaluate attempt)
       c <- case settled of
         Nothing -> throwError err500
           { errBody = jsonError
@@ -760,13 +762,18 @@ withEvalLimits act = do
   cfg <- asks (.options)
   liftIO (EvalLimits.withEvalLimits cfg act)
 
--- | Run an action under --eval-timeout only. Unlike 'withEvalLimits' it sets no
--- allocation limit: that limit counts every byte allocated, not memory held,
--- and query plans have never been held to it.
-withinEvalTimeout :: IO a -> AppM a
-withinEvalTimeout act = do
+-- | When --eval-timeout runs out for a request that starts its work now.
+evalDeadline :: AppM EvalLimits.Deadline
+evalDeadline = do
   cfg <- asks (.options)
-  result <- liftIO $ timeout (cfg.evalTimeout * 1_000_000) act
+  liftIO (EvalLimits.deadlineIn cfg.evalTimeout)
+
+-- | Run a part of a query plan until the request's deadline. Unlike 'withEvalLimits' it
+-- sets no allocation limit: that limit counts every byte allocated, not memory held,
+-- and query plans have never been held to it.
+planBefore :: EvalLimits.Deadline -> IO a -> AppM a
+planBefore deadline act = do
+  result <- liftIO $ EvalLimits.beforeDeadline deadline act
   case result of
     Nothing -> throwError err500 { errBody = jsonError "Query plan timed out" }
     Just x -> pure x

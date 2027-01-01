@@ -35,6 +35,7 @@ import L4.FunctionSchema (Parameter (..), Parameters (..))
 import Control.Concurrent.Async (concurrently, forConcurrently)
 import Control.Monad (forM, forM_, guard, replicateM, unless, when)
 import Control.Concurrent (getNumCapabilities, setNumCapabilities, threadDelay)
+import System.IO.Unsafe (unsafePerformIO)
 import Control.Concurrent.STM (TVar, atomically, modifyTVar', newTVarIO, readTVarIO)
 import Control.Exception (bracket, finally, throwIO, try)
 import Control.Monad.IO.Class (liftIO)
@@ -57,6 +58,9 @@ import qualified Data.ByteString.Lazy as LBS
 import qualified Data.Maybe as Maybe
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Backend.DecisionQueryPlan (CachedDecisionQuery (CachedDecisionQuery))
+import qualified L4.Decision.BooleanDecisionQuery as BDQ
+import qualified L4.Decision.QueryPlan as QP
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text.IO
@@ -3937,6 +3941,25 @@ spec = describe "integration" do
               ])
           -- The client gives up at 30 s, so a bound at that is no bound.
           diffUTCTime finished started `shouldSatisfy` (< 15)
+
+    it "has one --eval-timeout for all its parts, not one for each" do
+      -- The function's diagram and then its plan are each made to take 0.7 s, under a
+      -- limit of 1 s. Each alone is inside it, and the request is not.
+      withServiceFromSourcesTVarOpts testOptions { evalTimeout = 1 } "qp-one-limit" [("qualifies.l4", qualifiesJL4)]
+        \registry baseUrl mgr -> do
+          ldResp <- getLadder baseUrl mgr "qp-one-limit" "compute_qualifies"
+          statusCode' ldResp `shouldBe` 200
+          let slowly x = unsafePerformIO (threadDelay 700_000 >> pure x)
+              slowed vf = vf { fnDecisionQueryCache = slowPlan <$> vf.fnDecisionQueryCache }
+              slowPlan (CachedDecisionQuery key info core schema) =
+                CachedDecisionQuery key info core { QP.compiled = slowly core.compiled { BDQ.idxToV = slowly core.compiled.idxToV } } schema
+          atomically $ modifyTVar' registry $ Map.map \case
+            DeploymentReady fns meta -> DeploymentReady (Map.map slowed fns) meta
+            other -> other
+          resp <- queryPlan' baseUrl mgr "qp-one-limit" "compute_qualifies"
+            (Aeson.object ["arguments" Aeson..= Aeson.object []])
+          statusCode' resp `shouldBe` 500
+          lookupKey "error" (decodeObject (responseBody resp)) `shouldBe` Just (Aeson.String "Query plan timed out")
 
     it "is not held to the memory limit of an evaluation or a tool call before it on the same connection" do
       -- The limit is the thread's, and Warp serves a kept-alive connection's
@@ -8679,8 +8702,16 @@ withServiceFromSourcesTVar
   -> [(FilePath, Text)]
   -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
   -> IO a
-withServiceFromSourcesTVar deployId sources act = do
-  resOrExc <- try (withServiceFromSourcesTVar' deployId sources act)
+withServiceFromSourcesTVar = withServiceFromSourcesTVarOpts testOptions
+
+withServiceFromSourcesTVarOpts
+  :: Options
+  -> Text
+  -> [(FilePath, Text)]
+  -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
+  -> IO a
+withServiceFromSourcesTVarOpts opts deployId sources act = do
+  resOrExc <- try (withServiceFromSourcesTVar' opts deployId sources act)
   case resOrExc of
     Left ioe ->
       if isPermissionError ioe
@@ -8691,11 +8722,12 @@ withServiceFromSourcesTVar deployId sources act = do
     Right result -> pure result
 
 withServiceFromSourcesTVar'
-  :: Text
+  :: Options
+  -> Text
   -> [(FilePath, Text)]
   -> (TVar (Map DeploymentId DeploymentState) -> String -> Manager -> IO a)
   -> IO a
-withServiceFromSourcesTVar' deployId sources act = withStoreDir (Text.unpack deployId) \tmpPath -> do
+withServiceFromSourcesTVar' opts deployId sources act = withStoreDir (Text.unpack deployId) \tmpPath -> do
   store <- initStore tmpPath
   logger <- newLogger False
 
@@ -8709,7 +8741,7 @@ withServiceFromSourcesTVar' deployId sources act = withStoreDir (Text.unpack dep
   pendingUpd <- newTVarIO Map.empty
   tasksReg <- newTVarIO Map.empty
   slots <- newBatchSlots
-  let env = MkAppEnv registry pendingUpd store Nothing logger testOptions tasksReg slots Nothing
+  let env = MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots Nothing
 
   mgr <- newManager defaultManagerSettings
   testWithApplication (pure $ app env) \port -> do
