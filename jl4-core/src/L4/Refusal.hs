@@ -14,8 +14,9 @@
 -- may refuse with. QUESTIONS, option A, accepted by Meng 2026-12-26 and
 -- confirmed after the count: a rule that may refuse has no question list, and
 -- the planner says why. The ladder is not declined: it is still drawn, and its
--- drawing still computes 'alwaysRefusing' and marks the refusing leaves it
--- finds, which nothing that is drawn reads.
+-- drawing computes 'alwaysRefusing' and marks the refusing leaves it finds. It
+-- sends them with their reasons ('L4.Viz.VizExpr.refusals'), so that no viewer
+-- asks about one.
 --
 -- So no planner builds a plan from 'alwaysRefusing' or the refusing leaves it
 -- gives the ladder ('L4.Decision.BooleanDecisionQuery.BRefuse'): a leaf that
@@ -30,9 +31,13 @@
 -- @IF@, a @BRANCH@ or a @CONSIDER@) is NOT one of those that 'alwaysRefusing'
 -- keeps, but it may refuse, and 'refusalReasons' holds its reason.
 -- 'alwaysRefusing' does not follow a name from another module.
+-- 'alwaysRefusingGiven' does, for the names it is given: the ladder of the
+-- service and of the language server gives it the imports', so that @TBD@ is
+-- marked there too. @l4 coverage@ and the web editor draw without it.
 module L4.Refusal
   ( AlwaysRefusing
   , alwaysRefusing
+  , alwaysRefusingGiven
   , refusalMessage
   , refusalReasons
   , Refusals (..)
@@ -48,6 +53,7 @@ import Base (Generic, NFData, NormalizedUri)
 import L4.Print (prettyLayout)
 import L4.Syntax
 
+import Control.Applicative ((<|>))
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Lazy as Lazy
 import qualified Data.Map.Strict as Map
@@ -66,14 +72,25 @@ type AlwaysRefusing = Map.Map Unique Text
 
 -- | The definitions of the module that always refuse.
 alwaysRefusing :: Module Resolved -> AlwaysRefusing
-alwaysRefusing m = go Map.empty
+alwaysRefusing m = alwaysRefusingGiven Map.empty [m]
+
+-- | The definitions of these modules that always refuse, where a name of one of
+-- the given definitions does too. The given ones are not in the result.
+--
+-- The names of a module's imports come from the imports themselves, all of them,
+-- directly imported or not: @alwaysRefusingGiven Map.empty imports@. Given those,
+-- a rule of the module that only names one of them (@fee MEANS TBD@) is found:
+-- @alwaysRefusingGiven theirs [m]@.
+alwaysRefusingGiven :: AlwaysRefusing -> [Module Resolved] -> AlwaysRefusing
+alwaysRefusingGiven given ms = go Map.empty
   where
     -- Every definition, local ones included, with its body.
     bodies :: Map.Map Unique (Expr Resolved)
     bodies =
       Map.fromList
         [ (getUnique n, body)
-        | MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m
+        | m <- ms
+        , MkDecide _ _ (MkAppForm _ n _ _) body <- foldTopLevelDecides (foldDecides pure) m
         ]
 
     -- Grow the map until nothing changes: a definition joins it when its body
@@ -85,7 +102,7 @@ alwaysRefusing m = go Map.empty
 
     refusesWith known = \ case
       Refuse _ msg -> Just (refusalMessage msg)
-      App _ r []   -> Map.lookup (getUnique r) known
+      App _ r []   -> Map.lookup (getUnique r) known <|> Map.lookup (getUnique r) given
       Where _ e _  -> refusesWith known e
       LetIn _ _ e  -> refusesWith known e
       _            -> Nothing

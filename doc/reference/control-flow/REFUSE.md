@@ -251,10 +251,15 @@ Each place that plans says it in its own way:
 
 - The decision service answers `/query-plan` with `400`, a body whose `"kind"` is `"declined"`, the `"rule"`, its `"reasons"`, and the sentence under `"error"`, also when the request carries an answer for every input.
   Only the plan is declined: the route that serves a rule's ladder diagram goes on drawing it.
-  In the diagram a `REFUSE`, or the name of a rule that always refuses, is a box that cannot be answered, and its reason is sent with it.
-  Once the answers given lead evaluation to that box, the diagram gives no verdict.
   A rule beside it that cannot refuse is planned as usual.
+  In the diagram a `REFUSE`, or the name of a rule without inputs that always refuses (`TBD` is one, and so is a rule that only says `TBD`), is a box that cannot be answered, and its reason is sent with it.
+  Once the answers given lead evaluation to that box, the diagram gives no verdict.
+  Some refusals are not shown that way, and the diagram can then give a verdict where L4 refuses:
+  - a call with inputs of a rule that refuses, a comparison with a `REFUSE` inside it, and a rule or a `WHERE` definition that refuses on only some paths are boxes that can be answered;
+  - a `CONSIDER` that takes a value apart and names what is in it (`WHEN JUST x`) is drawn as one box, which can be answered, and a `REFUSE` inside it is not seen;
+  - a row of a `BRANCH`, an `IF` or a `CONSIDER` whose answer is `FALSE` has no branch of its own, and a `REFUSE` in its condition is drawn only where a later row has another answer.
 - The editor's decision graph and the web editor draw the rule, give it no verdict, count no questions, and show `no answer`, with the sentence written under the bar.
+  In the web editor the name of a rule from an imported file, `TBD` among them, looks like a box that can be answered.
 - The REPL's `:queryplan` prints the sentence.
 
 [The decision graph and the query plan](../functions/DECIDE.md#the-decision-graph-and-the-query-plan) says what else a plan can be refused for.

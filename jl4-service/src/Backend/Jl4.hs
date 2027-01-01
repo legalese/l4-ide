@@ -1,5 +1,5 @@
 {-# LANGUAGE ViewPatterns #-}
-module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
+module Backend.Jl4 (createFunction, createRunFunctionFromCompiled, getFunctionDefinition, buildFunDecide, ModuleContext, CompiledModule(..), SharedModuleContext(..), precompileModule, buildSharedContext, refusingImportsOf, buildCompiledFromShared, evaluateWithCompiled, actionText, typecheckModule, buildImportEnvironment, typecheckAndEvalBundle, emptyEvalEnvironment, requiresWrapperEvaluation, isOutOfScope, UndeclaredNames, undeclaredNamesOf, notInScopeAnswer) where
 
 import Base hiding (trace)
 import qualified Base.DList as DList
@@ -48,7 +48,7 @@ import qualified Data.Map.Strict as StrictMap
 import qualified Data.Set as Set
 import qualified L4.API.EmbeddedLibraries as EmbeddedLibraries
 
-import L4.Refusal (PlanDecline, planDecline)
+import L4.Refusal (AlwaysRefusing, PlanDecline, alwaysRefusingGiven, planDecline)
 
 import Backend.Api
 import Backend.CodeGen (generateEvalWrapper, GeneratedCode(..), AnswerShape(..), RequiredInput(..))
@@ -95,6 +95,10 @@ data CompiledModule = CompiledModule
                                                      -- worked out once, when it is compiled, from the entry module and
                                                      -- every module it imports. Only this result is kept: keeping the
                                                      -- modules would keep every import's check result alive.
+  , compiledRefusingImports :: !AlwaysRefusing       -- ^ The definitions of the imported modules that always refuse
+                                                     -- ('refusingImportsOf'), the prelude's @TBD@ among them, with the
+                                                     -- reason of each: the ladder marks a reference to one as a box that
+                                                     -- is not a question. One map for the file, shared by its functions.
   }
   deriving (Generic)
 
@@ -144,7 +148,14 @@ data SharedModuleContext = SharedModuleContext
     --   the file, and is not built again for each. Read only while each
     --   function is compiled, for 'CompiledModule.compiledDecline'; the shared
     --   context is not kept after compilation, and with it goes the index.
+  , sharedRefusingImports :: !AlwaysRefusing
+    -- ^ 'CompiledModule.compiledRefusingImports'.
   }
+
+-- | The definitions of these modules, the ones a file imports, directly or not, that
+-- always refuse. Worked out in full, so that it does not keep the modules.
+refusingImportsOf :: [Module Resolved] -> AlwaysRefusing
+refusingImportsOf = force . alwaysRefusingGiven Map.empty
 
 -- | Build shared context from an already-typechecked module.
 -- Call once per source file, then use 'buildCompiledFromShared' per function.
@@ -178,6 +189,7 @@ buildSharedContext filepath source moduleContext resolvedModule dependencies env
     -- in Compiler.hs gives them ('undeclaredNamesOf').
     , sharedUndeclared = Map.empty
     , sharedDeclineOf = planDecline (resolvedModule : dependencies)
+    , sharedRefusingImports = refusingImportsOf dependencies
     }
 
 -- | Build a CompiledModule for a single function, reusing shared context.
@@ -196,6 +208,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     , compiledAllDeclares = shared.sharedAllDeclares
     , compiledUndeclared = shared.sharedUndeclared
     , compiledDecline = decline
+    , compiledRefusingImports = shared.sharedRefusingImports
     }
  where
   evalErrorToText :: EvaluatorError -> Text
@@ -421,6 +434,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     -- the bundle's session tells ('typecheckAndEvalBundle').
     , compiledUndeclared = undeclaredNamesOf moduleContext [] tcRes
     , compiledDecline = decline
+    , compiledRefusingImports = refusingImportsOf (map (.module') (Rules.transitiveDependencies tcRes))
     }
  where
   evalErrorToText :: EvaluatorError -> Text

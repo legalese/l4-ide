@@ -12,6 +12,7 @@ module L4.Viz.VizExpr
   , IRExpr(..)
   , MemberPhrase(..)
   , irExceeds
+  , refusalsIn
   , negateIR
   , InertContext(..)
   , Name(..)
@@ -28,6 +29,10 @@ import Base
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson
 import Data.Aeson ((.!=), (.=), (.:), (.:?))
+import qualified Data.IntMap.Strict as IntMap
+import Data.IntMap.Strict (IntMap)
+import qualified Data.IntSet as IntSet
+import Data.IntSet (IntSet)
 import qualified Data.Map.Strict as Map
 
 -- | Versioned document identifier.
@@ -114,6 +119,26 @@ instance Aeson.FromJSON FunDecl where
   parseJSON = Aeson.withObject "FunDecl" $ \o ->
     MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body"
       <*> o .:? "refusals" .!= []
+
+-- | 'refusals' of a drawing, from the leaves that were found to refuse while it was
+-- made. A leaf can be made and then not drawn: the guard of a @BRANCH@ row whose
+-- answer is FALSE, where no later row has another answer. Only a leaf that is in the
+-- drawing is listed.
+refusalsIn :: IRExpr -> IntMap Text -> [LeafRefusal]
+refusalsIn drawing found =
+  [MkLeafRefusal leaf why | (leaf, why) <- IntMap.toList (IntMap.restrictKeys found (leaves drawing))]
+ where
+  leaves :: IRExpr -> IntSet
+  leaves = \case
+    And _ xs -> foldMap leaves xs
+    Or _ xs -> foldMap leaves xs
+    Not _ x -> leaves x
+    Implies _ p q _ -> leaves p <> leaves q
+    App _ nm args _ expansion -> IntSet.insert nm.unique (foldMap leaves args <> foldMap leaves expansion)
+    UBoolVar _ nm _ _ _ _ expansion _ -> IntSet.insert nm.unique (foldMap leaves expansion)
+    TrueE{} -> mempty
+    FalseE{} -> mempty
+    InertE{} -> mempty
 
 -- | InertContext indicates whether an Inert element is inside an AND or OR chain.
 data InertContext = InertAnd | InertOr

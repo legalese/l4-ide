@@ -388,8 +388,7 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
   when (readsThrough && VizExpr.irExceeds Transform.clauseGroupLadderBudget vizBody) $
     throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
   refusing <- use #refusingAtoms
-  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody
-    [VizExpr.MkLeafRefusal leaf why | (leaf, why) <- Map.toList refusing]
+  pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody (VizExpr.refusalsIn vizBody refusing)
   where
     paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [VizExpr.Name]
     paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =
@@ -510,7 +509,9 @@ translateExpr shouldSimplify = top
             -- every module numbers its own names from the same start, so an
             -- imported name can share an Int with one of this module's, and the
             -- planner would read the two as ONE variable. Such a leaf gets a fresh
-            -- id like any compound leaf. Mirrors 'LSP.L4.Viz.Ladder'.
+            -- id like any compound leaf. Mirrors 'LSP.L4.Viz.Ladder', but for one
+            -- thing: this drawing is given its own module only, so an imported
+            -- name that always refuses (@TBD@) is not marked as one here.
             | u.moduleUri /= thisModule -> leafFromExpr e
           _ -> varLeaf vid vname resolved
 

@@ -210,8 +210,11 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       -- The names of the module are resolved, its types are not: where the checker
       -- left one open and settled it later, the module says so by number, and only
       -- the substitution says which type it is.
+      vizConfig =
+        LadderViz.withRefusingImports compiled.compiledRefusingImports $
+          LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution False
       drawn =
-        case LadderViz.doVisualize decide (LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution False) of
+        case LadderViz.doVisualize decide vizConfig of
           Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
           Right x -> pure x
 

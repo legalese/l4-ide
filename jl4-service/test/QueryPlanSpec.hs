@@ -607,6 +607,21 @@ ladderBudgetTests = do
     sent `shouldNotSatisfy` ("THEN" `Text.isInfixOf`)
     map (.reason) cache.ladderInfo.funDecl.refusals `shouldBe` ["not modelled"]
 
+  it "marks a name from an import that always refuses, and a name in the file for one, as boxes that are not questions" do
+    cache <- serviceCache "fee" importedRefusalL4
+    let marked = [(label, why) | r <- cache.ladderInfo.funDecl.refusals, (u, label) <- drawnNames cache.ladderInfo.funDecl.body, u == r.unique, let why = r.reason]
+    List.sort marked `shouldBe`
+      [ ("TBD", "TBD: this rule has not been written yet")
+      , ("waived", "TBD: this rule has not been written yet") ]
+    length cache.ladderInfo.funDecl.refusals `shouldBe` 2
+
+  it "lists no refusal for a box that is not drawn" do
+    -- From the second row on every answer is FALSE, so nothing is drawn of them, their
+    -- guards included.
+    cache <- serviceCache "covered" undrawnRefusalL4
+    map snd (drawnNames cache.ladderInfo.funDecl.body) `shouldBe` ["a", "b"]
+    cache.ladderInfo.funDecl.refusals `shouldBe` []
+
   it "draws a wide OR of ANDs as it is written, one box a condition, and plans it" do
     -- Multiplied out this one has 2^32 clauses, and was refused (#1640).
     cache <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (dnfBlowupL4 64)
@@ -629,6 +644,47 @@ ladderBudgetTests = do
     isLeft tight `shouldBe` True
     loose <- serviceCacheEither defaultLadderNodeBudget "blowup" (dnfBlowupL4 8)
     isRight loose `shouldBe` True
+
+-- | A rule with the prelude's placeholder in it, and with a rule of the file that only
+-- names that placeholder.
+importedRefusalL4 :: Text
+importedRefusalL4 =
+  Text.unlines
+    [ "IMPORT prelude"
+    , ""
+    , "GIVETH A BOOLEAN"
+    , "waived MEANS TBD"
+    , ""
+    , "@export fee"
+    , "GIVEN a IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE fee IF a AND (TBD OR waived)"
+    ]
+
+undrawnRefusalL4 :: Text
+undrawnRefusalL4 =
+  Text.unlines
+    [ "@export covered"
+    , "GIVEN a IS A BOOLEAN"
+    , "      b IS A BOOLEAN"
+    , "GIVETH A BOOLEAN"
+    , "DECIDE covered IF"
+    , "  BRANCH"
+    , "    IF a THEN b"
+    , "    IF REFUSE \"not modelled\" THEN FALSE"
+    , "    OTHERWISE FALSE"
+    ]
+
+-- | The unique and the label of every box that is not a constant or plain words.
+drawnNames :: VizExpr.IRExpr -> [(Int, Text)]
+drawnNames = \case
+  VizExpr.And _ xs -> concatMap drawnNames xs
+  VizExpr.Or _ xs -> concatMap drawnNames xs
+  VizExpr.Not _ x -> drawnNames x
+  VizExpr.Implies _ p q _ -> drawnNames p <> drawnNames q
+  VizExpr.App _ n xs _ _ -> (n.unique, n.label) : concatMap drawnNames xs
+  VizExpr.UBoolVar _ n _ _ _ _ _ _ -> [(n.unique, n.label)]
+  _ -> []
 
 innerIfL4 :: Text
 innerIfL4 =

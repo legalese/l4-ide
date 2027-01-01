@@ -658,7 +658,15 @@ A rule can hold a condition that evaluation can only refuse at: a `REFUSE "…"`
 It is drawn as a box like the others, but it is not a question: L4 takes no answer for it.
 `funDecl` then has a `refusals` list, one entry for each such box, with the box's `name.unique` and the reason L4 refuses with: `[{"unique": 12, "reason": "not modelled"}]`.
 The field is absent when there is none.
-A call with inputs of a rule that always refuses is not in the list.
+The name can come from an imported file: the prelude's `TBD` is such a rule.
+Not in the list, so that the box looks like a question although L4 refuses there, or may:
+
+- a call with inputs of a rule that refuses;
+- a comparison with a `REFUSE` inside it;
+- a `CONSIDER` that takes a value apart and names what is in it (`WHEN JUST x`), which is drawn as one box;
+- a rule, or a `WHERE` definition, that refuses on only some paths.
+
+And a row of a `BRANCH`, an `IF` or a `CONSIDER` whose answer is `FALSE` has no branch of its own, and a `REFUSE` in its condition is drawn only where a later row has another answer.
 
 For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
 Both read one memoised structure per function, so the GET adds no information the POST did not already expose.

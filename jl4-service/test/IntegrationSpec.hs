@@ -61,6 +61,7 @@ import qualified Data.Map.Strict as Map
 import Backend.DecisionQueryPlan (CachedDecisionQuery (CachedDecisionQuery))
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import qualified L4.Decision.QueryPlan as QP
+import qualified LSP.L4.Viz.VizExpr as VizExpr
 import Data.Text (Text)
 import qualified Data.Text as Text
 import qualified Data.Text.IO as Text.IO
@@ -4508,6 +4509,20 @@ spec = describe "integration" do
           (Aeson.object ["arguments" Aeson..= Aeson.object []])
         statusCode' qpResp `shouldBe` 400
         show (responseBody qpResp) `shouldSatisfy` ("decision diagram" `List.isInfixOf`)
+
+    it "names the boxes of an imported rule that always refuses" do
+      withServiceFromSources "ladder-imported-refusal"
+        [ ("cases.l4", "IMPORT prelude\n\nGIVETH A BOOLEAN\n`not our case` MEANS TBD\n")
+        , ("main.l4", Text.unlines
+            [ "IMPORT prelude", "IMPORT cases", ""
+            , "@export payable", "GIVEN a IS A BOOLEAN", "GIVETH A BOOLEAN"
+            , "DECIDE payable IF a AND (TBD OR `not our case`)" ])
+        ] \baseUrl mgr -> do
+          resp <- getLadder baseUrl mgr "ladder-imported-refusal" "payable"
+          statusCode' resp `shouldBe` 200
+          let info = Aeson.decode (responseBody resp) :: Maybe VizExpr.RenderAsLadderInfo
+          fmap (map (.reason) . (.funDecl.refusals)) info
+            `shouldBe` Just (replicate 2 "TBD: this rule has not been written yet")
 
     it "gives up on a ladder that takes too long to build, rather than holding the slot" do
       -- The node budget bounds the RESPONSE, and cannot bound the BUILD: by the
