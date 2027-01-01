@@ -11,8 +11,8 @@
  * and gives the value once evaluation stops at no input.
  *
  * A skipped question comes back once nothing else is left. "Change" takes an answer back and
- * asks that question next. Framework-free: the view holds one of these and redraws when
- * `subscribe` calls it.
+ * asks that question next; answered again, it takes its old place among the answers.
+ * Framework-free: the view holds one of these and redraws when `subscribe` calls it.
  */
 import type {
   AskQuestion as WireQuestion,
@@ -80,7 +80,8 @@ export type AskState =
   | {
       kind: 'asking'
       question: AskQuestion
-      /** Counted from 1. */
+      /** Its place among the answers, counted from 1: after them all, or, for a changed
+       *  answer's question, where that answer stood. */
       number: number
       /** The other questions whose answers still matter; for an estimate, that may still
        *  matter. */
@@ -178,12 +179,76 @@ export function yesNoOptions(
   return undefined
 }
 
+/** With more cases than this, one is picked from a dropdown and given with Answer. A
+ *  dropdown that answered when its selection changes would answer by accident for somebody
+ *  moving through it with the arrow keys. */
+export const MAX_CASE_BUTTONS = 12
+
+export interface CaseOption {
+  text: string
+  /** The answer it gives; none (`null`) for a MAYBE's None. */
+  value: string | null
+  /** A case with fields answers nothing yet: these are filled in first. */
+  opens?: Extract<AskType, { kind: 'record' }>
+}
+
+/** The key that presses the i-th of `count` choices, counted from 0: its number. With ten or
+ *  more there are none, as somebody typing "12" would answer the first case. */
+export function numberKey(i: number, count: number): string | undefined {
+  return count < 10 ? String(i + 1) : undefined
+}
+
+/** What a MAYBE given as none reads as: "None", unless a case of the enumeration is called
+ *  that too, which would make two buttons, and two answers, that read the same. */
+export function noneText(type: AskType): string {
+  return type.kind === 'maybe' &&
+    type.of.kind === 'enum' &&
+    type.of.cases.includes('None')
+    ? 'No value'
+    : 'None'
+}
+
+/** The answers a case is picked from, one button each: an enumeration's cases, and in a
+ *  MAYBE of one, None after them; a type's cases that may have fields. Undefined for any
+ *  other type, and for more than `MAX_CASE_BUTTONS` cases. */
+export function caseOptions(type: AskType): CaseOption[] | undefined {
+  const t = type.kind === 'maybe' ? type.of : type
+  let cases: CaseOption[]
+  if (t.kind === 'enum') cases = t.cases.map((c) => ({ text: c, value: c }))
+  else if (type.kind === 'variant')
+    cases = type.cases.map(({ name, fields }) => ({
+      text: name,
+      value: name,
+      ...(fields.length
+        ? { opens: { kind: 'record' as const, name, fields } }
+        : {}),
+    }))
+  else return undefined
+  if (cases.length === 0 || cases.length > MAX_CASE_BUTTONS) return undefined
+  return type.kind === 'maybe'
+    ? [...cases, { text: noneText(type), value: null }]
+    : cases
+}
+
+/** How many of the questions still to come are drawn as boxes. */
+export const MAX_COMING_BOXES = 5
+
+/** The boxes drawn for the questions that still matter, and how many more there are. A rule
+ *  with many inputs would otherwise end in a column of empty boxes much taller than the
+ *  Interview, which says no more than a number does. */
+export function comingBoxes(others: number): { boxes: number; more: number } {
+  const boxes = Math.min(others, MAX_COMING_BOXES)
+  return { boxes, more: others - boxes }
+}
+
 /** A value as the list of answers shows it. */
 export function valueText(v: unknown, type?: AskType): string {
   if (v === null || v === undefined)
     return type?.kind === 'maybe' && type.of.kind === 'boolean'
       ? 'Unsure'
-      : 'None'
+      : type
+        ? noneText(type)
+        : 'None'
   if (type?.kind === 'maybe') return valueText(v, type.of)
   if (typeof v === 'boolean') return v ? 'Yes' : 'No'
   if (typeof v === 'number' || typeof v === 'string') return String(v)
@@ -238,7 +303,8 @@ export class AskModel {
   #backend: AskBackend
   #steps: AskStep[] = []
   #skipped: string[] = []
-  #again: string | undefined
+  /** The question whose answer was taken back, and where that answer stood. */
+  #again: { key: string; at: number } | undefined
   #reply: AskReply | undefined
   #state: AskState = { kind: 'loading' }
   #ticket = 0
@@ -252,7 +318,7 @@ export class AskModel {
     return this.#state
   }
 
-  /** The answers so far, in the order given. */
+  /** The answers so far, in the order given; a changed one keeps its place. */
   get steps(): readonly AskStep[] {
     return this.#steps
   }
@@ -330,9 +396,13 @@ export class AskModel {
     const s = this.#state
     if (s.kind !== 'asking') return Promise.resolve()
     const q = s.question
-    this.#steps = this.#steps
-      .filter((st) => st.question.key !== q.key)
-      .concat({ question: q, answer: value })
+    const others = this.#steps.filter((st) => st.question.key !== q.key)
+    const at = this.#again?.key === q.key ? this.#again.at : others.length
+    this.#steps = [
+      ...others.slice(0, at),
+      { question: q, answer: value },
+      ...others.slice(at),
+    ]
     this.#skipped = this.#skipped.filter((k) => k !== q.key)
     this.#again = undefined
     return this.refresh()
@@ -344,18 +414,18 @@ export class AskModel {
     if (s.kind !== 'asking') return
     const k = s.question.key
     this.#skipped = this.#skipped.filter((x) => x !== k).concat(k)
-    if (this.#again === k) this.#again = undefined
+    if (this.#again?.key === k) this.#again = undefined
     this.#state = this.#pick()
     this.#changed()
   }
 
   /** Take an answer back and ask that question next. */
   change(key: string): Promise<void> {
-    if (!this.#steps.some((st) => st.question.key === key))
-      return Promise.resolve()
+    const at = this.#steps.findIndex((st) => st.question.key === key)
+    if (at < 0) return Promise.resolve()
     this.#steps = this.#steps.filter((st) => st.question.key !== key)
     this.#skipped = this.#skipped.filter((k) => k !== key)
-    this.#again = key
+    this.#again = { key, at }
     return this.refresh()
   }
 
@@ -386,20 +456,23 @@ export class AskModel {
     const open = reply.open.map(question).filter((q) => !answered.has(q.key))
     const routed = reply.next ? question(reply.next) : undefined
     const route = routed && !answered.has(routed.key) ? routed : undefined
-    const number = this.#steps.length + 1
+    const place = (q: AskQuestion) =>
+      this.#again?.key === q.key
+        ? Math.min(this.#again.at, this.#steps.length)
+        : this.#steps.length
     // a server from before rules that work out a value were asked: every rule it asks has one
     const graph = reply.graph !== false
     const estimate = reply.estimate === true
     const asking = (q: AskQuestion, wasSkipped = false): AskState => ({
       kind: 'asking',
       question: q,
-      number,
+      number: place(q) + 1,
       others: open.filter((o) => o.key !== q.key).length,
       wasSkipped,
       estimate,
     })
 
-    const again = this.#again && open.find((q) => q.key === this.#again)
+    const again = open.find((q) => q.key === this.#again?.key)
     if (again) return asking(again)
     if (route && !this.#skipped.includes(route.key)) return asking(route)
     const fresh = open.find((q) => !this.#skipped.includes(q.key))

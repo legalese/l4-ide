@@ -1,7 +1,8 @@
 <!--
   An input's value, by its type: Yes or No for yes or no, and Yes, No or Unsure for a MAYBE of
   one (buttons, the one picked pressed: a question that is one asks it with buttons that
-  answer, in ask-view.svelte, so these are the fields of a record), a field for a number or a
+  answer, in ask-view.svelte, so these are the fields of a record; a question that is a case
+  is answered by buttons there too, unless there are many), a field for a number or a
   text, a date picker, a time picker, a list to pick a case
   from, a None button that stays pressed for any other MAYBE, a field for each of a record's
   fields, a case and then its fields for a type whose cases have fields, a numbered item each

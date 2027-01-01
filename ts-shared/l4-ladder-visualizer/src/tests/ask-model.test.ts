@@ -14,8 +14,12 @@ import type {
 } from 'jl4-client-rpc'
 import {
   AskModel,
+  MAX_CASE_BUTTONS,
   answerText,
+  caseOptions,
   choiceOptions,
+  comingBoxes,
+  numberKey,
   valueText,
   yesNoOptions,
   type AskBackend,
@@ -198,6 +202,19 @@ describe('AskModel', () => {
     })
     await m.answer(false)
     expect(m.state).toEqual({ kind: 'decided', holds: true })
+  })
+
+  it('asks a changed answer where it stood, and keeps it there', async () => {
+    const { backend } = backendOf(loan)
+    const m = new AskModel(backend)
+    await m.refresh()
+    await m.answer(true)
+    await m.answer('student')
+    await m.change(m.steps[0].question.key)
+    expect(m.state).toMatchObject({ kind: 'asking', number: 1 })
+    await m.answer(true)
+    expect(m.steps.map(answerText)).toEqual(['Yes', 'student'])
+    expect(m.state).toMatchObject({ kind: 'asking', number: 3 })
   })
 
   it('starts again with nothing given', async () => {
@@ -532,5 +549,97 @@ describe('yesNoOptions', () => {
       undefined
     )
     expect(yesNoOptions(membership)).toBe(undefined)
+  })
+})
+
+describe('caseOptions', () => {
+  const students = [
+    { text: 'student', value: 'student' },
+    { text: 'staff', value: 'staff' },
+    { text: 'visitor', value: 'visitor' },
+  ]
+
+  it('offers the cases of an enumeration, and None after them in a MAYBE of one', () => {
+    expect(caseOptions(membership)).toEqual(students)
+    expect(caseOptions({ kind: 'maybe', of: membership })).toEqual([
+      ...students,
+      { text: 'None', value: null },
+    ])
+  })
+
+  it('tells the none of a MAYBE apart from a case called None', () => {
+    const of: AskType = { kind: 'enum', cases: ['None', 'some'] }
+    const maybe: AskType = { kind: 'maybe', of }
+    expect(caseOptions(maybe)?.map((c) => c.text)).toEqual([
+      'None',
+      'some',
+      'No value',
+    ])
+    expect(valueText(null, maybe)).toBe('No value')
+    expect(valueText('None', maybe)).toBe('None')
+  })
+
+  it('offers a variant its cases, with the fields to fill in for one that has them', () => {
+    const fields = [{ name: 'amount', type: { kind: 'number' as const } }]
+    expect(
+      caseOptions({
+        kind: 'variant',
+        cases: [
+          { name: 'unpaid', fields: [] },
+          { name: 'paid', fields },
+        ],
+      })
+    ).toEqual([
+      { text: 'unpaid', value: 'unpaid' },
+      {
+        text: 'paid',
+        value: 'paid',
+        opens: { kind: 'record', name: 'paid', fields },
+      },
+    ])
+  })
+
+  it('leaves more than 12 cases to the dropdown, not counting None', () => {
+    const of = (n: number): AskType => ({
+      kind: 'enum',
+      cases: Array.from({ length: n }, (_, i) => `case ${i}`),
+    })
+    expect(MAX_CASE_BUTTONS).toBe(12)
+    expect(caseOptions(of(12))).toHaveLength(12)
+    expect(caseOptions({ kind: 'maybe', of: of(12) })).toHaveLength(13)
+    expect(caseOptions(of(13))).toBeUndefined()
+    expect(caseOptions({ kind: 'maybe', of: of(13) })).toBeUndefined()
+    expect(
+      caseOptions({
+        kind: 'variant',
+        cases: Array.from({ length: 13 }, (_, i) => ({
+          name: `case ${i}`,
+          fields: [],
+        })),
+      })
+    ).toBeUndefined()
+  })
+
+  it('offers nothing for any other type', () => {
+    expect(caseOptions({ kind: 'boolean' })).toBeUndefined()
+    expect(caseOptions({ kind: 'number' })).toBeUndefined()
+    expect(caseOptions({ kind: 'list', of: membership })).toBeUndefined()
+  })
+})
+
+describe('comingBoxes', () => {
+  it('draws a box for each question to come, up to 5, and counts the rest', () => {
+    expect(comingBoxes(0)).toEqual({ boxes: 0, more: 0 })
+    expect(comingBoxes(1)).toEqual({ boxes: 1, more: 0 })
+    expect(comingBoxes(5)).toEqual({ boxes: 5, more: 0 })
+    expect(comingBoxes(12)).toEqual({ boxes: 5, more: 7 })
+  })
+})
+
+describe('numberKey', () => {
+  it('numbers up to nine choices, and none of ten or more', () => {
+    expect([0, 8].map((i) => numberKey(i, 9))).toEqual(['1', '9'])
+    for (const count of [10, 12, 13])
+      expect(numberKey(0, count)).toBeUndefined()
   })
 })
