@@ -2,7 +2,17 @@
 
 > `main` has an `l4 prove` and an `l4 coverage` of its own, later than those of this document, and `unstable` is to take them (#1548).
 > What each answers, and which is right (checked 2026-12-30): [the analyses on both branches](../as-built/analyses-on-both-branches.md).
-> The rulings below are about the engine of `unstable`.
+> The rulings below are about the engine that `unstable` had before it took them.
+>
+> **Ruled 2027-01-01 by Meng, for the merge that takes them: four things that a user of `unstable` sees change.**
+>
+> 1. `l4 prove --json` calls a claim whose condition is never `TRUE` `"proved"`, with `"saysNothing"` beside it, and no longer `"vacuous"`.
+>    The page on `l4 prove` tells a script to read `saysNothing`.
+> 2. `l4 verify` exits 2 where it finds something; 1 means a file or an option that it could not use, or a rule that may refuse under `--fail-on-may-refuse`.
+> 3. A date in an answer of `l4 prove` and `l4 coverage` is written in words, `15 January 2025`, and no longer `DATE_FROM_DMY OF 15, 1, 2025`.
+>    This replaces default (a) of the amendments "`l4 coverage` reads dates" and "`l4 coverage` reads day numbers".
+>    The form that L4 reads is to be printed beside the words in a later change; it is proposed, not built.
+> 4. `main`'s report of `l4 coverage` takes the place of TALLYSTICK items 4 to 6 and CROSSWORD items 1 to 4 ([CATALA-EXPORT-SPEC](../todo/CATALA-EXPORT-SPEC.md), "A standalone report").
 
 **Status:** Proposal. **Phase 1 is ruled, and partly built: `l4 prove` is on `unstable`.** R-V1–R-V10 were answered by Meng on 2026-09-07 (§"Phase 1 rulings").
 `l4 prove` was built on `feat/l4-prove` and merged into `unstable` by legalese/l4-ide#784 on 2026-11-12 (merge commit `2818cc21e`).
