@@ -13,6 +13,14 @@
 >    This replaces default (a) of the amendments "`l4 coverage` reads dates" and "`l4 coverage` reads day numbers".
 >    The form that L4 reads is to be printed beside the words in a later change; it is proposed, not built.
 > 4. `main`'s report of `l4 coverage` takes the place of TALLYSTICK items 4 to 6 and CROSSWORD items 1 to 4 ([CATALA-EXPORT-SPEC](../todo/CATALA-EXPORT-SPEC.md), "A standalone report").
+>
+> Accepted by Meng the same day, of what the last readings of that merge changed:
+>
+> 5. `l4 verify` calls a condition "repeated" where any one of the places that use it can do without it, and says that the rule may still need it once.
+>    Before, it said that the condition excludes nothing.
+> 6. `l4 verify` has no such finding where one of the places needs the condition.
+> 7. `l4 lts` says "it can only end in breach" only of a contract whose duties each bind one named party and fall due `WITHIN` a time from when they begin.
+> 8. An edge in the report of `l4 coverage` ends only at values where the condition has an answer.
 
 **Status:** Proposal. **Phase 1 is ruled, and partly built: `l4 prove` is on `unstable`.** R-V1–R-V10 were answered by Meng on 2026-09-07 (§"Phase 1 rulings").
 `l4 prove` was built on `feat/l4-prove` and merged into `unstable` by legalese/l4-ide#784 on 2026-11-12 (merge commit `2818cc21e`).
