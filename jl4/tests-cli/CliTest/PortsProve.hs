@@ -135,6 +135,22 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
       saidOf 14 sout `shouldSatisfy` (untested "THEN" `isInfixOf`)
       saidOf 17 sout `shouldSatisfy` (untested "IMPLIES" `isInfixOf`)
 
+  -- The evaluator is asked too where the solver says the condition of a proved
+  -- claim can be TRUE: no sample point may meet it.
+  describe "a proof at the point where the solver says its condition can be TRUE" do
+    let atPoint defined = ByPosition [("(assert (not |l4.goal|))", Says ("sat\n((|l4_x| (/ 1.0 15.0)) (|l4.defined| " <> defined <> ") (|l4.goal| false))") 0)] unsatReply
+    it "is a DEFECT where the evaluator raises there and the solver says the condition is defined there" $
+      withStubSolvers [("z3", atPoint "true")] \_ env -> do
+        Output code sout _ <- prove env [proveFixture "premises-raises.l4"]
+        code `shouldBe` ExitFailure 4
+        verdictOf 7 sout `shouldBe` "DEFECT"
+        saidOf 7 sout `shouldSatisfy` ("the solver says its condition is TRUE at x = 1 DIVIDED BY 15, but the evaluator says it raises: " `isInfixOf`)
+    it "is left as it is where the solver says the condition is not defined there" $
+      withStubSolvers [("z3", atPoint "false")] \_ env -> do
+        Output code sout _ <- prove env [proveFixture "premises-raises.l4"]
+        code `shouldBe` ExitSuccess
+        verdictOf 7 sout `shouldBe` "proved"
+
   describe "--emit-smt and the question whether a condition can ever be TRUE" do
     it "writes it beside the claim's script, and none for a claim that has no condition" $
       withSystemTempDirectory "l4-prove-conditions" \dir -> do
