@@ -665,7 +665,8 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("1 proved, 1 of them says nothing about the rules" `Text.isInfixOf`)
         hover server 4 2 10
         vacuous <- answerTo server 4
-        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
+        -- a warning sign and not a tick: the proof is of a claim that says nothing
+        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but its condition is never TRUE" `Text.isPrefixOf`)
         hoverShows vacuous `shouldSatisfy` maybe False ("Its condition is never TRUE, so it says nothing about the rules" `Text.isInfixOf`)
         proveAssertion server 5 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("proved", 3)

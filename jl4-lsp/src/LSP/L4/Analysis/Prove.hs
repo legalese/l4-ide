@@ -511,6 +511,8 @@ proofNote asker cfg v masked =
     headline : lead : map sentence (rest <> maybe [] (attributionLines v) masked)
  where
   headline = case v of
+    -- a warning sign and not a tick: the proof is of a claim that says nothing
+    Proved c | c.hollow == Just conditionNeverTrue -> "\x26A0\xFE0F assertion is proved, but its condition is never TRUE"
     Proved {} -> "\x2705 assertion is proved"
     Partial {} -> "\x2754 assertion is proved in part"
     Refuted _ _ -> "\x274C assertion is refuted"
@@ -778,7 +780,7 @@ hollowness desk chain q = case conditionOf q.solved of
   claimFollows = case q.solved of
     IfThenElse{} -> "THEN"
     _ -> "IMPLIES"
-  nothing = Just "its condition is never TRUE, so it says nothing about the rules"
+  nothing = Just conditionNeverTrue
   neverTrue condition = askCondition desk chain q condition <&> \case
     Just (_, GotUnsat) -> True
     _ -> False
@@ -791,6 +793,10 @@ hollowness desk chain q = case conditionOf q.solved of
   isFalse = \case
     App _ r [] -> getUnique r == TC.falseUnique
     _ -> False
+
+-- | Why a proof of an assertion whose condition is never TRUE says nothing.
+conditionNeverTrue :: Text
+conditionNeverTrue = "its condition is never TRUE, so it says nothing about the rules"
 
 -- | Whether the condition of an assertion can ever be TRUE, as a solver is
 -- asked it. 'Nothing' where it cannot be put to one.
