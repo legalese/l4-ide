@@ -9,6 +9,7 @@ import Codec.Serialise (Serialise)
 #endif
 import qualified Optics
 import L4.Annotation (HasSrcRange(..), HasAnno(..), AnnoExtra, AnnoToken, annoExtra, emptyAnno)
+import L4.Limits (Limits)
 import L4.Lexer (PosToken)
 import L4.Lint.NotReach (NotReachSite (..))
 import L4.Parser.SrcSpan (SrcRange(..), SrcPos)
@@ -232,7 +233,9 @@ data UnreachableClause
 
 data CheckWarning
   = PatternMatchRedundant [Branch Resolved]
-  | PatternMatchesMissing [BranchLhs Resolved]
+  | PatternMatchesMissing (Maybe Int) [BranchLhs Resolved]
+    -- ^ The branches, and where their list stops, if there are more
+    -- ('L4.Limits.maxMissingBranches').
   | PatternClausesMissing SrcRange Name Int [[Pattern Resolved]]
     -- ^ A multi-clause DECIDE\/MEANS pattern-matching group does not cover
     -- all cases ('L4.TypeCheck.checkClauseMatrix'). Carries the hull of the
@@ -725,6 +728,8 @@ lookupByCanonicalName cn reg = fromMaybe [] $ Map.lookup cn reg.byCanonicalName
 data CheckEnv =
   MkCheckEnv
     { moduleUri            :: !NormalizedUri
+    , limits               :: !Limits
+    -- ^ Where the checker stops listing what is missing.
     , environment          :: !Environment
     , entityInfo           :: !EntityInfo
     , functionTypeSigs     :: !(Map SrcRange FunTypeSig)
@@ -901,6 +906,7 @@ unionImportedCheckEnv :: CheckEnv -> Environment -> EntityInfo -> MixfixRegistry
 unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry =
   MkCheckEnv
     { moduleUri = accEnv.moduleUri
+    , limits = accEnv.limits
     , environment = Map.unionWith List.union accEnv.environment depEnvironment
     , entityInfo = Map.union accEnv.entityInfo depEntityInfo
     , functionTypeSigs = Map.empty
@@ -1955,6 +1961,7 @@ extendEnv cis env0 =
     { environment = Map.alter proc (rawName n) e.environment
     , entityInfo = Map.insert u (n, ce) e.entityInfo
     , moduleUri = e.moduleUri
+    , limits = e.limits
     , errorContext = e.errorContext
     , functionTypeSigs = e.functionTypeSigs
     , declTypeSigs = e.declTypeSigs

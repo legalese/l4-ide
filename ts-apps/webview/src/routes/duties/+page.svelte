@@ -1,5 +1,5 @@
 <!--
-  The Duty tree tab in VS Code ("Duty tree · rule"), opened by the "Duty tree" code lens of a
+  The Duty tree tab in VS Code, opened by the "Duty tree" code lens of a
   contract rule or of a #TRACE. The extension sends the tree (ShowDutyTree) when the tab opens
   and after every edit.
 -->

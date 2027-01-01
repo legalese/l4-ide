@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE OverloadedRecordDot #-}
 
@@ -8,6 +10,7 @@ module PatternClausesMissingSpec (spec) where
 
 import Data.Text (Text)
 import qualified Data.Text as Text
+import System.Timeout (timeout)
 import Test.Hspec
 
 import L4.API.VirtualFS (VFS, checkWithImports, emptyVFS, vfsFromList)
@@ -22,6 +25,7 @@ spec = do
   clauseSpec
   considerSpec
   plainConsiderSpec
+  nestedConsiderSpec
   redundantCatchAllSpec
   waitUntilSpec
 
@@ -1507,7 +1511,7 @@ plainConsiderSpec = describe "CONSIDER with no number, text or EXACTLY" $ do
     pasted `shouldBe` []
 
   it "lists every missing combination of a constructor's fields (smucclaw/l4-ide#1030)" $ do
-    -- Main's own analysis read a constructor's fields as one set of
+    -- Main's own analysis then read a constructor's fields as one set of
     -- constraints: with `WHEN faz qux qux` it asked for six of the eight
     -- missing `faz` arms, and with those six added it said nothing, though
     -- `faz bar qux` and `faz baz qux` were still missing and failed at run
@@ -1609,6 +1613,125 @@ plainConsiderSpec = describe "CONSIDER with no number, text or EXACTLY" $ do
       , "    WHEN Rec e1 e3 e3 THEN \"a2\""
       ]
     length (missingArms ws) `shouldSatisfy` (> 64)
+
+-- | Arms that name a constructor inside another of the same type, or inside two
+-- fields of one value. Main's own analysis ('L4.TypeCheck.readBranches') reads
+-- them, and each part of the value has to be kept apart from the others: the
+-- head of a list's tail was taken for the head of the list, so that an arm for
+-- a @Green@ and then a @Red@ was called redundant.
+nestedConsiderSpec :: Spec
+nestedConsiderSpec = describe "CONSIDER with constructors inside constructors" $ do
+  let number = Text.pack . show @Int
+      over ty arms = Text.unlines $
+        [ "DECLARE Colour IS ONE OF Red, Green, Blue"
+        , "DECLARE Pair HAS left IS A MAYBE Colour, right IS A MAYBE Colour"
+        , ""
+        , "GIVEN x IS " <> ty
+        , "GIVETH A NUMBER"
+        , "f x MEANS"
+        , "  CONSIDER x"
+        ] <> [ "    WHEN " <> arm <> " THEN " <> number i | (i, arm) <- zip [0 ..] arms ]
+      -- The analysis once did not end on some of these.
+      warningsOf src = timeout 20_000_000 (considerWarnings src) >>= \ case
+        Just ws -> pure ws
+        Nothing -> fail "the check did not end"
+
+  it "does not call an arm for the second item of a list redundant" $ do
+    ws <- warningsOf $ over "A LIST OF Colour"
+      [ "Red FOLLOWED BY rest"
+      , "Green FOLLOWED BY (Red FOLLOWED BY rest)"
+      , "y FOLLOWED BY rest"
+      , "EMPTY"
+      ]
+    ws `shouldBe` []
+
+  it "ends on a list read by its length" $ do
+    ws <- warningsOf $ over "A LIST OF Colour"
+      [ "EMPTY"
+      , "a FOLLOWED BY EMPTY"
+      , "a FOLLOWED BY (b FOLLOWED BY EMPTY)"
+      , "a FOLLOWED BY (b FOLLOWED BY rest)"
+      ]
+    ws `shouldBe` []
+
+  it "ends on a MAYBE of a MAYBE" $ do
+    ws <- warningsOf $ over "A MAYBE (MAYBE Colour)"
+      [ "JUST NOTHING"
+      , "JUST (JUST Red)"
+      , "JUST (JUST c)"
+      , "NOTHING"
+      ]
+    ws `shouldBe` []
+
+  it "does not call an arm redundant that differs from the one above in a second field" $ do
+    ws <- warningsOf $ over "A Pair"
+      [ "Pair (JUST Red) (JUST Red)"
+      , "Pair (JUST Red) (JUST c)"
+      , "Pair (JUST c) (JUST Red)"
+      , "Pair a b"
+      ]
+    ws `shouldBe` []
+
+  it "does not ask for what an arm with a name in it matches" $ do
+    ws <- warningsOf $ over "AN EITHER (MAYBE Colour) (MAYBE Colour)"
+      [ "LEFT (JUST Red)"
+      , "RIGHT (JUST Green)"
+      , "LEFT (JUST c)"
+      , "RIGHT (JUST c)"
+      , "LEFT NOTHING"
+      , "RIGHT NOTHING"
+      ]
+    ws `shouldBe` []
+
+  it "still reports an arm that the ones above match" $ do
+    list <- warningsOf $ over "A LIST OF Colour"
+      [ "EMPTY"
+      , "Green FOLLOWED BY rest"
+      , "Green FOLLOWED BY (Red FOLLOWED BY rest)"
+      , "a FOLLOWED BY rest"
+      ]
+    redundantArms list `shouldBe` ["WHEN Green FOLLOWED BY (Red FOLLOWED BY rest) THEN 2"]
+    -- No one arm above matches all of the last, and the three together do.
+    several <- warningsOf $ over "A Pair"
+      [ "Pair NOTHING b"
+      , "Pair a NOTHING"
+      , "Pair (JUST a) (JUST b)"
+      , "Pair (JUST Red) (JUST Blue)"
+      ]
+    redundantArms several `shouldBe` ["WHEN Pair (JUST Red) (JUST Blue) THEN 3"]
+
+  it "asks for each combination that is left, and for nothing once they are added" $ do
+    let arms = ["Pair (JUST Red) (JUST Red)", "Pair (JUST Green) (JUST c)", "Pair NOTHING b", "Pair a NOTHING"]
+        asked = ["Pair (JUST Blue) (JUST `_`)", "Pair (JUST Red) (JUST Green)", "Pair (JUST Red) (JUST Blue)"]
+    ws <- warningsOf $ over "A Pair" arms
+    missingArms ws `shouldMatchList` ["WHEN " <> arm <> " THEN" | arm <- asked]
+    full <- warningsOf $ over "A Pair" (arms <> asked)
+    full `shouldBe` []
+
+  it "asks for a list's or a MAYBE's own constructor only where an arm names it" $ do
+    -- A list of one item has no arm, and no arm has an EMPTY in that place.
+    unnamed <- warningsOf $ over "A LIST OF Colour" ["EMPTY", "a FOLLOWED BY (b FOLLOWED BY rest)"]
+    unnamed `shouldBe` []
+    named <- warningsOf $ over "A LIST OF Colour"
+      ["EMPTY", "Red FOLLOWED BY EMPTY", "a FOLLOWED BY (b FOLLOWED BY rest)"]
+    missingArms named `shouldBe` ["WHEN Green FOLLOWED BY EMPTY THEN", "WHEN Blue FOLLOWED BY EMPTY THEN"]
+
+  it "stops a long list of missing arms, and says so" $ do
+    let fields = [1 .. 8]
+        wide arms = Text.unlines $
+          [ "DECLARE E IS ONE OF e0, e1, e2, e3, e4, e5"
+          , "DECLARE Wide HAS " <> Text.intercalate ", " [ "f" <> number i <> " IS A MAYBE E" | i <- fields ]
+          , ""
+          , "GIVEN x IS A Wide"
+          , "GIVETH A NUMBER"
+          , "f x MEANS"
+          , "  CONSIDER x"
+          ] <> [ "    WHEN Wide " <> Text.unwords [ "(JUST e" <> number ((arm * i) `mod` 6) <> ")" | i <- fields ] <> " THEN 0" | arm <- [1 .. arms] ]
+    ws <- warningsOf $ wide 9
+    length (missingArms ws) `shouldBe` 200
+    ws `shouldSatisfy` any (mentions "The list stops at 200 branches. There are more.")
+    short <- warningsOf $ wide 1
+    short `shouldSatisfy` (not . any (mentions "The list stops"))
 
 -- | A branch that matches anything, after a branch that already does, is
 -- redundant: an OTHERWISE, a new name, a wildcard, or an EXACTLY of the

@@ -141,7 +141,19 @@
   const scene = $derived(
     measure ? layoutDuties({ tree, folded, when, measure }) : undefined
   )
-  const look = $derived(paint(tree.root, picture))
+  const look = $derived(paint(tree.root, picture, standing?.as === 'breached'))
+  /** What a breached contract ends in. */
+  const breach = $derived(
+    standing?.as === 'breached'
+      ? [
+          'BREACH',
+          standing.by && `BY ${plain(standing.by)}`,
+          standing.because && `BECAUSE ${plain(standing.because)}`,
+        ]
+          .filter(Boolean)
+          .join(' ')
+      : undefined
+  )
   const duties = $derived(new Map(dutiesOf(tree.root).map((d) => [d.id, d])))
 
   onMount(() => {
@@ -230,11 +242,44 @@
     scene?.shows.get(id) ??
     scene?.items.find((i) => i.id === id && (i.k === 'end' || i.k === 'box'))
 
+  /** What the stage is about. Once the contract is settled that is the end it came to, with
+   *  what led there when there is room for both. */
+  function subject(zoom: number): readonly Item[] {
+    const boxes = picture.about.flatMap((id) => boxOf(id) ?? [])
+    const end =
+      standing?.as === 'fulfilled'
+        ? scene?.end
+        : standing?.as === 'breached'
+          ? scene?.items.find(
+              (i) =>
+                i.k === 'end' &&
+                i.text.as === 'breach' &&
+                look.reached.has(i.id)
+            )
+          : undefined
+    if (!end) return boxes
+    const all = [...boxes, end]
+    const span = (from: (b: Item) => number, size: (b: Item) => number) =>
+      Math.max(...all.map((b) => from(b) + size(b))) -
+      Math.min(...all.map(from))
+    const w =
+      span(
+        (b) => b.x,
+        (b) => b.w
+      ) * zoom
+    const h =
+      span(
+        (b) => b.y,
+        (b) => b.h
+      ) * zoom
+    return w <= width - 40 && h <= room - 40 ? all : [end]
+  }
+
   /** The view moved so that what the stage is about, or these boxes, are in it; nothing when
    *  they are already. */
   function seeing(
     v: Viewport,
-    boxes: readonly Item[] = picture.about.flatMap((id) => boxOf(id) ?? [])
+    boxes: readonly Item[] = subject(v.zoom)
   ): Viewport | undefined {
     if (!boxes.length) return undefined
     const x0 = Math.min(...boxes.map((b) => b.x)) * v.zoom
@@ -243,15 +288,21 @@
     const y1 = Math.max(...boxes.map((b) => b.y + b.h)) * v.zoom
     const M = 20
     // one side at a time: in view it stays, else it goes to the middle, or to its start
-    // when there is more of it than fits
-    const along = (at: number, a: number, b: number, size: number) =>
-      a + at >= M && b + at <= size - M
-        ? at
-        : b - a <= size - M * 2
-          ? size / 2 - (a + b) / 2
-          : M * 2 - a
-    const x = along(v.x, x0, x1, width)
-    const y = along(v.y, y0, y1, room)
+    // when there is more of it than fits; and not past the edge of a tree that does not fit
+    const along = (
+      at: number,
+      a: number,
+      b: number,
+      size: number,
+      of: number
+    ) => {
+      if (a + at >= M && b + at <= size - M) return at
+      const to = b - a <= size - M * 2 ? size / 2 - (a + b) / 2 : M * 2 - a
+      const least = size - M - of * v.zoom
+      return least >= M ? to : Math.max(least, Math.min(M, to))
+    }
+    const x = along(v.x, x0, x1, width, scene!.w)
+    const y = along(v.y, y0, y1, room, scene!.h)
     return x === v.x && y === v.y ? undefined : { x, y, zoom: v.zoom }
   }
 
@@ -459,6 +510,13 @@
   function wayOf(i: Item & { k: 'arrow' | 'label' }): string {
     const { side } = i
     if (look.off.has(i.id)) return 'off'
+    // from a group, a call or a box: only what leads to the end of the contract does
+    if (side === 'hence' && !duties.has(i.id))
+      return standing?.as === 'fulfilled'
+        ? 'yes'
+        : standing?.as === 'breached'
+          ? 'off'
+          : ''
     if (typeof side === 'number')
       return look.shut.has(`${i.id}/${side}`) ? 'off' : ''
     const mark = picture.due.has(i.id) ? undefined : picture.marks.get(i.id)
@@ -502,18 +560,10 @@
         ? () => onreveal(tree.line!, tree.file ?? uri)
         : undefined}
     />
-    <span
-      class="standing {standing?.as ?? ''}"
-      role="status"
-      aria-live="polite"
-    >
-      {#if standing?.as === 'fulfilled'}
-        <Sign as="yes" /> <b>FULFILLED</b>
-      {:else if standing?.as === 'breached'}
-        <Sign as="no" />
-        <b>BREACH{standing.by ? ' BY' : ''}</b>
-        {standing.by ? plain(standing.by) : ''}
-        {#if standing.because}<b>BECAUSE</b> {plain(standing.because)}{/if}
+    <span class="standing" role="status" aria-live="polite">
+      {#if standing?.as === 'fulfilled' || breach}
+        <!-- to be seen in the tree -->
+        <span class="sr-only">{breach ?? 'FULFILLED'}</span>
       {:else}
         {#each picture.loose as o, i (i)}
           <span class="loose"
@@ -628,8 +678,10 @@
                   class="item {i.k}"
                   class:off={i.k === 'label'
                     ? wayOf(i) === 'off'
-                    : look.off.has(i.id) ||
-                      (i.k === 'case' && look.shut.has(`${i.id}/${i.lane}`))}
+                    : i === scene.end
+                      ? standing?.as === 'breached'
+                      : look.off.has(i.id) ||
+                        (i.k === 'case' && look.shut.has(`${i.id}/${i.lane}`))}
                   style:left="{i.x}px"
                   style:top="{i.y}px"
                   style:width="{i.w}px"
@@ -659,7 +711,12 @@
                       />
                     </div>
                   {:else if i.k === 'end'}
-                    <EndPill text={i.text} reached={look.reached.has(i.id)} />
+                    <EndPill
+                      text={i.text}
+                      reached={standing && i === scene.end
+                        ? standing.as === 'fulfilled'
+                        : look.reached.has(i.id)}
+                    />
                   {:else if i.k === 'label'}
                     {@const way = wayOf(i)}
                     <span class="way {way === 'off' ? '' : way}">{i.side}</span>
@@ -689,6 +746,8 @@
                       role={acts ? undefined : 'presentation'}
                       class="callbox {i.as}"
                       class:live={look.live.has(i.id) || here}
+                      class:lost={look.lost.has(i.id)}
+                      title={look.lost.has(i.id) ? breach : undefined}
                       aria-expanded={i.as === 'folded' ? false : undefined}
                       onclick={() => {
                         if (i.as === 'folded') void toggle(i.id)
@@ -873,11 +932,13 @@
   .loose + .loose {
     margin-left: 16px;
   }
-  .standing.fulfilled {
-    color: var(--yes-ink);
-  }
-  .standing.breached {
-    color: var(--no-ink);
+  .sr-only {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
   .arrow {
     width: 1px;
@@ -1063,10 +1124,15 @@
     border-color: var(--emut);
   }
   .callbox.other.live,
-  .callbox.folded.live {
+  .callbox.folded.live,
+  .callbox.lost {
     background: var(--casebg);
     border: 2px solid var(--case);
     padding: 5px 11px;
+  }
+  .callbox.lost {
+    background: var(--nobg);
+    border-color: var(--no);
   }
   button:focus-visible {
     outline: 2px solid var(--case);

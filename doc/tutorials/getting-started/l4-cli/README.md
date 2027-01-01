@@ -100,6 +100,24 @@ l4 render late-fee.l4 -o late-fee.html    # a document to read or share
 - **Today's date:** rules that use `NOW` or `TODAY` give another answer every day. Pin the clock with `--fixed-now 2025-01-31T15:45:30Z`.
 - **Imports:** `IMPORT` finds the standard libraries and the files next to yours without any setup. [How IMPORT finds libraries](../../../reference/libraries/resolution.md) has the full order.
 
+## Very large rules
+
+Some rules grow without end: a contract whose duties double every round, or a rule that keeps calling itself. L4 stops them and says so, before they fill your computer's memory. `--max-memory` sets how far they may go:
+
+| What grows                                                                                                    | Stops at, by default | With `--max-memory 2000` |
+| ------------------------------------------------------------------------------------------------------------- | -------------------- | ------------------------ |
+| duties open at once in a contract                                                                             | 2,000                | 8,000                    |
+| a rule that calls itself                                                                                      | 1,000,000 calls deep | 4,000,000 calls deep     |
+| [missing branches](../../../concepts/type-system/exhaustiveness.md#very-large-tables) listed for a `CONSIDER` | 200                  | 800                      |
+
+```bash
+l4 run contract.l4 --max-memory 2000
+```
+
+- The number is in megabytes, and 500 is the default.
+- `check`, `run`, `lts`, `trace` and `batch` take it.
+- It is a guide, not a strict limit: a large file, or several large rules in one file, can take more.
+
 ## Environment variables
 
 | Variable                         | What it sets                                                                   |

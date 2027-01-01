@@ -51,12 +51,12 @@ annotateLadderWithAtomIds ladderInfo vizState =
     -- The leaves inside the calls drawn open, by unique.
     opened :: VizExpr.IRExpr -> Map Int Text
     opened = \case
-      VizExpr.UBoolVar _ _ _ _ _ x -> foldMap leaves x
+      VizExpr.UBoolVar _ _ _ _ _ x _ -> foldMap leaves x
       VizExpr.App _ _ args _ x -> foldMap opened args <> foldMap leaves x
       e -> foldMap opened (children e)
       where
         leaves e = case e of
-          VizExpr.UBoolVar _ nm _ _ _ x -> Map.singleton nm.unique nm.label <> foldMap leaves x
+          VizExpr.UBoolVar _ nm _ _ _ x _ -> Map.singleton nm.unique nm.label <> foldMap leaves x
           VizExpr.App _ nm args _ x -> Map.singleton nm.unique nm.label <> foldMap leaves args <> foldMap leaves x
           _ -> foldMap leaves (children e)
 
@@ -82,8 +82,8 @@ annotateLadderWithAtomIds ladderInfo vizState =
         VizExpr.TrueE uid nm
       VizExpr.FalseE uid nm ->
         VizExpr.FalseE uid nm
-      VizExpr.UBoolVar uid nm val canInline _oldAtomId x ->
-        VizExpr.UBoolVar uid nm val canInline (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds) (annotateExpr <$> x)
+      VizExpr.UBoolVar uid nm val canInline _oldAtomId x phrase ->
+        VizExpr.UBoolVar uid nm val canInline (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds) (annotateExpr <$> x) phrase
       VizExpr.App uid nm args _oldAtomId x ->
         VizExpr.App uid nm (map annotateExpr args) (Map.findWithDefault (Text.pack (show nm.unique)) nm.unique atomIds) (annotateExpr <$> x)
       VizExpr.InertE uid txt ctx ->

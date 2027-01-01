@@ -1606,7 +1606,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           unionDependency imp.moduleUri cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
-        initCheckEnv = foldl' unionCheckEnv (TypeCheck.initialCheckEnv uri) (zip imported dependencies)
+        initCheckEnv = foldl' unionCheckEnv (set #limits evalConfig.limits (TypeCheck.initialCheckEnv uri)) (zip imported dependencies)
         result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.

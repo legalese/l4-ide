@@ -200,8 +200,8 @@ data EvalState =
     , tracePolicy :: !TracePolicy  -- controls trace collection and output
     , safeMode   :: !Bool          -- when True, HTTP operations return errors
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
-    , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
-    , maxObligations :: !Int       -- see 'maximumObligations'
+    , maxFrameDepth :: !Int        -- see 'L4.Limits.maxFrameDepth'
+    , maxObligations :: !Int       -- see 'L4.Limits.maxObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     , memoOperands :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , reofferedEvents :: !(IORef (Map Address Reoffered))
@@ -1721,7 +1721,7 @@ sameObject a b = do
 -- The environment is not part of it, because an operand already evaluated
 -- ('Right') never reads it.
 --
--- One with more than 'maximumObligations' in force raises. They are counted as
+-- One with more than 'L4.Limits.maxObligations' in force raises. They are counted as
 -- a reader would, each as often as it is listed: a HENCE or LEST that leads
 -- back to two obligations doubles that each time round, though what the machine
 -- holds is shared and stays small.

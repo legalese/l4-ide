@@ -2,12 +2,13 @@
  *  the timeline. */
 import { describe, expect, it } from 'vitest'
 import type { DutyNode, DutyOwed, DutyStage, DutyTree } from 'jl4-client-rpc'
+import type { FunDecl as VizFunDecl, UBoolVar } from '@repo/viz-expr'
 import { makeClock } from '../lib/duties/clock.js'
 import { layoutDuties, paint } from '../lib/duties/duty-layout.js'
 import { dutyModel, holdsAt, stageAt } from '../lib/duties/duty-model.js'
 import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
 import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
-import type { Measure } from '../lib/view/look.js'
+import type { LookBox, Measure } from '../lib/view/look.js'
 
 /** Monospaced: 7px a character. */
 const mono: Measure = (t) => t.length * 7
@@ -417,6 +418,63 @@ describe('a run followed through the tree', () => {
     expect(m.stages[1]!.picture.about).toEqual([other.id])
   })
 
+  it('says in which calls and boxes a contract was breached', () => {
+    const call = (name: string, body: DutyNode | null): DutyNode => ({
+      kind: 'call',
+      id: ids++,
+      rule: ids,
+      name,
+      args: [],
+      body,
+    })
+    const missed = (root: DutyNode, ...sites: number[]) => {
+      const m = dutyModel(
+        treeOf(root, [
+          stage({
+            at: 0,
+            cause: 'start',
+            owing: { all: [0, 1].map((s) => owes(s, 5)) },
+          }),
+          stage({
+            at: 6,
+            standing: 'breached',
+            moves: sites.map((site) => ({
+              site,
+              did: 'expired' as const,
+              to: 'breach' as const,
+              at: 5,
+            })),
+          }),
+        ])
+      )
+      const { picture } = m.stages[1]!
+      // what is missed is no breach while the contract goes on
+      expect(paint(root, m.stages[0]!.picture).lost.size).toBe(0)
+      return [...paint(root, picture, true).lost]
+    }
+    // around a duty that was missed, and not around one that was not
+    const inner = call('inner', duty(0, 'Tenant'))
+    const outer = call('outer', inner)
+    const other = call('other', duty(1, 'Tenant'))
+    const both: DutyNode = { kind: 'all', id: ids++, parts: [outer, other] }
+    expect(missed(both, 0)).toEqual([inner.id, outer.id])
+    // a ROR is breached once each alternative is
+    const any = call('any', {
+      kind: 'any',
+      id: ids++,
+      parts: [duty(0, 'Tenant'), duty(1, 'Tenant')],
+    })
+    expect(missed(any, 0)).toEqual([])
+    expect(missed(any, 0, 1)).toEqual([any.id])
+    // one that is not written out, when nothing else says so
+    const box: DutyNode = { kind: 'other', id: ids++, text: 'foldr both' }
+    const only = dutyModel(
+      treeOf(box, [stage({ at: 0, cause: 'start', standing: 'breached' })])
+    ).stages[0]!.picture
+    expect([...paint(box, only, true).lost]).toEqual([box.id])
+    expect([...paint(box, only).lost]).toEqual([])
+  })
+
   it('knows whether the stage picked still holds after an edit', () => {
     const stages = [0, 5, 10, 20].map((at) => stage({ at }))
     expect(holdsAt(stages, 3, 20)).toBe(true)
@@ -472,6 +530,53 @@ describe('the text of a card', () => {
     expect(two.within).toHaveLength(2)
     expect(two.below).toBe(false)
     expect(two.h).toBe(short.h + SIZE.ROW)
+  })
+
+  it('draws a call of elem in a PROVIDED as its text, since a card draws no words beside a box', () => {
+    // as the language server sends it, with the note that the decision graph draws as words
+    const call = 'elem OF currency, (LIST "SGD", "MYR", "BND")'
+    const box = (id: number, label: string): UBoolVar => ({
+      $type: 'UBoolVar',
+      id: { id },
+      name: { label, unique: id },
+      value: 'UnknownV',
+      canInline: false,
+      atomId: `atom-${id}`,
+    })
+    const ladder: VizFunDecl = {
+      $type: 'FunDecl',
+      id: { id: 1 },
+      name: { label: 'TRUE', unique: 5 },
+      params: [],
+      body: {
+        $type: 'And',
+        id: { id: 2 },
+        args: [
+          {
+            ...box(3, call),
+            phrase: {
+              member: 'currency',
+              words: 'is one of',
+              items: ['"SGD"', '"MYR"', '"BND"'],
+            },
+          },
+          box(4, 'amount AT LEAST 100'),
+        ],
+      },
+    }
+    const { provided } = cardText(
+      { ...owes(0, 5), provided: `${call} AND amount AT LEAST 100` },
+      ladder,
+      0,
+      mono
+    )
+    if (provided?.as !== 'graph') throw new Error('not drawn as a graph')
+    const leaves = provided.scene.nodes.filter(
+      (n): n is LookBox => n.kind === 'leaf'
+    )
+    // nothing on the card draws a group, so a box that had one would lose its words
+    expect(leaves.filter((n) => n.group)).toEqual([])
+    expect(leaves.find((n) => n.id === 3)?.lines.join(' ')).toBe(call)
   })
 })
 
@@ -541,6 +646,50 @@ describe('the layout', () => {
               b.y < a.y + a.h
           ).toBe(false)
     }
+  })
+
+  it('ends at the far right in the one FULFILLED of the whole contract, written or not', () => {
+    const ended = (root: DutyNode) => {
+      const { items, end } = layoutDuties({
+        tree: treeOf(root, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      })
+      for (const i of items)
+        if (i !== end && end) expect(i.x + i.w).toBeLessThanOrEqual(end.x)
+      const into = items.filter(
+        (i) => i.k === 'arrow' && !i.down && end && i.x + i.w + 1 === end.x
+      )
+      return {
+        id: end?.id,
+        from: into.map((i) => i.id),
+        ends: items.filter((i) => i.k === 'end').length,
+      }
+    }
+    const bare = duty(0, 'Tenant')
+    expect(ended(bare)).toEqual({ id: -1, from: [bare.id], ends: 1 })
+    const said = end()
+    const second = duty(1, 'Tenant', { hence: said })
+    const row = duty(0, 'Tenant', { hence: second })
+    expect(ended(row)).toEqual({ id: said.id, from: [second.id], ends: 1 })
+    // what follows on LEST may be wider
+    const lest = duty(1, 'Tenant', { hence: duty(2, 'Tenant') })
+    const wide = duty(0, 'Tenant', { hence: end(), lest })
+    expect(ended(wide)).toMatchObject({ from: [wide.id], ends: 1 })
+    // each part of a RAND has its own
+    const all: DutyNode = {
+      kind: 'all',
+      id: ids++,
+      parts: [duty(0, 'Tenant', { hence: end() }), duty(1, 'Tenant')],
+    }
+    expect(ended(all)).toEqual({ id: -1, from: [all.id], ends: 2 })
+    // a BREACH leads nowhere, and a contract that is one has no other end
+    const not = duty(0, 'Tenant', { hence: breach() })
+    expect(ended(not)).toEqual({ id: -1, from: [], ends: 2 })
+    expect(ended(breach())).toEqual({ id: undefined, from: [], ends: 1 })
+    const only = end()
+    expect(ended(only)).toEqual({ id: only.id, from: [], ends: 1 })
   })
 
   it('folds a call to one box, which then stands for its duties', () => {

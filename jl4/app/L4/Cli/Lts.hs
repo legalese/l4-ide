@@ -1,4 +1,4 @@
--- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-obligations N]@ — for every
+-- | @l4 lts FILE [--steps] [--json] [--contract NAME]... [--all] [--ahead N] [--max-memory MB]@ — for every
 -- @#TRACE@ in the file, what the contract owes after the trace's events,
 -- what would discharge it, what would breach it, and the next deadline.
 -- A plain list, for a reader who does not program.
@@ -30,6 +30,7 @@ import System.IO (stderr, stdout)
 import Text.Read (readMaybe)
 
 import L4.EvaluateLazy (EvalConfig (..))
+import L4.Limits (Limits)
 
 import LSP.L4.Analysis.Load (load)
 import LSP.L4.Analysis.Obligations
@@ -48,7 +49,7 @@ data LtsOptions = LtsOptions
   , ltsContracts :: [Text.Text]
   , ltsAll       :: Bool
   , ltsAhead     :: Int
-  , ltsMost      :: Int
+  , ltsLimits    :: Limits
   , ltsFixedNow  :: FixedNowOpt
   }
 
@@ -70,7 +71,7 @@ ltsOptionsParser = LtsOptions
         <> showDefault
         <> help "For a contract in progress, look at up to N situations it can still come to, for a way it ends fulfilled and for steps after which it can only end in breach; 0 does not look (more is slower)"
         )
-  <*> obligationsOption
+  <*> limitsOption
   <*> fixedNowParser
  where
   defaults = defaultObligationsConfig cliSurface
@@ -84,7 +85,7 @@ ltsOptionsParser = LtsOptions
 
 ltsCmd :: LtsOptions -> IO ()
 ltsCmd opts = do
-  evalConfig <- (\c -> c { maxObligations = opts.ltsMost }) <$> makeEvalConfig opts.ltsFixedNow
+  evalConfig <- (\c -> c { limits = opts.ltsLimits }) <$> makeEvalConfig opts.ltsFixedNow
   ltsWith opts evalConfig
 
 ltsWith :: LtsOptions -> EvalConfig -> IO ()

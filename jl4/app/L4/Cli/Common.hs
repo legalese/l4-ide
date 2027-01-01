@@ -24,7 +24,7 @@ module L4.Cli.Common
   , loadForAnalysis
   , noteLeftOut
   , depthOption
-  , obligationsOption
+  , limitsOption
   , hasBlockingError
   , transitiveDeps
   , dedupModules
@@ -83,6 +83,7 @@ import LSP.Core.Types.Location (normalizeFilePath)
 import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
+import L4.Limits (Limits, limitsFor, mostMemory, usualMemory)
 import qualified LSP.L4.Rules as Rules
 import L4.Prove.Lower (defaultDepth, maxDepth)
 import L4.Syntax (Module (..), Resolved)
@@ -96,7 +97,6 @@ import L4.EvaluateLazy
   , prettyReductionOutcome
   , readFixedNowEnv
   , resolveEvalConfig
-  , maximumObligations
   )
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
 import L4.Parser.SrcSpan (prettySrcRange)
@@ -350,19 +350,20 @@ depthOption = option (eitherReader readDepth)
     [(n, "")] | n > 0 && n <= maxDepth -> Right n
     _ -> Left ("--depth must be a whole number between 1 and " <> show maxDepth <> ", not " <> s)
 
--- | @--max-obligations@, for the commands that run contracts.
-obligationsOption :: Options.Parser Int
-obligationsOption = option (eitherReader readMost)
-  ( long "max-obligations"
- <> metavar "N"
- <> Options.value maximumObligations
+-- | @--max-memory@, for the commands that check rules or run them.
+limitsOption :: Options.Parser Limits
+limitsOption = limitsFor <$> option (eitherReader readMegabytes)
+  ( long "max-memory"
+ <> metavar "MB"
+ <> Options.value usualMemory
  <> Options.showDefault
- <> help "Stop a contract that has more than N obligations in force at once"
+ <> help ("Stop at about this much memory, in megabytes, for obligations in force at once, "
+       <> "a rule that calls itself, and a list of missing branches")
   )
  where
-  readMost s = case reads s of
-    [(n, "")] | n > 0 -> Right n
-    _ -> Left ("--max-obligations must be a whole number that is 1 or more, not " <> s)
+  readMegabytes s = case reads s of
+    [(n, "")] | n > 0 && n <= toInteger mostMemory -> Right (fromInteger n)
+    _ -> Left ("--max-memory must be a whole number of megabytes from 1 to " <> show mostMemory <> ", not " <> s)
 
 -- | The recorder a command collects the pipeline's log with, as text, without
 -- its Debug-priority messages.
