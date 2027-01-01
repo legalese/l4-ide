@@ -1,0 +1,11 @@
+-- Read by CliTest.Ports: the same rule with the date library's order, which is
+-- the calendar's. Here no dates make it TRUE, and `l4 verify` says so.
+IMPORT daydate
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`later in the same year` a b MEANS
+  a AT MOST b AND DATE_YEAR a EQUALS DATE_YEAR b AND DATE_MONTH a GREATER THAN DATE_MONTH b
+
+#ASSERT NOT (`later in the same year` (Date 1 5 2024) (Date 1 2 2024))

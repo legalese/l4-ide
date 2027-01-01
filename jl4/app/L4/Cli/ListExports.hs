@@ -77,7 +77,7 @@ import qualified LSP.L4.SharedSession as SharedSession
 
 import L4.Cli.Batch (quoteIdent)
 import L4.Cli.Common
-import L4.Cli.Prove (inSafeMode)
+import L4.Cli.ProveShared (inSafeMode)
 import L4.Cli.Run (limitField)
 import L4.DirectiveFilter (filterIdeDirectives)
 import L4.EvaluateLazy

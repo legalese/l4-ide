@@ -1,15 +1,84 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-local-no-date.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-local-no-date.l4
 
-Decision `a local order of numbers`  (own-local-no-date.l4:7:1-16:38)
-  NOT COVERED: out of fragment: the local definition `__GEQ__` takes parameters.
+  `a local order of numbers`  7:1  4 buckets: 2 witnessed, 2 impossible
+    c1  x AT LEAST 5  10:3
+    c2  x LESS THAN 5  11:7
+    c1 c2
+    T  T    witnessed   x = 0  gives TRUE
+                        x = 4  gives TRUE
+    T  F    impossible
+    F  T    impossible
+    F  F    witnessed   x = 5  gives FALSE
+                        x = 6  gives FALSE
+    the edge of c1
+      x = 4  T  gives TRUE
+      x = 5  F  gives FALSE
+    the edge of c2
+      x = 4  T  gives TRUE
+      x = 5  F  gives FALSE
 
-Decision `a local equality of numbers`  (own-local-no-date.l4:18:1-27:40)
-  NOT COVERED: out of fragment: the local definition `__EQUALS__` takes parameters.
+  `a local equality of numbers`  18:1  4 buckets: 3 witnessed, 1 impossible
+    c1  x EQUALS 3  21:3
+    c2  x GREATER THAN 5  22:7
+    c1 c2
+    T  T    witnessed   x = 6  gives TRUE
+    T  F    witnessed   x = 3  gives FALSE
+                        x = 4  gives FALSE
+                        x = 5  gives FALSE
+    F  T    impossible
+    F  F    witnessed   x = 0  gives FALSE
+                        x = 2  gives FALSE
+    the edge of c1
+      x = 2  F  gives FALSE
+      x = 3  T  gives FALSE
+    the edge of c2
+      x = 5  F  gives FALSE
+      x = 6  T  gives TRUE
 
-Decision `a local sum`  (own-local-no-date.l4:29:1-38:36)
-  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+  `a local sum`  29:1  4 buckets: 3 witnessed, 1 impossible
+    c1  x PLUS 1 GREATER THAN 5  32:3
+    c2  x LESS THAN 3  33:7
+    c1 c2
+    T  T    witnessed   x = 1  gives TRUE
+                        x = 2  gives TRUE
+    T  F    witnessed   x = 3  gives FALSE
+                        x = 4  gives FALSE
+                        x = 5  gives FALSE
+                        x = 6  gives FALSE
+                        x = 10  gives FALSE
+                        x = 9  gives FALSE
+                        x = 11  gives FALSE
+    F  T    witnessed   x = 0  gives FALSE
+    F  F    impossible
+    the edge of c1
+      x = 0  F  gives FALSE
+      x = 1  T  gives TRUE
+    the edge of c2
+      x = 2  T  gives TRUE
+      x = 3  F  gives FALSE
 
-Decision `a local quotient in a floor`  (own-local-no-date.l4:40:1-49:37)
-  NOT COVERED: out of fragment: the local definition `__DIVIDE__` takes parameters.
+  `a local quotient in a floor`  40:1  4 buckets: 3 witnessed, 1 impossible
+    c1  FLOOR (y DIVIDED BY 4) EQUALS 500  43:3
+    c2  y LESS THAN 1000  44:7
+    c1 c2
+    T  T    witnessed   y = 125 (found by the solver)  gives TRUE
+    T  F    impossible
+    F  T    witnessed   y = 0  gives FALSE
+                        y = 4  gives FALSE
+                        y = 3  gives FALSE
+                        y = 5  gives FALSE
+                        y = 500  gives FALSE
+                        y = 499  gives FALSE
+                        y = 501  gives FALSE
+                        y = 999  gives FALSE
+    F  F    witnessed   y = 1000  gives FALSE
+                        y = 1001  gives FALSE
+    the edge of c1
+      y = 125  T  gives TRUE
+      y = 126  F  gives FALSE
+    the edge of c2
+      y = 999   T  gives FALSE
+      y = 1000  F  gives FALSE
 
-Coverage: NOTHING COVERED; NOT COVERED: `a local order of numbers`, `a local equality of numbers`, `a local sum`, `a local quotient in a floor`.
+  4 decisions covered: 16 buckets, 11 witnessed, 5 impossible
+  solver: Z3 version $Z3_VERSION

@@ -1,28 +1,24 @@
--- The worked example on lts-list.md: a sale where the seller has delivered
--- and the buyer has not yet paid. `l4 lts` on this file lists the buyer's
--- position after the one event in the #TRACE.
+-- The example of lts-list.md: a sale, seen after the seller delivers.
 
 DECLARE Person IS ONE OF Seller, Buyer
 DECLARE Action IS ONE OF
   delivery
   payment HAS amount IS A NUMBER
 
-saleContract MEANS
+GIVETH A DEONTIC Person Action
+`sale contract` MEANS
   PARTY Seller
   MUST delivery
   WITHIN 3
-  HENCE (
+  HENCE
     PARTY Buyer
-    MUST payment EXACTLY 100
+    MUST payment 100
     WITHIN 7
-    LEST (
+    LEST
       PARTY Buyer
-      MUST payment EXACTLY 120
+      MUST payment 120
       WITHIN 14
-    )
-  )
-  LEST BREACH BY Seller
+  LEST BREACH BY Seller BECAUSE "late delivery"
 
--- The seller delivered on day 2. What does the buyer owe now?
-#TRACE saleContract AT 0 WITH
+#TRACE `sale contract` AT 0 WITH
   PARTY Seller DOES delivery AT 2

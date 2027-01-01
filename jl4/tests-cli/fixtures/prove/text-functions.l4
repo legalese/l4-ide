@@ -1,0 +1,34 @@
+-- No solver can work out what a text function gives, but it always gives
+-- something, so a claim that holds whatever that is is proved. REPLACE and
+-- SPLIT fail when the text to look for is empty.
+DECLARE Person HAS
+    `the name` IS A STRING
+    `the title` IS A STRING
+    `the age` IS A NUMBER
+
+ASSUME someone IS A Person
+
+GIVEN p IS A Person
+GIVETH A BOOLEAN
+`is a doctor of age` p MEANS
+    STARTSWITH (p's `the name`) "Dr " AND p's `the age` AT LEAST 18
+
+GIVEN p IS A Person
+GIVETH A STRING
+`the greeting of` p MEANS
+    CONCAT "Dear ", TOUPPER (p's `the title`), " aged ", p's `the age` AS STRING
+
+-- holds, whatever the name is
+#ASSERT `is a doctor of age` someone IMPLIES someone's `the age` AT LEAST 18
+-- the same question has the same answer
+#ASSERT ENDSWITH (someone's `the name`) "x" OR NOT ENDSWITH (someone's `the name`) "x"
+-- there is a greeting for everyone
+#ASSERT `the greeting of` someone EQUALS "" OR NOT `the greeting of` someone EQUALS ""
+-- depends on how long a name can be
+#ASSERT STRINGLENGTH (someone's `the name`) AT MOST 5
+-- true, and only a solver that knew what a length is could say so
+#ASSERT `is a doctor of age` someone IMPLIES STRINGLENGTH (someone's `the name`) AT LEAST 3
+-- there is no text to look at when the age is 0
+#ASSERT STARTSWITH ((1 / someone's `the age`) AS STRING) "1" OR someone's `the age` EQUALS someone's `the age`
+-- fails when the title is empty
+#ASSERT REPLACE (someone's `the name`) (someone's `the title`) "x" EQUALS "" OR someone's `the age` EQUALS someone's `the age`

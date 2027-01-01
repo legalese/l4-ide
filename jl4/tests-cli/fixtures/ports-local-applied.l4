@@ -1,0 +1,18 @@
+-- A local of no parameters whose value is a function, called with an argument.
+-- Its definition is not put in place at the call, so it has to stay. The two
+-- calls of `helper` make two different `both`, and `differ` is TRUE when a is.
+
+GIVEN k IS A BOOLEAN
+      y IS A BOOLEAN
+GIVETH A BOOLEAN
+`helper` k y MEANS `both` y
+  WHERE
+    `both` MEANS GIVEN x YIELD x AND k
+
+GIVEN a IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `differ` a IF
+      `helper` TRUE a
+  AND NOT `helper` FALSE a
+
+#EVAL `differ` TRUE

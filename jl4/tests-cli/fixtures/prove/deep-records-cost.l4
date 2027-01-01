@@ -117,10 +117,6 @@ DECLARE T27 HAS
 DECLARE T28 HAS
     v IS A NUMBER
 
--- The assertion starts with a test of n that always holds, so that the evaluator
--- cannot decide it by itself, as it can on unstable: it is then an obligation.
-§ `deep records cost`
-    GIVEN x IS A T1
-          n IS A NUMBER
+ASSUME x IS A T1
 
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (CONSIDER x WHEN T1 a b THEN TRUE)
+#ASSERT CONSIDER x WHEN T1 a b THEN TRUE

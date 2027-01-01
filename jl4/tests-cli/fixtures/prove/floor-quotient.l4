@@ -1,0 +1,18 @@
+§ `Floor of a quotient`
+    GIVEN x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`quarter of` n MEANS n DIVIDED BY 4
+
+-- proved: a whole number that 4 divides
+#ASSERT ISINTEGER x AND x MODULO 4 EQUALS 0 IMPLIES FLOOR (x DIVIDED BY 4) TIMES 4 EQUALS x
+
+-- proved: a divisor that folds to 4
+#ASSERT ISINTEGER x AND x MODULO 4 EQUALS 0 IMPLIES FLOOR (x DIVIDED BY (2 PLUS 2)) TIMES 4 EQUALS x
+
+-- proved: a quotient that a rule gives
+#ASSERT ISINTEGER x AND x MODULO 4 EQUALS 0 IMPLIES FLOOR (`quarter of` x) TIMES 4 EQUALS x
+
+-- refuted: a whole number that 4 does not divide
+#ASSERT ISINTEGER x IMPLIES FLOOR (x DIVIDED BY 4) TIMES 4 EQUALS x

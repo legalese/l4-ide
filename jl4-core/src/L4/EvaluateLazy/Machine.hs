@@ -167,7 +167,6 @@ import qualified Data.Sequence as Seq
 import Data.IntMap.Strict (IntMap)
 import Control.Concurrent
 import System.Environment (lookupEnv)
-import qualified Data.ByteString as BS
 import qualified Data.ByteString.Lazy as BSL
 import qualified Data.Text.Encoding as TE
 #ifdef HTTP_ENABLED
@@ -248,7 +247,7 @@ import L4.TypeSynonym (substituteTypeParams)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TracePolicy (TracePolicy)
 import qualified L4.TracePolicy as TracePolicy
-import L4.Utils.Calendar (calendarDay)
+import L4.Utils.Calendar (calendarDay, formatDateIso, formatDateParts)
 import L4.Utils.Ratio
 import L4.Instant (TraceClock (..), dayNumberFromDay, isDatedStart, renderInstant, secondsPerDay, serialToUTCTime)
 import Text.Read (readMaybe)
@@ -455,6 +454,8 @@ data Frame =
   | JsonEncodeNestedFrame [Text] {- -} Reference -- accumulated JSON strings, tail reference (waiting for element encoding to complete)
   | JsonEncodeConstructorFrame [(Text, Text)] Text [(Text, Reference)] -- accumulated (fieldName, encodedJson) pairs, current field name, remaining (fieldName, fieldRef) pairs to encode
   | JsonEncodeArrayOfOneFrame -- the JSON just encoded goes in an array of one value, @[x]@ (the value of an EITHER's side)
+  | JsonEncodeEvent1 {- -} Reference Reference Reference -- party, action and time of an event; waiting for the party
+  | JsonEncodeEvent2 Reference {- -} Reference Reference -- the same; waiting for the action
   deriving stock Show
 
 -- | A @RAND@ whose operands run in step (smucclaw/l4-ide#1069; NORM-LOG-SPEC
@@ -967,6 +968,7 @@ data EvalState =
     , answerInJust :: !Bool        -- see 'L4.EvaluateLazy.EvalConfig'
     , readWholeAnswer :: !Bool     -- see 'L4.EvaluateLazy.EvalConfig'
     , maxFrameDepth :: !Int        -- see 'maximumFrameDepth'
+    , maxObligations :: !Int       -- see 'maximumObligations'
     , tracePostprocessor :: [EvalTraceAction] -> EvalTrace  -- see 'L4.EvaluateLazy.EvalConfig'
     }
 
@@ -2864,6 +2866,8 @@ unwindFrame = \ case
   JsonEncodeListFrame {}        -> pure ()
   JsonEncodeNestedFrame {}      -> pure ()
   JsonEncodeConstructorFrame {} -> pure ()
+  JsonEncodeEvent1 {}           -> pure ()
+  JsonEncodeEvent2 {}           -> pure ()
   JsonEncodeArrayOfOneFrame {}  -> pure ()
 
 -- | Return an aborted force's thunk to a re-forcible state. If the force had
@@ -5361,7 +5365,25 @@ leftOpenWith scope env op l r = do
   mark <- instantCarrier (ValNumber (fromIntegral scope))
   sref <- asks (.siblings)
   liftIO (modifyIORef' sref (leaveScope mark scope))
-  pure (ValROp (Map.insert lifecycleScopeUnique mark env) op l r)
+  let residual = ValROp (Map.insert lifecycleScopeUnique mark env) op l r
+  most <- asks (.maxObligations)
+  when (moreObligationsThan most residual) $ userException (TooManyObligations most)
+  pure residual
+
+-- | Whether a residual holds more than this many obligations in force. They
+-- are counted as a reader would, each as often as it is listed: a HENCE or LEST
+-- that leads back to two obligations doubles that each time round, though what
+-- the machine holds is shared and stays small (legalese/l4-ide#1659,
+-- 'maximumObligations').
+moreObligationsThan :: Int -> WHNF -> Bool
+moreObligationsThan most = go most . pure
+ where
+  go :: Int -> [WHNF] -> Bool
+  go left = \ case
+    [] -> False
+    ValObligation {} : more -> left == 0 || go (left - 1) more
+    ValROp _ _ x y : more -> go left ([ v | Right v <- [x, y] ] <> more)
+    _ : more -> go left more
 
 -- | What an alternative that refused is, in the residual of an @ROR@ whose
 -- events ended with it held and another alternative still owed (card S1,
@@ -6991,6 +7013,15 @@ backward val = withPoppedFrameKeepingUpdate $ \ popped -> case asApp1 <$> popped
       _ ->
         -- Should not happen - field encoding should return ValString
         internalException $ RuntimeTypeError "Expected ValString from field encoding"
+  Just (JsonEncodeEvent1 party act time) -> do
+    party' <- nobodyAsNothing val party
+    pushFrame (JsonEncodeEvent2 party' act time)
+    continueRef act
+  Just (JsonEncodeEvent2 party act time) -> do
+    act' <- nobodyAsNothing val act
+    pushFrame (JsonEncodeConstructorFrame [] "party" [("action", act'), ("at", time)])
+    pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
+    continueRef party
   Just (UpdateThunk rf saved displaced) -> do
     -- Close this force's read span. LIFO frame discipline guarantees any
     -- scope/iterator frames pushed during the force were popped (restoring
@@ -10759,7 +10790,7 @@ extractFieldNamesAndTypes ty = case ty of
 cannotDecode :: DecodeAt -> Text -> Aeson.Value -> Text -> Machine a
 cannotDecode at typeName jsonValue why =
   userException $ UserError $
-    couldNotDecodeText (TE.decodeUtf8 (BS.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
+    couldNotDecodeText (TE.decodeUtf8 (BSL.toStrict (Aeson.encode jsonValue))) typeName (atField at) why
 
 -- | Check if a constructor type is nullary (no arguments) and returns the given type
 -- Used for enum (ONE OF) type detection
@@ -10965,6 +10996,30 @@ jsonValueToWHNFTyped at jsonValue ty0 = do
                   "RIGHT" -> Just (TypeCheck.rightRef, rightType, "RIGHT", v)
                   _ -> Nothing
           _ -> Nothing
+
+    -- An EVENT is read in the form JSONENCODE writes. One with neither a party
+    -- nor an action is a WAITUNTIL. One with only one of the two null is read
+    -- at the types of its party and its action, so it is refused, unless that
+    -- type is a MAYBE: read as an event that nobody acted in, a null left by a
+    -- mistake would go unnoticed.
+    TyApp _anno eventRef [partyType, actType]
+      | getUnique eventRef == TypeCheck.eventUnique ->
+        case jsonValue of
+          Aeson.Object obj
+            | Just Aeson.Null <- KeyMap.lookup "party" obj
+            , Just Aeson.Null <- KeyMap.lookup "action" obj -> do
+                party <- allocateValue ValNeverMatchesParty
+                act <- allocateValue ValNeverMatchesAct
+                time <- decodeFields at TypeCheck.eventUnique [timeField] obj
+                pure $ ValConstructor TypeCheck.eventCRef (party : act : time)
+            | otherwise ->
+                ValConstructor TypeCheck.eventCRef
+                  <$> decodeFields at TypeCheck.eventUnique [("party", partyType), ("action", actType), timeField] obj
+          _ ->
+            userException $ UserError $
+              "Expected an EVENT written {\"party\": ..., \"action\": ..., \"at\": ...} but got: " <> jsonForMessage jsonValue
+      where
+        timeField = ("at", TypeCheck.number)
 
     -- A declared type given types (Box OF NUMBER): read as the type is, with
     -- what it is given put in place of its parameters in each constructor's
@@ -11284,6 +11339,12 @@ decodeConstructorFields :: DecodeAt -> Unique -> Resolved -> Type' Resolved -> A
 decodeConstructorFields at tyUnique conRef conType obj = do
   -- Extract BOTH field names AND types from the constructor type
   fieldNamesAndTypes <- extractFieldNamesAndTypes conType
+  ValConstructor conRef <$> decodeFields at tyUnique fieldNamesAndTypes obj
+
+-- | The fields of an object, each read by its type ('decodeConstructorFields',
+-- and an EVENT's three, which have no constructor type to take names from).
+decodeFields :: DecodeAt -> Unique -> [(Text, Type' Resolved)] -> Aeson.Object -> Machine [Reference]
+decodeFields at tyUnique fieldNamesAndTypes obj = do
   -- Decode each field from the JSON object WITH TYPE INFORMATION.
   -- Extra fields are ignored (Postel's Law), except in an
   -- object where a field took its default (below).
@@ -11360,8 +11421,7 @@ decodeConstructorFields at tyUnique conRef conType obj = do
       -- was refused above, with the others
       _ -> internalException $ RuntimeTypeError $
              "decoder: no value for field '" <> fieldTxt <> "'"
-  -- Construct the record with the decoded fields
-  pure $ ValConstructor conRef fieldRefs
+  pure fieldRefs
 
 -- | The error for the fields an object leaves out that nothing fills. One
 -- field keeps the message the documentation quotes; several are listed in it.
@@ -11518,7 +11578,7 @@ runPost :: WHNF -> WHNF -> WHNF -> Machine Config
 runPost urlVal headersVal bodyVal = do
   safe <- getSafeMode
   if safe
-    then internalException (RuntimeTypeError "POST is disabled in safe mode (no HTTP requests allowed)")
+    then userException (RequestNotMade "POST")
     else do
       url <- expectString urlVal
       headersStr <- expectString headersVal
@@ -11600,11 +11660,6 @@ coerceToString val = case val of
         userException $ UserError $
           "AS STRING/TOSTRING can only convert NUMBER, BOOLEAN, DATE, TIME, DATETIME, or STRING to STRING, but found: " <> prettyLayout val
 
-formatDateIso :: Time.Day -> Text
-formatDateIso day =
-  let (year, month, dayOfMonth) = Time.toGregorian day
-  in formatDateParts (fromIntegral year) (fromIntegral month) (fromIntegral dayOfMonth)
-
 isDateConstructor :: Resolved -> Bool
 isDateConstructor con =
   Text.toUpper (nameToText (TypeCheck.getName con)) == "DATE"
@@ -11616,15 +11671,12 @@ runDateToString dayNum monthNum yearNum = do
   yearInt <- expectWhole "Expected an integer year" yearNum
   continueBackward $ ValString (formatDateParts yearInt monthInt dayInt)
 
-formatDateParts :: Integer -> Integer -> Integer -> Text
-formatDateParts year month day =
-  pad 4 year <> "-" <> pad 2 month <> "-" <> pad 2 day
-  where
-    pad width v =
-      let raw = Text.textShow v
-      in if Text.length raw >= width
-           then raw
-           else Text.replicate (width - Text.length raw) "0" <> raw
+-- | The party or the action of an event, for its JSON: that of a WAITUNTIL,
+-- which nobody acted in, is written as NOTHING is, null.
+nobodyAsNothing :: WHNF -> Reference -> Machine Reference
+nobodyAsNothing val part
+  | isJust (waitUntilPart val) = allocateValue (ValConstructor TypeCheck.nothingRef [])
+  | otherwise                  = pure part
 
 runBuiltin :: WHNF -> UnaryBuiltinFun -> Maybe (Type' Resolved) -> Machine Config
 runBuiltin es op mTy = do
@@ -11654,6 +11706,11 @@ runBuiltin es op mTy = do
             -- JUST wraps a single value, evaluate it and encode
             pushFrame (UnaryBuiltin0 UnaryJsonEncode Nothing)
             continueRef field
+        -- EVENT is builtin and its arguments have no names to take from its
+        -- type, so they are given here.
+        ValEvent party act time -> do
+          pushFrame (JsonEncodeEvent1 party act time)
+          continueRef party
         ValConstructor conRef fields -> do
           -- Encode a constructor's fields as a JSON object with their names
           entityInfo <- getEntityInfo
@@ -11748,7 +11805,7 @@ runBuiltin es op mTy = do
     UnaryFetch -> do
       safe <- getSafeMode
       if safe
-        then internalException (RuntimeTypeError "FETCH is disabled in safe mode (no HTTP requests allowed)")
+        then userException (RequestNotMade "FETCH")
         else do
           url <- expectString es
           let (url', options) = Text.breakOn "?" url
@@ -11983,6 +12040,10 @@ runBuiltin es op mTy = do
     valInt :: Integer -> WHNF
     valInt = ValNumber . toRational
 
+unknownZone :: Text -> UserEvalException
+unknownZone zone = UserError $ "Unknown timezone: '" <> zone <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+
+
 runTernaryBuiltin :: TernaryBuiltinFun -> WHNF -> WHNF -> WHNF -> Machine Config
 runTernaryBuiltin TernarySubstring val1 val2 val3 = do
   str <- expectString val1
@@ -11997,7 +12058,9 @@ runTernaryBuiltin TernaryReplace val1 val2 val3 = do
   old <- expectString val2
   new <- expectString val3
   -- Use Text.replace: replace needle replacement haystack
-  continueBackward $ ValString (Text.replace old new str)
+  if Text.null old
+    then userException $ UserError "REPLACE expects a text to look for, and was given an empty one"
+    else continueBackward $ ValString (Text.replace old new str)
 runTernaryBuiltin TernaryPost val1 val2 val3 = runPost val1 val2 val3
 runTernaryBuiltin TernaryDateFromDMY dVal mVal yVal = do
   dNum <- expectNumber dVal
@@ -12034,7 +12097,7 @@ runTernaryBuiltin TernaryDatetimeFromDTZ dateVal timeVal tzVal = do
           utc = TZ.localTimeToUTCTZ tz localTime
       continueBackward $ ValDateTime utc tzName
     Nothing ->
-      userException $ UserError $ "Unknown timezone: '" <> tzName <> "'. Use an IANA timezone name like \"Asia/Singapore\" or \"America/New_York\"."
+      userException (unknownZone tzName)
 runTernaryBuiltin TernaryEverBetween startVal endVal predicate =
   startEverBetween startVal endVal predicate
 runTernaryBuiltin TernaryAlwaysBetween startVal endVal predicate =
@@ -12134,6 +12197,8 @@ runBinOp BinOpIndexOf    (ValString haystack) (ValString needle)
        then continueBackward $ ValNumber (-1)  -- not found
        else continueBackward $ ValNumber (fromIntegral $ Text.length before)
 -- SPLIT: STRING → STRING → LIST OF STRING
+runBinOp BinOpSplit      (ValString _)    (ValString "")    =
+  userException $ UserError "SPLIT expects a text to split at, and was given an empty one"
 runBinOp BinOpSplit      (ValString text) (ValString delim) = do
   -- Text.splitOn returns [Text], convert to ValCons/ValNil list with proper allocation
   let parts = Text.splitOn delim text
@@ -12165,6 +12230,18 @@ runBinOp BinOpDatetimeInTz (ValDateTime utc _) (ValString tzName) =
             "DATETIME_IN_TZ does not give the local time in " <> tzName <> " after 2037: the time zone data this program carries cannot be relied on then for a zone that still changes its clocks."
               <> " The program cannot work out local time in this zone after 2037 however the zone is given."
       | otherwise -> continueBackward $ ValDateTime utc tzName
+-- DATETIME_FROM_TEXT with a zone: STRING → STRING → MAYBE DATETIME. The one
+-- reader of a DATETIME from text ('readDatetime'), with the zone given in place
+-- of the document's: it says which moment a text with no zone and no offset is,
+-- and which zone the DATETIME carries when the text names none
+-- (legalese/l4-ide#1662).
+runBinOp BinOpDatetimeFromText (ValString text) (ValString zone)
+  | isNothing (tryLoadTZPure zone) = userException (unknownZone zone)
+  | otherwise = case readDatetime (Just zone) text of
+      Right (utc, tzName) -> do
+        dtRef <- allocateValue (ValDateTime utc tzName)
+        continueBackward $ ValConstructor TypeCheck.justRef [dtRef]
+      Left _ -> continueBackward $ ValConstructor TypeCheck.nothingRef []
 runBinOp op          v1 v2
   | isJust (unknownTerm v1) || isJust (unknownTerm v2)           = binOpOnUnknown op v1 v2
 runBinOp op          v1               v2
@@ -14064,6 +14141,7 @@ builtinBinOps =
       , (BinOpValueAt,    [TypeCheck.valueAtUnique])
       -- DATETIME_IN_TZ
       , (BinOpDatetimeInTz, [TypeCheck.datetimeInTzUnique])
+      , (BinOpDatetimeFromText, [TypeCheck.datetimeFromTextInZoneUnique])
       ]
   , unique <- uniques
   ]

@@ -90,9 +90,8 @@ The language server, which the editor runs as `l4 lsp`, prints the same line whe
 | Command                          | Use it to                                             |
 | -------------------------------- | ----------------------------------------------------- |
 | [l4 lts](lts.md)                 | see who owes what now, by when, and what happens next |
+| [l4 explore](explore.md)         | list every position a contract can reach              |
 | [l4 state-graph](state-graph.md) | draw the paths a contract can take                    |
-
-[`l4 explore`](../../../reference/regulative/explore.md) lists every position a contract can reach.
 
 ### Move rules to and from other notations
 

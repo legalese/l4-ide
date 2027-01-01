@@ -3,11 +3,21 @@
 -- condition raises, through the rule `ten over` that it calls, the first arm
 -- holds, and no other input agrees with them on the first condition, so the
 -- check of a later arm that raises works out L4's answer at each of them to
--- know whether one is lost. In the first rule it takes about 150,000 steps to
--- count 75,000 months in the library's Date, and then raises, so no answer is
--- lost, but each takes about 0.75 s: the export must not work all 81 out. In
--- the second the answer raises at once, and the gate is built.
-IMPORT daydate
+-- know whether one is lost. In the first rule it takes more than 100,000 steps
+-- to make 125,000 additions, and then raises, so no answer is lost, but each
+-- takes a while: the export must not work all 81 out. In the second the answer
+-- raises at once, and the gate is built.
+
+IMPORT prelude
+
+GIVETH A LIST OF NUMBER
+`fifty` MEANS LIST 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50
+
+-- 125,000 additions, which take more than 100,000 steps.
+GIVEN x IS A NUMBER
+GIVETH A NUMBER
+`many additions` x MEANS
+  sum (map (GIVEN a YIELD sum (map (GIVEN b YIELD sum (map (GIVEN c YIELD a PLUS b PLUS c PLUS x) fifty)) fifty)) fifty)
 
 GIVEN x IS A NUMBER
 GIVETH A NUMBER
@@ -20,7 +30,7 @@ GIVEN x IS A NUMBER
 GIVETH A NUMBER
 `slow answers that raise` x y z MEANS
   BRANCH
-    IF x EQUALS 0 THEN (DATE_DAY (Date 1 75000 2020) PLUS y) DIVIDED BY x
+    IF x EQUALS 0 THEN (`many additions` x PLUS y) DIVIDED BY x
     IF (`ten over` x) GREATER THAN 2 THEN 1
     IF z GREATER THAN 3 THEN 2
     OTHERWISE 5

@@ -1,0 +1,12 @@
+`person` with not json
+`person` with 
+`person` with {"name":
+`person` with {"name":"a","age":1} trailing
+`num` with abc
+`num` with 1 2
+`str` with bare
+`dat` with 2026-01-01
+`nums` with [1,
+`may` with nope
+`colour` with Red
+`person` with NaN

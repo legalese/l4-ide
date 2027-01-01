@@ -44,9 +44,13 @@ DECIDE `nyc new year` IS Datetime 1 1 2026 0 0 0 EST
 DECIDE `from iso` IS Datetime "2025-06-15T10:30:00Z"
 #EVAL `from iso`  -- JUST OF (2025-06-15T18:30:00+0800)
 
--- ISO string with explicit display timezone - returns MAYBE DATETIME
-DECIDE `from iso tz` IS Datetime "2025-06-15T10:30:00Z" SGT
-#EVAL `from iso tz`  -- JUST OF (2025-06-15T18:30:00+0800)
+-- ISO string with another time zone than the document's - returns MAYBE DATETIME
+DECIDE `from iso tz` IS Datetime "2025-06-15T10:30:00Z" EST
+#EVAL `from iso tz`  -- JUST OF (2025-06-15T06:30:00-0400)
+
+-- ISO string without a time zone: it is in the document's
+DECIDE `from iso local` IS Datetime "2025-06-15T10:30:00"
+#EVAL `from iso local`  -- JUST OF (2025-06-15T10:30:00+0800)
 
 
 -- Extracting components (returns local values)

@@ -1,0 +1,41 @@
+-- Inputs of every kind, for `l4 batch --validate-only`: a case is valid when a
+-- run can read it, however deep in the case the mistake is.
+
+§ `What a plan is`
+
+DECLARE Status IS ONE OF Active, Ended
+
+DECLARE Payment IS ONE OF
+  Cash
+  Card HAS `card fee` IS A NUMBER
+
+DECLARE Plan HAS
+  amount IS A NUMBER
+  flag   IS A BOOLEAN
+
+DECLARE Member HAS
+  plan   IS A Plan
+  since  IS A DATE
+  status IS A MAYBE Status
+
+DECLARE Optional OF a IS A MAYBE a
+
+§ `What is due`
+
+@export default Amount due
+GIVEN plan IS A Plan
+GIVETH A NUMBER
+`amount due` MEANS plan's amount
+
+@export Dues of the members
+GIVEN members   IS A LIST OF Member
+      `paid by` IS A Payment
+      discount  IS AN Optional OF NUMBER
+GIVETH A NUMBER
+`dues of` MEANS 0
+
+-- its facts are fine, and the rule itself fails
+@export Share
+GIVEN people IS A NUMBER
+GIVETH A NUMBER
+`share` MEANS 100 DIVIDED BY people

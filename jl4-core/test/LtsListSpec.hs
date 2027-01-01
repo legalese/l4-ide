@@ -361,7 +361,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     tr <- case tracesOf rig.rigModule of
       (t : _) -> pure t
       []      -> fail "no trace"
-    rp <- reportOf rig tr >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig tr >>= maybe (fail "no report") pure
     let txt = renderReport False rp
     txt `shouldSatisfy` Text.isInfixOf "What the contract would pass over (nothing changes):"
     txt `shouldSatisfy` Text.isInfixOf "B does payment OF 5 now (at 0) — its condition (PROVIDED) does not hold"
@@ -384,10 +384,10 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
   it "3. a fresh position reads exactly as the authored empty #TRACE does" $ do
     rig <- rigOf untracedSrc
     authored <- case tracesOf rig.rigModule of
-      (t : _) -> reportOf rig t >>= maybe (fail "no report") pure
+      (t : _) -> reportOf 0 rig t >>= maybe (fail "no report") pure
       []      -> fail "no trace"
     (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the sale")
-    fresh <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+    fresh <- reportOf 0 rig {rigModule = m'} tr >>= maybe (fail "no report") pure
     -- the same list, less the line the authored directive has
     renderReport True fresh `shouldBe` Text.replace " (the #TRACE on line 12)" "" (renderReport True authored)
     fresh.rpLine `shouldBe` Nothing
@@ -469,7 +469,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     tr' <- case tracesOf rig'.rigModule of
       (t : _) -> pure t
       []      -> fail "no trace"
-    rp <- reportOf rig' tr' >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig' tr' >>= maybe (fail "no report") pure
     let steps = renderReport True rp
     -- (Alice's obligation never looked at the act — the party mismatched
     -- first — so the act is "something"; the party it did look at is named)
@@ -507,7 +507,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     tr' <- case tracesOf rig'.rigModule of
       (t : _) -> pure t
       []      -> fail "no trace"
-    rp <- reportOf rig' tr' >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig' tr' >>= maybe (fail "no report") pure
     let steps = renderReport True rp
     steps `shouldSatisfy` Text.isInfixOf "at 1: Tenant OF \"Alice\", 30 does Sign OF … at 1; Tenant OF \"Alice\", 30 MUST (member 1 of 2) — the act matched but its condition did not hold; passed over"
     steps `shouldSatisfy` Text.isInfixOf "at 1: Tenant OF \"Alice\", 30 does Sign OF … at 1; Tenant OF …, … MUST (member 2 of 2) — not this party's event; passed over"
@@ -517,7 +517,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     rig <- rigOf sectionedSrc
     let listed name = do
           (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule name)
-          rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+          rp <- reportOf 0 rig {rigModule = m'} tr >>= maybe (fail "no report") pure
           pure (tr, renderReport False rp)
     (_, nestedText) <- listed "the nested duty"
     nestedText `shouldSatisfy` Text.isInfixOf "B MUST payment OF 1 — due by 2 (2 from now)"
@@ -536,7 +536,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
   it "8b. a rule at the top level and one under a § heading of its name: the top-level one is taken, by both, as the language reads a mention of it" $ do
     rig <- rigOf rootAndSectionSrc
     (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the duty")
-    rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig {rigModule = m'} tr >>= maybe (fail "no report") pure
     let txt = renderReport False rp
     txt `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
     txt `shouldNotSatisfy` Text.isInfixOf "S MUST"
@@ -594,7 +594,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
       , "`the duty` MEANS PARTY B MUST payment EXACTLY 5 WITHIN 3"
       ]))
     (m', tr) <- either (fail . Text.unpack) pure (freshTrace rig.rigEntityInfo rig.rigModule "the duty")
-    rp <- reportOf rig {rigModule = m'} tr >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig {rigModule = m'} tr >>= maybe (fail "no report") pure
     renderReport False rp `shouldSatisfy` Text.isInfixOf "B MUST payment OF 5 — due by 3 (3 from now)"
     start <- either (fail . Text.unpack) pure (startNamed rig.rigEntityInfo rig.rigModule "the duty" 0)
     start.stContract `shouldBe` tr.trContract
@@ -701,7 +701,7 @@ spec = describe "LTS-VISUALISER §1.1a / P2a′: the list" $ do
     tr <- case tracesOf rig.rigModule of
       (t : _) -> pure t
       []      -> fail "no trace"
-    rp <- reportOf rig tr >>= maybe (fail "no report") pure
+    rp <- reportOf 0 rig tr >>= maybe (fail "no report") pure
     let txt = renderReport False rp
         json = Text.decodeUtf8 (BL.toStrict (Aeson.encode (reportJson False rp)))
     -- the obligation keeps the rule's wording, the act is by the value the input stands for

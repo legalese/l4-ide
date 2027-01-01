@@ -1,5 +1,9 @@
 # Proving L4 with Axeyum, in the browser and at the command line
 
+> **Not connected on this branch (31 December 2026).** `l4 prove` is main's prover here, which asks z3 and cvc5 only, and the browser prover is not built.
+> What this folder says about `--solver axeyum`, the VS Code setting and the web page holds on the branches `archive/axeyum-wiring-before-main-merge` and `archive/browser-prover-before-main-merge`.
+> `faults/Check.hs` needs `L4.Prove.Restate`, which is on the first of them; the Rust driver in `driver/` needs neither.
+
 Status, 2026-12-23: an experiment, reviewed twice.
 `l4 prove` asks Axeyum only when told to, and nothing changes for anyone who does not.
 The page is meant for the machine it is built on; nothing here is deployed.

@@ -1,0 +1,23 @@
+-- What a list rule gives is written out for a list of 20 items.
+IMPORT prelude
+
+-- a list of 25 divides by zero, and no shorter one shows it
+GIVEN `the scores` IS A LIST OF NUMBER
+GIVETH A STRING
+`the class` `the scores` MEANS
+  IF 10 DIVIDED BY (25 MINUS count `the scores`) GREATER THAN 0.42 THEN "large" ELSE "small"
+
+-- these give a value for a list of any length
+GIVEN `the scores` IS A LIST OF NUMBER
+GIVETH A STRING
+`the result` `the scores` MEANS
+  BRANCH
+    IF any (GIVEN s YIELD s LESS THAN 0) `the scores` THEN "wrong"
+    IF count (filter (GIVEN s YIELD s AT LEAST 5) `the scores`) AT LEAST 2 THEN "passed"
+    OTHERWISE "failed"
+
+-- no list of 20 has 25 items
+GIVEN `the scores` IS A LIST OF NUMBER
+GIVETH A STRING
+`the size` `the scores` MEANS
+  IF count `the scores` AT LEAST 25 THEN "large" ELSE "small"

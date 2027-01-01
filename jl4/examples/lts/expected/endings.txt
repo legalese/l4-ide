@@ -23,7 +23,7 @@
           · Provider MUST work — due by 33 (30 from now)
           · any party MAY terminate — no deadline (this ends the part under UNTIL)
           · the last day — 40 (37 from now)
-          · Customer MAY withdraw end — due within 5 from now (this withdraws the notice)
+          · Customer MAY withdraw end — open for 5 from now (this withdraws the notice)
           · Customer MAY `give notice` end — no deadline (this sets the last day)
           · the last day — 365 (362 from now)
       this obligation's pattern matches any `end` the condition accepts: the rule binds it and tests it only through that condition
@@ -53,7 +53,7 @@
     - Provider MUST work — due by 42 (30 from now)
     - any party MAY terminate — no deadline (this ends the part under UNTIL)
     - the last day — 60 (48 from now)
-    - Customer MAY withdraw OF 60 — due by 15 (3 from now) (this withdraws the notice)
+    - Customer MAY withdraw OF 60 — open until 15 (3 from now) (this withdraws the notice)
     - Customer MAY `give notice` OF end — no deadline (this sets the last day)
     - the last day — 365 (353 from now)
 
@@ -66,7 +66,7 @@
           · Provider MUST work — due within 30 from now
           · any party MAY terminate — no deadline (this ends the part under UNTIL)
           · the last day — 60 (48 from now)
-          · Customer MAY withdraw end — due by 15 (3 from now) (this withdraws the notice)
+          · Customer MAY withdraw end — open until 15 (3 from now) (this withdraws the notice)
           · Customer MAY `give notice` end — no deadline (this sets the last day)
           · the last day — 365 (353 from now)
     - Provider does terminate now (at 12; any party may, and this one was tried) → then:
@@ -80,9 +80,9 @@
           · Provider MUST work — due by 42 (30 from now)
           · any party MAY terminate — no deadline (this ends the part under UNTIL)
           · the last day — 60 (48 from now)
-          · Customer MAY withdraw end — due by 15 (3 from now) (this withdraws the notice)
+          · Customer MAY withdraw end — open until 15 (3 from now) (this withdraws the notice)
           · the last day — 40 (28 from now)
-          · Customer MAY withdraw end — due within 5 from now (this withdraws the notice)
+          · Customer MAY withdraw end — open for 5 from now (this withdraws the notice)
           · Customer MAY `give notice` end — no deadline (this sets the last day)
           · the last day — 365 (353 from now)
       this obligation's pattern matches any `end` the condition accepts: the rule binds it and tests it only through that condition
@@ -145,7 +145,7 @@
           · any party MAY terminate — no deadline (this ends the part under UNTIL)
           · the last day — 60 (40 from now)
           · the last day — 40 (20 from now)
-          · Customer MAY withdraw end — due within 5 from now (this withdraws the notice)
+          · Customer MAY withdraw end — open for 5 from now (this withdraws the notice)
           · Customer MAY `give notice` end — no deadline (this sets the last day)
           · the last day — 365 (345 from now)
       this obligation's pattern matches any `end` the condition accepts: the rule binds it and tests it only through that condition

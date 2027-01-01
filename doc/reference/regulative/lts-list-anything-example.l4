@@ -1,0 +1,21 @@
+-- The seller delivers.
+-- Then the buyer must return.
+-- The rule does not say what the buyer returns.
+
+DECLARE Person IS ONE OF Buyer, Seller
+DECLARE Action IS ONE OF
+  delivery
+  payment HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Action
+`delivery and return` MEANS
+  PARTY Seller
+  MUST delivery
+  WITHIN 3
+  HENCE
+    PARTY Buyer
+    MUST return
+    WITHIN 10
+
+#TRACE `delivery and return` AT 0 WITH
+  PARTY Seller DOES delivery AT 2

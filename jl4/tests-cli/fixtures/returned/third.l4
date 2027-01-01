@@ -1,0 +1,6 @@
+-- A counterexample that only a fraction gives: at x = -1/3 the claim is FALSE, and it is TRUE at every
+-- other number. A stand-in cvc5 gives it as `(/ (- 1) 3)`, and only a program that reads that quotient
+-- right agrees with the evaluator that the claim is FALSE there.
+ASSUME x IS A NUMBER
+
+#ASSERT NOT (x TIMES 3 EQUALS 0 MINUS 1)

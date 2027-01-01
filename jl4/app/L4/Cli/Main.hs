@@ -82,13 +82,13 @@ import L4.Cli.Lts (LtsOptions, ltsCmd, ltsOptionsParser)
 import L4.Cli.Nlg (NlgOptions, nlgCmd, nlgOptionsParser)
 import L4.Cli.Ontology (OntologyOptions, ontologyCmd, ontologyOptionsParser)
 import L4.Cli.OpenFisca (OpenFiscaOptions, openFiscaCmd, openFiscaOptionsParser)
-import L4.Cli.CoverageReport (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
+import L4.Cli.Coverage (CoverageOptions, coverageBound, coverageCmd, coverageOptionsParser)
 import L4.Cli.Prove (ProveOptions, proveBound, proveCmd, proveOptionsParser)
 import L4.Cli.Render (RenderOptions, renderCmd, renderOptionsParser)
 import L4.Cli.Run (RunOptions, bareRunOptionsParser, runCmd, runOptionsParser)
 import L4.Cli.StateGraph (StateGraphOptions, stateGraphCmd, stateGraphOptionsParser)
 import L4.Cli.Trace (TraceOptions, traceCmd, traceOptionsParser)
-import L4.Cli.Verify (VerifyOptions, propositionalBound, verifyCmd, verifyLimitsNote, verifyOptionsParser)
+import L4.Cli.Verify (VerifyOptions, propositionalBound, verifyCmd, verifyOptionsParser)
 import L4.Cli.Yscript (YscriptOptions, yscriptCmd, yscriptOptionsParser)
 
 ----------------------------------------------------------------------------
@@ -180,7 +180,7 @@ commandParser exts =
              (progDesc "Linearize a module's directives to natural-language prose (the .nlg golden payload)"))
       <> command "lts"
            (info (helper <*> (CmdLts <$> ltsOptionsParser))
-             (progDesc "List, for every #TRACE, what is owed now, what would discharge it, what would breach it, and the next deadline"))
+             (progDesc "List what each #TRACE's contract owes, what would discharge or breach it, and the next deadline"))
       <> command "explore"
            (info (helper <*> (CmdExplore <$> exploreOptionsParser exts.extEmitTargets))
              ( progDesc "Every position a contract can reach, as an explicit labelled transition system, ending in a coverage line"
@@ -192,15 +192,14 @@ commandParser exts =
       -- through `footer`. A caveat nobody can reach is not a caveat.
       <> command "verify"
            (info (helper <*> (CmdVerify <$> verifyOptionsParser))
-             (progDesc "Look for unsatisfiable rules, dead branches, vacuous guards and unreachable outcomes in the boolean decision skeleton"
-               <> footerDoc (Just (verbatim (propositionalBound <> "\n" <> verifyLimitsNote)))))
+             (progDesc "Find conditions that can never matter, cases that are never reached, and requirements nobody can meet"
+               <> footerDoc (Just (verbatim propositionalBound))))
       <> command "prove"
            (info (helper <*> (CmdProve <$> proveOptionsParser))
-             (progDesc "Prove or refute, with an SMT solver (z3, then cvc5 where z3 gives no answer, if it is installed), each #ASSERT the evaluator cannot decide because it reads a section GIVEN"
-               <> footerDoc (Just (verbatim proveBound))))
+             (progDesc "Prove or refute the #ASSERTs that read an ASSUME, with an SMT solver" <> footerDoc (Just (verbatim proveBound))))
       <> command "coverage"
            (info (helper <*> (CmdCoverage <$> coverageOptionsParser))
-             (progDesc "List the buckets of every decision of a file (each combination of its separate conditions), with an input that realises each one and L4's answer there, and the buckets nothing can realise"
+             (progDesc "List every combination of the conditions each DECIDE branches on, with an input that reaches it or a proof that none does"
                <> footerDoc (Just (verbatim coverageBound))))
       <> command "export"
            (info (helper <*> exportFormats)
@@ -390,7 +389,7 @@ commandLineWith exts = do
     CmdNlg        opts -> nlgCmd        opts
     CmdLts        opts -> ltsCmd        opts
     CmdExplore    opts -> exploreCmd    exts.extEmitTargets opts
-    CmdVerify     opts -> verifyCmd     opts
+    CmdVerify     opts -> endingSolvers (verifyCmd opts)
     CmdProve      opts -> endingSolvers (proveCmd opts)
     CmdCoverage   opts -> endingSolvers (coverageCmd opts)
     CmdYscript    opts -> yscriptCmd    opts

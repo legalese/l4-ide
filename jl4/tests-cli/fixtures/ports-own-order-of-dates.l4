@@ -1,0 +1,14 @@
+-- Read by CliTest.Ports: an order of dates that is a rule of the file, and
+-- compares the years alone. `later in the same year` is TRUE for some dates.
+GIVEN x IS A DATE
+      y IS A DATE
+GIVETH A BOOLEAN
+`__LEQ__` x y MEANS DATE_YEAR x AT MOST DATE_YEAR y
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`later in the same year` a b MEANS
+  a AT MOST b AND DATE_YEAR a EQUALS DATE_YEAR b AND DATE_MONTH a GREATER THAN DATE_MONTH b
+
+#ASSERT `later in the same year` (DATE_FROM_DMY 1 5 2024) (DATE_FROM_DMY 1 2 2024)

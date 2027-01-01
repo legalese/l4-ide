@@ -1,0 +1,19 @@
+-- What a contract can still come to, further on than its next step.
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver, wait
+
+GIVETH A DEONTIC Person Action
+`must pay and must not` MEANS
+  (PARTY Alice MUST pay WITHIN 5)
+  RAND
+  (PARTY Alice MUST NOT pay WITHIN 5)
+
+GIVETH A DEONTIC Person Action
+`one wrong turn` MEANS
+  PARTY Alice MUST pay WITHIN 5
+  HENCE (PARTY Bob MUST deliver WITHIN 5)
+  LEST (PARTY Bob MUST wait WITHIN 5 HENCE BREACH BY Alice BECAUSE "it was not paid")
+
+GIVETH A DEONTIC Person Action
+`every month` MEANS
+  PARTY Alice MUST pay WITHIN 30 HENCE `every month`

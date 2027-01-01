@@ -204,25 +204,32 @@ inlineLocalBindingsWhere wanted = transformOf (gplate @(Expr Resolved)) step
         cands  = Map.fromList [ p | LocalDecide _ d <- ds, Just p <- [unfoldableDecide d] ]
         usable = closeUnder (pruneRecursive cands)
         body'  = unfoldOnce usable body
-        -- A usable binding is dropped only once nothing refers to it any more. For
-        -- a zero-arity binding that is always, because every reference has arity
-        -- zero; a parameterised one can still be referenced at another arity.
+        -- A usable binding is dropped only once nothing refers to it any more. A
+        -- zero-arity one is put in place wherever it is named with no arguments,
+        -- so what can still name it is a declaration that stays (and is not
+        -- rewritten), or a call that gives it arguments (its value is then a
+        -- function), which is not replaced. Both are read from what was written:
+        -- walking what comes out is exponential for a chain of locals, each used
+        -- twice by the next. A parameterised one can also still be referenced at
+        -- another arity.
         survivors =
           [ d
           | d <- ds
           , case d of
               LocalDecide _ dec
-                | Just (u, _) <- unfoldableDecide dec
-                , Map.member u usable -> u `Set.member` stillReferenced
+                | Just (u, MkUnfoldable params _) <- unfoldableDecide dec
+                , Map.member u usable ->
+                    u `Set.member` if null params then foldMap callees kept <> applied else stillReferenced
               _ -> True
           ]
+        applied = foldMap calledWithArguments (body : [ e | LocalDecide _ (MkDecide _ _ _ e) <- ds ])
+        kept = [ e | LocalDecide _ dec <- ds
+                   , Just (u, MkUnfoldable _ e) <- [unfoldableDecide dec]
+                   , not (Map.member u usable) ]
+               ++ [ e | LocalDecide _ dec <- ds, Nothing <- [unfoldableDecide dec]
+                      , MkDecide _ _ _ e <- [dec] ]
         stillReferenced = grow (callees body' <> foldMap callees kept)
           where
-            kept = [ e | LocalDecide _ dec <- ds
-                       , Just (u, MkUnfoldable _ e) <- [unfoldableDecide dec]
-                       , not (Map.member u usable) ]
-                   ++ [ e | LocalDecide _ dec <- ds, Nothing <- [unfoldableDecide dec]
-                          , MkDecide _ _ _ e <- [dec] ]
             grow seen =
               let more = foldMap (\ (MkUnfoldable _ e) -> callees e)
                                  (Map.restrictKeys usable seen)
@@ -566,6 +573,14 @@ callees = foldMapOf cosmosExpr $ \ case
   Proj _ _ r       -> Set.singleton (getUnique r)
   _                -> Set.empty
 
+-- | The names an expression calls with arguments.
+calledWithArguments :: Expr Resolved -> Set.Set Unique
+calledWithArguments = foldMapOf cosmosExpr $ \ case
+  App _ r (_ : _)  -> Set.singleton (getUnique r)
+  AppNamed _ r _ _ -> Set.singleton (getUnique r)
+  Proj _ _ r       -> Set.singleton (getUnique r)
+  _                -> Set.empty
+
 -- | A call's head and its arguments in parameter order.
 --
 -- An 'App' is that already. A call with named arguments ('AppNamed') is read as
@@ -632,16 +647,14 @@ pruneRecursive m = Map.withoutKeys m (Set.fromList [ u | u <- Map.keys m, u `Set
       | otherwise           = go (Set.insert u seen) (Set.toList (edges u) ++ us)
 
 -- | Unfold the definitions into each other until none calls another. The graph is
--- acyclic ('pruneRecursive'), so each round strictly reduces the number of
--- remaining calls and the iteration count is bounded.
+-- acyclic (see 'pruneRecursive'), so each is put into its callers once, with what
+-- it calls already in it. The copies are one term in memory: a chain in which each
+-- is used twice by the next is as large as it was written, and only a walk of what
+-- comes out is exponential.
 closeUnder :: Map.Map Unique Unfoldable -> Map.Map Unique Unfoldable
-closeUnder m0 = go (Map.size m0) m0
+closeUnder m = closed
   where
-    go n m
-      | n <= (0 :: Int) = m
-      | m' == m         = m
-      | otherwise       = go (n - 1) m'
-      where m' = Map.map (\ (MkUnfoldable ps e) -> MkUnfoldable ps (unfoldOnce m e)) m
+    closed = Map.map (\ (MkUnfoldable ps e) -> MkUnfoldable ps (unfoldOnce closed e)) m
 
 -- | One round of beta reduction. Every call @App _ r args@ whose callee is in the
 -- map /and whose argument count equals the callee's parameter count/ is replaced

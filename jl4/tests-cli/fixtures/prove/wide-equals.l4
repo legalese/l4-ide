@@ -3,8 +3,8 @@
 -- returns them. Nothing can raise in either, so the comparison needs no writing
 -- out, however deep the records are; but the smallest value of the type has
 -- 1,572,863 parts, more than the evaluator can be asked to check a proof
--- against, so the proof is not given (it was once given for the first with no
--- point to check it at).
+-- against, so the proof is not given (it was given for the first, before that
+-- limit, after about four seconds and a gigabyte and a half).
 DECLARE T1 HAS
     l IS A T2
     r IS A T2
@@ -65,17 +65,12 @@ DECLARE T19 HAS
 DECLARE T20 HAS
     v IS A NUMBER
 
+ASSUME x IS A T1
+ASSUME y IS A T1
+
 GIVEN q IS A T1
 GIVETH A T1
 `pass on` q MEANS q
 
--- Each assertion starts with a test of n that always holds, so that the evaluator
--- cannot decide the assertion by itself, as it can on unstable: it is then an
--- obligation.
-§ `wide equals`
-    GIVEN x IS A T1
-          y IS A T1
-          n IS A NUMBER
-
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (x EQUALS y OR TRUE)
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`pass on` x EQUALS `pass on` y OR TRUE)
+#ASSERT x EQUALS y OR NOT x EQUALS y
+#ASSERT `pass on` x EQUALS `pass on` y OR NOT `pass on` x EQUALS `pass on` y

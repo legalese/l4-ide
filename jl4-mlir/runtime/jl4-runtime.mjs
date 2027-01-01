@@ -4231,6 +4231,20 @@ export function createRuntime(opts) {
           throw e;
         }
       },
+      // DATETIME_FROM_TEXT str tz (legalese/l4-ide#1662): TODATETIME's reading
+      // with tz in place of the document's zone, NOTHING where it gives NOTHING.
+      __l4_datetime_from_text_in_zone: (sPtrF, tzPtrF) => {
+        const s = readCString(Number(f64ToU64(sPtrF)));
+        const tz = readCString(Number(f64ToU64(tzPtrF))) || "UTC";
+        let r;
+        try {
+          r = readDatetime(s, tz);
+        } catch (e) {
+          if (e instanceof DatetimeRefusal) return mbNothing();
+          throw e;
+        }
+        return mbJustF64(u64ToF64(newDatetime(r.utcSec, r.zone)));
+      },
       // DATETIME_IN_TZ dt tz: the same instant with the clock of another zone.
       __l4_datetime_in_tz: (dtF, tzPtrF) => {
         const p = Number(f64ToU64(dtF));

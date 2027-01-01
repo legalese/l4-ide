@@ -1,0 +1,16 @@
+-- A condition that never ends at some inputs: counting down by 2 from an odd
+-- number never meets 0. Under --eval-timeout or --max-eval-memory-mb l4
+-- coverage stops the run.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+countDown n MEANS
+    IF n EQUALS 0 THEN 0
+    ELSE countDown (n - 2)
+
+@export Which band a number falls into.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`band` n MEANS
+  BRANCH
+    IF countDown n GREATER THAN 0 THEN 2
+    OTHERWISE                          1

@@ -31,13 +31,16 @@ import L4.MLIR.IR (MLIRModule(..))
 import L4.MLIR.Emit (renderMLIR)
 import L4.MLIR.Lower (lowerProgramWithDiagnostics, dedupAndSynthExterns)
 import L4.MLIR.Runtime.Builtins (builtinDeclarations)
-import L4.MLIR.Schema (WasmBundle, bundleExports, applyDiagnostics, writeBundleFile)
+import L4.MLIR.Schema (WasmBundle, bundleExports, applyDiagnostics, lookupTypeAt, writeBundleFile)
 
 import L4.Elaborate (elaborateUpdates)
-import L4.Syntax (Module, Resolved)
-import L4.TypeCheck.Types (InfoMap, EntityInfo)
+import L4.Syntax (Module (..), Resolved (..), TermKind (..))
+import L4.TypeCheck (applyFinalSubstitution)
+import L4.TypeCheck.Types (CheckEntity (..), InfoMap, EntityInfo)
 
+import Data.Foldable (toList)
 import Data.Map.Strict (Map)
+import qualified Data.Map.Strict as Map
 
 import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
@@ -122,7 +125,7 @@ compileToPipeline config filepath = do
     Right (tc, deps) -> do
       let mainModule = tc.module'
           depModules = map (.module') deps
-          (mlirMod, lowerDiags) = lowerModuleWithDepsInfoDiag tc.infoMap tc.entityInfo mainModule depModules
+          (mlirMod, lowerDiags) = lowerModuleWithDepsInfoDiag tc.infoMap (knownTerms (tc : deps)) mainModule depModules
           baseName = maybe (takeBaseName filepath) id config.outputName
           -- Build the function schema bundle — this is what the `run`
           -- subcommand (and any external caller, including jl4-service)
@@ -209,6 +212,17 @@ lowerModuleWithDepsInfoDiag info entInfo mainMod0 deps0 =
       merged = dedupAndSynthExterns (builtins ++ baseMlir.moduleOps)
   in (baseMlir { moduleOps = merged }, diags)
 
+-- | The entities of the first module, and the names that the modules define
+-- inside their rules, which the typechecker does not keep as entities: inputs,
+-- and the definitions of a WHERE or a LET. Their types are in the 'InfoMap',
+-- without the final substitution.
+knownTerms :: [Rules.TypeCheckResult] -> EntityInfo
+knownTerms tcs = foldMap (.entityInfo) (take 1 tcs) <> foldMap inside tcs
+  where
+    inside tc@Rules.TypeCheckResult {module' = m@(MkModule _ uri _)} =
+      applyFinalSubstitution tc.substitution uri $ Map.fromList
+        [ (u, (n, KnownTerm ty Local)) | Def u n <- toList m, Just ty <- [lookupTypeAt tc.infoMap n] ]
+
 -- | Compile directly to MLIR IR (no file output).
 compileToMLIR :: FilePath -> IO (Either [Text] MLIRModule)
 compileToMLIR filepath = do
@@ -218,7 +232,7 @@ compileToMLIR filepath = do
     Right (tc, deps) -> do
       let mainModule = tc.module'
           depModules = map (.module') deps
-      pure $ Right $ lowerModuleWithDepsInfo tc.infoMap tc.entityInfo mainModule depModules
+      pure $ Right $ lowerModuleWithDepsInfo tc.infoMap (knownTerms (tc : deps)) mainModule depModules
 
 -- | Write MLIR textual IR to a file.
 emitMLIRFile :: MLIRModule -> FilePath -> IO ()

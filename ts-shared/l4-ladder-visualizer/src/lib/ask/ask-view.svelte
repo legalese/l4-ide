@@ -241,6 +241,8 @@
           {s.holds ? 'Holds' : 'Does not hold'}
         {:else if s.kind === 'result'}
           Decided
+        {:else if s.kind === 'refused'}
+          Refused
         {:else if s.kind === 'declined' || s.kind === 'stops' || s.kind === 'fails'}
           No answer
         {:else}
@@ -385,6 +387,19 @@
               The rule cannot be worked out with these answers
             </p>
             {@render ending(s.message, false)}
+          </section>
+        {:else if s.kind === 'refused'}
+          <section class="card" bind:this={card}>
+            <p class="number">The rule refuses to answer</p>
+            {#if isShort(s.reason)}
+              <p class="question">{s.reason}</p>
+            {:else}
+              <p class="answer long">{s.reason}</p>
+            {/if}
+            {@render ending(
+              `Reached after ${plural(steps.length, 'answer', 'answers')}.`,
+              false
+            )}
           </section>
         {:else if s.kind === 'stops'}
           <section class="card" bind:this={card}>

@@ -1,0 +1,11 @@
+-- A type named R with a field a, and a rule that builds one and a rule that reads it.
+-- two.l4 has the same, so main.l4 meets two types and two fields of one name.
+DECLARE R HAS a IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A R
+`make1` n MEANS R n
+
+GIVEN r IS A R
+GIVETH A NUMBER
+`value1` r MEANS r's a

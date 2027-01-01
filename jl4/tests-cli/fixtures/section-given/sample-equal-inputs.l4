@@ -1,0 +1,25 @@
+-- A wrong encoding that proves too much is caught where the evaluator disagrees
+-- with it at a point, so the points must include those where two inputs are EQUAL
+-- as well as those where they differ. Each assertion below is false only where
+-- two inputs are equal (AT LEAST written where GREATER THAN was meant, or a
+-- NOT of an EQUALS), and mentions some numbers, so that the product of the
+-- inputs' lists is over 64 points and the check cannot try every combination.
+-- The last assertion is true, to count the points: with three inputs it is 64.
+§ `sample equal inputs`
+    GIVEN x IS A NUMBER
+          y IS A NUMBER
+          z IS A NUMBER
+
+-- two inputs, one number written (18, padding that never changes the truth)
+#ASSERT (x AT LEAST y) EQUALS (x GREATER THAN y) OR (x EQUALS 18 AND FALSE)
+-- two inputs, ten numbers written
+#ASSERT (NOT x EQUALS y) OR (x EQUALS 2001 AND FALSE) OR (x EQUALS 3001 AND FALSE) OR (x EQUALS 4001 AND FALSE) OR (x EQUALS 5001 AND FALSE) OR (x EQUALS 6001 AND FALSE) OR (x EQUALS 7001 AND FALSE) OR (x EQUALS 8001 AND FALSE) OR (x EQUALS 9001 AND FALSE) OR (x EQUALS 10001 AND FALSE) OR (x EQUALS 11001 AND FALSE)
+-- three inputs, no number written
+#ASSERT (x AT LEAST z) EQUALS (x GREATER THAN z) OR (y EQUALS y AND FALSE)
+-- true everywhere: the points it is checked at (written so that unstable's evaluator
+-- cannot decide it by itself, and it is an obligation)
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (y AT LEAST 0 OR y LESS THAN 0) AND (z AT LEAST 0 OR z LESS THAN 0)
+-- true everywhere, two inputs, and no number written but 0: nine values each, 81
+-- combinations, of which the check asks at 64; a pattern that keeps the two
+-- inputs a fixed distance apart asks at fewer (54 of the 81, by calculation)
+#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (y AT LEAST 0 OR y LESS THAN 0)

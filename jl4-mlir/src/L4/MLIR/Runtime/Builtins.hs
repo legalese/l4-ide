@@ -98,6 +98,7 @@ runtimeFunctions =
   , ("__l4_to_datetime",       [l4NumberType], [l4NumberType]) -- STRING -> MAYBE DATETIME
   , ("__l4_datetime_in_tz",    [l4NumberType, l4NumberType], [l4NumberType]) -- DATETIME, STRING -> DATETIME
   , ("__l4_datetime_from_text", [l4NumberType], [l4NumberType]) -- STRING -> DATETIME, stopping where TODATETIME gives NOTHING
+  , ("__l4_datetime_from_text_in_zone", [l4NumberType, l4NumberType], [l4NumberType]) -- STRING, zone -> MAYBE DATETIME
     -- Extended numeric intrinsics.
   , ("__l4_sqrt",     [l4NumberType], [l4NumberType])
   , ("__l4_ln",       [l4NumberType], [l4NumberType])

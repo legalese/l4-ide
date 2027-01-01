@@ -1,0 +1,17 @@
+-- A definition used in two places: what adds nothing in one place is needed in
+-- the other, so there is nothing to find.
+GIVEN speed IS A NUMBER, ambulance IS A BOOLEAN, `on duty` IS A BOOLEAN
+GIVETH A BOOLEAN
+`is let through` speed ambulance `on duty` MEANS
+  IF speed GREATER THAN 40 THEN `is urgent` ELSE `is urgent` AND `on duty`
+  WHERE
+    `is urgent` MEANS speed GREATER THAN 90 OR ambulance
+
+-- the later cases read the first test again, turned round
+GIVEN age IS A NUMBER, enrolled IS A BOOLEAN
+GIVETH A BOOLEAN
+`gets the discount` age enrolled MEANS
+  BRANCH
+    IF age LESS THAN 18 OR enrolled THEN TRUE
+    IF age LESS THAN 65 THEN FALSE
+    OTHERWISE TRUE

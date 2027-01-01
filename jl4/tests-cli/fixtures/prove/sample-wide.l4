@@ -50,11 +50,7 @@ DECLARE T15 HAS
 DECLARE T16 HAS
     v IS A NUMBER
 
-§ `sample wide`
-    GIVEN x IS A T1
-          y IS A T1
-          n IS A NUMBER
+ASSUME x IS A T1
+ASSUME y IS A T1
 
--- The first part always holds; it is there so that unstable's evaluator cannot
--- decide the assertion by itself, and it is an obligation.
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (x EQUALS y OR TRUE)
+#ASSERT x EQUALS y OR TRUE

@@ -105,11 +105,12 @@ late-fee.l4:18:1-35  true
 
 ## Options
 
-| Option             | What it does                                                             |
-| ------------------ | ------------------------------------------------------------------------ |
-| `--trace none`     | leaves out the `Trace:` part, which also makes a long run faster         |
-| `--json`           | prints the results as one JSON object, without traces                    |
-| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z` |
+| Option                | What it does                                                                |
+| --------------------- | --------------------------------------------------------------------------- |
+| `--trace none`        | leaves out the `Trace:` part, which also makes a long run faster            |
+| `--json`              | prints the results as one JSON object, without traces                       |
+| `--max-obligations N` | stops a contract that comes to have more than N duties open at once (10000) |
+| `--fixed-now TIME`    | sets the time that `NOW` and `TODAY` use, such as `2025-01-31T15:45:30Z`    |
 
 It also takes `--max-open`, `--max-steps`, `--eval-timeout` and `--max-eval-memory-mb`: see [Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long).
 
@@ -219,6 +220,11 @@ What is different when files are done together:
   A library that files in two folders import is checked twice, once for each folder.
 - A warning about looking for an imported module, such as a second copy of a library that was passed over, is printed under the first file that meets it and not again. Errors are printed under every file they affect.
 - When `--eval-timeout` or `--max-eval-memory-mb` stops an evaluation, nothing more is evaluated, in that file or any after it. Files done before then keep their results. The command still checks the rest of the list, but the file where it happened and every file after it fail, and say why.
+
+## The list headed "Norm log"
+
+If a file asks whether a duty was ever failed or is still outstanding (`EVER FAILED`, `OUTSTANDING` and [the like](../../../reference/regulative/norm-log-read.md)), the result of each `#TRACE` has a list under it, headed `Norm log:`.
+It shows the record that the question is answered from: when each duty began (`armed`), and what became of it. It is not an error.
 
 ## When there are no results
 

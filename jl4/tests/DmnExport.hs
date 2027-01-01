@@ -3702,9 +3702,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         let live = drgOf (helperSrc <> "GIVETH A NUMBER\nliveuse MEANS helper 5\n")
         map (.bkmName) (drgBkms live) `shouldSatisfy` elem "helper"
 
-    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 15
+    -- §7.7: the constructor tripwire. 'UserEvalException' has exactly 17
     -- constructors, and every one is either foreclosed by a DMN-SAFE clause
-    -- or deliberately NOT foreclosed. A sixteenth constructor makes the case
+    -- or deliberately NOT foreclosed. Another constructor makes the case
     -- below incomplete — under -Wall -Werror the WARNING is the alarm — and
     -- the count assertion is the belt to those braces. When it fires: add the
     -- constructor to the coverage map AND to L4.Safety, or record why
@@ -3745,11 +3745,16 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               -- raised only inside the ledger display pass, after the
               -- directive's verdict, and caught per row there (LED)
               DisplayBudgetExhausted      -> "TERMINATES (a resource bound on showing a ledger row; never reaches a result)"
-            constructorCount = 15 :: Int
+              -- the limit on a contract's obligations in force: no DMN
+              -- decision runs a contract
+              TooManyObligations _        -> "not raised by an evaluation a DMN export answers"
+              -- a FETCH or POST in a run that makes no requests
+              RequestNotMade _            -> "no DMN-SAFE clause"
+            constructorCount = 17 :: Int
         -- the case above is TOTAL; -Werror's incomplete-pattern warning fires
-        -- on a sixteenth constructor before this assertion ever runs
+        -- on a further constructor before this assertion ever runs
         coveredBy (StackOverflow 0) `shouldSatisfy` (not . Text.null)
-        constructorCount `shouldBe` 15
+        constructorCount `shouldBe` 17
 
   -- smucclaw/l4-ide#936. Two gaps, one issue, and the tests are written in that
   -- order deliberately: the FEEL lowering alone would have removed a loud

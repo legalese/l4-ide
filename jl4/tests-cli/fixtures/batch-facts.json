@@ -1,0 +1,7 @@
+[
+  { "plan": {} },
+  { "plan": { "amount": 200 } },
+  { "plan": { "amount": "four", "flag": true } },
+  { "plan": { "amount": 200, "flag": true } },
+  {}
+]

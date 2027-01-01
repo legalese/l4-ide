@@ -1,0 +1,20 @@
+-- Two contracts and no #TRACE, for `l4 lts --all`: one with no input, one with
+-- two, which is listed at sample values.
+DECLARE Party IS ONE OF Lender, Borrower, Seller, Buyer
+DECLARE Action IS ONE OF
+    repay HAS amount IS A NUMBER
+    deliver
+
+GIVETH DEONTIC Party Action
+`the sale` MEANS
+    PARTY Seller
+    MUST deliver
+    WITHIN 10
+
+GIVEN `the principal` IS A NUMBER
+      `the borrower` IS A Party
+GIVETH DEONTIC Party Action
+`the loan` `the principal` `the borrower` MEANS
+    PARTY `the borrower`
+    MUST repay amount PROVIDED amount AT LEAST `the principal`
+    WITHIN 30

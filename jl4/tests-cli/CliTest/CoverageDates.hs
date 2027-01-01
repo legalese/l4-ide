@@ -29,7 +29,7 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -37,7 +37,17 @@ import System.IO.Temp (withSystemTempDirectory)
 import Test.Hspec
 
 import CliTest.Common
-import CliTest.Coverage (scrubSolverVersion)
+
+-- | The solver's version is the one thing in a report that depends on the
+-- machine, so both sides are compared with it replaced.
+scrubSolverVersion :: String -> String
+scrubSolverVersion [] = []
+scrubSolverVersion s@(c : cs)
+  | prefix `isPrefixOf` s =
+      prefix ++ "$Z3_VERSION" ++ scrubSolverVersion (dropWhile (`notElem` (",;\n" :: String)) (drop (length prefix) s))
+  | otherwise = c : scrubSolverVersion cs
+ where
+  prefix = "Z3 version " :: String
 
 -- | The files these tests read, checked before hspec runs anything.
 fixtures :: [FilePath]
@@ -57,7 +67,8 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- The status is part of the claim, so it is asserted, not assumed. Each report is that of the decisions the command asks for (every
     -- decision of the file, but for `refuse.l4`, `own-order.l4`, `own-order-forms.l4` and `own-order-unrelated.l4`, whose overloads
     -- `__GEQ__` and the others are decisions of the file and are left out, and for `own-local-floor.l4`, which leaves out the rule `four` that its divisor names), and the file's comment says what it shows. A date is read, so a decision over one is covered at leaf level (exit 0)
-    -- unless the report says otherwise below.
+    -- unless the report says otherwise below. A bucket in which a condition raises or REFUSEs is witnessed, with the reason, and does
+    -- not change the status.
     it "covers a ladder over a date and a period written as two comparisons, with a witness at each boundary" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "ladder.l4"] (dir </> "expected/ladder.txt")
     it "covers a ladder over the year of a date, and the leap day of 1900 and of 2000" $ withZ3 $
@@ -67,9 +78,9 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     it "covers a decision with a date input that no condition reads, and gives the input a date in the witnesses" $ do
       Output code sout _ <- runL4 bin ["coverage", "--all", dir </> "unread.l4"]
       code `shouldBe` ExitSuccess
-      sout `shouldSatisfy` ("d = DATE_FROM_DMY OF " `isInfixOf`)
+      sout `shouldSatisfy` ("d = 15 January 2025" `isInfixOf`)
     it "does not witness a combination at an input where a date built from a number raises" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "built-date.l4"] (dir </> "expected/built-date.txt")
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "built-date.l4"] (dir </> "expected/built-date.txt")
     -- A record built with a field that may raise is read by the solver as raising whole, so a bucket it rules out is asked again
     -- without definedness (main's #938, carried by the sync of 2026-12-19). Both scripts must state that every date the solver
     -- may choose is a real one ('wellFormed'), or a bucket that no date realises (a month past 12) is not reported impossible.
@@ -79,13 +90,13 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- the script with definedness rules out is proved impossible, not asked a second time and left undecided (found by reading the
     -- merge of this branch with main's #938, 2026-12-20).
     it "proves a bucket impossible where a record holds a date written out, and does not leave it undecided for a field that cannot raise" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", "--decision", "pays", dir </> "record-literal-date.l4"] (dir </> "expected/record-literal-date.txt")
+      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "pays", dir </> "record-literal-date.l4"] (dir </> "expected/record-literal-date.txt")
     it "covers a decision of two date inputs" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "two-dates.l4"] (dir </> "expected/two-dates.txt")
     it "covers a decision of three date inputs, whose candidates make more combinations than the 4,096 points a decision is tried at" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "three-dates.l4"] (dir </> "expected/three-dates.txt")
-    it "refuses what it does not read of dates: the clock, text, TIME and DATETIME, the date the rules take effect, and the library's YMD" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
+    it "covers what it can of the clock, text, the date the rules take effect and the library's YMD, and leaves undecided what no solver can work out" $ withZ3 $
+      expectReport bin (ExitFailure 2) ["coverage", "--all", dir </> "refused.l4"] (dir </> "expected/refused.txt")
     -- Where a file defines its own order of dates as a top-level definition of two parameters, the leaf of a ladder (`d AT LEAST e`) is the call of that
     -- definition and is lowered by its body, and is not the calendar's. The four decisions each use one of `__GEQ__`, `__LEQ__`,
     -- `__LT__` and `__GT__` of the file, which compare the years alone: at 1 January and 1 June 2000 each differs
@@ -103,71 +114,66 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- The same where the order is defined in a form other than a top-level definition of two parameters: a local of a WHERE,
     -- a function that a LET binds, a top-level definition of no parameters whose value is a function, a function that a WHERE
     -- binds (one for each operator; each differs from the calendar's order at 1 January and 1 June 2000, checked 2026-12-19
-    -- with `l4 run`). The leaf is refused, and the conditions as written are not covered either, because a local function or
-    -- a function value is refused by name, so each decision is not covered, and the report names why.
-    it "does not read the calendar's order of two dates where the file defines an order of its own as a local, a lambda or a function value" $
-      expectReport bin (ExitFailure 3)
+    -- with `l4 run`). `l4 coverage` reads each by its definition; the buckets of the top-level function value are partly
+    -- undecided, so the exit status is 2.
+    it "reads a local order of dates, a lambda's and a function value's, by their definitions, and leaves undecided what no solver can work out" $ withZ3 $
+      expectReport bin (ExitFailure 2)
         [ "coverage", "--all"
         , "--decision", "at least, a local of a WHERE", "--decision", "at most, a function that a LET binds"
         , "--decision", "before, a top-level function value", "--decision", "after, a function that a WHERE binds"
         , dir </> "own-order-forms.l4" ]
         (dir </> "expected/own-order-forms.txt")
     -- The same for a leaf that compares two dates by their day numbers (`DATE_SERIAL d AT LEAST DATE_SERIAL e`, `Day d AT LEAST Day e`) and for
-    -- EQUALS, which the ladder diagram also reads back as the operator only where the call is of the built-in: a local order of numbers, and a local equality of dates or of numbers, are not
-    -- read as the calendar's (the six decisions of the two fixtures each differ from the calendar's reading, the three of the order at 1 January 2000 and 1 January 2001 and
-    -- the three of the equality at 1 January and 1 June 2000, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
-    it "does not read the order of two day numbers as the calendar's where the file defines a local order of numbers" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-order.l4"] (dir </> "expected/own-local-order.txt")
-    it "does not read the equality of two dates as the calendar's where the file defines a local equality, of dates or of numbers" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-equality.l4"] (dir </> "expected/own-local-equality.txt")
-    -- And for the other operators that are read back as the operator where the call is of the built-in, where the definition is a local and a date is read: a local `__PLUS__` over
-    -- numbers, and a local `__AND__` and `__NOT__` (the three decisions each differ from the built-in reading under `l4 run`, checked 2026-12-19).
-    it "does not read the built-in sum, conjunction and negation where the file defines a local one, in a decision that reads a date" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-operators.l4"] (dir </> "expected/own-local-operators.txt")
-    -- And for the one place that matches a quotient itself and lowers its sides itself: the quotient inside FLOOR, by a whole number or by a
-    -- name for one, which is written in the integers where a date is read (the three decisions each differ from the built-in reading at 1 January of
-    -- year 125, checked 2026-12-19 with `l4 run`; decided by Claude 2026-12-19, pending Meng's review).
-    it "does not read the quotient inside FLOOR as the built-in where the file defines a local quotient, in a decision that reads a date" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", "--decision", "a local quotient in a floor", "--decision", "a let quotient in a floor", "--decision", "a local quotient by a name in a floor", dir </> "own-local-floor.l4"] (dir </> "expected/own-local-floor.txt")
-    -- The same where no date is read (legalese/l4-ide#1133): a local definition of an operator's name is the call of that definition, not the
-    -- built-in's node, whether or not the decision reads a date (the four decisions each differ from the built-in reading under `l4 run`, checked
-    -- 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
-    it "does not read a call of a local operator as the built-in, in a decision that reads no date, and refuses the local definition by name" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-no-date.l4"] (dir </> "expected/own-local-no-date.txt")
-    -- A file's own top-level definition of an operator's name, called from a leaf, is lowered as the call of that definition (the diagram does not read it back as the
-    -- built-in's node): the file's own order of dates, its own `__CONS__` over numbers and its own `__NOT__` over dates, each in a decision that reads a date; the report
-    -- is at leaf level, and each bucket claimed impossible follows from the definition (checked by hand 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
-    it "covers a decision at leaf level where it calls the file's own top-level order of dates, CONS and NOT, by the definitions of the file" $ withZ3 $
+    -- EQUALS: a local order of numbers, and a local equality of dates or of numbers, are read by their definitions and not as the
+    -- calendar's (the six decisions of the two fixtures each differ from the calendar's reading, the three of the order at 1 January 2000
+    -- and 1 January 2001 and the three of the equality at 1 January and 1 June 2000, checked 2026-12-19 with `l4 run`).
+    it "reads the order of two day numbers by the file's local definition, where it has one" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-order.l4"] (dir </> "expected/own-local-order.txt")
+    it "reads the equality of two dates and of numbers by the file's local definition, where it has one" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-equality.l4"] (dir </> "expected/own-local-equality.txt")
+    -- And for the other operators, where the definition is a local and a date is read: a local `__PLUS__` over numbers, and a local
+    -- `__AND__` and `__NOT__` (the three decisions each differ from the built-in reading under `l4 run`, checked 2026-12-19).
+    it "reads the sum, conjunction and negation by the file's local definitions, where it has them, in a decision that reads a date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-operators.l4"] (dir </> "expected/own-local-operators.txt")
+    -- And for a quotient inside FLOOR, by a whole number or by a name for one (the three decisions each differ from the built-in
+    -- reading at 1 January of year 125, checked 2026-12-19 with `l4 run`).
+    it "reads the quotient inside FLOOR by the file's local definition of the quotient, in a decision that reads a date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", "--decision", "a local quotient in a floor", "--decision", "a let quotient in a floor", "--decision", "a local quotient by a name in a floor", dir </> "own-local-floor.l4"] (dir </> "expected/own-local-floor.txt")
+    -- The same where no date is read (legalese/l4-ide#1133): a local definition of an operator's name is the call of that definition
+    -- (the four decisions each differ from the built-in reading under `l4 run`, checked 2026-12-20).
+    it "reads a call of a local operator by its definition in a decision that reads no date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-no-date.l4"] (dir </> "expected/own-local-no-date.txt")
+    -- A file's own top-level definition of an operator's name, called from a leaf, is lowered as the call of that definition: the
+    -- file's own order of dates, its own `__CONS__` over numbers and its own `__NOT__` over dates, each in a decision that reads a
+    -- date.
+    it "reads a decision that calls the file's own top-level order of dates, CONS and NOT by their definitions" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-top-level-calls.l4"] (dir </> "expected/own-top-level-calls.txt")
-    -- A text that is a direct operand of an AND or an OR is an inert element in the context the checker gave it, which the evaluator reads (an OR's is FALSE): the
-    -- diagram's read-back by identity keeps it, where it had given a text under a NOT, an IMPLIES or as an IF condition, also inside a call, no context (TRUE), and the report called a
-    -- combination impossible that the rule realises (a review of the read-back by identity; decided by Claude 2026-12-20, pending Meng's review).
-    it "keeps the context the checker gave a text in a leaf: in a call of the file's own OR, as an IF condition, under a NOT as the argument of a call" $ withZ3 $
+    -- A text that is a direct operand of an AND or an OR is an inert element in the context the checker gave it, which the evaluator
+    -- reads (an OR's is FALSE). Where the file's own OR takes a text, the call is one
+    -- condition, and is read by the file's definition.
+    it "keeps the context the checker gave a text in a leaf, also where a file's own OR takes it" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "inert-text-context.l4"] (dir </> "expected/inert-text-context.txt")
-    -- `L4.Coverage.Rungs` still splits a decision's body by the SPELLING of `__AND__` and `__NOT__`. The six forms in which a file's own definition of them can reach that
-    -- split (locals of a WHERE and lambdas of a LET, each with and without a date; top-level over a DATE; top-level over a record) are each refused, and none is covered
-    -- with a claim (checked 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
-    it "refuses a decision that calls a file's own __AND__ and __NOT__, in each of the four forms here (the two LET forms are the next test) that reach the split of the rungs by spelling" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
-    -- Forms 2 and 4 of the six, a LET-bound `__AND__` and `__NOT__`, are in a file of their own: a LET over the name of a rule of the same file is refused by the checker
-    -- (legalese/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file (decided by Claude 2026-12-30, pending Meng's review).
-    it "refuses a decision whose `__AND__` and `__NOT__` are lambdas that a LET binds, by name" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
-    -- A BRANCH whose first two guards are `d LESS THAN e` and `d AT LEAST e` over two dates (the library's overloads, calls, not the built-in's nodes): the diagram does not
-    -- take them for complements, which it does for numbers, and the report is the one it was (the same two decisions, in a file that imports daydate).
-    it "reports a BRANCH over the complementary guards of two dates and of two numbers alike, the same as the earlier build did" $ withZ3 $
+    -- The six forms in which a file's own definition of `__AND__` and `__NOT__` can reach a decision (locals of a WHERE and lambdas
+    -- of a LET, each with and without a date; top-level over a DATE; top-level over a record; the two of a LET are the next
+    -- test).
+    it "reads a decision that calls a file's own __AND__ and __NOT__ by their definitions" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "rungs-own-connectives.l4"] (dir </> "expected/rungs-own-connectives.txt")
+    -- The two that a LET binds are in a file of their own: a LET over the name of a rule of the same file is refused by the checker
+    -- (legalese/l4-ide#1587), and in the file above the top-level `__AND__` and `__NOT__` are rules of that file.
+    it "reads a decision whose `__AND__` and `__NOT__` are lambdas that a LET binds, by their definitions" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "rungs-own-connectives-let.l4"] (dir </> "expected/rungs-own-connectives-let.txt")
+    -- A BRANCH whose first two guards are `d LESS THAN e` and `d AT LEAST e` over two dates, beside the same two over numbers.
+    it "reports a BRANCH over the complementary guards of two dates and of two numbers alike" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "branch-complements.l4"] (dir </> "expected/branch-complements.txt")
-    -- The 15 names that the diagram can read a call back as, one decision each that defines a local of the name and uses it: without a date
-    -- (legalese/l4-ide#1133) and with one. The tables are generated (the header of each fixture says so) and the refusal is by the name of the local definition.
-    it "refuses by name the local definition of each of the 15 operator names that a decision calls, where it reads no date" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-no-date-all.l4"] (dir </> "expected/own-local-no-date-all.txt")
-    it "refuses by name the local definition of each of the 15 operator names that a decision calls, where it reads a date" $ withZ3 $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-date-all.l4"] (dir </> "expected/own-local-date-all.txt")
-    -- A NOT that is the call of a local `__NOT__` is not the built-in's NOT: the ladder diagram reads an operator back by the definition the checker
-    -- resolved, so this call is drawn as a call, and a local definition that takes a parameter is refused by name (decided by Claude 2026-12-20,
-    -- pending Meng's review).
-    it "does not read a call of a local NOT as the built-in's NOT, and refuses the local definition by name" $
-      expectReport bin (ExitFailure 3) ["coverage", "--all", dir </> "own-local-structure.l4"] (dir </> "expected/own-local-structure.txt")
+    -- The 15 names of an operator, one decision each that defines a local of the name and uses it: without a date
+    -- (legalese/l4-ide#1133) and with one. The tables are generated (the header of each fixture says so).
+    it "reads each of the 15 operator names that a decision calls by its local definition, where it reads no date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-no-date-all.l4"] (dir </> "expected/own-local-no-date-all.txt")
+    it "reads each of the 15 operator names that a decision calls by its local definition, where it reads a date" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-date-all.l4"] (dir </> "expected/own-local-date-all.txt")
+    -- A NOT that is the call of a local `__NOT__` is not the built-in's NOT.
+    it "reads a call of a local NOT by its definition, and not as the built-in's NOT" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-local-structure.l4"] (dir </> "expected/own-local-structure.txt")
     -- A definition of that name over something that cannot be a date, a record here, is not an order of dates, and the checker cannot have chosen
     -- it for two of them, so the leaf is read as the calendar's.
     it "reads the order of two dates as the calendar's where the file defines an order of its own for something that is not a date, as a top-level rule" $ withZ3 $
@@ -178,8 +184,8 @@ spec bin = describe "l4 coverage, over a DATE" $ do
     -- by Claude 2026-12-19, pending Meng's review).
     it "reads a date ladder and an equality of dates at leaf level in a file that imports the prelude and daydate" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "prelude-ladder.l4"] (dir </> "expected/prelude-ladder.txt")
-    it "does not cover a decision that reaches a REFUSE of a date, and covers the one beside it that does not" $
-      expectReport bin (ExitFailure 3)
+    it "covers a decision that reaches a REFUSE of a date, with the refusal as a bucket of its own, and the one beside it" $ withZ3 $
+      expectReport bin ExitSuccess
         [ "coverage", "--all", "--decision", "late by the date to use", "--decision", "late by no date at all"
         , "--decision", "late and not refused", dir </> "refuse.l4" ]
         (dir </> "expected/refuse.txt")
@@ -289,12 +295,13 @@ checkCase bin tmp c = do
   report <- case Aeson.decode (BSL8.pack sout) of
     Just v -> pure v
     Nothing -> expectationFailure ("no coverage report for " <> why) >> fail "no report"
-  decision <- case [ d | Aeson.Object o <- arrayAt "decisions" report, Just (Aeson.String nm) <- [KM.lookup "name" o], T.unpack nm == c.caseName, d <- [o] ] of
+  -- a name of more than one word is written as L4 writes it, in backticks
+  decision <- case [ d | Aeson.Object o <- arrayAt "decisions" report, Just (Aeson.String nm) <- [KM.lookup "name" o], filter (/= '`') (T.unpack nm) == c.caseName, d <- [o] ] of
     [d] -> pure d
     _ -> expectationFailure ("no decision " <> c.caseName <> " in its report") >> fail "no decision"
   -- the cover points are the conditions, in order: each is on the line its condition was written on
   let points = arrayAt "coverPoints" (Aeson.Object decision)
-      pointLines = [ lineOfRange (T.unpack r) | Aeson.Object p <- points, Just (Aeson.String r) <- [KM.lookup "range" p] ]
+      pointLines = [ round l | Aeson.Object p <- points, Just (Aeson.Object at) <- [KM.lookup "at" p], Just (Aeson.Number l) <- [KM.lookup "line" at] ] :: [Int]
   (c.caseName, pointLines, KM.lookup "level" decision) `shouldBe` (c.caseName, leafLines, Just (Aeson.String "leaf"))
   let buckets =
         [ (sum [ 2 ^ i | (i, True) <- zip [0 :: Int ..] (boolsAt "assignment" b) ], statusOf b, witnessesOf b)
@@ -308,9 +315,9 @@ checkCase bin tmp c = do
   let realisedBits = foldr (.|.) 0 (take (length sweptYears) results)
       realised = [ k | k <- [0 .. 2 ^ n - 1], testBit realisedBits k ]
   -- no bucket reported proved impossible is one that a date realises
-  (c.caseName, [ k | (k, s, _) <- buckets, s == "proved impossible", k `elem` realised ]) `shouldBe` (c.caseName, [] :: [Int])
+  (c.caseName, [ k | (k, s, _) <- buckets, s == "impossible", k `elem` realised ]) `shouldBe` (c.caseName, [] :: [Int])
   -- and every bucket is witnessed or proved impossible
-  (c.caseName, [ (k, s) | (k, s, _) <- buckets, s `notElem` ["witnessed", "proved impossible"] ]) `shouldBe` (c.caseName, [])
+  (c.caseName, [ (k, s) | (k, s, _) <- buckets, s `notElem` ["witnessed", "impossible"] ]) `shouldBe` (c.caseName, [])
   -- every combination that a date realises is a bucket reported witnessed
   (c.caseName, [ k | k <- realised, not (any (\(k', s, _) -> k' == k && s == "witnessed") buckets) ]) `shouldBe` (c.caseName, [])
   -- at each witness, the evaluator reads the conditions as the combination of the bucket says
@@ -320,9 +327,6 @@ checkCase bin tmp c = do
  where
   safe ch = if ch `elem` (" -," :: String) then '_' else ch
   trim = reverse . dropWhile isSpace . reverse . dropWhile isSpace
-  lineOfRange r = case break (== ':') r of
-    (_, ':' : rest) -> read (takeWhile (/= ':') rest)
-    _ -> -1 :: Int
 
 arrayAt :: String -> Aeson.Value -> [Aeson.Value]
 arrayAt k = \case
@@ -337,7 +341,7 @@ statusOf b = case KM.lookup "status" b of
   Just (Aeson.String s) -> T.unpack s
   _ -> "?"
 
--- | The dates a bucket is witnessed at, as @DATE_FROM_DMY OF d, m, y@.
+-- | The dates a bucket is witnessed at, as the report writes a date: @1 January 2013@.
 witnessesOf :: KM.KeyMap Aeson.Value -> [(Integer, Integer, Integer)]
 witnessesOf b =
   [ date
@@ -346,20 +350,10 @@ witnessesOf b =
   , Just (Aeson.String t) <- [KM.lookup "d" ins]
   , Just date <- [readDate (T.unpack t)] ]
  where
-  readDate t
-    | Just rest <- stripPrefix' "DATE_FROM_DMY OF " t
-    , [d, m, y] <- splitOn ", " rest = Just (read d, read m, read y)
-    | otherwise = Nothing
-  stripPrefix' p s = if p `isPrefixOf` s then Just (drop (length p) s) else Nothing
-  splitOn sep s = case breakOn sep s of
-    (a, Nothing) -> [a]
-    (a, Just r) -> a : splitOn sep r
-  breakOn sep s = go "" s
-   where
-    go acc [] = (reverse acc, Nothing)
-    go acc r@(ch : rest)
-      | sep `isPrefixOf` r = (reverse acc, Just (drop (length sep) r))
-      | otherwise = go (ch : acc) rest
+  readDate t = case words t of
+    [d, m, y] | Just month <- lookup m (zip monthNames [1 ..]) -> Just (read d, month, read y)
+    _ -> Nothing
+  monthNames = words "January February March April May June July August September October November December"
 
 -- | The report of a run against its golden, with the solver's version and the witnesses that the solver found taken out
 -- of both: the first depends on the machine, and the second on the version of the solver (a model is any model: the
@@ -373,10 +367,28 @@ expectReport bin want args goldenPath = do
     expectationFailure $
       "Output does not match golden " ++ goldenPath
       ++ "\n(to update: l4 " ++ unwords args ++ " > " ++ goldenPath
-      ++ ", then put $Z3_VERSION where the solver's version is and <a witness the solver found> for each line that ends (found by the solver: ...))"
+      ++ ", then put $Z3_VERSION where the solver's version is)"
       ++ "\n--- got ---\n" ++ sout ++ "\n--- golden ---\n" ++ golden ++ "\n--- stderr ---\n" ++ serr
  where
-  scrub = unlines . map scrubWitness . lines . scrubSolverVersion
-  scrubWitness l
-    | "(found by the solver: no candidate input realises this bucket)" `isSuffixOf` l = "          <a witness the solver found>"
-    | otherwise = l
+  scrub = unlines . map T.unpack . scrubWitnesses . map T.pack . lines . scrubSolverVersion
+
+-- | A report without the values that the solver chose: in the row that it found them for, in an edge that is looked for from
+-- one of them, and where a condition rests on a day that does not exist.
+scrubWitnesses :: [T.Text] -> [T.Text]
+scrubWitnesses ls = go ls
+ where
+  chosen = concat [ T.splitOn ", " (valuesIn row) | l <- ls, let (row, found) = T.breakOn " (found by the solver)" l, not (T.null found) ]
+  valuesIn l = case T.breakOnEnd "witnessed" l of
+    ("", whole) -> T.strip whole
+    (_, values) -> T.strip values
+  go [] = []
+  go (l : rest)
+    | (row, found) <- T.breakOn " (found by the solver)" l, not (T.null found) =
+        (fst (T.breakOnEnd "witnessed" row) <> "   <a witness the solver found>") : go rest
+    | (what, at) <- T.breakOn " a day that does not exist, at " l, not (T.null at) =
+        (what <> " a day that does not exist, at a value the solver found") : go rest
+    | "    the edge of " `T.isPrefixOf` l
+    , (edge, at) <- T.breakOn ", at " l
+    , any (`elem` chosen) (T.splitOn ", " (T.drop 5 at)) =
+        (edge <> ", at a value the solver found") : go (dropWhile ("      " `T.isPrefixOf`) rest)
+    | otherwise = l : go rest

@@ -1,8 +1,8 @@
--- `l4 prove` over NUMBER: each #ASSERT below reads a section GIVEN, so the
+-- `l4 prove` over NUMBER: each #ASSERT below reads an ASSUME, so the
 -- evaluator cannot decide it, and the solver must.
 § `Arithmetic`
-    GIVEN x IS A NUMBER
-          pi IS A NUMBER
+ASSUME x IS A NUMBER
+ASSUME pi IS A NUMBER
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
@@ -24,5 +24,5 @@ GIVETH A NUMBER
 -- refuted: at x = 0 the division raises
 #ASSERT x DIVIDED BY x EQUALS 1
 
--- decided by evaluation: reads no section GIVEN, so not an obligation
+-- decided by evaluation: reads no ASSUME, so not an obligation
 #ASSERT 2 PLUS 2 EQUALS 4

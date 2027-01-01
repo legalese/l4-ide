@@ -6,12 +6,11 @@ DECLARE Inner HAS amount IS A NUMBER
 DECLARE Middle HAS inner IS AN Inner
 DECLARE Outer HAS middle IS A Middle
 
+ASSUME o IS AN Outer
+ASSUME x IS A NUMBER
+
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `half of` n MEANS n DIVIDED BY 2
-
-§ `nested deep`
-    GIVEN o IS AN Outer
-          x IS A NUMBER
 
 #ASSERT x AT LEAST 0 IMPLIES `half of` x AT MOST x OR o's middle's inner's amount EQUALS 0

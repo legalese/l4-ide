@@ -1,0 +1,23 @@
+-- A condition that evaluates a contract whose obligations double each time round
+-- (as runaway.l4 does). Under --max-open 3 the condition is stopped, and l4
+-- coverage leaves its decision not covered.
+DECLARE Person IS ONE OF Alice, Carol
+DECLARE Action IS ONE OF deliver, smoke
+
+w1 MEANS PARTY Carol MUST deliver WITHIN 2 LEST (w3 ROR w1)
+w3 MEANS PARTY Alice MAY smoke WITHIN 2 LEST (w1 RAND w3)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`kept` n MEANS
+  CONSIDER EVALTRACE w1 0 (LIST (WAITUNTIL (n PLUS 6)))
+  WHEN FULFILLED THEN TRUE
+  OTHERWISE FALSE
+
+@export Which band a number falls into.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`band` n MEANS
+  BRANCH
+    IF `kept` n THEN 2
+    OTHERWISE       1

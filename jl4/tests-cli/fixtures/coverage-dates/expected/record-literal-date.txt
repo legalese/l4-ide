@@ -1,23 +1,72 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/record-literal-date.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/record-literal-date.l4
 
-Decision `pays`  (record-literal-date.l4:15:1-22:17)
-  Inputs: claimed, d, n
-  AT RUNG LEVEL: the cover points below are the conditions as written, not the separate
-  conditions inside them: a condition inside a rung raises at an input where an earlier condition of the rung already decides it, so that input would belong to no combination of the separate conditions.
-  Cover points (1):
-    c0  d AT LEAST (`the policy`'s start) AND (claimed DIVIDED BY n) AT MOST (`the policy`'s cap) AND n EQUALS 0  record-literal-date.l4:20:7-22:17
+  pays  15:1  10 buckets: 6 witnessed, 4 impossible, 1 with an error
+    c1  d AT LEAST `the policy`'s start  20:7
+    c2  claimed / n AT MOST `the policy`'s cap  21:7
+    c3  n EQUALS 0  22:7
+    c1 c2 c3
+    T  T  T    impossible
+    T  T  F    witnessed   claimed = 0, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = -1, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 1, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 2, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 100, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 99, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 101, d = 1 January 2024, n = -1  gives FALSE
+                           claimed = 2024, d = 1 January 2024, n = -1  gives FALSE
+    T  F  T    impossible
+    T  F  F    witnessed   claimed = 101, d = 1 January 2024, n = 1  gives FALSE
+                           claimed = 2024, d = 1 January 2024, n = 1  gives FALSE
+                           claimed = 2023, d = 1 January 2024, n = 1  gives FALSE
+                           claimed = 2025, d = 1 January 2024, n = 1  gives FALSE
+                           claimed = 101, d = 2 January 2024, n = 1  gives FALSE
+                           claimed = 2024, d = 2 January 2024, n = 1  gives FALSE
+                           claimed = 2023, d = 2 January 2024, n = 1  gives FALSE
+                           claimed = 2025, d = 2 January 2024, n = 1  gives FALSE
+    T  –  T    witnessed   claimed = 0, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = -1, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 1, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 2, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 100, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 99, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 101, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+                           claimed = 2024, d = 1 January 2024, n = 0  gives an error: Division by zero in the operation: DIVIDED BY
+    F  T  T    impossible
+    F  T  F    witnessed   claimed = 0, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = -1, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 1, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 2, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 100, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 99, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 101, d = 31 December 2023, n = -1  gives FALSE
+                           claimed = 2024, d = 31 December 2023, n = -1  gives FALSE
+    F  F  T    impossible
+    F  F  F    witnessed   claimed = 101, d = 31 December 2023, n = 1  gives FALSE
+                           claimed = 2024, d = 31 December 2023, n = 1  gives FALSE
+                           claimed = 2023, d = 31 December 2023, n = 1  gives FALSE
+                           claimed = 2025, d = 31 December 2023, n = 1  gives FALSE
+                           claimed = 101, d = 1 January 2000, n = 1  gives FALSE
+                           claimed = 2024, d = 1 January 2000, n = 1  gives FALSE
+                           claimed = 2023, d = 1 January 2000, n = 1  gives FALSE
+                           claimed = 2025, d = 1 January 2000, n = 1  gives FALSE
+    F  –  T    witnessed   claimed = 0, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = -1, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 1, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 2, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 100, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 99, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 101, d = 31 December 2023, n = 0  gives FALSE
+                           claimed = 2024, d = 31 December 2023, n = 0  gives FALSE
+    –  the condition has no value there: it raises, REFUSEs, or is about what is not there
+    the edge of c1, at claimed = 101, n = 1
+      d = 31 December 2023  F  gives FALSE
+      d = 1 January 2024    T  gives FALSE
+    the edge of c2, at claimed = 101, d = 31 December 2023
+      n = 1  F  gives FALSE
+      n = 2  T  gives FALSE
+    the edge of c3, at claimed = 0, d = 31 December 2023
+      n = 0  T  gives FALSE
+      n = 1  F  gives FALSE
 
-  Buckets (2 combinations: 1 witnessed, 1 proved impossible, none undecided):
-    c0   status
-    F    witnessed by 8 inputs; L4 answers FALSE
-          claimed = 0, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = -1, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 1, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 2, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 100, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 99, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 101, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-          claimed = 2024, d = DATE_FROM_DMY OF 29, 2, 2000, n = 0 gives FALSE
-    T    proved impossible: no input makes these conditions hold together
-
-Coverage: 1 decision covered (1 cover point, 2 buckets); 1 witnessed by 8 inputs, at most 8 per bucket; 1 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; AT RUNG LEVEL: `pays`; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.
+  1 decision covered: 10 buckets, 6 witnessed, 4 impossible, 1 with an error
+  solver: Z3 version $Z3_VERSION

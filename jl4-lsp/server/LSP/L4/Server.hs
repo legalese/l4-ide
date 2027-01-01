@@ -44,7 +44,6 @@ import Control.Monad.IO.Class
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson as J
 import qualified Data.Map as Map
-import Data.Maybe (fromMaybe)
 import Data.Text ( Text )
 import qualified Data.Text as Text
 import Development.IDE.Graph (Rules, action)
@@ -326,14 +325,10 @@ defaultMain recorder args = do
           (handlers args.evalConfig slots proofs (cmapWithPrio LogHandlers recorder))
 
       -- See Note [Client configuration in Rules]
-      -- Only restart build session if the config actually changed. Then the open
-      -- files are reported as checked again, so that the client asks again for
-      -- what it shows of them: the Inspector's proofs are those of the solver that
-      -- the settings name.
+      -- Only restart build session if the config actually changed
       onConfigChange :: MVar IdeState -> Config -> ServerM Config ()
       onConfigChange ideStateVar cfg = do
         let cfgObj = J.toJSON cfg
-        env <- LSP.getLspEnv
         mide <- liftIO $ tryReadMVar ideStateVar
         case mide of
           Nothing -> pure ()
@@ -347,9 +342,6 @@ defaultMain recorder args = do
                 logWith recorder Debug $ LogConfigurationChange msg
                 modifyClientSettings ide (const $ Just cfgObj)
                 return [toNoFileKey Rules.GetClientSettings]
-            -- (until the client's first settings come, the default ones hold)
-            when (fromMaybe (J.toJSON defConfig) prevCfg /= cfgObj) $
-              reportOpenFiles (cmapWithPrio LogHandlers recorder) env ide
 
     let runServerWithCommunication comm
           = do
@@ -409,7 +401,10 @@ defaultMain recorder args = do
         logWith recorder Error $ LogWebsocket WebsocketShutDown
 
 parseServerConfig :: Config -> Aeson.Value -> Either Text Config
-parseServerConfig before v = Right (configFrom before v)
+parseServerConfig _ v = do
+  case J.fromJSON v of
+    J.Error e -> Left (Text.pack e)
+    J.Success cfg -> Right cfg
 
 lspSinkFromContext :: LSP.LanguageContextEnv config -> LspSink
 lspSinkFromContext lspEnv = LspSink

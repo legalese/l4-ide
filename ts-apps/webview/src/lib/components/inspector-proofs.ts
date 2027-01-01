@@ -6,9 +6,7 @@
  * on screen: its tab chosen and the sidebar shown. Sections marked while it
  * is hidden are proved as soon as it shows again. The server answers an
  * `#ASSERT` an edit left as it was from what it proved before, so only an
- * edit to the assertion, or to what it reads, starts a solver. (Axeyum is the
- * exception, where the user's settings have it asked: the server does not keep
- * its answers, so each edit asks it again.)
+ * edit to the assertion, or to what it reads, starts a solver.
  */
 export class ProofScheduler<K> {
   private readonly due = new Set<K>()
@@ -81,8 +79,7 @@ export function isAssertion(body: string): boolean {
 }
 
 /** How a verdict colours its section: proved as a pass, refuted and DEFECT
- *  as a failure, unknown as neither, and so vacuous (it is proved, and says
- *  nothing) and any word this version does not know. */
+ *  as a failure, partial and unknown as neither. */
 export function verdictSuccess(verdict: string): boolean | null {
   if (verdict === 'proved') return true
   if (verdict === 'refuted' || verdict === 'DEFECT') return false

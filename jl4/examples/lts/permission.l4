@@ -1,0 +1,29 @@
+-- A permission (MAY) is not a duty: letting it lapse breaches no one. A MAY that
+-- lapses continues with its LEST, which is FULFILLED when it has none; its HENCE
+-- begins only when the permission is used (see the table in PARTY.md).
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  renew
+  `confirm renewal`
+
+GIVETH DEONTIC Party Action
+`renewal option` MEANS
+  PARTY Tenant
+  MAY renew
+  WITHIN 30
+  HENCE
+    PARTY Landlord
+    MUST `confirm renewal`
+    WITHIN 5
+
+-- the option is open
+#TRACE `renewal option` AT 0 WITH
+
+-- the tenant renews: the landlord now owes a confirmation
+#TRACE `renewal option` AT 0 WITH
+  PARTY Tenant DOES renew AT 10
+
+-- the option lapses unused: nothing is breached, it has no LEST, so the contract is fulfilled, and the HENCE never begins
+#TRACE `renewal option` AT 0 WITH
+  WAITUNTIL 31

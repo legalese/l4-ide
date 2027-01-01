@@ -1,0 +1,4 @@
+-- No value that `l4 coverage` tries makes the condition hold, so the solver is asked for one.
+GIVEN x IS A NUMBER
+GIVETH A BOOLEAN
+`half past` x MEANS x TIMES 2 EQUALS 101

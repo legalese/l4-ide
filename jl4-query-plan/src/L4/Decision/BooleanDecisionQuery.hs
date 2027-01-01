@@ -24,6 +24,11 @@ module L4.Decision.BooleanDecisionQuery (
   holdIn,
   conjoinIn,
   possible,
+  heldNode,
+  NodeId,
+  conjunctionIn,
+  Branching (..),
+  branchesOf,
 ) where
 
 import Data.Aeson (FromJSON, ToJSON)
@@ -511,6 +516,19 @@ data SatSession v = SatSession
 newSatSession :: (Ord v) => [v] -> SatSession v
 newSatSession order = SatSession (Map.fromList (zip order [0 ..])) emptyBdd Map.empty
 
+-- | The conjunction of these, unless it is unsatisfiable. In one session,
+-- two conjunctions that say the same are one node.
+conjunctionIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Maybe NodeId, SatSession v)
+conjunctionIn = go heldTrue
+ where
+  go acc@(Held n) [] s = (if possible acc then Just n else Nothing, s)
+  go acc (c : cs) s
+    | not (possible acc) = (Nothing, s)
+    | otherwise =
+        let (h, s1) = holdIn c s
+            (acc', s2) = conjoinIn acc h s1
+         in go acc' cs s2
+
 -- | Is the conjunction of these satisfiable?
 satisfiableIn :: (Ord v) => [BoolExpr v] -> SatSession v -> (Bool, SatSession v)
 satisfiableIn = go heldTrue
@@ -532,6 +550,10 @@ newtype Held = Held NodeId
 -- | The formula that asks nothing.
 heldTrue :: Held
 heldTrue = Held 1
+
+-- | The node it is in the session's diagram: one node for one boolean function.
+heldNode :: Held -> NodeId
+heldNode (Held nid) = nid
 
 -- | Is there an assignment under which it holds?
 possible :: Held -> Bool
@@ -588,6 +610,27 @@ data Lazy v = Lazy
   , refusesAt :: !(Map v NodeId)
   }
   deriving stock (Eq, Show)
+
+-- | A node of the BDD: what it comes to when its variable is FALSE or TRUE,
+-- where 0 is FALSE and 1 is TRUE.
+data Branching v = Branching
+  { node :: !NodeId
+  , on :: !v
+  , whenFalse :: !NodeId
+  , whenTrue :: !NodeId
+  }
+
+-- | Every node these depend on, themselves included, each after those it
+-- branches to.
+branchesOf :: SatSession v -> [NodeId] -> [Branching v]
+branchesOf s roots = [Branching n (names IntMap.! v) lo hi | n <- IntSet.toAscList reached, Branch v lo hi <- [s.ssBdd.nodes Map.! n]]
+ where
+  names = IntMap.fromList [(i, v) | (v, i) <- Map.toList s.ssVToIdx]
+  reached = foldl' visit IntSet.empty roots
+  visit seen n
+    | IntSet.member n seen = seen
+    | Branch _ lo hi <- s.ssBdd.nodes Map.! n = visit (visit (IntSet.insert n seen) lo) hi
+    | otherwise = seen
 
 -- | The lazy readings of the function and, for a seam, of its two sides
 -- (see 'Roots').

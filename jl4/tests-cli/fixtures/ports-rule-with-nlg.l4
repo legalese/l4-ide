@@ -1,0 +1,7 @@
+-- Read by CliTest.Ports: a rule with an @nlg line is asked for, and reported,
+-- by its name alone.
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+@nlg the first of %a% and %b% is the smaller
+`in order` a b MEANS a AT MOST b

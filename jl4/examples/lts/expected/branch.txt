@@ -1,0 +1,45 @@
+deposit — before anything has happened, the clock stands at 0 (the #TRACE on line 24)
+  Standing: in progress.
+
+  Owed now:
+    - Tenant MUST `pay deposit` OF amount — due by 5 (5 from now)
+
+  What would put someone in breach:
+    - nothing happens by 5 (the clock reaches 6) → Tenant is in breach: MUST `pay deposit` amount was due by 5; the clock reached 6 without it
+
+  What would move things along (neither ends nor breaches it):
+    - Tenant does `pay deposit` OF amount, with any `amount` now (at 0) → then:
+          · Landlord MUST `ask for the balance` — due within 3 from now
+      this obligation's pattern matches any `amount`: the rule binds it and does not test it
+      the verdict above is one act's, not the set's: `amount` = 0 was replayed, and another member may end elsewhere
+
+  Next deadline: 5 (Tenant: `pay deposit` OF amount)
+
+  Steps, in order:
+    at —: Tenant MUST — no more events; still waiting
+
+deposit — after 1 event, the clock stands at 2 (the #TRACE on line 27)
+    PARTY Tenant DOES `pay deposit` OF 500 AT 2
+  Standing: FULFILLED — nothing more is owed.
+
+  Steps, in order:
+    at 2: Tenant does `pay deposit` OF … at 2; Tenant MUST — done; on to what follows
+
+deposit — after 1 event, the clock stands at 2 (the #TRACE on line 31)
+    PARTY Tenant DOES `pay deposit` OF 100 AT 2
+  Standing: in progress.
+
+  Owed now:
+    - Landlord MUST `ask for the balance` — due by 5 (3 from now)
+
+  What would discharge it (the contract ends fulfilled):
+    - Landlord does `ask for the balance` now (at 2) → fulfilled
+
+  What would put someone in breach:
+    - nothing happens by 5 (the clock reaches 6) → Landlord is in breach: MUST `ask for the balance` was due by 5; the clock reached 6 without it
+
+  Next deadline: 5 (Landlord: `ask for the balance`)
+
+  Steps, in order:
+    at 2: Tenant does `pay deposit` OF … at 2; Tenant MUST — done; on to what follows
+    at 2: Landlord MUST — no more events; still waiting

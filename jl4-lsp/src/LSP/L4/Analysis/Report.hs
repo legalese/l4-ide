@@ -115,10 +115,13 @@ data Surface = Surface
   , evaluatorName :: Text
     -- ^ what evaluates a file's directives, for a report that leaves some
     -- to it
+  , contractsReader :: Text
+    -- ^ what reads a contract (a rule that returns DEONTIC), for a report that
+    -- passes contracts over
   , startSeconds :: Int
     -- ^ how long a solver has to say its version, which is how it is found to
-    -- work: a command waits for a slow first start (Axeyum in WebAssembly, or a
-    -- machine that is busy), and an editor does not
+    -- work: a command waits for a slow first start (a machine that is busy), and
+    -- an editor does not
   , heading  :: Bool
     -- ^ whether the report starts with the analysis's name and the file, as
     -- a command's output does; a tool result has its own heading
@@ -130,6 +133,7 @@ cliSurface = Surface
   { option = ("--" <>)
   , helpHint = Just "see --help"
   , evaluatorName = "l4 run"
+  , contractsReader = "l4 lts"
   , startSeconds = 60
   , heading = True
   }
@@ -148,6 +152,7 @@ serverSurface = Surface
       other -> other
   , helpHint = Nothing
   , evaluatorName = "evaluating the file"
+  , contractsReader = "the obligations analysis"
   , startSeconds = 10
   , heading = False
   }

@@ -1,0 +1,21 @@
+-- A WITH that gives a section GIVEN its value at a call is decided as unstable
+-- decided it, and a claim that still reads a GIVEN is asked for every value.
+§ `Rates`
+    GIVEN `the rate` IS A NUMBER
+
+GIVETH A NUMBER
+doubled MEANS `the rate` TIMES 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`scaled` n MEANS `the rate` TIMES n
+
+GIVETH A NUMBER
+tripled MEANS doubled WITH `the rate` IS 3
+
+#ASSERT (doubled WITH `the rate` IS 3) EQUALS 6
+#ASSERT tripled EQUALS 6
+#ASSERT (`scaled` WITH `the rate` IS 3, n IS `the rate`) EQUALS 3 TIMES `the rate`
+#ASSERT (`scaled` WITH `the rate` IS 3, n IS `the rate`) EQUALS 4
+-- FALSE only where the rate is 5
+#ASSERT NOT ((`scaled` WITH n IS tripled) EQUALS 30)

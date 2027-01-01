@@ -1,0 +1,30 @@
+-- Conditions that have no value at some input, where the decision still
+-- answers.
+DECLARE Ticket IS ONE OF
+    Single HAS `the price` IS A NUMBER
+    Pass   HAS `the days`  IS A NUMBER
+
+-- the first condition decides at 0 seats, where the second divides by zero
+GIVEN seats IS A NUMBER
+GIVETH A STRING
+`the size of the hall` seats MEANS
+  BRANCH
+    IF seats EQUALS 0 THEN "none"
+    IF 90 DIVIDED BY seats GREATER THAN 2 THEN "small"
+    OTHERWISE "large"
+
+-- the price of a pass is not there to be compared
+GIVEN ticket IS A Ticket
+GIVETH A BOOLEAN
+`is a cheap single` ticket MEANS
+  CONSIDER ticket
+  WHEN Single price THEN price LESS THAN 10
+  WHEN Pass days THEN FALSE
+
+GIVEN year IS A NUMBER
+GIVETH A BOOLEAN
+`the fee applies` year MEANS IF year LESS THAN 2000 THEN REFUSE "no fee is known before 2000" ELSE year LESS THAN 2010
+
+GIVEN year IS A NUMBER, exempt IS A BOOLEAN
+GIVETH A BOOLEAN
+`has to pay` year exempt MEANS (NOT exempt) AND `the fee applies` year

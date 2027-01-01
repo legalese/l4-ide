@@ -1,4 +1,14 @@
 {
+  "used-above-its-definition": [{ "n": 3 }, { "n": -0.5 }, { "n": 0 }],
+  "compared-in-a-helper": [
+    { "n": 2, "k": -5 },
+    { "n": 7, "k": 7 },
+    { "n": 2, "k": 1 }
+  ],
+  "a-nearer-name-of-the-same-spelling": [
+    { "n": 7, "k": 3 },
+    { "n": 2, "k": -5 }
+  ],
   "calculate-bonus": [
     { "years of service": 5, "performance rating": 9 },
     { "years of service": 2, "performance rating": 5 },

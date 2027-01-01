@@ -1,0 +1,15 @@
+-- `l4 prove` and `l4 coverage` on a rule over a DATE input, with a date made by
+-- the library's `YMD` (legalese/l4-ide#1548).
+IMPORT daydate
+
+GIVEN d IS A DATE
+GIVETH A BOOLEAN
+DECIDE `is in the old period` d IF d AT MOST YMD 2020 1 1
+
+ASSUME e IS A DATE
+
+-- proved: the period ends before 2021
+#ASSERT `is in the old period` e IMPLIES e AT MOST YMD 2021 1 1
+
+-- refuted: not every date is in the period
+#ASSERT `is in the old period` e

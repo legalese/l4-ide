@@ -153,6 +153,9 @@ mkBuiltins
   -- DATETIME_FROM_TEXT: TODATETIME's reading, stopping with the reason. At the
   -- END, for the reason above.
   , "datetimeFromText" `rename` "DATETIME_FROM_TEXT"
+  -- DATETIME_FROM_TEXT with a time zone (legalese/l4-ide#1662), a second
+  -- reading of the same name. At the END, for the reason above.
+  , "datetimeFromTextInZone" `rename` "DATETIME_FROM_TEXT"
   ]
 
 boolean :: Type' Resolved
@@ -540,6 +543,9 @@ datetimeFromTextBuiltin = fun_ [string] datetime
 toDatetimeBuiltin :: Type' Resolved
 toDatetimeBuiltin = fun_ [string] (maybeType datetime)
 
+datetimeFromTextInZoneBuiltin :: Type' Resolved
+datetimeFromTextInZoneBuiltin = fun_ [string, string] (maybeType datetime)
+
 -- TIMEZONE (nullary → STRING)
 
 timezoneBuiltin :: Type' Resolved
@@ -900,6 +906,9 @@ datetimeFromTextInfo = KnownTerm datetimeFromTextBuiltin Computable
 toDatetimeInfo :: CheckEntity
 toDatetimeInfo = KnownTerm toDatetimeBuiltin Computable
 
+datetimeFromTextInZoneInfo :: CheckEntity
+datetimeFromTextInZoneInfo = KnownTerm datetimeFromTextInZoneBuiltin Computable
+
 -- TIMEZONE (nullary → STRING)
 
 timezoneInfo :: CheckEntity
@@ -1136,7 +1145,7 @@ initialEnvironment =
     -- DATETIME_IN_TZ
     , (rawName datetimeInTzName, [datetimeInTzUnique])
     -- DATETIME_FROM_TEXT
-    , (rawName datetimeFromTextName, [datetimeFromTextUnique])
+    , (rawName datetimeFromTextName, [datetimeFromTextUnique, datetimeFromTextInZoneUnique])
     ]
       -- NOTE: we currently do not include the Cons constructor because it has special syntax
 
@@ -1257,6 +1266,7 @@ initialEntityInfo =
     , (datetimeInTzUnique, (datetimeInTzName, datetimeInTzInfo))
     -- DATETIME_FROM_TEXT
     , (datetimeFromTextUnique, (datetimeFromTextName, datetimeFromTextInfo))
+    , (datetimeFromTextInZoneUnique, (datetimeFromTextInZoneName, datetimeFromTextInZoneInfo))
     ]
     <>
       [ (uniq, (name, info))

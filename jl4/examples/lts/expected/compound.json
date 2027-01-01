@@ -1,0 +1,2642 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "`pay rent`",
+          "at": 0,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "repair",
+            "dueBy": 10,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord",
+            "remaining": 10
+          }
+        ]
+      },
+      {
+        "event": {
+          "action": "repair",
+          "at": 0,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "then": [
+          {
+            "action": "`pay rent`",
+            "dueBy": 7,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant",
+            "remaining": 7
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`both duties`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 24,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`pay rent`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay rent`",
+        "dueBy": 7,
+        "dueWithin": "7",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      },
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST repair",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 3,
+    "contract": "`both duties`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repair",
+        "at": 3,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "PARTY Tenant DOES `pay rent` AT 3"
+    ],
+    "format": 1,
+    "line": 27,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "repair",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord",
+        "remaining": 7
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "`pay rent`",
+          "at": 3,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 3,
+        "event": {
+          "action": "`pay rent`",
+          "at": 3,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 3,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 8,
+    "contract": "`both duties`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 31,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 7,
+        "missed": "MUST `pay rent`",
+        "names": [
+          {
+            "due": 7,
+            "missed": "MUST `pay rent`",
+            "party": "Tenant"
+          }
+        ],
+        "party": "Tenant",
+        "reason": "revealed when the clock ran on with nothing happening",
+        "seenAt": 8
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "operator": "and",
+          "result": "breached",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "left"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay rent`",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        },
+        "then": [
+          {
+            "breach": {
+              "anchor": 0,
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "names": [
+                {
+                  "due": 7,
+                  "missed": "MUST `pay rent`",
+                  "party": "Tenant"
+                }
+              ],
+              "party": "Tenant",
+              "reason": "revealed when the clock ran on with nothing happening",
+              "seenAt": 8
+            },
+            "kind": "lapsed"
+          },
+          {
+            "action": "repair",
+            "dueBy": 10,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord",
+            "remaining": 2
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST repair",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "`either duty`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`pay rent`",
+        "at": 0,
+        "kind": "act",
+        "party": "Tenant"
+      },
+      {
+        "action": "repair",
+        "at": 0,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [],
+    "format": 1,
+    "line": 35,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "`pay rent`",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay rent`",
+        "dueBy": 7,
+        "dueWithin": "7",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      },
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "dueWithin": "10",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 3,
+    "contract": "`either duty`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Tenant DOES `pay rent` AT 3"
+    ],
+    "format": 1,
+    "line": 38,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 3,
+        "event": {
+          "action": "`pay rent`",
+          "at": 3,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "fulfilled",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "left"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST repair",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 8,
+    "contract": "`either duty`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repair",
+        "at": 8,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 42,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "repair",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord",
+        "remaining": 2
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 11,
+    "contract": "`either duty`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 8",
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 46,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "due": 10,
+        "missed": "MUST repair",
+        "names": [
+          {
+            "due": 10,
+            "missed": "MUST repair",
+            "party": "Landlord"
+          }
+        ],
+        "party": "Landlord",
+        "reason": "revealed when the clock ran on with nothing happening",
+        "seenAt": 11
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "report",
+          "at": 2,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "then": [
+          {
+            "action": "pay amount",
+            "dueBy": 7,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Tenant",
+            "remaining": 5
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST pay amount PROVIDED amount GREATER THAN 20",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST pay amount PROVIDED amount GREATER THAN 20",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 8
+        },
+        "event": {
+          "at": 8,
+          "deadline": 7,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "pay amount",
+              "modal": "MUST",
+              "party": "Tenant"
+            },
+            {
+              "action": "report",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 2,
+    "contract": "`both, with a condition`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Landlord DOES repair AT 2"
+    ],
+    "format": 1,
+    "line": 60,
+    "nextDeadline": {
+      "at": 7,
+      "whose": [
+        {
+          "action": "pay OF amount",
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        {
+          "action": "report",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "pay OF amount",
+        "dueBy": 7,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant",
+        "remaining": 5
+      },
+      {
+        "action": "report",
+        "dueBy": 7,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 2,
+        "event": {
+          "action": "repair",
+          "at": 2,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 2,
+        "event": {
+          "action": "repair",
+          "at": 2,
+          "kind": "act",
+          "party": "Landlord"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "and",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": [
+      {
+        "event": {
+          "action": "pay OF amount",
+          "at": 2,
+          "bound": {
+            "binds": [
+              "amount"
+            ],
+            "constraint": "amount GREATER THAN 20",
+            "scope": "argument",
+            "witness": [
+              {
+                "name": "amount",
+                "value": "20"
+              }
+            ]
+          },
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "why": "the rule binds `amount`, which the condition amount GREATER THAN 20 tests; the one value tried, `amount` = 20, was passed over, so what an act drawn from the set would do is not confirmed here"
+      }
+    ]
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 8,
+    "contract": "`either, breach each`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "repair",
+        "at": 8,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 74,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "repair",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Tenant",
+              "reason": "\"no rent\""
+            }
+          ],
+          "party": "Tenant",
+          "reason": "\"no rent\""
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord",
+        "remaining": 2
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 11,
+    "contract": "`either, breach each`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 8",
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 78,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "names": [
+          {
+            "party": "Landlord",
+            "reason": "\"no repair\""
+          }
+        ],
+        "party": "Landlord",
+        "reason": "\"no repair\""
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": true,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
+        "event": {
+          "at": 21,
+          "deadline": 20,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "inspect",
+              "modal": "MUST",
+              "party": "Agent"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 11,
+    "contract": "`either, one still live`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "inspect",
+        "at": 11,
+        "kind": "act",
+        "party": "Agent"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 113,
+    "nextDeadline": {
+      "at": 20,
+      "whose": [
+        {
+          "action": "inspect",
+          "modal": "MUST",
+          "party": "Agent"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "inspect",
+        "dueBy": 20,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Agent",
+        "remaining": 9
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
+        "kind": "lapsed"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 11,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": true,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
+          "names": [
+            {
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
+            }
+          ],
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
+        },
+        "event": {
+          "at": 21,
+          "deadline": 20,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "inspect",
+              "modal": "MUST",
+              "party": "Agent"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 11,
+    "contract": "`either, pair first`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "inspect",
+        "at": 11,
+        "kind": "act",
+        "party": "Agent"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 116,
+    "nextDeadline": {
+      "at": 20,
+      "whose": [
+        {
+          "action": "inspect",
+          "modal": "MUST",
+          "party": "Agent"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "inspect",
+        "dueBy": 20,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Agent",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": true,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 11,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [
+      {
+        "event": {
+          "at": 11,
+          "deadline": 10,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "repair",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        },
+        "then": [
+          {
+            "action": "inspect",
+            "dueBy": 20,
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Agent",
+            "remaining": 9
+          },
+          {
+            "breach": {
+              "anchor": 0,
+              "names": [
+                {
+                  "party": "Landlord",
+                  "reason": "\"no repair\""
+                }
+              ],
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            },
+            "kind": "lapsed"
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Landlord",
+              "reason": "\"no repair\""
+            }
+          ],
+          "party": "Landlord",
+          "reason": "\"no repair\""
+        },
+        "event": {
+          "at": 21,
+          "deadline": 20,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "inspect",
+              "modal": "MUST",
+              "party": "Agent"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 8,
+    "contract": "`either, one still live`",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "inspect",
+        "at": 8,
+        "kind": "act",
+        "party": "Agent"
+      },
+      {
+        "action": "repair",
+        "at": 8,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 8"
+    ],
+    "format": 1,
+    "line": 120,
+    "nextDeadline": {
+      "at": 10,
+      "whose": [
+        {
+          "action": "repair",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "inspect",
+        "dueBy": 20,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Agent",
+        "remaining": 12
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "names": [
+            {
+              "party": "Tenant",
+              "reason": "\"no rent\""
+            }
+          ],
+          "party": "Tenant",
+          "reason": "\"no rent\""
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "repair",
+        "dueBy": 10,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord",
+        "remaining": 2
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 8,
+        "event": {
+          "at": 8,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 8,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 11,
+    "contract": "`both, one part lost`",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 124,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "breach": {
+        "anchor": 0,
+        "names": [
+          {
+            "party": "Landlord",
+            "reason": "\"no repair\""
+          }
+        ],
+        "party": "Landlord",
+        "reason": "\"no repair\""
+      },
+      "status": "breached"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Tenant",
+          "names": [
+            {
+              "named": true,
+              "party": "Tenant",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "lest",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "what": "breached"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": true,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 11,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "named": true,
+              "party": "Landlord",
+              "reason": null
+            }
+          ],
+          "operator": "and",
+          "result": "breached",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": "left"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
+          "names": [
+            {
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
+            }
+          ],
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
+        },
+        "event": {
+          "at": 21,
+          "deadline": 20,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "inspect",
+              "modal": "MUST",
+              "party": "Agent"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 11,
+    "contract": "rent ROR repairs ROR inspection",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "inspect",
+        "at": 11,
+        "kind": "act",
+        "party": "Agent"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 139,
+    "nextDeadline": {
+      "at": 20,
+      "whose": [
+        {
+          "action": "inspect",
+          "modal": "MUST",
+          "party": "Agent"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 7,
+          "missed": "MUST `pay rent`",
+          "names": [
+            {
+              "due": 7,
+              "missed": "MUST `pay rent`",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "kind": "lapsed"
+      },
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST repair",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "inspect",
+        "dueBy": 20,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Agent",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
+          "names": [
+            {
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
+            }
+          ],
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
+        },
+        "event": {
+          "at": 21,
+          "deadline": 20,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "inspect",
+              "modal": "MUST",
+              "party": "Agent"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 11,
+    "contract": "(rent ROR repairs) ROR inspection",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "inspect",
+        "at": 11,
+        "kind": "act",
+        "party": "Agent"
+      }
+    ],
+    "events": [
+      "WAITUNTIL OF 11"
+    ],
+    "format": 1,
+    "line": 144,
+    "nextDeadline": {
+      "at": 20,
+      "whose": [
+        {
+          "action": "inspect",
+          "modal": "MUST",
+          "party": "Agent"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 10,
+          "missed": "MUST repair",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 11
+        },
+        "kind": "lapsed"
+      },
+      {
+        "action": "inspect",
+        "dueBy": 20,
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Agent",
+        "remaining": 9
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "deadline": 7,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 0,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "deadline": 10,
+          "then": "breach",
+          "what": "expired"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "anchor": 0,
+          "by": "Landlord",
+          "names": [
+            {
+              "due": 10,
+              "missed": "MUST repair",
+              "party": "Landlord"
+            }
+          ],
+          "operator": "or",
+          "result": "breached",
+          "tieBreak": true,
+          "what": "joined",
+          "winner": "right"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": 11,
+        "event": {
+          "at": 11,
+          "kind": "clock"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "partyMismatch"
+        },
+        "scrutiny": "witnessedOnly"
+      },
+      {
+        "clock": 11,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Agent"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      },
+      {
+        "clock": null,
+        "outcome": {
+          "operator": "or",
+          "result": "pending",
+          "tieBreak": false,
+          "what": "joined",
+          "winner": null
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  }
+]

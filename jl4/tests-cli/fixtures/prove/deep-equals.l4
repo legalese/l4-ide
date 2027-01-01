@@ -72,15 +72,11 @@ DECLARE T16 HAS
 DECLARE T17 HAS
     v IS A NUMBER
 
+ASSUME x IS A T1
+ASSUME y IS A T1
+
 GIVEN q IS A T1
 GIVETH A T1
 `pass on` q MEANS q
 
--- The assertion starts with a test of n that always holds, so that the evaluator
--- cannot decide it by itself, as it can on unstable: it is then an obligation.
-§ `deep equals`
-    GIVEN x IS A T1
-          y IS A T1
-          n IS A NUMBER
-
-#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (`pass on` x EQUALS `pass on` y OR TRUE)
+#ASSERT `pass on` x EQUALS `pass on` y OR TRUE

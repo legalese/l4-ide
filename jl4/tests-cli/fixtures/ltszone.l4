@@ -1,0 +1,11 @@
+-- The time zone is named, as the timezone library documents, and the rules are in another file.
+-- A rule of an imported file does not have the names of this file in its own environment.
+
+IMPORT timezone
+IMPORT ltszonelib
+
+TIMEZONE IS PST
+
+#TRACE (`library loan` alice) AT 0 WITH
+
+#TRACE `library dated loan` AT 0 WITH

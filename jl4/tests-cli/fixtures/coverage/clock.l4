@@ -1,0 +1,21 @@
+-- Rules about the time it is, which comes from outside.
+
+IMPORT daydate
+IMPORT datetime
+TIMEZONE IS "Asia/Singapore"
+
+GIVEN `date of birth` IS A DATE
+GIVETH A BOOLEAN
+`is an adult today` MEANS (`add years` `date of birth` 18) AT MOST TODAY
+
+GIVEN `is a member` IS A BOOLEAN
+GIVETH A STRING
+`the office is` MEANS
+    IF `is a member` AND TIME_HOUR CURRENTTIME AT LEAST 9
+    THEN "open"
+    ELSE "closed"
+
+GIVEN `is a draft` IS A BOOLEAN
+GIVETH A BOOLEAN
+`is in force` MEANS
+    (NOT `is a draft`) AND NOW AT LEAST DATETIME_FROM_DTZ (Date 31 10 2012) (TIME_FROM_HMS 17 0 0) "Asia/Singapore"

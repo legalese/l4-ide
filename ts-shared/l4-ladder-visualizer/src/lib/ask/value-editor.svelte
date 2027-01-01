@@ -79,7 +79,7 @@
       case 'datetime': {
         const [d, tm] = raw.split('T')
         const hms = tm ? time(tm) : undefined
-        return d && hms ? `${d}T${hms}Z` : undefined
+        return d && hms ? `${d}T${hms}` : undefined
       }
       case 'maybe':
         return none ? null : inner

@@ -1,101 +1,109 @@
-l4 coverage: tests-cli/fixtures/coverage-day-numbers/library-date.l4
+l4 coverage  tests-cli/fixtures/coverage-day-numbers/library-date.l4
 
-Decision `date at a month`  (library-date.l4:6:1-13:18)
-  Inputs: m
-  Cover points (5):
-    c0  (DATE_YEAR OF (Date OF 1, m, 2020)) EQUALS 2020  library-date.l4:9:7-10:6
-    c1  (DATE_MONTH OF (Date OF 1, m, 2020)) EQUALS 1    library-date.l4:10:7-11:6
-    c2  m EQUALS 0                                       library-date.l4:11:7-12:6
-    c3  m EQUALS 13                                      library-date.l4:12:7-13:6
-    c4  m EQUALS 25                                      library-date.l4:13:7-18
+  `date at a month`  6:1  32 buckets: 7 witnessed, 25 impossible
+    c1  DATE_YEAR (Date 1 m 2020) EQUALS 2020  9:7
+    c2  DATE_MONTH (Date 1 m 2020) EQUALS 1  10:7
+    c3  m EQUALS 0  11:7
+    c4  m EQUALS 13  12:7
+    c5  m EQUALS 25  13:7
+    c1 c2 c3 c4 c5
+    T  T  T  T  T    impossible
+    T  T  T  T  F    impossible
+    T  T  T  F  T    impossible
+    T  T  T  F  F    impossible
+    T  T  F  T  T    impossible
+    T  T  F  T  F    impossible
+    T  T  F  F  T    impossible
+    T  T  F  F  F    witnessed   m = 1  gives FALSE
+    T  F  T  T  T    impossible
+    T  F  T  T  F    impossible
+    T  F  T  F  T    impossible
+    T  F  T  F  F    impossible
+    T  F  F  T  T    impossible
+    T  F  F  T  F    impossible
+    T  F  F  F  T    impossible
+    T  F  F  F  F    witnessed   m = 2  gives FALSE
+                                 m = 12  gives FALSE
+                                 m = 11  gives FALSE
+    F  T  T  T  T    impossible
+    F  T  T  T  F    impossible
+    F  T  T  F  T    impossible
+    F  T  T  F  F    impossible
+    F  T  F  T  T    impossible
+    F  T  F  T  F    witnessed   m = 13  gives FALSE
+    F  T  F  F  T    witnessed   m = 25  gives FALSE
+    F  T  F  F  F    witnessed   m = 37 (found by the solver)  gives FALSE
+    F  F  T  T  T    impossible
+    F  F  T  T  F    impossible
+    F  F  T  F  T    impossible
+    F  F  T  F  F    witnessed   m = 0  gives FALSE
+    F  F  F  T  T    impossible
+    F  F  F  T  F    impossible
+    F  F  F  F  T    impossible
+    F  F  F  F  F    witnessed   m = -1  gives FALSE
+                                 m = 14  gives FALSE
+                                 m = 24  gives FALSE
+                                 m = 26  gives FALSE
+                                 m = 2020  gives FALSE
+                                 m = 2019  gives FALSE
+                                 m = 2021  gives FALSE
+    the edge of c1
+      m = 0  F  gives FALSE
+      m = 1  T  gives FALSE
+    the edge of c2
+      m = 37  T  gives FALSE
+      m = 38  F  gives FALSE
+    the edge of c3
+      m = 0  T  gives FALSE
+      m = 1  F  gives FALSE
+    the edge of c4
+      m = 13  T  gives FALSE
+      m = 14  F  gives FALSE
+    the edge of c5
+      m = 25  T  gives FALSE
+      m = 26  F  gives FALSE
 
-  Buckets (32 combinations: 7 witnessed, 25 proved impossible, none undecided):
-    c0 c1 c2 c3 c4   status
-    F  F  F  F  F    witnessed by 7 inputs; L4 answers FALSE
-          m = -1 gives FALSE
-          m = 14 gives FALSE
-          m = 24 gives FALSE
-          m = 26 gives FALSE
-          m = 2020 gives FALSE
-          m = 2019 gives FALSE
-          m = 2021 gives FALSE
-    F  F  F  F  T    proved impossible: no input makes these conditions hold together
-    F  F  F  T  F    proved impossible: no input makes these conditions hold together
-    F  F  F  T  T    proved impossible: no input makes these conditions hold together
-    F  F  T  F  F    witnessed by 1 input; L4 answers FALSE
-          m = 0 gives FALSE
-    F  F  T  F  T    proved impossible: no input makes these conditions hold together
-    F  F  T  T  F    proved impossible: no input makes these conditions hold together
-    F  F  T  T  T    proved impossible: no input makes these conditions hold together
-    F  T  F  F  F    witnessed by 1 input; L4 answers FALSE
-          <a witness the solver found>
-    F  T  F  F  T    witnessed by 1 input; L4 answers FALSE
-          m = 25 gives FALSE
-    F  T  F  T  F    witnessed by 1 input; L4 answers FALSE
-          m = 13 gives FALSE
-    F  T  F  T  T    proved impossible: no input makes these conditions hold together
-    F  T  T  F  F    proved impossible: no input makes these conditions hold together
-    F  T  T  F  T    proved impossible: no input makes these conditions hold together
-    F  T  T  T  F    proved impossible: no input makes these conditions hold together
-    F  T  T  T  T    proved impossible: no input makes these conditions hold together
-    T  F  F  F  F    witnessed by 2 inputs; L4 answers FALSE
-          m = 2 gives FALSE
-          m = 12 gives FALSE
-    T  F  F  F  T    proved impossible: no input makes these conditions hold together
-    T  F  F  T  F    proved impossible: no input makes these conditions hold together
-    T  F  F  T  T    proved impossible: no input makes these conditions hold together
-    T  F  T  F  F    proved impossible: no input makes these conditions hold together
-    T  F  T  F  T    proved impossible: no input makes these conditions hold together
-    T  F  T  T  F    proved impossible: no input makes these conditions hold together
-    T  F  T  T  T    proved impossible: no input makes these conditions hold together
-    T  T  F  F  F    witnessed by 1 input; L4 answers FALSE
-          m = 1 gives FALSE
-    T  T  F  F  T    proved impossible: no input makes these conditions hold together
-    T  T  F  T  F    proved impossible: no input makes these conditions hold together
-    T  T  F  T  T    proved impossible: no input makes these conditions hold together
-    T  T  T  F  F    proved impossible: no input makes these conditions hold together
-    T  T  T  F  T    proved impossible: no input makes these conditions hold together
-    T  T  T  T  F    proved impossible: no input makes these conditions hold together
-    T  T  T  T  T    proved impossible: no input makes these conditions hold together
+  `date at a day`  15:1  16 buckets: 6 witnessed, 10 impossible
+    c1  DATE_MONTH (Date day 2 2023) EQUALS 3  18:7
+    c2  DATE_DAY (Date day 2 2023) EQUALS 1  19:7
+    c3  day EQUALS 29  20:7
+    c4  day EQUALS 0  21:7
+    c1 c2 c3 c4
+    T  T  T  T    impossible
+    T  T  T  F    witnessed   day = 29  gives FALSE
+    T  T  F  T    impossible
+    T  T  F  F    witnessed   day = 760 (found by the solver)  gives FALSE
+    T  F  T  T    impossible
+    T  F  T  F    impossible
+    T  F  F  T    impossible
+    T  F  F  F    witnessed   day = 30  gives FALSE
+    F  T  T  T    impossible
+    F  T  T  F    impossible
+    F  T  F  T    impossible
+    F  T  F  F    witnessed   day = 1  gives FALSE
+    F  F  T  T    impossible
+    F  F  T  F    impossible
+    F  F  F  T    witnessed   day = 0  gives FALSE
+    F  F  F  F    witnessed   day = -1  gives FALSE
+                              day = 2  gives FALSE
+                              day = 3  gives FALSE
+                              day = 4  gives FALSE
+                              day = 12  gives FALSE
+                              day = 11  gives FALSE
+                              day = 13  gives FALSE
+                              day = 28  gives FALSE
+    the edge of c1
+      day = 28  F  gives FALSE
+      day = 29  T  gives FALSE
+    the edge of c2
+      day = 1  T  gives FALSE
+      day = 2  F  gives FALSE
+    the edge of c3
+      day = 29  T  gives FALSE
+      day = 30  F  gives FALSE
+    the edge of c4
+      day = 0  T  gives FALSE
+      day = 1  F  gives FALSE
 
-Decision `date at a day`  (library-date.l4:15:1-21:19)
-  Inputs: day
-  Cover points (4):
-    c0  (DATE_MONTH OF (Date OF day, 2, 2023)) EQUALS 3  library-date.l4:18:7-19:6
-    c1  (DATE_DAY OF (Date OF day, 2, 2023)) EQUALS 1    library-date.l4:19:7-20:6
-    c2  day EQUALS 29                                    library-date.l4:20:7-21:6
-    c3  day EQUALS 0                                     library-date.l4:21:7-19
-
-  Buckets (16 combinations: 6 witnessed, 10 proved impossible, none undecided):
-    c0 c1 c2 c3   status
-    F  F  F  F    witnessed by 8 inputs; L4 answers FALSE
-          day = -1 gives FALSE
-          day = 2 gives FALSE
-          day = 3 gives FALSE
-          day = 4 gives FALSE
-          day = 28 gives FALSE
-          day = 2023 gives FALSE
-          day = 2022 gives FALSE
-          day = 2024 gives FALSE
-    F  F  F  T    witnessed by 1 input; L4 answers FALSE
-          day = 0 gives FALSE
-    F  F  T  F    proved impossible: no input makes these conditions hold together
-    F  F  T  T    proved impossible: no input makes these conditions hold together
-    F  T  F  F    witnessed by 1 input; L4 answers FALSE
-          day = 1 gives FALSE
-    F  T  F  T    proved impossible: no input makes these conditions hold together
-    F  T  T  F    proved impossible: no input makes these conditions hold together
-    F  T  T  T    proved impossible: no input makes these conditions hold together
-    T  F  F  F    witnessed by 1 input; L4 answers FALSE
-          day = 30 gives FALSE
-    T  F  F  T    proved impossible: no input makes these conditions hold together
-    T  F  T  F    proved impossible: no input makes these conditions hold together
-    T  F  T  T    proved impossible: no input makes these conditions hold together
-    T  T  F  F    witnessed by 1 input; L4 answers FALSE
-          <a witness the solver found>
-    T  T  F  T    proved impossible: no input makes these conditions hold together
-    T  T  T  F    witnessed by 1 input; L4 answers FALSE
-          day = 29 gives FALSE
-    T  T  T  T    proved impossible: no input makes these conditions hold together
-
-Coverage: 2 decisions covered (9 cover points, 48 buckets); 13 witnessed by 27 inputs, at most 8 per bucket; 35 proved impossible by Z3 version $Z3_VERSION, whose claim it is alone; nothing undecided; every decision at leaf level; nothing skipped; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.
+  2 decisions covered: 48 buckets, 13 witnessed, 35 impossible
+  solver: Z3 version $Z3_VERSION

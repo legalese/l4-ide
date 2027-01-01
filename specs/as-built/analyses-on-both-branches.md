@@ -2,6 +2,10 @@
 
 Checked on 2026-12-30 with builds of `unstable` 3e958e4345 and of `main` 1.7.126, both with z3 4.16.0 and without cvc5.
 
+**Since then, `unstable` has taken `main`'s `prove`, `verify`, `coverage` and `lts` (legalese/l4-ide#1548), and this page tells how the two stood before that.**
+V1 and V3 were mended on `unstable` with that merge, and are open on `main` (#1642, #1638).
+Four changes that a user of `unstable` sees, which Meng ruled on 2027-01-01, are in [the lowering spec](../proposals/VERIFICATION-BACKEND-LOWERING-SPEC.md).
+
 Both branches have these commands, each with an engine of its own.
 `unstable` is to take `main`'s `prove`, `verify`, `coverage` and `lts` in place of its own (legalese/l4-ide#1548), so nobody needs to build `unstable`'s again.
 Nothing on `main` replaces `unstable`'s `state-graph`.

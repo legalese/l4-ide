@@ -1,0 +1,16 @@
+-- Rules with no #ASSERT, for `l4 prove --all`: does each answer for every input,
+-- and can one that is TRUE or FALSE be both?
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is large` n MEANS n GREATER THAN 100
+
+GIVEN total IS A NUMBER
+      people IS A NUMBER
+GIVETH A NUMBER
+`share each` total people MEANS
+    total DIVIDED BY people
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is any number` n MEANS
+    n GREATER THAN 0 OR n AT MOST 0

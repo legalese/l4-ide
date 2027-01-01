@@ -77,7 +77,9 @@ library l4-cli
     L4.Cli.Cloud
     L4.Cli.Common
     L4.Cli.Coverage
-    L4.Cli.CoverageReport
+    L4.Cli.CoverageEngine
+    L4.Cli.ProveShared
+    L4.Cli.Style
     L4.Cli.Deploy
     L4.Cli.Docassemble
     L4.Cli.Explore
@@ -231,6 +233,12 @@ test-suite l4-cli-test
     CliTest.Catala
     CliTest.Common
     CliTest.Coverage
+    CliTest.Lts
+    CliTest.Ports
+    CliTest.PortsProve
+    CliTest.Report
+    CliTest.StubReply
+    CliTest.Verify
     CliTest.CoverageDates
     CliTest.CoverageDayNumbers
     CliTest.DatedTrace
@@ -263,6 +271,9 @@ test-suite l4-cli-test
     CliTest.OutputBytes
     CliTest.Prove
     CliTest.RecordUpdate
+    CliTest.Returned
+    CliTest.SectionGiven
+    CliTest.SolverSays
     CliTest.UnknownNames
     CliTest.Yscript
     Paths_jl4
@@ -271,15 +282,16 @@ test-suite l4-cli-test
   build-tool-depends:
     jl4:jl4-schema,
     jl4:l4,
+    jl4:l4-solver-stub,
     jl4-repl:jl4-repl
   build-depends:
     jl4:l4-cli,
     aeson,
     bytestring,
-    crypton,
     directory,
     filepath,
     hspec,
+    hspec-core,
     http-types,
     jl4-core,
     lsp-types,

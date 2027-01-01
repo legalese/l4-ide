@@ -1,0 +1,19 @@
+-- A rule that REFUSEs below a threshold. An #ASSERT that reads no ASSUME is
+-- the evaluator's, which reports the refusal; one that reads an ASSUME is
+-- unknown, naming REFUSE as what the solver cannot model.
+GIVETH A NUMBER
+`fees before 2000 are not encoded` MEANS
+    REFUSE "this schedule is not encoded for years before 2000"
+
+GIVEN year IS A NUMBER
+GIVETH A NUMBER
+`the fee in` year MEANS
+    IF year >= 2000
+    THEN 100
+    ELSE `fees before 2000 are not encoded`
+
+ASSUME `some year` IS A NUMBER
+
+#ASSERT `the fee in` 1999 EQUALS 100
+#ASSERT `the fee in` 2024 EQUALS 100
+#ASSERT `the fee in` `some year` EQUALS 100

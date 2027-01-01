@@ -124,6 +124,7 @@ Each of these fails or reads wrong in a first draft. The slug after it is the se
 - Nothing converts implicitly. Use `TOSTRING`, `TONUMBER`, `TODATE` and the others. `reference/types/coercions`
 - `IMPORT` lines come first, and the prelude needs one too: `IMPORT prelude`. A name with a hyphen is backticked: ``IMPORT `excel-date` ``. `reference/libraries#import`
 - After `IMPORT daydate`, a date is `Date 15 1 2025` (day, month, year) or `YMD 2025 1 15`. `Date` rolls an impossible date forward; `YMD` refuses it. `TODAY` needs a `TIMEZONE IS "…"` in scope. `reference/libraries/daydate#building-a-date`
+- A `DATE` and a `TIME` have no time zone. A `DATETIME` that comes in without one is in the file's `TIMEZONE IS "…"`, or in UTC if there is none, so set it when a rule takes a `DATETIME`. `reference/libraries/timezone#what-the-time-zone-changes`
 - `CONCAT` takes its strings after commas, `CONCAT "a", "b"`; it is not written between them. `reference/builtins#text`
 - A case the rules leave out is not `FALSE` and not zero. Write `REFUSE "reason"` as a definition of its own, named for what is not encoded, and use that name where the rule needs it. `reference/control-flow/REFUSE`
 - A duty's type is `DEONTIC Party Action`. An action is a constructor, applied without `WITH`. Every `LEST BREACH` gets a `BECAUSE "reason"`, and with `SHANT`, doing the action is the breach. `reference/regulative/PARTY`

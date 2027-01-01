@@ -184,7 +184,7 @@ batchResults out = mapM row (filter (not . null) (clean out))
                    _ -> Left ("no result in " <> show x)) (toList xs)
         _ -> Left ("no output in " <> l)
 
--- | @due by 12 (10 from now)@: the deadline @l4 lts@ words for the first thing
+-- | @open until 12 (10 from now)@: the deadline @l4 lts@ words for the first thing
 -- owed in each trace it lists, one trace to a block. A trace's block begins at
 -- the line that names its contract and its events ("start — after 2 events,
 -- the clock stands at 2 (the #TRACE on line 37)").
@@ -192,8 +192,8 @@ dueBy :: String -> [String]
 dueBy out =
   [ t
   | block <- blocks (clean out)
-  , l <- take 1 [ l | l <- block, "due by " `isInfixOf` l ]
-  , t <- take 1 [ t | t <- tails l, "due by " `isPrefixOf` t ]
+  , l <- take 1 [ l | l <- block, "open until " `isInfixOf` l ]
+  , t <- take 1 [ t | t <- tails l, "open until " `isPrefixOf` t ]
   ]
   where
     blocks ls = case dropWhile (not . isHeader) ls of
@@ -223,7 +223,7 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
 
     -- the same pair of traces in the other shapes, acting on what it reads: the
     -- first trace's `buy` is made (FULFILLED), the second's is passed over
-    -- (WITHIN 9 left, and the one duty `l4 lts` lists as due by 11)
+    -- (WITHIN 9 left, and the one permission `l4 lts` lists as open until 11)
     forM_ [ ("one hop", "two-ledgers-guard.l4"), ("two hops", "two-ledgers-hop.l4"), ("an imported rule with an input", "two-ledgers-fn.l4")
           , ("the rules in the file (the control)", "two-ledgers-guard-local.l4") ] \ (shape, file) ->
       forM_ clocks \ clock -> do
@@ -232,7 +232,7 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
           summaries out `shouldBe` ["FULFILLED", "WITHIN 9, 1 COMMIT"]
         it ("l4 lts, " <> describeClock clock <> ": " <> shape <> ", only the second trace still owes the buy (" <> file <> ")") $ do
           out <- succeeded =<< runAt bin clock ["lts", dir </> file]
-          dueBy out `shouldBe` ["due by 11 (9 from now)"]
+          dueBy out `shouldBe` ["open until 11 (9 from now)"]
 
     forM_ clocks \ clock -> do
       -- the issue's control: the rules written in the file
@@ -254,9 +254,9 @@ spec bin = describe "smucclaw/l4-ide#1116: a directive reads an imported rule af
   -- 3. l4 lts
   describe "l4 lts over two-traces.l4" $
     forM_ clocks \ clock ->
-      it ((if clock == Free then "guard: " else "") <> "l4 lts, " <> describeClock clock <> ": the second trace's deadline reads due by 11 (9 from now)") $ do
+      it ((if clock == Free then "guard: " else "") <> "l4 lts, " <> describeClock clock <> ": the second trace's deadline reads open until 11 (9 from now)") $ do
         out <- succeeded =<< runAt bin clock ["lts", dir </> "two-traces.l4"]
-        dueBy out `shouldBe` ["due by 11 (9 from now)", "due by 11 (9 from now)"]
+        dueBy out `shouldBe` ["open until 11 (9 from now)", "open until 11 (9 from now)"]
 
   -- 4. two hops
   describe "the rule two import hops away" $ do

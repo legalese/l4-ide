@@ -85,7 +85,7 @@ import qualified L4.Safety as Safety
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..), inRange, prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Prove.Apart
-import L4.Prove.Lower
+import L4.Prove.LowerOurs
 import L4.Prove.Pin (olderZ3Line, pinnedZ3)
 import L4.Prove.Sample (combineValues)
 import L4.Prove.Smt
@@ -135,7 +135,7 @@ data ProveConfig = ProveConfig
 
 data Solver = Solver
   { solverName    :: Text
-    -- ^ @z3@, @cvc5@ or @axeyum@, as the report names it
+    -- ^ @z3@ or @cvc5@, as the report names it
   , solverVersion :: Text
   , solverRun     :: Int -> Text -> IO (Either Text Text)
     -- ^ seconds, script; 'Left' names a timeout or a crash

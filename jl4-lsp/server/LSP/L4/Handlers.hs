@@ -10,7 +10,7 @@ import Control.Concurrent.QSem (QSem, newQSem, signalQSem, waitQSem)
 import Control.Exception (bracket_)
 import Control.Concurrent.Strict (Chan, writeChan)
 import Control.Exception.Safe (MonadCatch, MonadMask, MonadThrow, SomeException, displayException, handleAny)
-import Control.Lens ((^.))
+import Control.Lens ((^.), (<&>))
 import qualified Control.Monad.Extra as Extra
 import Control.Monad.Reader (MonadReader (..))
 import Control.Monad.Trans.Reader (ReaderT)
@@ -70,11 +70,11 @@ import LSP.L4.EmbeddedLibrary
 import qualified LSP.L4.BlockingErrors as BlockingErrors
 import qualified LSP.L4.Inspector as Inspector
 import qualified LSP.L4.Analysis.Coverage as Coverage
+import qualified LSP.L4.Analysis.Load as Load
 import qualified LSP.L4.Analysis.Obligations as Obligations
 import qualified LSP.L4.Analysis.Protocol as Analysis
 import qualified LSP.L4.Analysis.Prove as Prove
-import LSP.L4.Analysis.Solver (SolverKind)
-import LSP.L4.Analysis.Report (plainStyle, serverSurface)
+import LSP.L4.Analysis.Report (plainStyle)
 import qualified LSP.L4.Analysis.Solver as Solver
 import qualified LSP.L4.Analysis.Verify as Verify
 import L4.EvaluateLazy (EvalConfig)
@@ -206,12 +206,6 @@ scheduleFileChecked recorder ide doc = do
           open <- HashMap.keys <$> getFilesOfInterestUntracked
           Extra.filterM (fmap (nuri `elem`) . BlockingErrors.importClosure) (filter (/= nuri) open)
     traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) importers
-
--- | Report the check of every open document, in a background thread, where the
--- documents are as they were and what a client asks about them has changed.
-reportOpenFiles :: Recorder (WithPriority Log) -> LSP.LanguageContextEnv Config -> IdeState -> IO ()
-reportOpenFiles recorder env ide = Extra.void $ forkIO $
-  traverse_ (reportFileChecked recorder env ide . fromNormalizedUri) . HashMap.keys =<< getFilesOfInterest ide
 
 -- | Wait until a document's checking and evaluation have finished, then push
 -- its directive results and @l4/fileChecked@, in that order.
@@ -391,8 +385,7 @@ handlers evalConfig slots proofs recorder =
           pos = params ^. J.position
           nuri = LSP.toNormalizedUri doc
         mh <- findHover ide nuri pos
-        solvers <- solversToAsk
-        proof <- liftIO $ proveHover slots proofs evalConfig ide solvers nuri pos
+        proof <- liftIO $ proveHover slots proofs evalConfig ide nuri pos
         pure $ Right $ case withProof proof mh of
           Nothing  -> InR Null
           Just h ->   InL h
@@ -940,69 +933,64 @@ handlers evalConfig slots proofs recorder =
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.VerifyMethodName)) $ \ide params ->
         analysisRequest slots Analysis.verifyConfigFrom params \(p :: Analysis.VerifyParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
-          mTc <- runAction "l4/verify" ide $ use SuccessfulTypeCheck nuri
-          pure case mTc of
-            Just tc | tc.success && tc.importsOk -> case Verify.unknownDecisions cfg tc of
-              [] ->
-                let r = Verify.verifyModule cfg p.textDocument._uri tc
-                    file = uriLabel nuri
-                 in Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText file r))
-              unknown -> Left (BadParams (noDecisionNamed unknown))
-            _ -> Left (NotChecked "verified")
+          (mTc, mToks) <- runAction "l4/verify" ide $
+            (,) <$> use TypeCheck nuri <*> use GetLexTokens nuri
+          case mTc of
+            Just tc -> case Verify.unknownDecisions cfg tc of
+              [] -> Solver.lookForZ3 >>= \case
+                Left why -> pure (Left (Failed why))
+                Right msolver -> do
+                  r <- Verify.verifyModule cfg msolver (snd <$> mToks) tc
+                  let file = uriLabel nuri
+                  pure (Right (Analysis.AnalysisResult (Verify.verifyJson file r) (Verify.verifyText plainStyle file r)))
+              unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
+            Nothing -> pure (Left (NotRead "verified"))
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.CoverageMethodName)) $ \ide params ->
         analysisRequest slots Analysis.coverageConfigFrom params \(p :: Analysis.CoverageParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
-          ((mTc, importEnv), mToks) <- runAction "l4/coverage" ide $
-            (,) <$> Coverage.loadCoverageInputs nuri <*> use GetLexTokens nuri
-          case mTc of
-            Just tc | tc.success && tc.importsOk -> case Coverage.unknownCoverDecisions cfg tc of
-              [] -> Solver.lookForZ3 serverSurface >>= \case
+          (mLoaded, mToks) <- runAction "l4/coverage" ide $
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+          case mLoaded of
+            Just loaded -> case Coverage.unknownCoverDecisions cfg loaded of
+              [] -> Solver.lookForZ3 >>= \case
                 Left why -> pure (Left (Failed why))
                 Right msolver -> do
                   r <- Coverage.coverModule cfg Coverage.CoverageInputs
-                    { evalConfig = evalConfig { EL.safeMode = True }
-                    , checked = tc
-                    , importEnv = importEnv
+                    { evalConfig = safely
+                    , loaded = loaded
                     , solver = msolver
                     , source = snd <$> mToks
                     }
                   let file = uriLabel nuri
                   pure (Right (Analysis.AnalysisResult (Coverage.coverageJson file r) (Coverage.coverageText plainStyle file r)))
               unknown -> pure (Left (BadParams (noDecisionNamed unknown)))
-            _ -> pure (Left (NotChecked "covered"))
-    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params -> do
-        solvers <- solversToAsk
-        analysisRequest slots (Analysis.proveConfigFrom solvers) params \(p :: Analysis.ProveParams) cfg -> do
+            Nothing -> pure (Left (NotRead "covered"))
+    , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ProveMethodName)) $ \ide params ->
+        analysisRequest slots Analysis.proveConfigFrom params \(p :: Analysis.ProveParams) cfg -> do
           let nuri = toNormalizedUri p.textDocument._uri
-          ((mTc, mEvals, importEnv), mToks) <- runAction "l4/prove" ide $
-            (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
-          case (mTc, mEvals) of
-            (Just tc, Just evals) | tc.success && tc.importsOk -> do
+          (mLoaded, mToks) <- runAction "l4/prove" ide $
+            (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+          case mLoaded of
+            Just loaded -> do
               r <- Prove.proveModule cfg Prove.ProveInputs
-                { evalConfig = evalConfig { EL.safeMode = True }
-                , checked = tc
-                , evaluations = evals
-                , importEnv = importEnv
-                , source = snd <$> mToks
-                }
+                { evalConfig = safely, loaded = loaded, source = snd <$> mToks }
               let file = uriLabel nuri
               pure case r of
                 Left why -> Left (Failed why)
                 Right rep -> Right (Analysis.AnalysisResult (Prove.proveJson file rep) (Prove.proveText plainStyle file rep))
-            _ -> pure (Left (NotChecked "proved"))
+            Nothing -> pure (Left (NotRead "proved"))
       -- A contract is run once more for every act and deadline tried, so an
       -- outbound call in it would be made as often: safe mode makes none.
     , requestHandler (SMethod_CustomMethod (Proxy @Analysis.ObligationsMethodName)) $ \ide params ->
         analysisRequest slots Analysis.obligationsConfigFrom params \(p :: Analysis.ObligationsParams) cfg -> do
-          (mTc, importEnv) <- runAction "l4/obligations" ide $
-            Coverage.loadCoverageInputs (toNormalizedUri p.textDocument._uri)
-          case mTc of
-            Just tc | tc.success && tc.importsOk -> do
-              listed <- Obligations.listObligations cfg evalConfig { EL.safeMode = True } tc importEnv
-              pure case listed of
-                Left why -> Left (Failed why)
-                Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))
-            _ -> pure (Left (NotChecked "listed"))
+          mLoaded <- runAction "l4/obligations" ide $
+            Load.load safely (toNormalizedUri p.textDocument._uri)
+          case mLoaded of
+            Just loaded | Just why <- Obligations.obligationsRefusal loaded -> pure (Left (Failed why))
+            Just loaded -> Obligations.listObligations cfg safely loaded <&> \case
+              Left why -> Left (BadParams why)
+              Right r -> Right (Analysis.AnalysisResult (Obligations.obligationsJson r) (Obligations.obligationsText r))
+            Nothing -> pure (Left (NotRead "listed"))
       -- The editor's: the Inspector re-proves an #ASSERT it tracks after an
       -- edit, while it is on screen, and cancels a proof an edit has made
       -- out of date.
@@ -1010,26 +998,28 @@ handlers evalConfig slots proofs recorder =
         case Aeson.fromJSON params of
           Aeson.Error why -> pure (Left (TResponseError (InR ErrorCodes_InvalidParams) (Text.pack why) Nothing))
           Aeson.Success (p :: Analysis.ProveAssertionParams) -> do
-            solvers <- solversToAsk
             let nuri = toNormalizedUri p.textDocument._uri
-                cfg = Prove.trackedProveConfig solvers
+                cfg = Prove.trackedProveConfig
             found <- liftIO $ proveAssertionWith slots proofs evalConfig ide nuri cfg (\r -> r.start == p.srcPos)
             pure $ Right case found of
               Nothing -> Aeson.Null
               Just (r, v, asked) -> Aeson.toJSON Analysis.ProveAssertionResult
                 { verdict = Prove.verdictWord v
-                , text = Prove.proofNote cfg v asked
+                , text = Prove.proofNote "The Inspector" cfg v asked
                 , range = r
                 }
     ]
+ where
+  -- An analysis must not act on the world: FETCH and POST make no request.
+  safely = evalConfig { EL.safeMode = True }
 
 -- | Why an analysis request has no report.
 data AnalysisFailure
   = BadParams Text
     -- ^ a parameter the command would refuse as an option, or a decision the
     -- file does not have
-  | NotChecked Text
-    -- ^ the file, or a file it imports, does not check; what was not done
+  | NotRead Text
+    -- ^ the file cannot be read as L4 at all; what was not done
   | Failed Text
     -- ^ the analysis could not run, such as a solver that cannot be used
 
@@ -1075,9 +1065,9 @@ analysisRequest slots toConfig params run = case Aeson.fromJSON params of
  where
   failure = \case
     BadParams why -> TResponseError (InR ErrorCodes_InvalidParams) why Nothing
-    NotChecked what ->
+    NotRead what ->
       TResponseError (InL LSPErrorCodes_RequestFailed)
-        ("the file, or a file it imports, has errors, so nothing was " <> what <> ": fix them first") Nothing
+        ("the file cannot be read as L4, so nothing was " <> what <> ": fix its first error, and ask again") Nothing
     Failed why -> TResponseError (InL LSPErrorCodes_RequestFailed) why Nothing
 
 noDecisionNamed :: [Text] -> Text
@@ -1130,21 +1120,16 @@ findHover ide fileUri pos = runMaybeT $ refHover <|> tyHover
 
     hoistMaybe $ typeHover pos fileUri m positionMapping
 
--- | The solvers to ask where a request does not name any: those of the client's
--- setting @jl4.prove.solver@, as it is now.
-solversToAsk :: ServerM Config (Either Text [SolverKind])
-solversToAsk = Prove.settingSolvers . (.proveSolver) <$> LSP.getConfig
-
 -- | On an @#ASSERT@ that reads an ASSUME, the verdict of @l4 prove@ on it,
 -- asked with 'Prove.hoverProveConfig' (a few seconds for all of it) in an analysis
 -- slot, so that hovers start no more solvers at once than the analyses may.
 -- Only a hover asks; nothing is proved on an edit. Moving the pointer away
 -- cancels the hover, and with it the solver. 'Nothing' anywhere else, and
 -- for a file that does not check, whose errors are what it shows.
-proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> Either Text [SolverKind] -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
-proveHover slots proofs evalConfig ide solvers nuri pos = do
+proveHover :: AnalysisSlots -> Prove.ProofCache -> EvalConfig -> IdeState -> NormalizedUri -> Position -> IO (Maybe (Text, Range))
+proveHover slots proofs evalConfig ide nuri pos = do
   let at = lspPositionToSrcPos pos
-      cfg = Prove.hoverProveConfig solvers
+      cfg = Prove.hoverProveConfig
   found <- proveAssertionWith slots proofs evalConfig ide nuri cfg (inRange at)
   pure $ flip fmap found \(r, v, asked) ->
     (Prove.hoverText cfg v asked, srcRangeToLspRange (Just r))
@@ -1161,24 +1146,20 @@ proveAssertionWith
 proveAssertionWith slots proofs evalConfig ide nuri cfg at = do
   mtc <- runAction "prove.assert" ide $ use SuccessfulTypeCheck nuri
   case mtc of
-    Just tc | tc.success, Prove.hasAssertion tc at -> do
-      ((mTc, mEvals, importEnv), mToks) <- runAction "prove.one" ide $
-        (,) <$> Prove.loadProveInputs nuri <*> use GetLexTokens nuri
-      case (mTc, mEvals) of
-        (Just checked, Just evals) | checked.success && checked.importsOk ->
+    Just tc | tc.success, tc.importsOk, Prove.hasAssertion tc at -> do
+      (mLoaded, mToks) <- runAction "prove.one" ide $
+        (,) <$> Load.load safely nuri <*> use GetLexTokens nuri
+      case mLoaded of
+        Nothing -> pure Nothing
+        Just loaded ->
           -- what the verdict says is worked out here, in the slot, not while
           -- the answer is sent (see 'analysisRequest')
           withAnalysisSlot slots $ traverse settled =<< Prove.proveOne proofs cfg Prove.ProveInputs
-            { evalConfig = evalConfig { EL.safeMode = True }
-            , checked = checked
-            , evaluations = evals
-            , importEnv = importEnv
-            , source = snd <$> mToks
-            } at
-        _ -> pure Nothing
+            { evalConfig = safely, loaded = loaded, source = snd <$> mToks } at
     _ -> pure Nothing
  where
-  settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote cfg v asked)
+  safely = evalConfig { EL.safeMode = True }
+  settled found@(_, v, asked) = found <$ evaluateDeep (Prove.proofNote "" cfg v asked)
 
 -- | A hover with the proof's verdict on top, over what the hover said already.
 withProof :: Maybe (Text, Range) -> Maybe Hover -> Maybe Hover

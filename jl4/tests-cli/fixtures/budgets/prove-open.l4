@@ -1,0 +1,11 @@
+-- An #ASSERT that evaluates a contract whose obligations double each time round
+-- (as runaway.l4 does). Under --max-open l4 prove gives it up, and still
+-- decides the one after it.
+DECLARE Person IS ONE OF Alice, Carol
+DECLARE Action IS ONE OF deliver, smoke
+
+w1 MEANS PARTY Carol MUST deliver WITHIN 2 LEST (w3 ROR w1)
+w3 MEANS PARTY Alice MAY smoke WITHIN 2 LEST (w1 RAND w3)
+
+#ASSERT EVALTRACE w1 0 (LIST (WAITUNTIL 60)) EQUALS FULFILLED
+#ASSERT 2 PLUS 2 EQUALS 4

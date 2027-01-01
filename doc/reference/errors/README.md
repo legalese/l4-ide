@@ -102,6 +102,7 @@ Coming from another language? The [Cheat sheet](../cheat-sheet.md) shows the L4 
 - [More obligations were open at once than the limit](#more-obligations-were-open-at-once-than-the-limit)
 - [More failures were joined into one breach than the limit](#more-failures-were-joined-into-one-breach-than-the-limit)
 - [The party or action of a WAITUNTIL](#the-party-or-action-of-a-waituntil)
+- [Too many obligations](#eval-too-many-obligations)
 - [A function named in an action](#a-function-named-in-an-action)
 - [A name in an action refers to something in scope](#a-name-in-an-action-refers-to-something-in-scope)
 - [EXACTLY is deprecated](#exactly-is-deprecated)
@@ -1490,7 +1491,8 @@ The exception is a second form that comes only from an `IMPORT` that finds no mo
 - `l4 run` prints the errors and no results, and exits with status 1.
   `l4 check` fails.
 - `l4 trace` says that evaluation failed.
-  `l4 lts`, `l4 explore`, `l4 prove`, `l4 coverage` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+  `l4 explore` and `l4 batch` refuse the file, as they refuse a file that does not type-check, and print the errors.
+- `l4 verify`, `l4 coverage`, `l4 prove` and `l4 lts` still report on the rules that don't use what has an error, and exit with status 1.
 - The editor shows the errors and no new results for the file.
   A results panel that was open keeps the last results it had, as it does while a file has an error of its own.
   A decision graph of a rule in the file can still be drawn.
@@ -2953,7 +2955,7 @@ w3 MEANS PARTY Alice MAY smoke WITHIN 2 LEST (w1 RAND w3)
 
 Each time `w1`'s window closes, its `LEST` starts two obligations, `w3` and a new `w1`, and each of those does the same when its own window closes. What is open doubles every two units of time, so by time 60 it would be in the hundreds of millions. L4 counts the obligations a `#TRACE` or `#EVAL` has started and still holds, including any left waiting when the trace ends, and stops at 10,000. An obligation stops counting once it is handed on to its `HENCE` or `LEST`, once it is broken with no `LEST` to go to, or once the `RAND` or `ROR` it belongs to is decided without it, as when the other side of an `RAND` is broken or the other side of an `ROR` is kept. L4 does not decide an `RAND` or `ROR` while either side is still meeting events, so a side that can no longer matter may count until the trace ends.
 
-A rule that starts itself again in its `HENCE` or `LEST`, as monthly rent does, holds one obligation open at a time, however long its trace, and never comes near the limit. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-open N` to set the limit to N, and `--max-open none` to remove it.
+A rule that starts itself again in its `HENCE` or `LEST`, as monthly rent does, holds one obligation open at a time, however long its trace, and never comes near the limit. Only the line that went over the limit stops: the lines after it still run, and `l4 run` exits with an error. In `l4 batch` that row fails, as a row with any other error does. Every `l4` command that works out values counts, and so do the REPL and the editor; the commands and the REPL take `--max-open N` to set the limit to N, and `--max-open none` to remove it. `l4 lts` stops at the same number, and `--max-obligations` changes it too.
 
 **How to fix it:** Make sure that the `HENCE` or `LEST` of a rule that leads back to itself names one obligation, not two. If the rule really does mean that obligations multiply, give the trace fewer steps.
 
@@ -3002,6 +3004,23 @@ The event is a WAITUNTIL: nobody acted in it, so it has no action to use as an o
 A rule that reads events was given a `WAITUNTIL`, and used its party or action as if somebody had acted.
 
 **How to fix it:** Use the party or action only where a test that it EQUALS one of yours has come out TRUE, which it never does for a `WAITUNTIL`. [EVENT](../regulative/EVENT.md#event-as-a-type) says what a rule can do with one.
+
+---
+
+<a id="eval-too-many-obligations"></a>
+
+### Too many obligations
+
+**Error:** `More than 10000 obligations would be in force at once, so this stops here.`
+
+A `HENCE` or `LEST` leads back to two obligations, and each of those does the same. Every round doubles what is owed:
+
+```l4
+`to deliver` MEANS PARTY Carol MUST deliver WITHIN 2 LEST (`may smoke` ROR `to deliver`)
+`may smoke` MEANS PARTY Alice MAY smoke WITHIN 2 LEST (`to deliver` RAND `may smoke`)
+```
+
+**How to fix it:** Let each rule restart only itself, or end the chain with `BREACH` or `FULFILLED`. If the contract is meant to have this many, allow more: `l4 run contract.l4 --max-obligations 20000`. (`l4 lts` takes the same option, but says [More obligations were open at once than the limit](#eval-too-many-open-obligations) when it stops.)
 
 ---
 

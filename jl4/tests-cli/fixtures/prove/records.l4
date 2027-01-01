@@ -13,7 +13,7 @@ GIVETH A BOOLEAN
   OTHERWISE FALSE
 
 § `Items`
-    GIVEN i IS AN Item
+ASSUME i IS AN Item
 
 -- proved: excluded middle, through a CONSIDER
 #ASSERT `is warm` (i's colour) OR NOT `is warm` (i's colour)

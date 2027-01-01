@@ -47,9 +47,11 @@ import qualified L4.Utils.IntervalMap as IV
 
 import Control.Monad (forM_, forM, unless, when)
 import Control.Monad.State.Strict
+import Data.Foldable (toList)
 import Data.List (zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Data.Maybe (isJust, mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -1014,7 +1016,7 @@ registerDependencyModule skipLocal (MkModule _ _ section) = go section
       unless skip $
         if sigHasFunctionParam typeSig
           then registerExternDecide decide
-          else lowerDecide decide
+          else lowerDecide (distinctNames decide)
 
     registerExternDecide :: Decide Resolved -> LowerM ()
     registerExternDecide (MkDecide _ typeSig appForm _body) = do
@@ -1134,7 +1136,7 @@ listOfElem _ _ = Nothing
 lowerTopDecl :: TopDecl Resolved -> LowerM ()
 lowerTopDecl = \case
   Declare _ decl -> lowerDeclare decl
-  Decide _ decl  -> lowerDecide decl
+  Decide _ decl  -> lowerDecide (distinctNames decl)
   Section _ sect -> lowerSection sect
   Assume _ assume -> lowerAssume assume
   Directive _ _  -> pure ()
@@ -1145,6 +1147,23 @@ lowerTopDecl = \case
   -- tz). Emit a zero-arg function that evaluates the expression and
   -- returns the IANA string pointer.
   Timezone _ expr -> lowerTimezoneDirective expr
+
+-- | The rule with no two of its names spelled alike. Everything here is kept by
+-- spelling, so a helper that uses the rule's @n@, called where another @n@
+-- stands nearer, would be handed the nearer one. A name defined inside the rule
+-- that shares its spelling gets one of its own, with a backtick in it, which no
+-- L4 name has. The rule's own inputs keep theirs: callers use them.
+distinctNames :: Decide Resolved -> Decide Resolved
+distinctNames decide@(MkDecide _ _ _ body) = rename <$> decide
+  where
+    rename r = maybe r (`renameResolved` r) (Map.lookup (getUnique r) renamed)
+    inside = Set.fromList [ u | Def u _ <- toList body ]
+    spelled = Map.fromListWith (<>) [ (resolvedName r, Set.singleton (getUnique r)) | r <- toList decide ]
+    renamed = Map.fromList
+      [ (u, name <> "`" <> Text.pack (show i))
+      | (name, us) <- Map.toList spelled, Set.size us > 1
+      , (i, u) <- zip [1 :: Int ..] (filter (`Set.member` inside) (Set.toList us))
+      ]
 
 -- | Emit a zero-arg 'TIMEZONE()' function whose body returns the
 -- IANA-tz string specified by the 'TIMEZONE IS ...' directive.
@@ -1372,10 +1391,7 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
         -- through @__l4_rat_cmp@. Without this, the body's @x AT
         -- LEAST y@ compares rational-pool indices as raw f64 and
         -- almost always returns FALSE.
-        case mL4Ty of
-          Just l4Ty -> modify' $ \s -> s
-            { bindingL4Types = Map.insert name l4Ty s.bindingL4Types }
-          Nothing -> pure ()
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
         pure (name, nativeVal, paramTy)
 
     -- Bind list element types where known
@@ -1498,10 +1514,7 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
         -- L4 type recorded here the check fails for prelude helpers
         -- (whose param types are absent from the main module's
         -- 'InfoMap').
-        case mL4Ty of
-          Just l4Ty -> modify' $ \s -> s
-            { bindingL4Types = Map.insert name l4Ty s.bindingL4Types }
-          Nothing -> pure ()
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
         pure (name, nativeVal, paramTy)
     forM_ (zip nativeArgs listElemTys) $ \((name, _, _), mElemTy) -> do
       case mElemTy of
@@ -2036,6 +2049,7 @@ lowerExprCases expr expectedTy = case expr of
             ("TODATETIME",       [s_])         -> runtimeCall "__l4_to_datetime"      [s_]
             ("DATETIME_IN_TZ",   [dt_, z_])    -> runtimeCall "__l4_datetime_in_tz"   [dt_, z_]
             ("DATETIME_FROM_TEXT", [s_])       -> runtimeCall "__l4_datetime_from_text" [s_]
+            ("DATETIME_FROM_TEXT", [s_, z_])   -> runtimeCall "__l4_datetime_from_text_in_zone" [s_, z_]
             -- Numeric intrinsics (uppercase prelude aliases that L4 users
             -- can call directly; the lowercase 'min'/'max'/'abs' entries
             -- above handle the prelude's lowercased wrappers).
@@ -2158,7 +2172,7 @@ lowerExprCases expr expectedTy = case expr of
   -- mutually recursive, and may capture outer-scope variables. They
   -- are lambda-lifted with explicit closure parameters.
   Where _ body locals -> withScope $ do
-    forM_ locals (lowerLocalDecl LocalScopeWhere)
+    forM_ (dependencyOrder locals) (lowerLocalDecl LocalScopeWhere)
     lowerExpr body expectedTy
 
   -- LET ... IN ... — value bindings (single-use, typically). By L4
@@ -2167,7 +2181,7 @@ lowerExprCases expr expectedTy = case expr of
   -- transparent access to the caller's scope and avoids the cost of
   -- closure conversion where it isn't needed.
   LetIn _ locals body -> withScope $ do
-    forM_ locals (lowerLocalDecl LocalScopeLetIn)
+    forM_ (dependencyOrder locals) (lowerLocalDecl LocalScopeLetIn)
     lowerExpr body expectedTy
 
   -- Percent (x% = x / 100) — exact rational division.
@@ -3247,26 +3261,9 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
   case params of
     [] | shouldLift -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
-      currentBindings <- gets (Map.keysSet . (.bindings))
-      l4TyMap <- gets (.bindingL4Types)
-      let freeInBody = freeVarsOfExpr body
-            (knownTopLevels <> Set.singleton name)
-          captured = [v | v <- Set.toList freeInBody, v `Set.member` currentBindings]
-          headRes = appFormHead' appForm
-          mkParam c = MkOptionallyTypedName emptyAnno
-                        (renameResolved c headRes)
-                        (Map.lookup c l4TyMap)
-                        Nothing
-          extraParams = case givenSigParams ts of
-            (template:_) -> [synthParam c template | c <- captured]
-            -- Zero-arg WHERE/LET bindings have no GIVEN clause, so we
-            -- can't clone an existing param as the template. Synthesise
-            -- one per capture using the outer-scope L4 type we recorded
-            -- in 'bindingL4Types' (falls back to untyped, which
-            -- 'lowerDecide' coerces to the uniform f64 ABI).
-            []           -> [mkParam c | c <- captured]
-          newAppForm = extendAppFormWith captured appForm
+      captured <- capturesOf (Set.singleton name) body
+      extraParams <- mapM (capturedParam (appFormHead' appForm)) captured
+      let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
       modify' $ \s -> s
         { localCaptures = Map.insert funcN captured s.localCaptures
@@ -3297,18 +3294,12 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
         _ -> do
           val <- lowerExpr body bodyTy
           bindTy name val bodyTy
+      recordL4Type (appFormHead' appForm)
     _ -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      let paramSet = Set.fromList (map resolvedName params)
-      knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
-      currentBindings <- gets (Map.keysSet . (.bindings))
-      let freeInBody = freeVarsOfExpr body
-            (paramSet <> knownTopLevels <> Set.singleton name)
-          captured = [v | v <- Set.toList freeInBody, v `Set.member` currentBindings]
-          extraParams = case givenSigParams ts of
-            (template:_) -> [synthParam c template | c <- captured]
-            []           -> []
-          newAppForm = extendAppFormWith captured appForm
+      captured <- capturesOf (Set.fromList (name : map resolvedName params)) body
+      extraParams <- if null (givenSigParams ts) then pure [] else mapM (capturedParam (appFormHead' appForm)) captured
+      let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
 
       modify' $ \s -> s
@@ -3317,8 +3308,38 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
       lowerDecide (MkDecide dAnno newTs newAppForm body)
 lowerLocalDecl _ (LocalAssume _ _) = pure ()
 
+-- | The definitions of one WHERE or LET, each after those that it uses. L4
+-- lets a definition use one that is written below it, and 'lowerLocalDecl'
+-- needs a value bound, and a helper's captures recorded, before the first use.
+-- Definitions already in such an order stay in it, and so do helpers that call
+-- each other, which have no such order.
+dependencyOrder :: [LocalDecl Resolved] -> [LocalDecl Resolved]
+dependencyOrder locals = go [(defined d, Set.fromList (getUnique <$> toList d), d) | d <- locals]
+  where
+    defined = \case
+      LocalDecide _ (MkDecide _ _ af _)   -> getUnique (appFormHead' af)
+      LocalAssume _ (MkAssume _ _ af _ _) -> getUnique (appFormHead' af)
+    go [] = []
+    go ds@((_, _, first) : rest) = case break ready ds of
+      (before, (_, _, d) : after) -> d : go (before <> after)
+      (_, [])                     -> first : go rest
+      where ready (u, uses, _) = not (any (\(v, _, _) -> v /= u && v `Set.member` uses) ds)
+
+-- | The names of the enclosing scope that a lambda-lifted helper is handed:
+-- those that its body mentions, minus @own@, and those that the helpers that
+-- it calls are handed, which its body need not mention.
+capturesOf :: Set.Set Text -> Expr Resolved -> LowerM [Text]
+capturesOf own body = do
+  knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
+  currentBindings <- gets (Map.keysSet . (.bindings))
+  captures <- gets (.localCaptures)
+  callees <- mapM symbolFor (toList body)
+  let mentioned = freeVarsOfExpr body (own <> knownTopLevels)
+      handedOn  = Set.fromList (concat (mapMaybe (`Map.lookup` captures) callees))
+  pure [v | v <- Set.toList (mentioned <> handedOn), v `Set.member` currentBindings]
+
 -- | Collect names referenced as values in an expression, minus a
--- known-bound set. Used by 'lowerLocalDecl' for free-variable analysis.
+-- known-bound set. Used by 'capturesOf' for free-variable analysis.
 freeVarsOfExpr :: Expr Resolved -> Set.Set Text -> Set.Set Text
 freeVarsOfExpr expr0 bound0 = go bound0 expr0
   where
@@ -3413,12 +3434,34 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
 givenSigParams :: TypeSig Resolved -> [OptionallyTypedName Resolved]
 givenSigParams (MkTypeSig _ (MkGivenSig _ ps) _) = ps
 
-synthParam :: Text -> OptionallyTypedName Resolved -> OptionallyTypedName Resolved
-synthParam newName (MkOptionallyTypedName ann templateName mTy _mTypically) =
-  -- Clone the template's Resolved structure but substitute the raw name.
-  -- (The Resolved unique is reused; two bindings with the same unique is
-  -- fine because MLIR doesn't see L4 uniques — only our sanitized names.)
-  MkOptionallyTypedName ann (renameResolved newName templateName) mTy Nothing
+-- | The parameter by which a lifted helper is handed a name of the enclosing
+-- scope, with the type that the name has there: a comparison goes by it. A name
+-- of any type but those of 'hasScalarType' has none, and comparing it in the
+-- helper is refused, since EQUALS is not right for the others in compiled rules.
+capturedParam :: Resolved -> Text -> LowerM (OptionallyTypedName Resolved)
+capturedParam headRes name = do
+  recorded <- gets (Map.lookup name . (.bindingL4Types))
+  comparable <- maybe (pure False) hasScalarType recorded
+  pure (MkOptionallyTypedName emptyAnno (renameResolved name headRes) (if comparable then recorded else Nothing) Nothing)
+
+-- | A type that two values can be compared by: a builtin scalar or a declared
+-- enum, and not a type variable.
+hasScalarType :: Type' Resolved -> LowerM Bool
+hasScalarType ty = do
+  syns <- gets (.typeSynonyms)
+  env <- gets (.typeEnv)
+  pure $ case unfoldSynT syns ty of
+    t | isJust (classifyGroundType t) -> True
+    TyApp _ n []                      -> Map.member (resolvedName n) env.enums
+    _                                 -> False
+
+-- | Record the type of a value defined in a WHERE or a LET, for a helper that is
+-- handed it, where it can be compared by.
+recordL4Type :: Resolved -> LowerM ()
+recordL4Type r = do
+  mTy <- gets (Map.lookup (getUnique r) . (.funcL4Types))
+  known <- maybe (pure False) hasScalarType mTy
+  modify' $ \s -> s { bindingL4Types = Map.alter (const (if known then mTy else Nothing)) (resolvedName r) s.bindingL4Types }
 
 renameResolved :: Text -> Resolved -> Resolved
 renameResolved newName r = case r of
