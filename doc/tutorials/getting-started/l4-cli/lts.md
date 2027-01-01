@@ -65,7 +65,7 @@ l4 lts lts-list-example.l4
       - the last day — 100 (100 from now)
   ```
 
-  For a [lasting duty](../../../reference/libraries/lasting.md) that is in order, look for a line such as `Alice MAY act — open until 100`: if nobody does anything, things stay in order until then.
+  For a [lasting duty](../../../reference/libraries/lasting.md) that is in order, look for a line such as `Alice MAY act — open until 100`: if nobody does anything, things stay in order until then. When things are out of order, such a line can be there too, but beside it stands what has to be done, or what is owed for the failure.
 
 - **Find out whether it can still end well.** For a contract with more than one step to go, the list ends with **Looking further ahead**: the steps that complete it, and the step after which it is lost.
 

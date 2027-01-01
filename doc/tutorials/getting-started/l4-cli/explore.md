@@ -8,7 +8,7 @@ l4 explore FILE
 
 [l4 lts](lts.md) looks at one moment of a contract. `l4 explore` starts at the beginning and tries every act and every missed deadline, again and again, until nothing new turns up or a limit is reached.
 
-It explores each contract that a [`#TRACE`](../../../reference/regulative/README.md#testing-with-trace) in the file names, from its start. Without a `#TRACE`, name the contract with `--contract`. A contract that takes inputs needs a `#TRACE`, because that is where the inputs are.
+It explores each contract that a [`#TRACE`](../../../reference/regulative/README.md#testing-with-trace) in the file names, from its start. It says nothing about the other contracts of the file. To explore one that no `#TRACE` names, use `--contract`. A contract that takes inputs needs a `#TRACE`, because that is where the inputs are.
 
 ## Example
 
@@ -59,9 +59,11 @@ Transitions (9):
 Coverage: 6 states, 9 transitions; frontier exhausted; nothing refused; nothing untried; …
 ```
 
-`frontier exhausted`, `nothing refused` and `nothing untried` together mean that `l4` left out nothing that it knows of.
+`frontier exhausted`, `nothing refused` and `nothing untried` together mean that no act and no step that it knows of was left out.
 That is not a proof that there is no other way through: each act is tried at chosen moments only, and by default those are whole numbers; and some gaps are not reported.
-`REFUSED`, `UNTRIED` or `NOT exhausted` means that the list is not complete. The line says what is missing, and the exit status is not 0.
+`REFUSED`, `UNTRIED` or `NOT exhausted` means that the list is not complete, or may not be. The line says what is missing, and the exit status is not 0. (For a duty with no deadline it says only that there is no deadline to miss.)
+
+If the line also says `write-only cells dropped`, positions that differ only in those records were counted as one. The exit status can still be 0. `--keep` with the name of the record keeps such positions apart.
 
 [l4 explore](../../../reference/regulative/explore.md) in the reference explains every line of the answer, which moments are tried, and what can be missed [without a word](../../../reference/regulative/explore.md#loud-and-silent-failures).
 
@@ -98,14 +100,14 @@ That is not a proof that there is no other way through: each act is tried at cho
 
 ## Exit status
 
-| Status | Meaning                                                                                                                                     |
-| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| 0      | nothing that it knows of was left out, and everything you asked to check holds; also when the file has no `#TRACE` and nothing was explored |
-| 1      | the file or an option has an error, or a contract can't be explored                                                                         |
-| 2      | something was left out: an act whose number or text the rule leaves open, a duty with no deadline, or a step or moment that it did not try  |
-| 3      | it stopped at the limit on steps (100, or your `--max-depth`) or on positions (10,000, or your `--max-states`)                              |
-| 4      | something you asked to check does not hold; for `--always`, the run that breaks it is printed                                               |
-| 5      | nothing was left out, but one of the checks can't be answered from the list                                                                 |
+| Status | Meaning                                                                                                                                                  |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing was refused, untried or cut off by a limit, and everything you asked to check holds; also when the file has no `#TRACE` and nothing was explored |
+| 1      | the file or an option has an error, or a contract can't be explored                                                                                      |
+| 2      | something was left out: an act whose number or text the rule leaves open, a duty with no deadline, or a step or moment that it did not try               |
+| 3      | it stopped at the limit on steps (100, or your `--max-depth`) or on positions (10,000, or your `--max-states`)                                           |
+| 4      | something you asked to check does not hold; for `--always`, the run that breaks it is printed                                                            |
+| 5      | nothing was refused, untried or cut off by a limit, but one of the checks can't be answered from the list                                                |
 
 If more than one is true, you get the first of 1, 4, 2, 3 and 5. So after a 4, look at the `Coverage:` line as well.
 
