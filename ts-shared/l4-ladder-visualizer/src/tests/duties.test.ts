@@ -4,11 +4,17 @@ import { describe, expect, it } from 'vitest'
 import type { DutyNode, DutyOwed, DutyStage, DutyTree } from 'jl4-client-rpc'
 import type { FunDecl as VizFunDecl, UBoolVar } from '@repo/viz-expr'
 import { makeClock } from '../lib/duties/clock.js'
-import { layoutDuties, paint } from '../lib/duties/duty-layout.js'
-import { dutyModel, holdsAt, stageAt } from '../lib/duties/duty-model.js'
+import { layoutDuties, paint, type Item } from '../lib/duties/duty-layout.js'
+import {
+  dutiesOf,
+  dutyModel,
+  holdsAt,
+  stageAt,
+} from '../lib/duties/duty-model.js'
 import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
 import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
 import type { LookBox, Measure } from '../lib/view/look.js'
+import { and, guard, or, ubool } from './fixtures.js'
 
 /** Monospaced: 7px a character. */
 const mono: Measure = (t) => t.length * 7
@@ -221,8 +227,8 @@ describe('a run followed through the tree', () => {
       id: ids++,
       of: null,
       lanes: [
-        { keyword: 'IF', condition: 'c', body: first },
-        { keyword: 'ELSE', condition: null, body: ends },
+        { keyword: 'IF', condition: 'c', ladder: null, body: first },
+        { keyword: 'ELSE', condition: null, ladder: null, body: ends },
       ],
     }
     const move = (site: number, at: number) => ({
@@ -259,8 +265,8 @@ describe('a run followed through the tree', () => {
       id: ids++,
       of: null,
       lanes: [
-        { keyword: 'IF', condition: 'c', body: only },
-        { keyword: 'ELSE', condition: null, body: ends },
+        { keyword: 'IF', condition: 'c', ladder: null, body: only },
+        { keyword: 'ELSE', condition: null, ladder: null, body: ends },
       ],
     }
     const paid = (at: number) => ({
@@ -303,6 +309,7 @@ describe('a run followed through the tree', () => {
     lanes: bodies.map((body, i) => ({
       keyword: i < bodies.length - 1 ? 'IF' : 'ELSE',
       condition: i < bodies.length - 1 ? `c${i}` : null,
+      ladder: null,
       body,
     })),
   })
@@ -328,6 +335,32 @@ describe('a run followed through the tree', () => {
     expect(paint(root, start!).shut).toEqual(new Set([`${root.id}/0`]))
     // without a word on it, it does not say that one of them does not hold
     expect(at()[0]!.lanes.has(root.id)).toBe(false)
+  })
+
+  it('has what the run says of the boxes of an IF, and what follows from the case', () => {
+    const root = cases(duty(0, 'Buyer'), duty(1, 'Buyer'), duty(2, 'Buyer'))
+    if (root.kind !== 'cases') throw new Error('no cases')
+    root.lanes[1]!.ladder = guard(or(1, [ubool(2, 1, 'a'), ubool(3, 2, 'b')]))
+    const at = (tests?: Record<string, boolean>[]) =>
+      dutyModel(
+        treeOf(root, [
+          stage({
+            at: 0,
+            cause: 'start',
+            owing: owes(1, 5),
+            way: { lane: 1, then: null, ...(tests ? { tests } : {}) },
+          }),
+        ])
+      ).stages[0]!.picture.boxes.get(root.id)
+    expect(at([{}, { 2: false, 3: true }])).toEqual(
+      new Map([
+        ['c0', false],
+        ['a', false],
+        ['b', true],
+      ])
+    )
+    // which of the two holds does not follow
+    expect(at()).toEqual(new Map([['c0', false]]))
   })
 
   it('takes no longer for a rule that starts again at once in several cases', () => {
@@ -457,15 +490,16 @@ describe('a run followed through the tree', () => {
     const outer = call('outer', inner)
     const other = call('other', duty(1, 'Tenant'))
     const both: DutyNode = { kind: 'all', id: ids++, parts: [outer, other] }
-    expect(missed(both, 0)).toEqual([inner.id, outer.id])
+    expect(missed(both, 0)).toEqual([inner.id, outer.id, both.id])
     // a ROR is breached once each alternative is
-    const any = call('any', {
+    const either: DutyNode = {
       kind: 'any',
       id: ids++,
       parts: [duty(0, 'Tenant'), duty(1, 'Tenant')],
-    })
+    }
+    const any = call('any', either)
     expect(missed(any, 0)).toEqual([])
-    expect(missed(any, 0, 1)).toEqual([any.id])
+    expect(missed(any, 0, 1)).toEqual([either.id, any.id])
     // one that is not written out, when nothing else says so
     const box: DutyNode = { kind: 'other', id: ids++, text: 'foldr both' }
     const only = dutyModel(
@@ -609,9 +643,15 @@ describe('the layout', () => {
               {
                 keyword: 'WHEN',
                 condition: 'JUST y',
+                ladder: null,
                 body: call('two', chain(2)),
               },
-              { keyword: 'OTHERWISE', condition: null, body: end() },
+              {
+                keyword: 'OTHERWISE',
+                condition: null,
+                ladder: null,
+                body: end(),
+              },
             ],
           },
         ],
@@ -648,6 +688,80 @@ describe('the layout', () => {
     }
   })
 
+  it('has an IF as a node: THEN to the right of it, ELSE down to the next or to what it says', () => {
+    const condition = and(1, [ubool(2, 1, 'a'), or(3, [ubool(4, 2, 'b')])])
+    const bodies = [duty(0, 'Tenant'), duty(1, 'Tenant'), breach()]
+    const draw = (of: string | null, [one, other]: [string, string]) => {
+      const root: DutyNode = {
+        kind: 'cases',
+        id: ids++,
+        of,
+        lanes: [
+          {
+            keyword: one,
+            condition: 'a AND b',
+            ladder: of === null ? guard(condition) : null,
+            body: bodies[0]!,
+          },
+          { keyword: one, condition: 'c', ladder: null, body: bodies[1]! },
+          { keyword: other, condition: null, ladder: null, body: bodies[2]! },
+        ],
+      }
+      const { items } = layoutDuties({
+        tree: treeOf(root, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      })
+      const tests = items.filter((i) => i.k === 'test')
+      const arrow = (lane: number, down: boolean) =>
+        items.find(
+          (i) =>
+            i.k === 'arrow' &&
+            i.id === root.id &&
+            i.lane === lane &&
+            i.down === down
+        ) as Item & { k: 'arrow' }
+      tests.forEach((t, i) => {
+        const on = arrow(i, false)
+        expect([on.side, on.x]).toEqual(['then', t.x + t.w])
+        const to = items.find((b) => b.id === bodies[i]!.id)!
+        expect(to.x).toBe(on.x + on.w + 1)
+        const down = arrow(i, true)
+        const next =
+          tests[i + 1] ?? items.find((b) => b.id === bodies[2]!.id && b !== t)!
+        expect([down.y, next.x]).toEqual([t.y + t.h, t.x])
+        expect(next.y).toBe(down.y + down.h + 1)
+      })
+      return {
+        tests,
+        down: arrow(0, true).side,
+        words: tests.map((t) =>
+          t.test.lines.map((l) => l.map((p) => p.text).join(' '))
+        ),
+      }
+    }
+    const ifs = draw(null, ['IF', 'ELSE'])
+    // a condition of several boxes is drawn in them, one box says it all
+    expect(ifs.words).toEqual([['IF'], ['IF c']])
+    expect(ifs.tests.map((t) => t.test.scene?.nodes.length)).toEqual([
+      2,
+      undefined,
+    ])
+    expect(ifs.down).toBe('else')
+    const whens = draw('x', ['WHEN', 'OTHERWISE'])
+    expect(whens.words).toEqual([['CONSIDER x', 'WHEN a AND b'], ['WHEN c']])
+    expect(whens.down).toBe('otherwise')
+    // one with no case yet is a box
+    const { items } = layoutDuties({
+      tree: treeOf({ kind: 'cases', id: ids++, of: 'x', lanes: [] }, []),
+      folded: new Set(),
+      when: 0,
+      measure: mono,
+    })
+    expect(items.map((i) => i.k)).toEqual(['box', 'arrow', 'label', 'end'])
+  })
+
   it('ends at the far right in the one FULFILLED of the whole contract, written or not', () => {
     const ended = (root: DutyNode) => {
       const { items, end } = layoutDuties({
@@ -664,7 +778,8 @@ describe('the layout', () => {
       return {
         id: end?.id,
         from: into.map((i) => i.id),
-        ends: items.filter((i) => i.k === 'end').length,
+        ends: items.filter((i) => i.k === 'end' && i.text.as === 'fulfilled')
+          .length,
       }
     }
     const bare = duty(0, 'Tenant')
@@ -684,12 +799,136 @@ describe('the layout', () => {
       parts: [duty(0, 'Tenant', { hence: end() }), duty(1, 'Tenant')],
     }
     expect(ended(all)).toEqual({ id: -1, from: [all.id], ends: 2 })
+    // the first row goes by the first THEN, which may be the end itself
+    const ifs = (then: DutyNode): DutyNode => ({
+      kind: 'cases',
+      id: ids++,
+      of: null,
+      lanes: [
+        { keyword: 'IF', condition: 'c', ladder: null, body: then },
+        { keyword: 'ELSE', condition: null, ladder: null, body: lest },
+      ],
+    })
+    const then = duty(0, 'Tenant')
+    expect(ended(ifs(then))).toEqual({ id: -1, from: [then.id], ends: 1 })
+    const at = end()
+    const at1 = ifs(at)
+    expect(ended(at1)).toEqual({ id: at.id, from: [at1.id], ends: 1 })
     // a BREACH leads nowhere, and a contract that is one has no other end
     const not = duty(0, 'Tenant', { hence: breach() })
-    expect(ended(not)).toEqual({ id: -1, from: [], ends: 2 })
-    expect(ended(breach())).toEqual({ id: undefined, from: [], ends: 1 })
+    expect(ended(not)).toEqual({ id: -1, from: [], ends: 1 })
+    expect(ended(breach())).toEqual({ id: undefined, from: [], ends: 0 })
     const only = end()
     expect(ended(only)).toEqual({ id: only.id, from: [], ends: 1 })
+  })
+
+  it('has one BREACH below the last node that can be breached with no LEST', () => {
+    /** The node it is below, by the arrow to it. */
+    const below = (root: DutyNode) => {
+      const { items, breach } = layoutDuties({
+        tree: treeOf(root, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      })
+      if (!breach) return undefined
+      const into = items.filter(
+        (i) =>
+          i.k === 'arrow' &&
+          i.down &&
+          i.y + i.h + 1 === breach.y &&
+          i.x > breach.x &&
+          i.x < breach.x + breach.w
+      )
+      expect(into.length).toBe(1)
+      for (const i of items)
+        if (
+          i !== breach &&
+          i.k !== 'arrow' &&
+          i.x < breach.x + breach.w &&
+          i.x + i.w > breach.x
+        )
+          expect(i.y + i.h <= breach.y || i.y >= breach.y + breach.h).toBe(true)
+      return into[0]!.id
+    }
+    const last = duty(1, 'Tenant', { hence: end() })
+    expect(below(duty(0, 'Tenant', { hence: last }))).toBe(last.id)
+    // where the last one has a LEST, the one before it that has none
+    const said = duty(1, 'Tenant', { lest: breach() })
+    const first = duty(0, 'Tenant', { hence: said })
+    expect(below(first)).toBe(first.id)
+    expect(below(said)).toBeUndefined()
+    // what follows on LEST may have none itself
+    const fine = duty(1, 'Tenant')
+    expect(below(duty(0, 'Tenant', { lest: fine }))).toBe(fine.id)
+    // to let a MAY go is no breach
+    expect(below(duty(0, 'Tenant', { modal: 'MAY' }))).toBeUndefined()
+    // a RAND as a whole, unless each part says so itself
+    const part = (lest: DutyNode | null) => duty(0, 'Tenant', { lest })
+    const both = (b: DutyNode): DutyNode => ({
+      kind: 'all',
+      id: ids++,
+      parts: [part(breach()), b],
+    })
+    const open = both(part(null))
+    expect(below(open)).toBe(open.id)
+    expect(below(both(part(breach())))).toBeUndefined()
+    // of an IF the first case that can be, also as what follows on LEST
+    const ifs = (then: DutyNode, other: DutyNode): DutyNode => ({
+      kind: 'cases',
+      id: ids++,
+      of: null,
+      lanes: [
+        { keyword: 'IF', condition: 'c', ladder: null, body: then },
+        { keyword: 'ELSE', condition: null, ladder: null, body: other },
+      ],
+    })
+    const [yes, no] = [part(null), part(null)]
+    expect(below(ifs(yes, no))).toBe(yes.id)
+    expect(below(ifs(part(breach()), no))).toBe(no.id)
+    expect(below(part(ifs(end(), no)))).toBe(no.id)
+    expect(below(ifs(end(), end()))).toBeUndefined()
+    // a rule that starts again is breached in any round
+    const round = duty(0, 'Tenant')
+    round.hence = { kind: 'again', id: ids++, rule: 7, name: 'r', args: [] }
+    expect(below(round)).toBe(round.hence.id)
+    expect(below(end())).toBeUndefined()
+  })
+
+  it('comes to the BREACH that is not written when no other says so', () => {
+    const at = (root: DutyNode, ...sites: number[]) =>
+      paint(
+        root,
+        dutyModel(
+          treeOf(root, [
+            stage({
+              at: 0,
+              cause: 'start',
+              owing: { all: [0, 1].map((s) => owes(s, 5)) },
+            }),
+            stage({
+              at: 6,
+              standing: 'breached',
+              moves: sites.map((site) => ({
+                site,
+                did: 'expired' as const,
+                to: dutiesOf(root).find((d) => d.site === site)!.lest
+                  ? ('lest' as const)
+                  : ('breach' as const),
+                at: 5,
+              })),
+            }),
+          ])
+        ).stages[1]!.picture,
+        true
+      ).unsaid
+    const parts = [duty(0, 'Tenant', { lest: breach() }), duty(1, 'Tenant')]
+    const all: DutyNode = { kind: 'all', id: ids++, parts }
+    expect(at(all, 0)).toBe(false)
+    expect(at(all, 1)).toBe(true)
+    // the one written in a part of a ROR is not that of the ROR
+    const any: DutyNode = { kind: 'any', id: ids++, parts }
+    expect(at(any, 0, 1)).toBe(true)
   })
 
   it('folds a call to one box, which then stands for its duties', () => {

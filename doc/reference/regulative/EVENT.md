@@ -95,6 +95,9 @@ In a `#TRACE` that starts at a date, `WAITUNTIL` takes a date: `WAITUNTIL (YMD 2
 
 Older files write it ``(`WAIT UNTIL` 10)``, with a space and backquotes. That spelling still works and means the same thing, with a warning that it has been renamed `WAITUNTIL`; see [Built-in functions](../builtins/README.md).
 
+In a `#TRACE`, the time needs no brackets, just as after `AT`: `WAITUNTIL start PLUS 5`.
+Anywhere else, such as in a `LIST` of events for `EVALTRACE`, put brackets around a time that is more than one name or number: `WAITUNTIL (start PLUS 5)`.
+
 ## EVENT as a type
 
 `EVENT` names the type of events as well as the function that makes one.

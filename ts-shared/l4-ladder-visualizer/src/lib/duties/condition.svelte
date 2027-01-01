@@ -4,7 +4,7 @@
 -->
 <script lang="ts">
   import type { Measure } from '../view/look.js'
-  import LookLayer from '../view/look-layer.svelte'
+  import Boxes from './boxes.svelte'
   import {
     CONDITION_SCALE,
     conditionScene,
@@ -30,14 +30,12 @@
   const one = $derived(c.as === 'box' ? tests?.get(c.id) : undefined)
 </script>
 
-{#snippet badge(value: boolean)}
-  <span class="badge"><Sign as={value ? 'yes' : 'no'} /></span>
-{/snippet}
-
 {#if c.as === 'box'}
-  <div class="box one" class:yes={one === true} class:no={one === false}>
+  <div class="one" class:yes={one === true} class:no={one === false}>
     <Lines lines={c.lines} />
-    {#if one !== undefined}{@render badge(one)}{/if}
+    {#if one !== undefined}<span class="badge"
+        ><Sign as={one ? 'yes' : 'no'} /></span
+      >{/if}
   </div>
 {:else if scene}
   <div
@@ -51,38 +49,7 @@
       style:height="{scene.height}px"
       style:transform="scale({CONDITION_SCALE})"
     >
-      <LookLayer {scene} />
-      {#each scene.nodes as n (n.id)}
-        {#if n.kind === 'leaf'}
-          <div
-            class="box"
-            class:yes={n.value === 'TrueV'}
-            class:no={n.value === 'FalseV'}
-            style:left="{n.x}px"
-            style:top="{n.y}px"
-            style:width="{n.w}px"
-            style:height="{n.h}px"
-          >
-            {#if n.pre}<div class="pre">{n.pre}</div>{/if}
-            {#each n.lines as line, i (i)}<div>{line}</div>{/each}
-            {#if n.value !== 'UnknownV'}{@render badge(
-                n.value === 'TrueV'
-              )}{/if}
-          </div>
-        {:else}
-          <div
-            class="chip"
-            style:left="{n.x}px"
-            style:top="{n.y}px"
-            style:width="{n.w}px"
-            style:height="{n.h}px"
-          >
-            {n.pattern}{n.binds ? ` ${n.binds}` : ''}{n.covers
-              ? ` · ${n.covers}`
-              : ''}
-          </div>
-        {/if}
-      {/each}
+      <Boxes {scene} />
     </div>
   </div>
 {/if}
@@ -104,20 +71,16 @@
     left: 0;
     top: 0;
   }
-  .box {
-    position: absolute;
+  .one {
+    position: relative;
     box-sizing: border-box;
-    padding: 8px;
+    padding: 6px 9px;
     font-size: 13px;
     line-height: 17px;
     white-space: nowrap;
     background: var(--box);
     border: 1px solid var(--boxl);
     border-radius: 7px;
-  }
-  .one {
-    position: relative;
-    padding: 6px 9px;
   }
   .yes {
     background: var(--yesbg);
@@ -126,11 +89,6 @@
   .no {
     background: var(--nobg);
     border-color: var(--no);
-  }
-  .pre {
-    font-size: 11px;
-    line-height: 14px;
-    color: var(--emut);
   }
   .badge {
     position: absolute;
@@ -150,19 +108,5 @@
   .badge :global(.sign) {
     width: 10px;
     height: 10px;
-  }
-  .chip {
-    position: absolute;
-    box-sizing: border-box;
-    display: flex;
-    align-items: center;
-    padding: 0 12px;
-    font-size: 12px;
-    font-weight: 600;
-    white-space: pre;
-    color: var(--case-ink);
-    background: var(--ed);
-    border: 1px solid var(--case);
-    border-radius: 13px;
   }
 </style>

@@ -1128,7 +1128,32 @@ directive = do
 -- a line that starts where they do is the next event: in
 -- @WAITUNTIL 17@ above a @PARTY@ line, the @PARTY@ line is no input.
 contractEvents :: AnnoParser [Expr Name]
-contractEvents = annoHole $ lmany (`blockElement` mkPos 1)
+contractEvents = annoHole $ lmany \ col -> waitUntilEvent col <|> blockElement col (mkPos 1)
+
+-- | @WAITUNTIL time@ as an event of a @#TRACE@, given the column where the
+-- events start. The time is any expression, as the one after the @AT@ of an
+-- event is: @WAITUNTIL Day (Sep 6 2026)@, @WAITUNTIL start PLUS 5@.
+--
+-- @WAITUNTIL@ is a function, not a keyword, and is applied like any other
+-- everywhere else. Here the line is an event, and no operator makes an event,
+-- so nothing after it can belong to anything but the time. With @OF@, or with
+-- nothing after it that belongs to this event, it is left to 'blockElement'.
+waitUntilEvent :: Pos -> Parser (Expr Name)
+waitUntilEvent col =
+  attachAnno $
+    App emptyAnno
+      <$> annoHole (try (hidden waitUntilWord <* lookAhead timeFollows))
+      <*> annoHole ((: []) <$> blockElement col (mkPos 1))
+  where
+    waitUntilWord = do
+      line <- currentLine
+      n <- name
+      guard (rawName n == NormalName "WAITUNTIL")
+      tok <- lookAhead anySingle
+      let here = tok.range.start
+      guard (here.line == unPos line || here.column > unPos col)
+      pure n
+    timeFollows = notFollowedBy (plainToken (TKeywords TKOf))
 
 -- | The expression of an @#ASSERT REFUSED@.
 --

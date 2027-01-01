@@ -4,7 +4,7 @@
   once; going through the run only recolours it (`paint`), and brings what it is about into view.
 
   Without a #TRACE the reader decides (`decide.ts`), as on the decision graph: a click on a duty
-  asks whether the party did it, a click on a case takes it, and a click on a rule that starts
+  asks whether the party did it, one on an IF whether it holds, and one on a rule that starts
   again goes round. Y / N / U, the arrow keys and ⌘Z / Ctrl+Z are the decision graph's too.
 -->
 <script module lang="ts">
@@ -42,9 +42,11 @@
   import '../view/pane.css'
   import { displayLabel as plain } from '../model/ladder-model.js'
   import AtBox from './at-box.svelte'
+  import { guardsOf, type Boxes } from './cases.js'
   import { makeClock } from './clock.js'
   import {
     answer,
+    answerBox,
     canPass,
     carried,
     decide,
@@ -62,6 +64,7 @@
     dutyModel,
     holdsAt,
     stageAt,
+    type NodeOf,
     type Picture,
   } from './duty-model.js'
   import DutyCard, { type Tone, type When } from './duty-card.svelte'
@@ -69,6 +72,7 @@
   import EndPill from './end-pill.svelte'
   import Lines from './lines.svelte'
   import Sign from './sign.svelte'
+  import Test from './test.svelte'
 
   let { tree, uri, file, onreveal, onpicktrace }: Props = $props()
 
@@ -100,6 +104,7 @@
     marks: new Map(),
     tests: new Map(),
     lanes: new Map(),
+    boxes: new Map(),
     about: [],
     loose: [],
     ends: new Set(),
@@ -112,8 +117,8 @@
   let past: readonly Answers[] = $state.raw([])
   /** What was answered last. */
   let last: number | undefined = $state()
-  /** The duty whose answers are open. */
-  let asked: number | undefined = $state()
+  /** The box whose answers are open, by its name (`boxesOf`). */
+  let asked: string | undefined = $state()
   const decided = $derived(
     deciding && !isNone(answers) ? decide(places, answers, last) : undefined
   )
@@ -142,6 +147,7 @@
     measure ? layoutDuties({ tree, folded, when, measure }) : undefined
   )
   const look = $derived(paint(tree.root, picture, standing?.as === 'breached'))
+  const settled = $derived(!!standing && standing.as !== 'open')
   /** What a breached contract ends in. */
   const breach = $derived(
     standing?.as === 'breached'
@@ -155,6 +161,14 @@
       : undefined
   )
   const duties = $derived(new Map(dutiesOf(tree.root).map((d) => [d.id, d])))
+  const guardAt = (i: { id: number; lane: number }) => {
+    const n = places.nodes.get(i.id)
+    return (n?.kind === 'cases' && guardsOf(n)[i.lane]) || null
+  }
+  const NO_BOXES: Boxes = new Map()
+  /** The contract came to these cases, in a run or as decided. */
+  const cameTo = (id: number) =>
+    (!!decided || tree.run !== null) && look.at.has(id)
 
   onMount(() => {
     measure = measureIn(root!)
@@ -237,10 +251,17 @@
     }
   }
 
-  /** Where a node of the tree is: its card or the folded call it is in, or its box. */
+  /** Where a node of the tree is: its card or the folded call it is in, or its box; of cases,
+   *  the first that can be the one. */
   const boxOf = (id: number) =>
     scene?.shows.get(id) ??
-    scene?.items.find((i) => i.id === id && (i.k === 'end' || i.k === 'box'))
+    scene?.items.find(
+      (i) =>
+        i.id === id &&
+        (i.k === 'end' ||
+          i.k === 'box' ||
+          (i.k === 'test' && !look.shut.has(`${id}/${i.lane}`)))
+    )
 
   /** What the stage is about. Once the contract is settled that is the end it came to, with
    *  what led there when there is room for both. */
@@ -250,12 +271,12 @@
       standing?.as === 'fulfilled'
         ? scene?.end
         : standing?.as === 'breached'
-          ? scene?.items.find(
+          ? (scene?.items.find(
               (i) =>
                 i.k === 'end' &&
                 i.text.as === 'breach' &&
                 look.reached.has(i.id)
-            )
+            ) ?? (look.unsaid ? scene?.breach : undefined))
           : undefined
     if (!end) return boxes
     const all = [...boxes, end]
@@ -275,11 +296,12 @@
     return w <= width - 40 && h <= room - 40 ? all : [end]
   }
 
+  type Place = Pick<Item, 'x' | 'y' | 'w' | 'h'>
   /** The view moved so that what the stage is about, or these boxes, are in it; nothing when
    *  they are already. */
   function seeing(
     v: Viewport,
-    boxes: readonly Item[] = subject(v.zoom)
+    boxes: readonly Place[] = subject(v.zoom)
   ): Viewport | undefined {
     if (!boxes.length) return undefined
     const x0 = Math.min(...boxes.map((b) => b.x)) * v.zoom
@@ -306,7 +328,7 @@
     return x === v.x && y === v.y ? undefined : { x, y, zoom: v.zoom }
   }
 
-  function follow(boxes?: readonly Item[]) {
+  function follow(boxes?: readonly Place[]) {
     const v = seeing(flow.getViewport(), boxes)
     if (!v) return
     moved = true
@@ -368,10 +390,16 @@
       change(answer(places, answers, id, to), id)
     }
   }
-  /** Take this case, or leave the cases open again. */
-  function take(id: number, lane: number) {
-    const taken = decided?.picture.lanes.get(id) === lane
-    change(answer(places, answers, id, taken ? null : lane), id)
+  /** Whether a box of an IF holds, as far as that is known. */
+  const holdsIn = (id: number, says: string): boolean | null =>
+    picture.boxes.get(id)?.get(says) ?? null
+  function sayBox(
+    at: { id: number; lane: number },
+    says: string,
+    holds: boolean | null
+  ) {
+    if (holds === holdsIn(at.id, says)) asked = undefined
+    else change(answerBox(places, answers, at, says, holds), at.id)
   }
   /** What was said of a duty the contract came to. */
   function saidOf(id: number): boolean | null {
@@ -379,18 +407,73 @@
     if (!d || !picture.marks.has(id)) return null
     return answers.sides.get(id) === sideOf(d, true)
   }
-  const askedDuty = $derived(
-    asked === undefined ? undefined : duties.get(asked)
+  /** What can be decided, each with the name it has on the page and where it is: `id` of a
+   *  duty, `id/lane/box` of a box of an IF. */
+  type Box = { readonly name: string } & Place
+  function boxesOf(i: Item): Box[] {
+    const { id, x, y, w, h } = i
+    if (i.k === 'card') return [{ name: `${id}`, x, y, w, h }]
+    const g = i.k === 'test' && guardAt(i)
+    if (i.k !== 'test' || !g) return []
+    const name = (box: number) => `${id}/${i.lane}/${box}`
+    const { scene, under } = i.test
+    return scene
+      ? scene.nodes.map((n) => ({
+          name: name(n.id),
+          x: x + n.x,
+          y: y + under + n.y,
+          w: n.w,
+          h: n.h,
+        }))
+      : [{ name: name(g.fn.body.id), x, y, w, h }]
+  }
+  /** What a box asks, what was said of it, and what an answer does. */
+  interface Question {
+    readonly duty?: NodeOf<'duty'>
+    readonly label: string
+    readonly was: boolean | null
+    readonly canDeny: boolean
+    readonly say: (to: boolean | null) => void
+  }
+  function questionOf(name: string): Question | undefined {
+    const [id, lane, box] = name.split('/').map(Number) as [number, ...number[]]
+    const duty = duties.get(id)
+    if (duty)
+      return {
+        duty,
+        label:
+          `${plain(duty.party)} DOES ${plain(duty.action)} ${duty.inputs.map(plain).join(' ')}`.trim(),
+        was: saidOf(id),
+        canDeny: canPass(duty),
+        say: (to) => say(id, to),
+      }
+    const says =
+      lane === undefined || box === undefined
+        ? undefined
+        : guardAt({ id, lane })?.says.get(box)
+    if (says === undefined) return undefined
+    const n = places.nodes.get(id)
+    return {
+      label:
+        n?.kind === 'cases' && n.of !== null
+          ? `CONSIDER ${plain(n.of)} WHEN ${says}`
+          : says,
+      was: holdsIn(id, says),
+      canDeny: true,
+      say: (to) => sayBox({ id, lane: lane! }, says, to),
+    }
+  }
+  const question = $derived(asked === undefined ? undefined : questionOf(asked))
+  const askedBox = $derived(
+    asked === undefined
+      ? undefined
+      : scene?.items
+          .filter((i) => i.id === parseInt(asked!))
+          .flatMap(boxesOf)
+          .find((b) => b.name === asked)
   )
-  const askedBox = $derived(asked === undefined ? undefined : boxOf(asked))
+  const ask = (name: string) => (asked = asked === name ? undefined : name)
 
-  /** The boxes that can be decided: `id` of a duty, `id/lane` of a case. */
-  const boxKey = (i: Item) =>
-    i.k === 'card'
-      ? `${i.id}`
-      : i.k === 'case'
-        ? `${i.id}/${i.lane}`
-        : undefined
   const ARROWS: Record<string, NavDirection> = {
     ArrowLeft: 'left',
     ArrowRight: 'right',
@@ -414,33 +497,33 @@
     const dir = ARROWS[e.key]
     if (dir) {
       e.preventDefault()
-      const boxes = (scene?.items ?? []).flatMap((i) => {
-        const id = boxKey(i)
-        return id === undefined
-          ? []
-          : [{ id, x: i.x, y: i.y, width: i.w, height: i.h, item: i }]
-      })
-      const next = boxes.find((b) => b.id === nextBox(boxes, on, dir))
+      const boxes = (scene?.items ?? []).flatMap(boxesOf)
+      const to = nextBox(
+        boxes.map((b) => ({ ...b, id: b.name, width: b.w, height: b.h })),
+        on,
+        dir
+      )
+      const next = boxes.find((b) => b.name === to)
       if (!next) return
       root
-        ?.querySelector<HTMLElement>(`[data-box="${next.id}"]`)
+        ?.querySelector<HTMLElement>(`[data-box="${next.name}"]`)
         ?.focus({ preventScroll: true })
-      follow([next.item])
+      follow([next])
       return
     }
-    const id =
-      asked ?? (on !== undefined && !on.includes('/') ? Number(on) : undefined)
-    if (id === undefined) return
+    const name = asked ?? on
+    const q = name === undefined ? undefined : questionOf(name)
+    if (!q) return
     const k = e.key.toLowerCase()
     if (k === 'y' || k === 'n' || k === 'u') {
       e.preventDefault()
-      say(id, k === 'u' ? null : k === 'y')
+      if (k !== 'n' || q.canDeny) q.say(k === 'u' ? null : k === 'y')
     } else if (
       (e.key === 'Enter' || e.key === ' ') &&
-      (e.target as HTMLElement).dataset.box === `${id}`
+      (e.target as HTMLElement).dataset.box === name
     ) {
       e.preventDefault()
-      asked = asked === id ? undefined : id
+      ask(name!)
     }
   }
 
@@ -508,20 +591,30 @@
   }
   /** An arrow the contract went along, or one it did not. */
   function wayOf(i: Item & { k: 'arrow' | 'label' }): string {
-    const { side } = i
+    const { side, lane } = i
     if (look.off.has(i.id)) return 'off'
-    // from a group, a call or a box: only what leads to the end of the contract does
-    if (side === 'hence' && !duties.has(i.id))
-      return standing?.as === 'fulfilled'
-        ? 'yes'
-        : standing?.as === 'breached'
-          ? 'off'
-          : ''
-    if (typeof side === 'number')
-      return look.shut.has(`${i.id}/${side}`) ? 'off' : ''
+    if (lane !== undefined) {
+      const then = side === 'then'
+      if (then ? picture.lanes.get(i.id) === lane : isPast(i.id, lane))
+        return cameTo(i.id) ? 'yes' : ''
+      const n = places.nodes.get(i.id)
+      const to = n?.kind === 'cases' ? [...n.lanes.keys()] : []
+      // none of the cases it leads to can be the one
+      return to
+        .filter((l) => (then ? l === lane : l > lane))
+        .every((l) => look.shut.has(`${i.id}/${l}`))
+        ? 'off'
+        : ''
+    }
+    // from a group, a call or a box: only what leads to an end of the contract does
+    if (!duties.has(i.id)) {
+      if (side === 'hence' && standing?.as === 'fulfilled') return 'yes'
+      if (side === 'lest' && look.unsaid && look.lost.has(i.id)) return 'no'
+      return settled ? 'off' : ''
+    }
     const mark = picture.due.has(i.id) ? undefined : picture.marks.get(i.id)
     if (!mark) return ''
-    if (mark.to !== side) return 'off'
+    if ((mark.to === 'breach' ? 'lest' : mark.to) !== side) return 'off'
     return mark.as === 'missed' ? 'no' : 'yes'
   }
 
@@ -529,7 +622,7 @@
     const d = duties.get(id)
     if (e.metaKey || e.ctrlKey) {
       if (d && d.line !== null) onreveal?.(d.line, d.file ?? uri)
-    } else if (deciding) asked = asked === id ? undefined : id
+    } else if (deciding) ask(`${id}`)
   }
   const said = (id: number) => {
     const s = saidOf(id)
@@ -539,6 +632,24 @@
   const trace = $derived(tree.traces.find((t) => t.index === tree.run?.index))
   const place = (line: number | null | undefined) =>
     line == null ? file : `${file}:${line}`
+  /** The contract went on from this case to the one after it: none so far is the one. */
+  const isPast = (id: number, lane: number) => {
+    for (let i = 0; i <= lane; i++)
+      if (!look.shut.has(`${id}/${i}`)) return false
+    return true
+  }
+  /** The contract did not come to this case: one before it is the one. */
+  const isLeft = (i: Item & { k: 'test' }) =>
+    look.off.has(i.id) || i.lane > (picture.lanes.get(i.id) ?? Infinity)
+  /** The contract came to this case: no case before it is the one. */
+  const isLit = (i: Item & { k: 'test' }) =>
+    cameTo(i.id) && isPast(i.id, i.lane - 1)
+  /** It waits for the reader to say whether this case is the one. */
+  const isNow = (i: Item & { k: 'test' }) =>
+    deciding &&
+    isLit(i) &&
+    !picture.lanes.has(i.id) &&
+    !look.shut.has(`${i.id}/${i.lane}`)
   const isCall = (id: number) => scene?.calls.has(id) ?? false
   type Panel = Item & { k: 'panel' }
   const panelTone = (p: Panel) =>
@@ -680,8 +791,11 @@
                     ? wayOf(i) === 'off'
                     : i === scene.end
                       ? standing?.as === 'breached'
-                      : look.off.has(i.id) ||
-                        (i.k === 'case' && look.shut.has(`${i.id}/${i.lane}`))}
+                      : i === scene.breach
+                        ? settled && !look.unsaid
+                        : i.k === 'test'
+                          ? isLeft(i)
+                          : look.off.has(i.id)}
                   style:left="{i.x}px"
                   style:top="{i.y}px"
                   style:width="{i.w}px"
@@ -697,8 +811,8 @@
                       aria-label={deciding
                         ? `${i.card.label}, ${said(i.id)}`
                         : undefined}
-                      aria-expanded={deciding ? asked === i.id : undefined}
-                      data-box={boxKey(i)}
+                      aria-expanded={deciding ? asked === `${i.id}` : undefined}
+                      data-box={i.id}
                       onclick={(e) => onduty(e, i.id)}
                     >
                       <DutyCard
@@ -715,28 +829,32 @@
                       text={i.text}
                       reached={standing && i === scene.end
                         ? standing.as === 'fulfilled'
-                        : look.reached.has(i.id)}
+                        : i === scene.breach
+                          ? look.unsaid
+                          : look.reached.has(i.id)}
                     />
                   {:else if i.k === 'label'}
                     {@const way = wayOf(i)}
                     <span class="way {way === 'off' ? '' : way}">{i.side}</span>
                   {:else if i.k === 'word'}
                     <span class="join">{i.text}</span><span class="rule"></span>
-                  {:else if i.k === 'case'}
-                    {#if deciding}
-                      {@const taken = picture.lanes.get(i.id) === i.lane}
-                      <button
-                        type="button"
-                        class="chip"
-                        class:taken
-                        aria-pressed={taken}
-                        data-box={boxKey(i)}
-                        onclick={() => take(i.id, i.lane)}
-                        ><Lines lines={i.lines} /></button
-                      >
-                    {:else}
-                      <div class="chip"><Lines lines={i.lines} /></div>
-                    {/if}
+                  {:else if i.k === 'test'}
+                    <Test
+                      test={i.test}
+                      guard={guardAt(i)}
+                      boxes={picture.boxes.get(i.id) ?? NO_BOXES}
+                      lit={isLit(i)}
+                      now={isNow(i)}
+                      done={picture.lanes.has(i.id)}
+                      {measure}
+                      ask={deciding
+                        ? {
+                            name: (box) => `${i.id}/${i.lane}/${box}`,
+                            open: asked,
+                            onask: ask,
+                          }
+                        : undefined}
+                    />
                   {:else if i.k === 'box'}
                     {@const here = decided?.again.has(i.id) ?? false}
                     {@const acts = i.as === 'folded' || here}
@@ -780,10 +898,6 @@
                           /></svg
                         >
                       </button>
-                    {:else if i.name.length}
-                      <div class="heading">
-                        <span><Lines lines={i.name} /></span>
-                      </div>
                     {/if}
                   {/if}
                 </div>
@@ -791,36 +905,35 @@
             {/each}
           </div>
         </ViewportPortal>
-        {#if askedDuty && askedBox}
-          {@const d = askedDuty}
-          {@const was = saidOf(d.id)}
-          {@const inputs = d.inputs.map(plain).join(' ')}
+        {#if question && askedBox}
+          {@const { duty, label, was, canDeny, say } = question}
           <AtBox box={askedBox} {width} {height}>
-            <Popover
-              label={`${plain(d.party)} DOES ${plain(d.action)} ${inputs}`.trim()}
-            >
+            <Popover {label}>
               {#snippet title()}
-                {plain(d.party)} <span class="does">DOES</span>
-                {plain(d.action)}
-                {#if inputs}<span class="inputs">{inputs}</span>{/if}
+                {#if duty}
+                  {@const inputs = duty.inputs.map(plain).join(' ')}
+                  {plain(duty.party)} <span class="does">DOES</span>
+                  {plain(duty.action)}
+                  {#if inputs}<span class="inputs">{inputs}</span>{/if}
+                {:else}{label}{/if}
               {/snippet}
               <div class="answers">
                 <button
                   type="button"
                   aria-pressed={was === true}
-                  onclick={() => say(d.id, true)}>Yes <kbd>Y</kbd></button
+                  onclick={() => say(true)}>Yes <kbd>Y</kbd></button
                 >
-                {#if canPass(d)}
+                {#if canDeny}
                   <button
                     type="button"
                     aria-pressed={was === false}
-                    onclick={() => say(d.id, false)}>No <kbd>N</kbd></button
+                    onclick={() => say(false)}>No <kbd>N</kbd></button
                   >
                 {/if}
                 <button
                   type="button"
                   aria-pressed={was === null}
-                  onclick={() => say(d.id, null)}>Not sure</button
+                  onclick={() => say(null)}>Not sure</button
                 >
               </div>
             </Popover>
@@ -1001,45 +1114,12 @@
     height: 1px;
     background: var(--eline);
   }
-  .chip {
-    height: 100%;
-    box-sizing: border-box;
-    padding: 6px 12px;
-    line-height: 17px;
-    color: var(--case-ink);
-    background: var(--ed);
-    border: 1px solid var(--case);
-    border-radius: 14px;
-  }
-  button.chip {
-    width: 100%;
-    margin: 0;
-    font: inherit;
-    line-height: 17px;
-    text-align: left;
-    pointer-events: all;
-    cursor: pointer;
-  }
-  button.chip:hover {
-    box-shadow: inset 0 0 0 1px var(--case);
-  }
-  .chip.taken {
-    color: var(--oncase);
-    background: var(--case);
-  }
-  .chip.taken :global(*) {
-    color: inherit;
-  }
   .group {
     height: 100%;
     box-sizing: border-box;
     background: var(--grp);
     border: 1px solid var(--eline);
     border-radius: 10px;
-  }
-  .group.cases {
-    background: var(--casebg);
-    border-color: color-mix(in srgb, var(--case) 50%, transparent);
   }
   .group.call {
     background: none;

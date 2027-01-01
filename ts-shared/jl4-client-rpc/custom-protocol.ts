@@ -741,6 +741,16 @@ export interface DutyClause {
   within: string | null
 }
 
+/** A case of an IF, a BRANCH or a CONSIDER. */
+export interface DutyLane {
+  keyword: string
+  /** An IF's condition, or a WHEN's pattern, as written. */
+  condition: string | null
+  /** An IF's condition as a decision graph, when it can be drawn as one. */
+  ladder: VizFunDecl | null
+  body: DutyNode
+}
+
 export type DutyNode = { id: number } & (
   | { kind: 'all'; parts: DutyNode[] }
   | { kind: 'any'; parts: DutyNode[] }
@@ -748,7 +758,7 @@ export type DutyNode = { id: number } & (
       kind: 'cases'
       /** What a CONSIDER considers. */
       of: string | null
-      lanes: { keyword: string; condition: string | null; body: DutyNode }[]
+      lanes: DutyLane[]
     }
   | ({
       kind: 'duty'
@@ -786,8 +796,12 @@ export type DutyOwing = DutyOwed | { all: DutyOwing[] } | { any: DutyOwing[] }
 
 /** Which case holds of each IF, BRANCH or CONSIDER that a contract comes to before the first
  *  duties on each way: through the parts of a RAND or a ROR; by this lane, and on; or null, for
- *  nothing to say. A call is no step of it. */
-export type DutyWay = DutyWay[] | { lane: number; then: DutyWay } | null
+ *  nothing to say. A call is no step of it. `tests`: for each lane as far as this one, what the
+ *  boxes of its decision graph came to, by their ids, where the lane taken does not say it. */
+export type DutyWay =
+  | DutyWay[]
+  | { lane: number; then: DutyWay; tests?: Record<string, boolean>[] }
+  | null
 
 /** What an obligation made of an event. */
 export interface DutyMove {

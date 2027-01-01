@@ -109,9 +109,9 @@ Open an L4 file with boolean rules, look for the _Decision graph_ codelens above
 
 ### Duty tree
 
-Open an L4 file with a contract, a rule that gives a `DEONTIC`, and click the _Duty tree_ codelens above the rule. Each duty is a card with its `PARTY`, what they `MUST`, `MAY` or `MUST NOT` do, its `PROVIDED` drawn as a decision graph, and its `WITHIN`. An arrow to the right leads to the `HENCE`, an arrow down to the `LEST`. At the far right is the `FULFILLED` of the whole contract, filled once it is reached.
+Open an L4 file with a contract, a rule that gives a `DEONTIC`, and click the _Duty tree_ codelens above the rule. Each duty is a card with its `PARTY`, what they `MUST`, `MAY` or `MUST NOT` do, its `PROVIDED` drawn as a decision graph, and its `WITHIN`. An arrow to the right leads to the `HENCE`, an arrow down to the `LEST`. An `IF` is a box of its own: an arrow to the right leads to the `THEN`, an arrow down to the `ELSE`. The cases of a `BRANCH` or a `CONSIDER` stand one below another in the same way. At the far right is the `FULFILLED` of the whole contract, and below its last duty the `BREACH` of one that has no `LEST`. Each is filled once it is reached.
 
-Click a duty and answer _Yes_ or _No_, or press `Y` or `N`, to see what follows from it. Click a case to take it. _Undo_ and _Reset_ work as in the decision graph.
+Click a duty and answer _Yes_ or _No_, or press `Y` or `N`, to see what follows from it. Answer an `IF` or a `WHEN` the same way. _Undo_ and _Reset_ work as in the decision graph.
 
 The tree is drawn again as you edit. When it cannot be drawn, the tab says why in its place.
 
