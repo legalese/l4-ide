@@ -51,7 +51,7 @@ import Data.Foldable (toList)
 import Data.List (zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust, listToMaybe, mapMaybe)
+import Data.Maybe (isJust, mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -1391,10 +1391,7 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
         -- through @__l4_rat_cmp@. Without this, the body's @x AT
         -- LEAST y@ compares rational-pool indices as raw f64 and
         -- almost always returns FALSE.
-        case mL4Ty of
-          Just l4Ty -> modify' $ \s -> s
-            { bindingL4Types = Map.insert name l4Ty s.bindingL4Types }
-          Nothing -> pure ()
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
         pure (name, nativeVal, paramTy)
 
     -- Bind list element types where known
@@ -1517,10 +1514,7 @@ lowerDecide (MkDecide _ typeSig appForm body) = do
         -- L4 type recorded here the check fails for prelude helpers
         -- (whose param types are absent from the main module's
         -- 'InfoMap').
-        case mL4Ty of
-          Just l4Ty -> modify' $ \s -> s
-            { bindingL4Types = Map.insert name l4Ty s.bindingL4Types }
-          Nothing -> pure ()
+        modify' $ \s -> s { bindingL4Types = Map.alter (const mL4Ty) name s.bindingL4Types }
         pure (name, nativeVal, paramTy)
     forM_ (zip nativeArgs listElemTys) $ \((name, _, _), mElemTy) -> do
       case mElemTy of
@@ -3268,7 +3262,7 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
     [] | shouldLift -> do
       funcN <- localSymbolFor (appFormHead' appForm)
       captured <- capturesOf (Set.singleton name) body
-      extraParams <- mapM (capturedParam (appFormHead' appForm) (listToMaybe (givenSigParams ts))) captured
+      extraParams <- mapM (capturedParam (appFormHead' appForm)) captured
       let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
       modify' $ \s -> s
@@ -3304,7 +3298,7 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
     _ -> do
       funcN <- localSymbolFor (appFormHead' appForm)
       captured <- capturesOf (Set.fromList (name : map resolvedName params)) body
-      extraParams <- if null (givenSigParams ts) then pure [] else mapM (capturedParam (appFormHead' appForm) (listToMaybe (givenSigParams ts))) captured
+      extraParams <- if null (givenSigParams ts) then pure [] else mapM (capturedParam (appFormHead' appForm)) captured
       let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
 
@@ -3441,19 +3435,14 @@ givenSigParams :: TypeSig Resolved -> [OptionallyTypedName Resolved]
 givenSigParams (MkTypeSig _ (MkGivenSig _ ps) _) = ps
 
 -- | The parameter by which a lifted helper is handed a name of the enclosing
--- scope, with the type that the name has there: a comparison goes by it. An
--- input that is a record, a list or a MAYBE takes the type of the helper's own
--- first input, @like@: EQUALS of two of them is not right in compiled rules yet,
--- and where the types differ it stops, which is better than a wrong answer. A
--- name of no recorded type has none, and comparing it is refused.
-capturedParam :: Resolved -> Maybe (OptionallyTypedName Resolved) -> Text -> LowerM (OptionallyTypedName Resolved)
-capturedParam headRes like name = do
+-- scope, with the type that the name has there: a comparison goes by it. A name
+-- of any type but those of 'hasScalarType' has none, and comparing it in the
+-- helper is refused, since EQUALS is not right for the others in compiled rules.
+capturedParam :: Resolved -> Text -> LowerM (OptionallyTypedName Resolved)
+capturedParam headRes name = do
   recorded <- gets (Map.lookup name . (.bindingL4Types))
   comparable <- maybe (pure False) hasScalarType recorded
-  let ty | comparable = recorded
-         | otherwise  = recorded >>= \own -> maybe (Just own) typeOf like
-      typeOf (MkOptionallyTypedName _ _ mTy _) = mTy
-  pure (MkOptionallyTypedName emptyAnno (renameResolved name headRes) ty Nothing)
+  pure (MkOptionallyTypedName emptyAnno (renameResolved name headRes) (if comparable then recorded else Nothing) Nothing)
 
 -- | A type that two values can be compared by: a builtin scalar or a declared
 -- enum, and not a type variable.

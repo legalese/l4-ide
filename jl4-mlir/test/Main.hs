@@ -453,6 +453,7 @@ main = do
     , test "same-arity overloads → distinct symbols" testOverloadSameArityDispatch
     , test "local WHERE helpers → distinct symbols"  testLocalHelperDistinctSymbols
     , test "WHERE definitions → each after what it uses"  testLocalDefinitionOrder
+    , test "EQUALS of two lists in a helper → supported:false"  testListEqualsInHelper
     , test "unsupported helper → caller unsupported" testDiagnosticPropagatesToCaller
     , test "NUMBER == (InfoMap miss) → __l4_rat_cmp" testNumberCmpInfoMapMiss
     , test "STRING == (InfoMap miss) → __l4_str_eq"  testStringEqInfoMapMiss
@@ -2056,6 +2057,30 @@ testLocalDefinitionOrder = do
         "\n    expected no call to a value, and outer with two parameters. calls: "
           <> show calls <> ", parameters: " <> show params
       pure ok
+
+-- | A helper that is handed two lists and compares them is refused: with the
+-- type of its own first input, a STRING, it compared them as texts.
+testListEqualsInHelper :: IO Bool
+testListEqualsInHelper = do
+  let src = T.unlines
+        [ "@export Compares two inputs in a helper"
+        , "GIVEN l IS A LIST OF NUMBER"
+        , "      m IS A LIST OF NUMBER"
+        , "GIVETH A BOOLEAN"
+        , "`same` l m MEANS `are they` \"late\""
+        , "  WHERE"
+        , "    GIVEN word IS A STRING"
+        , "    GIVETH A BOOLEAN"
+        , "    `are they` word MEANS l EQUALS m"
+        ]
+  case schemaWithDiagnostics src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck failed: " <> show errs
+      pure False
+    Right json | T.isInfixOf "\"supported\":false" json -> pure True
+               | otherwise -> do
+      putStrLn $ "\n    expected a refusal. got:\n    " <> T.unpack (T.take 700 json)
+      pure False
 
 -- | An exported function that transitively calls an unsupported HELPER must
 -- itself be marked @supported: false@ — call-graph diagnostic propagation.
