@@ -59,8 +59,10 @@
 #   ROR_LAWS is the folder of the tests (it holds run.py) and ROR_END the model that they compare `l4` with.
 #   Both are kept outside this repository. With neither set the step is skipped, and the summary says so;
 #   with one of them, or a path that is not there, it FAILS. It runs some 7,300 cases through a copy of
-#   this worktree's `l4` after the suites (under four minutes on nye at a load of 20, 2027-01-02). An `l4` from before
-#   the rule fails it, as it should, so set them only on a branch that builds the rule.
+#   this worktree's `l4` after the suites (4 to 8 minutes on nye at a load of 11 to 23, 2027-01-02). An `l4` from
+#   before the rule fails it, as it should, so set them only on a branch that builds the rule.
+#   Green does not mean that all of OR1 is met: the tests look at what `l4 run` prints, and not at an answer that only
+#   an IF, an #ASSERT, `l4 batch` or an export reads (OR1, condition 1). Their README lists that, and what they assume.
 #
 # WHAT IT DOES NOT CHECK — stated because a green run must not be mistaken for
 # CI. See the memory note "local gate is not CI".
@@ -84,7 +86,7 @@ while [ $# -gt 0 ]; do
     --quick) QUICK=1; shift ;;
     --serial) SERIAL=1; shift ;;
     --base)  BASE="${2:-}"; [ -n "$BASE" ] || { echo "--base needs a ref" >&2; exit 2; }; shift 2 ;;
-    -h|--help) sed -n '3,54p' "$0"; exit 0 ;;
+    -h|--help) sed -n '3,/^# WHAT IT DOES NOT CHECK/p' "$0" | sed '$d'; exit 0 ;;
     -*) echo "unknown flag: $1" >&2; exit 2 ;;
     *)  [ -z "$WT" ] || { echo "give exactly one worktree path" >&2; exit 2; }; WT="$1"; shift ;;
   esac
@@ -532,16 +534,17 @@ elif [ ! -f "${ROR_LAWS:-}/run.py" ] || [ ! -x "${ROR_END:-}" ]; then
 elif [ "$HAVE_DOCS_L4" != 1 ]; then
   RESULTS+=("FAIL  laws of ROR and RAND: no built l4 to copy"); FAILED=1
 else
-  export ROR_END
   for laws_mode in control quick; do
     mkdir -p "$PROBEDIR/laws-$laws_mode"
     step "laws of ROR and RAND, $laws_mode (this worktree's l4)" \
       env L4="$DOCS_BIN/l4" LAWS_WORK="$PROBEDIR/laws-$laws_mode" python3 -I "$ROR_LAWS/run.py" "$laws_mode"
   done
+  # Which tests and which model: a model built before the tests were changed would hold l4 to an older rule.
   if LAWS_AT=$(git -C "$ROR_LAWS" log -1 --format='%h of %cs' -- . 2>/dev/null) && [ -n "$LAWS_AT" ]; then
-    git -C "$ROR_LAWS" diff --quiet HEAD -- . || LAWS_AT="$LAWS_AT, with changes not committed"
+    [ -z "$(git -C "$ROR_LAWS" status --porcelain -- .)" ] || LAWS_AT="$LAWS_AT, with changes not committed"
   else LAWS_AT="a folder that is not in a git history"; fi
   note "the laws are those of $LAWS_AT"
+  note "the model is ROR_END, git hash $(git hash-object "$ROR_END" | cut -c1-12), written $(date -r "$ROR_END" '+%Y-%m-%d %H:%M')"
 fi
 
 # ---------------------------------------------------------------- hygiene
