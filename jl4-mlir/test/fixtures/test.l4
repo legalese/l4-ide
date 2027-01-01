@@ -617,6 +617,38 @@ GIVETH A NUMBER
 
 #ASSERT `used above its definition` 3 EQUALS 803
 
+@export A helper that compares two inputs of the rule, and takes a STRING itself
+GIVEN n IS A NUMBER
+      k IS A NUMBER
+GIVETH A NUMBER
+`compared in a helper` n k MEANS outer "late"
+  WHERE
+    GIVEN word IS A STRING
+    GIVETH A NUMBER
+    outer word MEANS inner word
+    GIVEN word IS A STRING
+    GIVETH A NUMBER
+    inner word MEANS IF n EQUALS k THEN 1 ELSE IF n EQUALS next THEN 3 ELSE 2
+    next MEANS k PLUS 1
+
+@export A helper called where another name is spelled as the input that it uses
+GIVEN n IS A NUMBER
+      k IS A NUMBER
+GIVETH A NUMBER
+`a nearer name of the same spelling` n k MEANS
+  CONSIDER JUST k
+  WHEN JUST n THEN `plus a hundred times n` 1
+  WHEN NOTHING THEN 0
+  WHERE
+    GIVEN x IS A NUMBER
+    GIVETH A NUMBER
+    `plus a hundred times n` x MEANS x PLUS 100 TIMES n
+
+#ASSERT `compared in a helper` 2 (-5) EQUALS 2
+#ASSERT `compared in a helper` 7 7 EQUALS 1
+#ASSERT `compared in a helper` 2 1 EQUALS 3
+#ASSERT `a nearer name of the same spelling` 7 3 EQUALS 701
+
 §§ `Ticket tests`
 
 #ASSERT `tickets available` `small vip order`
