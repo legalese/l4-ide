@@ -37,10 +37,11 @@ A list that is an input, a field, worked out or defined in a `WHERE` is not draw
 A list of more than six items shows its first five and _and N more_.
 Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.
 The picture is not fitted again when a list opens or shuts: it is moved to keep the list where it was on the screen.
-Hover text, the title of the answer's popover and the screen-reader label give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
+Hover text, the title of the answer's popover, the screen-reader label and the _Interview_'s question give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
 Under `NOT` the group sits inside the group with the small circle.
-The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
-A leaf without a `phrase` is drawn as before.
+The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`) and on a box the _Interview_ asks, a note on what to say: the box keeps its label, its atom and its answers.
+A leaf without a `phrase` shows its label.
+Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan does not.
 
 A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.
 

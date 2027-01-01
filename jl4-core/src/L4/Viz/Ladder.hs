@@ -179,7 +179,8 @@ data VizState = MkVizState
   , missingCases   :: MissingCases
   , openCalls      :: !Bool
     -- ^ the editor's drawing: a call of a boolean rule of the module is drawn
-    -- open ('openCall'), and a call is labelled as written
+    -- open ('openCall'), a call is labelled as written, and a call of @elem@
+    -- says its phrase ('callPhrase')
   , callees        :: StrictMap.Map L4.Syntax.Unique Callee
   , imported       :: StrictMap.Map L4.Syntax.Unique Callee
     -- ^ the rules of the modules this one imports ('importedCallees'), drawn
@@ -605,6 +606,10 @@ data Callee = MkCallee
   , body   :: Expr Resolved
     -- ^ its types read with its own module's substitution, so that they read
     -- the same in a drawing of another module's rule
+  , written :: Expr Resolved
+    -- ^ the body, its types not read, for what it says ('memberPhrase'): no
+    -- text shows them, and reading those of a long list takes a hundred times
+    -- as long as its text
   , returnsBoolean :: Bool
   }
 
@@ -613,8 +618,17 @@ data Callee = MkCallee
 -- own drawing has.
 calleesOf :: NormalizedUri -> TC.Substitution -> Module Resolved -> StrictMap.Map L4.Syntax.Unique Callee
 calleesOf uri subst = StrictMap.fromList . foldTopLevelDecides \ (MkDecide _ _ form@(MkAppForm _ n args _) body0) ->
-  let body = carameliseExpr (TC.applyFinalSubstitution subst uri (either (const body0) id (Transform.inlineLetsForViz body0)))
-  in [(getUnique n, MkCallee form (map getUnique args) body (booleanTyped (getAnno body)))]
+  let readThrough = either (const body0) id (Transform.inlineLetsForViz body0)
+      body = carameliseExpr (TC.applyFinalSubstitution subst uri readThrough)
+  in [ ( getUnique n
+       , MkCallee
+           { form
+           , params = map getUnique args
+           , body
+           , written = carameliseExpr readThrough
+           , returnsBoolean = booleanTyped (getAnno body)
+           }
+       ) ]
 
 -- | The rules of the modules a file imports ('calleesOf' each), by module
 -- name: a call of one is drawn open as a call of a rule of the file is. The
@@ -868,7 +882,7 @@ memberPhrase callees = \case
           App _ (Ref _ u _) []
             | Just callee <- StrictMap.lookup u callees
             , null callee.params
-            , List _ es@(_ : _) <- callee.body -> (Just (asWritten l), Just (map asWritten es))
+            , List _ es@(_ : _) <- callee.written -> (Just (asWritten l), Just (map asWritten es))
           _ -> (Just (asWritten l), Nothing)
     in Just (VizExpr.MkMemberPhrase {member = asWritten x, words = elemWords, list, items})
   _ -> Nothing
@@ -1460,8 +1474,8 @@ leafWithLabel shown expr = do
   functionName <- use #functionName
   label <- shown
   let atomId = generateAtomId functionName (prettyLayout expr) refs
-  callees <- use #callees
-  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing (memberPhrase callees expr)
+  phrase <- callPhrase expr
+  pure $ VizExpr.UBoolVar vid (VizExpr.MkName uniq label) UnknownV False atomId Nothing phrase
 
 -- | A call's label: as written in the editor's drawing ('callAsWritten'),
 -- printed otherwise.
@@ -1470,6 +1484,16 @@ callLabel e = do
   open <- use #openCalls
   callees <- use #callees
   pure (if open then callAsWritten callees e else prettyLayout e)
+
+-- | What a call of the prelude's @elem@ says ('memberPhrase'), in the editor's
+-- drawing only. The service sends its ladder to callers who may ask a rule but
+-- not read its file, and the items of a list that has a name are in the body
+-- of another rule, which that ladder leaves out.
+callPhrase :: Expr Resolved -> Viz (Maybe VizExpr.MemberPhrase)
+callPhrase e = do
+  open <- use #openCalls
+  callees <- use #callees
+  pure (if open then memberPhrase callees e else Nothing)
 
 ------------------------------------------------------
 -- Name helpers

@@ -146,6 +146,7 @@ data IRExpr
 -- @phrase@, present only when there is one: the box is still the call, with
 -- its own label and atom, and its answer is the call's. The viewer draws the
 -- phrase in its place and never asks, evaluates or gives an id to what is in it.
+-- Only the editor's drawing has it, not the ladder the service sends.
 data MemberPhrase = MkMemberPhrase
   { member :: Text
     -- ^ the first argument as written, on one line

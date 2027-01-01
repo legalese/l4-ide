@@ -1,24 +1,29 @@
 {-# LANGUAGE OverloadedRecordDot #-}
 -- | A call of the prelude's @elem@ is drawn as one box that says what it asks as a
 -- phrase: the member, "is one of", and the list or its items. The wire carries
--- the phrase as a note on the call's box (@phrase@), which is still the call:
--- its label and its atom are what they were, so the query plan, the form and
--- the service see no change. Both editor ladders (the language server's and the
--- browser's) carry it alike.
+-- the phrase as a note on the call's box (@phrase@), which is still the call,
+-- with the call's label and atom. Both editor ladders (the language server's
+-- and the browser's) carry it alike. The service's ladder does not: the items
+-- of a named list are in the body of another rule, which that ladder leaves
+-- out.
 module ElemPhraseLadderSpec (spec) where
 
+import Control.Exception (evaluate)
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Key as Key
 import qualified Data.Aeson.KeyMap as KeyMap
 import Data.ByteString.Lazy (toStrict)
 import Data.Foldable (for_)
+import Data.Maybe (fromMaybe)
 import qualified Data.Set as Set
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 import qualified Data.Text.IO as T
 import Data.Traversable (for)
-import Language.LSP.Protocol.Types (fromNormalizedUri, getUri, uriToFilePath)
+import System.Timeout (timeout)
+import Language.LSP.Protocol.Types (VersionedTextDocumentIdentifier (..), fromNormalizedUri, getUri, toNormalizedUri, uriToFilePath)
 
+import L4.API (l4VisualizeByName)
 import L4.API.EmbeddedLibraries (lookupEmbeddedLibrary)
 import L4.Syntax (AppForm (..), Decide (..), Module (..), Unique (..), getUnique)
 import qualified L4.Viz.Ladder as Core
@@ -26,6 +31,7 @@ import qualified L4.Viz.VizExpr as V
 
 import CheckSource (checkSource)
 import LSP.L4.Rules (TypeCheckResult (..))
+import qualified LSP.L4.Viz.Ladder as Ladder
 import OpenCallsLadderSpec (editorLadders, ruleNamed)
 
 import Test.Hspec
@@ -84,6 +90,34 @@ spec = describe "a call of the prelude's elem" $ do
       phrases <- phrasesOf name source
       length phrases `shouldBe` 2
       map snd (take 1 phrases) `shouldBe` map snd (drop 1 phrases)
+
+  it "is the same in the web editor, which checks the file and the prelude itself" $
+    for_ fixtures \ (name, source) -> do
+      phrases <- phrasesOf name source
+      let wire = l4VisualizeByName source ("file:///" <> T.pack name <> ".l4") 1 rule False
+      info <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 wire)) :: IO V.RenderAsLadderInfo
+      [ p | V.UBoolVar _ _ _ _ _ _ (Just p) <- leavesIn info.funDecl.body ] `shouldBe` map snd (take 1 phrases)
+
+  it "is not in the service's ladder, which has the call as it prints" $
+    for_ elemFixtures \ (stem, source, label, _, _) -> do
+      (ver, tc) <- checkSource ("elem-" <> stem) source
+      d <- maybe (fail "no rule") pure (ruleNamed tc rule)
+      (info, _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure
+        (Ladder.doVisualize d (Ladder.mkVizConfig ver tc.module' tc.substitution False))
+      core <- either (fail . T.unpack . Core.prettyPrintVizError) pure
+        (Core.visualizeByName (toNormalizedUri ver._uri) "" 0 tc.module' tc.substitution False rule)
+      for_ [info.funDecl, core.funDecl] \ f ->
+        [ (n.label, p) | V.UBoolVar _ n _ _ _ _ p <- leavesIn f.body, "elem" `T.isPrefixOf` n.label ] `shouldBe` [(label, Nothing)]
+
+  it "says a named list of thousands of items without reading the type of each" $ do
+    let names = [ "\"name " <> T.pack (show i) <> "\"" | i <- [1 .. 12000 :: Int] ]
+    (ver, tc) <- checkSource "elem-long-list" (kLongList names)
+    for_ (editorLadders ver tc) \ ladder -> do
+      said <- timeout 1000000 $ do
+        f <- either (fail . T.unpack) pure (ladder "r")
+        let items = concat [ fromMaybe [] p.items | V.UBoolVar _ _ _ _ _ _ (Just p) <- leavesIn f.body ]
+        evaluate (if items == names then Right () else Left (length items))
+      said `shouldBe` Just (Right ())
 
   it "keeps a field of the call's own input as written, in a call drawn open" $ do
     phrases <- phrasesIn "r" True "in-call-field" kFieldOfInput
@@ -364,6 +398,20 @@ kPlainName = T.unlines
   , "r `the ticket` `winning tickets` MEANS"
   , "        `next is allowed` `the ticket` `winning tickets`"
   , "    AND `next is allowed` 5 `winning tickets`"
+  ]
+
+-- | A name looked up in a list of these, written out by another rule.
+kLongList :: [T.Text] -> T.Text
+kLongList names = T.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "GIVETH A LIST OF STRING"
+  , "DECIDE `the names` IS LIST"
+  , T.intercalate ",\n" (map ("    " <>) names)
+  , ""
+  , "GIVEN n IS A STRING"
+  , "GIVETH A BOOLEAN"
+  , "r n MEANS elem n `the names`"
   ]
 
 kBlockComment :: T.Text

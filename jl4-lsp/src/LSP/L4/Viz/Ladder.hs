@@ -148,8 +148,9 @@ data VizConfig = MkVizConfig
   , openCalls :: !Bool
     -- ^ the editor's drawing: a call of a boolean rule of this module carries
     -- the rule's body with its arguments in place ('V.withExpansion'), which
-    -- the editor draws open, and a call is labelled as written
-    -- ('callAsWritten'). The service's query plan is drawn without.
+    -- the editor draws open, a call is labelled as written
+    -- ('callAsWritten'), and a call of @elem@ says its phrase
+    -- ('callPhrase'). The service's query plan is drawn without.
   , imported :: Imported
     -- ^ the rules of the modules this one imports ('withImports')
   }
@@ -811,7 +812,7 @@ leafWithLabel shown expr = do
   recordAtomInputRefs uniq refs
   functionName <- use #functionName
   label <- shown
-  callees <- use #callees
+  phrase <- callPhrase expr
   let atomId = generateAtomId functionName (prettyLayout expr) refs
   pure $
     V.UBoolVar
@@ -821,7 +822,7 @@ leafWithLabel shown expr = do
       defaultUBoolVarCanInline
       atomId
       Nothing
-      (memberPhrase callees expr)
+      phrase
 
 -- | A call's label: as written in the editor's drawing ('callAsWritten'),
 -- printed otherwise.
@@ -830,6 +831,14 @@ callLabel e = do
   cfg <- getVizCfg
   callees <- use #callees
   pure (if cfg.openCalls then callAsWritten callees e else prettyLayout e)
+
+-- | What a call of the prelude's @elem@ says, in the editor's drawing only.
+-- Mirrors 'L4.Viz.Ladder.callPhrase'.
+callPhrase :: Expr Resolved -> Viz (Maybe V.MemberPhrase)
+callPhrase e = do
+  cfg <- getVizCfg
+  callees <- use #callees
+  pure (if cfg.openCalls then memberPhrase callees e else Nothing)
 
 ------------------------------------------------------
 -- Name helpers

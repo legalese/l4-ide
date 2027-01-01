@@ -7,6 +7,7 @@ module L4.Decision.LadderQuery (
   ladderChoiceGroups,
   ladderStops,
   ladderAtomIds,
+  ladderPhrases,
   plannedAtomIds,
   cachedDecisionQueryFromLadder,
   cachedDecisionQueryWithLadderAtomIds,
@@ -30,7 +31,7 @@ import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Decision.QueryPlan (CachedDecisionQuery (..), ChoiceGroup (..), ChoiceLane (..), QueryStop (..))
 import qualified L4.Decision.QueryPlan as QP
 import qualified L4.Viz.Ladder as Ladder
-import L4.Viz.VizExpr (ArmGuard (..), ConsiderArm (..), ID (..), IRExpr (..), InertContext (..), Name (..))
+import L4.Viz.VizExpr (ArmGuard (..), ConsiderArm (..), ID (..), IRExpr (..), InertContext (..), MemberPhrase, Name (..))
 
 -- | The formula, the label of each of its variables, and the variables in the
 -- order they are drawn.
@@ -314,3 +315,17 @@ ladderAtomIds = \case
           <> ladderAtomIds a.body
       | a <- arms
       ]
+
+-- | What each box that is a call of the prelude's @elem@ says, by its unique
+-- ('MemberPhrase'): the boxes the plan has an atom for, as 'ladderAtomIds'.
+ladderPhrases :: IRExpr -> Map Int MemberPhrase
+ladderPhrases = \case
+  TrueE {} -> mempty
+  FalseE {} -> mempty
+  InertE {} -> mempty
+  UBoolVar _ nm _ _ _ _ phrase -> maybe mempty (Map.singleton nm.unique) phrase
+  App _ _ args _ _ -> foldMap ladderPhrases args
+  Not _ x -> ladderPhrases x
+  And _ xs -> foldMap ladderPhrases xs
+  Or _ xs -> foldMap ladderPhrases xs
+  Consider _ _ arms _ -> foldMap (\a -> mconcat [ladderPhrases c | ConditionGuard c <- [a.guard]] <> ladderPhrases a.body) arms

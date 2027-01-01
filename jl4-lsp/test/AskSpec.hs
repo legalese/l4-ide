@@ -12,7 +12,7 @@ import qualified Data.ByteString.Lazy.Char8 as BL
 import Data.Foldable (for_, toList)
 import qualified Data.List as List
 import qualified Data.Map.Strict as Map
-import Data.Maybe (fromMaybe, isJust)
+import Data.Maybe (fromMaybe, isJust, listToMaybe)
 import qualified Data.Text as T
 import qualified Data.Text.Encoding as T
 
@@ -98,12 +98,28 @@ spec = describe "Interview" $ do
   it "asks a condition no input gives as it is drawn, yes or no" $ do
     r <- ask readingRoom "{\"member\": {\"holds a guest pass\": true}}" Map.empty
     case r.next of
-      Just (Ask.AskBox atomId label) -> do
+      Just (Ask.AskBox atomId label phrase) -> do
+        phrase `shouldBe` Nothing
         label `shouldBe` "`the reading room is open`"
         r' <- ask readingRoom "{\"member\": {\"holds a guest pass\": true}}" (Map.singleton atomId True)
         r'.determined `shouldBe` Just True
       other -> expectationFailure ("expected the box, got " <> show other)
     (.determined) <$> ask readingRoom "{\"member\": {\"holds a guest pass\": false}}" Map.empty `shouldReturn` Just False
+
+  it "asks a call of elem that no input gives with what its box says" $ do
+    (ver, tc, cfg, env) <- checkSourceEvaluated [] "ask-weather" weather
+    d <- maybe (fail "no rule") pure (CoreLadder.findDecideByName (askSourceOf cfg env tc).module' umbrella)
+    (info, _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize d (vizConfigOf ver tc False))
+    let drawn = [ p | V.And _ xs <- [info.funDecl.body], V.UBoolVar _ _ _ _ _ _ (Just p) <- xs ]
+        ready = "{\"going out\": true}"
+    map (.items) drawn `shouldBe` [Just ["\"rain\"", "\"snow\""]]
+    r <- either (fail . T.unpack) pure =<< Ask.askRule (askSourceOf cfg env tc) umbrella (obj ready) Map.empty
+    [ (label, phrase) | Just (Ask.AskBox _ label phrase) <- [r.next] ]
+      `shouldBe` [ ("elem OF `the weather today`, `wet weather`", Just p) | p <- drawn ]
+    -- and the same in the browser
+    reply <- l4Ask weather "file:///ask-weather.l4" umbrella (T.pack ready) "{}"
+    sent <- either fail pure (Aeson.eitherDecodeStrict (T.encodeUtf8 reply)) :: IO Aeson.Value
+    (lookupKey "phrase" =<< lookupKey "next" sent) `shouldBe` listToMaybe (map Aeson.toJSON drawn)
 
   it "works the rule out from what is given, when that is enough" $ do
     r <- ask allowed "{\"loan\": {\"the book is rare\": false}}" Map.empty
@@ -359,6 +375,7 @@ spec = describe "Interview" $ do
     late = "`the book came back late`"
     deposit = "`the deposit is enough`"
     readingRoom = "`may use the reading room`"
+    umbrella = "`takes an umbrella`"
     overnight = "`may borrow overnight`"
     fine = "`the fine`"
     charge = "`the charge`"
@@ -381,9 +398,24 @@ idsUsed :: Ask.AskReply -> [T.Text]
 idsUsed r = Map.keys r.settled <> concatMap ofQuestion r.open
   where
     ofQuestion = \case
-      Ask.AskBox a _ -> [a]
+      Ask.AskBox a _ _ -> [a]
       Ask.AskChoice c -> map (.atomId) c.lanes
       Ask.AskInput {} -> []
+
+-- | A rule that looks up what no input gives in a list that has a name.
+weather :: T.Text
+weather = T.unlines
+  [ "IMPORT prelude"
+  , ""
+  , "ASSUME `the weather today` IS A STRING"
+  , ""
+  , "GIVETH A LIST OF STRING"
+  , "DECIDE `wet weather` IS LIST \"rain\", \"snow\""
+  , ""
+  , "GIVEN `going out` IS A BOOLEAN"
+  , "GIVETH A BOOLEAN"
+  , "DECIDE `takes an umbrella` IF `going out` AND elem `the weather today` `wet weather`"
+  ]
 
 -- | 'idsUsed', of a reply as the browser reads it.
 idsUsedJSON :: Aeson.Value -> [T.Text]
@@ -420,7 +452,7 @@ obj = fromMaybe KeyMap.empty . Aeson.decode . BL.pack
 shown :: Ask.AskQuestion -> T.Text
 shown = \case
   Ask.AskInput path _ _ -> T.intercalate " / " path
-  Ask.AskBox _ label -> "box: " <> label
+  Ask.AskBox _ label _ -> "box: " <> label
   Ask.AskChoice _ -> "choice"
 
 typeOf :: Ask.AskQuestion -> Maybe Ask.AskType
