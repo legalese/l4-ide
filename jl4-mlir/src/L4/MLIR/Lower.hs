@@ -41,6 +41,7 @@ import L4.Syntax
   , rawName, rawNameToText, getActual, lifecyclePointWords
   , Unique, getUnique
   )
+import qualified Optics
 import L4.Annotation (HasSrcRange, emptyAnno, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo, CheckEntity(..))
@@ -54,6 +55,7 @@ import Data.Foldable (toList)
 import Data.List (sortOn, zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Control.Applicative ((<|>))
 import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
@@ -96,6 +98,8 @@ data LowerState = LowerState
     -- the choices is a name alone. The fields of a choice are not kept, so two
     -- values of a type that has some are not told apart by their numbers.
   , choiceTypes :: !(Map Unique Bool)
+    -- | How many choices the type of each choice has.
+  , choiceCounts :: !(Map Unique Int)
     -- | The prelude's rules that the runtime has a faster copy of, with the
     -- name that 'lowerExpr' knows each by ('runtimeCopies').
   , runtimeRules :: !(Map Unique Text)
@@ -147,6 +151,12 @@ data LowerState = LowerState
     -- parameters. Call sites must prepend the corresponding current
     -- bindings before emitting the call.
   , localCaptures :: Map Text [Resolved]
+    -- | The local helpers that are compiled already, by their symbols. The body
+    -- around a helper is lowered twice, once for its explanation, and each
+    -- helper in it only the first time, which makes both of its functions.
+    -- Otherwise the work doubles with every helper that stands in another.
+    -- What it is handed ('localCaptures') stays what it was the first time.
+  , liftedLocals :: Set.Set Text
     -- | For each @\@export@-decorated DECIDE, the extra ASSUME-derived
     -- parameters (Resolved name + L4 type) that should be appended to
     -- the function's ABI arg list. Keyed by sanitized function name.
@@ -281,6 +291,7 @@ initState info = LowerState
   , recordSizes = Map.empty
   , choiceNumbers = Map.empty
   , choiceTypes = Map.empty
+  , choiceCounts = Map.empty
   , runtimeRules = Map.empty
   , currentOps = []
   , globals = []
@@ -293,6 +304,7 @@ initState info = LowerState
   , typeSynonyms = Map.empty
   , sourceTypeMap = info
   , localCaptures = Map.empty
+  , liftedLocals = Set.empty
   , exportAssumeArgs = Map.empty
   , currentFunction = Nothing
   , diagnostics = Map.empty
@@ -627,6 +639,9 @@ lowerProgramWithDiagnostics info entInfo mainMod deps =
         , choiceTypes      = Map.fromList
             [ (getUnique (appFormHead' af), and [ null fields | MkConDecl _ _ fields <- choices ])
             | MkDeclare _ _ af (EnumDecl _ choices) <- declares ]
+        , choiceCounts     = Map.fromList
+            [ (getUnique choice, length choices)
+            | MkDeclare _ _ _ (EnumDecl _ choices) <- declares, MkConDecl _ choice _ <- choices ]
         , runtimeRules     = runtimeCopies deps
         }
       finalState = execState (do
@@ -1848,9 +1863,7 @@ lowerExprCases expr expectedTy = case expr of
                 Just capturedNames -> do
                   capturedVals <- forM capturedNames $ \cn -> do
                     mV <- lookupVar cn
-                    case mV of
-                      Just v -> pure v
-                      Nothing -> emitNumberLiteral 0
+                    maybe (notAtHand cn) pure mV
                   let capturePairs = [(v, l4NumberType) | v <- capturedVals]
                   callL4 funcN capturePairs retTy
                 Nothing -> do
@@ -1884,12 +1897,7 @@ lowerExprCases expr expectedTy = case expr of
       Just capturedNames -> do
         capturedVals <- forM capturedNames $ \cn -> do
           mV <- lookupVar cn
-          case mV of
-            Just v -> pure v
-            -- Unreachable in well-typed L4 (capture is resolved at
-            -- lambda-lift time). Emit a NUMBER-zero handle rather than a
-            -- raw f64 0.0 so a NUMBER consumer doesn't alias pool handle 0.
-            Nothing -> emitNumberLiteral 0
+          maybe (notAtHand cn) pure mV
         userArgPairs <- forM args $ \arg -> do
           ty <- inferExprTypeM arg
           v  <- lowerExpr arg ty
@@ -2055,11 +2063,17 @@ lowerExprCases expr expectedTy = case expr of
             ("SUBSTRING",   [a_, b_, c_])      -> runtimeCall "__l4_substring"    [a_, b_, c_]
             ("REPLACE",     [a_, b_, c_])      -> runtimeCall "__l4_replace"      [a_, b_, c_]
             -- Conversion.
-            ("TOSTRING",    [v_])              -> runtimeCall "__l4_to_string"    [v_]
+            ("TOSTRING",    [v_])              -> textOfNumber "TOSTRING" "__l4_to_string" v_
             ("TONUMBER",    [s_])              -> runtimeCall "__l4_to_number"    [s_]
             -- JSON.
-            ("JSONENCODE",  [v_])              -> runtimeCall "__l4_json_encode"  [v_]
-            ("JSONDECODE",  [s_])              -> runtimeCall "__l4_json_decode"  [s_]
+            ("JSONENCODE",  [v_])              -> textOfNumber "JSONENCODE" "__l4_json_encode" v_
+            -- The runtime reads a NUMBER and nothing else.
+            ("JSONDECODE",  [s_])              -> do
+              wanted <- typeOfExpr expr
+              syns <- gets (.typeSynonyms)
+              case unfoldSynT syns <$> wanted of
+                Just (TyApp _ _ [_, t]) | isNumberType (unfoldSynT syns t) -> runtimeCall "__l4_json_decode" [s_]
+                _ -> markUnsupported "JSONDECODE to a type that is not NUMBER is not supported by the WASM backend"
             -- General function application: uniform f64 ABI via callL4.
             -- M5 slice 4E: no per-call path translation needed — the
             -- mark_forced ABI uses value-pointer identity so a
@@ -2114,16 +2128,7 @@ lowerExprCases expr expectedTy = case expr of
     notI1 <- emitVal $ \vid -> arithXori vid innerI1 trueBit
     boxBoolI1 notI1
 
-  Implies _ lhs rhs -> do
-    -- A IMPLIES B  =  NOT A OR B
-    lhsF64 <- lowerExpr lhs l4NumberType
-    rhsF64 <- lowerExpr rhs l4NumberType
-    lhsI1 <- unboxBoolI1 lhsF64
-    rhsI1 <- unboxBoolI1 rhsF64
-    trueBit <- emitVal $ \vid -> arithConstantBool vid True
-    notLhs <- emitVal $ \vid -> arithXori vid lhsI1 trueBit
-    resI1 <- emitVal $ \vid -> arithOri vid notLhs rhsI1
-    boxBoolI1 resI1
+  Implies _ lhs rhs -> lowerImpliesShortCircuit lhs rhs
 
   -- Conditionals
   IfThenElse _ cond then_ else_ -> do
@@ -2185,10 +2190,7 @@ lowerExprCases expr expectedTy = case expr of
   Concat _ parts -> lowerConcat parts
 
   -- String coercion
-  AsString _ inner -> do
-    -- Call runtime toString
-    val <- lowerExpr inner l4NumberType
-    emitVal $ \vid -> funcCall [vid] "__l4_to_string" [val] [l4NumberType] [l4NumberType]
+  AsString _ inner -> textOfNumber "AS STRING" "__l4_to_string" inner
 
   -- Inert text (grammatical scaffolding) — evaluates to identity for
   -- its context. Under the uniform f64 ABI we emit the boolean
@@ -2240,6 +2242,19 @@ lowerExprCases expr expectedTy = case expr of
   -- RAnd/ROr (regulative and/or — same as boolean for compiled code)
   RAnd _ lhs rhs -> lowerBoolop arithAndi lhs rhs
   ROr _ lhs rhs -> lowerBoolop arithOri lhs rhs
+
+-- | The text of a NUMBER, by this function of the runtime, which reads what it
+-- is given as a NUMBER. A value of any other type is refused.
+textOfNumber :: Text -> Text -> Expr Resolved -> LowerM Value
+textOfNumber operation fn e = classifyOperand e >>= \case
+  Just CmpNumber -> runtimeCall fn [e]
+  _ -> markUnsupported $
+    operation <> " of a value that is not a NUMBER is not supported by the WASM backend"
+
+-- | A local helper is to be handed a name that has no value where it is called.
+notAtHand :: Resolved -> LowerM Value
+notAtHand n = markUnsupported $
+  "a local helper uses '" <> resolvedName n <> "', which the WASM backend does not have where the helper is called"
 
 -- | Emit a NUMBER literal as an exact rational handle (M4 slice 2b). The
 -- L4 typechecker hands us a 'Rational', which we serialise to its canonical
@@ -2387,6 +2402,10 @@ isNumberExprShape = \case
 --   * 'CmpOther' — a value whose raw f64 /is/ its comparison key:
 --     BOOLEAN (0.0\/1.0), enum tag (small int), DATE\/TIME serial. For
 --     these the legacy 'arith.cmpf' on the f64 is correct.
+--
+-- No other type has a class ('classOfType'): a record, a list, a MAYBE, a
+-- DATETIME and a choice with values of its own are kept as a pointer or as a
+-- part of what they are, and comparing them is refused.
 data CmpClass = CmpNumber | CmpString | CmpOther
   deriving (Eq)
 
@@ -2425,7 +2444,8 @@ unfoldSynT syns = go Set.empty
 classifyOperand :: Expr Resolved -> LowerM (Maybe CmpClass)
 classifyOperand e = do
   syns <- gets (.typeSynonyms)
-  let classify = classifyL4Type . unfoldSynT syns
+  choices <- gets (.choiceTypes)
+  let classify = classOfType choices . unfoldSynT syns
   mt <- typeOfExpr e
   -- IMPORTANT: the 'InfoMap' we read is *not* run through the final
   -- substitution (unlike the LSP path), so 'typeOfExpr' frequently
@@ -2434,7 +2454,7 @@ classifyOperand e = do
   -- it short-circuit the 'bindingL4Types' / structural fallbacks (doing
   -- so was the original STRING-equality bug: the @Just InfVar@ was read
   -- as "not a string" and fell through to a raw 'arith.cmpf' on the
-  -- string pointer). 'classifyL4Type' returns 'Nothing' for any
+  -- string pointer). 'classOfType' returns 'Nothing' for any
   -- non-concrete type, so only a fully-resolved @TyApp@ head is trusted
   -- here; everything else falls through.
   case mt >>= classify of
@@ -2465,19 +2485,15 @@ classifyOperand e = do
 -- | Classify an 'App' operand by the callee's typechecker-recorded type
 -- from the bundle-wide 'funcL4Types' map: look up the head's 'Unique',
 -- reduce the recorded type to the RESULT type at this application's arity,
--- and classify it — conservatively, via 'classifyGroundType', or as a declared
--- type whose values are names alone.
+-- and classify it ('classOfType').
 entityResultClass :: Resolved -> Int -> LowerM (Maybe CmpClass)
 entityResultClass n nargs = do
   types <- gets (.funcL4Types)
   syns  <- gets (.typeSynonyms)
   choices <- gets (.choiceTypes)
-  let classify ty = case ty of
-        TyApp _ t [] | Map.lookup (getUnique t) choices == Just True -> Just CmpOther
-        _ -> classifyGroundType ty
   pure $ Map.lookup (getUnique n) types
            >>= resultTypeAtArity nargs
-           >>= classify . unfoldSynT syns
+           >>= classOfType choices . unfoldSynT syns
 
 -- | The type an application results in, given the callee's recorded type
 -- and the number of arguments applied. Conservative: only a SATURATED
@@ -2493,9 +2509,15 @@ resultTypeAtArity nargs (Fun _ args ret)
   | nargs == length args = Just ret
 resultTypeAtArity _ _ = Nothing
 
--- | Conservative classifier for entity-derived types. Unlike
--- 'classifyL4Type' — which may trust any resolved 'TyApp' head as
--- 'CmpOther' — this accepts only the closed set of builtin scalar heads.
+-- | The class of a type that two values can be compared by: a built-in scalar,
+-- or a declared type whose values are names alone.
+classOfType :: Map Unique Bool -> Type' Resolved -> Maybe CmpClass
+classOfType choices = \case
+  TyApp _ t [] | Map.lookup (getUnique t) choices == Just True -> Just CmpOther
+  ty -> classifyGroundType ty
+
+-- | Conservative classifier for built-in types: this accepts only the closed
+-- set of builtin scalar heads.
 -- An entity's recorded type is the DEFINITION's generic type, and a type
 -- VARIABLE reference is syntactically indistinguishable from a nullary
 -- type constructor ('TyApp' with no args): trusting one as 'CmpOther'
@@ -2503,8 +2525,8 @@ resultTypeAtArity _ _ = Nothing
 -- instantiated type (e.g. a @LIST OF a -> a@ helper used on NUMBERs) — a
 -- silent wrong answer, the exact bug class this branch exists to kill.
 -- Enum\/record\/type-variable results therefore refuse here: a routed
--- fallback beats a misclassified comparison. ('entityResultClass' knows an
--- enum by its 'Unique', which no type variable has.)
+-- fallback beats a misclassified comparison. ('classOfType' knows an enum by
+-- its 'Unique', which no type variable has.)
 classifyGroundType :: Type' Resolved -> Maybe CmpClass
 classifyGroundType t
   | isNumberType t  = Just CmpNumber
@@ -2513,28 +2535,6 @@ classifyGroundType t
   | isDateType t    = Just CmpOther
   | isTimeType t    = Just CmpOther
   | otherwise       = Nothing
-
--- | Classify a resolved L4 type into a 'CmpClass'. NUMBER and STRING are
--- the handle\/pointer ABIs that need a runtime call. Returns 'Nothing'
--- for any /non-concrete/ type — an inference variable ('InfVar'), a
--- function type, a @Forall@, or the kind @Type@ — so the caller falls
--- through to a more reliable source rather than mis-reading an
--- un-substituted 'InfVar' as @CmpOther@.
-classifyL4Type :: Type' Resolved -> Maybe CmpClass
-classifyL4Type t
-  | isNumberType t = Just CmpNumber
-  | isStringType t = Just CmpString
-  | isConcreteType t = Just CmpOther
-  | otherwise      = Nothing
-
--- | A type is "concrete" for comparison purposes when it is a fully
--- applied type constructor (a @TyApp@ with a resolved head) — i.e. a
--- BOOLEAN, an enum, a DATE\/TIME, a record, etc. whose raw f64 /is/ its
--- comparison key. Inference variables and arrow\/forall types are not
--- concrete and must not be trusted as @CmpOther@.
-isConcreteType :: Type' Resolved -> Bool
-isConcreteType TyApp{} = True
-isConcreteType _       = False
 
 -- | Structural inference, used only when neither the 'InfoMap' nor
 -- 'bindingL4Types' resolved the operand. Conservative: returns 'Just'
@@ -2624,7 +2624,10 @@ nameMatches r names = builtinName r `elem` names
 --   * 'CmpOther' (BOOLEAN, enum tag, DATE\/TIME serial) → legacy
 --     @arith.cmpf@ on the raw f64, which /is/ the correct comparison key
 --     for these.
---   * Unresolvable (neither side's type could be determined) → /fail
+--   * EQUALS with EMPTY, or with a choice that holds nothing, where the
+--     other side has no class → @arith.cmpf@ too: each of the two is one
+--     number, which no other value of its type has.
+--   * Neither side has a class, or its type could not be determined → /fail
 --     loud/. The raw f64 might be a rational handle or a string pointer;
 --     an 'arith.cmpf' on it would compare handle\/pointer bit-patterns and
 --     "almost always" yield the wrong boolean. A refused compile is
@@ -2637,7 +2640,13 @@ lowerCmp :: CmpfPredicate -> Expr Resolved -> Expr Resolved -> LowerM Value
 lowerCmp pred_ lhs rhs = do
   clsLhs <- classifyOperand lhs
   clsRhs <- classifyOperand rhs
-  case combineCmpClass clsLhs clsRhs of
+  choices <- gets (.choiceNumbers)
+  let oneNumber = \case
+        App _ n [] -> Map.member (getUnique n) choices || builtinName n == "EMPTY"
+        _          -> False
+      byNumber | pred_ `elem` [OEQ, ONE], oneNumber lhs || oneNumber rhs = Just CmpOther
+               | otherwise = Nothing
+  case combineCmpClass clsLhs clsRhs <|> byNumber of
     Just CmpNumber -> do
       -- A NUMBER is a rational-pool handle: never compare the handles
       -- directly. @__l4_rat_cmp@ returns -1.0\/0.0\/1.0; re-applying the
@@ -2675,10 +2684,10 @@ lowerCmp pred_ lhs rhs = do
       i1Val <- emitVal $ \vid -> arithCmpf vid pred_ lhsVal rhsVal
       boxBoolI1 i1Val
     Nothing -> markUnsupported
-      "comparison on a value whose type could not be resolved; emitting a \
-      \raw arith.cmpf would be unsound on the rational-handle / \
-      \string-pointer ABI (the f64 may be a pool handle or pointer, not a \
-      \comparable numeric value)"
+      "comparison of two values that are not NUMBERs, STRINGs, BOOLEANs, DATEs, \
+      \TIMEs or choices without values of their own (such as two records, lists, \
+      \MAYBEs or DATETIMEs), or whose type could not be resolved, is not \
+      \supported by the WASM backend"
 
 -- | Lower STRING equality (==) or inequality (!=) through @__l4_str_eq@
 -- (content equality). The runtime returns 0.0\/1.0; we compare that
@@ -2782,12 +2791,8 @@ lowerConsider scrutinee branches _expectedTy = do
 -- | Lower CONSIDER branches. The scrutinee is f64; all branch results
 -- are f64 (uniform ABI), so the synthesised @scf.if@ yields f64.
 --
--- The no-branch fallthrough used to emit @arith.constant 0.0 : f64@, which
--- under the rational-handle ABI would alias the very first rational the
--- pool ever allocated (handle index 0). Emit a fresh NUMBER-zero handle
--- instead, so the value is safe to consume as a NUMBER. The cost is one
--- @__l4_rat_parse \"0\/1\"@ per branch-exhausted CONSIDER, which is
--- unreachable in well-typed L4 anyway.
+-- A value that no branch fits stops the evaluation with an error, as it does
+-- in @l4 run@: a CONSIDER may leave cases out, which the type checker warns of.
 --
 -- Only a *bare* @OTHERWISE@ branch is executed unconditionally. A
 -- guarded @WHEN p@ branch — even the LAST one — is always tested via
@@ -2796,7 +2801,7 @@ lowerConsider scrutinee branches _expectedTy = do
 -- as an unconditional fallthrough, which skipped its guard entirely
 -- and could match values the pattern rejects.
 lowerBranches :: Value -> [Branch Resolved] -> LowerM Value
-lowerBranches _ [] = emitNumberLiteral 0
+lowerBranches _ [] = emitVal $ \vid -> funcCall [vid] "__l4_no_branch" [] [] [l4NumberType]
 lowerBranches _scrutVal [MkBranch _ (Otherwise _) body] =
   lowerExpr body l4NumberType
 lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
@@ -3202,8 +3207,14 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
   -- "Self-referential" here means either the binding refers to itself
   -- or it calls a function whose definition is still being lowered
   -- (i.e. it's in 'pendingDecide' — the enclosing DECIDE chain).
+  --
+  -- So is a binding that may meet a value that no branch of a CONSIDER fits,
+  -- which stops the evaluation: L4 works it out only where it is used, as
+  -- after a test that rules such a value out.
   pending <- gets (.pendingDecide)
+  counts <- gets (.choiceCounts)
   let shouldLift = any ((`Set.member` Set.insert (getUnique name) pending) . getUnique) (toList body)
+        || leavesCasesOut counts body
   case params of
     [] | shouldLift -> do
       funcN <- localSymbolFor (appFormHead' appForm)
@@ -3212,9 +3223,9 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
       let newAppForm = extendAppFormWith captured appForm
           newTs = extendTypeSigWith extraParams ts
       modify' $ \s -> s
-        { localCaptures = Map.insert funcN captured s.localCaptures
+        { localCaptures = Map.insertWith (\_ first -> first) funcN captured s.localCaptures
         }
-      lowerDecide (MkDecide dAnno newTs newAppForm body)
+      liftOnce funcN (MkDecide dAnno newTs newAppForm body)
     [] -> do
       -- Zero-arg binding — evaluate once and bind the value.
       -- M5 — in trace mode, wrap the rhs evaluation with a
@@ -3249,10 +3260,48 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
           newTs = extendTypeSigWith extraParams ts
 
       modify' $ \s -> s
-        { localCaptures = Map.insert funcN captured s.localCaptures
+        { localCaptures = Map.insertWith (\_ first -> first) funcN captured s.localCaptures
         }
-      lowerDecide (MkDecide dAnno newTs newAppForm body)
+      liftOnce funcN (MkDecide dAnno newTs newAppForm body)
 lowerLocalDecl _ (LocalAssume _ _) = pure ()
+
+-- | Compile a local helper to a function of its own, if it is not yet
+-- ('liftedLocals').
+liftOnce :: Text -> Decide Resolved -> LowerM ()
+liftOnce funcN decide = do
+  done <- gets (Set.member funcN . (.liftedLocals))
+  when (not done) $ do
+    modify' $ \s -> s { liftedLocals = Set.insert funcN s.liftedLocals }
+    lowerDecide decide
+
+-- | Is there a CONSIDER in this expression that may have no branch for a value,
+-- given how many choices the type of each choice has? Where that is not plain
+-- from the outer parts of its patterns, the answer is yes.
+leavesCasesOut :: Map Unique Int -> Expr Resolved -> Bool
+leavesCasesOut counts body =
+  or [ not (fitsAll branches) | Consider _ _ branches <- Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) body ]
+  where
+    fitsAll branches =
+      any always branches || any (`Set.isSubsetOf` builtins) pairs || or [ Map.lookup c counts == Just (Set.size plain) | c <- Set.toList plain ]
+      where
+        whole = [ p | MkBranch _ (When _ p) _ <- branches, all isName (parts p) ]
+        builtins = Set.fromList (mapMaybe outer whole)
+        plain = Set.fromList [ getUnique c | PatApp _ c [] <- whole, getUnique c `Map.member` counts ]
+    pairs = map Set.fromList [["JUST", "NOTHING"], ["FOLLOWED BY", "EMPTY"], ["LEFT", "RIGHT"], ["TRUE", "FALSE"]]
+    always = \case
+      MkBranch _ (Otherwise _) _ -> True
+      MkBranch _ (When _ p) _    -> isName p
+    parts = \case
+      PatApp _ _ ps  -> ps
+      PatCons _ h t  -> [h, t]
+      _              -> []
+    outer = \case
+      PatApp _ c _ -> Just (builtinName c)
+      PatCons{}    -> Just "FOLLOWED BY"
+      _            -> Nothing
+    isName = \case
+      PatVar _ _ -> True
+      _          -> False
 
 -- | The definitions of one WHERE or LET, each after those that it uses. L4
 -- lets a definition use one that is written below it, and 'lowerLocalDecl'
@@ -3300,16 +3349,12 @@ capturedParam r = do
   comparable <- maybe (pure False) hasScalarType recorded
   pure (MkOptionallyTypedName emptyAnno r (if comparable then recorded else Nothing) Nothing)
 
--- | A type that two values can be compared by: a builtin scalar or a declared
--- enum, and not a type variable.
+-- | Is this a type that two values can be compared by ('classOfType')?
 hasScalarType :: Type' Resolved -> LowerM Bool
 hasScalarType ty = do
   syns <- gets (.typeSynonyms)
   choices <- gets (.choiceTypes)
-  pure $ case unfoldSynT syns ty of
-    t | isJust (classifyGroundType t) -> True
-    TyApp _ n []                      -> Map.member (getUnique n) choices
-    _                                 -> False
+  pure (isJust (classOfType choices (unfoldSynT syns ty)))
 
 -- | Record the type of a value defined in a WHERE or a LET, for a helper that is
 -- handed it, where it can be compared by.

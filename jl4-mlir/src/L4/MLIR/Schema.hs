@@ -990,6 +990,7 @@ buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
           <> [ eitherUnsupportedReason | eitherInSignature ]
           <> [ taggedUnsupportedReason | taggedInSignature ]
           <> [ recordLikeUnsupportedReason | recordLikeInSignature ]
+          <> [ maybeInsideUnsupportedReason | inputHasMaybeInside declares ef ]
   in FunctionExport
        { apiName     = sanitizeFunctionName name
        , wasmSymbol  = sanitizeWasmSymbol name
@@ -1030,6 +1031,12 @@ taggedUnsupportedReason = "a constructor that carries data, in an input or the r
 recordLikeUnsupportedReason :: Text
 recordLikeUnsupportedReason = "a type whose only constructor is named like it and carries fields, read as a record, in an input or the result, is not supported by the WASM backend"
 
+-- | Why an export with a MAYBE inside a LIST or a MAYBE, in an input, is
+-- unsupported: the schema keeps a MAYBE only as an input or a field that may be
+-- left out, so the runtime would store the inner one as if it were no MAYBE.
+maybeInsideUnsupportedReason :: Text
+maybeInsideUnsupportedReason = "a MAYBE inside a LIST or a MAYBE, in an input, is not supported by the WASM backend"
+
 -- | A type whose only constructor is named like it and carries fields
 -- ('recordLikeConstructor'), given the type's name.
 isRecordLikeDecl :: Text -> TypeDecl Resolved -> Bool
@@ -1046,23 +1053,34 @@ isTaggedDecl = \case
 -- field, or behind a synonym? A declared type is looked at once, so a record
 -- that contains itself ends the walk.
 signatureHasEither :: Declares -> ExportedFunction -> Bool
-signatureHasEither = signatureHasType (\name -> getUnique name == eitherUnique) (\_ _ -> False)
+signatureHasEither = signatureHasType (\name _ -> getUnique name == eitherUnique) (\_ _ -> False)
+
+-- | Does an input hold a MAYBE inside a LIST or a MAYBE, at any depth?
+inputHasMaybeInside :: Declares -> ExportedFunction -> Bool
+inputHasMaybeInside declares ef = signatureHasType holdsMaybe (\_ _ -> False) declares ef { exportReturnType = Nothing }
+  where
+    holdsMaybe name args = builtinName name `elem` ["LIST", "MAYBE"] && any isMaybe args
+    isMaybe = \case
+      TyApp _ name _
+        | builtinName name == "MAYBE" -> True
+        | Just (MkDeclare _ _ _ (SynonymDecl _ body)) <- Map.lookup (getUnique name) declares -> isMaybe body
+      _ -> False
 
 -- | Does an input or the result of this export reach a declared type of which
 -- this is true, at any depth, as 'signatureHasEither' walks?
 signatureHas :: (Text -> TypeDecl Resolved -> Bool) -> Declares -> ExportedFunction -> Bool
-signatureHas = signatureHasType (const False)
+signatureHas = signatureHasType (\_ _ -> False)
 
 -- | The walk of 'signatureHasEither' and 'signatureHas': a built-in type by
--- its name, a declared type by its name and its declaration.
-signatureHasType :: (Resolved -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Declares -> ExportedFunction -> Bool
+-- its name and its arguments, a declared type by its name and its declaration.
+signatureHasType :: (Resolved -> [Type' Resolved] -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Declares -> ExportedFunction -> Bool
 signatureHasType builtin declared declares ef =
   any (go Set.empty) (mapMaybe (.paramType) ef.exportParams <> maybeToList ef.exportReturnType)
   where
     go :: Set.Set Unique -> Type' Resolved -> Bool
     go seen = \case
       TyApp _ name args
-        | builtin name -> True
+        | builtin name args -> True
         | any (go seen) args -> True
         | otherwise ->
             not (Set.member (getUnique name) seen) && case Map.lookup (getUnique name) declares of

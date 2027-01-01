@@ -522,11 +522,46 @@ main = do
           [ "DECLARE Light IS ONE OF green, unlit, amber", "GIVEN m IS A MAYBE Light", "GIVETH A BOOLEAN", "`compute` m MEANS"
           , "  CONSIDER m", "    WHEN JUST amber THEN TRUE", "    OTHERWISE FALSE" ]
     , test "both parts of FOLLOWED BY are compared" $
-        testComputeBody ["@__l4_rat_cmp", "@__l4_str_eq", "-> (i1)"] [] []
-          [ "GIVEN xs IS A LIST OF NUMBER, s IS A LIST OF STRING", "GIVETH A BOOLEAN", "`compute` xs s MEANS"
-          , "  (CONSIDER xs WHEN 3 FOLLOWED BY r THEN TRUE OTHERWISE FALSE)", "  AND (CONSIDER s WHEN x FOLLOWED BY \"b\" FOLLOWED BY r THEN TRUE OTHERWISE FALSE)" ]
+        testComputeBody ["@__str_0", "@__str_1", "@__l4_str_eq", "-> (i1)"] [] []
+          [ "GIVEN xs IS A LIST OF STRING", "GIVETH A BOOLEAN", "`compute` xs MEANS", "  CONSIDER xs"
+          , "    WHEN \"a\" FOLLOWED BY \"b\" FOLLOWED BY r THEN TRUE", "    OTHERWISE FALSE" ]
     , test "a name inside a pattern is not compared" $
         testComputeBody [] ["-> (i1)"] [] $ maybeNumber "JUST x"
+    , test "a value that no branch fits is an error" $
+        testComputeBody ["@__l4_no_branch()"] [] []
+          ["GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`compute` m MEANS", "  CONSIDER m", "    WHEN JUST x THEN x"]
+    , test "a definition that may have no branch is worked out where it is used" $
+        testComputeBody ["scf.if", "@v__loc0("] [] []
+          [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A NUMBER", "`compute` m MEANS IF m EQUALS NOTHING THEN 0 ELSE v", "  WHERE"
+          , "    v MEANS CONSIDER m WHEN JUST x THEN x" ]
+    , test "definitions that stand in each other are each compiled once" $
+        testFunctionInputs [("v30__loc29", 1)] $ ["@export", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS " <> nested 1]
+    , test "one that has a branch for every value is worked out once" $
+        testComputeBody [] ["__loc0("] []
+          [ "DECLARE Hue IS ONE OF red, amber", "GIVEN h IS A Hue", "GIVETH A NUMBER", "`compute` h MEANS v PLUS v", "  WHERE"
+          , "    v MEANS", "      CONSIDER h", "        WHEN red THEN 1", "        WHEN amber THEN 2" ]
+    , test "EQUALS of two records is refused" $
+        testRefused "comparison of two values that are not" $ onePlot <> ["GIVETH A BOOLEAN", "`compute` p MEANS p EQUALS Plot 1 2"]
+    , test "EQUALS of two lists is refused" $
+        testRefused "comparison of two values that are not" ["@export", "GIVEN xs IS A LIST OF NUMBER", "GIVETH A BOOLEAN", "`compute` xs MEANS xs EQUALS LIST 3"]
+    , test "EQUALS of two values of any one type is refused" $
+        testRefused "comparison of two values that are not"
+          [ "GIVEN a IS A TYPE, x IS AN a, y IS AN a", "GIVETH A BOOLEAN", "same x y MEANS x EQUALS y"
+          , "@export", "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN", "`compute` n MEANS same n 3" ]
+    , test "EQUALS with EMPTY is compiled" $
+        testComputeBody ["arith.cmpf oeq"] [] [] ["GIVEN xs IS A LIST OF NUMBER", "GIVETH A BOOLEAN", "`compute` xs MEANS xs EQUALS EMPTY"]
+    , test "TOSTRING of a BOOLEAN is refused" $
+        testRefused "TOSTRING of a value that is not a NUMBER" ["@export", "GIVEN b IS A BOOLEAN", "GIVETH A STRING", "`compute` b MEANS TOSTRING b"]
+    , test "TOSTRING of a NUMBER is compiled" $
+        testComputeBody ["@__l4_to_string("] [] [] ["GIVEN n IS A NUMBER", "GIVETH A STRING", "`compute` n MEANS TOSTRING n"]
+    , test "JSONENCODE of a record is refused" $
+        testRefused "JSONENCODE of a value that is not a NUMBER" $ onePlot <> ["GIVETH A STRING", "`compute` p MEANS JSONENCODE p"]
+    , test "JSONDECODE to a text is refused" $
+        testRefused "JSONDECODE to a type that is not NUMBER" (decodes "STRING")
+    , test "JSONDECODE to a NUMBER is compiled" $
+        testComputeBody ["@__l4_json_decode("] [] [] (decodes "NUMBER")
+    , test "a MAYBE inside a list, in an input, is refused" $
+        testRefused "a MAYBE inside a LIST or a MAYBE" ["@export", "GIVEN ms IS A LIST OF (MAYBE NUMBER)", "GIVETH A NUMBER", "`compute` ms MEANS 1"]
     , test "a sum inside a pattern is refused" $
         testRefused "computed-expression pattern" $ "@export" : maybeNumber "JUST (1 PLUS 2)"
     , test "a choice with a value inside a pattern is refused" $
@@ -2213,6 +2248,32 @@ testComputeBody wanted unwanted imports srcLines =
       pure good
     Right r -> False <$ putStrLn ("\n    the module has type errors: " <> show (length r.tcdErrors))
     Left errs -> False <$ putStrLn ("\n    the module did not check: " <> show errs)
+
+-- | Thirty definitions, each in the one before it, that may have no branch.
+nested :: Int -> T.Text
+nested i
+  | i > 30 = "(CONSIDER n WHEN 0 THEN 1)"
+  | otherwise = "(LET v" <> T.pack (show i) <> " BE " <> nested (i + 1) <> " IN v" <> T.pack (show i) <> ")"
+
+-- | Each of these functions is compiled with this many inputs.
+testFunctionInputs :: [(T.Text, Int)] -> [T.Text] -> IO Bool
+testFunctionInputs want srcLines = case lowerSource (T.unlines srcLines) of
+  Left errs -> False <$ putStrLn ("\n    typecheck/lower failed: " <> show errs)
+  Right mlir -> do
+    let inputs name = T.count "%" (T.takeWhile (/= ')') (snd (T.breakOn ("func.func @" <> name <> "(") mlir)))
+        got = [ (name, inputs name) | (name, _) <- want ]
+    if got == want then pure () else putStrLn ("\n    wanted " <> show want <> ", got " <> show got)
+    pure (got == want)
+
+-- | A record, and the start of an exported rule that is given one.
+onePlot :: [T.Text]
+onePlot = ["DECLARE Plot HAS", "  width IS A NUMBER", "  depth IS A NUMBER", "@export", "GIVEN p IS A Plot"]
+
+-- | A rule that reads a text as a value of this type.
+decodes :: T.Text -> [T.Text]
+decodes ty =
+  [ "@export", "GIVEN s IS A STRING", "GIVETH A BOOLEAN", "`compute` s MEANS", "  CONSIDER d", "    WHEN RIGHT x THEN TRUE", "    OTHERWISE FALSE"
+  , "  WHERE", "    GIVETH AN EITHER STRING " <> ty, "    d MEANS JSONDECODE s" ]
 
 -- | An exported rule @compute@ is refused, in these words.
 testRefused :: T.Text -> [T.Text] -> IO Bool
