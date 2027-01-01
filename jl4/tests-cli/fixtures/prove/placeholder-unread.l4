@@ -1,0 +1,17 @@
+-- A rule names an ASSUME where it has no answer yet. An #ASSERT that never
+-- comes to it is TRUE whatever it stands for, and the evaluator says so, though
+-- no solver can work out what the rules in force on a date give.
+IMPORT daydate
+TIMEZONE IS "Etc/UTC"
+
+ASSUME `no cap before 2016` IS A NUMBER
+
+GIVETH A NUMBER
+`the cap` MEANS
+  BRANCH
+    IF `RULES EFFECTIVE DATE` AT LEAST Date 15 3 2021 THEN 5000000
+    IF `RULES EFFECTIVE DATE` AT LEAST Date 16 5 2016 THEN 1070000
+    OTHERWISE `no cap before 2016`
+
+#ASSERT `EVAL UNDER RULES EFFECTIVE AT` (Date 1 1 2021) `the cap` EQUALS 1070000
+#ASSERT `EVAL UNDER RULES EFFECTIVE AT` (Date 1 1 2015) `the cap` AT LEAST 0 OR `EVAL UNDER RULES EFFECTIVE AT` (Date 1 1 2015) `the cap` LESS THAN 0

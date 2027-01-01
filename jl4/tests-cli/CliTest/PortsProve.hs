@@ -77,6 +77,15 @@ spec bin = describe "l4 prove, ported from unstable's" $ do
   let prove env args = runL4WithEnv (Just env) bin ("prove" : "--solver-first" : args)
       proveAsIs args = runL4 bin ("prove" : "--solver-first" : args)
 
+  -- The rules of a file may name an ASSUME where they have no answer yet, and
+  -- its tests may never come to it. What no solver can work out stands in the
+  -- way of the solver there, and not of the evaluator.
+  it "lets the evaluator decide an #ASSERT that never comes to the ASSUME its rules name" $ withZ3 do
+    Output code sout _ <- runL4 bin ["prove", proveFixture "placeholder-unread.l4"]
+    map (`verdictOf` sout) [16, 17] `shouldBe` ["holds", "unknown"]
+    unwords (rowFor 16 sout) `shouldSatisfy` ("found it TRUE without a value for what it reads" `isInfixOf`)
+    code `shouldBe` ExitFailure 3
+
   -- A quotient that had been given a name of its own was floored as @to_int@
   -- of the name, which the solver did not decide in its time.
   describe "a FLOOR of a quotient by a positive whole constant" $ do

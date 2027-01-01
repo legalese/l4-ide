@@ -72,5 +72,5 @@ GIVEN q IS A T1
 GIVETH A T1
 `pass on` q MEANS q
 
-#ASSERT x EQUALS y OR TRUE
-#ASSERT `pass on` x EQUALS `pass on` y OR TRUE
+#ASSERT x EQUALS y OR NOT x EQUALS y
+#ASSERT `pass on` x EQUALS `pass on` y OR NOT `pass on` x EQUALS `pass on` y

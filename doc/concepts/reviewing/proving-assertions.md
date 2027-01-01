@@ -146,6 +146,7 @@ If no solver gives one, the line says that it is not known whether the condition
 
 Where no solver gives an answer, the line says at how many values the claim held.
 That is not a proof.
+One kind of claim is settled all the same, as `holds`: one that the evaluator finds TRUE without a value for its inputs, as `l4 run` does, because the answer never comes to them.
 
 ## A proof that says nothing
 

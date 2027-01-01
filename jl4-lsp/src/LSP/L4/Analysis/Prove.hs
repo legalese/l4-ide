@@ -731,6 +731,14 @@ decide desk chain q ob = settled desk chain q ob >>= \case
   (Proved c, asked) | WhetherAnswers _ <- q.asks -> do
     at <- refusal desk chain q
     pure (Proved c { refuses = at }, asked)
+  -- No solver settled it, and no value tried refutes it. The evaluator may find
+  -- it TRUE with no value for its inputs, as @l4 run@ does, above all where the
+  -- answer never comes to them: a rule names an ASSUME where it has no answer
+  -- yet. Not where the time is an input, which it would take to be now.
+  (unsettled@Unknown {}, asked) | q.asks == AnAssert, not (any isClock ob.obFree) ->
+    evaluateAt desk q (fromIntegral desk.cfg.timeout) [] <&> \case
+      (_, EvHolds) -> (Evaluated OHolds "the evaluator found it TRUE without a value for what it reads", asked)
+      _ -> (unsettled, asked)
   other -> pure other
 
 -- | Where an assertion that holds would be FALSE if a day that a month does not
