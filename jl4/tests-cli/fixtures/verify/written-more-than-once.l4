@@ -45,3 +45,22 @@ GIVETH A BOOLEAN
        n GREATER THAN 0
   UNLESS n GREATER THAN 5
   UNLESS n EQUALS 0
+
+-- the second row is dead, and its test is a definition that the last line needs:
+-- the place is the row, not the definition
+GIVEN age IS A NUMBER, consent IS A BOOLEAN, guardian IS A BOOLEAN
+GIVETH A BOOLEAN
+`may enter` age consent guardian MEANS
+  (BRANCH
+     IF age LESS THAN 21 THEN consent
+     IF `a minor`        THEN `a minor`
+     OTHERWISE guardian)
+  AND (`a minor` OR guardian)
+  WHERE
+    `a minor` MEANS age LESS THAN 18
+
+-- an IF in brackets is at its IF
+GIVEN p IS A BOOLEAN, q IS A BOOLEAN
+GIVETH A BOOLEAN
+`is ready` p q MEANS
+  q AND (IF p THEN q ELSE p)

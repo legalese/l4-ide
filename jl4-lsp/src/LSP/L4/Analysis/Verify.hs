@@ -183,13 +183,13 @@ data Finding = Finding
     -- ^ the condition, in the rule's own words
   , findingPlace     :: Maybe Place
     -- ^ where the part of the rule that it is about is written
-  , findingPart      :: Maybe (Part, Bool)
+  , findingPart      :: Maybe (Piece, Bool)
     -- ^ the same, as a piece of the source ('nodePart')
   , findingConstants :: Text
     -- ^ the end of the message that names the constants it reads through
   , findingOnce      :: Bool
-    -- ^ the rule needs it, once: each of the places that use it can do without
-    -- it, and not all of them
+    -- ^ each of the places that use it can do without it, and it is not known
+    -- that all of them can at once
   }
 
 instance Aeson.ToJSON Finding where
@@ -690,7 +690,7 @@ placeOf copies n = (, nodeCount maxBound n) <$> startOf n
 -- each of the places that use it alone, and in all of them. 'Nothing' where
 -- that says no more than the walk did, because one place uses it. A rule that
 -- comes to hold a condition it did not have is 'Nothing' too.
-type Rewritten = Part -> Bool -> Maybe ([Maybe (Formula Int)], Maybe (Formula Int))
+type Rewritten = Piece -> Bool -> Maybe ([Maybe (Formula Int)], Maybe (Formula Int))
 
 -- | 'Rewritten', given how to draw a rule, the rule, and the rule with its local
 -- definitions put in place, and the space that its conditions are in.
@@ -704,7 +704,11 @@ rewriting draw body0 body space = \p value ->
           | uses > 1 || Set.member p guards -> Just (each, asFormula (fixed p value (const True)))
           | otherwise -> Nothing
  where
-  pieces = mapMaybe writtenPart . cosmos
+  -- an expression, and each answer of it if it is a chain
+  piecesOf e = case writtenPart e of
+    Nothing -> []
+    Just p -> Whole p : [ AnswerOf p i | Just rows <- [GR.normaliseGuarded e], i <- [0 .. length rows.grRows] ]
+  pieces = concatMap piecesOf . cosmos
   usedAt = Map.fromListWith (+) (map (, 1 :: Int) (pieces body))
   -- a guard is written once and read again in each later row
   guards = Set.fromList (concat [ pieces test | x <- cosmos body, Just rows <- [GR.normaliseGuarded x], (test, _) <- rows.grRows ])
@@ -729,8 +733,10 @@ rewriting draw body0 body space = \p value ->
   fixed p value chosen = evalState (go body) (0 :: Int)
    where
     go e
-      | writtenPart e == Just p = state \i -> (if chosen i then (if value then Or else And) emptyAnno e (constant value) else e, i + 1)
+      | Whole q <- p, writtenPart e == Just q = state \i -> (if chosen i then made e else e, i + 1)
+      | AnswerOf q row <- p, writtenPart e == Just q = state \i -> (if chosen i then GR.mapAnswer row made e else e, i + 1)
       | otherwise = traverseOf (gplate @(Expr Resolved)) go e
+    made e = (if value then Or else And) emptyAnno e (constant value)
   constant value = App emptyAnno (Def (if value then TC.trueUnique else TC.falseUnique) (MkName emptyAnno (NormalName (literalText value)))) []
 
 -- | Something of each site of a skeleton, named as 'analyseBody' names sites.
@@ -1019,7 +1025,7 @@ analyseBody kn rewritten normal written = do
     whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
-        [ mkFinding kn "unsat" False "body" body Nothing (lookFor normal.dNode)
+        [ mkFinding kn "unsat" False "body" body Nothing (lookFor written.dNode)
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
@@ -1047,8 +1053,9 @@ analyseBody kn rewritten normal written = do
   -- finding is about is taken out wherever it is used, which leaves the rule
   -- as it was, or the finding does not hold. Where each of the places that use
   -- it can do without it and not all of them, as the c of (a AND c) AND (b AND
-  -- c) can where the source has it once, the rule needs it once, and the
-  -- finding says so.
+  -- c) can where the source has it once, the rule may need it once, and the
+  -- finding says so. It does not say that the rule does: that the two differ is
+  -- known of the conditions, and not that an input makes them so.
   tried = fmap catMaybes . traverse \(f, e) -> case takenOut f of
     Nothing -> pure (Just (f, e))
     Just (each, everywhere) -> do
@@ -1058,7 +1065,7 @@ analyseBody kn rewritten normal written = do
         (True, _) -> Just (f, e)
         (_, True) -> Just (f { findingOnce = True, findingMessage = onceOnly <> f.findingConstants }, e)
         _ -> Nothing
-  onceOnly = answering kn "any one of the places that use it can do without it, but the rule still needs it once"
+  onceOnly = answering kn "any one of the places that use it can do without it, but the rule may still need it once"
   -- what it is when it is not there: TRUE beside an AND, FALSE beside an OR
   takenOut f
     | f.findingKind == "dead-branch" = made False
@@ -1083,7 +1090,7 @@ analyseBody kn rewritten normal written = do
     | otherwise = do
         holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
-          [ mkFinding kn "unreachable-outcome" True "body" body Nothing (lookFor normal.dNode)
+          [ mkFinding kn "unreachable-outcome" True "body" body Nothing (lookFor written.dNode)
               (answering kn (if kn.knMayRefuse
                 then "it is TRUE, never FALSE: its conditions do not affect the answer"
                 else "TRUE for every input: its conditions do not affect the answer"))

@@ -343,7 +343,9 @@ spec bin = describe "l4 verify" $ do
     placesOf "`may drive too`" `shouldBe` [("dead-branch", 17, 12)]
     placesOf "`is open`" `shouldBe` [("dead-branch", 28, 13)]
     -- a row is placed at its own test, not at the one that it comes after
-    placesOf "`is let in`" `shouldBe` [("dead-branch", 37, 8)]
+    placesOf "`is let in`" `shouldBe` [("dead-branch", 37, 5)]
+    take 1 (placesOf "`may enter`") `shouldBe` [("dead-branch", 56, 6)]
+    take 1 (placesOf "`is ready`") `shouldBe` [("dead-branch", 66, 10)]
     placesOf "`is over the limit`" `shouldBe` [("dead-branch", 47, 10)]
     (_, text, _) <- l4 ["verify", verifyFixture "written-more-than-once", "--decision", "`may drive`"]
     any ((== ["dead", "branch", "11:12", "age", "LESS", "THAN", "18"]) . words) (lines text) `shouldBe` True
@@ -351,17 +353,18 @@ spec bin = describe "l4 verify" $ do
   -- legalese/l4-ide#1638, its second part: a condition that the source has once
   -- and the rule uses in several places. Where a use needs it, in a test or
   -- inside what is read as one condition too, there is no finding; where each
-  -- repeats it for another, the finding says that the rule needs it once.
+  -- repeats it for another, the finding says that the rule may need it once.
   it "calls a condition that several places use redundant only if the rule is the same without it in all of them" $ do
     (_, env) <- verifyJson [verifyFixture "needed-once"]
-    let needed = "any one of the places that use it can do without it, but the rule still needs it once"
+    let needed = "any one of the places that use it can do without it, but the rule may still need it once"
     messagesOf env "`both qualify`" `shouldBe` [needed]
+    messagesOf env "`needed nowhere, unknown`" `shouldBe` [needed]
     messagesOf env "`needed nowhere`" `shouldBe` ["already implied by the conditions beside it, so it excludes nothing"]
     forM_ ["`tested and answered`", "`used for each item`", "`passed by name`", "`dead in one place`"] \nm ->
       messagesOf env nm `shouldBe` []
     (_, text, _) <- l4 ["verify", verifyFixture "needed-once"]
     [ take 3 (words l) | l <- lines text, take 1 (words l) `elem` [["repeated"], ["redundant"]] ]
-      `shouldBe` [["repeated", "12:31", "c"], ["redundant", "51:15", "x"]]
+      `shouldBe` [["repeated", "12:31", "c"], ["redundant", "51:15", "x"], ["repeated", "70:22", "NOT"]]
     -- and in every decision of the older file where a definition is used twice
     (_, twice) <- verifyJson [verifyFixture "definition-used-twice"]
     messagesOf twice "`the same call twice`" `shouldBe` [needed, needed]
@@ -724,7 +727,7 @@ comparedFindingsTable =
   , ("numbers",
       [ ("`is a senior member`", "vacuous-guard"), ("`is below, at or above nought`", "unreachable-outcome")
       , ("`is in the window`", "unsat"), ("`is red and blue`", "unsat"), ("`is young and old`", "unsat") ])
-  , ("needed-once", [("`both qualify`", "vacuous-guard"), ("`needed nowhere`", "vacuous-guard")])
+  , ("needed-once", [("`both qualify`", "vacuous-guard"), ("`needed nowhere, unknown`", "vacuous-guard"), ("`needed nowhere`", "vacuous-guard")])
   , ("never-answers", [])
   , ("one-of-two-uses", [])
   , ("refuses", [])
@@ -733,7 +736,9 @@ comparedFindingsTable =
       , ("`the order`", "never-reached") ])
   , ("written-more-than-once",
       [ ("`is let in`", "dead-branch"), ("`is open`", "dead-branch"), ("`is over the limit`", "dead-branch")
-      , ("`may drive too`", "dead-branch"), ("`may drive`", "dead-branch") ])
+      , ("`is ready`", "dead-branch"), ("`is ready`", "vacuous-guard")
+      , ("`may drive too`", "dead-branch"), ("`may drive`", "dead-branch")
+      , ("`may enter`", "dead-branch"), ("`may enter`", "vacuous-guard") ])
   ]
 
 -- | Each verify fixture, with the (decision, finding kind) pairs

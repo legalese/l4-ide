@@ -3,7 +3,7 @@
 -- reads the same without it in all of them.
 IMPORT prelude
 
--- each use repeats `c` for the other, and the rule needs it once
+-- each use repeats `c` for the other, and the rule may need it once: here it does
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 GIVETH A BOOLEAN
 `both qualify` a b c MEANS `qualifies` a AND `qualifies` b
@@ -58,3 +58,13 @@ GIVETH A BOOLEAN
   any (GIVEN t YIELD big AND t GREATER THAN 0) l AND x LESS THAN 2 AND (p OR big)
   WHERE
     big MEANS x GREATER THAN 3
+
+-- the same words, where the rule needs it nowhere: a list with more than three
+-- items is not empty, which is not known here
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, l IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`needed nowhere, unknown` a b l MEANS
+  ok a AND ok b AND count l GREATER THAN 3
+  WHERE
+    GIVEN x IS A BOOLEAN
+    ok x MEANS x AND NOT null l

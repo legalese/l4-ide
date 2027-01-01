@@ -32,6 +32,7 @@ module L4.Analysis.Skeleton
     Node (..)
   , Skel (..)
   , Part
+  , Piece (..)
   , nodePart
   , writtenPart
   , lookFor
@@ -80,12 +81,12 @@ data Node = Node
   { start  :: !(Maybe SrcPos)
   , origin :: !(Maybe SrcPos)
     -- ^ for a copy of a guard, which nobody wrote there, the start of the guard
-  , part   :: !(Maybe Part)
-    -- ^ the piece of the source it is, or is a copy of; for a row, its answer,
-    -- without which the row adds nothing
+  , part   :: !(Maybe Piece)
+    -- ^ the piece of the source it is, or is a copy of
   , look   :: !(Maybe SrcPos)
-    -- ^ where a reader finds it: 'start'; for the guard of a row, in that row,
-    -- where the guard is written; for the negation of an earlier guard, nowhere
+    -- ^ where a reader finds it: 'start'; for a row, where the row starts; for
+    -- the guard of a row, in that row, where the guard is written; for the
+    -- negation of an earlier guard, nowhere
   , skel   :: !Skel
   }
 
@@ -96,9 +97,15 @@ data Node = Node
 -- under it by how many such it is.
 type Part = (SrcPos, SrcRange, Int)
 
+-- | An expression, or the answer of one row of a chain, by the chain and the row
+-- ('GR.mapAnswer'): without its answer a row adds nothing. The answer's own text
+-- does not do, since a definition that is named there can be named elsewhere.
+data Piece = Whole !Part | AnswerOf !Part !Int
+  deriving stock (Eq, Ord, Show)
+
 -- | The piece of the source a node stands for, and whether it is TRUE where that
 -- is, or FALSE: a NOT that the reading made stands for what is under it.
-nodePart :: Node -> Maybe (Part, Bool)
+nodePart :: Node -> Maybe (Piece, Bool)
 nodePart n = case (n.part, n.skel) of
   (Just p, _) -> Just (p, True)
   (_, SNot x) -> second not <$> nodePart x
@@ -118,10 +125,11 @@ writtenPart e = do
     App _ n [x] | getUnique n == TC.notUnique -> Just x
     _ -> Nothing
 
--- | Where to look for what a node says: its first condition that is written
--- there, which may be written elsewhere in the rule too.
+-- | Where to look for what a node says: where it is written, or where the first of
+-- its conditions that is written there is, which may be written elsewhere in the
+-- rule too.
 lookFor :: Node -> Maybe SrcPos
-lookFor n = listToMaybe (looks isAtom <> looks (const True)) <|> n.look <|> listToMaybe (mapMaybe (.origin) leaves)
+lookFor n = n.look <|> listToMaybe (looks isAtom <> looks (const True)) <|> listToMaybe (mapMaybe (.origin) leaves)
  where
   looks p = mapMaybe (.look) (filter p leaves)
   isAtom l = case l.skel of
@@ -206,7 +214,7 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
     n <- draw e
     pure case n.start of
       Just _ -> n
-      Nothing -> n { start = writtenStart e, part = writtenPart e, look = n.look <|> writtenStart e }
+      Nothing -> n { start = writtenStart e, part = Whole <$> writtenPart e, look = writtenStart e <|> n.look }
 
   draw :: Expr Resolved -> State Int Node
   draw e = case e of
@@ -224,7 +232,7 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
       | getUnique r == TC.falseUnique -> pure (plain (SConst False))
     _ | Just rows <- GR.normaliseGuarded e
       , not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
-          guarded rows
+          guarded e rows
       | otherwise -> atom e
 
   atom e = do
@@ -238,9 +246,15 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
   -- is a copy of that reading with no place in the source, so that its atoms
   -- are the same atoms ('copyOf'). Only the row that the guard is the guard of
   -- is where a reader looks for it.
-  guarded rows = do
+  guarded e rows = do
     canonical <- traverse (go . fst) rows.grRows
-    let guardAt i = copyOf (canonical !! i)
+    let (starts, restStarts) = GR.rowStarts (writtenStart e) e
+        -- a row that nobody wrote, as one of a rule written as clauses, is where
+        -- its answer is
+        asRow i b n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
+          Just p -> n { part = (`AnswerOf` i) <$> writtenPart e, look = Just p }
+          Nothing -> n { part = Whole <$> writtenPart b, look = n.look <|> writtenStart b }
+        guardAt i = copyOf (canonical !! i)
         negatedAt j = negateNode (unseen (guardAt j))
         prefixFor i
           | rows.grDisjoint = []
@@ -248,18 +262,18 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
         allNegated = map negatedAt [0 .. length canonical - 1]
         row i (_, b) = case GR.literalBool b of
           Just False -> pure Nothing
-          Just True -> pure (Just (answering b (conj (prefixFor i <> [guardAt i]))))
+          Just True -> pure (Just (asRow i b (conj (prefixFor i <> [guardAt i]))))
           Nothing -> do
             b' <- go b
-            pure (Just (answering b (conj (prefixFor i <> [guardAt i, b']))))
+            pure (Just (asRow i b (conj (prefixFor i <> [guardAt i, b']))))
         fallback = case rows.grOtherwise of
           Nothing -> pure Nothing
           Just b0 -> case GR.literalBool b0 of
             Just False -> pure Nothing
-            Just True -> pure (Just (if null allNegated then plain (SConst True) else (answering b0 (conj allNegated)) { look = writtenStart b0 }))
+            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 (conj allNegated)))
             Nothing -> do
               b' <- go b0
-              pure (Just (answering b0 (conj (allNegated <> [b']))))
+              pure (Just (asRow (length canonical) b0 (conj (allNegated <> [b']))))
     rs <- sequence (zipWith row [0 ..] rows.grRows)
     fb <- fallback
     pure case catMaybes (rs <> [fb]) of
@@ -274,7 +288,6 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
 
   copyOf = everyNode \n -> n { start = Nothing, origin = n.start <|> n.origin }
   unseen = everyNode \n -> n { look = Nothing }
-  answering b n = n { part = writtenPart b }
 
 -- | Change every node, and nothing of its structure.
 everyNode :: (Node -> Node) -> Node -> Node

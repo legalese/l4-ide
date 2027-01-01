@@ -28,13 +28,16 @@ module L4.Viz.GuardedRows
   , guardedToLadder
   , hasEffectfulNode
   , literalBool
+  , rowStarts
+  , mapAnswer
   ) where
 
 import Base
 import qualified Data.List as List
 import Optics
 
-import L4.Annotation (emptyAnno)
+import L4.Annotation (HasSrcRange (..), emptyAnno)
+import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Syntax
 import qualified L4.TypeCheck as TC
 import L4.Viz.VizExpr (ID (..), IRExpr)
@@ -66,6 +69,41 @@ normaliseGuarded = \case
     in Just (MkGuardedRows rows (Just fallback) (guardsDisjoint (map fst rows)))
   Consider _ scrutinee branches -> considerRows scrutinee branches
   _ -> Nothing
+
+-- | Where each row of a chain starts in the source, its @IF@ or its @WHEN@, in the
+-- order of 'grRows', and where the rest does: its @OTHERWISE@, or the @IF@ or
+-- @BRANCH@ that it is the rest of, which starts at the place given. Nothing for a
+-- row that nobody wrote.
+rowStarts :: Maybe SrcPos -> Expr Resolved -> ([Maybe SrcPos], Maybe SrcPos)
+rowStarts chain = \case
+  IfThenElse {} -> ([chain], chain)
+  MultiWayIf _ guardeds _ -> (map from guardeds, chain)
+  Consider _ scrutinee branches ->
+    ( [ from b | b@(MkBranch _ (When _ pat) _) <- branches, isJust (fst (patternGuard scrutinee pat)) ]
+    , listToMaybe (mapMaybe from [ b | b@(MkBranch _ (Otherwise _) _) <- branches ]) )
+  _ -> ([], Nothing)
+  where
+    from :: HasSrcRange a => a -> Maybe SrcPos
+    from = fmap (.start) . rangeOf
+
+-- | Change the answer of one row, by its place in 'grRows', or of the rest, whose
+-- place is the one after the last.
+mapAnswer :: Int -> (Expr Resolved -> Expr Resolved) -> Expr Resolved -> Expr Resolved
+mapAnswer i f = \case
+  IfThenElse a c t e
+    | i == 0 -> IfThenElse a c (f t) e
+    | otherwise -> IfThenElse a c t (f e)
+  MultiWayIf a guardeds fallback
+    | i < length guardeds -> MultiWayIf a [ if j == i then MkGuardedExpr b g (f x) else row | (j, row@(MkGuardedExpr b g x)) <- zip [0 ..] guardeds ] fallback
+    | otherwise -> MultiWayIf a guardeds (f fallback)
+  Consider a scrutinee branches -> Consider a scrutinee (go 0 branches)
+    where
+      go _ [] = []
+      go n (MkBranch b (Otherwise o) x : rest) = MkBranch b (Otherwise o) (if n == i then f x else x) : go n rest
+      go n (MkBranch b (When w pat) x : rest)
+        | isJust (fst (patternGuard scrutinee pat)) = MkBranch b (When w pat) (if n == i then f x else x) : go (n + 1) rest
+        | otherwise = MkBranch b (When w pat) x : go n rest
+  e -> e
 
 -- | @CONSIDER@ rows. Each @WHEN@ pattern becomes an equality guard against the
 -- scrutinee.
