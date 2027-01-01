@@ -124,7 +124,7 @@ import Optics
 import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
 import L4.Desugar (carameliseExpr)
 import L4.Elaborate (elaborateUpdates)
-import L4.Parser.SrcSpan (SrcRange, prettySrcRange)
+import L4.Parser.SrcSpan (SrcRange (..), prettySrcRange)
 import L4.Print (prettyLayout)
 import L4.Syntax
 import qualified L4.TypeCheck as TC
@@ -802,11 +802,20 @@ tableAdmitsNull = any (\o -> o.feText == "null")
 withRefuseReason :: Expr Resolved -> Text -> Text
 withRefuseReason body d = case refuseReasonOf body of
   Nothing -> d
+  Just r | r == missingCaseText -> d <> " \8212 " <> r
   Just r  -> d <> " \8212 REFUSE: " <> r
 
 ------------------------------------------------------------------------
 -- rowsToDmn
 ------------------------------------------------------------------------
+
+-- | The output of the row that stands for a case an inner CONSIDER lacks.
+-- Written as a refusal because that is what renders as @null@.
+missingCase :: Expr Resolved
+missingCase = Refuse emptyAnno (Lit emptyAnno (StringLit emptyAnno missingCaseText))
+
+missingCaseText :: Text
+missingCaseText = "no branch of the CONSIDER covers this, and L4 stops"
 
 -- | The interface GUARDED-ROWS.md §7 fixes.
 rowsToDmn :: GuardedRows -> Either FidelityLoss DecisionTable
@@ -1579,9 +1588,10 @@ isNumericText t =
 -- Unary-test algebra
 ------------------------------------------------------------------------
 
--- | Two bounds on one column, as one interval. Only for numbers, and only when
--- the interval is non-empty; anything else returns 'Nothing' and the caller
--- falls back to a separate column.
+-- | Two tests on one column, as one test that says both: the narrower of the
+-- two, the listed values that the other lets through, or an interval of numbers
+-- or dates. 'Nothing' where there is no such test, and the caller falls back to
+-- a separate column.
 mergeTests :: UnaryTest -> UnaryTest -> Maybe UnaryTest
 mergeTests a b
   | implies a b = Just a
@@ -2872,7 +2882,19 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     -- verbatim is what raises @D-NONFEELINPUT@ \/ @D-NONFEELOUTPUT@ Blocking.
     ordering whole op a b
       | any (isBooleanOperand oracle) [a, b] = verbatim whole
-      | otherwise                            = comparison whole op a b
+      | otherwise =
+          foldr notNothing (comparison whole op a b) [x | x <- [a, b], mayBeNothing x]
+     where
+      -- The prelude compares a MAYBE with anything as FALSE when there is no
+      -- value, and FEEL as null, which NOT turns into another answer (#1628).
+      notNothing x (_, t, f) =
+        let (px, tx, fx) = go x
+        in if f == L4Verbatim || fx == L4Verbatim
+             then verbatim whole
+             else (3, parenIf (px <= 5) tx <> " != null and " <> t, maximum [FullFeel, f, fx])
+      mayBeNothing = \case
+        App _ r [_] | getUnique r == TC.justUnique -> False
+        x -> let (_, _, fl) = oracleClassify oracle x in fl.tfMaybe
 
     -- A comparison does not chain, so a comparison on either side of one keeps
     -- its brackets: Camunda refuses a file that holds @x = 1 = (y = 1)@.
@@ -3355,8 +3377,12 @@ maxFlattenRows  = 64
 -- 'selectIdiomIn'. Whether the select may be FOLDED is a question about FEEL\'s
 -- domain; whether it may be EXPANDED is a question about isomorphism, and the
 -- answer to the second is no for every operand type.
-flattenGuarded :: GuardedRows -> (GuardedRows, [Expr Resolved])
-flattenGuarded rs0
+--
+-- An inner CONSIDER that lacks a case (@partial@) gets a row of its own for it,
+-- whose output is @null@: L4 stops there, and without the row the table would
+-- go on to the next arm of the OUTER chain and answer with that (#1621).
+flattenGuarded :: (Expr Resolved -> Bool) -> GuardedRows -> (GuardedRows, [Expr Resolved])
+flattenGuarded partial rs0
   | length flat.grRows > maxFlattenRows = (rs0, [b | (_, b) <- rs0.grRows, isJust (childOf b)])
   | otherwise                           = (flat, capped)
  where
@@ -3386,7 +3412,8 @@ flattenGuarded rs0
           let (child, ccapped) = go (depth - 1) sub
           in ( [(conj g h, c) | (h, c) <- child.grRows]
                  <> [(g, c0) | Just c0 <- [child.grOtherwise]]
-             , child.grDisjoint && isNothing child.grOtherwise
+                 <> [(g, missingCase) | isNothing child.grOtherwise, partial b]
+             , child.grDisjoint && isNothing child.grOtherwise && not (partial b)
              , ccapped
              )
 
@@ -4066,7 +4093,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     , drgNodes     = nodes
     , drgNotes     = sharedInputNotes <> renameNotes <> feelNameCollisionNotes
                        <> itemDefNotes <> componentMaybeNotes <> inputMaybeNotes
-                       <> ruleDateNotes <> computedFieldNotes <> hydratorVerbatimNotes
+                       <> ruleDateNotes <> todayNotes <> computedFieldNotes <> hydratorVerbatimNotes
                        <> typicallyNotes
                        <> concatMap snd lowered
                        <> phase4Notes
@@ -4432,8 +4459,17 @@ lowerElaborated opts modul@(MkModule _ uri _) =
         , A.siSubst          = opts.dloSubstitution
         , A.siUri            = uri
         }
-      callGraph (allDecides <> map snd importedClosedConstants)
+      callGraph (map clockAsInput (allDecides <> map snd importedClosedConstants))
    where
+    -- TODAY is an input of the model (#1628), so a decide that reads it is no
+    -- less certain than one that reads another input; L4 itself stops at it
+    -- unless the module declares its TIMEZONE. A date literal stands in for it
+    -- here only, where nothing reads its value.
+    clockAsInput d
+      | null [() | Timezone _ _ <- decls] = d
+      | otherwise = over decideBody (transformOf (gplate @(Expr Resolved)) \case
+          App a r [] | getUnique r == TC.todaySerialUnique -> Lit a (NumericLit emptyAnno 1)
+          e -> e) d
     componentTysOf = \case
       RecordDecl _ _ fs -> [ty | MkTypedName _ _ ty _ _ <- fs]
       EnumDecl _ cds    -> [ty | MkConDecl _ _ fs <- cds, MkTypedName _ _ ty _ _ <- fs]
@@ -4448,7 +4484,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
         , A.piExternalRefNames = opts.dloExternalRefNames
         , A.piForcedRef        = \r ->
             let u = getUnique r
-            in (u.moduleUri == uri || u == TC.rulesEffectiveDateUnique
+            in (u.moduleUri == uri || isClock u
                   || Set.member u importedConstantUniques)
                  && not (Set.member u constructors)
                  && not (Set.member u selectors)
@@ -4583,7 +4619,57 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- Which decides can stop (a division by what may be zero, or a MODULO, that
   -- no condition on the way to it rules out), and where; closed under calls.
   stopFacts :: A.StopFacts
-  stopFacts = A.stopFactsOf [(getUnique (decideResolved d), preparedBody d) | d <- decides]
+  stopFacts = A.stopFactsOf (const False) hydratedTogether bodiesByUnique
+
+  -- The same for the report, which also counts a CONSIDER that lacks a case:
+  -- an engine answers null there, without an error.
+  noteFacts :: A.StopFacts
+  noteFacts = A.stopFactsOf partialConsider hydratedTogether bodiesByUnique
+
+  bodiesByUnique :: [(Unique, Expr Resolved)]
+  bodiesByUnique =
+    [(getUnique (decideResolved d), preparedBody d) | d <- decides <> computedSelectorDecides]
+
+  -- The computed fields of one record are the entries of one boxed context,
+  -- which an engine evaluates together: if one stops, none is read.
+  hydratedTogether :: [Set Unique]
+  hydratedTogether = Map.elems $ Map.fromListWith Set.union
+    [ (owner, Set.singleton (getUnique (decideResolved d)))
+    | d <- computedSelectorDecides
+    , Just (owner, _, _) <- [computedSelectorOwner d]
+    ]
+
+  -- A CONSIDER that the checker reports as lacking a case, or that has none
+  -- for the values its literal patterns leave out.
+  partialConsider :: Expr Resolved -> Bool
+  partialConsider e = case e of
+    Consider _ scrut brs
+      | any isOtherwise brs -> False
+      | any literalPattern brs -> True
+      | Just r <- (getAnno e).range ->
+          let inner = mapMaybe (\x -> (getAnno x).range)
+                [ x
+                | y <- scrut : [b | MkBranch _ _ b <- brs]
+                , x@Consider {} <- toListOf (cosmosOf (gplate @(Expr Resolved))) y
+                ]
+          in or [ within r m && not (any (`within` m) inner) | m <- opts.dloMissingMatchRanges ]
+    _ -> False
+   where
+    isOtherwise = \case
+      MkBranch _ (Otherwise _) _ -> True
+      _                          -> False
+    literalPattern = \case
+      MkBranch _ (When _ p) _ -> opaque p
+      _                       -> False
+    opaque = \case
+      PatLit {}      -> True
+      PatExpr {}     -> True
+      PatVar {}      -> False
+      PatApp _ _ ps  -> any opaque ps
+      PatCons _ a b  -> opaque a || opaque b
+    within :: SrcRange -> SrcRange -> Bool
+    within outer r =
+      r.moduleUri == outer.moduleUri && r.start >= outer.start && r.end <= outer.end
 
   isBkmDecide d = Set.member (getUnique (decideResolved d)) bkmCandidateSet
 
@@ -5782,9 +5868,11 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       , not (Set.member (fst t) computedSelfUniques)
       ]
 
-    isLawTime (u, _) = u == TC.rulesEffectiveDateUnique
+    isLawTime (u, _) = isClock u
     lawTimeTerms  = filter isLawTime allTerms
     ordinaryTerms = filter (not . isLawTime) allTerms
+
+  isClock u = u `elem` [TC.rulesEffectiveDateUnique, TC.todaySerialUnique]
 
   decideFreeTerms d =
     -- Phase 4: the merge is applied HERE, at the source of every free-term
@@ -5797,9 +5885,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     , let u = getUnique r
     -- Every OTHER builtin lives in `jl4:builtin` and is correctly excluded:
     -- FEEL has its own `not`, `max`, `min`, and a DMN model does not declare
-    -- them. Law time is the one builtin whose VALUE the caller must supply, so
-    -- it is the one builtin that is an inputData.
-    , u.moduleUri == uri || u == TC.rulesEffectiveDateUnique
+    -- them. Law time and TODAY are the builtins whose VALUE the caller must
+    -- supply, so they are the builtins that are an inputData.
+    , u.moduleUri == uri || isClock u
     , not (Map.member u decideByUnique)
     , not (Set.member u constructors)
     , not (Set.member u selectors)
@@ -6612,6 +6700,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       [ (TC.rulesEffectiveDateUnique, TC.rulesEffectiveDateBuiltin)
       | isJust lawTimeInputId
       ]
+        <> [ (TC.todaySerialUnique, TC.todayBuiltin)
+           | Map.member TC.todaySerialUnique inputByUnique
+           ]
         <> [ (getUnique n, ty)
            | MkDecide _ (MkTypeSig _ (MkGivenSig _ gs) _) _ _ <- decides
            , MkOptionallyTypedName _ n (Just ty) _ <- gs
@@ -6698,7 +6789,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   phase4Notes :: [FidelityNote]
   phase4Notes =
     populationNotes <> paramTypeNotes <> paramAsInputNotes
-      <> partialNotes <> refuseNotes <> bkmNotes <> bkmConsumerNotes
+      <> partialNotes <> stopNotes <> omittedReaderNotes <> bigWholeNotes <> refuseNotes <> bkmNotes <> bkmConsumerNotes
 
   allDecideByUnique :: Map Unique (Decide Resolved)
   allDecideByUnique =
@@ -6932,6 +7023,87 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     , let (sev, fallbackText) = nullFenceSeverity u
     ]
 
+  -- D10. A decide that is certified as far as 'analyzeSafety' asks (strict
+  -- positions only), and can stop all the same: in an arm, or by reading one
+  -- that can. It stays what it is, a decision or a function; an engine answers
+  -- null where L4 stops, and a rule that reads the null may answer.
+  stopNotes =
+    [ dmnNote "D-PARTIAL" sev did (bestRange site)
+        ("L4 stops in `" <> decideName d <> "` where " <> whatStops site
+           <> (if null more then "" else " (and at " <> tshow (length more) <> " further place(s))")
+           <> ", and an engine then answers null for it, which reads as false in every \
+              \condition"
+           <> fallbackText)
+        "the stop: L4 gives no answer there, and the model's null can be taken for one"
+    | d <- decides
+    , let u = getUnique (decideResolved d)
+    , all ((== "REFUSE") . (.safClause)) (Map.findWithDefault [] u safetyIssues)
+    , site : more <- [A.stopSites noteFacts (preparedBody d)]
+    , let did = Map.findWithDefault (decideName d) u decideByUnique
+    , let (sev, fallbackText) = nullFenceSeverity u
+    ]
+
+  whatStops = \case
+    DividedBy _ _ b -> "the divisor `" <> oneLine (prettyLayout b) <> "` is zero"
+    Modulo _ _ b    -> "MODULO is given a number that is not whole, or the divisor `"
+                         <> oneLine (prettyLayout b) <> "` is zero"
+    Consider {}     -> "a CONSIDER has no branch for the value"
+    App _ f _       -> reading f
+    Proj _ _ f      -> reading f
+    e               -> "`" <> oneLine (prettyLayout e) <> "` has no value"
+   where
+    reading f
+      | any (Set.member (getUnique f)) hydratedTogether =
+          "a computed field of the record with `" <> nameOf f <> "`, which it reads, stops \
+          \(an engine works those fields out together)"
+      | otherwise = "`" <> nameOf f <> "`, which it reads, stops"
+
+  -- A decide that is left out of the model leaves its readers with an input of
+  -- its name, which the caller must fill. Each rule that depends on one,
+  -- directly or not, answers only as well as that value does.
+  omittedReaderNotes =
+    [ dmnNote (dropNoteCode reason) Blocking did (getAnno d).range
+        ("`" <> decideName d <> "` depends on `" <> nm <> "`, which is not in this model ("
+           <> dropReasonPhrase reason <> "): the model asks its caller for the value, as an input, \
+              \and without it `" <> decideName d <> "` has no answer")
+        ("the value of `" <> nm <> "`: work it out in L4 and supply it")
+    | d <- decides
+    , Just (o, reason) <- [Map.lookup (getUnique (decideResolved d)) readsOmitted]
+    , let did = Map.findWithDefault (decideName d) (getUnique (decideResolved d)) decideByUnique
+    , let nm = droppedNameOf o
+    ]
+
+  readsOmitted :: Map Unique (Unique, A.DropReason)
+  readsOmitted = grow Map.empty
+   where
+    refs = [ (getUnique (decideResolved d), nubOrd [getUnique r | r@Ref {} <- toList (preparedBody d)])
+           | d <- decides ]
+    grow m =
+      let m' = Map.fromList
+            [ (u, hit)
+            | (u, rs) <- refs
+            , hit : _ <- [[ (o, reason) | o <- rs, Just reason <- [Map.lookup o popVerdict.pvDropped] ]
+                            <> mapMaybe (`Map.lookup` m) (filter (/= u) rs)]
+            ]
+      in if Map.size m' == Map.size m then m' else grow m'
+
+  -- Camunda holds a whole number in 64 bits, signed, and hands back a larger
+  -- one as another number. Only a number written in the rule can be named here;
+  -- that an input may be as large is said in the users' page.
+  bigWholeNotes =
+    [ dmnNote "D-BIGWHOLE" Blocking did (bestRange e)
+        ("`" <> decideName d <> "` is a number, and holds `" <> oneLine (prettyLayout e)
+           <> "`: Camunda 8.7.6 hands a whole number from 2^63 up back as another number")
+        "the value of this decision on Camunda"
+    | opts.dloFlavor == FlavorCamunda
+    , d <- decides
+    , let u = getUnique (decideResolved d)
+    , Map.lookup u decideGivethTypes == Just DmnNumber
+    , e : _ <- [[ x | x@(Lit _ (NumericLit _ r)) <- toListOf (cosmosOf (gplate @(Expr Resolved))) (preparedBody d)
+                    , denominator r == 1, abs r >= 2 ^ (63 :: Int) ]]
+    , let did = Map.findWithDefault (decideName d) u decideByUnique
+    ]
+
   -- The call-site calibration §2.4.2 ruled for D-PARTIAL, extracted so
   -- D-REFUSE uses THE SAME one rather than a second copy of it (D1: "let the
   -- existing strictness calibration set the severity"). The question both codes
@@ -7096,6 +7268,19 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- it a property of the whole DRG (see "L4.Dmn.Emit":200-208). The dependent
   -- list is read off the emitted IR, so it reflects R11's requirement rewrite
   -- and therefore includes every dated table.
+  todayNotes =
+    [ dmnNote "D-TODAY" Advisory iid Nothing
+        ("`TODAY` is supplied as the DMN input `" <> feel <> "`, read by "
+           <> Text.intercalate ", " (map tick readers)
+           <> ": a DMN model has no clock of its own in common between engines. Bind that \
+              \input to the day of the question, or those decisions answer null")
+        "the clock: L4 reads the day itself, and a caller of the model must supply it"
+    | Just iid <- [Map.lookup TC.todaySerialUnique inputByUnique]
+    , feel <- take 1 [n.idFeelName | n <- inputNodes, n.idId == iid]
+    , let readers =
+            [decideName d | d <- decides, any ((== TC.todaySerialUnique) . fst) (decideFreeTerms d)]
+    ]
+
   ruleDateNotes =
     [ dmnNote "D-RULEDATE" Advisory lawId Nothing
         ("this model is temporally parameterised: " <> tshow (length dependents)
@@ -7541,7 +7726,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       guard (null sumTypeReasons)
       rs0 <- guardedRows
       guard (not (rowsElided body rs0))
-      let (rs, capped) = flattenGuarded rs0
+      let (rs, capped) = flattenGuarded partialConsider rs0
       guard (not (any guardReadsLawTime (map fst rs.grRows)))
       (rs', vs) <- verdictRows rs
       pure (rs, rs', vs, capped)
@@ -7628,7 +7813,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
                  Right t   -> (LogicTable t, verdictNotes)
                  Left loss -> literalFallback loss
         | otherwise =
-            let (rs, capped) = flattenGuarded rs0
+            let (rs, capped) = flattenGuarded partialConsider rs0
             in case rowsToDmnWith' tctx inlined capped rs of
                  Right t   -> (LogicTable t, [])
                  Left loss -> literalFallback loss

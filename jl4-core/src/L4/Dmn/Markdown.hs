@@ -245,8 +245,11 @@ mdOutput ty e
   | Text.any (`elem` ("|,()[]" :: String)) txt = Nothing
   | e.feFragment /= SFeel                      = Nothing
   | ty == DmnNumber                            = Just txt
-  | otherwise                                  = Just (Text.dropAround (== '"') txt)
+  | ty == DmnBoolean                           = Just txt
+  | readsAsText bare                           = Just bare
+  | otherwise                                  = Nothing
  where
+  bare = Text.dropAround (== '"') txt
   txt = e.feText
 
 -- | A cell CONSTANT, sharing 'renderNumber' with the XML emitter so the two
@@ -263,9 +266,16 @@ mdOutput ty e
 mdConstant :: FeelValue -> Maybe Text
 mdConstant = \case
   VNum r  -> Just (renderNumber r)
-  VStr t  -> Just t
+  VStr t  -> if readsAsText t then Just t else Nothing
   VBool b -> Just (if b then "true" else "false")
   VDate _ -> Nothing
+
+-- | Does dmnmd read this cell back as the text itself? @-@ is the cell that
+-- matches anything, a comma separates alternatives, a bar ends the cell, and the
+-- blanks around a cell are not part of it.
+readsAsText :: Text -> Bool
+readsAsText t =
+  t /= "-" && not (Text.null t) && Text.strip t == t && not (Text.any (`elem` (",|\n\r" :: String)) t)
 
 -- | Which of dmnmd's cell-grammar gaps this rule actually fell into.
 --
@@ -287,6 +297,10 @@ cellSyntaxReason outTy r
       <> [ "a `not(...)` cell, which dmnmd's grammar cannot spell"
          | any (anyTest isNotTest) r.drInputs
          ]
+      <> [ "a text that dmnmd reads as something else: `-` is the cell that matches anything, \
+           \and a comma, a bar or a blank at either end is not part of a text"
+         | any (anyTest isOtherText) r.drInputs
+         ]
       <> [ "a half-open or non-integer range"
          | any (anyTest isBadRange) r.drInputs
          ]
@@ -300,7 +314,7 @@ cellSyntaxReason outTy r
            \`declined`; a bare `null` cell would be read back as the STRING \"null\""
          | r.drOutput.feText == "null"
          ]
-      <> [ "an output dmnmd cannot read: parentheses, a comma, or an expression outside S-FEEL"
+      <> [ "an output dmnmd cannot read: parentheses, a comma, the text `-`, or an expression outside S-FEEL"
          | r.drOutput.feText /= "null"
          , isNothing (mdOutput outTy r.drOutput)
          ]
@@ -320,6 +334,10 @@ cellSyntaxReason outTy r
   isDate = \case
     VDate _ -> True
     _       -> False
+
+  isOtherText = \case
+    TestEq (VStr t) -> not (readsAsText t)
+    _               -> False
 
   isNotTest = \case
     TestNot _ -> True

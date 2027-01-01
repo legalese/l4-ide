@@ -1290,9 +1290,11 @@ renderFidelityLoss = \case
   SumTypeRead what -> what
 
 -- | Every note in a 'Drg': the module-level ones, then 'checkDrg'\'s
--- well-formedness findings, then each table\'s own, in decision order. The
--- ordering is fixed (§6.4.4-1) so that adding a well-formedness check does not
--- churn every golden that carries module notes.
+-- well-formedness findings, then each table\'s own, in decision order, and last
+-- those of the functions\' tables: a function\'s table is run as a decision\'s is,
+-- and raw L4 in it costs the whole file in the same way. The ordering is fixed
+-- (§6.4.4-1) so that adding a well-formedness check does not churn every golden
+-- that carries module notes.
 drgNotesAll :: Drg -> [FidelityNote]
 drgNotesAll drg =
   drg.drgNotes
@@ -1300,6 +1302,11 @@ drgNotesAll drg =
     <> [ note
        | NodeDecision d <- drg.drgNodes
        , LogicTable t <- [d.dcnLogic]
+       , note <- t.dtNotes
+       ]
+    <> [ note
+       | b <- drgBkms drg
+       , LogicTable t <- [b.bkmLogic]
        , note <- t.dtNotes
        ]
 

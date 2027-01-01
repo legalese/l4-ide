@@ -284,23 +284,32 @@ exprIsRegulative e =
 data StopFacts = MkStopFacts
   { sfConstants :: !(Map Unique Rational)   -- ^ the decides that are one number
   , sfStopping  :: !(Set Unique)            -- ^ the decides that can stop
+  , sfPartial   :: !(Expr Resolved -> Bool) -- ^ a CONSIDER that lacks a case
   }
 
 noStopFacts :: StopFacts
-noStopFacts = MkStopFacts {sfConstants = Map.empty, sfStopping = Set.empty}
+noStopFacts = MkStopFacts {sfConstants = Map.empty, sfStopping = Set.empty, sfPartial = const False}
 
 -- | From the bodies, each with its locals inlined. A decide that calls one that
--- can stop can stop too.
-stopFactsOf :: [(Unique, Expr Resolved)] -> StopFacts
-stopFactsOf bodies = grow noStopFacts {sfConstants = Map.fromList [(u, r) | (u, Lit _ (NumericLit _ r)) <- bodies]}
+-- can stop can stop too, and of the decides of one @together@ set, all can if
+-- one can.
+stopFactsOf :: (Expr Resolved -> Bool) -> [Set Unique] -> [(Unique, Expr Resolved)] -> StopFacts
+stopFactsOf partial together bodies =
+  grow noStopFacts
+    { sfConstants = Map.fromList [(u, r) | (u, Lit _ (NumericLit _ r)) <- bodies]
+    , sfPartial = partial
+    }
  where
   grow facts =
-    let found = Set.fromList [u | (u, b) <- bodies, not (null (stopSites facts b))]
+    let alone = Set.fromList [u | (u, b) <- bodies, not (null (stopSites facts b))]
+        found = Set.unions (alone : [s | s <- together, not (Set.disjoint s alone)])
     in if found == facts.sfStopping then facts else grow facts {sfStopping = found}
 
 -- | The places where evaluating an expression can stop although DMN has a form
 -- for it: a division whose divisor may be zero, a MODULO (which L4 refuses for
--- a number that is not whole), and a call of a decide that holds one of these.
+-- a number that is not whole), a CONSIDER that lacks a case where the facts say
+-- so, and a call of a decide that holds one of these. What stands inside an
+-- obligation is not asked: the model has only its name.
 -- A place is left out where the conditions on the way to it rule the stop out,
 -- as in @IF n EQUALS 0 THEN 0 ELSE total DIVIDED BY n@.
 --
@@ -324,7 +333,8 @@ stopSites facts = go []
      where
       arm k []                         = go k oth
       arm k (MkGuardedExpr _ g b : as) = go k g <> go ((g, True) : k) b <> arm ((g, False) : k) as
-    Consider _ scrut brs -> go known scrut <> branch known brs
+    Regulative {} -> []
+    Consider _ scrut brs -> [e | facts.sfPartial e] <> go known scrut <> branch known brs
      where
       branch _ [] = []
       branch k (MkBranch _ lhs b : bs) = case lhs of
