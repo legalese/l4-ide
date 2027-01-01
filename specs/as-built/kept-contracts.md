@@ -48,7 +48,7 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
 - B6. An event may say when it happened (`claimedAt`), and counts then, but not before the last row nor after now; so the claim is looked at before a missed deadline is written.
   Ann must buy within 4, buys on 1, reports on 7: fulfilled.
   She must not leave within 4, or else pay, leaves on 1, reported on 70: the payment is owed.
-  An event that leads to a `COMMIT`, at the time claimed or now, counts now, whatever it claims.
+  An event that leads to a `COMMIT` at the time claimed counts now, whatever it claims.
   The row keeps the claim (`claimedAt`) beside the time it counts at (`at`).
   Where another row came first, so that the event counts later than claimed, it is a late report, and nothing that was answered is taken back.
   The event's answer then has `late`, and so has every later position: `claimedAt`, `countedAt`, how the contract `stands`, and how it would stand `ifCountedWhenClaimed` (#1631, the first question below).

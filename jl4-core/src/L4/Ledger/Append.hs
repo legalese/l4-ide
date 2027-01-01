@@ -263,19 +263,15 @@ appendIf l inst p = attempt 0 []
 
     -- The act where it counts (R-O1): at the time claimed for it, held to the
     -- last row's and the clock's, unless its step writes to the official
-    -- record there or at the clock, and then at the clock. An act that the
-    -- rules give no answer for at the clock is not known to write there, so
-    -- it still counts at the time claimed (a contract can refuse to say what
-    -- follows a deadline that the act in fact met); but a replay that ran out
-    -- of time says nothing about the rules.
+    -- record there, and then at the clock. What it would do at the clock does
+    -- not matter otherwise: a purchase made in time writes nothing, though
+    -- one made after the deadline would be recorded as late, and it is the
+    -- purchase in time that is reported.
     placed rows rep0 tx ev = do
       let reported = maybe tx (clampReported (lastRow rows).at tx) p.claimedAt
-      atClock <- tried rows rep0 tx ev tx
-      if reported == tx || either (== outOfTime l.timeBound) (.commits) atClock
-        then pure atClock
-        else tried rows rep0 tx ev reported <&> \ case
-          Right t | t.commits -> atClock
-          atClaim -> atClaim
+      tried rows rep0 tx ev reported >>= \ case
+        Right t | t.commits, reported /= tx -> tried rows rep0 tx ev tx
+        atClaim -> pure atClaim
 
     tried rows rep0 tx ev time = dueRows l inst rows rep0 tx time >>= \ case
       Left f -> pure (Left f)

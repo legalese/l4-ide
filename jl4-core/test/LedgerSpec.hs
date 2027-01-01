@@ -811,15 +811,14 @@ reportSpec deps = describe "an act reported after it was done (legalese/l4-ide#1
     rowsAfter "bothremedy" [MkReport 3 30 "Ann" "pay 10"]
       `shouldReturn` [(1, 0, False, VAdvancing), (2, 3, True, VAdvancing), (3, 3, False, VAdvancing)]
 
-  it "counts when it is kept if its step writes to the official record at the time claimed, at the clock, or both, after the deadlines before the clock (R-O1)" do
+  it "counts when it is kept if its step writes to the official record at the time claimed, after the deadlines before the clock (R-O1), and at the time claimed if it would write only when late" do
     let wrote contract = do
           (env, inst, rs) <- on contract [MkReport 2 8 "Ann" "buy"]
           rows <- rowsOf env inst
           mark <- markOf env inst
           pure (map (\ r -> (r.seqNo, r.at, r.event == TickEvent)) rows, map (.commits) rs, map (.claimedAt) rows, mark)
-        kept = [(1, 0, False), (2, 5, True), (3, 8, False)]
-    wrote "`written in time`" `shouldReturn` (kept, [Just []], [Nothing, Nothing, Just 2], ([], Nothing))
-    wrote "`written when late`" `shouldReturn` (kept, [Just [MkCommit "bought late" "TRUE"]], [Nothing, Nothing, Just 2], ([], Nothing))
+    wrote "`written in time`" `shouldReturn` ([(1, 0, False), (2, 5, True), (3, 8, False)], [Just []], [Nothing, Nothing, Just 2], ([], Nothing))
+    wrote "`written when late`" `shouldReturn` ([(1, 0, False), (2, 2, False)], [Just []], [Nothing, Just 2], ([], Nothing))
 
   it "counts when it is kept if it writes at the time claimed and not at the clock, also where the deadline has a name and has no tick: a limit of 40, bought on 10 and told on 70, and on 30" do
     let wrote told' = do

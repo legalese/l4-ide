@@ -158,7 +158,7 @@ Decided by Claude 2027-01-02, pending Meng's review: option C.
 Not taken: A, the order of reports wins and nothing says so; B, what happened wins and the service takes back what it said, which is the aim once the service checks who is speaking (D-O2).
 What stays: a late report counts, however late, if nothing was written since (R-O1).
 Which acts take `txTime` as `at` is declared per deployment, default: every act whose step `COMMIT`s to the official record; this is R-O1 (§10), and the first draft, record time for every row, is withdrawn.
-An act whose step `COMMIT`s at the time claimed and not at the clock, or the other way round, takes `txTime` too.
+Whether its step `COMMIT`s is asked at the time claimed: one that does there takes `txTime`, and one that would only at the clock was done in time, and counts when it was done (decided by Claude 2027-01-02, pending Meng's review).
 With `at` clamped and `txTime` monotone, replay order equals `seq` order, so the ledger's verdict and `l4 run`'s agree.
 What one unit of `at` is, and where the instance's `AT` start sits against wall time, this spec does not yet say: `startTime` arrives per call today (`DataPlane.hs:266`), and a ledger counting seconds under a contract written in days would shift every deadline silently; that is D-O8.
 A `WITHIN` deadline is read off the position's marking (`WhatIf.hs:404`, `deadlineOf`), and when the clock passes it the ledger appends the tick with the next act, through `appendIf`, like any other event, so a tick and an act can never race: either the act's row precedes the tick's or it does not.

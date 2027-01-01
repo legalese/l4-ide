@@ -255,7 +255,8 @@ Each row carries two times.
 `at` is when the act counts as having happened, and the contract's deadlines run from it.
 
 For an act whose step writes to the official record with `COMMIT`, such as Alice's buy when it is accepted, `at` is `txTime`, whatever the proposer claims.
-That holds if the step would write there at the time claimed, or at the clock's.
+Whether the step writes there is asked at the time claimed.
+A purchase made in time and reported late therefore counts in time, also in a contract that would write down a late one.
 For an act a party reports having done in the world, the proposer may send `claimedAt`, and `at` is that time, but no earlier than the previous row's `at` and no later than `txTime`.
 So an act that was done in time and is reported after its deadline is in time: Ann must buy within 4 seconds, buys after 1, and it is reported after 7, and the contract is fulfilled.
 It works against her too: where she must not leave within 4, leaves after 1, and it is reported after 70, she has broken the ban.
