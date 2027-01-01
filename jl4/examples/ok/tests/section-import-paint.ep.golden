@@ -1,0 +1,12 @@
+-- Imported under a heading by import-under-section-priority.l4 and
+-- import-under-section-by-type.l4.
+
+DECLARE Paint IS ONE OF Red, Green, Blue
+
+DECLARE Tin HAS
+  `the paint` IS A Paint
+  `the litres` IS A NUMBER
+
+GIVEN litres IS A NUMBER
+GIVETH A NUMBER
+`the price of` litres MEANS litres TIMES 2

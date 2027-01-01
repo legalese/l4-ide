@@ -1,0 +1,7 @@
+-- Defines some of the names that section-import-paint.l4 defines.
+
+DECLARE Paint IS ONE OF Red, Clear
+
+GIVEN litres IS A NUMBER
+GIVETH A NUMBER
+`the price of` litres MEANS litres TIMES 3

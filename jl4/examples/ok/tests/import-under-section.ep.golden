@@ -1,0 +1,21 @@
+-- An IMPORT under a § heading brings what it imports into that section
+-- and the sections under it. A rule written there can be used anywhere in
+-- the file, as any rule can.
+
+§ `Growth`
+
+IMPORT math
+
+GIVEN years IS A NUMBER
+GIVETH A NUMBER
+`the growth factor after` years MEANS exp (years TIMES 0)
+
+#EVAL exp 0
+
+§§ `Growth, continued`
+
+#EVAL exp 0 PLUS 1
+
+§ `Use`
+
+#EVAL `the growth factor after` 3

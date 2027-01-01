@@ -1,0 +1,13 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+import-under-section-priority.l4:10:1-23:
+  12
+import-under-section-priority.l4:17:1-23:
+  8
+import-under-section-priority.l4:26:1-26:
+  3
+import-under-section-priority.l4:33:1-23:
+  12
+import-under-section-priority.l4:46:1-22:
+  24

@@ -1029,6 +1029,53 @@ spec = describe "integration" do
           Just [ [Just (Aeson.Number 1), Just (Aeson.String "Parameter 'n': missing required parameter")]
                , [Just (Aeson.Number 2), Nothing] ]
 
+    -- What an IMPORT under a § heading brings in is in scope in that section
+    -- only, so the wrapper has to stand in the rule's own section: there it
+    -- reads a type as the rule does, and calls the rule itself, where the last
+    -- section of the file imports another of the same name.
+    describe "for a rule in a section with an IMPORT of its own" do
+      let rules =
+            [ ("shapes.l4", Text.unlines
+                [ "DECLARE Shape HAS", "  sides IS A NUMBER" ])
+            , ("colours.l4", Text.unlines
+                [ "DECLARE Shape IS ONE OF Red, Green"
+                , "GIVEN n IS A NUMBER", "      pad IS A MAYBE BOOLEAN"
+                , "GIVETH A NUMBER"
+                , "`twice` n pad MEANS 0"
+                ])
+            , ("rules.l4", Text.unlines
+                [ "§ `Shapes`"
+                , "IMPORT shapes"
+                , "@export"
+                , "GIVEN shape IS A Shape", "      pad IS A MAYBE BOOLEAN"
+                , "GIVETH A NUMBER"
+                , "`corners` shape pad MEANS shape's sides"
+                , "#EVAL 1"
+                , "§§ `Counting`"
+                , "@export"
+                , "GIVEN n IS A NUMBER", "      pad IS A MAYBE BOOLEAN"
+                , "GIVETH A NUMBER"
+                , "`twice` n pad MEANS n TIMES 2"
+                , "§ `Colours`"
+                , "IMPORT colours"
+                , "`first` MEANS Red"
+                , "#EVAL `first`"
+                ])
+            ]
+          -- {} takes the wrapper and TRUE the direct path, as above.
+          pads = [("the wrapper", Aeson.object []), ("the direct path", Aeson.Bool True)]
+      forM_ pads \(path, pad) -> do
+        it ("reads an input of a type the section imports, by " <> path) do
+          withServiceFromSources "section-import" rules \baseUrl mgr -> do
+            resp <- evalFunction baseUrl mgr "section-import" "corners" $ Aeson.object
+              ["arguments" Aeson..= Aeson.object ["shape" Aeson..= Aeson.object ["sides" Aeson..= (4 :: Int)], "pad" Aeson..= pad]]
+            resp `shouldCarry` Answers (Aeson.Number 4)
+        it ("calls the rule and not another section's import, by " <> path) do
+          withServiceFromSources "section-import" rules \baseUrl mgr -> do
+            resp <- evalFunction baseUrl mgr "section-import" "twice" $ Aeson.object
+              ["arguments" Aeson..= Aeson.object ["n" Aeson..= (4 :: Int), "pad" Aeson..= pad]]
+            resp `shouldCarry` Answers (Aeson.Number 8)
+
     describe "when the wrapper cannot call the function" do
       it "quotes a DATE it could not read, and names a missing one" do
         withServiceFromSources "decline-date" [("labels.l4", declineLabelsJL4)] \baseUrl mgr -> do

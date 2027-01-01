@@ -1,0 +1,38 @@
+Parsing successful
+Typechecking successful
+Info | [Import Resolution] Resolving import: math from import-under-section-out-of-scope.l4Debug | [Import Resolution] Checking VFS URIs: project:/math.l4, math.l4, math.l4Debug | [Import Resolution] VFS MISS: project:/math.l4Debug | [Import Resolution] VFS MISS: math.l4Debug | [Import Resolution] VFS MISS: math.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/math.l4Info | [Import Resolution] Resolving import: math from import-under-section-out-of-scope.l4Debug | [Import Resolution] Checking VFS URIs: project:/math.l4, math.l4, math.l4Debug | [Import Resolution] VFS MISS: project:/math.l4Debug | [Import Resolution] VFS MISS: math.l4Debug | [Import Resolution] VFS MISS: math.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/math.l4Info | [Import Resolution] Resolving import: prelude from math.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | [Import Resolution] Resolving import: prelude from math.l4Debug | [Import Resolution] Checking VFS URIs: project:/prelude.l4, prelude.l4, prelude.l4Debug | [Import Resolution] VFS MISS: project:/prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Debug | [Import Resolution] VFS MISS: prelude.l4Info | [Import Resolution] Found on filesystem: $JL4_LIBRARY_PATH/prelude.l4Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: import-under-section-out-of-scope.l4
+  Hidden: no
+  Range: 4:7-4:10
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      exp
+
+    which I have inferred to be of type: 
+
+      FUNCTION FROM NUMBER TO res3
+
+    `math` defines it, and this file imports `math` only under § Growth, so it is in scope only there.
+    To use it here as well, add `IMPORT math` under the heading you are in, or move that IMPORT to the top of the file.
+
+File: import-under-section-out-of-scope.l4
+  Hidden: no
+  Range: 14:7-14:10
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/unknown-identifier
+  Message:
+    I could not find a definition for the identifier
+
+      exp
+
+    which I have inferred to be of type: 
+
+      FUNCTION FROM NUMBER TO res10
+
+    `math` defines it, and this file imports `math` only under § Growth, so it is in scope only there.
+    To use it here as well, add `IMPORT math` under the heading you are in, or move that IMPORT to the top of the file.

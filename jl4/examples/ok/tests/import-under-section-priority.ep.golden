@@ -1,0 +1,46 @@
+-- What a section imports has priority there over the same name from outside
+-- the section: from an IMPORT at the top of the file, from an IMPORT of a
+-- section around it, or from another section of the file.
+
+IMPORT `section-import-varnish`
+
+§ `Prices of varnish`
+
+-- 12
+#EVAL `the price of` 4
+
+§ `Prices of paint`
+
+IMPORT `section-import-paint`
+
+-- 8
+#EVAL `the price of` 4
+
+GIVEN paint IS A Paint
+GIVETH A NUMBER
+DECIDE `the shelf of` Red IS 1
+DECIDE `the shelf of` Green IS 2
+DECIDE `the shelf of` Blue IS 3
+
+-- 3
+#EVAL `the shelf of` Blue
+
+§§ `Prices of varnish again`
+
+IMPORT `section-import-varnish`
+
+-- 12
+#EVAL `the price of` 4
+
+§ `Prices of glue`
+
+GIVEN litres IS A NUMBER
+GIVETH A NUMBER
+`the cost of` litres MEANS litres TIMES 10
+
+§ `Prices of paint by the crate`
+
+IMPORT `section-import-crates`
+
+-- 24, not 40
+#EVAL `the cost of` 4

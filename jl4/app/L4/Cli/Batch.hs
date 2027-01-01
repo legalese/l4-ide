@@ -51,7 +51,7 @@ import Control.Monad (void)
 import Data.Bifunctor (bimap)
 import Data.Char (isAlpha, isAlphaNum)
 import Data.Either (isLeft)
-import Data.Maybe (fromMaybe, listToMaybe, mapMaybe)
+import Data.Maybe (fromMaybe, listToMaybe)
 import Data.Text.Encoding (decodeUtf8, decodeUtf8With, encodeUtf8)
 import Data.Text.Encoding.Error (lenientDecode)
 import Data.Word (Word8)
@@ -70,9 +70,12 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri, toNormalizedFilePath)
 
-import L4.Annotation (emptyAnno)
+import L4.Annotation (emptyAnno, rangeOf)
 import L4.Export (ExportedFunction(..), ExportedParam(..), getDefaultFunction, getExportedFunctions, prettyExportError, refusalsOf)
 import L4.DirectiveFilter (filterIdeDirectives)
+import L4.Parser (execProgramParser)
+import L4.Parser.SrcSpan (SrcPos(..), SrcRange(..))
+import L4.SectionText (splitInSectionOf)
 import L4.EvaluateLazy
   ( EvalConfig(..)
   , EvalDirectiveResult(..)
@@ -238,7 +241,13 @@ batchCmd opts = do
       mapM_ (TIO.putStrLn . ("Error: " <>)) says
       exitFailure
   let filteredModule = filterIdeDirectives tcRes.module'
-      filteredSource = prettyLayout filteredModule
+      -- cut where a row's wrapper goes: in the rule's own section
+      printed        = prettyLayout filteredModule
+      filteredSource = splitInSectionOf
+        ((.start) <$> rangeOf exportFn.exportDecide)
+        tcRes.module'
+        (either (const Nothing) (Just . fst) (execProgramParser (normalizedFilePathToUri (toNormalizedFilePath opts.batchFile)) printed))
+        printed
       params         = extractParamsFromExport exportFn
       schema         = exportFn.exportParams
       -- what each input declares, for reading a case against it; a synonym
@@ -330,7 +339,7 @@ bufferRows continueOnErr inputs process = go (zip [1 :: Int ..] inputs) [] False
 processRow
   :: BatchOptions
   -> EvalConfig
-  -> Text                                    -- ^ filtered source
+  -> (Text, Text)                            -- ^ filtered source, before and after the wrapper
   -> ExportedFunction
   -> [(Text, Maybe (Type' Resolved))]        -- ^ params for wrapper gen
   -> [ExportedParam]                         -- ^ full schema for validation
@@ -384,7 +393,7 @@ processRow opts evalConfig filteredSource exportFn params schema synonyms declar
       , True )
   | otherwise = do
       let wrapperCode     = generateBatchWrapper exportFn.exportName params input
-          combinedProgram = filteredSource <> wrapperCode
+          combinedProgram = fst filteredSource <> wrapperCode <> snd filteredSource
           virtualPath     = opts.batchFile ++ ".batch" ++ show idx ++ ".l4"
           -- A function with inputs is asked for as JUST (f args). That JUST
           -- is the wrapper's, so the answer inside it is read as deep as
@@ -466,31 +475,31 @@ resultExceptionMsgs (MkEvalDirectiveResult _ res _) = case res of
 -- ('generateReader'), so that a case is valid exactly when a run gets past its
 -- facts, whatever their types. The rules are checked and loaded once, for all
 -- the cases.
-caseReader :: EvalConfig -> FilePath -> Text -> [(Text, Maybe (Type' Resolved))] -> IO (Aeson.Value -> IO (Either [Text] ()))
+caseReader :: EvalConfig -> FilePath -> (Text, Text) -> [(Text, Maybe (Type' Resolved))] -> IO (Aeson.Value -> IO (Either [Text] ()))
 caseReader _ _ _ [] = pure \_ -> pure (Right ())  -- a run of a rule with no inputs reads nothing
-caseReader evalConfig file source params = do
+caseReader evalConfig file (before, after) params = do
   let virtualPath = file ++ ".batch.l4"
+      withReader = before <> generateReader params
   (errs, loaded) <- runOneshot evalConfig virtualPath \nfp -> do
     let uri = normalizedFilePathToUri nfp
-    _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) (source <> generateReader params)
+    _ <- Shake.addVirtualFile (toNormalizedFilePath virtualPath) (withReader <> after)
     tc <- Shake.use Rules.SuccessfulTypeCheck uri
     env <- Shake.use Rules.GetLazyEvaluationDependenciesFile uri
     pure ((,) <$> tc <*> env)
   pure \input -> case loaded of
-    Just (tc, (env, _)) | Just decodeArgs <- decoderOf tc.module' ->
+    Just (tc, (env, _)) | Just decodeArgs <- decoderOf (length (Text.lines withReader)) tc.module' ->
       bimap pure (const ()) <$> evalExprInEnvironment evalConfig tc.entityInfo tc.module' env env
         (App emptyAnno decodeArgs [Lit emptyAnno (StringLit emptyAnno (jsonText input))])
     -- the rules do not check with the wrapper, so no case can be run
     _ -> pure (Left errs)
  where
-  -- the wrapper's own, which comes after everything in the rules, and so in
-  -- their last section
-  decoderOf (MkModule _ _ section) = decidedLast section
-  decidedLast (MkSection _ _ _ decls) = listToMaybe (mapMaybe decided (reverse decls))
-  decided = \case
-    Decide _ (MkDecide _ _ (MkAppForm _ name _ _) _) -> Just name
-    Section _ section -> decidedLast section
-    _ -> Nothing
+  -- the wrapper's own, which is the last definition up to the wrapper's last line
+  decoderOf end (MkModule _ _ section) = listToMaybe (reverse (decided end section))
+  decided end (MkSection _ _ _ decls) = concatMap (named end) decls
+  named end = \case
+    Decide _ d@(MkDecide _ _ (MkAppForm _ name _ _) _) | maybe False (\r -> r.start.line <= end) (rangeOf d) -> [name]
+    Section _ section -> decided end section
+    _ -> []
 
 -- | What is wrong with a case that a run cannot read, by the name of the input,
 -- as far as the export's schema tells: a required (non-@MAYBE@) input that is

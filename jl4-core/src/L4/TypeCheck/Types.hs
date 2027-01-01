@@ -87,7 +87,9 @@ data CheckErrorWithContext =
   deriving anyclass (NFData)
 
 data CheckError =
-    OutOfScopeError Name (Type' Resolved)
+    OutOfScopeError Name (Type' Resolved) (Maybe ImportedUnder)
+    -- ^ A name that nothing in scope defines, the type its use gives it, and,
+    -- where a module imported under another § heading defines it, that import.
   | KindError Kind [Type' Name]
   | TypeMismatch ExpectationContext (Type' Resolved) (Type' Resolved) -- expected, given
   | InconsistentNameInSignature Name (Maybe Name)
@@ -112,7 +114,9 @@ data CheckError =
     -- ('L4.TypeCheck.refuseDefinitionsInMixfixForm'). Carries the clause's
     -- range and the rule's form.
   | NonDistinctError NonDistinctContext [[Name]]
-  | AmbiguousTermError Name [(Resolved, Type' Resolved)]
+  | AmbiguousTermError Name [(Resolved, Type' Resolved)] (Maybe ImportedUnder)
+    -- ^ The options in scope, and the import under another § heading that has
+    -- a further one, if there is one ('ImportedUnder').
   | AmbiguousOperatorError Text
   | AmbiguousTypeError Name [(Resolved, Kind)]
   | InternalAmbiguityError
@@ -583,7 +587,7 @@ instance HasSrcRange CheckErrorContext where
   rangeOf (WhileCheckingType t _)       = rangeOf t
 
 instance HasSrcRange CheckError where
-  rangeOf (OutOfScopeError n _)             = rangeOf n
+  rangeOf (OutOfScopeError n _ _)           = rangeOf n
   rangeOf (InconsistentNameInSignature n _) = rangeOf n
   rangeOf (InconsistentNameInAppForm n _)   = rangeOf n
   rangeOf (ClausePatternCountMismatch r _ _ _) = r
@@ -734,6 +738,20 @@ data CheckEnv =
     , assumeDeclarations   :: !(Map SrcRange (DeclChecked (Assume Resolved)))
     , mixfixRegistry       :: !MixfixRegistry
     -- ^ Registry of mixfix functions indexed by their first keyword
+    , sectionImports       :: !(Map NormalizedUri SectionImport)
+    -- ^ The modules imported under a § heading, by file. Their names are in
+    -- scope in a section that imports them, and in the sections under it
+    -- ('L4.TypeCheck.withSectionImports'), not in the rest of the file. A
+    -- module imported at the top of the file is in 'environment' and
+    -- 'mixfixRegistry' from the start.
+    , membersOutOfScope    :: Map RawName [Unique]
+    -- ^ The fields and constructors, by name, that belong to a type the file
+    -- can reach but whose names are not in scope: those of a module imported
+    -- under a heading, here or in an imported file, and those that give way to
+    -- a section's own import. A value of such a type can be used where its
+    -- type's names are not in scope, and then @'s@ and a pattern read a field
+    -- or a constructor by the value's type ('L4.TypeCheck.memberByType').
+    -- Lazy: only a projection or a pattern asks for it.
     , computedFields       :: !(Map RawName (Set RawName))
     -- ^ Map from record type RawName to set of computed field RawNames.
     -- Used to produce better error messages when a user tries to supply
@@ -796,6 +814,66 @@ data ActionPatternPos
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
+-- | What an IMPORT under a § heading brings into scope there: the names and
+-- the mixfix forms of the module it names ('sectionImports').
+data SectionImport =
+  MkSectionImport
+    { importedEnvironment    :: !Environment
+    , importedMixfixRegistry :: !MixfixRegistry
+    , importedUnder          :: !ImportedUnder
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | A module that is imported under § headings: its name as the IMPORT writes
+-- it, and the headings, in the order of the file. A heading with no name is
+-- left out.
+data ImportedUnder =
+  MkImportedUnder
+    { importedModule :: !Name
+    , headings       :: ![Name]
+    }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+-- | Merge a dependency of a module into its 'CheckEnv', by where the module
+-- imports it. Both places that check a module against its imports
+-- (@L4.Import.Resolution@ and @LSP.L4.Rules@) go through this.
+--
+-- - Imported at the top of the file: its names are in scope in all of it
+--   ('unionImportedCheckEnv').
+-- - Imported under a heading: its names are kept aside for the sections that
+--   import it ('sectionImports'). A module imported in both places is in both,
+--   so that its names have priority in the section that repeats the import.
+-- - Neither, a module only an import imports: its names come with that import,
+--   where they are in scope at all.
+--
+-- In each case its entities are merged. A rule of the section that imports a
+-- module can be called from anywhere, so a value of one of the module's types
+-- can turn up anywhere.
+--
+-- The importer's IMPORTs must have been given their files ('updateImport').
+unionDependencyCheckEnv :: Module Name -> NormalizedUri -> CheckEnv -> Environment -> EntityInfo -> MixfixRegistry -> CheckEnv
+unionDependencyCheckEnv importer = \ depUri accEnv depEnvironment depEntityInfo depMixfixRegistry ->
+  let
+    atTop :: CheckEnv
+    atTop
+      | depUri `Set.member` topUris = unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry
+      | otherwise = over #entityInfo (`Map.union` depEntityInfo) accEnv
+
+    underHeading :: ImportedUnder -> CheckEnv
+    underHeading under =
+      over #sectionImports (Map.insert depUri (MkSectionImport depEnvironment depMixfixRegistry under)) atTop
+  in
+    maybe atTop underHeading (Map.lookup depUri underHeadings)
+  where
+    topUris = Set.fromList (topImportUris importer)
+
+    underHeadings = Map.fromListWith (\ later earlier -> earlier { headings = earlier.headings <> later.headings })
+      [ (u, MkImportedUnder n (maybeToList heading))
+      | (heading, MkImport _ n (Just u)) <- sectionImportDecls importer
+      ]
+
 -- | Extend a module's accumulated 'CheckEnv' with the public surface of one
 -- imported (already type-checked) module. This is THE import-boundary merge:
 -- both the batch import resolution (@L4.Import.Resolution@) and the LSP
@@ -836,6 +914,8 @@ unionImportedCheckEnv accEnv depEnvironment depEntityInfo depMixfixRegistry =
     , declareDeclarations = Map.empty
     , assumeDeclarations = Map.empty
     , mixfixRegistry = unionMixfixRegistry accEnv.mixfixRegistry depMixfixRegistry
+    , sectionImports = accEnv.sectionImports
+    , membersOutOfScope = Map.empty
     , computedFields = Map.empty
     , errorContext = None
     , sectionStack = []
@@ -990,13 +1070,27 @@ fresh prefix = do
 
 outOfScope :: Name -> Type' Resolved -> Check Resolved
 outOfScope n t = do
-  addError (OutOfScopeError n t)
+  imports <- asks (.sectionImports)
+  outOfScopeUnless n t $ listToMaybe
+    [ i.importedUnder | i <- Map.elems imports, Map.member (rawName n) i.importedEnvironment ]
+
+-- | 'outOfScope', given the import under a § heading that defines the name, if
+-- there is one to point to.
+outOfScopeUnless :: Name -> Type' Resolved -> Maybe ImportedUnder -> Check Resolved
+outOfScopeUnless n t elsewhere = do
+  addError (OutOfScopeError n t elsewhere)
   u <- newUnique
   pure (OutOfScope u n)
 
 ambiguousTerm :: Name -> [(Resolved, Type' Resolved)] -> Check Resolved
 ambiguousTerm n xs = do
-  addError (AmbiguousTermError n xs)
+  inScope <- asks (Map.findWithDefault [] (rawName n) . (.environment))
+  imports <- asks (.sectionImports)
+  addError $ AmbiguousTermError n xs $ listToMaybe
+    [ i.importedUnder
+    | i <- Map.elems imports
+    , any (`notElem` inScope) (Map.findWithDefault [] (rawName n) i.importedEnvironment)
+    ]
   u <- newUnique
   pure (OutOfScope u n)
 
@@ -1499,6 +1593,18 @@ orElse m1 m2 = do
         [] -> runCheck m2 e s
         xs -> xs
 
+-- | 'orElse' that reports the first option's failure when the second fails too.
+orElseFirst :: Check a -> Check a -> Check a
+orElseFirst m1 m2 =
+  MkCheck $ \ e s ->
+    let
+      viable = filter (viableCandidate . fst)
+      first' = runCheck m1 e s
+    in
+      case (viable first', viable (runCheck m2 e s)) of
+        ([], others@(_ : _)) -> others
+        _                    -> first'
+
 -- | Run the computation, then the follow-up on its result, but along an
 -- outcome of the computation only if that outcome reports no error
 -- ('viableCandidate'). Along an outcome that does, the follow-up does not run,
@@ -1862,6 +1968,8 @@ extendEnv cis env0 =
     , declareDeclarations = e.declareDeclarations
     , assumeDeclarations = e.assumeDeclarations
     , mixfixRegistry = e.mixfixRegistry
+    , sectionImports = e.sectionImports
+    , membersOutOfScope = e.membersOutOfScope
     , computedFields = e.computedFields
     , sectionStack = e.sectionStack
     , localBindings = e.localBindings

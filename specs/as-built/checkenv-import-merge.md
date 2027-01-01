@@ -62,3 +62,7 @@ Fields added to it later, each by the PR that added the `CheckEnv` field:
 - #369: `sectionBinderDecls`, `importedImplicitReaders`, and the fifth argument `Set Unique` at both call sites.
 - #407: `actionPatternPos`.
 - #411: `enclosingObligation`.
+
+2026-12-31: both callers now call `unionDependencyCheckEnv`, in the same module, which calls `unionImportedCheckEnv` for a module imported at the top of the file.
+A module imported only under a § heading keeps its names out of `environment` and `mixfixRegistry`; they are kept apart, in `sectionImports`, and are brought in where the section is checked ([SECTION-IMPORTS-SPEC](../done/SECTION-IMPORTS-SPEC.md)).
+Its `entityInfo` is merged either way.

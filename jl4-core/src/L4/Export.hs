@@ -514,7 +514,7 @@ extractImplicitAssumeParams
   -> [(Text, Type' Resolved)]
 extractImplicitAssumeParams errors =
   [ (nameToText name, ty)
-  | MkCheckErrorWithContext{kind = OutOfScopeError name ty} <- errors
+  | MkCheckErrorWithContext{kind = OutOfScopeError name ty _} <- errors
   , not (hasTypeInferenceVars ty)
   , not (isFunctionType ty)
   ]

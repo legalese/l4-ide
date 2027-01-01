@@ -62,7 +62,7 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Control.Applicative ((<|>))
 
-import L4.Annotation (emptyAnno, rangeOf)
+import L4.Annotation (rangeOf)
 import L4.Import.ModuleNameCase (caseVariantHint, selfImportHint, wrongEndingHint)
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Lexer (PError(..))
@@ -151,12 +151,10 @@ moduleNameToCandidateUris mBaseUri mRoot modName =
 --
 -- Returns module names without the .l4 extension.
 extractImportNames :: Module Name -> [Text]
-extractImportNames = foldTopDecls extractImport
+extractImportNames = foldImports extractImport
   where
-    extractImport :: TopDecl Name -> [Text]
-    extractImport = \case
-      Import _ (MkImport _ n _) -> [rawNameToText (rawName n)]
-      _ -> []
+    extractImport :: Import Name -> [Text]
+    extractImport (MkImport _ n _) = [rawNameToText (rawName n)]
 
 -- ----------------------------------------------------------------------------
 -- Import Resolution
@@ -251,8 +249,8 @@ resolveImports shared lookupModule inProgress resolved (modName : rest)
                 Left err -> pure $ Left err
                 Right transitiveResolved -> do
                       -- Type-check this module with its dependencies
-                      let (depState, depEnv) = combineResolvedImports uri transitiveResolved
-                          updatedParsed = updateModuleImports transitiveResolved parsed
+                      let updatedParsed = updateModuleImports transitiveResolved parsed
+                          (depState, depEnv) = combineResolvedImports uri updatedParsed transitiveResolved
                           tcResult = doCheckProgramWithDependencies depState depEnv updatedParsed
                   
                       andThen
@@ -391,10 +389,8 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
     Right (parsed, annotationWarnings) -> do
       -- Extract and resolve imports
       let importNames = extractImportNames parsed
-          importRanges = foldTopDecls importRange parsed
-          importRange = \case
-            Import _ (MkImport a n _) -> [(rawNameToText (rawName n), rangeOf a)]
-            _ -> []
+          importRanges = foldImports importRange parsed
+          importRange (MkImport a n _) = [(rawNameToText (rawName n), rangeOf a)]
           rangeOfImportOf names = case [ r | (n, Just r) <- importRanges, n `elem` names ] of
             r : _ -> Just r
             [] -> Nothing
@@ -422,8 +418,8 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
         
         Right resolvedImports -> do
               -- Combine environments from imports
-              let (initState, initEnv) = combineResolvedImports uri resolvedImports
-                  updatedParsed = updateModuleImports resolvedImports parsed
+              let updatedParsed = updateModuleImports resolvedImports parsed
+                  (initState, initEnv) = combineResolvedImports uri updatedParsed resolvedImports
                   result = doCheckProgramWithDependencies initState initEnv updatedParsed
           
               pure $ Right TypeCheckWithDepsResult
@@ -457,8 +453,11 @@ typecheckWithDependenciesKnowingLocated shared knownNames ownName lookupModule u
 -- ----------------------------------------------------------------------------
 
 -- | Combine resolved imports into initial CheckState and CheckEnv.
-combineResolvedImports :: NormalizedUri -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
-combineResolvedImports uri imports =
+--
+-- Each is merged by where the importer imports it
+-- ('TypeCheck.unionDependencyCheckEnv').
+combineResolvedImports :: NormalizedUri -> Module Name -> [ResolvedImport] -> (TypeCheck.CheckState, TypeCheck.CheckEnv)
+combineResolvedImports uri importer imports =
   let
     baseState = initialCheckState
     baseEnv = initialCheckEnv uri
@@ -487,7 +486,7 @@ combineResolvedImports uri imports =
     combineOne (accState, accEnv) ri =
       let r = ri.riTypeChecked
           -- IMPORTANT: merge the entityInfo with the substitution applied, to resolve
-          -- type variables ('unionImportedCheckEnv' requires zonked input). Without
+          -- type variables ('unionDependencyCheckEnv' requires zonked input). Without
           -- this, types like 'r25' would leak instead of being resolved to their
           -- actual types (e.g., NUMBER). This matches what the native LSP does in
           -- LSP.L4.Rules when combining TypeCheckResult dependencies (there the
@@ -504,15 +503,27 @@ combineResolvedImports uri imports =
              , TypeCheck.bindLog = []
              , TypeCheck.bindLogLen = 0
              }
-         , TypeCheck.unionImportedCheckEnv accEnv r.environment resolvedEntityInfo r.mixfixRegistry
+         , unionCheckEnv ri.riUri accEnv r.environment resolvedEntityInfo r.mixfixRegistry
          )
 
+    unionCheckEnv = TypeCheck.unionDependencyCheckEnv importer
+
 -- | Update a module's import declarations with resolved URIs.
+--
+-- An import is matched by its name as written ('riModuleName'), not by its
+-- 'Name': a parsed 'Name' carries its source range, so it never equals one
+-- made here, and no import would get its URI.
 updateModuleImports :: [ResolvedImport] -> Module Name -> Module Name
-updateModuleImports imports = overImports (updateImport importMapping)
+updateModuleImports imports = overImports resolveImport
   where
-    importMapping :: [(Name, NormalizedUri)]
+    resolveImport :: Import Name -> Import Name
+    resolveImport i@(MkImport ann n _) =
+      case lookup (rawNameToText (rawName n)) importMapping of
+        Just u -> MkImport ann n (Just u)
+        Nothing -> i
+
+    importMapping :: [(Text, NormalizedUri)]
     importMapping =
-      [ (MkName emptyAnno (NormalName ri.riModuleName), ri.riUri)
+      [ (ri.riModuleName, ri.riUri)
       | ri <- imports
       ]

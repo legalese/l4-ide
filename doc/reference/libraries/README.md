@@ -37,7 +37,7 @@ Functions built into the language, such as `TOSTRING`, `CONCAT` or `FETCH`, need
 
 ## IMPORT
 
-`IMPORT` makes the definitions of another L4 file available in the current file. Put the `IMPORT` lines at the top of the file, before the first `§` section, one module per line. An `IMPORT` below a section heading is ignored without a warning: the names it should bring in are then reported as [not defined](../errors/README.md#i-could-not-find-a-definition-for-the-identifier).
+`IMPORT` makes the definitions of another L4 file available in the current file. Put the `IMPORT` lines at the top of the file, before the first `§` section, one module per line. An `IMPORT` under a section heading is for [that section only](#import-in-one-section).
 
 **Example:** [import-example.l4](import-example.l4)
 
@@ -71,7 +71,18 @@ A file can't import itself, and files can't import each other in a ring: if `a.l
 
 - Every top-level definition of the imported file: its types, constructors, functions and constants.
 - Nothing is imported for you. A file that uses `map`, `sum` or `fromMaybe` needs `IMPORT prelude` like any other library.
-- What a library imports also reaches your file: `IMPORT datetime` gives you `daydate` too, and `IMPORT daydate` gives you `date-compat`. Importing each library you use by name still makes a file easier to read.
+- What a library imports at its top also reaches your file: `IMPORT datetime` gives you `daydate` too, and `IMPORT daydate` gives you `date-compat`. Importing each library you use by name still makes a file easier to read.
+
+### IMPORT in one section
+
+An `IMPORT` under a `§` heading brings its names into that section and the sections under it, and nowhere else. Use it when only one part of a file needs a library, or when two libraries use the same name for different things.
+
+**Example:** [import-in-a-section-example.l4](import-in-a-section-example.l4)
+
+- **In the section, its import comes first.** If the same name also comes from the top of the file, from a section around it or from another section, the section uses its own import.
+- **A name that the section itself defines** is not replaced. If the section also imports that name, L4 reports [several definitions with the same name](../errors/README.md#several-definitions-with-the-same-name).
+- **Other sections can use the section's rules**, and read the fields of what they give. To write the name of an imported type there, import it there too, or at the top of the file.
+- **A file that imports yours** does not get what your sections import.
 
 ### Where modules are found
 

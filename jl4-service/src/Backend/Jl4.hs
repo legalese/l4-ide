@@ -22,6 +22,8 @@ import qualified L4.TracePolicy as TracePolicy
 import L4.Names
 import L4.Print
 import qualified L4.Print as Print
+import L4.Parser.SrcSpan (SrcRange (..))
+import L4.SectionText (splitInSectionOf)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
@@ -937,9 +939,9 @@ handleEvalResultDirect undeclared ei result trace traceLevel includeGraphViz mMo
 -- name that nothing declares, which is genuine and refuses the deploy, as does
 -- every other error ('Compiler.processTypecheckedFile').
 isOutOfScope :: CheckError -> Bool
-isOutOfScope (OutOfScopeError _ Type{}) = False
-isOutOfScope OutOfScopeError{}          = True
-isOutOfScope _                          = False
+isOutOfScope (OutOfScopeError _ Type{} _) = False
+isOutOfScope OutOfScopeError{}            = True
+isOutOfScope _                            = False
 
 -- | The files that a file's check shows reading names they never declare: the
 -- file itself and every file it imports, directly or not. Each is named by its
@@ -954,7 +956,7 @@ undeclaredNamesOf moduleContext unresolved tc =
     | m <- tc : Rules.transitiveDependencies tc
     , let uri = Rules.moduleUriOf m
           file = Map.findWithDefault (lastSegment uri) uri bundleFiles
-          names = nubOrd [ backquoted n | MkCheckErrorWithContext{kind = kind@(OutOfScopeError n _)} <- m.errors, isOutOfScope kind ]
+          names = nubOrd [ backquoted n | MkCheckErrorWithContext{kind = kind@(OutOfScopeError n _ _)} <- m.errors, isOutOfScope kind ]
     , not (null names)
     ]
   where
@@ -1080,7 +1082,7 @@ evaluateWithWrapper filepath fnDecl compiled sourceText modContext params traceL
   -- The wrapper contains JSONDECODE and function application
   -- We evaluate the wrapper in the context of the precompiled module
   -- This avoids re-parsing and re-typechecking the main module
-  (errs, mEvalRes) <- liftIO $ evaluateWrapperInContext genCode.answerShape filepath genCode.generatedWrapper sourceText modContext
+  (errs, mEvalRes) <- liftIO $ evaluateWrapperInContext genCode.answerShape filepath compiled genCode.generatedWrapper sourceText modContext
 
   -- Handle result
   case mEvalRes of
@@ -1109,16 +1111,23 @@ todateReadable types = map \(name, v) -> case (lookup name types, v) of
 evaluateWrapperInContext
   :: AnswerShape  -- ^ how the wrapper's #EVAL delivers the answer
   -> FilePath
+  -> CompiledModule  -- ^ The rule and the module of the source text
   -> Text  -- ^ Wrapper code containing #EVAL directive
   -> Text  -- ^ Original source text (preserves layout)
   -> ModuleContext  -- ^ Module context for IMPORT resolution
   -> IO ([Text], Maybe [Eval.EvalDirectiveResult])
-evaluateWrapperInContext shape filepath wrapperCode sourceText modContext = do
+evaluateWrapperInContext shape filepath compiled wrapperCode sourceText modContext = do
   -- Use original source text to preserve layout-sensitive formatting
   -- L4 is layout-sensitive (like Python), so prettyLayout can break indentation
   -- We filter IDE directives (#EVAL, #TRACE, etc.) using text-based filtering
-  let filteredSource = filterIdeDirectivesText sourceText
-      combinedProgram = filteredSource <> wrapperCode
+  -- The wrapper goes in the rule's own section, where every name it uses is
+  -- in scope ('splitInSectionOf').
+  let (before, after) = splitInSectionOf
+        ((.start) <$> rangeOf compiled.compiledDecide)
+        compiled.compiledModule
+        (Just compiled.compiledModule)
+        sourceText
+      combinedProgram = filterIdeDirectivesText before <> wrapperCode <> filterIdeDirectivesText after
 
   -- Evaluate the combined program using the original module context
   -- This ensures IMPORT statements can be resolved correctly

@@ -254,6 +254,17 @@ instance NFData TypeCheckResult where
     `seq` foldr seq () dependencies
     `seq` rnf mixfixRegistry
 
+-- | The names that some of a file's IMPORTs bring in, one environment for each.
+-- Every one of their entities is in the file's own 'entityInfo'. The file's own
+-- 'environment' has the names of the IMPORTs at its top only.
+importedEnvironments :: TypeCheckResult -> [Import n] -> [TypeCheck.Environment]
+importedEnvironments tc imports =
+  [ dep.environment
+  | MkImport _ _ (Just u) <- imports
+  , dep <- tc.dependencies
+  , moduleUriOf dep == u
+  ]
+
 -- | The module a result belongs to.
 moduleUriOf :: TypeCheckResult -> NormalizedUri
 moduleUriOf tc = case tc.module' of MkModule _ u _ -> u
@@ -1388,15 +1399,13 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
     use GetParsedAst uri >>= \ case
       Nothing -> pure ([], Just [])
       Just prog -> do
-        let extractImport :: TopDecl Name -> [(Maybe SrcRange, Name)]
-            extractImport = \case
-              Import _ (MkImport a n _) -> [(rangeOf a, n)]
-              _ -> []
+        let extractImport :: Import Name -> [(Maybe SrcRange, Name)]
+            extractImport (MkImport a n _) = [(rangeOf a, n)]
             resolveEdge (range, n) = do
               let modName = takeBaseName $ Text.unpack $ rawNameToText $ rawName n
               outcome <- resolveImport uri modName
               pure (fmap (\u -> (range, u)) outcome.importUri)
-        edges <- catMaybes <$> traverse resolveEdge (foldTopDecls extractImport prog)
+        edges <- catMaybes <$> traverse resolveEdge (foldImports extractImport prog)
         let selfImportDiags =
               [ mkSimpleFileDiagnostic uri
                   (mkSimpleDiagnostic "import/self-import" "import" "This IMPORT names the file it is in. A file cannot import itself." (fromSrcRange <$> range))
@@ -1483,16 +1492,14 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           , _data_ = Nothing
           }
 
-        mkDiagsAndImports :: TopDecl Name -> Ap Action [([FileDiagnostic], ImportResult)]
-        mkDiagsAndImports = \ case
-          Import _a i@(MkImport _ n _) -> Ap do
+        mkDiagsAndImports :: Import Name -> Ap Action [([FileDiagnostic], ImportResult)]
+        mkDiagsAndImports i@(MkImport _ n _) = Ap do
             (diag, r, u) <- mkImportUri =<< mkImportPath i
             pure [(diag, MkImportResult n r u)]
-          _ -> pure []
 
 
     prog <- use_ GetParsedAst uri
-    (diags, imports) <- fmap unzip $ getAp $ foldTopDecls mkDiagsAndImports prog
+    (diags, imports) <- fmap unzip $ getAp $ foldImports mkDiagsAndImports prog
     pure (concat diags, Just imports)
 
   define shakeRecorder $ \GetTypeCheckDependencies uri -> do
@@ -1593,12 +1600,13 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as
-        -- 'unionImportedCheckEnv' requires.
-        unionCheckEnv cEnv tcRes =
-          TypeCheck.unionImportedCheckEnv cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
+        -- 'unionDependencyCheckEnv' requires.
+        unionDependency = TypeCheck.unionDependencyCheckEnv parsedAndAnnotated
+        unionCheckEnv cEnv (imp, tcRes) =
+          unionDependency imp.moduleUri cEnv tcRes.environment tcRes.entityInfo tcRes.mixfixRegistry
         -- NOTE: we don't want to leak the inference variables from the substitution
         initCheckState = set #substitution Map.empty $ foldl' unionCheckStates TypeCheck.initialCheckState dependencies
-        initCheckEnv = foldl' unionCheckEnv (set #limits evalConfig.limits (TypeCheck.initialCheckEnv uri)) dependencies
+        initCheckEnv = foldl' unionCheckEnv (set #limits evalConfig.limits (TypeCheck.initialCheckEnv uri)) (zip imported dependencies)
         result = TypeCheck.doCheckProgramWithDependencies initCheckState initCheckEnv parsedAndAnnotated
         -- NOTE: only 'SError' diagnostics count against 'success'; 'SInfo' and
         -- 'SWarn' (e.g. exhaustiveness/redundancy warnings) are non-fatal.

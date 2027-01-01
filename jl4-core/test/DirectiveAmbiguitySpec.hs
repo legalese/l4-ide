@@ -29,7 +29,7 @@ ambiguousTermErrors source =
     Left errs -> Left errs
     Right r -> Right
       [ e
-      | e@MkCheckErrorWithContext{kind = AmbiguousTermError _ _} <- r.tcdErrors
+      | e@MkCheckErrorWithContext{kind = AmbiguousTermError{}} <- r.tcdErrors
       ]
 
 -- | The 'OutOfScopeError' diagnostics a snippet raises. A source whose
@@ -41,7 +41,7 @@ outOfScopeErrors source =
     Left errs -> Left errs
     Right r -> Right
       [ e
-      | e@MkCheckErrorWithContext{kind = OutOfScopeError _ _} <- r.tcdErrors
+      | e@MkCheckErrorWithContext{kind = OutOfScopeError _ _ _} <- r.tcdErrors
       ]
 
 -- | Two definitions of @foo@ with the SAME type: no context can break the tie.

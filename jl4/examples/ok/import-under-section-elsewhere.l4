@@ -1,0 +1,17 @@
+-- The same in a file that imports the one with the sections: the types'
+-- names do not reach it, and what the rules give can be used.
+
+IMPORT `import-under-section-by-type`
+
+GIVETH A NUMBER
+`the coats for the kitchen` MEANS
+  CONSIDER `the tin on offer`'s `the paint`
+  WHEN Red   THEN 10
+  WHEN Green THEN 20
+  WHEN Blue  THEN 30
+
+-- 20
+#EVAL `the coats for the kitchen`
+
+-- 5
+#EVAL `the tin on offer`'s `the litres`
