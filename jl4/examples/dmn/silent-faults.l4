@@ -3,8 +3,10 @@
 -- (#1619, #1620, #1621 and #1628).
 --
 --   * `may buy`, `both qualify`, `all adults`: the value that a rule gives to
---     another. Each called rule is a function (businessKnowledgeModel), and so
---     is `net income`, to which the function `qualifies` hands its input.
+--     another. `adult` and `qualifies` are called with two different values,
+--     so each is a function (businessKnowledgeModel) and no decision. A
+--     function stands beside `net income` too, because `qualifies` hands its
+--     input to it; the rule itself is still a decision, about the input `p`.
 --   * `fee`: an arm that nobody can reach has no row.
 --   * `share`, `remainder`: KIE evaluates every column of a table, so a column
 --     that divides carries the guard that L4 asks before it.
@@ -124,6 +126,7 @@ licence expiry MEANS
 
 -- Case A
 
+#EVAL `net income` (Person 70 500 450)
 #EVAL `may buy` 30
 #EVAL `both qualify` (Person 40 200 20) (Person 17 300 20)
 #EVAL `all adults` (LIST (Person 40 200 20), (Person 17 300 20))
@@ -139,6 +142,7 @@ licence expiry MEANS
 
 -- Case B
 
+#EVAL `net income` (Person 20 90 10)
 #EVAL `may buy` 5
 #EVAL `both qualify` (Person 40 200 20) (Person 41 30 20)
 #EVAL `all adults` (LIST (Person 40 200 20), (Person 41 30 20))
@@ -154,6 +158,7 @@ licence expiry MEANS
 
 -- Case C
 
+#EVAL `net income` (Person 33 7 9)
 #EVAL `may buy` 18
 #EVAL `both qualify` (Person 40 20 20) (Person 41 30 20)
 #EVAL `all adults` (LIST (Person 3 0 0))

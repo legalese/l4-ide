@@ -1247,15 +1247,8 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
     it "two DIFFERENT terms spelling one FEEL name are flagged: DMN inputData has no scope" $ do
       -- `is even` and `bonus` each take their own GIVEN n. L4 scopes those to
       -- their own decisions; DMN's inputData is global, so the emitted model has
-      -- two elements a FEEL expression cannot tell apart. (At one type they are
-      -- one input since #1619, so the two are of different types here.)
-      let drg = drgOf
-            "GIVEN n IS A NUMBER\n\
-            \GIVETH A BOOLEAN\n\
-            \DECIDE `is even` n IF n EQUALS 2\n\
-            \GIVEN n IS A STRING\n\
-            \GIVETH A NUMBER\n\
-            \bonus n MEANS IF n EQUALS \"x\" THEN 1 ELSE 0\n"
+      -- two elements a FEEL expression cannot tell apart.
+      let drg = drgOf undecomposableGuard
       map (.idId) (drgInputData drg) `shouldBe` ["input_n", "input_n_2"]
       let shared = [n | n <- drg.drgNotes, n.code == "D-SCOPE"]
       map (.severity) shared `shouldBe` [Lossy]
@@ -1296,7 +1289,8 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
             , "                            y IS 7"
             ]
           total = decisionNamed "total" drg
-      total.dcnKnowledgeReqs `shouldBe` [RequiredBkm "bkm_sum_of"]
+      sort (map requirementTarget total.dcnRequirements)
+        `shouldSatisfy` elem "decision_sum_of"
       -- `input_x`/`input_y` are also required, because an @AppNamed@'s argument
       -- LABELS resolve to the callee's GIVEN binders and those binders are this
       -- exporter's inputData. That is pre-existing and unchanged -- it is what
@@ -1304,7 +1298,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       -- here rather than asserted away, so a later reader does not read the
       -- edge as something hydration introduced.
       sort (map requirementTarget total.dcnRequirements)
-        `shouldBe` ["decision_the_base"]
+        `shouldBe` ["decision_sum_of", "decision_the_base", "input_x", "input_y"]
 
   describe "emission" $ do
     it "is byte-identical across two independent lowerings of the same source" $ do
@@ -2914,7 +2908,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           `shouldBe` [ "Group_4_disclosure_Rule_201_t_boundaries_at_124_000_618_000_1_235_000"
                      , "Periods_every_deadline_bound_once"
                      , "Thresholds_every_dollar_figure_bound_once_dated_per_regime"
-                     , "_4_Disclosure_requirements_Rules_201_201_t_203_a"
+                     , "_2_Offering_limit_Rule_100_a_1"
                      ]
         -- … and every mixed § says instead how many decides were dropped,
         -- naming the note code that carries each member's own loss
@@ -3114,9 +3108,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`p`"
 
       -- #1619. A value that is not the caller's own input of the same name has
-      -- no place in an un-lifted callee, so the callee is a function: called
-      -- once or twice, with a literal, with another input, or with its own
-      -- inputs the other way round.
+      -- no place in an un-lifted callee, so a function stands beside the
+      -- callee and the call uses it: once or twice, with a literal, with
+      -- another input, or with its own inputs the other way round.
       let calledWith decls body =
             "GIVEN amount IS A NUMBER\n\
             \GIVETH A NUMBER\n\
@@ -3130,24 +3124,83 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
             _               -> error "expected a boxed literal for `the answer`"
 
       it "gives a called rule its value as a function (#1619)" $ do
-        answerText (calledWith "" "net 100") `shouldBe` "net(amount: 100)"
-        answerText (calledWith "GIVEN price IS A NUMBER\n" "net price") `shouldBe` "net(amount: price)"
+        answerText (calledWith "" "net 100") `shouldBe` "net_as_a_function(amount: 100)"
+        answerText (calledWith "GIVEN price IS A NUMBER\n" "net price") `shouldBe` "net_as_a_function(amount: price)"
         answerText (calledWith "GIVEN amount IS A NUMBER\n" "net (amount PLUS 1)")
-          `shouldBe` "net(amount: amount + 1)"
+          `shouldBe` "net_as_a_function(amount: amount + 1)"
         answerText (calledWith "GIVEN fee IS A NUMBER, amount IS A NUMBER\n" "less fee amount")
-          `shouldBe` "less(amount: fee, fee: amount)"
+          `shouldBe` "less_as_a_function(amount: fee, fee: amount)"
 
-      it "leaves the function's own input out of the model" $ do
+      it "keeps the called rule as the decision that it was, under its name and inputs" $ do
         let drg = drgOf (calledWith "" "net 100")
-        map (.fpName) (bkmNamed "net" drg).bkmParams `shouldBe` ["amount"]
-        -- `amount` is still the input of `less`, which nobody calls
+            net = decisionNamed "net" drg
+            fun = bkmNamed "net (as a function)" drg
+        -- the logic is written once, in the function
+        net.dcnLogic `shouldSatisfy` \case
+          LogicLiteral fe -> fe.feText == "net_as_a_function(amount: amount)"
+          _               -> False
+        net.dcnRequirements `shouldBe` [RequiredInput "input_amount"]
+        net.dcnKnowledgeReqs `shouldBe` [RequiredBkm fun.bkmId]
+        map (.fpName) fun.bkmParams `shouldBe` ["amount"]
         length (inputsNamed "amount" drg) `shouldBe` 1
-        length (inputsNamed "amount" (drgOf
-          "GIVEN amount IS A NUMBER\n\
-          \GIVETH A NUMBER\n\
-          \net amount MEANS amount TIMES 0.9\n\
-          \GIVETH A NUMBER\n\
-          \a MEANS net 100\n")) `shouldBe` 0
+        -- and the report says so, in plain words
+        let ns = notesOf "D-BKM" drg
+        map (.severity) ns `shouldBe` [Advisory]
+        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`net` can be asked for by name, as before"
+        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "uses the function `net (as a function)`"
+        (firstNote ns).lost `shouldSatisfy` (not . Text.isInfixOf "nobody can ask")
+        [n.code | n <- notesOf "D-LITERALEXPR" drg, n.element == net.dcnId] `shouldBe` []
+
+      it "gives an input that the rule does not read no value, and asks nobody for it" $ do
+        let drg = drgOf
+              "GIVEN amount IS A NUMBER, colour IS A STRING\n\
+              \GIVETH A NUMBER\n\
+              \net amount colour MEANS amount TIMES 0.9\n\
+              \GIVETH A NUMBER\n\
+              \a MEANS net 100 \"red\"\n"
+        (decisionNamed "net" drg).dcnLogic `shouldSatisfy` \case
+          LogicLiteral fe -> fe.feText == "net_as_a_function(amount: amount, colour: null)"
+          _               -> False
+        length (inputsNamed "colour" drg) `shouldBe` 0
+
+      it "finds the function a name that the source does not have, however it is folded" $ do
+        let drg = drgOf
+              "GIVEN amount IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \net amount MEANS amount TIMES 0.9\n\
+              \GIVETH A NUMBER\n\
+              \`Net_as a-function` MEANS 7\n\
+              \GIVETH A NUMBER\n\
+              \a MEANS net 100 PLUS `Net_as a-function`\n"
+        map (.bkmName) (drgBkms drg) `shouldBe` ["net (as a function 2)"]
+        (decisionNamed "a" drg).dcnLogic `shouldSatisfy` \case
+          LogicLiteral fe -> fe.feText == "net_as_a_function_2(amount: 100) + Net_as_a_function"
+          _               -> False
+        notesOf "D-RENAME" drg `shouldBe` []
+
+      it "keeps an @export rule, its label and its notes with the decision" $ do
+        let drg = drgOf
+              "@export What is left\n\
+              \GIVEN amount IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \net amount MEANS amount TIMES 0.9\n\
+              \GIVETH A NUMBER\n\
+              \a MEANS net 100\n"
+        map (.dcnName) (drgDecisions drg) `shouldBe` ["net", "a"]
+        map (.bkmName) (drgBkms drg) `shouldBe` ["net (as a function)"]
+
+      it "keeps the table in the Markdown form, which has no functions" $ do
+        let src = "GIVEN age IS A NUMBER\n\
+                  \GIVETH A STRING\n\
+                  \band age MEANS IF age LESS THAN 7 THEN \"free\" ELSE \"full\"\n\
+                  \GIVEN rider IS A NUMBER\n\
+                  \GIVETH A STRING\n\
+                  \fare rider MEANS band rider\n"
+            drg = drgAdjusted (\o -> o { dloKeepOwnLogic = True }) src
+        emitMarkdown drg `shouldSatisfy` Text.isInfixOf "| 1 | < 7 | free |"
+        (decisionNamed "band" (drgOf src)).dcnLogic `shouldSatisfy` \case
+          LogicLiteral _ -> True
+          _              -> False
 
       it "keeps a decision where the caller gives its own inputs, also through a local" $ do
         answerText (calledWith "GIVEN amount IS A NUMBER, fee IS A NUMBER\n" "less amount fee")
@@ -3165,8 +3218,8 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
             textOf drg = case (decisionNamed "the answer" drg).dcnLogic of
               LogicLiteral fe -> fe.feText
               _               -> error "expected a boxed literal for `the answer`"
-        textOf (generic "helper y") `shouldBe` "helper(x: y)"
-        map (.fpName) (bkmNamed "helper" (generic "helper y")).bkmParams `shouldBe` ["x"]
+        textOf (generic "helper y") `shouldBe` "helper_as_a_function(x: y)"
+        map (.fpName) (bkmNamed "helper (as a function)" (generic "helper y")).bkmParams `shouldBe` ["x"]
 
       -- A function's inputs are its parameters, so a rule that it hands them to
       -- must be a function too: left a decision, it would read the globals.
@@ -3182,9 +3235,13 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               \GIVEN ann IS A P, bob IS A P\n\
               \GIVETH A NUMBER\n\
               \both ann bob MEANS outer ann PLUS outer bob\n"
-        (bkmNamed "outer" drg).bkmKnowledgeReqs `shouldBe` [RequiredBkm "bkm_inner"]
+            inner = bkmNamed "inner (as a function)" drg
+        -- `outer` is called with two different values, so it is a function and
+        -- nothing else; `inner` is asked for as before, for the one `p`
+        (bkmNamed "outer" drg).bkmKnowledgeReqs `shouldBe` [RequiredBkm inner.bkmId]
         map (.fpName) (bkmNamed "outer" drg).bkmParams `shouldBe` ["p"]
-        length (inputsNamed "p" drg) `shouldBe` 0
+        map (.dcnName) (drgDecisions drg) `shouldBe` ["inner", "both"]
+        length (inputsNamed "p" drg) `shouldBe` 1
 
       -- A rule that can refuse keeps its <decision>, and hands on the same
       -- inputs as the rules beside it, so it must read the same elements.
@@ -3876,8 +3933,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
            ] \(body, var) -> do
         let e = answerText (corpus body)
         e.feFragment `shouldNotBe` L4Verbatim
-        e.feText `shouldSatisfy` Text.isInfixOf ("satisfies counts(purpose: " <> var <> ")")
-        length [() | NodeInputData i <- (drgOf (corpus body)).drgNodes, i.idName == "purpose"] `shouldBe` 0
+        e.feText `shouldSatisfy` Text.isInfixOf ("satisfies counts_as_a_function(purpose: " <> var <> ")")
 
     -- The refusal half. A predicate whose binder cannot be identified is not
     -- guessed at: it falls back to raw L4, loudly. A higher-order GIVEN is the
@@ -4631,9 +4687,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       goldenOf examplesRoot srcPath (stem <> ".fidelity.txt")
         (renderReport . dmnReport)
     it (label <> ", as dmnmd markdown") $
-      goldenOf examplesRoot srcPath (stem <> ".dmn.md") emitMarkdown
+      goldenMdOf examplesRoot srcPath (stem <> ".dmn.md") emitMarkdown
     it (label <> "'s markdown fidelity report") $
-      goldenOf examplesRoot srcPath (stem <> ".md.fidelity.txt")
+      goldenMdOf examplesRoot srcPath (stem <> ".md.fidelity.txt")
         (renderReport . markdownReport)
 
   -- §13.6 at Phase 5: the kie flavor's split goldens, for the (measured)
@@ -5069,6 +5125,15 @@ goldenOf examplesRoot srcPath name render = do
   src <- Text.readFile (examplesRoot </> srcPath)
   pure (mkGolden examplesRoot name (render (drgAsCli srcPath src)))
 
+-- | 'goldenOf' for what `l4 export dmn-md FILE` writes: a rule with a function
+-- beside it keeps its own table there.
+goldenMdOf :: FilePath -> FilePath -> FilePath -> (Drg -> Text) -> IO (Golden Text)
+goldenMdOf examplesRoot srcPath name render = do
+  src <- Text.readFile (examplesRoot </> srcPath)
+  let drg = drgGeneral emptyVFS (\o -> o { dloKeepOwnLogic = True }) defaultDmnFlavor
+              (\m -> fromMaybe (Text.pack (takeBaseName srcPath)) (moduleTitle m)) src
+  pure (mkGolden examplesRoot name (render drg))
+
 -- | 'goldenOf' at the KIE flavor: what `l4 export dmn --flavor=kie FILE`
 -- writes, with the same model-name precedence.
 goldenKieOf :: FilePath -> FilePath -> FilePath -> (Drg -> Text) -> IO (Golden Text)
@@ -5212,6 +5277,7 @@ drgGeneral vfs adjust flavor mkName src = case checkWithImports vfs src of
                 , dloMaybePredicates =
                     resolveMaybePredicates apiLibraryFile tc.tcdModule tc.tcdEnvironment tc.tcdEntityInfo
                 , dloIncludeTests = False
+                , dloKeepOwnLogic = False
                 , dloMissingMatchRanges = checkerMissingMatchRanges tc.tcdErrors
                 -- L1's Decide-level channel (clause matrices), extracted by
                 -- the same function as the CLI (jl4/app/L4/Cli/Export.hs)

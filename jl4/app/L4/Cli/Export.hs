@@ -486,6 +486,10 @@ dmnDrgFor opts tcRes = do
             , dloMaybePredicates =
                 resolveMaybePredicates library tcRes.module' tcRes.environment tcRes.entityInfo
             , dloIncludeTests = opts.exportIncludeTests
+            -- dmn-md has tables and no functions.
+            , dloKeepOwnLogic = case opts.exportTarget of
+                TargetDmnMarkdown -> True
+                _                 -> False
             -- DMN-SAFE's L1: the checker's own exhaustiveness warnings, from
             -- the same check result the module came from (the golden harness
             -- extracts them with the same function, so the two cannot drift).

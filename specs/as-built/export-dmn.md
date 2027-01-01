@@ -52,10 +52,16 @@ fine MEANS
 ### Calls
 
 - D8. The value given to a call is in the model.
-  A rule that every caller gives its own inputs of the same names is a decision.
-  Any other is a function, called `adult(age: buyer)`, and so is each rule to which such a function hands its inputs.
-  So `adult` is a function in `adult buyer`, where it has `GIVEN age`; `` `net income` `` is one where `qualifies ann AND qualifies bob` calls `qualifies p` and that calls `` `net income` p ``; and `all (GIVEN q YIELD adult q) people` is `every q_elem in people satisfies adult(p: q_elem)`.
-  The function's own input is then no input of the model, and no caller can ask for the function as a decision.
+  A rule is a decision, under its own name and with its own inputs, and a caller that gives it its own inputs of the same names reads that decision.
+  Where a caller gives it anything else, a function stands beside the decision, `adult (as a function)`, and that caller uses it: `adult_as_a_function(age: buyer)`.
+  The logic is written once, in the function, and the decision is the one call `adult_as_a_function(age: age)`; an input that the rule does not read is given as `null`.
+  Each rule to which a function hands its inputs has such a function too, because inside a function the inputs are parameters.
+  So `all (GIVEN q YIELD adult q) people` is `every q_elem in people satisfies adult_as_a_function(p: q_elem)`.
+  If the source has a name that reads like the function's when only letters and digits count, the function is `adult (as a function 2)`, and so on.
+  A rule to which its callers give two or more different argument lists is the function `adult` and no decision, as before: no one set of inputs is its own, and nobody can ask for it by name.
+  A decision keeps its own logic in three cases: in the Markdown form, which has no functions; for a rule about an obligation, whose table the process export reads (D18); and where the function's text has no FEEL form.
+  The old form (2027-01-01, in no release) made the rule a function and took the decision away.
+  It was dropped because questions went with it: the one caller of `` `the position on the will` `` in `sg-wills.l4` says that the will was not revived, so nobody could ask about a revived one; 457 rules in 172 of the example models had lost their decision, and Reg CF four of its seven decision services.
   A called rule that can refuse, or lacks a case, stays a decision, and the call is L4 text with a blocking note (D9).
 
 ### Where FEEL differs

@@ -4,6 +4,8 @@
 
 <!-- OMITTED: `may buy` — a formula (adult(age: age_of_the_buyer)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
+<!-- OMITTED: `net income` — a formula (p.income - p.costs), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
 <!-- OMITTED: `both qualify` — a formula (qualifies(p: ann) and qualifies(p: bob)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
 <!-- OMITTED: `all adults` — a formula ((every q_elem in people satisfies adult(age: q_elem.age))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->

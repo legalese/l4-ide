@@ -1,54 +1,15 @@
 fidelity report — dmnmd
   [D-MD-NODRG] blocking — definitions_sec_regulation_crowdfunding_17_cfr_part_227
-      dmnmd is a table format, not a graph: the 124 information requirement(s) between these decisions have no markdown form
+      dmnmd is a table format, not a graph: the 173 information requirement(s) between these decisions have no markdown form
       lost: the decision requirements graph; which decision feeds which is invisible
   [D-MD-NOBKM] blocking — bkm_the_rules_in_force_include
       `the rules in force include` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_1_not_organized_under_state_or_territorial_law
-      `(b)(1) — not organized under State or territorial law` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_2_an_exchange_act_reporting_company
-      `(b)(2) — an Exchange Act reporting company` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_3_an_investment_company
-      `(b)(3) — an investment company` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_4_subject_to_a_bad_actor_disqualification
-      `(b)(4) — subject to a bad-actor disqualification` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_5_delinquent_in_ongoing_annual_reports
-      `(b)(5) — delinquent in ongoing annual reports` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_b_6_no_specific_business_plan_or_a_blank_check_business_plan
-      `(b)(6) — no specific business plan, or a blank-check business plan` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_issuer_is_excluded_by_rule_100_b
-      `issuer is excluded by Rule 100(b)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_issuer_is_eligible
-      `issuer is eligible` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_aggregate_offering_amount
-      `aggregate offering amount` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_offering_is_within_the_offering_limit
       `offering is within the offering limit` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_the_applicable_measure_of_annual_income_or_net_worth
-      `the applicable measure of annual income or net worth` is a businessKnowledgeModel — a named function of 5 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_either_annual_income_or_net_worth_is_less_than_the_cut_point
-      `either annual income or net worth is less than the cut point` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_investment_limit
       `investment limit` is a businessKnowledgeModel — a named function of 8 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_aggregate_amount_sold_to_this_investor_including_this_transaction
-      `aggregate amount sold to this investor including this transaction` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_the_accredited_investor_carve_out_applies_to
-      `the accredited-investor carve-out applies to` is a businessKnowledgeModel — a named function of 3 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_investor_is_within_the_investment_limit
       `investor is within the investment limit` is a businessKnowledgeModel — a named function of 9 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
@@ -58,24 +19,6 @@ fidelity report — dmnmd
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_assurance_level
       `assurance level` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_financial_statement_requirement_is_satisfied
-      `financial statement requirement is satisfied` is a businessKnowledgeModel — a named function of 7 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_disclosure_requirements_are_met
-      `disclosure requirements are met` is a businessKnowledgeModel — a named function of 7 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_a_3_conducted_through_a_single_complying_intermediary
-      `(a)(3) — conducted through a single complying intermediary` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_the_21_day_public_availability_period_has_run
-      `the 21-day public availability period has run` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_the_intermediary_has_discharged_its_investor_facing_duties
-      `the intermediary has discharged its investor-facing duties` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
-      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
-  [D-MD-NOBKM] blocking — bkm_intermediary_obligations_are_met
-      `intermediary obligations are met` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_the_transaction_qualifies_for_the_section_4_a_6_exemption
       `the transaction qualifies for the section 4(a)(6) exemption` is a businessKnowledgeModel — a named function of 20 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
@@ -88,6 +31,63 @@ fidelity report — dmnmd
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOBKM] blocking — bkm_an_arrangement_with
       `an arrangement with` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_1_not_organized_under_state_or_territorial_law_as_a_function
+      `(b)(1) — not organized under State or territorial law (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_2_an_exchange_act_reporting_company_as_a_function
+      `(b)(2) — an Exchange Act reporting company (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_3_an_investment_company_as_a_function
+      `(b)(3) — an investment company (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_4_subject_to_a_bad_actor_disqualification_as_a_function
+      `(b)(4) — subject to a bad-actor disqualification (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_5_delinquent_in_ongoing_annual_reports_as_a_function
+      `(b)(5) — delinquent in ongoing annual reports (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_b_6_no_specific_business_plan_or_a_blank_check_business_plan_as_a_function
+      `(b)(6) — no specific business plan, or a blank-check business plan (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_issuer_is_excluded_by_rule_100_b_as_a_function
+      `issuer is excluded by Rule 100(b) (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_issuer_is_eligible_as_a_function
+      `issuer is eligible (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_aggregate_offering_amount_as_a_function
+      `aggregate offering amount (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_the_applicable_measure_of_annual_income_or_net_worth_as_a_function
+      `the applicable measure of annual income or net worth (as a function)` is a businessKnowledgeModel — a named function of 5 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_either_annual_income_or_net_worth_is_less_than_the_cut_point_as_a_function
+      `either annual income or net worth is less than the cut point (as a function)` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_aggregate_amount_sold_to_this_investor_including_this_transaction_as_a_function
+      `aggregate amount sold to this investor including this transaction (as a function)` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_the_accredited_investor_carve_out_applies_to_as_a_function
+      `the accredited-investor carve-out applies to (as a function)` is a businessKnowledgeModel — a named function of 3 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_financial_statement_requirement_is_satisfied_as_a_function
+      `financial statement requirement is satisfied (as a function)` is a businessKnowledgeModel — a named function of 7 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_disclosure_requirements_are_met_as_a_function
+      `disclosure requirements are met (as a function)` is a businessKnowledgeModel — a named function of 7 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_a_3_conducted_through_a_single_complying_intermediary_as_a_function
+      `(a)(3) — conducted through a single complying intermediary (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_the_21_day_public_availability_period_has_run_as_a_function
+      `the 21-day public availability period has run (as a function)` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_the_intermediary_has_discharged_its_investor_facing_duties_as_a_function
+      `the intermediary has discharged its investor-facing duties (as a function)` is a businessKnowledgeModel — a named function of 1 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
+      lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
+  [D-MD-NOBKM] blocking — bkm_intermediary_obligations_are_met_as_a_function
+      `intermediary obligations are met (as a function)` is a businessKnowledgeModel — a named function of 2 parameter(s) — and dmnmd has no function form, so it is omitted, along with every invocation of it inside the decisions that remain
       lost: the function itself, and the meaning of every call site that names it: in the markdown those calls reference a definition that is not there
   [D-MD-NOLITERAL] blocking — decision_reg_cf_commenced
       `Reg CF commenced` is a formula (date("2016-05-16")), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
@@ -206,8 +206,71 @@ fidelity report — dmnmd
   [D-MD-NOLITERAL] blocking — decision_the_resale_restriction_in_years
       `the resale restriction in years` is a formula (1), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
       lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_1_not_organized_under_state_or_territorial_law
+      `(b)(1) — not organized under State or territorial law` is a formula (true and not(issuer.organized_under_and_subject_to_the_laws_of_a_State_or_territory_of_the_United_States_or_the_District_of_Columbia)), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_2_an_exchange_act_reporting_company
+      `(b)(2) — an Exchange Act reporting company` is a formula (true and issuer.subject_to_the_requirement_to_file_reports_pursuant_to_section_13_or_section_15_d_of_the_Exchange_Act), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_3_an_investment_company
+      `(b)(3) — an investment company` is a formula (true and issuer.an_investment_company_or_is_excluded_from_the_definition_of_investment_company_by_section_3_b_or_section_3_c), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_4_subject_to_a_bad_actor_disqualification
+      `(b)(4) — subject to a bad-actor disqualification` is a formula (true and issuer.subject_to_a_disqualification_as_specified_in_section_227_503_a), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_5_delinquent_in_ongoing_annual_reports
+      `(b)(5) — delinquent in ongoing annual reports` is a formula (true and issuer.has_sold_securities_in_reliance_on_section_4_a_6_and_has_not_filed_the_ongoing_annual_reports_required_during_the_two_years_immediately_preceding_the_filing_of_the_offering_statement), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_b_6_no_specific_business_plan_or_a_blank_check_business_plan
+      `(b)(6) — no specific business plan, or a blank-check business plan` is a formula (true and issuer.has_no_specific_business_plan_or_has_indicated_that_its_business_plan_is_to_engage_in_a_merger_or_acquisition_with_an_unidentified_company_or_companies), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_issuer_is_excluded_by_rule_100_b
+      `issuer is excluded by Rule 100(b)` is a formula (false or (b_1_not_organized_under_State_or_territorial_law or (b_2_an_Exchange_Act_reporting_company or (b_3_an_investment_company or (b_4_subject_to_a_bad_actor_disqualification or (b_5_delinquent_in_ongoing_annual_reports or b_6_no_specific_business_plan_or_a_blank_check_business_plan)))))), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_issuer_is_eligible
+      `issuer is eligible` is a formula (not(issuer_is_excluded_by_Rule_100_b)), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_aggregate_offering_amount
+      `aggregate offering amount` is a formula (offering.aggregate_amount_sold_in_reliance_on_section_4_a_6_during_the_preceding_12_months + offering.maximum_offering_amount_the_issuer_will_accept), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-CELLSYNTAX] blocking — decision_the_applicable_measure_of_annual_income_or_net_worth
+      rule decision_the_applicable_measure_of_annual_income_or_net_worth_r1 has a cell dmnmd cannot read (a DATE cell -- dmnmd's cell grammar has no date datatype at all), so this table is omitted
+      lost: the whole table
+  [D-MD-CELLSYNTAX] blocking — decision_the_applicable_measure_of_annual_income_or_net_worth
+      rule decision_the_applicable_measure_of_annual_income_or_net_worth_r2 has a cell dmnmd cannot read (a DATE cell -- dmnmd's cell grammar has no date datatype at all; a half-open or non-integer range), so this table is omitted
+      lost: the whole table
+  [D-MD-CELLSYNTAX] blocking — decision_the_applicable_measure_of_annual_income_or_net_worth
+      rule decision_the_applicable_measure_of_annual_income_or_net_worth_r3 has a cell dmnmd cannot read (a DATE cell -- dmnmd's cell grammar has no date datatype at all), so this table is omitted
+      lost: the whole table
+  [D-MD-NOLITERAL] blocking — decision_either_annual_income_or_net_worth_is_less_than_the_cut_point
+      `either annual income or net worth is less than the cut point` is a formula (investor.annual_income < income_or_net_worth_cut_point or investor.net_worth < income_or_net_worth_cut_point), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_aggregate_amount_sold_to_this_investor_including_this_transaction
+      `aggregate amount sold to this investor including this transaction` is a formula (investor.aggregate_amount_already_sold_to_this_investor_across_all_issuers_in_reliance_on_section_4_a_6_during_the_preceding_12_months + amount_to_be_sold_in_this_transaction), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_the_accredited_investor_carve_out_applies_to
+      `the accredited-investor carve-out applies to` is a formula (the_rules_in_force_include(amendment: the_2021_amendments, RULES_EFFECTIVE_DATE: RULES_EFFECTIVE_DATE) and investor.an_accredited_investor_as_defined_in_Rule_501), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
   [D-MD-NOLITERAL] blocking — decision_the_rule_date_is_inside_the_covid_19_temporary_rules_window
       `the rule date is inside the COVID-19 temporary rules window` is a formula (RULES_EFFECTIVE_DATE >= date("2020-05-04") and RULES_EFFECTIVE_DATE <= date("2022-08-28")), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_financial_statement_requirement_is_satisfied
+      `financial statement requirement is satisfied` is a formula (assurance_level(required: supplied) >= assurance_level(required: financial_statements_required(offering: offering, first_time_issuer_review_ceiling: first_time_issuer_review_ceiling, the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here: the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here, the_rule_date_is_inside_the_COVID_19_temporary_rules_window: the_rule_date_is_inside_the_COVID_19_temporary_rules_window, tier_1_ceiling: tier_1_ceiling, tier_2_ceiling: tier_2_ceiling))), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_disclosure_requirements_are_met
+      `disclosure requirements are met` is a formula (true and filing.a_Form_C_offering_statement_was_filed_with_the_Commission_and_provided_to_investors_and_the_relevant_intermediary_prior_to_the_commencement_of_the_offering and (filing.the_Form_C_includes_the_information_required_by_section_227_201 and financial_statement_requirement_is_satisfied_as_a_function(offering: offering, supplied: filing.the_financial_statements_supplied, first_time_issuer_review_ceiling: first_time_issuer_review_ceiling, the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here: the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here, the_rule_date_is_inside_the_COVID_19_temporary_rules_window: the_rule_date_is_inside_the_COVID_19_temporary_rules_window, tier_1_ceiling: tier_1_ceiling, tier_2_ceiling: tier_2_ceiling))), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_a_3_conducted_through_a_single_complying_intermediary
+      `(a)(3) — conducted through a single complying intermediary` is a formula (true and arrangement.the_intermediary_complies_with_section_4A_a_of_the_Securities_Act_and_the_related_requirements_in_this_part and (arrangement.the_transaction_is_conducted_exclusively_through_the_intermediary_s_platform and (true and arrangement.the_number_of_intermediaries_used_for_the_offering = 1))), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_the_21_day_public_availability_period_has_run
+      `the 21-day public availability period has run` is a formula (true and arrangement.the_days_the_issuer_information_has_been_publicly_available_on_the_intermediary_s_platform_before_any_sale >= minimum_days_publicly_available_before_any_sale), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_the_intermediary_has_discharged_its_investor_facing_duties
+      `the intermediary has discharged its investor-facing duties` is a formula (true and arrangement.the_intermediary_delivered_educational_materials_in_connection_with_establishing_the_investor_s_account and (true and arrangement.the_intermediary_has_a_reasonable_basis_for_believing_that_the_investor_satisfies_the_investment_limitations)), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
+      lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOLITERAL] blocking — decision_intermediary_obligations_are_met
+      `intermediary obligations are met` is a formula (a_3_conducted_through_a_single_complying_intermediary and (the_21_day_public_availability_period_has_run and the_intermediary_has_discharged_its_investor_facing_duties)), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
       lost: the decision itself; it is omitted from the markdown
   [D-MD-NOLITERAL] blocking — decision_notice_complies_with_rule_204_b
       `notice complies with Rule 204(b)` is a formula (true and notice.directs_investors_to_the_intermediary_s_platform and (true and (true and (true and not(notice.includes_information_beyond_that_permitted_by_paragraph_b))))), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
@@ -299,3 +362,6 @@ fidelity report — dmnmd
   [D-MD-NOLITERAL] blocking — decision_f_offering
       `F offering` is a formula (an_offering_of(prior_sales: 0, maximum: 550000, previously_sold: true)), and dmnmd has no boxed-expression form: a named quantity defined by one expression, rather than a decision over cases, cannot be written as a table
       lost: the decision itself; it is omitted from the markdown
+  [D-MD-NOCONTEXT] blocking — hydration_investor
+      `investor` is a boxed context: a record hydrated from its source with 7 component(s), of which the derived ones are computed from earlier siblings. dmnmd has no boxed-context form -- it can say a decision over cases and nothing else -- so this decision is omitted
+      lost: the decision itself, and with it every derived component the tables downstream read through: in the markdown those reads name a decision that is not there

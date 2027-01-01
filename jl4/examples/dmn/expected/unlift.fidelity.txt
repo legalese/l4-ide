@@ -29,14 +29,14 @@ fidelity report — DMN 1.3 (XML), camunda flavor
   [D-LITERALEXPR] advisory — decision_definition_benefit  (main.l4:82:3-53)
       `definition — benefit` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
       lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
-  [D-LITERALEXPR] advisory — bkm_net_payout  (main.l4:98:26-41)
-      `net payout` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
-      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
   [D-LITERALEXPR] advisory — decision_payout_a  (main.l4:101:18-34)
       `payout a` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
       lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
   [D-LITERALEXPR] advisory — decision_payout_b  (main.l4:104:18-34)
       `payout b` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
+      lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
+  [D-LITERALEXPR] advisory — bkm_net_payout_as_a_function  (main.l4:98:26-41)
+      `net payout (as a function)` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
       lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
   [D-FIXTURE] advisory — sample claimant  (main.l4:74:1-75:44)
       `sample claimant` is test scaffolding (referenced only from directive argument positions, with no callers in this module or its importers), so it is not emitted; pass --include-tests to emit it
@@ -53,14 +53,17 @@ fidelity report — DMN 1.3 (XML), camunda flavor
   [D-PARAM-AS-INPUT] advisory — input_claimant
       the GIVEN parameter `claimant` of three decisions (`basic monthly benefit`, `benefit cap`, `capped benefit`) became the one shared model input `input_claimant`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
       lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
+  [D-PARAM-AS-INPUT] advisory — input_gross
+      the GIVEN parameter `gross` of `net payout` became the model input `input_gross`, which each call that gives that same input reads; a call that gives `net payout` another value uses the function beside it (see D-BKM), so no value is lost
+      lost: nothing for a caller of the model: the input is asked for once, and the function takes any other value
+  [D-BKM] advisory — bkm_net_payout_as_a_function
+      `net payout` can be asked for by name, as before, and answers for the inputs of the model. A rule that gives it a value of its own (it is called by `payout a`, `payout b`) uses the function `net payout (as a function)` (a businessKnowledgeModel), which stands beside it and holds its logic; the decision calls that function with the inputs of the model
+      lost: nothing for a caller of the model; the rule has two elements where L4 has one
   [D-BKM] advisory — bkm_scaled_amount
       `scaled amount` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `low estimate`, `high estimate`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
       lost: the rule as a decision: nobody can ask an engine for `scaled amount` by name any more, only the rules that call it can use it; to get its answer for one case, write a rule that calls it
-  [D-BKM] advisory — bkm_net_payout
-      `net payout` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `payout a`, `payout b`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
-      lost: the rule as a decision: nobody can ask an engine for `net payout` by name any more, only the rules that call it can use it; to get its answer for one case, write a rule that calls it
   [D-BKM-CONSUMERS] advisory — definitions
-      2 decision(s) are emitted as businessKnowledgeModels. Both target flavors execute BKMs (KIE 8.44, Camunda 8; §13.3), but two known NON-target consumers cannot: @hbtgmbh/dmn-eval-js has no BKM support and falls through to the next rule on an unresolvable callee (a plausible wrong answer), and Camunda 7 answers null, silently
+      2 function(s) of this model are businessKnowledgeModels. Both target flavors execute BKMs (KIE 8.44, Camunda 8; §13.3), but two known NON-target consumers cannot: @hbtgmbh/dmn-eval-js has no BKM support and falls through to the next rule on an unresolvable callee (a plausible wrong answer), and Camunda 7 answers null, silently
       lost: nothing on the target engines; portability to BKM-less consumers, which fail silently rather than loudly
   [D-FLAVOR-NOSERVICE] advisory — service_phase_4_exhibit_un_lifting_tiering_and_the_population_filter
       the decisionService `Phase_4_exhibit_un_lifting_tiering_and_the_population_filter` (§ `Phase 4 exhibit — un-lifting, tiering, and the population filter`) is emitted as GROUPING only: no call site invokes it, and on this flavor none could — the `camunda` flavor never emits the knowledgeRequirement→decisionService edge an invocation needs (§13.4/§13.5)

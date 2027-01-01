@@ -61,7 +61,7 @@ The older way to say the same thing was to write `` `grace period in the lease` 
 Write this shape, with the `GIVETH` line on the usual value and the `CONSIDER` in the rule itself.
 It is the shape that `l4 export dmn`, `l4 export docassemble` and `l4 export catala` accept (see [what has no replacement yet](#what-has-no-replacement-yet)).
 You can also move the fallback into a small rule of its own that takes the input as its argument, as in ``GIVEN stated IS A MAYBE NUMBER ... `grace period of` stated MEANS ...``.
-It runs the same in L4, and `l4 export dmn` writes such a helper as a function that the other rules call.
+It runs the same in L4, and `l4 export dmn` writes a function for such a helper, which the other rules call with their own value.
 
 ### What to expect
 

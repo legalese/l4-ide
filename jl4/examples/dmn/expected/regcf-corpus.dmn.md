@@ -38,7 +38,45 @@
 
 <!-- OMITTED: `the resale restriction in years` — a formula (1), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
+<!-- OMITTED: `(b)(1) — not organized under State or territorial law` — a formula (true and not(issuer.organized_under_and_subject_to_the_laws_of_a_State_or_territory_of_the_United_States_or_the_District_of_Columbia)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(b)(2) — an Exchange Act reporting company` — a formula (true and issuer.subject_to_the_requirement_to_file_reports_pursuant_to_section_13_or_section_15_d_of_the_Exchange_Act), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(b)(3) — an investment company` — a formula (true and issuer.an_investment_company_or_is_excluded_from_the_definition_of_investment_company_by_section_3_b_or_section_3_c), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(b)(4) — subject to a bad-actor disqualification` — a formula (true and issuer.subject_to_a_disqualification_as_specified_in_section_227_503_a), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(b)(5) — delinquent in ongoing annual reports` — a formula (true and issuer.has_sold_securities_in_reliance_on_section_4_a_6_and_has_not_filed_the_ongoing_annual_reports_required_during_the_two_years_immediately_preceding_the_filing_of_the_offering_statement), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(b)(6) — no specific business plan, or a blank-check business plan` — a formula (true and issuer.has_no_specific_business_plan_or_has_indicated_that_its_business_plan_is_to_engage_in_a_merger_or_acquisition_with_an_unidentified_company_or_companies), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `issuer is excluded by Rule 100(b)` — a formula (false or (b_1_not_organized_under_State_or_territorial_law or (b_2_an_Exchange_Act_reporting_company or (b_3_an_investment_company or (b_4_subject_to_a_bad_actor_disqualification or (b_5_delinquent_in_ongoing_annual_reports or b_6_no_specific_business_plan_or_a_blank_check_business_plan)))))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `issuer is eligible` — a formula (not(issuer_is_excluded_by_Rule_100_b)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `aggregate offering amount` — a formula (offering.aggregate_amount_sold_in_reliance_on_section_4_a_6_during_the_preceding_12_months + offering.maximum_offering_amount_the_issuer_will_accept), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `the applicable measure of annual income or net worth` — a cell outside dmnmd's grammar. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `either annual income or net worth is less than the cut point` — a formula (investor.annual_income < income_or_net_worth_cut_point or investor.net_worth < income_or_net_worth_cut_point), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `aggregate amount sold to this investor including this transaction` — a formula (investor.aggregate_amount_already_sold_to_this_investor_across_all_issuers_in_reliance_on_section_4_a_6_during_the_preceding_12_months + amount_to_be_sold_in_this_transaction), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `the accredited-investor carve-out applies to` — a formula (the_rules_in_force_include(amendment: the_2021_amendments, RULES_EFFECTIVE_DATE: RULES_EFFECTIVE_DATE) and investor.an_accredited_investor_as_defined_in_Rule_501), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
 <!-- OMITTED: `the rule date is inside the COVID-19 temporary rules window` — a formula (RULES_EFFECTIVE_DATE >= date("2020-05-04") and RULES_EFFECTIVE_DATE <= date("2022-08-28")), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `financial statement requirement is satisfied` — a formula (assurance_level(required: supplied) >= assurance_level(required: financial_statements_required(offering: offering, first_time_issuer_review_ceiling: first_time_issuer_review_ceiling, the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here: the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here, the_rule_date_is_inside_the_COVID_19_temporary_rules_window: the_rule_date_is_inside_the_COVID_19_temporary_rules_window, tier_1_ceiling: tier_1_ceiling, tier_2_ceiling: tier_2_ceiling))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `disclosure requirements are met` — a formula (true and filing.a_Form_C_offering_statement_was_filed_with_the_Commission_and_provided_to_investors_and_the_relevant_intermediary_prior_to_the_commencement_of_the_offering and (filing.the_Form_C_includes_the_information_required_by_section_227_201 and financial_statement_requirement_is_satisfied_as_a_function(offering: offering, supplied: filing.the_financial_statements_supplied, first_time_issuer_review_ceiling: first_time_issuer_review_ceiling, the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here: the_COVID_19_temporary_rules_Rule_201_z_and_bb_are_not_modelled_here, the_rule_date_is_inside_the_COVID_19_temporary_rules_window: the_rule_date_is_inside_the_COVID_19_temporary_rules_window, tier_1_ceiling: tier_1_ceiling, tier_2_ceiling: tier_2_ceiling))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `(a)(3) — conducted through a single complying intermediary` — a formula (true and arrangement.the_intermediary_complies_with_section_4A_a_of_the_Securities_Act_and_the_related_requirements_in_this_part and (arrangement.the_transaction_is_conducted_exclusively_through_the_intermediary_s_platform and (true and arrangement.the_number_of_intermediaries_used_for_the_offering = 1))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `the 21-day public availability period has run` — a formula (true and arrangement.the_days_the_issuer_information_has_been_publicly_available_on_the_intermediary_s_platform_before_any_sale >= minimum_days_publicly_available_before_any_sale), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `the intermediary has discharged its investor-facing duties` — a formula (true and arrangement.the_intermediary_delivered_educational_materials_in_connection_with_establishing_the_investor_s_account and (true and arrangement.the_intermediary_has_a_reasonable_basis_for_believing_that_the_investor_satisfies_the_investment_limitations)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `intermediary obligations are met` — a formula (a_3_conducted_through_a_single_complying_intermediary and (the_21_day_public_availability_period_has_run and the_intermediary_has_discharged_its_investor_facing_duties)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
 <!-- OMITTED: `notice complies with Rule 204(b)` — a formula (true and notice.directs_investors_to_the_intermediary_s_platform and (true and (true and (true and not(notice.includes_information_beyond_that_permitted_by_paragraph_b))))), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
@@ -107,3 +145,5 @@
 <!-- OMITTED: `A investor` — a formula (an_investor_with(accredited: true, income: 1000000, worth: 1000000, already: 200000)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
 
 <!-- OMITTED: `F offering` — a formula (an_offering_of(prior_sales: 0, maximum: 550000, previously_sold: true)), and dmnmd has no boxed-expression form. Located, with its code, in the fidelity report. -->
+
+<!-- OMITTED: `investor` — a boxed context (a hydrated record), which dmnmd cannot express. Located, with its code, in the fidelity report. -->

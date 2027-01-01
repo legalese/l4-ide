@@ -123,11 +123,13 @@ Two names that come out the same get a number on the second, `amount_2`, with th
 A name changed only by the folding above, such as `two words`, gets no note, although a caller that sends `two words` reaches nothing in the same way (measured on both engines).
 The functions are reserved because FEEL looks a function's name up among the variables first: left as `floor`, the input hid the function, and KIE 8.44 failed each decision that called a function hidden this way (Camunda 8.7.6 did not), measured on `jl4/tests-cli/fixtures/export-shadowed-builtins.l4`.
 
-**A rule that calls another.** When every rule that calls `adult` gives it its own input of the same name, as in `adult age` inside a rule with `GIVEN age IS A NUMBER`, `adult` is a decision of the model, and all of them read the one input `age`.
-When one rule gives it anything else, such as an input of another name, a field, a number written out, a sum, or each member of a list under `all` or `any`, `adult` becomes a function of the model (a DMN business knowledge model), called with that value: ``adult `age of the buyer` `` is written `adult(age: age_of_the_buyer)`.
-So does every rule to which such a function hands its own inputs.
-You cannot ask an engine for a function as you ask for a decision; if you need its answer for one case, write a rule that calls it.
-An input that only a function had is not an input of the model, so you need not supply it.
+**A rule that calls another.** `adult`, with `GIVEN age IS A NUMBER`, is a decision of the model, which you can ask for by name, and it reads the input `age`.
+A rule that calls it with its own input of the same name, as in `adult age`, reads that decision and that input.
+A rule that gives it anything else, such as an input of another name, a field, a number written out, a sum, or each member of a list under `all` or `any`, uses a function of the model (a DMN business knowledge model) that stands beside the decision and is called `adult (as a function)`: ``adult `age of the buyer` `` is written `adult_as_a_function(age: age_of_the_buyer)`.
+The function holds the rule's logic, and the decision is one call of it, so the two cannot differ.
+Every rule to which such a function hands its own inputs has a function beside it too.
+The exception is a rule that is called with two or more different sets of values, as `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
+If you need its answer for one case, write a rule that calls it.
 A called rule that can refuse, or that has a `CONSIDER` without a case, cannot be a function yet: a call that gives it values is written as L4 text, with a Blocking note ([#1286](https://github.com/legalese/l4-ide/issues/1286)).
 
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.

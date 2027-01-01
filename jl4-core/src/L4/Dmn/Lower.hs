@@ -509,6 +509,10 @@ data DmnLowerOptions = MkDmnLowerOptions
     -- Resolved ONCE, at the lowering boundary, by 'resolveMaybePredicates', and
     -- compared by 'Unique' thereafter: the name is read exactly once, under a
     -- type check, and never again.
+  , dloKeepOwnLogic :: !Bool
+    -- ^ a rule with a function beside it (as-built D8) keeps its own logic
+    -- instead of calling that function. For the Markdown form, which has
+    -- tables and no functions: there a call would take the table away.
   , dloIncludeTests :: !Bool
     -- ^ @--include-tests@ (§2.5.6 rule 2): emit test fixtures and their
     -- fixture-side helper closure anyway. Default OFF — the filter's whole
@@ -623,6 +627,7 @@ defaultDmnLowerOptions = MkDmnLowerOptions
   , dloFlavor             = defaultDmnFlavor
   , dloMaybePredicates    = Nothing
   , dloIncludeTests       = False
+  , dloKeepOwnLogic       = False
   , dloMissingMatchRanges = []
   , dloClauseMatrixRanges = []
   , dloExternalRefNames   = Nothing
@@ -4082,14 +4087,39 @@ bestRange e =
 -- A record update is elaborated first, here and in every imported module, so
 -- that it lowers as the construction it means (RECORD-UPDATE-SPEC R3.1).
 lowerModule :: DmnLowerOptions -> Module Resolved -> Drg
-lowerModule opts0 modul0 = lowerElaborated opts (elaborateUpdates modul0)
+lowerModule opts0 modul0
+  | Set.null unwritable = drg
+  | otherwise           = fst (lowerElaborated opts unwritable modul)
  where
+  -- A rule with a function beside it calls that function, so that its logic is
+  -- written once. A function can read less than a decision can (no hydrated
+  -- record, §6.2), so where its text has no FEEL form the rule keeps its own
+  -- logic, as if no function stood there. Which those are is known only when
+  -- the model is written, hence the second pass; few models need it.
+  (drg, unwritable) = lowerElaborated opts Set.empty modul
+  modul = elaborateUpdates modul0
   opts = opts0 { dloImportedModules = map elaborateImport opts0.dloImportedModules }
   elaborateImport im = im { imModule = elaborateUpdates im.imModule }
 
-lowerElaborated :: DmnLowerOptions -> Module Resolved -> Drg
-lowerElaborated opts modul@(MkModule _ uri _) =
-  MkDrg
+-- | The model, and the rules whose function (beside them) has no FEEL form.
+-- The set given is that of the rules that keep their own logic.
+lowerElaborated :: DmnLowerOptions -> Set Unique -> Module Resolved -> (Drg, Set Unique)
+lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
+  ( theDrg
+  , Set.fromList
+      [ u
+      | (u, f) <- Map.toList besideFunctions
+      , Set.member u callsItsFunction
+      , let fu = getUnique (decideResolved f)
+      , not (null (Map.findWithDefault [] fu ownRawL4Texts))
+          || Set.member (Map.findWithDefault "" fu decideByUnique) sumTypeElems
+      ]
+  )
+ where
+  sumTypeElems = Set.fromList
+    [n.element | n <- concatMap snd lowered, n.code == "D-SUMTYPE", n.severity == Blocking]
+
+  theDrg = MkDrg
     { drgId        = "definitions_" <> modelId
     , drgName      = opts.dloModelName
     , drgNamespace = "https://legalese.com/l4/dmn/" <> modelId
@@ -4112,7 +4142,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     , drgTakenForFields = map decideName (filter authoredDecide computedSelectorDecides)
     , drgUndeclaredImports = map snd undeclaredImports
     }
- where
+
   modelId = sanitiseId opts.dloModelName
 
   -- Named rather than inlined into 'drgNodes' because the itemDefinition list
@@ -4512,7 +4542,18 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   localDecidesAnn = [p | p@(_, d) <- allDecidesAnn, kept d]
    where
     kept d = not (Map.member (getUnique (decideResolved d)) popVerdict.pvDropped)
-  decidesAnn = localDecidesAnn <> importedConstantsAnn
+  keptDecidesAnn = localDecidesAnn <> importedConstantsAnn
+  keptDecides = map snd keptDecidesAnn
+
+  -- What the model is written from: the kept decides, each call of a rule with
+  -- a function beside it pointed at the rule or at the function, and then those
+  -- functions. They come last, so no id or name of a rule moves because of one.
+  decidesAnn =
+    map (fmap besideOrSame) keptDecidesAnn
+      <> [ (ann, f)
+         | (ann, d) <- keptDecidesAnn
+         , Just f <- [Map.lookup (getUnique (decideResolved d)) besideFunctions]
+         ]
   decides = map snd decidesAnn
 
   -- DMN-SAFE, parameterised, kept, and not a function: the un-lift set (§2.1,
@@ -4550,12 +4591,12 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- safetyIssues keeps its <decision> node, its verbatim call sites and its
   -- D-PARTIAL note exactly as in Phase 4 — an uncertified body inside a BKM
   -- would be the same silent null one element kind later.
-  bkmCandidateSet :: Set Unique
-  bkmCandidateSet = grow (Set.filter eligible seeds)
+  neededAsFunction :: Set Unique
+  neededAsFunction = grow (Set.filter eligible seeds)
    where
     eligible u = Set.member u parameterised && not (Map.member u safetyIssues)
     parameterised = Set.fromList
-      [getUnique (decideResolved d) | d <- decides, not (null (A.decideParams d))]
+      [getUnique (decideResolved d) | d <- keptDecides, not (null (valueParams d))]
     seeds =
       Set.fromList [callee | (_, callee, own) <- keptCalls, not own]
         <> Set.filter (\u -> A.tierOf callGraph u == A.Tier2) parameterised
@@ -4565,6 +4606,162 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       let s' = Set.union s . Set.fromList . filter eligible $
                  concat [Map.findWithDefault [] u calleesOf | u <- Set.toList s]
       in if Set.size s' == Set.size s then s else grow s'
+
+  -- Of those, the rules that are functions and nothing else: the callers give
+  -- two or more different argument lists (tier 2), so no one set of inputs is
+  -- the rule's own. Every other one stays the decision that it is without the
+  -- caller that gives it a value, and its function stands beside it (D8).
+  onlyFunctions :: Set Unique
+  onlyFunctions = Set.filter (\u -> A.tierOf callGraph u == A.Tier2) neededAsFunction
+
+  -- What is emitted as a function: the rules that are nothing else, and the
+  -- functions beside the rules that stay decisions.
+  bkmCandidateSet :: Set Unique
+  bkmCandidateSet =
+    onlyFunctions <> Set.fromList (map (getUnique . decideResolved) (Map.elems besideFunctions))
+
+  -- The function beside each rule that stays a decision: the rule's own logic
+  -- under another name, with parameters of its own. Inside it every call goes
+  -- to a function ('neededAsFunction' is closed under calls).
+  besideFunctions :: Map Unique (Decide Resolved)
+  besideFunctions = Map.fromList
+    [ (getUnique (decideResolved d), besideFunction fname d)
+    | (d, fname) <- zip besideRules besideNames
+    ]
+
+  besideRules :: [Decide Resolved]
+  besideRules =
+    [ d
+    | d <- keptDecides
+    , let u = getUnique (decideResolved d)
+    , Set.member u neededAsFunction
+    , not (Set.member u onlyFunctions)
+    ]
+
+  besideFunction :: Text -> Decide Resolved -> Decide Resolved
+  besideFunction fname d@(MkDecide ann sig form body) =
+    fmap rename (MkDecide ann sig form (pointCalls True [] body))
+   where
+    own = Set.fromList $
+      getUnique (decideResolved d)
+        : map (getUnique . fst) (A.decideParams d)
+        <> [u | Def u _ <- toList body]
+    rename = \case
+      Def u (MkName a _) | u == getUnique (decideResolved d) ->
+        Def (besideUnique u) (MkName a (NormalName fname))
+      Def u n          | Set.member u own -> Def (besideUnique u) n
+      Ref n u o        | Set.member u own -> Ref n (besideUnique u) o
+      OutOfScope u n   | Set.member u own -> OutOfScope (besideUnique u) n
+      r                                   -> r
+
+  -- Names of the function beside a rule, and of what that function binds: the
+  -- rule's own uniques, moved to a range that the checker does not hand out.
+  besideUnique :: Unique -> Unique
+  besideUnique (MkUnique c i m) = MkUnique (toEnum (fromEnum c + 0x10000)) i m
+
+  -- The names of those functions. None may meet a name in the source however
+  -- names are folded, so a candidate is compared by its letters and digits
+  -- alone, and the next one is taken until it is free.
+  besideNames :: [Text]
+  besideNames = go taken0 (map decideName besideRules)
+   where
+    taken0 = Set.fromList
+      (map (nameKey . nameOf) (toList modul) <> map (nameKey . decideName) keptDecides)
+    go _ [] = []
+    go taken (nm : nms) = case filter (not . (`Set.member` taken) . nameKey) (candidates nm) of
+      c : _ -> c : go (Set.insert (nameKey c) taken) nms
+      []    -> nm : go taken nms  -- not reached: 'candidates' has no end
+    candidates nm =
+      (nm <> " (as a function)")
+        : [nm <> " (as a function " <> tshow n <> ")" | n <- [2 :: Int ..]]
+    nameKey = Text.filter isAlphaNum . Text.toLower
+
+  -- A kept decide as the model is written from it. A rule with a function
+  -- beside it is one call of that function with the rule's own inputs, unless
+  -- it keeps its own logic ('callsItsFunction').
+  besideOrSame :: Decide Resolved -> Decide Resolved
+  besideOrSame d@(MkDecide ann sig form body)
+    | Set.member u callsItsFunction
+    , Just f <- Map.lookup u besideFunctions =
+        MkDecide ann sig form
+          (App (getAnno body) (refTo (decideResolved f)) (map (ownValue . fst) (valueParams d)))
+    | otherwise =
+        MkDecide ann sig form
+          (pointCalls (Set.member u onlyFunctions) (map (getUnique . fst) (valueParams d)) body)
+   where
+    u = getUnique (decideResolved d)
+    readHere = Set.fromList (map getUnique (freeRefs d))
+    -- An input that the rule does not read is no input of the model, so there
+    -- is nothing to give for it.
+    ownValue p
+      | Set.member (getUnique p) readHere = App emptyAnno (refTo p) []
+      | otherwise = App emptyAnno (Ref TC.nothingName TC.nothingUnique TC.nothingName) []
+    refTo r = let (ru, n) = getUniqueName r in Ref n ru n
+
+  -- The rules that are written as a call of the function beside them. Not for
+  -- a rule whose logic is a table over an obligation (§16): the process export
+  -- reads that table. Not in the Markdown form, which has no functions.
+  callsItsFunction :: Set Unique
+  callsItsFunction = Set.fromList
+    [ u
+    | not opts.dloKeepOwnLogic
+    , d <- besideRules
+    , let u = getUnique (decideResolved d)
+    , not (Set.member u keepOwnLogic)
+    , null [() | Regulative {} <- toListOf (cosmosOf (gplate @(Expr Resolved))) (view decideBody d)]
+    ]
+
+  -- Each call of a rule that has a function beside it goes to that function
+  -- when it gives a value of its own, and always from inside a function.
+  -- Otherwise it stays with the rule, whose inputs are the caller's own.
+  pointCalls :: Bool -> [Unique] -> Expr Resolved -> Expr Resolved
+  pointCalls inFunction callerPs top = go top
+   where
+    go e = case e of
+      Regulative {} -> e
+      App a f as
+        | Just callee <- Map.lookup (getUnique f) besideByUnique
+        , inFunction || not (givesOwnInputs callerPs callee (map inputItNames as)) ->
+            App a (toFunction f) (map go as)
+      _ -> over (gplate @(Expr Resolved)) go e
+    toFunction = \case
+      Ref n u o -> Ref n (besideUnique u) o
+      r         -> r
+    -- A local that only names an input is that input.
+    inputItNames a = case a of
+      App _ r [] | Just b <- Map.lookup (getUnique r) locals -> inputItNames b
+      _ -> a
+    locals = Map.fromList
+      [ (getUnique n, b)
+      | e <- toListOf (cosmosOf (gplate @(Expr Resolved))) top
+      , ds <- case e of
+          Where _ _ ds -> [ds]
+          LetIn _ ds _ -> [ds]
+          _            -> []
+      , LocalDecide _ (MkDecide _ _ (MkAppForm _ n [] _) b) <- ds
+      ]
+
+  besideByUnique :: Map Unique (Decide Resolved)
+  besideByUnique = Map.fromList [(getUnique (decideResolved d), d) | d <- besideRules]
+
+  -- The rule that a function stands beside, by the function's unique, and the
+  -- rule itself for everything else.
+  ruleOf :: Unique -> Unique
+  ruleOf u = Map.findWithDefault u u ruleByFunction
+
+  ruleByFunction :: Map Unique Unique
+  ruleByFunction = Map.fromList [(besideUnique u, u) | u <- Map.keys besideByUnique]
+
+  -- Does a call give a rule the caller's own inputs of the same names?
+  givesOwnInputs :: [Unique] -> Decide Resolved -> [Expr Resolved] -> Bool
+  givesOwnInputs callerPs callee as =
+    length as == length params && and (zipWith own as params)
+   where
+    params = valueParams callee
+    own a (p, _) = case a of
+      App _ r [] ->
+        getUnique r `elem` callerPs && nameOf r == nameOf p && Set.member (nameOf p) oneTypeNames
+      _ -> False
 
   -- Every reference to a parameterised decide that the model keeps: who makes
   -- it, to whom, and whether it gives the caller's own inputs of the same
@@ -4578,29 +4775,24 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     [ (caller, getUnique f, own)
     | (caller, ps, b) <-
         [ (Just (getUnique (decideResolved d)), valueParams d, preparedBody d)
-        | d <- decides
+        | d <- keptDecides
         ]
           <> [(Nothing, [], preparedBody d) | d <- computedSelectorDecides]
     , (f, as) <- callsIn b
     , Just callee <- [Map.lookup (getUnique f) keptParameterised]
-    , let params = valueParams callee
-    , let own = length as == length params
-                  && and (zipWith (ownInput (map (getUnique . fst) ps)) as params)
+    , let own = givesOwnInputs (map (getUnique . fst) ps) callee as
     ]
    where
     keptParameterised = Map.fromList
-      [(getUnique (decideResolved d), d) | d <- decides, not (null (A.decideParams d))]
+      [(getUnique (decideResolved d), d) | d <- keptDecides, not (null (A.decideParams d))]
     callsIn e = case e of
       Regulative {} -> []
       _ -> here e <> concatMap callsIn (toListOf (gplate @(Expr Resolved)) e)
     here = \case
       App _ f as       -> [(f, as)]
-      AppNamed _ f _ _ -> [(f, [])]  -- written as raw L4 in any case (D9)
+      -- 'AppNamed' is written as raw L4 in any case (D9), so no function would
+      -- be used by it.
       _                -> []
-    ownInput callerPs a (p, _) = case a of
-      App _ r [] ->
-        getUnique r `elem` callerPs && nameOf r == nameOf p && Set.member (nameOf p) oneTypeNames
-      _ -> False
 
   -- The inputs that a call gives a value to. @GIVEN a IS A TYPE@ is none: no
   -- call writes it, and no value of it reaches a model.
@@ -4617,7 +4809,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   oneTypeNames :: Set Text
   oneTypeNames = Map.keysSet . Map.filter single $ Map.fromListWith (<>)
     [ (nameOf p, [oneLine . prettyLayout <$> mty])
-    | d <- decides
+    | d <- keptDecides
     , (p, mty) <- A.decideParams d
     ]
    where
@@ -4642,7 +4834,12 @@ lowerElaborated opts modul@(MkModule _ uri _) =
 
   bodiesByUnique :: [(Unique, Expr Resolved)]
   bodiesByUnique =
-    [(getUnique (decideResolved d), preparedBody d) | d <- decides <> computedSelectorDecides]
+    [(getUnique (decideResolved d), preparedBody d) | d <- decides <> computedSelectorPointed]
+
+  -- The computed fields, each call of a rule pointed like those of a decide.
+  computedSelectorPointed :: [Decide Resolved]
+  computedSelectorPointed =
+    [MkDecide ann sig form (pointCalls False [] b) | MkDecide ann sig form b <- computedSelectorDecides]
 
   -- The computed fields of one record are the entries of one boxed context,
   -- which an engine evaluates together: if one stops, none is read.
@@ -4704,14 +4901,14 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- Phase 4: the name-keyed parameter merge (§2.1, §2.5.3)
   ------------------------------------------------------------------------
 
-  -- GIVEN parameters of the decides that stay decisions, grouped by VERBATIM L4 name
+  -- GIVEN parameters of the un-lifted decisions, grouped by VERBATIM L4 name
   -- (OPEN-2: two spellings that merely FOLD to one FEEL identifier are
   -- different parameters; 'uniquifyIn' renames them apart and @D-RENAME@
   -- reports it). Each entry: binder unique, declared-type spelling
   -- ('Nothing' = the GIVEN carries no declared type), owner name, owner
   -- unique.
   paramGroups :: Map Text [(Unique, Maybe Text, Text, Unique)]
-  paramGroups = Map.fromListWith (flip (<>))
+  paramGroups = Map.map unliftedFirst $ Map.fromListWith (flip (<>))
     [ ( nameOf p
       , [ ( getUnique p
           , oneLine . prettyLayout <$> mty
@@ -4721,7 +4918,24 @@ lowerElaborated opts modul@(MkModule _ uri _) =
         ]
       )
     | d <- plainDecides
+    , let u = getUnique (decideResolved d)
     , (p, mty) <- A.decideParams d
+    , Set.member u unliftedSet
+        || Set.member (nameOf p) (Map.findWithDefault Set.empty u handedOn)
+    ]
+
+  unliftedFirst members = uncurry (<>) (partition (\(_, _, _, ou) -> Set.member ou unliftedSet) members)
+
+  -- A decision that is not un-lifted (it can refuse, or lacks a case) keeps
+  -- inputs of its own, except those that it hands on to an un-lifted one: that
+  -- one reads the shared input, so the two must read the same.
+  handedOn :: Map Unique (Set Text)
+  handedOn = Map.fromListWith (<>)
+    [ (c, Set.fromList (map (nameOf . fst) (valueParams d)))
+    | (Just c, callee, True) <- keptCalls
+    , Set.member callee unliftedSet
+    , d <- keptDecides
+    , getUnique (decideResolved d) == callee
     ]
 
   -- The merge, refused per group on type conflict: the group map is built
@@ -4751,7 +4965,8 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       , length members > 1
       ]
 
-  -- member unique -> canonical unique (the first claimant in source order).
+  -- member unique -> canonical unique (the first claimant in source order, an
+  -- un-lifted one where there is one).
   mergeMap :: Map Unique Unique
   mergeMap = Map.fromList
     [ (u, canonical)
@@ -4846,17 +5061,18 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   computedFieldsOf :: Map Unique [ComputedField]
   computedFieldsOf = Map.fromListWith (flip (<>))
     [ (owner, [MkComputedField { cfSel = decideResolved d, cfSelf = self, cfBody = body }])
-    | d@(MkDecide _ _ _ body) <- computedSelectorDecides
+    | d@(MkDecide _ _ _ body) <- computedSelectorPointed
     , Just (owner, self, _) <- [computedSelectorOwner d]
     ]
 
-  computedSelectorsOf u = map (.cfSel) (Map.findWithDefault [] u computedFieldsOf)
+  computedSelectorsOf u =
+    [decideResolved d | d <- computedSelectorDecides, Just (owner, _, _) <- [computedSelectorOwner d], owner == u]
 
   -- Every synthetic `_self` binder in the module, so 'freeTerms' can exclude
   -- them and 'hydratorNodes' can keep them out of the DRG.
   computedSelfUniques :: Set Unique
   computedSelfUniques = Set.fromList
-    [getUnique cf.cfSelf | cfs <- Map.elems computedFieldsOf, cf <- cfs]
+    [getUnique self | d <- computedSelectorDecides, Just (_, self, _) <- [computedSelectorOwner d]]
 
   -- The computed fields of one record, ordered so that every field comes AFTER
   -- the siblings it reads.
@@ -5181,7 +5397,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   definitionReads :: Map Unique [(Resolved, (Unique, Text))]
   definitionReads = Map.fromListWith (flip (<>))
     [ (getUnique r, [(r, (getUnique (decideResolved d), decideName d))])
-    | d <- decides <> computedSelectorDecides
+    | d <- keptDecides <> computedSelectorPointed
     , r <- freeRefs d
     ]
 
@@ -5760,11 +5976,13 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       , Map.member u instanceRefOf
       ]
 
-  -- Every read of a computed field, by the instance it reads through.
+  -- Every read of a computed field, by the instance it reads through. Read off
+  -- the decides as the source has them, so that a record that only a function
+  -- reads is still worked out for the caller who asks for it.
   computedlyRead :: Set Unique
   computedlyRead = Set.fromList
     [ canonUnique (getUnique x)
-    | d <- decides
+    | d <- keptDecides
     , e <- toListOf (cosmosOf (gplate @(Expr Resolved))) (view decideBody d)
     , Just (x, _) <- [foldableComputedRead e]
     ]
@@ -5860,9 +6078,27 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- also keeps the existing inputData block byte-identical, which is what makes
   -- the binding diff reviewable.
   freeTerms :: [(Unique, Text)]
-  freeTerms = ordinaryTerms <> lawTimeTerms
+  freeTerms = nubOrdOn fst [(canonUnique u, nm) | (u, nm) <- numberedTerms]
+
+  -- The terms in the order in which ids and FEEL names are given out, with a
+  -- place for each input that a decision which is not un-lifted would have if
+  -- it shared none. Such an input leaves the model where it is shared, and its
+  -- number stays unused: `n_3` must not become `n_2`, or a caller's value
+  -- would reach another rule. Read off the decides as the source has them, so
+  -- that a function beside a rule moves no name either.
+  numberedTerms :: [(Unique, Text)]
+  numberedTerms = ordinaryTerms <> lawTimeTerms
    where
-    allTerms = nubOrdOn fst (concatMap decideFreeTerms decides <> computedTerms)
+    allTerms = nubOrdOn fst (concatMap (freeTermsBy ownOrShared) keptDecides <> computedTerms)
+    ownOrShared u
+      | Set.member u notUnliftedParams = u
+      | otherwise                      = canonUnique u
+    notUnliftedParams = Set.fromList
+      [ getUnique p
+      | d <- plainDecides
+      , not (Set.member (getUnique (decideResolved d)) unliftedSet)
+      , (p, _) <- A.decideParams d
+      ]
 
     -- §4.4. A computed field's @MEANS@ body may name a module-level term as
     -- well as the record's own fields, and that term must still become an
@@ -5888,13 +6124,16 @@ lowerElaborated opts modul@(MkModule _ uri _) =
 
   isClock u = u `elem` [TC.rulesEffectiveDateUnique, TC.todaySerialUnique]
 
-  decideFreeTerms d =
+  decideFreeTerms = freeTermsBy canonUnique
+
+  freeTermsBy :: (Unique -> Unique) -> Decide Resolved -> [(Unique, Text)]
+  freeTermsBy canon d =
     -- Phase 4: the merge is applied HERE, at the source of every free-term
     -- list — a member of a merged parameter group is replaced by its
     -- canonical 'Unique', so one <inputData> is minted per group and every
     -- downstream consumer ('freeTerms', 'varFolded', 'sharedNames', the
     -- hydration instance maps) sees the canonical identity only.
-    [ (canonUnique u, nameOf r)
+    [ (canon u, nameOf r)
     | r <- freeRefs d
     , let u = getUnique r
     -- Every OTHER builtin lives in `jl4:builtin` and is correctly excluded:
@@ -5915,7 +6154,17 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   lawTimeInputId :: Maybe Text
   lawTimeInputId = Map.lookup TC.rulesEffectiveDateUnique inputByUnique
 
-  inputIds      = assignIds "input_" (map snd freeTerms)
+  inputIds      = ofFreeTerms (assignIds "input_" (map snd numberedTerms))
+
+  -- What was given out along 'numberedTerms', for each free term.
+  ofFreeTerms :: [Text] -> [Text]
+  ofFreeTerms given =
+    [ Map.findWithDefault (Map.findWithDefault "" u byShared) u byTerm
+    | (u, _) <- freeTerms
+    ]
+   where
+    byTerm   = Map.fromList (zip (map fst numberedTerms) given)
+    byShared = Map.fromListWith (\_ old -> old) (zip (map (canonUnique . fst) numberedTerms) given)
   -- Merged members ALIAS their canonical element: a reference through any
   -- member 'Unique' (a body edge via 'classifyRef', a hydration read) reaches
   -- the one merged element.
@@ -5965,12 +6214,13 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- keeps every existing FEEL name byte-stable, so the diff shows only the
   -- new element kind.
   varFolded =
-    map (feelIdentText . snd) freeTerms
+    map (feelIdentText . snd) numberedTerms
       <> map (feelIdentText . decideName) plainDecides
       <> [feelIdentText (nm <> " hydrated") | (_, nm, _) <- hydratedInstances]
       <> map (feelIdentText . decideName) bkmDecides
   varResolved = uniquifyIn varFolded
-  (inputFeelNames, varRest) = splitAt (length freeTerms) varResolved
+  (numberedFeelNames, varRest) = splitAt (length numberedTerms) varResolved
+  inputFeelNames = ofFreeTerms numberedFeelNames
   (plainDecideFeelNames, varRest2) = splitAt (length plainDecides) varRest
   (hydratorFeelNames, bkmFeelNames) = splitAt (length hydratedInstances) varRest2
 
@@ -6326,6 +6576,11 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- superset is safe here: an extra edge can cause an extra split (Advisory)
   -- but never hide a cycle, and 'checkDrg''s §6.3.10 pass asserts the final
   -- artifact regardless.
+  --
+  -- Read off the decides as the source has them: a call that uses the function
+  -- beside a rule still counts as a reference to the rule, so that a service
+  -- groups and offers the same decisions whatever values its rules give to
+  -- each other.
   decideReqUniques :: Map Unique (Set Unique)
   decideReqUniques = Map.fromList
     [ ( u
@@ -6338,7 +6593,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
           , not (Set.member ru bkmCandidateSet)
           ]
       )
-    | d <- decides
+    | d <- keptDecides
     , let u = getUnique (decideResolved d)
     ]
 
@@ -6520,18 +6775,42 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     , let memberSet = Set.fromList memberIds
     , let memberDecs = [dec | m <- memberIds, Just dec <- [Map.lookup m finishedById]]
     , let requiredByMembers = Set.fromList
-            [t | dec <- memberDecs, RequiredDecision t <- dec.dcnRequirements]
+            ( [t | dec <- memberDecs, RequiredDecision t <- dec.dcnRequirements]
+                <> [t | u <- us, t <- usedAsFunction u] )
     , let outputs      = [m | m <- memberIds, not (Set.member m requiredByMembers)]
     , let encapsulated = [m | m <- memberIds, Set.member m requiredByMembers]
-    , let inputDecisions = nubOrd
+    , let readOutside = nubOrd
             [ t
             | dec <- memberDecs
             , RequiredDecision t <- dec.dcnRequirements
             , not (Set.member t memberSet)
             ]
+    -- §6.3.10 wants a member inside or a decision from outside. Where the only
+    -- one is a rule whose function is used, that rule is named.
+    , let inputDecisions
+            | null readOutside, null encapsulated =
+                nubOrd [t | u <- us, t <- usedAsFunction u, not (Set.member t memberSet)]
+            | otherwise = readOutside
     , let inputDataIds = nubOrd
             [t | dec <- memberDecs, RequiredInput t <- dec.dcnRequirements]
     ]
+
+  -- The decisions that a decide uses by the functions beside them, itself or
+  -- through a rule that is a function only. A rule that calls itself is one.
+  usedAsFunction :: Unique -> [Text]
+  usedAsFunction = go Set.empty . pure
+   where
+    go _ [] = []
+    go seen (v : vs)
+      | Set.member v seen = go seen vs
+      | otherwise =
+          let rs = Map.findWithDefault [] v calledRules
+          in [t | r <- rs, Map.member r besideByUnique
+                , not (Map.member (besideUnique r) lawTimePreds)  -- read by no row (§15.3)
+                , Just t <- [Map.lookup r decideByUnique]]
+               <> go (Set.insert v seen) (filter (`Set.member` onlyFunctions) rs <> vs)
+    calledRules = Map.fromList
+      [(getUnique (decideResolved d), map getUnique (freeRefs d)) | d <- keptDecides]
 
   serviceNodes :: [DrgNode]
   serviceNodes = [n | Right n <- serviceStructResults]
@@ -6695,7 +6974,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   selfContainedSelectors :: Map Unique (Unique, Expr Resolved)
   selfContainedSelectors = Map.fromList
     [ (getUnique (decideResolved d), (getUnique self, prepared))
-    | d <- computedSelectorDecides
+    | d <- computedSelectorPointed
     , Just (_, self, _) <- [computedSelectorOwner d]
     , let prepared = hydratorBody (view decideBody d)
     , let (survivors, touchedS) = survivingRefs [prepared]
@@ -6934,13 +7213,26 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | (nm, members@((canonical, _, _, _) : _)) <- mergedGroups <> singletonArgGroups
     , let owners = nubOrd [owner | (_, _, owner, _) <- members]
     , let elemId = Map.findWithDefault ("input_" <> sanitiseId nm) canonical inputByUnique
+    , let withFunction = nubOrd [owner | (_, _, owner, ou) <- members, Map.member ou besideByUnique]
+    , let besideText
+            | null withFunction = ""
+            | otherwise = "; a call that gives " <> Text.intercalate ", " (map tick withFunction)
+                <> " another value uses the function beside it (see D-BKM)"
     , let (body, lost) = case owners of
+            _ | length withFunction == length owners ->
+              ( "the GIVEN parameter `" <> nm <> "` of " <> Text.intercalate ", " (map tick owners)
+                  <> " became the model input " <> tick elemId
+                  <> ", which each call that gives that same input reads" <> besideText
+                  <> ", so no value is lost"
+              , "nothing for a caller of the model: the input is asked for once, and the function \
+                \takes any other value"
+              )
             [owner] ->
               ( "the GIVEN parameter `" <> nm <> "` of " <> tick owner
                   <> " became the model input " <> tick elemId
                   <> "; each call of the decision that the model carries gives it that same \
                      \input, so no value is lost, but the decision can no longer be applied to different \
-                     \subjects within this model"
+                     \subjects within this model" <> besideText
               , "the decision as a function: L4 can apply it to any value; the DMN model \
                 \reads one global value"
               )
@@ -6950,7 +7242,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
                   <> ") became the one shared model input " <> tick elemId
                   <> "; each call of one of them that the model carries gives it that same \
                      \input, so no value is lost, but those decisions can no longer be applied to different \
-                     \subjects within this model"
+                     \subjects within this model" <> besideText
               , "the decisions as functions: L4 can apply them to any value; the DMN model \
                 \reads one global value"
               )
@@ -7053,10 +7345,18 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | d <- decides
     , let u = getUnique (decideResolved d)
     , all ((== "REFUSE") . (.safClause)) (Map.findWithDefault [] u safetyIssues)
-    , site : more <- [A.stopSites noteFacts (preparedBody d)]
+    , site : more <- [A.stopSites noteFacts (ownLogic d)]
     , let did = Map.findWithDefault (decideName d) u decideByUnique
     , let (sev, fallbackText) = nullFenceSeverity u
     ]
+
+  -- A rule that calls the function beside it has that function's logic.
+  ownLogic :: Decide Resolved -> Expr Resolved
+  ownLogic d = preparedBody $ case Map.lookup u besideFunctions of
+    Just f | Set.member u callsItsFunction -> f
+    _                                      -> d
+   where
+    u = getUnique (decideResolved d)
 
   whatStops = \case
     DividedBy _ _ b -> "the divisor `" <> oneLine (prettyLayout b) <> "` is zero"
@@ -7113,8 +7413,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | opts.dloFlavor == FlavorCamunda
     , d <- decides
     , let u = getUnique (decideResolved d)
-    , Map.lookup u decideGivethTypes == Just DmnNumber
-    , e : _ <- [[ x | x@(Lit _ (NumericLit _ r)) <- toListOf (cosmosOf (gplate @(Expr Resolved))) (preparedBody d)
+    , Just (dec, _) <- [Map.lookup u loweredByUnique]
+    , dmnTypeBase dec.dcnType == DmnNumber
+    , e : _ <- [[ x | x@(Lit _ (NumericLit _ r)) <- toListOf (cosmosOf (gplate @(Expr Resolved))) (ownLogic d)
                     , denominator r == 1, abs r >= 2 ^ (63 :: Int) ]]
     , let did = Map.findWithDefault (decideName d) u decideByUnique
     ]
@@ -7133,7 +7434,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | otherwise =
         (Lossy, ". Every call site consumes it from a lazy position (an IF/CONSIDER arm), so a guard in the consumer can fence the null")
    where
-    sites = Map.findWithDefault [] u callGraph.cgCalls
+    sites = Map.findWithDefault [] (ruleOf u) callGraph.cgCalls
 
   -- Which of the two uncertified-ness codes actually names this decide, for a
   -- message that forwards a reader to one of them. D1 made the pair disjoint
@@ -7201,6 +7502,29 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- Phase 4 wording: it stays a <decision> with verbatim call sites, D-PARTIAL
   -- says why, and this note says what that costs.
   bkmNotes =
+    [ dmnNote "D-BKM" Advisory did Nothing
+        ("`" <> nm <> "` can be asked for by name, as before, and answers for the inputs of \
+          \the model. A rule that gives it a value of its own"
+           <> (if null callerNames
+                 then ""
+                 else " (it is called by " <> Text.intercalate ", " (map tick callerNames) <> ")")
+           <> " uses the function `" <> fname <> "` (a businessKnowledgeModel), which stands \
+              \beside it"
+           <> (if Set.member u callsItsFunction
+                 then " and holds its logic; the decision calls that function with the inputs \
+                      \of the model"
+                 else "; both are written from the same rule")
+           <> closureTextOf fu)
+        "nothing for a caller of the model; the rule has two elements where L4 has one"
+    | d <- besideRules
+    , let u = getUnique (decideResolved d)
+    , let nm = decideName d
+    , Just f <- [Map.lookup u besideFunctions]
+    , let fu = getUnique (decideResolved f)
+    , let fname = decideName f
+    , let did = Map.findWithDefault fname fu decideByUnique
+    , let callerNames = callerNamesOf u
+    ] <>
     [ if Set.member u bkmCandidateSet
         then
           dmnNote "D-BKM" Advisory did Nothing
@@ -7212,7 +7536,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
                      else " (called by " <> Text.intercalate ", " (map tick callerNames) <> ")")
                <> ". Saturated call sites render as FEEL named-argument invocations \
                   \with a knowledgeRequirement edge on each caller"
-               <> closureText)
+               <> closureTextOf u)
             ("the rule as a decision: nobody can ask an engine for `" <> decideName d <> "` by \
             \name any more, only the rules that call it can use it; to get its answer for \
             \one case, write a rule that calls it")
@@ -7236,23 +7560,26 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | d <- decides
     , let u = getUnique (decideResolved d)
     , not (null (A.decideParams d))
-    , Set.member u bkmCandidateSet || A.tierOf callGraph u == A.Tier2
+    , Set.member u onlyFunctions
+        || A.tierOf callGraph u == A.Tier2 && not (Map.member u besideFunctions)
     , let did = Map.findWithDefault (decideName d) u decideByUnique
-    , let callerNames = nubOrd
-            [ droppedNameOf c
-            | s <- Map.findWithDefault [] u callGraph.cgCalls
-            , Just c <- [s.csCaller]
-            ]
-    , let closureText = case Map.findWithDefault ([], []) u bkmSignatures of
-            (_, [])       -> ""
-            (_, closures) ->
-              "; " <> tshow (length closures)
-                <> " module-level free reference(s) of its body ("
-                <> Text.intercalate ", " [tick cn | (_, cn, _) <- closures]
-                <> ") are λ-lifted into extra formal parameters, supplied at every call \
-                   \site as `name: name` — a BKM body may read nothing beyond its \
-                   \parameters (measured on both engines, §6.2)"
+    , let callerNames = callerNamesOf u
     ]
+   where
+    callerNamesOf u = nubOrd
+      [ droppedNameOf c
+      | s <- Map.findWithDefault [] u callGraph.cgCalls
+      , Just c <- [s.csCaller]
+      ]
+    closureTextOf u = case Map.findWithDefault ([], []) u bkmSignatures of
+      (_, [])       -> ""
+      (_, closures) ->
+        "; " <> tshow (length closures)
+          <> " module-level free reference(s) of its body ("
+          <> Text.intercalate ", " [tick cn | (_, cn, _) <- closures]
+          <> ") are λ-lifted into extra formal parameters, supplied at every call \
+             \site as `name: name` — a BKM body may read nothing beyond its \
+             \parameters (measured on both engines, §6.2)"
 
   -- §6.3-3, as narrowed by R7/§13.3: NOT a suppression and NOT a flavor gate —
   -- one Advisory, module-level, naming the consumers we do NOT emit for that
@@ -7262,7 +7589,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   bkmConsumerNotes =
     [ dmnNote "D-BKM-CONSUMERS" Advisory "definitions" Nothing
         (tshow (Set.size bkmCandidateSet)
-           <> " decision(s) are emitted as businessKnowledgeModels. Both target \
+           <> " function(s) of this model are businessKnowledgeModels. Both target \
               \flavors execute BKMs (KIE 8.44, Camunda 8; §13.3), but two known \
               \NON-target consumers cannot: @hbtgmbh/dmn-eval-js has no BKM support \
               \and falls through to the next rule on an unresolvable callee \
@@ -7484,6 +7811,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   feelNameGroups = Map.fromListWith (flip (<>)) [(f, [x]) | (f, x) <- declaredFeelNames]
 
   lowered = zipWith3 lowerOne decides decideIds decideFeelNames
+
+  loweredByUnique :: Map Unique (Decision, [FidelityNote])
+  loweredByUnique = Map.fromList (zip (map (getUnique . decideResolved) decides) lowered)
 
   lowerOne d did feelName = (decision, notes)
    where
@@ -7763,6 +8093,10 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       e -> e
 
     plainLowering = case peeled of
+      -- The one call of the function beside the rule: D-BKM says what it is.
+      Right _ | Set.member (getUnique (decideResolved d)) callsItsFunction
+              , rendered <- renderFeelIn nameEnv constructors (oracleOf tctx) body
+              , rendered.feFragment /= L4Verbatim -> (LogicLiteral rendered, [])
       Left loss -> literalFallback loss
       -- A whole body that IS the select idiom is a formula, not a one-case
       -- table. DMN's own answer for a formula is a boxed literal expression, so
@@ -7939,7 +8273,12 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       , dcnKnowledgeReqs = []
       , dcnType         = case logic of
           LogicTable t    -> t.dtOutput.ocType
-          LogicLiteral _  -> declaredType
+          -- A call of the function beside the rule has the type that the
+          -- function's table gives it.
+          LogicLiteral _  -> case Map.lookup (getUnique (decideResolved d)) besideFunctions of
+            Just f | Set.member (getUnique (decideResolved d)) callsItsFunction
+                   , Just (dec, _) <- Map.lookup (getUnique (decideResolved f)) loweredByUnique -> dec.dcnType
+            _ -> declaredType
           LogicContext _  -> declaredType
       , dcnLogic        = logic
       -- R11 (§15.3): a dated table's requirements are computed from what

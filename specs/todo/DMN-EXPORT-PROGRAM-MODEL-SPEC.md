@@ -180,7 +180,9 @@ For each top-level `DECIDE` `d` with parameters `p₁…pₙ`:
   carrying an `<informationRequirement><requiredDecision>` edge. Nothing is lost.
   (Narrowed 2027-01-01, #1619: the same argument expressions are not enough.
   A rule un-lifts where every caller gives it its **own inputs of the same names**, at the one type that all rules declare for that name; a local that only renames an input counts as the input.
-  Any other value, also one given by a single caller, makes the rule a function, and so does being called by a function, whose inputs are parameters and not globals; see D8 of [the page on what is built](../as-built/export-dmn.md#calls).)
+  For any other value, also one given by a single caller, a function stands beside the decision since 2027-01-02, and so it does for a rule called by a function, whose inputs are parameters and not globals; see D8 of [the page on what is built](../as-built/export-dmn.md#calls).
+  Tier 2 stays what this table says: a function and no decision.
+  Decided by Claude 2027-01-02, pending Meng's review.)
 
   > **"Non-directive" added 2026-07-27 (R6).** §2.4.3 already found that counting
   > `#EVAL`/`#ASSERT`/`#TRACE` sites as call sites flips tier 2 from ~4% to 69–84%, i.e. inverts the
@@ -3438,7 +3440,7 @@ the census showed 0 cyclic files. The census is blind to suppressed self-edges b
 > lands, the two severities collapse to one severity plus one `FidelityEffect`.
 
 (Measured 2026-12-29 and 30, on both engines, four rows below promised more than the build did; mended on 2027-01-01, #1619, #1621 and #1628, but for the last.
-`D-PARAM-AS-INPUT` is `Advisory` and no value is dropped any more: a rule given another value is a function.
+`D-PARAM-AS-INPUT` is `Advisory` and no value is dropped any more: a call that gives another value uses a function beside the decision, and `D-BKM` says so.
 `D-PARTIAL` also stands on a rule whose `CONSIDER` lacks a case inside an arm, which has a row of its own for it, and on one that divides in an arm, with each rule that reads either.
 A comparison of a `MAYBE` asks first whether there is a value, so `D-MAYBE-NULL` no longer stands beside a wrong answer.
 `D-REFUSE` speaks of a `null`, but a call, with values, of a rule that can refuse is written as L4 text, and neither engine loads the file, legalese/l4-ide#1286.
@@ -6328,7 +6330,9 @@ Under the binder, three rules replace three unsound renderings:
 | bare reference to such a decide       | bare decision name                     | body inlined with the **shadowed** parameters bound to the element; the rest keep reading their globals, exactly as before |
 | a BKM's λ-lifted closure              | `name: name`, the global               | the lifted decide's body, inlined against the element                                                                      |
 
-(Since 2027-01-01, #1619, a rule that a predicate calls with the bound variable is a function, whatever the variable is called, so the first two rows are reached only for a rule that could not be certified, which cannot be a function.)
+(Since 2027-01-01, #1619, a predicate calls a function with the bound variable, whatever the variable is called, so the first two rows are reached only for a rule that could not be certified, which cannot be a function.
+Since 2027-01-02 that function stands beside the rule's decision and does not take its place: as the rule's only form it took away every question about the one `purpose` or `person` that a caller of the model may have, and the services that hold such questions.
+Decided by Claude 2027-01-02, pending Meng's review.)
 
 A reference the binder covers that will not inline is **refused verbatim**. There is no fallback to
 the global: falling back is the silent wrong answer this ruling exists to prevent. `BkmCallInfo`

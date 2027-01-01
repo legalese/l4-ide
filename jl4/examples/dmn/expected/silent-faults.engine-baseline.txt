@@ -4,5 +4,5 @@
 # SUBSTRING by the dmn-engines job of .github/workflows/pr-checks.yml.
 #
 # Measured 2027-01-02. Every expected value is what `l4 run` prints.
-KIE 8.44.0.Final VERDICT: 1 file(s), 3 case(s), 0 error(s), 0 warning(s), 36/36 decision(s) SUCCEEDED, 36/36 value(s) as expected
-Camunda 8.7.6 (zeebe-dmn) VERDICT: 1 file(s), 3 case(s), 1 parsed, 0 error(s), 36/36 decision(s) evaluated, 36/36 value(s) as expected
+KIE 8.44.0.Final VERDICT: 1 file(s), 3 case(s), 0 error(s), 0 warning(s), 39/39 decision(s) SUCCEEDED, 39/39 value(s) as expected
+Camunda 8.7.6 (zeebe-dmn) VERDICT: 1 file(s), 3 case(s), 1 parsed, 0 error(s), 39/39 decision(s) evaluated, 39/39 value(s) as expected
