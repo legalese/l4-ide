@@ -64,7 +64,9 @@ Put every source file in one `inputs/` directory and record, for each: where it 
 - **Look for the versions that matter.** A draft and the text as made; the text before and after an amendment. Each is a **vintage**, and each is in scope as its own answer.
 - **Record the in-force date** the text is stated at — the consolidation banner, or the gazette date.
 - **Quote from the fetched text, mechanically.** Every string you later put in the encoding should be copied from these files, never reconstructed from memory.
-- **Deposit the text.** `inputs/` is your working directory; in commons the text of the law goes in the subject's `registers/source-bundle/`. The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says what goes beside it, how to fetch, and which licences allow a deposit.
+- **Link to the source and leave its text out.** `inputs/` is your working directory, and you keep your copy of the text outside the Commons repository.
+  For a new encoding, the subject's `registers/source-bundle/` holds a record of each source and not its text; texts already stored in Commons stay.
+  The guide's [Sources](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#8-sources) section says what goes with the record, how to fetch, and what the licences allow.
 
 ### 2. Write the brief
 
@@ -450,7 +452,7 @@ A reviewer reads this first. It carries:
 
 The repository is [`legalese/commons`](https://github.com/legalese/commons).
 What a contribution must look like is in its [encoding guide](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md); [`references/commons-deposit.md`](references/commons-deposit.md) has the commands.
-In short: `subjects/<jurisdiction>/<slug>/` for the law, with its text in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
+In short: `subjects/<jurisdiction>/<slug>/` for the law, with a record of each linked source in `registers/source-bundle/`, and `encodings/<name>/` for your encoding of it.
 Members of the Legalese GitHub organisation commit to `main`; anyone else is welcome through a fork and a pull request.
 
 ### 11. Hand it over
