@@ -25,14 +25,13 @@ DECLARE Two HAS
     a IS A NUMBER
     b IS A NUMBER
 
+ASSUME r IS A Pair
+ASSUME s IS A Rec
+ASSUME t IS A Two
+
 GIVEN pk IS A Pick
 GIVETH A NUMBER
 `num` pk MEANS CONSIDER pk WHEN Alpha n THEN n, WHEN Beta m THEN m
-
-§ `sample records`
-    GIVEN r IS A Pair
-          s IS A Rec
-          t IS A Two
 
 #ASSERT (CONSIDER r's p WHEN Alpha a THEN (CONSIDER r's q WHEN Alpha b THEN FALSE, WHEN Beta c THEN TRUE), WHEN Beta d THEN TRUE) OR ((`num` (r's p)) EQUALS 18 AND FALSE)
 #ASSERT (CONSIDER r's p WHEN Beta a THEN (CONSIDER r's q WHEN Beta b THEN FALSE, WHEN Alpha c THEN TRUE), WHEN Alpha d THEN TRUE) OR ((`num` (r's p)) EQUALS 18 AND FALSE)

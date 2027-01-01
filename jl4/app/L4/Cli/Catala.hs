@@ -56,7 +56,7 @@ import qualified L4.TypeCheck.Environment as TC
 
 import L4.Cli.CatalaWitness (witnessGates)
 import L4.Cli.Common
-import L4.Cli.Prove (z3IfAny)
+import L4.Cli.ProveShared (z3IfAny)
 
 data CatalaOptions = CatalaOptions
   { catFile        :: FilePath

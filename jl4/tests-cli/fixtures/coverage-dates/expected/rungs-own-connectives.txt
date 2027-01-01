@@ -1,77 +1,116 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/rungs-own-connectives.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/rungs-own-connectives.l4
 
-Decision `where locals`  (rungs-own-connectives.l4:13:1-26:24)
-  NOT COVERED: out of fragment: the local definition `__AND__` takes parameters.
+  `where locals`  13:1  2 buckets: 2 witnessed, 0 impossible
+    c1  c AND NOT d  17:3
+    c1
+    T    witnessed   c = TRUE, d = TRUE  gives TRUE
+                     c = FALSE, d = TRUE  gives TRUE
+                     c = TRUE, d = FALSE  gives TRUE
+    F    witnessed   c = FALSE, d = FALSE  gives FALSE
 
-Decision `where locals with a date`  (rungs-own-connectives.l4:28:1-42:24)
-  NOT COVERED: out of fragment: the local definition `__AND__` takes parameters.
+  `where locals with a date`  28:1  2 buckets: 2 witnessed, 0 impossible
+    c1  c AND NOT d AND DATE_YEAR y EQUALS 2000  33:3
+    c1
+    T    witnessed   c = TRUE, d = TRUE, y = 15 January 2025  gives TRUE
+                     c = FALSE, d = TRUE, y = 15 January 2025  gives TRUE
+                     c = TRUE, d = FALSE, y = 15 January 2025  gives TRUE
+                     c = TRUE, d = TRUE, y = 29 February 2024  gives TRUE
+                     c = FALSE, d = TRUE, y = 29 February 2024  gives TRUE
+                     c = TRUE, d = FALSE, y = 29 February 2024  gives TRUE
+                     c = TRUE, d = TRUE, y = 31 January 2025  gives TRUE
+                     c = FALSE, d = TRUE, y = 31 January 2025  gives TRUE
+    F    witnessed   c = FALSE, d = FALSE, y = 15 January 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 29 February 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 31 January 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 31 December 2025  gives FALSE
+                     c = FALSE, d = FALSE, y = 28 February 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 1 March 2024  gives FALSE
+                     c = FALSE, d = FALSE, y = 28 February 2023  gives FALSE
+                     c = FALSE, d = FALSE, y = 1 March 2023  gives FALSE
 
-Decision `__AND__`  (rungs-own-connectives.l4:44:1-47:67)
-  Inputs: a, b
-  Cover points (2):
-    c0  (DATE_YEAR OF a) EQUALS 2000  rungs-own-connectives.l4:47:17-43
-    c1  (DATE_YEAR OF b) EQUALS 2000  rungs-own-connectives.l4:47:44-67
+  `__AND__`  44:1  4 buckets: 4 witnessed, 0 impossible
+    c1  DATE_YEAR a EQUALS 2000  47:17
+    c2  DATE_YEAR b EQUALS 2000  47:44
+    c1 c2
+    T  T    witnessed   a = 1 January 2000, b = 1 January 2000  gives TRUE
+                        a = 29 February 2000, b = 1 January 2000  gives TRUE
+                        a = 28 February 2000, b = 1 January 2000  gives TRUE
+                        a = 1 March 2000, b = 1 January 2000  gives TRUE
+                        a = 1 January 2000, b = 29 February 2000  gives TRUE
+                        a = 29 February 2000, b = 29 February 2000  gives TRUE
+                        a = 28 February 2000, b = 29 February 2000  gives TRUE
+                        a = 1 March 2000, b = 29 February 2000  gives TRUE
+    T  F    witnessed   a = 1 January 2000, b = 15 January 2025  gives TRUE
+                        a = 29 February 2000, b = 15 January 2025  gives TRUE
+                        a = 28 February 2000, b = 15 January 2025  gives TRUE
+                        a = 1 March 2000, b = 15 January 2025  gives TRUE
+                        a = 1 January 2000, b = 29 February 2024  gives TRUE
+                        a = 29 February 2000, b = 29 February 2024  gives TRUE
+                        a = 28 February 2000, b = 29 February 2024  gives TRUE
+                        a = 1 March 2000, b = 29 February 2024  gives TRUE
+    F  T    witnessed   a = 15 January 2025, b = 1 January 2000  gives TRUE
+                        a = 29 February 2024, b = 1 January 2000  gives TRUE
+                        a = 31 January 2025, b = 1 January 2000  gives TRUE
+                        a = 31 December 2025, b = 1 January 2000  gives TRUE
+                        a = 28 February 1900, b = 1 January 2000  gives TRUE
+                        a = 29 February 0, b = 1 January 2000  gives TRUE
+                        a = 31 December -1, b = 1 January 2000  gives TRUE
+                        a = 1 January 0, b = 1 January 2000  gives TRUE
+    F  F    witnessed   a = 15 January 2025, b = 15 January 2025  gives FALSE
+                        a = 29 February 2024, b = 15 January 2025  gives FALSE
+                        a = 31 January 2025, b = 15 January 2025  gives FALSE
+                        a = 31 December 2025, b = 15 January 2025  gives FALSE
+                        a = 28 February 1900, b = 15 January 2025  gives FALSE
+                        a = 29 February 0, b = 15 January 2025  gives FALSE
+                        a = 31 December -1, b = 15 January 2025  gives FALSE
+                        a = 1 January 0, b = 15 January 2025  gives FALSE
+    the edge of c1, at b = 15 January 2025
+      a = 31 December 1999  F  gives FALSE
+      a = 1 January 2000    T  gives TRUE
+    the edge of c2, at a = 15 January 2025
+      b = 31 December 1999  F  gives FALSE
+      b = 1 January 2000    T  gives TRUE
 
-  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
-    c0 c1   status
-    F  F    witnessed by 8 inputs; L4 answers FALSE
-          a = DATE_FROM_DMY OF 1, 1, 0, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 28, 2, 2024, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 29, 2, 2024, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 1, 3, 2024, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 28, 2, 2023, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 1, 3, 2023, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 31, 12, 2023, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-          a = DATE_FROM_DMY OF 1, 1, 2024, b = DATE_FROM_DMY OF 1, 1, 0 gives FALSE
-    F  T    witnessed by 8 inputs; L4 answers TRUE
-          a = DATE_FROM_DMY OF 1, 1, 0, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2024, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2024, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2024, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2023, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2023, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 31, 12, 2023, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 1, 1, 2024, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-    T  F    witnessed by 8 inputs; L4 answers TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 1, 1, 0 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 1, 1, 0 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2000, b = DATE_FROM_DMY OF 1, 1, 0 gives TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 28, 2, 2024 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 28, 2, 2024 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2000, b = DATE_FROM_DMY OF 28, 2, 2024 gives TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 29, 2, 2024 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 29, 2, 2024 gives TRUE
-    T  T    witnessed by 8 inputs; L4 answers TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2000, b = DATE_FROM_DMY OF 29, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 28, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 28, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 1, 3, 2000, b = DATE_FROM_DMY OF 28, 2, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 29, 2, 2000, b = DATE_FROM_DMY OF 1, 3, 2000 gives TRUE
-          a = DATE_FROM_DMY OF 28, 2, 2000, b = DATE_FROM_DMY OF 1, 3, 2000 gives TRUE
+  `own connectives of dates`  53:1  2 buckets: 2 witnessed, 0 impossible
+    c1  d AND NOT e  57:3
+    c1
+    T    witnessed   d = 1 January 2000, e = 15 January 2025  gives TRUE
+                     d = 29 February 2000, e = 15 January 2025  gives TRUE
+                     d = 28 February 2000, e = 15 January 2025  gives TRUE
+                     d = 1 March 2000, e = 15 January 2025  gives TRUE
+                     d = 1 January 2000, e = 29 February 2024  gives TRUE
+                     d = 29 February 2000, e = 29 February 2024  gives TRUE
+                     d = 28 February 2000, e = 29 February 2024  gives TRUE
+                     d = 1 March 2000, e = 29 February 2024  gives TRUE
+    F    witnessed   d = 15 January 2025, e = 15 January 2025  gives FALSE
+                     d = 29 February 2024, e = 15 January 2025  gives FALSE
+                     d = 31 January 2025, e = 15 January 2025  gives FALSE
+                     d = 31 December 2025, e = 15 January 2025  gives FALSE
+                     d = 28 February 1900, e = 15 January 2025  gives FALSE
+                     d = 29 February 0, e = 15 January 2025  gives FALSE
+                     d = 31 December -1, e = 15 January 2025  gives FALSE
+                     d = 1 January 0, e = 15 January 2025  gives FALSE
+    the edge of c1, at e = 15 January 2025
+      d = 31 December 1999  F  gives FALSE
+      d = 1 January 2000    T  gives TRUE
 
-Decision `own connectives of dates`  (rungs-own-connectives.l4:53:1-57:14)
-  NOT COVERED: out of fragment: a ladder condition that is not BOOLEAN.
+  `__AND__`  62:1  4 buckets: 4 witnessed, 0 impossible
+    c1  a's `is on`  65:17
+    c2  b's `is on`  65:32
+    c1 c2
+    T  T    witnessed   a = Flag OF TRUE, b = Flag OF TRUE  gives TRUE
+    T  F    witnessed   a = Flag OF TRUE, b = Flag OF FALSE  gives TRUE
+    F  T    witnessed   a = Flag OF FALSE, b = Flag OF TRUE  gives TRUE
+    F  F    witnessed   a = Flag OF FALSE, b = Flag OF FALSE  gives FALSE
 
-Decision `__AND__`  (rungs-own-connectives.l4:62:1-65:43)
-  Inputs: a, b
-  Cover points (2):
-    c0  a's `is on`  rungs-own-connectives.l4:65:17-31
-    c1  b's `is on`  rungs-own-connectives.l4:65:32-43
+  `own connectives of flags`  71:1  2 buckets: 2 witnessed, 0 impossible
+    c1  f AND NOT g  75:3
+    c1
+    T    witnessed   f = Flag OF TRUE, g = Flag OF TRUE  gives TRUE
+                     f = Flag OF FALSE, g = Flag OF TRUE  gives TRUE
+                     f = Flag OF TRUE, g = Flag OF FALSE  gives TRUE
+    F    witnessed   f = Flag OF FALSE, g = Flag OF FALSE  gives FALSE
 
-  Buckets (4 combinations: 4 witnessed, 0 proved impossible, none undecided):
-    c0 c1   status
-    F  F    witnessed by 1 input; L4 answers FALSE
-          a = Flag OF FALSE, b = Flag OF FALSE gives FALSE
-    F  T    witnessed by 1 input; L4 answers TRUE
-          a = Flag OF FALSE, b = Flag OF TRUE gives TRUE
-    T  F    witnessed by 1 input; L4 answers TRUE
-          a = Flag OF TRUE, b = Flag OF FALSE gives TRUE
-    T  T    witnessed by 1 input; L4 answers TRUE
-          a = Flag OF TRUE, b = Flag OF TRUE gives TRUE
-
-Decision `own connectives of flags`  (rungs-own-connectives.l4:71:1-75:14)
-  NOT COVERED: out of fragment: a ladder condition that is not BOOLEAN.
-
-Coverage: 2 decisions covered (4 cover points, 8 buckets); 8 witnessed by 36 inputs, at most 8 per bucket; 0 proved impossible; nothing undecided; every decision at leaf level; NOT COVERED: `where locals`, `where locals with a date`, `own connectives of dates`, `own connectives of flags`; 2 decisions with no condition to branch on not listed; a call to another rule is one cover point, and conditions inside an arm's result are not cover points.
+  6 decisions covered: 16 buckets, 16 witnessed
+  2 decisions with no condition to branch on not listed
+  solver: Z3 version $Z3_VERSION

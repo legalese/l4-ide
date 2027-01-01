@@ -1,0 +1,8 @@
+-- Read by CliTest.Ports: `l4 coverage` with a BUT WITH inside a condition.
+
+DECLARE Person HAS
+    age IS A NUMBER
+
+GIVEN `the applicant` IS A Person
+GIVETH A BOOLEAN
+`nothing changes` MEANS (`the applicant` BUT WITH age IS 43) EQUALS `the applicant`

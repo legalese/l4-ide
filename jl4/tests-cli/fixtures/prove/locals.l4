@@ -1,7 +1,7 @@
 -- Zero-parameter WHERE and LET locals: one refers to another local, and both
--- to a GIVEN.
+-- to a parameter or an ASSUME.
 § `Locals`
-    GIVEN n IS A NUMBER
+ASSUME n IS A NUMBER
 
 GIVEN k IS A NUMBER
 GIVETH A NUMBER
@@ -10,10 +10,10 @@ GIVETH A NUMBER
     m MEANS j PLUS k
     j MEANS 5
 
--- proved: two WHERE locals, the first reading the second and the GIVEN k
+-- proved: two WHERE locals, the first reading the second and the parameter k
 #ASSERT `f` n EQUALS n PLUS 6
 
--- proved: a LET inside a LET, reading the outer one and the section GIVEN
+-- proved: a LET inside a LET, reading the outer one and the ASSUME
 #ASSERT LET a IS n PLUS 1 IN (LET b IS a TIMES 2 IN b EQUALS 2 TIMES n PLUS 2)
 
 -- refuted: a LET whose comparison is never true

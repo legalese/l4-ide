@@ -3,6 +3,7 @@
 -- would double the question at every step if each use were a copy: six are
 -- small either way, and twenty-two would have come to a question of 50 MB. Both
 -- are proved.
+ASSUME x IS A NUMBER
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
@@ -44,11 +45,5 @@ GIVETH A NUMBER
     a21 MEANS a20 PLUS a20
     a22 MEANS a21 PLUS a21
 
--- Each assertion starts with a test of x that always holds, so that the evaluator
--- cannot decide the assertion by itself, as it can on unstable: it is then an
--- obligation.
-§ `locals chain`
-    GIVEN x IS A NUMBER
-
-#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`small` x EQUALS `small` x)
-#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND (`large` x EQUALS `large` x)
+#ASSERT `small` x EQUALS `small` x
+#ASSERT `large` x EQUALS `large` x

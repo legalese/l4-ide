@@ -1293,9 +1293,11 @@ spec bin = describe "l4 explore" $ do
           (code, ecode) `shouldBe` (ExitFailure 1, ExitFailure 1)
           -- nothing listed, nothing explored
           (sout, esout) `shouldBe` ("", "")
-          -- both commands say the same thing, whatever the line ends are
-          filter (/= '\r') serr `shouldBe` filter (/= '\r') eserr
-          pure (filter (/= '\r') serr)
+          -- both commands say the same thing, whatever the line ends are, and l4 lts puts its name before it
+          let said = filter (/= '\r') serr
+          take 8 said `shouldBe` "l4 lts: "
+          drop 8 said `shouldBe` filter (/= '\r') eserr
+          pure (drop 8 said)
         opening = "--contract: `the duty` names more than one rule that takes no inputs, so I cannot tell which you mean:\n"
         pickHint sample = "To pick one, put a #TRACE with its qualified name before the first section heading (for example #TRACE " <> sample <> " AT 0 WITH) and run the command without --contract, or give one of the rules another name.\n"
         renameHint = "To be sure of picking one, give one of the rules another name.\n"

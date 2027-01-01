@@ -7,6 +7,6 @@ GIVETH A NUMBER
 `d1` `a|b` `a_b` MEANS `a|b` MINUS `a_b`
 
 § `Wrong proved`
-    GIVEN x IS A NUMBER
+ASSUME x IS A NUMBER
 
 #ASSERT ISINTEGER x OR (`d1` x 0 EQUALS 0)

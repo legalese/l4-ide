@@ -1,8 +1,7 @@
--- Two local definitions that refer to each other and are never used. The
--- safety analysis refuses the rule, and the report says so in plain words (it
--- once said "out of fragment (L12): ... (BlackholeForced)"). The comparison
--- with 0 is there so that unstable's evaluator cannot decide the assertion by
--- itself; it is then an obligation.
+-- Two local definitions that refer to each other. L4 never evaluates a local
+-- nothing uses, so the first assertion is proved; where they are used the rule
+-- never answers, which is a counterexample at any number.
+ASSUME x IS A NUMBER
 
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
@@ -11,13 +10,10 @@ GIVETH A NUMBER
     a MEANS b
     b MEANS a
 
-§ `circular locals`
-    GIVEN x IS A NUMBER
+#ASSERT `same` x EQUALS x
 
-#ASSERT `same` x AT LEAST 0
-
--- the same cycle, in a rule where the locals are used: refused as well, never
--- bound by a let that refers to itself
+-- the same circle, in a rule that uses it: refuted, and never written out
+-- without end
 GIVEN n IS A NUMBER
 GIVETH A NUMBER
 `used circle` n MEANS a PLUS 1
@@ -25,4 +21,4 @@ GIVETH A NUMBER
     a MEANS b
     b MEANS a
 
-#ASSERT (x AT LEAST 0 OR x LESS THAN 0) AND `used circle` x AT LEAST 0
+#ASSERT `used circle` x AT LEAST 0

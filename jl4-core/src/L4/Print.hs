@@ -2576,6 +2576,7 @@ instance LayoutPrinter BinOp where
     BinOpWhenNext -> "WHEN NEXT"
     BinOpValueAt -> "VALUE AT"
     BinOpDatetimeInTz -> "DATETIME_IN_TZ"
+    BinOpDatetimeFromText -> "DATETIME_FROM_TEXT"
 
 -- | A breach names every obligation that failed (R-T3, spec §6.1; per-entry
 -- detail and no dedup RULED 2026-09-15), except that a lost @ROR@ names only

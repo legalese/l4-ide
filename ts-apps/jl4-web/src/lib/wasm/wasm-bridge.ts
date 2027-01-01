@@ -11,9 +11,6 @@
  * @see https://ghc.gitlab.haskell.org/ghc/doc/users_guide/wasm.html
  */
 
-import type { Proves } from './assertion-prover'
-import type { AxeyumAnswer } from './axeyum'
-
 /**
  * Interface for the L4 WASM module's JavaScript exports.
  *
@@ -150,9 +147,8 @@ export interface L4WasmExports {
 
   /**
    * The Interview: the next question for a rule, given the values of its inputs (a JSON object by
-   * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, the
-   * decline for a rule that may refuse to answer, or an error object. Absent from older
-   * builds.
+   * name) and the answers to boxes (a JSON object by atomId). Returns the JSON AskReply, or an
+   * error object. Absent from older builds.
    */
   l4_ask?(
     source: string,
@@ -167,27 +163,6 @@ export interface L4WasmExports {
    * Returns the JSON OntologyResult. Absent from older builds.
    */
   l4_ontology?(source: string): Promise<string>
-
-  /**
-   * Where there is an #ASSERT that the evaluator does not decide: a JSON list
-   * of ranges, empty for a source that does not check. Absent from older builds.
-   */
-  l4_prove_places?(source: string, file: string): Promise<string>
-
-  /**
-   * The verdict on the #ASSERT at such a place, by the solver that `ask`
-   * reaches: {range, text, settled}, or null for another place. `ask` has to
-   * keep the time limit it is given.
-   */
-  l4_prove_at?(
-    source: string,
-    file: string,
-    line: number,
-    character: number,
-    solver: string,
-    ask: (script: string, seconds: number) => Promise<AxeyumAnswer>,
-    seconds: number
-  ): Promise<string>
 
   /**
    * Initialize the WASI reactor (and Haskell RTS).
@@ -624,8 +599,7 @@ export class L4WasmBridge {
 
   /**
    * The Interview's next question for a rule (`l4_ask`).
-   * @returns parsed AskReply, the decline for a rule that may refuse to answer
-   *   (QueryPlanDecline), or an error object
+   * @returns parsed AskReply, or an error object
    */
   async ask(
     source: string,
@@ -661,26 +635,6 @@ export class L4WasmBridge {
       return { ok: false, error: 'This build cannot show the model.' }
     }
     return JSON.parse(await this.exports.l4_ontology(source))
-  }
-
-  /** Proving an #ASSERT; a module that cannot has no place to prove. */
-  readonly proves: Proves = {
-    provePlaces: async (source) =>
-      JSON.parse(
-        (await this.exports?.l4_prove_places?.(source, 'main.l4')) ?? '[]'
-      ),
-    proveAt: async (source, at, solver, ask, seconds) =>
-      JSON.parse(
-        (await this.exports?.l4_prove_at?.(
-          source,
-          'main.l4',
-          at.line,
-          at.character,
-          solver,
-          ask,
-          seconds
-        )) ?? 'null'
-      ),
   }
 
   /**

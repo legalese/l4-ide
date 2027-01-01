@@ -1,12 +1,78 @@
-l4 coverage: tests-cli/fixtures/coverage-dates/own-local-operators.l4
+l4 coverage  tests-cli/fixtures/coverage-dates/own-local-operators.l4
 
-Decision `a local sum over a year`  (own-local-operators.l4:9:1-18:36)
-  NOT COVERED: out of fragment: the local definition `__PLUS__` takes parameters.
+  `a local sum over a year`  9:1  4 buckets: 3 witnessed, 1 impossible
+    c1  DATE_YEAR d PLUS 1 GREATER THAN 5  12:3
+    c2  DATE_YEAR d LESS THAN 3  13:7
+    c1 c2
+    T  T    witnessed   d = 1 February 1 (found by the solver)  gives TRUE
+    T  F    witnessed   d = 15 January 2025  gives FALSE
+                        d = 29 February 2024  gives FALSE
+                        d = 31 January 2025  gives FALSE
+                        d = 31 December 2025  gives FALSE
+                        d = 1 January 2000  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+    F  T    witnessed   d = 29 February 0  gives FALSE
+                        d = 31 December -1  gives FALSE
+                        d = 1 January 0  gives FALSE
+                        d = 28 February -1  gives FALSE
+                        d = 1 March -1  gives FALSE
+                        d = 1 March 0  gives FALSE
+                        d = 29 February -4  gives FALSE
+    F  F    impossible
+    the edge of c1
+      d = 31 December 0  F  gives FALSE
+      d = 1 January 1    T  gives TRUE
+    the edge of c2
+      d = 31 December 2  T  gives TRUE
+      d = 1 January 3    F  gives FALSE
 
-Decision `a let conjunction`  (own-local-operators.l4:20:1-24:52)
-  NOT COVERED: out of fragment: a call to `__AND__`.
+  `a let conjunction`  20:1  2 buckets: 2 witnessed, 0 impossible
+    c1  DATE_MONTH d EQUALS 1 AND DATE_YEAR d EQUALS 5  24:6
+    c1
+    T    witnessed   d = 15 January 2025  gives TRUE
+                     d = 31 January 2025  gives TRUE
+                     d = 1 January 2000  gives TRUE
+                     d = 1 January 2024  gives TRUE
+                     d = 1 January 0  gives TRUE
+    F    witnessed   d = 29 February 2024  gives FALSE
+                     d = 31 December 2025  gives FALSE
+                     d = 29 February 2000  gives FALSE
+                     d = 28 February 2024  gives FALSE
+                     d = 1 March 2024  gives FALSE
+                     d = 28 February 2023  gives FALSE
+                     d = 1 March 2023  gives FALSE
+                     d = 31 December 2023  gives FALSE
+    the edge of c1
+      d = 31 December 2024  F  gives FALSE
+      d = 1 January 2025    T  gives TRUE
 
-Decision `a let negation`  (own-local-operators.l4:26:1-30:58)
-  NOT COVERED: out of fragment: a call to `__NOT__`.
+  `a let negation`  26:1  4 buckets: 4 witnessed, 0 impossible
+    c1  NOT (DATE_MONTH d EQUALS 1)  30:6
+    c2  DATE_YEAR d EQUALS 5  30:38
+    c1 c2
+    T  T    witnessed   d = 1 January 5 (found by the solver)  gives TRUE
+    T  F    witnessed   d = 15 January 2025  gives FALSE
+                        d = 31 January 2025  gives FALSE
+                        d = 1 January 2000  gives FALSE
+                        d = 1 January 2024  gives FALSE
+                        d = 1 January 0  gives FALSE
+    F  T    witnessed   d = 1 February 5 (found by the solver)  gives FALSE
+    F  F    witnessed   d = 29 February 2024  gives FALSE
+                        d = 31 December 2025  gives FALSE
+                        d = 29 February 2000  gives FALSE
+                        d = 28 February 2024  gives FALSE
+                        d = 1 March 2024  gives FALSE
+                        d = 28 February 2023  gives FALSE
+                        d = 1 March 2023  gives FALSE
+                        d = 31 December 2023  gives FALSE
+    the edge of c1
+      d = 31 December 4  F  gives FALSE
+      d = 1 January 5    T  gives TRUE
+    the edge of c2
+      d = 31 December 4  F  gives FALSE
+      d = 1 January 5    T  gives TRUE
 
-Coverage: NOTHING COVERED; NOT COVERED: `a local sum over a year`, `a let conjunction`, `a let negation`.
+  3 decisions covered: 10 buckets, 9 witnessed, 1 impossible
+  solver: Z3 version $Z3_VERSION

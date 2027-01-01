@@ -12,7 +12,7 @@ import qualified Data.Text as Text
 import Test.Hspec
 
 import L4.Prove.Apart
-import L4.Prove.Lower (Parts (..))
+import L4.Prove.LowerOurs (Parts (..))
 import L4.Prove.Smt (SExpr (..), parseSExprs, renderScript)
 
 spec :: Spec

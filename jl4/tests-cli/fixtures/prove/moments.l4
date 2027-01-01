@@ -1,0 +1,49 @@
+-- Moments that are given: one with no time zone of its own is in the time zone
+-- of the file, which may be set by the name of a text.
+
+IMPORT prelude
+IMPORT daydate
+IMPORT datetime
+IMPORT time
+IMPORT timezone
+
+TIMEZONE IS SGT
+
+DECLARE Filing HAS
+    `filed at` IS A DATETIME
+
+ASSUME `a moment` IS A DATETIME
+ASSUME `a day`    IS A DATE
+ASSUME `a filing` IS A Filing
+ASSUME `at noon in New York` IS A BOOLEAN
+
+GIVEN `the filing`   IS A Filing
+      `the last day` IS A DATE
+GIVETH A BOOLEAN
+`is in time` MEANS (DATETIME_DATE (`the filing`'s `filed at`)) AT MOST `the last day`
+
+GIVEN `the choice` IS A BOOLEAN
+      `the other`  IS A DATETIME
+GIVETH A DATETIME
+`noon or` MEANS
+    IF `the choice`
+    THEN DATETIME_FROM_DTZ (Date 1 7 2024) (TIME_FROM_HMS 12 0 0) "America/New_York"
+    ELSE `the other`
+
+§ `True of every moment`
+
+-- a day in Singapore ends hours before that day does in UTC
+#ASSERT `is in time` `a filing` `a day` IMPLIES DATETIME_SERIAL (`a filing`'s `filed at`) LESS THAN DATE_SERIAL `a day` PLUS 0.75
+#ASSERT `a moment` EQUALS NOW IMPLIES DATETIME_DATE `a moment` EQUALS TODAY AND DATETIME_TIME `a moment` EQUALS CURRENTTIME
+
+§ `False of some`
+
+-- of one in an hour that the clocks showed twice
+#ASSERT DATETIME_FROM_DTZ (DATETIME_DATE `a moment`) (DATETIME_TIME `a moment`) TIMEZONE EQUALS `a moment`
+#ASSERT DATETIME_FROM_DTZ (DATETIME_DATE `a moment`) (DATETIME_TIME `a moment`) "Etc/UTC" EQUALS `a moment`
+#ASSERT `is in time` `a filing` `a day` IMPLIES DATETIME_SERIAL (`a filing`'s `filed at`) LESS THAN DATE_SERIAL `a day`
+#ASSERT `a moment` AT MOST NOW IMPLIES DATETIME_DATE `a moment` LESS THAN TODAY
+
+§ `Not decided, as the time zone is one or the other`
+
+#ASSERT DATETIME_DATE (`noon or` `at noon in New York` `a moment`) EQUALS DATETIME_DATE `a moment` OR `at noon in New York`

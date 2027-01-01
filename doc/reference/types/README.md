@@ -17,14 +17,14 @@ Types are usually inferred, but writing them in `GIVEN` and `GIVETH` makes rules
 
 ## Built-in types
 
-| Type       | Values                                                                                                       |
-| ---------- | ------------------------------------------------------------------------------------------------------------ |
-| `NUMBER`   | exact numbers, whole or fractional: `42`, `-17`, `3.14`, `5.4%` (= `0.054`), `100_000`                       |
-| `STRING`   | text in double quotes: `"Hello"`; `\"`, `\\` and `\n` are escapes                                            |
-| `BOOLEAN`  | `TRUE` and `FALSE`                                                                                           |
-| `DATE`     | a calendar date, made with `Date 15 1 2025` from [daydate](../libraries/daydate.md), or parsed with `TODATE` |
-| `TIME`     | a time of day, without a date or time zone; see [time](../libraries/time.md)                                 |
-| `DATETIME` | a point in time with a time zone; see [datetime](../libraries/datetime.md)                                   |
+| Type       | Values                                                                                                                            |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `NUMBER`   | exact numbers, whole or fractional: `42`, `-17`, `3.14`, `5.4%` (= `0.054`), `100_000`                                            |
+| `STRING`   | text in double quotes: `"Hello"`; `\"`, `\\` and `\n` are escapes                                                                 |
+| `BOOLEAN`  | `TRUE` and `FALSE`                                                                                                                |
+| `DATE`     | a calendar date, without a time zone, made with `Date 15 1 2025` from [daydate](../libraries/daydate.md), or parsed with `TODATE` |
+| `TIME`     | a time of day, without a date or time zone; see [time](../libraries/time.md)                                                      |
+| `DATETIME` | a point in time with a time zone; see [datetime](../libraries/datetime.md)                                                        |
 
 - Arithmetic on `NUMBER` is exact: `10 / 4` is `2.5`, not a rounded value.
 - In a number, underscores between digits are ignored: `100_000` is `100000`. A number must start with a digit and must not end with an underscore.

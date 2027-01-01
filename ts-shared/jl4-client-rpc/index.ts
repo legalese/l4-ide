@@ -25,5 +25,8 @@ export * from './state-graph.js'
 // What the chat shows for an assistant message's blocks
 export * from './assistant-blocks.js'
 
+// Text for the model only, at the start of a prompt
+export * from './leading-block.js'
+
 // When a rule call's row asks for the schema it renders L4 with
 export * from './rule-render-meta.js'

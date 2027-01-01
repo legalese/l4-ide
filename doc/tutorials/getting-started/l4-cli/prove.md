@@ -8,60 +8,53 @@ l4 prove FILE
 
 It needs the z3 solver, which comes with the VS Code extension and the install script. If you [built `l4` yourself](README.md#build-from-source), install z3 too.
 
-## Example
+[Prove an assertion for every input](../proving-assertions.md) shows how to write a claim, and what to do with each verdict.
 
-An `ASSUME`, or a section `GIVEN`, stands for any value. This file makes two claims about every income, using the tax rule from [l4 coverage](coverage.md):
+It checks every `#ASSERT` in the file. One that reads no input (an `ASSUME` or a section `GIVEN`) is simply tested, as `l4 run` does, so there `TODAY` is the day you run it.
 
-[tax-bounds.prove.l4](../tax-bounds.prove.l4)
+## Common tasks
 
-```bash
-l4 prove tax-bounds.prove.l4
-```
+- **Check rules that have no `#ASSERT`.** `--all` looks at every rule that takes an input, and finds divisions by zero, missed cases, inputs at which a rule `REFUSE`s, and yes-or-no rules that always give the same answer. It takes longer.
 
-```
-l4 prove: tax-bounds.prove.l4
-  proved   tax-bounds.prove.l4:6:1-46  #ASSERT (`the tax on` OF `some income`) AT LEAST 0  (the evaluator agreed at 33 sample points)
-  refuted  tax-bounds.prove.l4:7:1-67  #ASSERT (`the tax on` OF `some income`) AT MOST (`some income` TIMES 0.3)
-      counterexample: some income = -5
-      the evaluator agrees: the assertion is FALSE there
-coverage: 2 #ASSERT: 0 decided by evaluation, not re-proved; 2 obligations: 1 proved, 1 refuted, 0 unknown
-not attempted: well-definedness obligations that no #ASSERT asks for; #ASSERTs in imported files; imported rules followed without the safety check, which reads only this file (`the tax on`)
-solver: Z3 version 4.16.0 - 64 bit
-```
+  ```bash
+  l4 prove rules.l4 --all
+  ```
 
-The second claim fails for a negative income. If an income is never negative, say so in the claim: ``#ASSERT `some income` AT LEAST 0 IMPLIES …``.
-
-| Verdict   | What to do                                                                                                    |
-| --------- | ------------------------------------------------------------------------------------------------------------- |
-| `proved`  | nothing: it holds for every value                                                                             |
-| `refuted` | look at the counterexample: is the rule wrong, or the claim?                                                  |
-| `unknown` | read the reason: more time may help, or it reads something the solver can't, such as a text, a date or a list |
-| `DEFECT`  | don't rely on it, and [report it](https://github.com/legalese/l4-ide/issues): the solver and L4 disagree      |
-
-An `#ASSERT` that reads neither is simply tested, as `l4 run` does.
-A claim of the form `p IMPLIES q` whose premises can never all hold is `proved`, and marked vacuous: check the premises.
+- **Look further along lists.** Many claims about a list are proved for every length. For the others, `--depth 50` follows the list for 50 steps instead of 20.
+- **Work on a file that is not finished.** A rule with an error is left out, with the rules that use it, and named at the top. The rest is still checked.
 
 ## Options
 
-| Option              | What it does                                                                           |
-| ------------------- | -------------------------------------------------------------------------------------- |
-| `--timeout SECONDS` | how long each solver may take for each claim (10)                                      |
-| `--solver NAME`     | `z3` or `cvc5`; give it twice to set the order. Otherwise z3, then cvc5 if you have it |
-| `--emit-smt FOLDER` | writes the questions for the solver to files, and stops                                |
-| `--json`            | prints one JSON object a line, one for each `#ASSERT`                                  |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use                                               |
+| Option                   | What it does                                                                           |
+| ------------------------ | -------------------------------------------------------------------------------------- |
+| `--all`                  | also checks every rule that has an input, with or without an `#ASSERT`                 |
+| `--depth N`              | how many steps to follow a rule that calls itself (20, at most 1000)                   |
+| `--timeout SECONDS`      | how long each solver, and each calculation, may take for each claim (10)               |
+| `--solver NAME`          | `z3` or `cvc5`; give it twice to set the order. Otherwise z3, then cvc5 if you have it |
+| `--emit-smt FOLDER`      | writes the questions for the solver to files, and stops                                |
+| `--json`                 | prints the report as JSON                                                              |
+| `--color WHEN`           | `auto`, `always` or `never`                                                            |
+| `--fixed-now TIME`       | sets the time that `NOW` and `TODAY` use; without it, a proof is about any time        |
+| `--max-steps N`          | stops one calculation after this many steps (10,000,000); `none` removes the limit     |
+| `--max-open N`           | stops one calculation that has more than this many duties open (10,000)                |
+| `--max-memory-mb N`      | stops one calculation that keeps more than this much memory, in MB (2048)              |
+| `--eval-timeout S`       | stops a calculation that takes longer than this many seconds; see below                |
+| `--max-eval-memory-mb N` | stops a calculation that asks for more than this much memory, in MB; see below         |
 
-It also takes `--max-open`, `--max-steps`, `--eval-timeout`, `--max-eval-memory-mb` and `--max-memory-mb`.
+The last two options act in two ways.
+Where `l4` itself works out an `#ASSERT` that needs no solver, going past one stops the whole run.
+Where it only tries a value, to check a proof or to look for a case that breaks a claim, it ends that one calculation and goes on.
+A proof that `l4` could not finish checking is reported as unknown, not proved.
 
 ## Exit status
 
-| Status | Meaning                                                                                  |
-| ------ | ---------------------------------------------------------------------------------------- |
-| 0      | every claim holds                                                                        |
-| 1      | the file or an option could not be used, there is no solver, or a run stopped at a limit |
-| 2      | a claim is refuted, or a tested `#ASSERT` fails                                          |
-| 3      | a claim is `unknown`                                                                     |
-| 4      | a `DEFECT`                                                                               |
+| Status | Meaning                                                                                                      |
+| ------ | ------------------------------------------------------------------------------------------------------------ |
+| 0      | every claim holds                                                                                            |
+| 1      | the file has an error, a file or an option could not be used, there is no solver, or a limit stopped the run |
+| 2      | a claim is refuted, or a tested `#ASSERT` fails                                                              |
+| 3      | a claim is `unknown` or `partial`, for example because a limit stopped its calculation                       |
+| 4      | a `DEFECT`: the solver and L4 disagree, so please [report it](https://github.com/legalese/l4-ide/issues)     |
 
 So this deploys only when every claim holds:
 
@@ -69,7 +62,10 @@ So this deploys only when every claim holds:
 l4 prove rules.l4 && l4 deploy rules.l4
 ```
 
+A claim that is proved but says nothing about your rules, such as one whose condition can never be true, also exits 0.
+The report says so under its line, and in `--json` it is the key `saysNothing`.
+
 ## Related pages
 
-- [Prove an assertion for every input](../proving-assertions.md): a full walk-through, how answers are checked, and the limits
-- [l4 verify](verify.md) and [l4 coverage](coverage.md): the other two checks
+- [l4 verify](verify.md): find conditions that can never matter
+- [l4 coverage](coverage.md): see every case a rule can be in

@@ -74,10 +74,10 @@ GIVEN day   IS A NUMBER
 GIVETH A DATE
 @nlg the date %day%/%month%/%year%
 `Date` AKA `Days to date` MEANS
-    DATE_FROM_SERIAL (jan1serial PLUS monthDays PLUS day MINUS 1)
+    DATE_FROM_SERIAL (firstOfMonth PLUS day MINUS 1)
     WHERE
-        jan1serial MEANS DATE_SERIAL (DATE_FROM_DMY 1 1 year)
-        monthDays MEANS `Months since year start to days` month year
+        firstOfMonth MEANS DATE_SERIAL (DATE_FROM_DMY 1 (monthsOn MODULO 12 PLUS 1) (year PLUS FLOOR (monthsOn DIVIDED BY 12)))
+        monthsOn     MEANS FLOOR month MINUS 1    -- since January of that year
 
 GIVEN days  IS A NUMBER
 GIVETH A DATE
@@ -99,7 +99,7 @@ GIVETH A MAYBE DATE
     WHEN RIGHT d THEN JUST d
     WHEN LEFT err THEN
         CONSIDER TODATETIME str
-        WHEN JUST dt THEN JUST (DATETIME_DATE dt)
+        WHEN JUST dt THEN TODATE (SUBSTRING (TRIM str) 0 10)
         WHEN NOTHING THEN NOTHING
 
 -- Date dt  -> extract date from DATETIME (ignores time and timezone)
@@ -323,43 +323,26 @@ GIVETH A NUMBER
 GIVEN date  IS A DATE
 GIVETH A NUMBER
 @nlg the month number of %date%
-`Month of the year` MEANS                     -- Returns the number of the week of this date
-    `Month of days` 1 (`Months since year start to days` (DATE_MONTH date PLUS 1) (DATE_YEAR date))
-    WHERE
-        GIVEN i IS A NUMBER
-              c IS A NUMBER
-        `Month of days` MEANS
-            IF    i LESS THAN `Months in a year` AND a LESS THAN c
-            THEN  `Month of days` (i PLUS 1) c
-            ELSE  i
-            WHERE
-                a MEANS `Months since year start to days` (i PLUS 1) (DATE_YEAR date)
-
-
+`Month of the year` MEANS
+    DATE_MONTH date
 
 
 §§ `Datestamp Math Helpers`
 
 
--- The days from 1 January of `year` to the first of month `month`, which `Date`
--- adds to its day. A month past 12 counts on into the following years. A month
--- below 1 counts back into the years before, so the answer is negative: month 0
--- is December of the year before, -11 is January of the year before. A fraction
--- of a month is floored, so 0.5 reads as month 0.
+-- The days from 1 January of `year` to the first of month `month`. A month past
+-- 12 counts on into the following years. A month below 1 counts back into the
+-- years before, so the answer is negative: month 0 is December of the year
+-- before, -11 is January of the year before. A fraction of a month is floored,
+-- so 0.5 reads as month 0.
 GIVEN month IS A NUMBER
       year  IS A NUMBER
 GIVETH A NUMBER
 @nlg the number of days in %year% before month %month%
 `Months since year start to days` MEANS
-    IF    month LESS THAN 2
-    THEN  IF    month LESS THAN 1
-          THEN  `Months since year start to days` (month PLUS 12) (year MINUS 1)
-                    MINUS `Months since year start to days` 13 (year MINUS 1)  -- a month before January counts back from the year before
-          ELSE  0
-    ELSE  `Days in month` m year
-              PLUS `Months since year start to days` (month MINUS 1) year -- Recursively add all days of months that year
+    DATE_SERIAL (Date 1 month y) MINUS DATE_SERIAL (Date 1 1 y)
     WHERE
-        m MEANS FLOOR month MINUS 1
+        y MEANS FLOOR year
 
 GIVEN days  IS A NUMBER
 GIVETH A NUMBER
@@ -389,12 +372,8 @@ GIVETH A NUMBER
                 ELSE  28
           ELSE  31
     WHERE
-        m MEANS 1 PLUS (FLOOR month MINUS 1)
-                    MINUS (FLOOR ((month MINUS 1)
-                        DIVIDED BY `Months in a year`))
-                            TIMES `Months in a year`
-        y MEANS FLOOR year
-                    PLUS FLOOR (month DIVIDED BY `Months in a year`)
+        m MEANS (FLOOR month MINUS 1) MODULO 12 PLUS 1
+        y MEANS FLOOR year PLUS FLOOR ((month MINUS 1) DIVIDED BY 12)
 
 GIVEN days  IS A NUMBER
 GIVETH A NUMBER

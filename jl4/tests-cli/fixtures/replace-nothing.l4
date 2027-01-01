@@ -1,0 +1,3 @@
+#EVAL 1 PLUS 1
+#EVAL REPLACE "a-b" "" "+"
+#EVAL 2 PLUS 2

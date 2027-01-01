@@ -1,0 +1,12 @@
+-- An #ASSERT that never ends: counting down by 2 from 5 never meets 0. Under
+-- --eval-timeout or --max-eval-memory-mb l4 prove stops the run, and the
+-- #ASSERT after it is not evaluated: both are unknown, neither proved nor
+-- refuted.
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+countDown n MEANS
+    IF n EQUALS 0 THEN 0
+    ELSE countDown (n - 2)
+
+#ASSERT countDown 5 EQUALS 0
+#ASSERT 2 PLUS 2 EQUALS 4

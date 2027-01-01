@@ -27,6 +27,8 @@ module L4.EvaluateLazy
 , execEvalModuleWithEnvAndImports
 , execEvalModuleWithDeonticLog
 , placeTimesIn
+, execEvalDirectivesThrough
+, keepDirectives
 , captureDeonticSteps
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
@@ -75,6 +77,7 @@ module L4.EvaluateLazy
 , evalExprForLedger
 , evalExprForLedgerWithEnv
 , moduleEnvForLedger
+, maximumObligations
 )
 where
 
@@ -294,6 +297,9 @@ data EvalConfig = EvalConfig
     -- list is read to 'maximumListCells' elements, and 'failedIfCut' makes an
     -- answer that went past the limit an error that names it
     -- (legalese/l4-ide#1485, smucclaw/l4-ide#1005).
+  , maxObligations :: !Int
+    -- ^ How many obligations of a contract may be in force at once:
+    -- 'maximumObligations', unless @--max-obligations@ says another.
   }
 
 -- | Whether a directive's ledger is forced to normal form for display.
@@ -333,7 +339,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 -- the budgets existed.
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False)
+  pure (EvalConfig mTime tracePolicy Nothing True safe Nothing True Nothing True False postprocessTrace Nothing Nothing Nothing Nothing Nothing Nothing Nothing False NoMutant ShowLedger True False Nothing False maximumObligations)
 
 -- | The counted budgets at their defaults: what every @l4@ command that
 -- evaluates, the REPL and the editor (jl4-lsp, and the browser's through
@@ -489,6 +495,23 @@ captureTrace m = do
     combine :: Maybe (IORef (DList EvalTraceAction)) -> DList EvalTraceAction -> Eval ()
     combine Nothing   _   = pure ()
     combine (Just tr) tas = liftIO (modifyIORef' tr (<> tas))
+
+-- | The module's directives, each evaluated by an action that the caller runs,
+-- and can stop: with a time limit, say. One that is stopped leaves the next to
+-- start as if it had not run. The caller runs each in a thread of its own,
+-- since a value that a thread was stopped working out looks to that thread like
+-- one that needs itself.
+execEvalDirectivesThrough :: (Maybe SrcRange -> IO EvalDirectiveResult -> IO r) -> EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO [r]
+execEvalDirectivesThrough through evalConfig entityInfo env m =
+  snd <$> execEvalModuleWith apart evalConfig entityInfo env m
+ where
+  apart d@(MkEvalDirective range _ _ _ _ _) = do
+    s <- ask
+    liftIO do
+      stack <- newIORef emptyStack
+      temporalContext <- newIORef =<< readIORef s.temporalContext
+      reofferedEvents <- newIORef mempty
+      through range (runEval s { stack, temporalContext, reofferedEvents } (nfDirective evalConfig.ledgerDisplay d))
 
 -- | LTS-VISUALISER §4.3 (P2b): run an action with the deontic step log ON,
 -- and return the steps it logged, oldest-first.
@@ -2333,6 +2356,7 @@ mkInitialEvalStateWith readsNormLog evalConfig entityInfo moduleUri = do
     , presumableDefs = Map.empty, writtenThunks, readThunks, laterParts, recordedParts, moment, sidesClash, afresh, presumable, recordDefaults = Map.empty, recordOwners = Map.empty, presumed
     , answerInJust = evalConfig.answerInJust, maxFrameDepth
     , readWholeAnswer = evalConfig.readWholeAnswer
+    , maxObligations = evalConfig.maxObligations
     , tracePostprocessor = evalConfig.tracePostprocessor
     }
 
@@ -2799,14 +2823,16 @@ execEvalExprInContextOfModuleWith evalConfig entityInfo rootFills imported expr 
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved
-filterDirectivesFromModule (MkModule ann uri section) =
-  MkModule ann uri (filterDirectivesFromSection section)
+filterDirectivesFromModule = keepDirectives (const False)
 
-filterDirectivesFromSection :: Section Resolved -> Section Resolved
-filterDirectivesFromSection (MkSection sann sresolved maka mgiven decls) =
-  MkSection sann sresolved maka mgiven (mapMaybe filterTopDecl decls)
+-- | The module with only those of its directives, in its sections too, that pass
+-- the test.
+keepDirectives :: (Directive Resolved -> Bool) -> Module Resolved -> Module Resolved
+keepDirectives keep (MkModule ann uri top) = MkModule ann uri (inSection top)
   where
+    inSection (MkSection sann sresolved maka mgiven decls) =
+      MkSection sann sresolved maka mgiven (mapMaybe filterTopDecl decls)
     filterTopDecl :: TopDecl Resolved -> Maybe (TopDecl Resolved)
-    filterTopDecl (Directive _ _) = Nothing  -- Remove directives
-    filterTopDecl (Section ann sec) = Just (Section ann (filterDirectivesFromSection sec))  -- Recurse into sections
+    filterTopDecl d@(Directive _ x) = if keep x then Just d else Nothing
+    filterTopDecl (Section sann sec) = Just (Section sann (inSection sec))  -- Recurse into sections
     filterTopDecl other = Just other  -- Keep everything else

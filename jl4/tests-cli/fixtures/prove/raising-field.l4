@@ -1,0 +1,16 @@
+-- A record built with a part that raises, passed to a rule that reads the other
+-- part: L4 answers, so the first assertion is FALSE rather than raising, and
+-- the second holds.
+DECLARE R HAS
+    a IS A NUMBER
+    b IS A NUMBER
+
+GIVEN r IS AN R
+GIVETH A NUMBER
+`first of` r MEANS r's a
+
+ASSUME x IS A NUMBER
+
+-- refuted, then proved
+#ASSERT `first of` (R x (1 DIVIDED BY 0)) EQUALS x PLUS 1
+#ASSERT `first of` (R x (1 DIVIDED BY 0)) EQUALS x

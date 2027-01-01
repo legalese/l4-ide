@@ -343,7 +343,7 @@ export const BUILTIN_TOOLS: AiTool[] = [
     function: {
       name: 'l4__analyse',
       description:
-        'Look for weaknesses in the rules a file formalizes. `verify`: conditions of a BOOLEAN decision that can never hold together, alternatives that can never apply, conditions that add nothing; propositional, so silence proves nothing. `coverage`: every combination of the conditions a decision branches on, with an input that reaches it or a proof that none can. `prove`: proves each #ASSERT that reads an ASSUME for every value, or refutes it with a counterexample. `obligations`: for each #TRACE in the file (a contract and the events so far), where the contract stands, who owes what and by when, and what each act owed and each missed deadline would lead to; to ask about other events, write the #TRACEs in a file of their own that IMPORTs the contract. The file must type-check. A finding is about the rules as written: check it against the source text first. If the encoding is faithful, the finding is a weakness of the text: report it, and do not change the rule to make it go away. Can take up to 2 minutes.',
+        'Look for weaknesses in the rules a file formalizes. `verify`: conditions of a BOOLEAN decision that can never hold together, alternatives that can never apply, conditions that add nothing; propositional, so silence proves nothing. `coverage`: every combination of the conditions a decision branches on, with an input that reaches it or a proof that none can. `prove`: proves each #ASSERT that reads an ASSUME for every value, or refutes it with a counterexample. `obligations`: for each #TRACE in the file (a contract and the events so far), where the contract stands, who owes what and by when, and what each act owed and each missed deadline would lead to; to ask about other events, write the #TRACEs in a file of their own that IMPORTs the contract. A part of the file with an error is left out and named. What the report could not decide comes with every reason and what to change. A finding is about the rules as written: check it against the source text first. If the encoding is faithful, the finding is a weakness of the text: report it, and do not change the rule to make it go away. Can take up to 2 minutes.',
       parameters: {
         type: 'object',
         additionalProperties: false,
@@ -362,7 +362,7 @@ export const BUILTIN_TOOLS: AiTool[] = [
           all: {
             type: 'boolean',
             description:
-              'coverage: list every witness and every impossible combination.',
+              'coverage: list every witness and every impossible combination. prove: ask about every rule too, with no #ASSERT needed: does it answer for every input, and can it be both TRUE and FALSE? obligations: list every contract too, with no #TRACE needed, as it stands before anything has happened. Slower.',
           },
           maxNodes: {
             type: 'number',
@@ -373,6 +373,11 @@ export const BUILTIN_TOOLS: AiTool[] = [
             type: 'number',
             description:
               'coverage, prove: seconds for each solver call and evaluation (default 10).',
+          },
+          depth: {
+            type: 'number',
+            description:
+              'coverage, prove: how many steps of a rule that calls itself, or walks along a list, to look at (default 20). More takes longer.',
           },
           steps: {
             type: 'boolean',

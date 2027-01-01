@@ -2,5 +2,3 @@
 # in static/wasm/<release>/ by release builds
 static/wasm/*
 !static/wasm/.gitkeep
-# The solver behind proofs, copied there by hand (src/lib/wasm/README.md)
-static/axeyum/

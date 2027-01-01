@@ -2,7 +2,7 @@
   // import CopyButton from './copy-button.svelte'
   import type { UserTurnChip } from '$lib/stores/ai-chat.svelte'
   import type { CloudToolChip } from '$lib/stores/cloud-chat'
-  import { splitLeadingBlock } from './leading-block'
+  import { splitLeadingBlock } from 'jl4-client-rpc'
 
   let {
     content,

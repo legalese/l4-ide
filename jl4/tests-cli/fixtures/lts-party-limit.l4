@@ -1,0 +1,16 @@
+-- A party that takes 2000 nested calls to work out, to see where `l4 lts` stops.
+-- `JL4_MAX_FRAME_DEPTH` sets the evaluator's limit on nested calls, for the party as for every other run.
+
+DECLARE Side IS ONE OF alice, bank
+DECLARE Action IS ONE OF repay HAS amount IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`count down` n MEANS IF n EQUALS 0 THEN 0 ELSE 1 PLUS `count down` (n MINUS 1)
+
+GIVETH DEONTIC Side Action
+`deep party` MEANS
+  PARTY (IF `count down` 2000 > 0 THEN alice ELSE bank)
+  MUST repay 5
+
+#TRACE `deep party` AT 0 WITH

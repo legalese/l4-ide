@@ -53,9 +53,10 @@ import HangupHeard (withHangupHeard)
 
 import Test.Hspec
 
--- | One assertion for @l4/prove@ to give the solver.
+-- | One assertion for @l4/prove@ to give the solver. It holds, so that the
+-- evaluator finds no counterexample where the solver gives no answer.
 rules :: Text
-rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` EQUALS FLOOR `the amount`\n"
+rules = "ASSUME `the amount` IS A NUMBER\n\n#ASSERT `the amount` AT LEAST FLOOR `the amount`\n"
 
 -- | For a hover: an assertion over an ASSUME that holds (line 2, from 0), and
 -- one the evaluator decides (line 4).
@@ -119,7 +120,7 @@ withStubSolver reply args = withClientUsing (stubSolver reply args) (object [])
 stubSolver :: String -> [String] -> FilePath -> IO ([String], [(String, String)])
 stubSolver reply args dir = do
   z3 <- standIn dir "z3" reply
-  pure (args, [("Z3_EXE", z3), ("CVC5_EXE", ""), ("AXEYUM_EXE", ""), ("PATH", dir </> "bin")])
+  pure (args, [("Z3_EXE", z3), ("CVC5_EXE", ""), ("PATH", dir </> "bin")])
 
 -- | Put @l4-solver-stub@ in @bin@ in the server's directory under this name, to
 -- answer so.
@@ -132,29 +133,6 @@ standIn dir name reply = do
   copyFile stub exe
   writeFile (dir </> name <.> "reply") reply
   pure exe
-
--- | A server that can find a z3, which answers every script @unsat@, and, where a
--- reply is given for it, an Axeyum on its @PATH@. The client is one that sends its
--- settings when they change, and is not asked for them.
-withStubAxeyum :: Maybe String -> (Server -> IO a) -> IO a
-withStubAxeyum = withStubAxeyumFor (object [])
-
-withStubAxeyumFor :: Value -> Maybe String -> (Server -> IO a) -> IO a
-withStubAxeyumFor capabilities reply = withClientUsing prepared capabilities
- where
-  prepared dir = do
-    mapM_ (standIn dir "l4-axeyum") reply
-    stubSolver "Says \"unsat\" 0" [] dir
-
--- | The reader's setting @jl4.prove.solver@ is now this.
-setSolver :: Server -> Text -> IO ()
-setSolver server name = notify server "workspace/didChangeConfiguration" $
-  object ["settings" .= object ["jl4" .= solverSetting name]]
-
--- | The @jl4@ settings of a reader who has that one.
-solverSetting :: Text -> Value
-solverSetting name = object
-  ["prove" .= object ["solver" .= name], "trace" .= object ["server" .= ("off" :: Text)]]
 
 solverStub :: IO FilePath
 solverStub = findExecutable "l4-solver-stub" >>= maybe (fail "l4-solver-stub is not on the PATH: run this with cabal test") pure
@@ -319,9 +297,6 @@ hoverShows = parseMaybe (Aeson.withObject "answer" \o -> o .: "result" >>= (.: "
 wasAsked :: Server -> IO Bool
 wasAsked server = doesFileExist (server.root </> "z3.in")
 
-axeyumWasAsked :: Server -> IO Bool
-axeyumWasAsked server = doesFileExist (server.root </> "l4-axeyum.in")
-
 -- | Ask for the verdict on the @#ASSERT@ that starts at a line and column,
 -- counted from 1.
 proveAssertion :: Server -> Int -> Int -> Int -> IO ()
@@ -370,18 +345,6 @@ errorCode = parseMaybe (Aeson.withObject "answer" \o -> o .: "error" >>= (.: "co
 
 errorText :: Value -> Maybe Text
 errorText = parseMaybe (Aeson.withObject "answer" \o -> o .: "error" >>= (.: "message"))
-
--- | The id of the server's request for the client's @jl4@ settings, once it makes
--- one.
-settingsRequest :: Server -> IO Value
-settingsRequest server = readChan server.inbox >>= maybe (settingsRequest server) pure . parseMaybe asks
- where
-  asks :: Value -> Parser Value
-  asks = Aeson.withObject "request" \o -> do
-    method <- o .: "method" :: Parser Text
-    sections <- o .: "params" >>= (.: "items") >>= traverse (.: "section") :: Parser [Text]
-    when (method /= "workspace/configuration" || sections /= ["jl4"]) (fail "another message")
-    o .: "id"
 
 -- | How many times slower than a quiet machine this one is now, from how long
 -- a small @l4/prove@ of the same kind of file takes on a server with a real z3.
@@ -508,7 +471,7 @@ asCommandSays = \case
   v -> v
  where
   optionNames = \case
-    String t -> String (Text.replace "maxNodes=" "--max-nodes=" t)
+    String t -> String (Text.replace "(maxNodes)" "(--max-nodes)" (Text.replace "maxNodes=" "--max-nodes=" t))
     Object o -> Object (KeyMap.map optionNames o)
     Array a -> Array (fmap optionNames a)
     v -> v
@@ -595,7 +558,7 @@ spec = describe "the analysis requests" do
       solverEnds server `shouldReturn` True
       getProcessExitCode server.program `shouldReturn` Nothing
 
-  -- For SIGKILL, which the server cannot catch: the solver's own limit, two
+  -- For SIGKILL, which the server cannot catch: the solver's own limit, five
   -- seconds past the server's.
   it "gives the solver a limit of its own" do
     withStandInSolver [] \server -> do
@@ -603,7 +566,7 @@ spec = describe "the analysis requests" do
       request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (200 :: Int)]
       solverStartsWithin server 30 `shouldReturn` True
       args <- readFile (server.root </> "z3.args")
-      words args `shouldContain` ["-T:202"]
+      words args `shouldContain` ["-T:205"]
 
   it "runs no more at once than --max-analyses; the next waits its turn, and can be cancelled while it waits" do
     withStandInSolver ["--max-analyses", "1"] \server -> do
@@ -625,8 +588,8 @@ spec = describe "the analysis requests" do
       lookup 4 byId `shouldBe` Just Nothing
       solverEnds server `shouldReturn` True
 
-  -- l4/verify's report is pure: it must be worked out before the request
-  -- returns, not while the answer is sent, where it held up every message.
+  -- l4/verify's report must be worked out before the request returns, not
+  -- while the answer is sent, where it held up every message.
   it "works out a long l4/verify on the request's own thread: other requests are answered meanwhile, and a cancel stops it" do
     withStandInSolver [] \server -> do
       open server "slow" 1 slowRules
@@ -690,8 +653,8 @@ spec = describe "the analysis requests" do
         answer <- nextAnswer server 90
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
-        report `shouldSatisfy` maybe False ("2 proved, 1 unknown" `Text.isInfixOf`)
-        report `shouldSatisfy` maybe False ("the assertion is refused, not decided, at n = " `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("2 proved, 1 proved in part" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("not covered: n = -1, where the rules REFUSE: negative" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("a bug in l4 prove" `Text.isInfixOf`))
 
     it "says that an #ASSERT whose premises never hold is vacuous" do
@@ -699,12 +662,14 @@ spec = describe "the analysis requests" do
         open server "rules" 1 vacuousAssert
         request server 2 "l4/prove" ["solvers" .= ["z3" :: Text], "timeout" .= (30 :: Int)]
         report <- reportText <$> answerTo server 2
-        report `shouldSatisfy` maybe False ("1 vacuous" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("1 proved, 1 of them says nothing about the rules" `Text.isInfixOf`)
         hover server 4 2 10
         vacuous <- answerTo server 4
-        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but only because its premises never hold" `Text.isPrefixOf`)
+        -- a warning sign and not a tick: the proof is of a claim that says nothing
+        hoverShows vacuous `shouldSatisfy` maybe False ("```text\n\x26A0\xFE0F assertion is proved, but its condition is never TRUE" `Text.isPrefixOf`)
+        hoverShows vacuous `shouldSatisfy` maybe False ("Its condition is never TRUE, so it says nothing about the rules" `Text.isInfixOf`)
         proveAssertion server 5 3 1
-        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("vacuous", 3)
+        (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 5) `shouldReturn` Just ("proved", 3)
 
     it "writes a name of several words in backticks, in the report, its JSON and a hover" do
       withRealSolver \server -> do
@@ -729,7 +694,7 @@ spec = describe "the analysis requests" do
         _ <- awaitChecked server "rules" (ofVersion 2)
         proveAssertion server 3 12 1
         second <- answerTo server 3
-        proofOf second `shouldSatisfy` maybe False (\(v, _, t) -> v == "unknown" && "no fee is set for blue" `Text.isInfixOf` t)
+        proofOf second `shouldSatisfy` maybe False (\(v, _, t) -> v == "partial" && "no fee is set for blue" `Text.isInfixOf` t)
 
     it "proves and refutes an #ASSERT over a type that takes parameters" do
       withRealSolver \server -> do
@@ -741,7 +706,7 @@ spec = describe "the analysis requests" do
         report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
         report `shouldSatisfy` maybe False (not . ("out of fragment" `Text.isInfixOf`))
 
-    it "does not count the evaluator's stop at a month of a million against a claim about Date, as l4 prove does not" do
+    it "decides a claim about Date at a month of a million, which the closed-form Date counts, as l4 prove does" do
       withRealSolver \server -> do
         -- 120 s for the request and 300 s for its answer on a quiet machine, and
         -- more in step with how slow this one is now ('proveSlowdown')
@@ -752,15 +717,10 @@ spec = describe "the analysis requests" do
         answer <- nextAnswer server (seconds 300)
         fmap fst answer `shouldBe` Just 2
         let report = reportText . snd =<< answer
-        report `shouldSatisfy` maybe False ("1 proved, 1 unknown" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("1 proved, 1 refuted" `Text.isInfixOf`)
+        report `shouldSatisfy` maybe False ("counterexample: m = 1000000" `Text.isInfixOf`)
         -- the editor's report says DEFECT where l4 prove says ENCODING DEFECT
         report `shouldSatisfy` maybe False (not . ("DEFECT" `Text.isInfixOf`))
-        -- the stop is the recursion depth: on truenas, 2026-12-19, the whole
-        -- example took 19 s; the request allows 120 s, and more where the
-        -- machine is slower, so that the depth is reached before the editor's
-        -- own time-out: that stop leaves the verdict as it is and gives another
-        -- reason (legalese/l4-ide#1556)
-        report `shouldSatisfy` maybe False ("the evaluator stopped at a limit there before it could say: Stack overflow" `Text.isInfixOf`)
 
   describe "l4/obligations" do
     let textOf server n file = do
@@ -775,7 +735,9 @@ spec = describe "the analysis requests" do
     it "has nothing to do for a file with contracts and no #TRACE, and does not list them" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "sale" 1 sale
-        textOf server 2 "sale" `shouldReturn` "No #TRACE directives found in this file. Nothing to do."
+        t <- textOf server 2 "sale"
+        t `shouldSatisfy` ("Nothing to list: the file has no #TRACE directive." `Text.isPrefixOf`)
+        t `shouldNotSatisfy` ("Buyer" `Text.isInfixOf`)
     it "makes no outbound call" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "calls" 1 (Text.unlines
@@ -792,7 +754,7 @@ spec = describe "the analysis requests" do
           , "#TRACE `the notice` AT 0 WITH"
           ])
         t <- textOf server 2 "calls"
-        t `shouldSatisfy` ("safe mode" `Text.isInfixOf`)
+        t `shouldSatisfy` ("This needs a request (FETCH), and no request is made here." `Text.isInfixOf`)
     it "refuses a file that reads the norm log, as l4 lts does" do
       withClientUsing (const (pure ([], []))) (object []) \server -> do
         open server "log" 1 (Text.unlines
@@ -857,6 +819,21 @@ spec = describe "the analysis requests" do
         (hoverShows . snd =<< answer) `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
         wasAsked server `shouldReturn` True
 
+    -- a text is only a place in an order to the solver, so its script is the
+    -- same for another text
+    it "asks again when only a text in the #ASSERT has changed" do
+      withAnsweringSolver \server -> do
+        let about state = "ASSUME `the state` IS A STRING\n\n#ASSERT (NOT `the state` EQUALS \"" <> state <> "\") OR `the state` EQUALS \"" <> state <> "\"\n"
+        open server "rules" 1 (about "Texas")
+        hover server 2 2 10
+        _ <- nextAnswer server 30
+        wasAsked server `shouldReturn` True
+        removeFile (server.root </> "z3.in")
+        change server "rules" 2 (about "Ohio")
+        hover server 3 2 10
+        _ <- nextAnswer server 30
+        wasAsked server `shouldReturn` True
+
     it "asks no solver about anything but such an #ASSERT, and adds nothing there" do
       withAnsweringSolver \server -> do
         open server "rules" 1 hoverRules
@@ -868,9 +845,8 @@ spec = describe "the analysis requests" do
         [ t | Just (_, a) <- answers, Just t <- [hoverShows a], "assertion is" `Text.isInfixOf` t ] `shouldBe` []
         wasAsked server `shouldReturn` False
 
-    -- a solver that never answers has one of the two seconds; then values are
-    -- tried, and the solver is asked in parts in what is left
-    it "is answered in its two seconds where the solver never answers, and says what there was no time for" do
+    -- a solver that never answers has the two seconds; then values are tried
+    it "is answered in its two seconds where the solver never answers, and says so" do
       withStandInSolver [] \server -> do
         open server "rules" 1 hoverRules
         _ <- awaitChecked server "rules" (ofVersion 1)
@@ -879,19 +855,19 @@ spec = describe "the analysis requests" do
         shown <- hoverShows <$> answerTo server 2
         took <- subtract started <$> getMonotonicTime
         took `shouldSatisfy` (< 8) -- (two, with room for a machine that is busy)
-        shown `shouldSatisfy` maybe False ("```text\n\x2754 assertion is undecided\n\nTimeout after 1s" `Text.isPrefixOf`)
-        shown `shouldSatisfy` maybe False ("There were 2 seconds for all of this" `Text.isInfixOf`)
-        shown `shouldSatisfy` maybe False ("`l4 prove` gives each step 10." `Text.isInfixOf`)
+        shown `shouldSatisfy` maybe False ("```text\n\x2754 assertion is undecided\n\nTimeout after 2s" `Text.isPrefixOf`)
+        shown `shouldSatisfy` maybe False ("A hover gives each solver 2 s" `Text.isInfixOf`)
         solverEnds server `shouldReturn` True
 
-    -- a proof stands without it, and says what it does not know
-    it "says that there was no time to find whether any input meets the premises" do
-      withStubSolver "ByPosition [(\"whether the premises\",Hangs)] (Says \"unsat\" 0)" [] \server -> do
+    -- a proof stands without it, and says nothing of them: only the script of the
+    -- claim itself says that it is a negation
+    it "proves an #ASSERT whose premises it had no time to ask about, and says nothing of them" do
+      withStubSolver "ByPosition [(\"the negation of\",Says \"unsat\" 0)] Hangs" [] \server -> do
         open server "rules" 1 vacuousAssert
         hover server 2 2 10
         shown <- hoverShows <$> answerTo server 2
         shown `shouldSatisfy` maybe False ("```text\n\x2705 assertion is proved" `Text.isPrefixOf`)
-        shown `shouldSatisfy` maybe False ("not enough of them for finding whether any input meets its premises" `Text.isInfixOf`)
+        shown `shouldSatisfy` maybe False (not . ("says nothing about the rules" `Text.isInfixOf`))
 
     it "is answered as cancelled when the pointer moves away, and stops its solver" do
       withStandInSolver [] \server -> do
@@ -901,126 +877,6 @@ spec = describe "the analysis requests" do
         cancel server 2
         fmap (fmap errorCode) <$> nextAnswer server 5 `shouldReturn` Just (2, Just requestCancelled)
         solverEnds server `shouldReturn` True
-
-  -- what is asked where the setting is the default is every other example's
-  describe "with Axeyum as the solver in the reader's settings" do
-    let experimental = "The setting `jl4.prove.solver` asks for Axeyum, which is an experimental solver."
-        proves = "Says \"unsat\\n; note: no certificate\" 0"
-        hovered server n = do
-          hover server n 2 10
-          fromMaybe "" . hoverShows <$> answerTo server n
-
-    it "has a hover ask Axeyum and not z3, and z3 again once it is set back" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
-        shown `shouldSatisfy` (experimental `Text.isInfixOf`)
-        axeyumWasAsked server `shouldReturn` True
-        wasAsked server `shouldReturn` False
-        setSolver server "default"
-        again <- hovered server 3
-        again `shouldSatisfy` ("```text\n\x2705 assertion is proved\n\nNo value" `Text.isPrefixOf`)
-        again `shouldSatisfy` (not . ("Axeyum" `Text.isInfixOf`))
-        wasAsked server `shouldReturn` True
-
-    it "reads the setting where the client is asked for it, as VS Code is" do
-      withStubAxeyumFor (object ["workspace" .= object ["configuration" .= True]]) (Just proves) \server -> do
-        wanted <- timeout 30_000_000 (settingsRequest server)
-        case wanted of
-          Nothing -> expectationFailure "the server did not ask for the settings"
-          Just n -> send server (object ["jsonrpc" .= ("2.0" :: Text), "id" .= n, "result" .= [solverSetting "axeyum"]])
-        open server "rules" 1 hoverRules
-        shown <- hovered server 2
-        shown `shouldSatisfy` (experimental `Text.isInfixOf`)
-        wasAsked server `shouldReturn` False
-
-    it "shows no proof where Axeyum is not found, says so, and asks no other solver" do
-      withStubAxeyum Nothing \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("```text\n\x2754 assertion is undecided\n\nNo solver was asked: the solver axeyum was asked for, but no axeyum was found: set AXEYUM_EXE or put l4-axeyum on PATH" `Text.isPrefixOf`)
-        shown `shouldSatisfy` (experimental `Text.isInfixOf`)
-        wasAsked server `shouldReturn` False
-        request server 3 "l4/prove" []
-        failed <- answerTo server 3
-        reportText failed `shouldBe` Nothing
-        errorText failed `shouldSatisfy` maybe False ("no axeyum was found" `Text.isInfixOf`)
-
-    it "shows no proof where Axeyum gives no answer, says why, and asks no other solver" do
-      withStubAxeyum (Just "SaysBoth \"unknown\" \"too hard: a reason\" 0") \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("```text\n\x2754 assertion is undecided\n\nThe solver said unknown: too hard: a reason" `Text.isPrefixOf`)
-        axeyumWasAsked server `shouldReturn` True
-        wasAsked server `shouldReturn` False
-
-    it "has the Inspector and l4/prove ask Axeyum too, unless a request names a solver itself" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        proveAssertion server 2 3 1
-        tracked <- proofOf <$> answerTo server 2
-        tracked `shouldSatisfy` \case
-          Just ("proved", 3, t) -> experimental `Text.isInfixOf` t
-          _ -> False
-        request server 3 "l4/prove" []
-        report <- reportText <$> answerTo server 3
-        report `shouldSatisfy` maybe False ("solver: stub-l4-axeyum version 0, an experimental solver" `Text.isInfixOf`)
-        wasAsked server `shouldReturn` False
-        request server 4 "l4/prove" ["solvers" .= ["z3" :: Text]]
-        named <- reportText <$> answerTo server 4
-        named `shouldSatisfy` maybe False ("solver: stub-z3 version 0" `Text.isInfixOf`)
-
-    it "reports the open files again when the setting changes, so that the Inspector asks again" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        _ <- awaitChecked server "rules" (ofVersion 1)
-        setSolver server "axeyum"
-        _ <- awaitChecked server "rules" (ofVersion 1)
-        proveAssertion server 2 3 1
-        tracked <- proofOf <$> answerTo server 2
-        tracked `shouldSatisfy` maybe False (\(_, _, t) -> experimental `Text.isInfixOf` t)
-
-    it "keeps the setting where the client says only that something has changed" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        notify server "workspace/didChangeConfiguration" (object ["settings" .= Null])
-        shown <- hovered server 2
-        shown `shouldSatisfy` (experimental `Text.isInfixOf`)
-        wasAsked server `shouldReturn` False
-
-    it "asks Axeyum again each time, since its user may have built it anew" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("\x2705 assertion is proved" `Text.isInfixOf`)
-        writeFile (server.root </> "l4-axeyum.reply") "SaysBoth \"unknown\" \"too hard\" 0"
-        again <- hovered server 3
-        again `shouldSatisfy` ("\x2754 assertion is undecided" `Text.isInfixOf`)
-
-    it "gives Axeyum three seconds of a hover's six, and says where there are more" do
-      withStubAxeyum (Just "Hangs") \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyum"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("```text\n\x2754 assertion is undecided\n\nTimeout after 3s" `Text.isPrefixOf`)
-        shown `shouldSatisfy` ("There were 6 seconds for all of this" `Text.isInfixOf`)
-        shown `shouldSatisfy` ("`l4 prove --solver axeyum` gives each step 10." `Text.isInfixOf`)
-
-    it "guesses at no solver where the setting is a word that it does not know" do
-      withStubAxeyum (Just proves) \server -> do
-        open server "rules" 1 hoverRules
-        setSolver server "axeyun"
-        shown <- hovered server 2
-        shown `shouldSatisfy` ("```text\n\x2754 assertion is undecided\n\nNo solver was asked: the setting jl4.prove.solver is \"axeyun\"" `Text.isPrefixOf`)
-        axeyumWasAsked server `shouldReturn` False
-        wasAsked server `shouldReturn` False
 
   describe "l4/proveAssertion, for the Inspector" do
     it "answers null where no #ASSERT over an ASSUME starts, asking no solver" do
@@ -1052,7 +908,7 @@ spec = describe "the analysis requests" do
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 3) `shouldReturn` Just ("proved", 4)
         wasAsked server `shouldReturn` False
         -- and an edit to it is proved anew
-        change server "rules" 3 (Text.replace "PLUS 1" "PLUS 2" hoverRules)
+        change server "rules" 3 (Text.replace "PLUS 1 ABOVE `the amount`" "TIMES `the amount` AT LEAST 0" hoverRules)
         _ <- awaitChecked server "rules" (ofVersion 3)
         proveAssertion server 4 3 1
         (fmap (\(v, l, _) -> (v, l)) . proofOf <$> answerTo server 4) `shouldReturn` Just ("proved", 3)
@@ -1103,7 +959,7 @@ spec = describe "the analysis requests" do
       answer <- reportAfter []
       field "ok" answer `shouldBe` Just (Bool True)
       (field "summary" answer >>= parseMaybe (Aeson.withObject "summary" (.: "mayRefuse"))) `shouldBe` Just (Number 1)
-      reportText answer `shouldSatisfy` maybe False ("MAY REFUSE; no propositional findings where it answers" `Text.isInfixOf`)
+      reportText answer `shouldSatisfy` maybe False ("combo may REFUSE: minors are not modelled" `Text.isInfixOf`)
     it "fails it, with failOnMayRefuse" do
       answer <- reportAfter ["failOnMayRefuse" .= True]
       field "ok" answer `shouldBe` Just (Bool False)

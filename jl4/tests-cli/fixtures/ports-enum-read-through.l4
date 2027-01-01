@@ -1,0 +1,18 @@
+DECLARE Kind IS ONE OF Refund, Instalment, Purchase
+
+GIVEN k IS A Kind
+GIVETH A BOOLEAN
+`excluded by c` k MEANS
+    CONSIDER k
+    WHEN Instalment THEN TRUE
+    OTHERWISE FALSE
+
+GIVEN k IS A Kind
+GIVETH A BOOLEAN
+`excluded by d` k MEANS k EQUALS Instalment
+
+GIVEN k IS A Kind
+GIVETH A BOOLEAN
+`eligible` k MEANS
+        NOT (`excluded by c` k)
+    AND NOT (`excluded by d` k)

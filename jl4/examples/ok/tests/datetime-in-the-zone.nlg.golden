@@ -15,8 +15,8 @@ not `the sale is barred` with `summer night` and America/Denver
 `the sale is barred` with `winter night` and America/Phoenix
 `the sale is barred` with `winter night` and America/Denver
 not `the sale is barred` with `winter night` and America/Los_Angeles
-the moment in America/Chicago with the same clock reading as 2026-07-02T03:30:00Z has in the zone it names, or else in the document's time zone, if it can be read is equal to `JUST` with `UTC at` with 2, 7, 2026, 16 and 30
-not the moment in America/Chicago with the same clock reading as 2026-07-02T03:30:00Z has in the zone it names, or else in the document's time zone, if it can be read is equal to `JUST` with `summer evening`
+the moment stated in 2026-07-02T03:30:00Z, expressed in the zone 2026-07-02T03:30:00Z names, or else in America/Chicago, if it can be read is equal to `JUST` with `summer evening`
+not the moment stated in 2026-07-02T03:30:00Z, expressed in the zone 2026-07-02T03:30:00Z names, or else in America/Chicago, if it can be read is equal to `JUST` with `UTC at` with 2, 7, 2026, 16 and 30
 the hour of `UTC at` with 1, 7, 2040, 15 and 0, as the clock reads in Asia/Tokyo on the 24-hour clock in its own time zone is equal to 0
 the hour of `UTC at` with 31, 12, 2037, 23 and 59, as the clock reads in America/Chicago on the 24-hour clock in its own time zone is equal to 17
 `UTC at` with 1, 1, 2038, 0 and 0, as the clock reads in America/Chicago

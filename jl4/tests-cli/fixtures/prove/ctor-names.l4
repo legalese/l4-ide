@@ -27,8 +27,8 @@ GIVETH A BOOLEAN
   OTHERWISE FALSE
 
 § `Both`
-    GIVEN x IS A Colour
-          y IS A Signal
+ASSUME x IS A Colour
+ASSUME y IS A Signal
 
 -- proved: excluded middle, through all three CONSIDERs
 #ASSERT (`is pale` x OR `is red` x) AND (`stops` y OR NOT `stops` y)

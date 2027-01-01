@@ -1,0 +1,26 @@
+-- A deadline written as a name is listed as one written as a number, before the
+-- first event and after it.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  `issue receipt`
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN `the grace period`
+  HENCE
+    PARTY Landlord
+    MUST `issue receipt`
+    WITHIN 3
+
+`the grace period` MEANS 7
+
+-- before any event
+#TRACE `rent` AT 0 WITH
+
+-- one event on
+#TRACE `rent` AT 0 WITH
+  PARTY Landlord DOES `issue receipt` AT 1

@@ -1,0 +1,24 @@
+-- Read by CliTest.Ports: a WHEN that is only a name matches whatever is left.
+-- `l4 coverage` did not come to an end on it, and filled the memory
+-- (legalese/l4-ide#1636).
+DECLARE Colour IS ONE OF red, green, blue
+
+GIVEN c IS A Colour
+GIVETH A NUMBER
+`fee by colour` c MEANS
+  CONSIDER c
+  WHEN red THEN 1
+  WHEN other THEN 2
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`fee by number` n MEANS
+  CONSIDER n
+  WHEN 1 THEN 5
+  WHEN other THEN IF other GREATER THAN 10 THEN 7 ELSE 8
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`large, by its other name` n MEANS
+  CONSIDER n
+  WHEN other THEN other GREATER THAN 10

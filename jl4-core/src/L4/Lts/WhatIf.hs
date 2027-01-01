@@ -65,6 +65,7 @@ module L4.Lts.WhatIf
   , decidesOf
   , ruleNamed
   , withoutDirectives
+  , isContractType
     -- * The position: the trace as written, replayed
   , Position (..)
   , Pending (..)
@@ -132,6 +133,7 @@ module L4.Lts.WhatIf
   , EnabledSet (..)
   , enabledSet
   , enabledSetWith
+  , enabledSetUpTo
   , discharging
   , breaching
   , advancing
@@ -395,6 +397,9 @@ notAContract wanted = \ case
   cs -> "`" <> wanted <> "` is not a contract: its rules have the types " <> Text.intercalate ", " (map typeAt cs) <> "."
   where
     typeAt c = maybe "unknown" prettyLayout c.ty <> " (line " <> lineOfRule c <> ")"
+
+isContractType :: EntityInfo -> Type' Resolved -> Bool
+isContractType info t = kindOfType info t == IsContract
 
 -- | The line a rule is defined on.
 lineOfRule :: NamedRule -> Text
@@ -2688,6 +2693,18 @@ enabledSetWith closed rig tr = positionWith closed rig tr >>= \ case
     cands <- candidatesWith closed rig tr pos
     outcomes <- for cands (tryCandidate rig tr pos)
     pure (Just MkEnabledSet {esPosition = pos, esOutcomes = outcomes})
+
+-- | 'enabledSetWith' of a position that has at most this many obligations in
+-- force. 'Left' how many it has where there are more, and nothing is tried
+-- there.
+enabledSetUpTo :: Closed -> Int -> Rig -> Trace -> IO (Maybe (Either Int EnabledSet))
+enabledSetUpTo closed most rig tr = positionWith closed rig tr >>= traverse \ pos ->
+  case length pos.posMarking of
+    n | n > most -> pure (Left n)
+    _ -> do
+      cands <- candidatesWith closed rig tr pos
+      outcomes <- for cands (tryCandidate rig tr pos)
+      pure (Right MkEnabledSet {esPosition = pos, esOutcomes = outcomes})
 
 -- | Endpoint 19: the candidates that lead to @FULFILLED@.
 discharging :: EnabledSet -> [Outcome]

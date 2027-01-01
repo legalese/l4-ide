@@ -1,0 +1,44 @@
+-- An obligation with a deadline, a consequence and a fallback, seen at five
+-- positions. `l4 lts` lists each #TRACE: what is owed, what would discharge or
+-- breach it, and the next deadline.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  `pay rent`
+  `issue receipt`
+  `pay late fee`
+
+GIVETH DEONTIC Party Action
+`rent` MEANS
+  PARTY Tenant
+  MUST `pay rent`
+  WITHIN 7
+  HENCE
+    PARTY Landlord
+    MUST `issue receipt`
+    WITHIN 3
+  LEST
+    PARTY Tenant
+    MUST `pay late fee`
+    WITHIN 5
+
+-- nothing has happened yet
+#TRACE `rent` AT 0 WITH
+
+-- the tenant pays in time: the landlord now owes a receipt
+#TRACE `rent` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 4
+
+-- the receipt is issued: the contract is fulfilled
+#TRACE `rent` AT 0 WITH
+  PARTY Tenant DOES `pay rent` AT 4
+  PARTY Landlord DOES `issue receipt` AT 6
+
+-- the deadline passes with no rent: the fallback begins
+#TRACE `rent` AT 0 WITH
+  WAITUNTIL 8
+
+-- and the fallback is missed too: breach
+#TRACE `rent` AT 0 WITH
+  WAITUNTIL 8
+  WAITUNTIL 20

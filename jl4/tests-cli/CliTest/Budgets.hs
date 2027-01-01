@@ -28,6 +28,12 @@ dir :: FilePath
 dir = "tests-cli" </> "fixtures" </> "budgets"
 
 runaway, neverStops, ends, stopMain, stopLib, stopOnly, stopThenTrace, batchNeverStops, batchImportsStop, batchRows, proveSteps, coverageSteps, replTrace, neverStopsTraced :: FilePath
+proveNever, proveMemory, proveOpen, coverageNever, coverageOpen :: FilePath
+proveNever = dir </> "prove-never.l4"
+proveMemory = dir </> "prove-memory.l4"
+proveOpen = dir </> "prove-open.l4"
+coverageNever = dir </> "coverage-never.l4"
+coverageOpen = dir </> "coverage-open.l4"
 runaway = dir </> "runaway.l4"
 neverStops = dir </> "never-stops.l4"
 ends = dir </> "ends.l4"
@@ -44,7 +50,7 @@ replTrace = dir </> "repl-trace.l4"
 neverStopsTraced = dir </> "never-stops-traced.l4"
 
 fixtures :: [FilePath]
-fixtures = [runaway, neverStops, ends, stopMain, stopLib, stopOnly, stopThenTrace, batchNeverStops, batchImportsStop, batchRows, proveSteps, coverageSteps, replTrace, neverStopsTraced]
+fixtures = [runaway, neverStops, ends, stopMain, stopLib, stopOnly, stopThenTrace, batchNeverStops, batchImportsStop, batchRows, proveSteps, coverageSteps, replTrace, neverStopsTraced, proveNever, proveMemory, proveOpen, coverageNever, coverageOpen]
 
 -- | Each result of @l4 run --json@, as its "limit" (if any) and its "value".
 results :: String -> Maybe [(Maybe Aeson.Value, Maybe Aeson.Value)]
@@ -259,6 +265,8 @@ spec bin = describe "limits on one directive (smucclaw/l4-ide#1075)" $ do
   -- Ruled by Meng 2026-11-21, extending L2: every other command that evaluates
   -- counts too, by default, with the same flags.
   describe "every command that evaluates (ruled by Meng 2026-11-21, extending L2)" $ do
+    -- `lts` takes `--max-obligations` too (legalese/l4-ide#1659), whose default is the open number, 10000, and it is the number that
+    -- `lts` has by default
     it "l4 lts stops the issue's #TRACE at the default open number, where it used to run out of memory" $ do
       Output _ sout _ <- within bin ["lts", runaway]
       sout `shouldSatisfy` ("more than 10000 obligations were open at once" `isInfixOf`)
@@ -275,8 +283,8 @@ spec bin = describe "limits on one directive (smucclaw/l4-ide#1075)" $ do
     it "l4 prove proves the first assertion and refutes the second under the default limits" $ withZ3 $ do
       Output code sout _ <- within bin ["prove", proveSteps]
       code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("proved   prove-steps.l4:18:" `isInfixOf`)
-      sout `shouldSatisfy` ("refuted  prove-steps.l4:21:" `isInfixOf`)
+      sout `shouldSatisfy` ("proved    18:1" `isInfixOf`)
+      sout `shouldSatisfy` ("refuted   21:1" `isInfixOf`)
 
     it "each of them takes the same four flags" $
       for_ ["trace", "lts", "explore", "coverage", "prove", "verify"] \ verb -> do
@@ -298,23 +306,71 @@ spec bin = describe "limits on one directive (smucclaw/l4-ide#1075)" $ do
       code `shouldBe` ExitFailure 1
       (sout <> serr) `shouldSatisfy` ("could not be run at its outset: I stopped evaluating: it took more than 1 steps" `isInfixOf`)
 
-    -- Changed 2026-12-22 (legalese/l4-ide#1173, decided by Claude, pending Meng's review): a count that stops one input of the
-    -- candidates is that input's alone. The input is not tried and the report counts it, and a combination no tried input
-    -- realises goes to the solver, whose witness the count stops too: undecided, exit status 2, where it used to be
-    -- NOT COVERED, exit status 3. A stop with no input to leave out (the time and memory limits) still is NOT COVERED:
-    -- see CliTest.CoverageDayNumbers. Still never read as an input at which the condition raises.
-    it "l4 coverage does not try an input that a count stopped, says so and why, and leaves the combinations undecided, rather than read it as raising" $ do
+    -- A count that stops the conditions leaves the decision not covered, saying why, and the exit status is 2, as it is
+    -- for an undecided bucket (decided by Claude, pending Meng's review). Never read as an input at which the condition
+    -- raises.
+    it "l4 coverage leaves a decision whose conditions a count stopped not covered, saying why, rather than read it as raising" $ do
       Output code sout _ <- within bin ["coverage", "--max-steps", "1", coverageSteps]
       code `shouldBe` ExitFailure 2
-      sout `shouldSatisfy` ("4 candidate inputs not tried, because evaluating them, or a value in them, took more than 1 steps (--max-steps)" `isInfixOf`)
-      sout `shouldSatisfy` ("UNDECIDED 2;" `isInfixOf`)
-      sout `shouldNotSatisfy` ("NOT COVERED" `isInfixOf`)
-      sout `shouldNotSatisfy` ("a condition inside a rung raises" `isInfixOf`)
+      sout `shouldSatisfy` ("not covered:" `isInfixOf`)
+      sout `shouldSatisfy` ("its conditions stopped at a limit: I stopped evaluating: it took more than 1 steps" `isInfixOf`)
+      sout `shouldNotSatisfy` ("raises" `isInfixOf`)
 
     it "l4 prove calls both unknown when a count stopped the evaluator, neither proved nor refuted" $ withZ3 $ do
       Output code sout _ <- within bin ["prove", "--max-steps", "1", proveSteps]
       code `shouldBe` ExitFailure 3
-      sout `shouldSatisfy` ("unknown  prove-steps.l4:18:" `isInfixOf`)
-      sout `shouldSatisfy` ("unknown  prove-steps.l4:21:" `isInfixOf`)
+      sout `shouldSatisfy` ("unknown   18:1" `isInfixOf`)
+      sout `shouldSatisfy` ("unknown   21:1" `isInfixOf`)
       sout `shouldSatisfy` ("the evaluator stopped at a limit before it could decide it" `isInfixOf`)
-      sout `shouldNotSatisfy` ("refuted  prove-steps" `isInfixOf`)
+      sout `shouldNotSatisfy` ("refuted   21:1" `isInfixOf`)
+
+  -- Each option of each analysis command, on a case where it bites. A stop is never an answer: after a count or
+  -- memory stop the rest is still done; a time or allocation stop ends the run, with exit status 1.
+  describe "each limit stops the analysis commands" $ do
+    it "l4 lts --max-eval-memory-mb stops the run, and exits 1" $ do
+      Output code _ serr <- within bin ["lts", "--max-eval-memory-mb", "1", "--max-open", "none", runaway]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("this allocated more than 1 MB (--max-eval-memory-mb)" `isInfixOf`)
+
+    it "l4 prove --eval-timeout stops the run: every #ASSERT is unknown, and it exits 1" $ do
+      Output code sout serr <- within bin ["prove", "--eval-timeout", "1", "--max-steps", "none", proveNever]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("2 #ASSERTs: 2 unknown" `isInfixOf`)
+      serr `shouldSatisfy` ("this took longer than 1 second (--eval-timeout)" `isInfixOf`)
+
+    it "l4 prove --max-eval-memory-mb stops the run: every #ASSERT is unknown, and it exits 1" $ do
+      Output code sout serr <- within bin ["prove", "--max-eval-memory-mb", "1", proveNever]
+      code `shouldBe` ExitFailure 1
+      sout `shouldSatisfy` ("2 #ASSERTs: 2 unknown" `isInfixOf`)
+      serr `shouldSatisfy` ("this allocated more than 1 MB (--max-eval-memory-mb)" `isInfixOf`)
+
+    it "l4 prove --max-memory-mb gives up the #ASSERT that goes past it, and decides the next" $ do
+      Output code sout _ <- within bin ["prove", "--max-memory-mb", "100", "--max-steps", "none", proveMemory]
+      code `shouldBe` ExitFailure 3
+      sout `shouldSatisfy` ("it used more than 100 MB of memory" `isInfixOf`)
+      sout `shouldSatisfy` ("holds     8:1" `isInfixOf`)
+
+    it "l4 prove --max-open gives up the #ASSERT that goes past it, and decides the next" $ do
+      Output code sout _ <- within bin ["prove", "--max-open", "3", proveOpen]
+      code `shouldBe` ExitFailure 3
+      sout `shouldSatisfy` ("more than 3 obligations were open at once" `isInfixOf`)
+      sout `shouldSatisfy` ("holds     11:1" `isInfixOf`)
+
+    it "l4 coverage --eval-timeout stops the run, and exits 1" $ withZ3 $ do
+      Output code _ serr <- within bin ["coverage", "--eval-timeout", "1", "--max-steps", "none", "--max-eval-memory-mb", "100000", coverageNever]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("this took longer than 1 second (--eval-timeout)" `isInfixOf`)
+
+    it "l4 coverage --max-eval-memory-mb stops the run, and exits 1" $ withZ3 $ do
+      Output code _ serr <- within bin ["coverage", "--max-eval-memory-mb", "100", "--max-steps", "none", coverageNever]
+      code `shouldBe` ExitFailure 1
+      serr `shouldSatisfy` ("this allocated more than 100 MB (--max-eval-memory-mb)" `isInfixOf`)
+
+    it "l4 coverage --max-open leaves the decision not covered, and exits 2" $ withZ3 $ do
+      Output code sout _ <- within bin ["coverage", "--max-open", "3", "--decision", "band", coverageOpen]
+      code `shouldBe` ExitFailure 2
+      sout `shouldSatisfy` ("more than 3 obligations were open at once" `isInfixOf`)
+
+    it "l4 coverage says the step bound it has by default" $ do
+      Output _ sout _ <- within bin ["coverage", "--help"]
+      unwords (words sout) `shouldSatisfy` ("(default 100000; none: no limit)" `isInfixOf`)

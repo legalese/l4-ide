@@ -39,6 +39,7 @@ import {
   type PostCommandResponse,
   type SessionState,
 } from '@repo/legalese-agent/protocol'
+import { promptWords } from 'jl4-client-rpc'
 import { EventPoller, type PollerDeps } from './event-poller.js'
 import {
   cloudMcpServers,
@@ -300,7 +301,7 @@ function headersHash(headers: Record<string, string>): string {
 }
 
 function titleFrom(text: string): string {
-  const line = text.trim().split('\n')[0] ?? ''
+  const line = promptWords(text).trim().split('\n')[0] ?? ''
   return line.length > 80 ? `${line.slice(0, 77)}...` : line
 }
 
@@ -431,7 +432,7 @@ export class CloudSessionManager {
     })
     try {
       const title = await Promise.race([
-        generate.call(this.deps, text).catch(() => null),
+        generate.call(this.deps, promptWords(text)).catch(() => null),
         timeout,
       ])
       return title?.trim() || fallback

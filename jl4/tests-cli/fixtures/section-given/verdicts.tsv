@@ -1,0 +1,705 @@
+# Verdicts of `l4 prove FILE --json --solver z3 --timeout 30`, read by CliTest/SectionGiven.hs.
+# Columns, tab-separated: file under tests-cli/fixtures/, the line of the #ASSERT, the verdict, and words
+# that the answer must say. A line "about" says what the file is there to check.
+# "pending" is an answer the program does not give today: the fourth column is the verdict that is right.
+section-given/backstop-consider-six.l4	about	six CONSIDERs, each the subject of the next, are small enough to prove
+section-given/backstop-consider-six.l4	10	proved	
+section-given/backstop-consider.l4	about	eight CONSIDERs, each the subject of the next, are answered
+section-given/backstop-consider.l4	13	proved	
+section-given/bands.l4	about	a banded rule of twenty-four local definitions is proved, and its unguarded form refuted
+section-given/bands.l4	38	proved	
+section-given/bands.l4	40	refuted	
+section-given/choice-of-choices-cost.l4	about	a choice of many options that each hold a choice of many is proved in seconds
+section-given/choice-of-choices-cost.l4	240	proved	
+section-given/circular-locals.l4	about	claims that read local definitions which refer to each other in a circle are answered as the evaluator answers them
+section-given/circular-locals.l4	17	refuted	
+section-given/circular-locals.l4	28	refuted	
+section-given/collide.l4	about	two inputs whose names differ only in | and _ are kept apart
+section-given/collide.l4	12	refuted	
+section-given/ctor-names.l4	about	spaced and shared choice names are proved and refuted over
+section-given/ctor-names.l4	34	proved	
+section-given/ctor-names.l4	38	refuted	
+section-given/deep-dag-cost.l4	about	a record built thirty-six levels up is given up as too large, in seconds
+section-given/deep-dag-cost.l4	164	unknown	the solver ran out of
+section-given/deep-equals.l4	about	two records seventeen deep are compared and the proof checked
+section-given/deep-equals.l4	86	proved, says nothing	does not test them
+section-given/deep-records-cost.l4	about	a record twenty-eight levels deep is given up as too large, in seconds
+section-given/deep-records-cost.l4	126	unknown	the solver ran out of
+section-given/defect.l4	about	a claim whose record is read in part is answered as the evaluator answers it
+section-given/defect.l4	17	proved	
+section-given/dup-field.l4	about	two constructors that share a field name are kept apart
+section-given/dup-field.l4	11	proved	
+section-given/exact.l4	about	a counterexample that is not a whole number is found
+section-given/exact.l4	6	refuted	
+section-given/field-read.l4	about	a field read on a type with several constructors gets its verdict
+section-given/field-read.l4	12	refuted	
+section-given/floor-monotone.l4	about	FLOOR of a product never goes down as an input goes up
+section-given/floor-monotone.l4	16	proved	
+section-given/hash-name.l4	about	a shadowed name is kept apart from a name spelled like its numbered form
+section-given/hash-name.l4	15	refuted	
+section-given/imports/limits.l4	about	is imported by imports/main.l4 and claims nothing of its own
+section-given/imports/main.l4	about	a claim that reads an input of an imported file
+section-given/imports/main.l4	6	refuted	
+section-given/integers.l4	about	a NUMBER is a fraction unless a hypothesis says it is whole
+section-given/integers.l4	7	refuted	
+section-given/integers.l4	10	proved	
+section-given/integers.l4	16	proved	
+section-given/integers.l4	19	refuted	
+section-given/integers.l4	22	proved	
+section-given/integers.l4	25	refuted	
+section-given/lazy-equals.l4	about	two records are compared only as far as the first field that differs
+section-given/lazy-equals.l4	17	proved	
+section-given/lazy-equals.l4	19	refuted	
+section-given/lazy-equals.l4	21	proved	
+section-given/lazy-equals.l4	23	refuted	
+section-given/lazy-subject.l4	about	a CONSIDER subject or a field that nothing reads is not evaluated
+section-given/lazy-subject.l4	13	proved	
+section-given/lazy-subject.l4	15	proved	
+section-given/lazy-subject.l4	17	proved	
+section-given/lazy-subject.l4	19	refuted	
+section-given/lazy-subject.l4	21	refuted	
+section-given/lazy-subpattern.l4	about	the parts of a constructor pattern are matched in turn, stopping at the first that fails
+section-given/lazy-subpattern.l4	15	proved	
+section-given/lazy-subpattern.l4	19	refuted	
+section-given/lf2.l4	about	an assertion reads one field of a record whose other field would raise
+section-given/lf2.l4	16	proved	
+section-given/locals-chain.l4	about	a chain of local definitions that each double the one before is proved
+section-given/locals-chain.l4	53	proved	
+section-given/locals-chain.l4	54	proved	
+section-given/locals-shared.l4	about	what a shared local can raise counts where it is used
+section-given/locals-shared.l4	46	proved	
+section-given/locals-shared.l4	49	proved	
+section-given/locals-shared.l4	51	refuted	
+section-given/locals-shared.l4	53	proved	
+section-given/locals-shared.l4	55	refuted	
+section-given/locals-shared.l4	57	proved	
+section-given/locals-tricky.l4	about	a shared local first used in a tricky scope gets the right verdict on every assertion
+section-given/locals-tricky.l4	32	proved, says nothing	does not test them
+section-given/locals-tricky.l4	34	proved, says nothing	does not test them
+section-given/locals-tricky.l4	38	refuted	
+section-given/locals-tricky.l4	40	proved, says nothing	does not test them
+section-given/locals-tricky.l4	42	proved	
+section-given/locals-tricky.l4	44	refuted	
+section-given/locals-tricky.l4	46	refuted	
+section-given/locals-tricky.l4	48	proved, says nothing	does not test them
+section-given/locals-tricky.l4	50	proved, says nothing	does not test them
+section-given/locals.l4	about	WHERE and LET locals with no inputs, one reading another, are proved
+section-given/locals.l4	14	proved	
+section-given/locals.l4	17	proved, says nothing	does not test them
+section-given/locals.l4	20	refuted	
+section-given/nested-deep.l4	about	the evaluator is asked at values of a record nested three deep
+section-given/nested-deep.l4	17	proved	
+section-given/no-values.l4	about	a type with no values is not reported as proved
+section-given/no-values.l4	12	unknown	contains itself and has no other form
+section-given/novalue-field.l4	about	a field whose type has no values is refused as unknown
+section-given/novalue-field.l4	18	unknown	contains itself and has no other form
+section-given/numbers.l4	about	claims over NUMBER are proved, refuted, or left to the evaluator
+section-given/numbers.l4	12	proved	
+section-given/numbers.l4	15	proved	
+section-given/numbers.l4	18	proved	
+section-given/numbers.l4	22	refuted	
+section-given/numbers.l4	25	refuted	
+section-given/numbers.l4	28	holds	
+section-given/operators.l4	about	MODULO, CEILING, FLOOR, percentages and ROUND agree with the evaluator
+section-given/operators.l4	10	proved	
+section-given/operators.l4	12	refuted	
+section-given/operators.l4	14	proved	
+section-given/operators.l4	16	refuted	
+section-given/operators.l4	18	proved	
+section-given/operators.l4	19	proved	
+section-given/operators.l4	20	proved	
+section-given/operators.l4	21	proved	
+section-given/operators.l4	23	refuted	
+section-given/operators.l4	24	refuted	
+section-given/operators.l4	26	proved	
+section-given/operators.l4	27	proved	
+section-given/operators.l4	29	proved	
+section-given/operators.l4	31	proved	
+section-given/out-of-fragment.l4	about	a claim over a text is answered
+section-given/out-of-fragment.l4	6	refuted	
+section-given/parts.l4	about	claims about the month arithmetic of the calendar are proved and refuted where they should be
+section-given/parts.l4	10	proved	
+section-given/parts.l4	12	refuted	
+section-given/parts.l4	21	refuted	
+section-given/parts.l4	23	proved	
+section-given/parts.l4	43	refuted	
+section-given/parts.l4	44	proved	
+section-given/parts.l4	65	refuted	
+section-given/parts.l4	86	proved	
+section-given/parts.l4	88	proved	
+section-given/raises.l4	about	a counterexample is reported where the assertion raises
+section-given/raises.l4	9	refuted	
+section-given/records.l4	about	a CONSIDER over an enumeration and a record's fields are read
+section-given/records.l4	19	proved, says nothing	does not test them
+section-given/records.l4	22	refuted	
+section-given/recursive-type.l4	about	claims over a type that holds itself are answered
+section-given/recursive-type.l4	20	proved	
+section-given/recursive-type.l4	22	refuted	
+section-given/refuse-exit.l4	about	a REFUSE that the evaluator decided is reported as refused
+section-given/refuse-exit.l4	8	refused	this case is not modelled
+section-given/refuse.l4	about	a rule that REFUSEs below a threshold is reported as refused or partial, never as proved for all years
+section-given/refuse.l4	17	refused	this schedule is not encoded for years before 2000
+section-given/refuse.l4	18	holds	
+section-given/refuse.l4	19	partial	this schedule is not encoded for years before 2000
+section-given/rounding.l4	about	rounding down is proved right on both sides of zero
+section-given/rounding.l4	28	proved	
+section-given/rounding.l4	31	refuted	
+section-given/rounding.l4	34	proved	
+section-given/rounding.l4	37	refuted	
+section-given/rounding.l4	40	proved	
+section-given/rounding.l4	43	refuted	
+section-given/rounding.l4	46	proved	
+section-given/rounding.l4	49	refuted	
+section-given/rounds.l4	about	ROUNDs inside ROUNDs, and locals that are ROUNDs of one another, are proved
+section-given/rounds.l4	30	proved	
+section-given/rounds.l4	31	proved	
+section-given/rounds.l4	33	refuted	
+section-given/same-field/main.l4	about	two imported types of one name, each with a field of one name, are kept apart
+section-given/same-field/main.l4	11	refuted	
+section-given/same-field/one.l4	about	is imported by same-field/main.l4 and claims nothing of its own
+section-given/same-field/two.l4	about	is imported by same-field/main.l4 and claims nothing of its own
+section-given/same-line.l4	about	two assertions on one source line each get an answer
+section-given/same-line.l4	6	refuted	
+section-given/same-line.l4	6	refuted	
+section-given/sample-bigarm.l4	about	constructors too large for a sample value are named where the check stops
+section-given/sample-bigarm.l4	77	proved	
+section-given/sample-bigarm.l4	79	unknown	the solver ran out of
+section-given/sample-budget-arm.l4	about	the second option of a choice is tried when the first holds a huge record
+section-given/sample-budget-arm.l4	82	refuted	
+section-given/sample-budget-arm.l4	83	proved	
+section-given/sample-ctors.l4	about	huge options are not each tried, and those not used are named
+section-given/sample-ctors.l4	93	proved	
+section-given/sample-deep.l4	about	a number held three records deep is tried at more than one value
+section-given/sample-deep.l4	10	refuted	
+section-given/sample-deep.l4	11	refuted	
+section-given/sample-diagonal.l4	about	two inputs are not given the same value at every sample point
+section-given/sample-diagonal.l4	9	refuted	
+section-given/sample-equal-inputs.l4	about	two inputs are also tried at equal values
+section-given/sample-equal-inputs.l4	14	refuted	
+section-given/sample-equal-inputs.l4	16	refuted	
+section-given/sample-equal-inputs.l4	18	refuted	
+section-given/sample-equal-inputs.l4	21	proved	
+section-given/sample-equal-inputs.l4	25	proved	
+section-given/sample-first-literal.l4	about	the second input gets the smallest number the rule writes
+section-given/sample-first-literal.l4	10	refuted	
+section-given/sample-literals.l4	about	every number the rule mentions is tried
+section-given/sample-literals.l4	9	refuted	
+section-given/sample-many-literals.l4	about	a half and the largest of many numbers a rule writes are tried
+section-given/sample-many-literals.l4	11	refuted	
+section-given/sample-many-literals.l4	12	refuted	
+section-given/sample-options.l4	about	the second option of a choice is tried before the first has a second value
+section-given/sample-options.l4	16	refuted	
+section-given/sample-records-bare.l4	about	a falsehood that needs two choices of one record to agree is found
+section-given/sample-records-bare.l4	15	refuted	
+section-given/sample-records.l4	about	falsehoods that need two fields of one record to meet are found
+section-given/sample-records.l4	37	refuted	
+section-given/sample-records.l4	38	refuted	
+section-given/sample-records.l4	39	refuted	
+section-given/sample-records.l4	40	refuted	
+section-given/sample-records.l4	41	refuted	
+section-given/sample-upper-literal.l4	about	the largest of many numbers written over two inputs or a choice is found
+section-given/sample-upper-literal.l4	24	refuted	
+section-given/sample-upper-literal.l4	25	refuted	
+section-given/sample-upper-literal.l4	26	refuted	
+section-given/sample-wide.l4	about	records of about a hundred thousand parts are sampled at only a few points
+section-given/sample-wide.l4	60	proved	
+section-given/second-fails.l4	about	a negative counterexample is found and reported as refuted
+section-given/second-fails.l4	6	refuted	
+section-given/second-holds.l4	about	a true claim over NUMBER is proved
+section-given/second-holds.l4	6	proved	
+section-given/second-mixed.l4	about	three claims in one run each get their own answer
+section-given/second-mixed.l4	6	proved	
+section-given/second-mixed.l4	7	proved	
+section-given/second-mixed.l4	8	proved	
+section-given/strict-rule-false.l4	about	a record read whole must not turn a claim the wrong way
+section-given/strict-rule-false.l4	19	refuted	
+section-given/strict-rule-false.l4	22	proved	
+section-given/twin-model.l4	about	a record whose two fields hold equal values gets a counterexample
+section-given/twin-model.l4	16	refuted	
+section-given/wide-equals.l4	about	two records nested twenty deep are given up for their size, in plain words
+section-given/wide-equals.l4	80	unknown	could check the proof at no point
+section-given/wide-equals.l4	81	unknown	could check the proof at no point
+prove/dates-add-months-input.l4	about	add months of an input number of months is proved
+prove/dates-add-months-input.l4	13	proved	
+prove/dates-calendar.l4	about	dates with no bound on the year are proved and refuted, and the evaluator agrees
+prove/dates-calendar.l4	13	refuted	d = 29 February 0
+prove/dates-calendar.l4	16	proved	
+prove/dates-calendar.l4	19	proved	
+prove/dates-calendar.l4	22	proved	
+prove/dates-calendar.l4	25	refuted	
+prove/dates-calendar.l4	28	proved	
+prove/dates-calendar.l4	31	proved	
+prove/dates-calendar.l4	35	refuted	the assertion raises there: DATE_FROM_DMY produced an invalid date from day=30, month=2
+prove/dates-calendar.l4	39	refuted	the assertion raises there: DATE_FROM_DMY expects integer year
+prove/dates-calendar.l4	42	proved	
+prove/dates-calendar.l4	45	refuted	the assertion raises there: DATE_FROM_DMY produced an invalid date from day=29, month=2
+prove/dates-calendar.l4	55	proved	
+prove/dates-calendar.l4	58	refuted	DATE_FROM_DMY expects integer year
+prove/dates-cfr.l4	about	no date lies on or after 31 December 1982 and before 31 December 1963
+prove/dates-cfr.l4	9	proved	
+prove/dates-cfr.l4	12	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	about	day-number arithmetic is proved and refuted, and a point where YMD refuses is not counted as either
+prove/dates-day-arithmetic.l4	48	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	51	proved	
+prove/dates-day-arithmetic.l4	54	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	56	proved	
+prove/dates-day-arithmetic.l4	59	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	61	proved	
+prove/dates-day-arithmetic.l4	64	proved	
+prove/dates-day-arithmetic.l4	66	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	69	proved	
+prove/dates-day-arithmetic.l4	71	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	74	proved	
+prove/dates-day-arithmetic.l4	76	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	79	proved	
+prove/dates-day-arithmetic.l4	81	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	84	proved	
+prove/dates-day-arithmetic.l4	86	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	89	proved	
+prove/dates-day-arithmetic.l4	91	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	94	proved	
+prove/dates-day-arithmetic.l4	96	proved	
+prove/dates-day-arithmetic.l4	98	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	101	proved	
+prove/dates-day-arithmetic.l4	103	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	106	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	109	proved	
+prove/dates-day-arithmetic.l4	111	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	114	proved	
+prove/dates-day-arithmetic.l4	116	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	119	partial	REFUSE: YMD: that month has no such day in that year
+prove/dates-day-arithmetic.l4	125	proved, says nothing	says nothing about the rules
+prove/dates-day-arithmetic.l4	128	proved	
+prove/dates-day-arithmetic.l4	131	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	134	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	137	proved	
+prove/dates-day-arithmetic.l4	140	proved	
+prove/dates-day-arithmetic.l4	143	proved	
+prove/dates-day-arithmetic.l4	146	refuted	the assertion is FALSE there
+prove/dates-day-arithmetic.l4	149	proved	
+prove/dates-day-numbers-evaluated.l4	about	fixed dates and day numbers are decided by the evaluator
+prove/dates-day-numbers-evaluated.l4	7	holds	
+prove/dates-day-numbers-evaluated.l4	10	holds	
+prove/dates-day-numbers-evaluated.l4	13	holds	
+prove/dates-day-numbers-evaluated.l4	16	holds	
+prove/dates-day-numbers-evaluated.l4	19	holds	
+prove/dates-day-numbers-evaluated.l4	22	holds	
+prove/dates-day-numbers-evaluated.l4	25	holds	
+prove/dates-day-numbers-evaluated.l4	28	holds	
+prove/dates-day-numbers-evaluated.l4	31	holds	
+prove/dates-day-numbers-evaluated.l4	34	holds	
+prove/dates-day-numbers-evaluated.l4	37	holds	
+prove/dates-day-numbers-evaluated.l4	40	holds	
+prove/dates-day-numbers-evaluated.l4	43	holds	
+prove/dates-day-numbers-evaluated.l4	46	holds	
+prove/dates-day-numbers-evaluated.l4	49	holds	
+prove/dates-day-numbers-evaluated.l4	52	holds	
+prove/dates-day-numbers-evaluated.l4	55	holds	
+prove/dates-day-numbers-evaluated.l4	58	holds	
+prove/dates-day-numbers-evaluated.l4	61	holds	
+prove/dates-day-numbers-evaluated.l4	64	holds	
+prove/dates-day-numbers-evaluated.l4	67	holds	
+prove/dates-day-numbers-evaluated.l4	70	holds	
+prove/dates-day-numbers-evaluated.l4	73	holds	
+prove/dates-day-numbers-evaluated.l4	76	holds	
+prove/dates-day-numbers-evaluated.l4	79	holds	
+prove/dates-day-numbers-evaluated.l4	82	holds	
+prove/dates-day-numbers-evaluated.l4	85	holds	
+prove/dates-day-numbers-evaluated.l4	88	holds	
+prove/dates-day-numbers-evaluated.l4	91	holds	
+prove/dates-day-numbers-evaluated.l4	94	holds	
+prove/dates-day-numbers-evaluated.l4	97	holds	
+prove/dates-day-numbers-evaluated.l4	100	holds	
+prove/dates-day-numbers-evaluated.l4	103	holds	
+prove/dates-day-numbers-evaluated.l4	106	holds	
+prove/dates-day-numbers-evaluated.l4	109	holds	
+prove/dates-day-numbers-evaluated.l4	117	holds	
+prove/dates-day-numbers-evaluated.l4	120	holds	
+prove/dates-day-numbers-evaluated.l4	123	holds	
+prove/dates-day-numbers-evaluated.l4	126	holds	
+prove/dates-day-numbers-evaluated.l4	129	holds	
+prove/dates-day-numbers.l4	about	a day number read as the evaluator reads it is proved, and that value plus one refuted
+prove/dates-day-numbers.l4	26	proved	
+prove/dates-day-numbers.l4	27	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	30	proved	
+prove/dates-day-numbers.l4	31	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	34	proved	
+prove/dates-day-numbers.l4	35	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	38	proved	
+prove/dates-day-numbers.l4	39	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	42	proved	
+prove/dates-day-numbers.l4	43	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	46	proved	
+prove/dates-day-numbers.l4	47	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	50	proved	
+prove/dates-day-numbers.l4	51	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	54	proved	
+prove/dates-day-numbers.l4	55	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	58	proved	
+prove/dates-day-numbers.l4	59	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	62	proved	
+prove/dates-day-numbers.l4	63	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	66	proved	
+prove/dates-day-numbers.l4	67	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	70	proved	
+prove/dates-day-numbers.l4	71	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	74	proved	
+prove/dates-day-numbers.l4	75	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	78	proved	
+prove/dates-day-numbers.l4	79	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	82	proved	
+prove/dates-day-numbers.l4	83	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	86	proved	
+prove/dates-day-numbers.l4	87	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	90	proved	
+prove/dates-day-numbers.l4	91	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	94	proved	
+prove/dates-day-numbers.l4	95	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	98	proved	
+prove/dates-day-numbers.l4	99	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	102	proved	
+prove/dates-day-numbers.l4	103	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	106	proved	
+prove/dates-day-numbers.l4	107	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	110	proved	
+prove/dates-day-numbers.l4	111	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	114	proved	
+prove/dates-day-numbers.l4	115	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	118	proved	
+prove/dates-day-numbers.l4	119	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	122	proved	
+prove/dates-day-numbers.l4	123	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	126	proved	
+prove/dates-day-numbers.l4	127	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	130	proved	
+prove/dates-day-numbers.l4	131	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	134	proved	
+prove/dates-day-numbers.l4	135	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	138	proved	
+prove/dates-day-numbers.l4	139	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	142	proved	
+prove/dates-day-numbers.l4	143	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	146	proved	
+prove/dates-day-numbers.l4	147	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	150	proved	
+prove/dates-day-numbers.l4	151	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	154	proved	
+prove/dates-day-numbers.l4	155	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	158	proved	
+prove/dates-day-numbers.l4	159	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	162	proved	
+prove/dates-day-numbers.l4	163	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	166	refuted	the assertion raises there
+prove/dates-day-numbers.l4	169	refuted	the assertion raises there
+prove/dates-day-numbers.l4	172	refuted	the assertion raises there
+prove/dates-day-numbers.l4	175	refuted	the assertion raises there
+prove/dates-day-numbers.l4	178	partial	YMD: that month has no such day in that year
+prove/dates-day-numbers.l4	181	partial	YMD: the month is not a whole number from 1 to 12
+prove/dates-day-numbers.l4	193	proved	
+prove/dates-day-numbers.l4	194	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	197	proved	
+prove/dates-day-numbers.l4	198	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	201	proved	
+prove/dates-day-numbers.l4	202	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	205	proved	
+prove/dates-day-numbers.l4	206	refuted	the assertion is FALSE there
+prove/dates-day-numbers.l4	209	proved	
+prove/dates-day-numbers.l4	210	refuted	the assertion is FALSE there
+prove/dates-int-arithmetic.l4	about	FLOOR and MODULO by a whole number over dates keep their values and raises
+prove/dates-int-arithmetic.l4	15	proved	
+prove/dates-int-arithmetic.l4	18	proved	
+prove/dates-int-arithmetic.l4	21	proved	
+prove/dates-int-arithmetic.l4	24	proved	
+prove/dates-int-arithmetic.l4	27	proved	
+prove/dates-int-arithmetic.l4	30	refuted	fractional number
+prove/dates-int-arithmetic.l4	33	refuted	
+prove/dates-many-calls.l4	about	four and five calls of a rule around DATE_FROM_SERIAL are kept apart
+prove/dates-many-calls.l4	16	proved	
+prove/dates-many-calls.l4	19	refuted	the assertion is FALSE there
+prove/dates-many-calls.l4	22	refuted	the assertion is FALSE there
+prove/dates-many-calls.l4	25	proved	
+prove/dates-order.l4	about	the order of dates is the order of day numbers
+prove/dates-order.l4	14	proved	
+prove/dates-order.l4	17	proved	tried at 64 points
+prove/dates-order.l4	20	proved	
+prove/dates-order.l4	23	proved	
+prove/dates-order.l4	26	proved	
+prove/dates-order.l4	29	refuted	the assertion is FALSE there
+prove/dates-order.l4	32	refuted	the assertion is FALSE there
+prove/dates-order.l4	35	proved	
+prove/dates-order.l4	38	proved	
+prove/dates-order.l4	41	proved	
+prove/dates-order.l4	44	refuted	the assertion is FALSE there
+prove/dates-order.l4	49	proved	
+prove/dates-order.l4	53	proved	
+prove/dates-own-daydate/annobracket.l4	about	a copy of Date with brackets in an annotation is answered by its own text
+prove/dates-own-daydate/annobracket.l4	7	proved	
+prove/dates-own-daydate/assumed.l4	about	a copy of Date with a definition standing in for another is judged by what it says
+prove/dates-own-daydate/assumed.l4	7	proved	
+prove/dates-own-daydate/brackets.l4	about	a bracket in one name and another in another do not hide what lies between
+prove/dates-own-daydate/brackets.l4	8	refuted	
+prove/dates-own-daydate/capture.l4	about	a copy whose local is written y _ is not taken for the library
+prove/dates-own-daydate/capture.l4	10	refuted	
+prove/dates-own-daydate/capturefaithful.l4	about	a copy whose reading of a name is a section GIVEN is not taken for the library
+prove/dates-own-daydate/capturefaithful.l4	9	proved	
+prove/dates-own-daydate/capturemonths.l4	about	a months copy whose reading of a name is a section GIVEN is refuted as it evaluates
+prove/dates-own-daydate/capturemonths.l4	11	refuted	
+prove/dates-own-daydate/capturemonthsfaithful.l4	about	a faithful months copy with a section GIVEN reading is proved
+prove/dates-own-daydate/capturemonthsfaithful.l4	10	pending	proved
+prove/dates-own-daydate/dmy.l4	about	a Date that does not reach the recursive rule is read as written
+prove/dates-own-daydate/dmy.l4	10	proved	
+prove/dates-own-daydate/dmy.l4	13	refuted	the assertion is FALSE there
+prove/dates-own-daydate/dmy.l4	16	refuted	DATE_FROM_DMY produced an invalid date from day=31, month=4
+prove/dates-own-daydate/edited.l4	about	a changed copy of the Date definition is judged by what it says
+prove/dates-own-daydate/edited.l4	7	proved	
+prove/dates-own-daydate/libpath.l4	about	a claim over the library Date is answered
+prove/dates-own-daydate/libpath.l4	10	proved	
+prove/dates-own-daydate/own3.l4	about	a Date of one's own that does not reach the recursive rule is read as written
+prove/dates-own-daydate/own3.l4	14	proved	
+prove/dates-own-daydate/own3.l4	17	refuted	the assertion is FALSE there
+prove/dates-own-daydate/own3.l4	20	refuted	DATE_FROM_DMY produced an invalid date from day=31, month=4
+prove/dates-own-daydate/same.l4	about	a faithful copy of Date is proved and refuted like the library one
+prove/dates-own-daydate/same.l4	7	proved	
+prove/dates-own-daydate/same.l4	9	refuted	
+prove/dates-records.l4	about	dates held two deep in a record or an option of a choice are real dates
+prove/dates-records.l4	39	proved	
+prove/dates-records.l4	42	refuted	the assertion is FALSE there
+prove/dates-records.l4	45	proved, says nothing	does not test them
+prove/dates-records.l4	48	refuted	the assertion is FALSE there
+prove/dates-records.l4	51	proved	
+prove/dates-refused.l4	about	claims that read the clock, a date in a type that holds itself, a time or a text read as a date are answered as the evaluator answers them
+prove/dates-refused.l4	36	refuted	
+prove/dates-refused.l4	39	refuted	
+prove/dates-refused.l4	42	unknown	no solver can work out: no solver can work out `DATEVALUE`
+prove/dates-refused.l4	45	refuted	
+prove/dates-refused.l4	48	proved	
+prove/dates-refused.l4	51	proved	
+prove/dates-refused.l4	55	refuted	
+prove/dates-s120.l4	about	whether until includes the day matters, and add months keeps what it should
+prove/dates-s120.l4	27	refuted	the assertion is FALSE there
+prove/dates-s120.l4	30	proved	
+prove/dates-s120.l4	33	proved	
+prove/dates-s120.l4	36	proved	
+prove/dates-s120.l4	39	proved	
+prove/dates-s120.l4	42	proved	
+prove/dates-s2.l4	about	the next Fourth of July falls in the right year, and two admissions can differ
+prove/dates-s2.l4	28	proved	
+prove/dates-s2.l4	31	proved	
+prove/dates-s2.l4	34	refuted	the assertion is FALSE there
+prove/dates-wrap.l4	about	a day or month too large for a machine number is refuted, not wrapped
+prove/dates-wrap.l4	13	refuted	DATE_FROM_DMY produced an invalid date
+prove/dates-wrap.l4	16	refuted	DATE_FROM_DMY produced an invalid date
+prove/dates-wrap.l4	19	refuted	DATE_FROM_DMY produced an invalid date
+prove/dates-wrap.l4	22	proved	
+prove/json-same-name.l4	about	two inputs of one name are both kept in a counterexample
+prove/json-same-name.l4	14	refuted	
+prove/maybe-coverage.l4	about	claims nothing for l4 prove: it has no #ASSERT
+prove/maybe.l4	about	claims over MAYBE of numbers, dates, choices and records are proved and refuted
+prove/maybe.l4	118	proved	tried at 64 points
+prove/maybe.l4	119	refuted	the assertion is FALSE there
+prove/maybe.l4	120	proved	tried at
+prove/maybe.l4	121	proved	tried at
+prove/maybe.l4	123	refuted	m = JUST OF 0 | the evaluator found this one: the assertion is FALSE there
+prove/maybe.l4	124	refuted	m = NOTHING | the evaluator found this one: the assertion is FALSE there
+prove/maybe.l4	125	proved	tried at
+prove/maybe.l4	126	proved	tried at
+prove/maybe.l4	127	refuted	m = NOTHING | the evaluator found this one: the assertion raises there
+prove/maybe.l4	128	proved	tried at
+prove/maybe.l4	130	refuted	i = JUST OF (Item OF -0.5, red) | the evaluator found this one: the assertion is FALSE there
+prove/maybe.l4	131	proved	tried at
+prove/maybe.l4	132	proved	tried at
+prove/maybe.l4	133	refuted	the assertion is FALSE there
+prove/maybe.l4	135	refuted	the assertion is FALSE there
+prove/maybe.l4	136	proved	tried at
+prove/maybe.l4	137	proved	
+prove/maybe.l4	139	proved	tried at
+prove/maybe.l4	140	refuted	the assertion is FALSE there
+prove/maybe.l4	141	proved	tried at
+prove/maybe.l4	143	partial	negative inside a JUST
+prove/maybe.l4	144	proved	tried at
+prove/maybe.l4	145	partial	no maybe for a negative
+prove/maybe.l4	146	proved	tried at
+prove/maybe.l4	148	proved	tried at
+prove/maybe.l4	149	proved	tried at
+prove/maybe.l4	150	proved	tried at
+prove/maybe.l4	151	refuted	the assertion is FALSE there
+prove/maybe.l4	152	proved	tried at
+prove/maybe.l4	154	proved	tried at
+prove/maybe.l4	155	proved	tried at
+prove/maybe.l4	158	proved	tried at
+prove/parametric-coverage.l4	about	claims nothing for l4 prove: it has no #ASSERT
+prove/parametric-loop.l4	about	a type that takes parameters and holds itself is named with its arguments
+prove/parametric-loop.l4	11	unknown	`Loop OF NUMBER` contains itself and has no other form
+prove/parametric-loop.l4	12	unknown	`Loop OF (MAYBE BOOLEAN)` contains itself and has no other form
+prove/parametric-refused.l4	about	a constructor and a rule over a list whose type arguments the call does not say are answered
+prove/parametric-refused.l4	20	proved	
+prove/parametric-refused.l4	21	proved	
+prove/parametric.l4	about	each instance of a type that takes parameters is proved and refuted over
+prove/parametric.l4	97	proved	tried at
+prove/parametric.l4	98	refuted	p = Pair OF 0, TRUE, q = Pair OF TRUE, 0.5 | the evaluator found this one: the assertion is FALSE there
+prove/parametric.l4	99	proved	tried at
+prove/parametric.l4	100	refuted	the assertion is FALSE there
+prove/parametric.l4	101	proved	tried at
+prove/parametric.l4	102	proved	tried at
+prove/parametric.l4	103	proved	tried at
+prove/parametric.l4	104	refuted	the assertion is FALSE there
+prove/parametric.l4	105	proved	tried at
+prove/parametric.l4	106	refuted	the assertion is FALSE there
+prove/parametric.l4	107	proved	tried at
+prove/parametric.l4	108	proved	tried at
+prove/parametric.l4	109	proved	tried at
+prove/parametric.l4	110	proved	tried at
+prove/parametric.l4	111	partial	no option below 0
+prove/parametric.l4	112	proved	tried at
+prove/parametric.l4	113	refuted	the assertion is FALSE there
+prove/parametric.l4	114	proved	tried at
+prove/parametric.l4	115	unknown	ever larger parameters
+prove/parametric.l4	116	proved	
+prove/parametric.l4	117	proved	tried at
+prove/placeholder-deep22.l4	about	a REFUSE of a record nested twenty-two deep is not decided
+prove/placeholder-deep22.l4	106	partial	REFUSE: nested
+prove/polymorphic-coverage.l4	about	claims nothing for l4 prove: it has no #ASSERT
+prove/polymorphic.l4	about	a rule of any type is read at each type that a call gives it
+prove/polymorphic.l4	51	proved	tried at
+prove/polymorphic.l4	52	refuted	the assertion is FALSE there
+prove/polymorphic.l4	53	proved	tried at
+prove/polymorphic.l4	54	proved	tried at
+prove/polymorphic.l4	55	refuted	the assertion is FALSE there
+prove/polymorphic.l4	56	proved	tried at
+prove/polymorphic.l4	57	proved	tried at
+prove/polymorphic.l4	58	proved	tried at
+prove/polymorphic.l4	59	proved	tried at
+prove/polymorphic.l4	60	partial	no default for NOTHING
+prove/polymorphic.l4	61	proved	tried at
+prove/polymorphic.l4	62	proved	
+prove/premises-irrational.l4	about	a proof stands when the solver's point cannot be given to the evaluator
+prove/premises-irrational.l4	7	proved	
+prove/premises-replay.l4	about	an input the premises do not read is filled and the claim checked there
+prove/premises-replay.l4	9	proved	
+prove/premises-replay.l4	13	refuted	
+prove/rates-rebate-buggy.l4	about	the rates rebate over its ceiling is refuted
+prove/rates-rebate-buggy.l4	63	holds	the evaluator found it TRUE
+prove/rates-rebate-buggy.l4	67	holds	
+prove/rates-rebate-buggy.l4	77	refuted	the assertion is FALSE there
+prove/rates-rebate-buggy.l4	81	refuted	the assertion is FALSE there
+prove/rates-rebate-fixed.l4	about	the clamped rates rebate passes the same claims, monotonicity in income among them
+prove/rates-rebate-fixed.l4	74	holds	the evaluator found it TRUE
+prove/rates-rebate-fixed.l4	78	holds	
+prove/rates-rebate-fixed.l4	89	proved	
+prove/rates-rebate-fixed.l4	93	proved	
+prove/rates-rebate-fixed.l4	99	proved	
+prove/rates-rebate-no-floor.l4	about	both rates rebate forms are monotonic, so only the ceiling finds the bug
+prove/rates-rebate-no-floor.l4	75	proved	
+prove/rates-rebate-no-floor.l4	78	proved	
+prove/rates-rebate-no-floor.l4	81	refuted	the assertion is FALSE there
+prove/rates-rebate-no-floor.l4	84	proved	
+prove/record-read-whole.l4	about	a record a rule returns or is given, read in part, is answered as the evaluator answers it
+prove/record-read-whole.l4	34	proved	
+prove/record-read-whole.l4	35	proved	
+prove/record-read-whole.l4	36	proved	
+prove/record-read-whole.l4	37	proved	
+prove/record-read-whole.l4	38	proved	
+prove/record-read-whole.l4	39	proved	
+prove/refuse-coverage.l4	about	claims nothing for l4 prove: it has no #ASSERT
+prove/refuse-fields.l4	about	the fields of a record an arm builds are kept where the other arm is a REFUSE
+prove/refuse-fields.l4	74	proved	tried at
+prove/refuse-fields.l4	75	proved	tried at
+prove/refuse-fields.l4	76	proved	tried at
+prove/refuse-fields.l4	77	proved	tried at
+prove/refuse-fields.l4	78	proved	tried at
+prove/refuse-fields.l4	79	proved	tried at
+prove/refuse-fields.l4	80	proved	tried at
+prove/refuse-fields.l4	81	proved	tried at
+prove/refuse-fields.l4	82	proved	tried at
+prove/refuse-fields.l4	83	partial	where the rules REFUSE: negative
+prove/refuse-fields.l4	84	partial	where the rules REFUSE: negative
+prove/refuse-fields.l4	85	refuted	
+prove/refuse-imported/main.l4	about	a point at which a rule of an imported file refuses is not claimed as proved
+prove/refuse-imported/main.l4	10	partial	no such date
+prove/refuse-imported/main.l4	12	proved	
+prove/refuse-imported/numbers.l4	about	a REFUSE two levels down, and in an imported rule, is reported
+prove/refuse-imported/numbers.l4	21	partial	level one has no answer below 0
+prove/refuse-imported/numbers.l4	22	proved	
+prove/refuse-imported/numbers.l4	23	refuted	the assertion is FALSE there
+prove/refuse-imported/numbers.l4	25	partial	the library has no root of a number below 0
+prove/refuse-imported/numbers.l4	26	proved	
+prove/refuse-imported/numbers.l4	27	refuted	the assertion is FALSE there
+prove/refuse-imported/numbers.l4	29	partial	the library has no pair of a number below 0
+prove/refuse-imported/numbers.l4	30	proved	
+prove/refuse-imported/numbers.l4	31	refuted	the assertion is FALSE there
+prove/refuse-in-file.l4	about	each shape of a refusing rule is partial where the refusal is reached and proved where not
+prove/refuse-in-file.l4	31	partial	no such date
+prove/refuse-in-file.l4	33	partial	no such date for this n
+prove/refuse-in-file.l4	35	proved	
+prove/refuse-in-file.l4	37	partial	no number
+prove/refuse-in-file.l4	39	proved	
+prove/refuse-local-chain.l4	about	long chains of locals of a type that only the claim tells are read
+prove/refuse-local-chain.l4	12	proved, says nothing	does not test them
+prove/refuse-local-chain.l4	29	proved, says nothing	does not test them
+prove/refuse-local-chain.l4	52	proved, says nothing	does not test them
+prove/refuse-local-chain.l4	85	partial	w0
+prove/refuse-local-sort.l4	about	a local that is an IF of a REFUSE and a NOTHING is read with its fixed type
+prove/refuse-local-sort.l4	38	partial	inline
+prove/refuse-local-sort.l4	39	partial	local
+prove/refuse-local-sort.l4	40	partial	let
+prove/refuse-local-sort.l4	41	proved	tried at
+prove/refuse-local-sort.l4	42	proved	tried at
+prove/refuse-local-sort.l4	43	proved, says nothing	does not test them | it holds whatever the rules say, so it does not test them | tried at
+prove/refuse-no-sort.l4	about	a REFUSE whose type nothing fixes is not claimed as proved
+prove/refuse-no-sort.l4	16	unknown	could check the proof at no point
+prove/refuse-no-sort.l4	17	unknown	could check the proof at no point
+prove/refuse-positions.l4	about	a REFUSE in each position of a rule with an input is reported where it is reached
+prove/refuse-positions.l4	89	partial	negative in an if
+prove/refuse-positions.l4	90	proved	tried at
+prove/refuse-positions.l4	91	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	93	partial	negative in a branch
+prove/refuse-positions.l4	94	proved	tried at
+prove/refuse-positions.l4	95	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	97	partial	negative in a consider
+prove/refuse-positions.l4	98	proved	tried at
+prove/refuse-positions.l4	99	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	101	partial	negative in a where
+prove/refuse-positions.l4	102	proved	tried at
+prove/refuse-positions.l4	103	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	105	partial	negative in a let
+prove/refuse-positions.l4	106	proved	tried at
+prove/refuse-positions.l4	107	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	109	partial	negative in an operand
+prove/refuse-positions.l4	110	proved	tried at
+prove/refuse-positions.l4	111	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	113	partial	negative in an argument
+prove/refuse-positions.l4	114	proved	tried at
+prove/refuse-positions.l4	115	refuted	the assertion is FALSE there
+prove/refuse-positions.l4	117	unknown	could check the proof at no point: the rules REFUSE at every value tried: never answers
+prove/refuse-positions.l4	118	proved, says nothing	says nothing about the rules
+prove/refuse-positions.l4	120	proved	tried at
+prove/refuse-positions.l4	121	proved	tried at
+prove/refuse-positions.l4	122	proved, says nothing	does not test them | it holds whatever the rules say, so it does not test them | tried at
+prove/refuse-positions.l4	123	proved	tried at
+prove/refuse-positions.l4	124	proved	tried at
+prove/refuse-sorts.l4	about	a REFUSE of each kind of value is reported where it is reached
+prove/refuse-sorts.l4	47	partial	no boolean below 0
+prove/refuse-sorts.l4	48	proved, says nothing	does not test them
+prove/refuse-sorts.l4	49	proved	
+prove/refuse-sorts.l4	50	refuted	the assertion is FALSE there
+prove/refuse-sorts.l4	52	partial	no date below 0
+prove/refuse-sorts.l4	53	proved	
+prove/refuse-sorts.l4	54	refuted	the assertion is FALSE there
+prove/refuse-sorts.l4	56	partial	no colour below 0
+prove/refuse-sorts.l4	57	proved	
+prove/refuse-sorts.l4	58	refuted	the assertion is FALSE there
+prove/refuse-sorts.l4	60	partial	no item below 0
+prove/refuse-sorts.l4	61	proved	
+prove/refuse-sorts.l4	62	proved	
+prove/refuse-sorts.l4	63	refuted	the assertion is FALSE there
+prove/refuse-sorts.l4	64	proved	
+prove/refuse-sorts.l4	66	partial	no tree below 0
+prove/refuse-sorts.l4	67	proved	
+prove/refuse-sorts.l4	68	refuted	the assertion is FALSE there
+prove/vacuous.l4	about	a claim whose premises no input satisfies says nothing
+prove/vacuous.l4	14	proved	never make its condition TRUE
+prove/vacuous.l4	17	proved	never make its condition TRUE
+prove/vacuous.l4	20	proved	
+prove/vacuous.l4	23	proved	
+prove/vacuous.l4	26	proved	tried at
+prove/vacuous.l4	29	proved, says nothing	

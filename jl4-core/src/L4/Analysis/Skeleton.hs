@@ -31,8 +31,13 @@ module L4.Analysis.Skeleton
   ( -- * The skeleton
     Node (..)
   , Skel (..)
+  , Part
+  , Piece (..)
+  , nodePart
+  , writtenPart
+  , lookFor
   , Atom (..)
-  , AtomKey
+  , AtomKey (..)
   , SkelOptions (..)
   , skeletonOf
   , scopeAtoms
@@ -55,7 +60,7 @@ import Control.Applicative ((<|>))
 import Optics (gplate, toListOf)
 
 import L4.Annotation
-import L4.Desugar (carameliseExpr)
+import L4.Desugar (carameliseExprByUnique)
 import L4.Lexer (PosToken (..), TokenType (..), TSymbols (..), TKeywords (..))
 import L4.Parser.SrcSpan (SrcPos, SrcRange (..))
 import L4.Print (prettyLayout)
@@ -73,9 +78,71 @@ import qualified L4.Viz.GuardedRows as GR
 -- negation of an earlier guard that a row of a guarded chain carries, a
 -- connective 'Transform.simplify' builds) has no start.
 data Node = Node
-  { start :: !(Maybe SrcPos)
-  , skel  :: !Skel
+  { start  :: !(Maybe SrcPos)
+  , origin :: !(Maybe SrcPos)
+    -- ^ for a copy of a guard, which nobody wrote there, the start of the guard
+  , part   :: !(Maybe Piece)
+    -- ^ the piece of the source it is, or is a copy of
+  , look   :: !(Maybe SrcPos)
+    -- ^ where a reader finds it: 'start'; for a row, where the row starts; for
+    -- the guard of a row, in that row, where the guard is written; for the
+    -- negation of an earlier guard, nowhere
+  , skel   :: !Skel
   }
+
+-- | A piece of the source, by which an expression and the copies of it that
+-- putting the local definitions in place makes are known: where its text
+-- starts, and its extent, which tells it from its own first part. The NOT that
+-- an @UNLESS@ stands for has no text of its own, so it is told from what is
+-- under it by how many such it is.
+type Part = (SrcPos, SrcRange, Int)
+
+-- | An expression, or the answer of one row of a chain, by the chain and the row
+-- ('GR.mapAnswer'): without its answer a row adds nothing. The answer's own text
+-- does not do, since a definition that is named there can be named elsewhere.
+data Piece = Whole !Part | AnswerOf !Part !Int
+  deriving stock (Eq, Ord, Show)
+
+-- | The piece of the source a node stands for, and whether it is TRUE where that
+-- is, or FALSE: a NOT that the reading made stands for what is under it.
+nodePart :: Node -> Maybe (Piece, Bool)
+nodePart n = case (n.part, n.skel) of
+  (Just p, _) -> Just (p, True)
+  (_, SNot x) -> second not <$> nodePart x
+  _ -> Nothing
+
+-- | The piece of the source an expression is.
+writtenPart :: Expr Resolved -> Maybe Part
+writtenPart e = do
+  p <- writtenStart e
+  r <- rangeOf e
+  pure (p, r, case writtenPart =<< negated of
+    Just (p', r', n) | (p', r') == (p, r) -> n + 1
+    _ -> 0)
+ where
+  negated = case e of
+    Not _ x -> Just x
+    App _ n [x] | getUnique n == TC.notUnique -> Just x
+    _ -> Nothing
+
+-- | Where to look for what a node says: where it is written, or where the first of
+-- its conditions that is written there is, which may be written elsewhere in the
+-- rule too.
+lookFor :: Node -> Maybe SrcPos
+lookFor n = n.look <|> listToMaybe (looks isAtom <> looks (const True)) <|> listToMaybe (mapMaybe (.origin) leaves)
+ where
+  looks p = mapMaybe (.look) (filter p leaves)
+  isAtom l = case l.skel of
+    SAtom {} -> True
+    _ -> False
+  leaves = go n
+  go m = case m.skel of
+    SAnd xs -> concatMap go xs
+    SOr xs -> concatMap go xs
+    SNot x -> go x
+    SImplies a b -> go a <> go b
+    SConst _ -> [m]
+    SAtom _ _ -> [m]
 
 data Skel
   = SAnd [Node]
@@ -98,7 +165,8 @@ data Atom = Atom
 data AtomKey
   = KTerm !(Expr Resolved)
   | KOccurrence !Text !Int
-    -- ^ a term that performs I/O: the drawing it is in, and its occurrence
+    -- ^ a term that performs I/O or reads the ledger: the drawing it is in,
+    -- and its occurrence
   | KScoped !Text !AtomKey
     -- ^ a term that means something only in one drawing ('scopeAtoms')
   | KUnder ![LocalDecl Resolved] !AtomKey
@@ -113,6 +181,10 @@ data SkelOptions = SkelOptions
   , drawing    :: !Text
     -- ^ names this drawing in the keys of atoms that are never the same as
     -- another occurrence, so that two drawings of one rule cannot share one
+  , effectful  :: !(Expr Resolved -> Bool)
+    -- ^ does this term's value depend on when it is read (a ledger read, or a
+    -- call to a rule that makes one: 'L4.Viz.AtomKey.isEffectful')? Such a
+    -- leaf is its own atom at each occurrence, as I\/O is
   }
 
 -- | The skeleton of a BOOLEAN expression. Locals are expected to have been put
@@ -122,14 +194,15 @@ data SkelOptions = SkelOptions
 --
 -- The type checker turns each operator into a call to a builtin function
 -- (@AND@ into @__AND__@), so the expression is caramelised first, as the ladder
--- diagram does ('carameliseExpr'): its operators are operators again.
+-- diagram does ('carameliseExprByUnique'): its operators are operators again, and
+-- a rule's own definition of one is still a call to that definition.
 skeletonOf :: SkelOptions -> Expr Resolved -> Node
-skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
+skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
  where
   top :: Expr Resolved -> State Int Node
   top = \case
     Where _ e ds -> scopeUnder ds <$> top e
-    Implies _ p q -> Node Nothing <$> (SImplies <$> side p <*> side q)
+    Implies _ p q -> plain <$> (SImplies <$> side p <*> side q)
     e -> side e
 
   side e = go (if opts.normalForm then Transform.simplify e else e)
@@ -139,7 +212,9 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
   go :: Expr Resolved -> State Int Node
   go e = do
     n <- draw e
-    pure (Node (n.start <|> writtenStart e) n.skel)
+    pure case n.start of
+      Just _ -> n
+      Nothing -> n { start = writtenStart e, part = Whole <$> writtenPart e, look = writtenStart e <|> n.look }
 
   draw :: Expr Resolved -> State Int Node
   draw e = case e of
@@ -157,43 +232,48 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
       | getUnique r == TC.falseUnique -> pure (plain (SConst False))
     _ | Just rows <- GR.normaliseGuarded e
       , not (any (GR.hasEffectfulNode . fst) rows.grRows) ->
-          guarded rows
+          guarded e rows
       | otherwise -> atom e
-
-  plain = Node Nothing
 
   atom e = do
     n <- state \i -> (i, i + 1)
-    let k | GR.hasEffectfulNode e = KOccurrence opts.drawing n
+    let k | GR.hasEffectfulNode e || opts.effectful e = KOccurrence opts.drawing n
           | otherwise = atomKey e
     pure (plain (SAtom n (Atom k e (prettyLayout e))))
 
   -- Row i fires when its guard holds and no earlier guard did; the OTHERWISE,
   -- when no guard does. Each guard is read once, and every later occurrence
   -- is a copy of that reading with no place in the source, so that its atoms
-  -- are the same atoms ('copyOf').
-  guarded rows = do
+  -- are the same atoms ('copyOf'). Only the row that the guard is the guard of
+  -- is where a reader looks for it.
+  guarded e rows = do
     canonical <- traverse (go . fst) rows.grRows
-    let guardAt i = copyOf (canonical !! i)
-        negatedAt j = negateNode (guardAt j)
+    let (starts, restStarts) = GR.rowStarts (writtenStart e) e
+        -- a row that nobody wrote, as one of a rule written as clauses, is where
+        -- its answer is
+        asRow i b n = case join (listToMaybe (drop i (starts <> [restStarts]))) of
+          Just p -> n { part = (`AnswerOf` i) <$> writtenPart e, look = Just p }
+          Nothing -> n { part = Whole <$> writtenPart b, look = n.look <|> writtenStart b }
+        guardAt i = copyOf (canonical !! i)
+        negatedAt j = negateNode (unseen (guardAt j))
         prefixFor i
           | rows.grDisjoint = []
           | otherwise = map negatedAt [0 .. i - 1]
         allNegated = map negatedAt [0 .. length canonical - 1]
         row i (_, b) = case GR.literalBool b of
           Just False -> pure Nothing
-          Just True -> pure (Just (conj (prefixFor i <> [guardAt i])))
+          Just True -> pure (Just (asRow i b (conj (prefixFor i <> [guardAt i]))))
           Nothing -> do
             b' <- go b
-            pure (Just (conj (prefixFor i <> [guardAt i, b'])))
+            pure (Just (asRow i b (conj (prefixFor i <> [guardAt i, b']))))
         fallback = case rows.grOtherwise of
           Nothing -> pure Nothing
           Just b0 -> case GR.literalBool b0 of
             Just False -> pure Nothing
-            Just True -> pure (Just (if null allNegated then plain (SConst True) else conj allNegated))
+            Just True -> pure (Just (if null allNegated then plain (SConst True) else asRow (length canonical) b0 (conj allNegated)))
             Nothing -> do
               b' <- go b0
-              pure (Just (conj (allNegated <> [b'])))
+              pure (Just (asRow (length canonical) b0 (conj (allNegated <> [b']))))
     rs <- sequence (zipWith row [0 ..] rows.grRows)
     fb <- fallback
     pure case catMaybes (rs <> [fb]) of
@@ -206,18 +286,30 @@ skeletonOf opts e0 = evalState (top (carameliseExpr e0)) 0
     [x] -> x
     xs -> plain (SAnd xs)
 
-  copyOf (Node _ s) = Node Nothing case s of
-    SAnd xs -> SAnd (map copyOf xs)
-    SOr xs -> SOr (map copyOf xs)
-    SNot x -> SNot (copyOf x)
-    SImplies a b -> SImplies (copyOf a) (copyOf b)
-    other -> other
+  copyOf = everyNode \n -> n { start = Nothing, origin = n.start <|> n.origin }
+  unseen = everyNode \n -> n { look = Nothing }
+
+-- | Change every node, and nothing of its structure.
+everyNode :: (Node -> Node) -> Node -> Node
+everyNode f = go
+ where
+  go = within . f
+  within n = n { skel = case n.skel of
+    SAnd xs -> SAnd (map go xs)
+    SOr xs -> SOr (map go xs)
+    SNot x -> SNot (go x)
+    SImplies a b -> SImplies (go a) (go b)
+    other -> other }
 
 -- | A guard written @NOT x@ fails where @x@ holds: the pair cancels.
 negateNode :: Node -> Node
 negateNode n = case n.skel of
   SNot x -> x
-  _ -> Node Nothing (SNot n)
+  _ -> plain (SNot n)
+
+-- | A node the reading makes up.
+plain :: Skel -> Node
+plain = Node Nothing Nothing Nothing Nothing
 
 scanAnd :: Expr Resolved -> [Expr Resolved]
 scanAnd = \case
@@ -244,15 +336,13 @@ scanOr = \case
 scopeAtoms :: Text -> Expr Resolved -> Node -> Node
 scopeAtoms tag x = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) x ]
-  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) a.expr)
-  go (Node st sk) = Node st case sk of
-    SAnd xs -> SAnd (map go xs)
-    SOr xs -> SOr (map go xs)
-    SNot n -> SNot (go n)
-    SImplies a b -> SImplies (go a) (go b)
+  -- the names of the terms only: an annotation holds a type, and the type
+  -- checker records a declared type there as if it were bound there
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (clearAnno x) ]
+  mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) (clearAnno a.expr))
+  go = everyNode \n -> n { skel = case n.skel of
     SAtom i a | mentionsBound a -> SAtom i (Atom (KScoped tag a.key) a.expr a.label)
-    other -> other
+    other -> other }
 
 -- | Key, with the bindings of a @WHERE@ the skeleton looks through, every atom
 -- that reads one of them.
@@ -270,15 +360,11 @@ scopeUnder :: [LocalDecl Resolved] -> Node -> Node
 scopeUnder [] = id
 scopeUnder ds = go
  where
-  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) ds ]
+  bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (map clearAnno ds) ]
   canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
-  go (Node st sk) = Node st case sk of
-    SAnd xs -> SAnd (map go xs)
-    SOr xs -> SOr (map go xs)
-    SNot n -> SNot (go n)
-    SImplies a b -> SImplies (go a) (go b)
+  go = everyNode \n -> n { skel = case n.skel of
     SAtom i a | readsBound a.key -> SAtom i (Atom (KUnder canonicalDs a.key) a.expr a.label)
-    other -> other
+    other -> other }
   readsBound = any (\r -> Set.member (getUnique r) bound) . keyNames
   keyNames = \case
     KTerm e -> toListOf (gplate @Resolved) e
@@ -326,7 +412,7 @@ nodeCount budget root = go 0 [root]
 -- only as far as the budget. A row of a BRANCH counts as one node here and
 -- may be more once drawn, so this count is never more than 'nodeCount''s.
 normalFormWithin :: Int -> Expr Resolved -> Bool
-normalFormWithin budget e0 = count 0 (sides (carameliseExpr e0)) <= budget
+normalFormWithin budget e0 = count 0 (sides (carameliseExprByUnique e0)) <= budget
  where
   sides = \case
     Where _ e _ -> sides e

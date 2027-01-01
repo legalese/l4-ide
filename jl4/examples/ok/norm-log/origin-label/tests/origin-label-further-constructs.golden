@@ -52,7 +52,7 @@ origin-label-further-constructs.l4:54:1-55:15:
   Norm log:
     FATE armed SHANT Quit   [bearer=lord (as written), effective=0, observed=0, activation=1]
     FATE dropped SHANT Quit   [bearer=lord (as written), effective=3, observed=20, activation=1]
-    FATE breached   [bearer=Tenant OF &261@origin-label-further-constructs.l4, effective=3, observed=20, origin=HENCE of activation 1 (line 49), activation=-]
+    FATE breached   [bearer=Tenant OF &262@origin-label-further-constructs.l4, effective=3, observed=20, origin=HENCE of activation 1 (line 49), activation=-]
 origin-label-further-constructs.l4:66:36-40:
   I found a problem while checking the definition of `barrier_missed`:
     In this action, `lord` refers to

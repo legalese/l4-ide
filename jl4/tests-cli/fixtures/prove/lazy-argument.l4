@@ -1,0 +1,16 @@
+-- A record passed to a rule is read as L4 reads it: only the part the rule
+-- reads. The price below raises when p is 0, and nothing reads it, so the
+-- assertion holds at every p.
+DECLARE Item
+  HAS price IS A NUMBER
+      paid  IS A BOOLEAN
+
+GIVEN i IS AN Item
+GIVETH A BOOLEAN
+`is paid` i MEANS i's paid
+
+§ `Lazy fields`
+ASSUME p IS A NUMBER
+
+-- proved
+#ASSERT p GREATER THAN 0 OR `is paid` (Item OF (1 DIVIDED BY p), p AT MOST 0)

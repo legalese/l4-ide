@@ -1,0 +1,28 @@
+-- Assertions that hold and say nothing about the rules.
+ASSUME `some age` IS A NUMBER
+
+GIVEN age IS A NUMBER
+GIVETH A NUMBER
+`the fee at` age MEANS IF age GREATER THAN 65 THEN 5 ELSE 10
+
+-- nobody is over 65 and under 60
+#ASSERT (`some age` GREATER THAN 65 AND `some age` LESS THAN 60) IMPLIES `the fee at` `some age` EQUALS 999
+-- true whatever the fee is
+#ASSERT `the fee at` `some age` GREATER THAN 7 OR `the fee at` `some age` AT MOST 7
+-- this one tests the rule
+#ASSERT `some age` GREATER THAN 65 IMPLIES `the fee at` `some age` EQUALS 5
+-- and this one calls none
+#ASSERT `some age` GREATER THAN 0 OR `some age` AT MOST 0
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may enter` age MEANS age AT LEAST 18
+
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`needs a guardian` age MEANS age LESS THAN 18
+
+-- it is the rules that let nobody do both, so this tests them
+#ASSERT (`may enter` `some age` AND `needs a guardian` `some age`) IMPLIES FALSE
+-- and here what comes after is not tested
+#ASSERT (`may enter` `some age` AND `needs a guardian` `some age`) IMPLIES `the fee at` `some age` EQUALS 999

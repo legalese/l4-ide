@@ -32,7 +32,6 @@ module L4.API.VirtualFS
     -- * Type Checking with Imports
   , checkWithImports
   , checkWithImportsLocated
-  , checkLocatedAs
   , checkWithImportsAndUri
     -- * Re-exports from shared resolution
   , TypeCheckWithDepsResult(..)

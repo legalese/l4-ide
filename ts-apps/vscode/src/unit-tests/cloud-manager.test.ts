@@ -269,11 +269,14 @@ describe('CloudSessionManager.runInCloud', () => {
   })
 
   test('names the session with an AI title, else the first line', async () => {
-    const run = async (opts: Parameters<typeof setup>[0]) => {
+    const run = async (
+      opts: Parameters<typeof setup>[0],
+      text = 'Check clause 4\nplease'
+    ) => {
       const { api, manager, starting } = setup(opts)
       await manager.runInCloud({
         turnId: 'turn-1',
-        text: 'Check clause 4\nplease',
+        text,
         seed: { files: [], attachments: [] },
       })
       // The view learns it with the start.
@@ -304,6 +307,20 @@ describe('CloudSessionManager.runInCloud', () => {
       await run({ summarizeTitle: async () => null }),
       'Check clause 4'
     )
+    // Not after instructions ahead of the user's words.
+    assert.equal(
+      await run(
+        {
+          summarizeTitle: async (text) => {
+            asked.push(text)
+            return null
+          },
+        },
+        '<brief label="Brief">\nRead it all.\n</brief>\n\nCheck clause 5'
+      ),
+      'Check clause 5'
+    )
+    assert.equal(asked[asked.length - 1], 'Check clause 5')
     // A slow answer doesn't hold up the start.
     assert.equal(
       await run({

@@ -58,6 +58,7 @@ data RunOptions = RunOptions
   { runFiles     :: NonEmpty FilePath
   , runJsonOut   :: Bool
   , runTrace     :: TraceTextMode
+  , runMost      :: Int
   , runFixedNow  :: FixedNowOpt
   , runLimits    :: EvalLimits
   }
@@ -85,6 +86,7 @@ runOptionsOver files = RunOptions
         <> showDefaultWith renderTraceTextMode
         <> help "Show the trace of each #EVALTRACE directive in the text output: none | full (--json output carries no trace)"
         )
+  <*> obligationsOption
   <*> fixedNowParser
   <*> evalLimitsParser
 
@@ -109,7 +111,7 @@ runEvalConfig opts = do
   -- the machine form hands the answer on to a program, which reads a cut list
   -- as the whole of it: it reads each list whole, and fails for a cut one
   -- (smucclaw/l4-ide#1005, 'reportRun')
-  let handedOn c = c { readWholeAnswer = opts.runJsonOut }
+  let handedOn c = c { readWholeAnswer = opts.runJsonOut, maxObligations = opts.runMost }
   pure $ handedOn $ case opts.runFiles of
     file :| [] -> traceOnlyFor file cfg
     _ -> cfg

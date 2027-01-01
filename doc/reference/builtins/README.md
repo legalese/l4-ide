@@ -49,7 +49,7 @@ Positions in a STRING count from 0.
 | `SUBSTRING`    | STRING, NUMBER, NUMBER | STRING         | `SUBSTRING text start length`: `SUBSTRING "hello" 1 3` is `"ell"` |
 | `REPLACE`      | STRING, STRING, STRING | STRING         | `REPLACE text old new`: every `old` replaced by `new`             |
 
-`STARTSWITH` and `ENDSWITH` are written as one word.
+`STARTSWITH` and `ENDSWITH` are written as one word. `SPLIT` and `REPLACE` need a text to look for: an empty one is an error.
 
 ## Dates
 
@@ -81,17 +81,18 @@ The [daydate](../libraries/daydate.md) library builds on these with `Date`, week
 
 ## Date and time together
 
-| Function             | Inputs             | Gives    | What it does                                                                        |
-| -------------------- | ------------------ | -------- | ----------------------------------------------------------------------------------- |
-| `DATETIME_FROM_DTZ`  | DATE, TIME, STRING | DATETIME | A DATETIME from a date, a time and an IANA time zone name                           |
-| `DATETIME_IN_TZ`     | DATETIME, STRING   | DATETIME | The same instant, on the clock of an IANA time zone name                            |
-| `DATETIME_FROM_TEXT` | STRING             | DATETIME | `TODATETIME`'s reading, stopping with the reason where `TODATETIME` gives `NOTHING` |
-| `DATETIME_DATE`      | DATETIME           | DATE     | The local date                                                                      |
-| `DATETIME_TIME`      | DATETIME           | TIME     | The local time of day                                                               |
-| `DATETIME_TZ`        | DATETIME           | STRING   | The IANA time zone name                                                             |
-| `DATETIME_SERIAL`    | DATETIME           | NUMBER   | A serial number counted in UTC                                                      |
-| `NOW`                | none               | DATETIME | The current moment; in UTC when the file has no `TIMEZONE IS`                       |
-| `TIMEZONE`           | none               | STRING   | The document's time zone name; needs `TIMEZONE IS`                                  |
+| Function             | Inputs             | Gives          | What it does                                                                        |
+| -------------------- | ------------------ | -------------- | ----------------------------------------------------------------------------------- |
+| `DATETIME_FROM_DTZ`  | DATE, TIME, STRING | DATETIME       | A DATETIME from a date, a time and an IANA time zone name                           |
+| `DATETIME_IN_TZ`     | DATETIME, STRING   | DATETIME       | The same instant, on the clock of an IANA time zone name                            |
+| `DATETIME_FROM_TEXT` | STRING             | DATETIME       | `TODATETIME`'s reading, stopping with the reason where `TODATETIME` gives `NOTHING` |
+| `DATETIME_FROM_TEXT` | STRING, STRING     | MAYBE DATETIME | As `TODATETIME`, with this time zone in place of the document's                     |
+| `DATETIME_DATE`      | DATETIME           | DATE           | The local date                                                                      |
+| `DATETIME_TIME`      | DATETIME           | TIME           | The local time of day                                                               |
+| `DATETIME_TZ`        | DATETIME           | STRING         | The IANA time zone name                                                             |
+| `DATETIME_SERIAL`    | DATETIME           | NUMBER         | A serial number counted in UTC                                                      |
+| `NOW`                | none               | DATETIME       | The current moment; in UTC when the file has no `TIMEZONE IS`                       |
+| `TIMEZONE`           | none               | STRING         | The document's time zone name; needs `TIMEZONE IS`                                  |
 
 `TIMEZONE IS` is a line of its own at the top level of a file that sets the document's time zone, such as `TIMEZONE IS "Asia/Singapore"`. The [timezone](../libraries/timezone.md) library has constants for common zones, and [datetime](../libraries/datetime.md) builds on these functions.
 

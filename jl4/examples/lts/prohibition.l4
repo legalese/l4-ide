@@ -1,0 +1,39 @@
+-- A prohibition (SHANT) is breached by the act, and respected by the deadline
+-- passing without it. One has a remedy, one has not.
+
+DECLARE Party IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF
+  sublet
+  `pay damages`
+
+GIVETH DEONTIC Party Action
+`no subletting` MEANS
+  PARTY Tenant
+  SHANT sublet
+  WITHIN 30
+  HENCE FULFILLED
+  LEST
+    PARTY Tenant
+    MUST `pay damages`
+    WITHIN 10
+
+GIVETH DEONTIC Party Action
+`no subletting, no remedy` MEANS
+  PARTY Tenant
+  SHANT sublet
+  WITHIN 30
+
+-- the prohibition is in force
+#TRACE `no subletting` AT 0 WITH
+
+-- the tenant sublets: the remedy is owed
+#TRACE `no subletting` AT 0 WITH
+  PARTY Tenant DOES sublet AT 5
+
+-- the deadline passes with no subletting: the prohibition was respected
+#TRACE `no subletting` AT 0 WITH
+  WAITUNTIL 31
+
+-- with no remedy, subletting is a breach at once
+#TRACE `no subletting, no remedy` AT 0 WITH
+  PARTY Tenant DOES sublet AT 5

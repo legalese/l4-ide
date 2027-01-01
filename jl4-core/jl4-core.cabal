@@ -202,6 +202,7 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Lts.Ahead
     L4.Lint.AndOrDepth
     L4.Lint.NotReach
     L4.Lint.Endings
@@ -228,14 +229,19 @@ library
     L4.Print
     L4.Prove.Apart
     L4.Prove.Engine
+    L4.Prove.Calendar
+    L4.Prove.Fold
     L4.Prove.Lower
+    L4.Prove.LowerOurs
     L4.Prove.Pin
-    L4.Prove.Restate
     L4.Prove.Sample
     L4.Prove.Smt
     L4.Print.Columnar
     L4.Print.Layout
     L4.SmartPunctuation
+    L4.Prove.Total
+    L4.Prove.Types
+    L4.Prove.Values
     L4.Refusal
     L4.Safety
     L4.Syntax
@@ -260,6 +266,7 @@ library
     L4.PeriodWords
     L4.Utils.Ratio
     L4.Coverage.Rungs
+    L4.Coverage.RungsOurs
     L4.Crypto.SHA1
     L4.Crypto.UUID5
     L4.Viz.AtomKey
@@ -322,9 +329,9 @@ test-suite jl4-core-test
     CatalaLowerSpec
     ProveApartSpec
     ProvePinSpec
-    ProveRestateSpec
     ProveSampleSpec
     ProveSmtSpec
+    ProveSmtOursSpec
     CarameliseByUniqueSpec
     DisambiguationWarningsSpec
     NumberLiteralSpec
@@ -400,6 +407,19 @@ test-suite jl4-core-test
     RuleUseSpec
     LtsCureSpec
     LtsListSpec
+    LtsAheadSpec
+    NlgSilentReadingSpec
+    ImportErrorRangeSpec
+    SchemaBuiltinNameSpec
+    MaxFrameDepthSpec
+    HoverApiSpec
+    MixfixDefinitionSpec
+    NegationAsFailureSpec
+    ProveCalendarSpec
+    SafetySpec
+    ExportReachScaleSpec
+    ContractSource
+    LtsTestSupport
     LtsMarkingSpec
     LtsWhatIfSpec
     LedgerSpec
@@ -418,21 +438,12 @@ test-suite jl4-core-test
     MayRefuseSpec
     RefusalReportSpec
     RefuseSpec
-    NlgSilentReadingSpec
     ArithLayoutSpec
     NotTightSpec
-    ImportErrorRangeSpec
-    SchemaBuiltinNameSpec
-    MaxFrameDepthSpec
     ReadBudgetSpec
-    HoverApiSpec
     BudgetSpec
     JsonDecodeCostSpec
-    SafetySpec
     TypicallyExportSpec
-    NegationAsFailureSpec
-    MixfixDefinitionSpec
-    ExportReachScaleSpec
   build-tool-depends:
     hspec-discover:hspec-discover
   build-depends:
@@ -451,4 +462,5 @@ test-suite jl4-core-test
     QuickCheck,
     text,
     time,
-    vector
+    vector,
+    tz

@@ -1,0 +1,15 @@
+-- A deadline written as the name of a rule of an imported file. The look-ahead
+-- has to work the name out to find where the prohibition ends.
+IMPORT `ports-lts-period`
+
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH DEONTIC Side Action
+`sale` MEANS
+  PARTY buyer
+  MUST pay
+  WITHIN 30
+  HENCE PARTY seller SHANT deliver WITHIN `the period`
+
+#TRACE `sale` AT 0 WITH

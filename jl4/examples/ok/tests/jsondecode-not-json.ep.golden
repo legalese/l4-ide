@@ -1,0 +1,50 @@
+-- A text that is not JSON is a LEFT for every type JSONDECODE can be asked for, never a stop and never a NOTHING.
+
+DECLARE Person HAS
+  name IS A STRING
+  age IS A NUMBER
+
+DECLARE Colour IS ONE OF Red, Green
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING Person
+person s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING NUMBER
+num s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING STRING
+str s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING DATE
+dat s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING (LIST OF NUMBER)
+nums s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING (MAYBE NUMBER)
+may s MEANS JSONDECODE s
+
+GIVEN s IS A STRING
+GIVETH AN EITHER STRING Colour
+colour s MEANS JSONDECODE s
+
+-- not JSON at all, the empty text, a text cut off, and text after a value
+#EVAL person "not json"
+#EVAL person ""
+#EVAL person "{\"name\":"
+#EVAL person "{\"name\":\"a\",\"age\":1} trailing"
+#EVAL num "abc"
+#EVAL num "1 2"
+-- words that are not quoted, and a date without quotes
+#EVAL str "bare"
+#EVAL dat "2026-01-01"
+#EVAL nums "[1,"
+#EVAL may "nope"
+#EVAL colour "Red"
+#EVAL person "NaN"

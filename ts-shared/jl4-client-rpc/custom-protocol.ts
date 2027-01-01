@@ -302,6 +302,9 @@ export type AskReply = {
   result?: { value: unknown } | null
   /** For a rule that works out a value, why it cannot be worked out with what is given. */
   fails?: string | null
+  /** The reason of the REFUSE that what is given leads to: the rule's outcome, and nothing
+   *  more is asked. */
+  refuses?: string | null
 }
 
 /**
@@ -325,8 +328,8 @@ export const RuleLadderRequestType = makeL4RpcRequestType<
 >('l4/ruleLadder')
 
 /**
- * The Interview: the next question for a rule, from the inputs given so far. A rule that may refuse
- * to answer is declined.
+ * The Interview: the next question for a rule, from the inputs given so far. (A language server
+ * from before rules that may refuse were asked declines such a rule.)
  */
 export const AskRequestType = makeL4RpcRequestType<
   AskRequestParams,
@@ -378,9 +381,9 @@ export interface ProveAssertionParams {
 /** `l4 prove`'s verdict on that `#ASSERT`. The server answers null when no
  *  `#ASSERT` that needs a proof starts there, or the file has errors. */
 export interface ProveAssertionResult {
-  /** `proved`, `vacuous` (proved, but no input meets its premises),
-   *  `refuted`, `unknown` or `DEFECT`. A server newer than its client may say
-   *  another word: show it as neither a pass nor a failure. */
+  /** `proved`, `refuted`, `partial`, `unknown` or `DEFECT`. A server newer
+   *  than its client may say another word: show it as neither a pass nor a
+   *  failure. */
   verdict: string
   /** The verdict and what it rests on, as plain text. */
   text: string
@@ -700,14 +703,17 @@ export const OntologyRequestType = makeL4RpcRequestType<
 // has it
 // ---------------------------------------------------------------------------
 
-/** `l4/verify`: contradictions, dead branches and redundant conditions in the
- *  AND/OR structure of each BOOLEAN decision. */
+/** `l4/verify`: conditions that can never matter, cases that are never reached,
+ *  and requirements nobody can meet. */
 export interface VerifyParams {
   textDocument: { uri: string }
   /** Only these decisions, with or without backticks. Default: all. */
   decisions?: string[]
   /** Skip a decision whose normal form has more nodes. Default 4096. */
   maxNodes?: number
+  /** How many times as hard as usual z3 tries to say whether some conditions can
+   *  hold together. Default 1. */
+  effort?: number
   /** `false` makes every occurrence of a condition its own atom. Default `true`. */
   coalesceAtoms?: boolean
   /** `true` makes the report's `ok` false where a rule may refuse, as
@@ -725,15 +731,24 @@ export interface CoverageParams {
   all?: boolean
   /** Seconds for each solver call and each evaluation, 1 to 86400. Default 10. */
   timeout?: number
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
 }
 
 /** `l4/prove`: prove or refute each `#ASSERT` that reads an ASSUME. */
 export interface ProveParams {
   textDocument: { uri: string }
+  /** Ask about every rule with an input too, with or without an `#ASSERT`: does
+   *  it answer for every input, and can it be both TRUE and FALSE? Slower.
+   *  Default `false`. */
+  all?: boolean
+  /** How many steps of a rule that calls itself the solver is told, 1 to 1000.
+   *  Default 20. */
+  depth?: number
   /** Seconds for each solver call and each evaluator check, 1 to 86400. Default 10. */
   timeout?: number
-  /** Up to two of `z3`, `cvc5` and `axeyum` (an experiment), in the order to ask them. Default:
-   *  what the setting `jl4.prove.solver` names, which is z3, then cvc5 if installed, unless changed. */
+  /** `z3` and/or `cvc5`, in the order to ask them. Default: z3, then cvc5 if installed. */
   solvers?: string[]
 }
 
@@ -744,11 +759,16 @@ export interface ObligationsParams {
   textDocument: { uri: string }
   /** Also list what the contract did with each event. Default `false`. */
   steps?: boolean
+  /** Also list every contract no `#TRACE` runs, as it stands before anything
+   *  has happened. Default `false`. */
+  all?: boolean
 }
 
 /** What every analysis answers. A parameter the matching `l4` command would
- *  refuse is refused with InvalidParams; a file with errors (or importing
- *  one) with RequestFailed. A cancelled request answers RequestCancelled. */
+ *  refuse is refused with InvalidParams; a file that cannot be read as L4
+ *  with RequestFailed. Of a file with other errors, the report covers what does
+ *  not depend on them, and names what it left out. A cancelled request
+ *  answers RequestCancelled. */
 export interface AnalysisResult {
   /** The report, as main's `l4 <analysis> --json` prints it; on unstable the
    *  command's JSON has a shape of its own (D1 of legalese/l4-ide#1121), except

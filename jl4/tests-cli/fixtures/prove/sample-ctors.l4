@@ -85,9 +85,6 @@ DECLARE Box IS ONE OF
     X11 HAS t IS A T1
     X12 HAS t IS A T1
 
-§ `sample ctors`
-    GIVEN b IS A Box
+ASSUME b IS A Box
 
--- True of every option, written as a choice over b so that unstable's evaluator
--- cannot decide the assertion by itself, and it is an obligation.
-#ASSERT CONSIDER b WHEN X1 t THEN TRUE, OTHERWISE TRUE
+#ASSERT b EQUALS b

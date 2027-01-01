@@ -1,0 +1,10 @@
+[
+  { "members": [], "paid by": "Cash" },
+  { "members": [{ "plan": { "amount": 1, "flag": true }, "since": "2026-10-13", "status": "Active" }], "paid by": { "Card": { "card fee": 2 } }, "discount": 5 },
+  { "members": {}, "paid by": "Cash" },
+  { "members": [{ "plan": { "amount": 1, "flag": true }, "since": "2026-10-13" }, { "plan": { "amount": 1 }, "since": "2026-10-13" }], "paid by": "Cash" },
+  { "members": [{ "plan": { "amount": 1, "flag": true }, "since": "last year" }], "paid by": "Cash" },
+  { "members": [{ "plan": { "amount": 1, "flag": true }, "since": "2026-10-13", "status": "active" }], "paid by": "Cash" },
+  { "members": [], "paid by": "Card" },
+  { "members": [], "paid by": "Cash", "discount": "five" }
+]

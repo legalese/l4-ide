@@ -11,6 +11,6 @@ DECLARE Twin
       second IS A Tile
 
 § `Twins`
-    GIVEN t IS A Twin
+ASSUME t IS A Twin
 
 #ASSERT t's first's width GREATER THAN 0 OR t's second's width GREATER THAN 0

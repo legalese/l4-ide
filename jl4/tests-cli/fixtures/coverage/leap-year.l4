@@ -1,0 +1,7 @@
+-- a year of 400 divides by 100 and by 4 as well: half of the combinations are
+-- impossible, and a solver has to see that of remainders
+GIVEN year IS A NUMBER
+GIVETH A BOOLEAN
+DECIDE `is a leap year` IF
+        ((year MODULO 4) EQUALS 0 AND NOT ((year MODULO 100) EQUALS 0))
+    OR  (year MODULO 400) EQUALS 0

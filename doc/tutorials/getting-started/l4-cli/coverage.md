@@ -6,67 +6,53 @@ Lists every case a rule can be in, with an example of each and the rule's answer
 l4 coverage FILE
 ```
 
+[Find gaps and contradictions](../checking-rules.md#l4-coverage-every-case-with-an-example) shows a report and how to read it.
+
 It needs the z3 solver, which comes with the VS Code extension and the install script. If you [built `l4` yourself](README.md#build-from-source), install z3 too.
 
-## Example
+## Common tasks
 
-[checking-rules-example.l4](../checking-rules-example.l4)
+- **Look at one rule:** `l4 coverage rules.l4 --decision 'the tax on'`
+- **Turn a case into a test:** copy its input into an [`#ASSERT`](../testing-your-rules.md), with the answer the law intends.
+- **Check a limit or a deadline.** Where a condition turns on an amount, a date or a time, the report shows the two values between which it changes. Is the last day still in time? Is "more than" what the law says, or "at least"?
 
-```bash
-l4 coverage checking-rules-example.l4 --decision 'the tax on'
-```
+  ```text
+  the edge of c1, at the notice = 15 January 2025
+    the reply = 14 February 2025  T  gives "in time"
+    the reply = 15 February 2025  F  gives "late"
+  ```
 
-```
-l4 coverage: checking-rules-example.l4
-
-Decision `the tax on`  (checking-rules-example.l4:3:1-9:45)
-  Inputs: the income
-  Cover points (2):
-    c0  `the income` GREATER THAN 50000  checking-rules-example.l4:7:8-39
-    c1  `the income` GREATER THAN 10000  checking-rules-example.l4:8:8-39
-
-  Buckets (4 combinations: 3 witnessed, 1 proved impossible, none undecided):
-    c0 c1   status
-    F  F    witnessed by 3 inputs; L4 answers 0
-          the income = 0 gives 0
-    F  T    witnessed by 3 inputs; L4's answer DIFFERS across them: 3 different values (2000.2, 10000, 9999.8)
-          the income = 10001 gives 2000.2
-          the income = 50000 gives 10000
-          the income = 49999 gives 9999.8
-    T  F    proved impossible: no input makes these conditions hold together
-    T  T    witnessed by 1 input; L4 answers 15000.3
-          the income = 50001 gives 15000.3
-...
-```
-
-`c0` and `c1` are the rule's conditions, and each row is one combination of them: `T` for true, `F` for false. Read the answers and ask whether each is the one the law intends. Here, earning 1 more than 50,000 raises the tax from 10,000 to 15,000.30.
-
-[Find gaps and contradictions](../checking-rules.md#l4-coverage-every-case-with-an-example) explains `witnessed`, `proved impossible` and `UNDECIDED`.
+- **Decide what a missing day means.** One month after 31 January, or the 18th birthday of someone born on 29 February, is a day that may not exist. When your rule depends on how such a day is counted, the report shows an example, so that you can check what the law intends.
+- **Cover the conditions that are `left out`.** The report names them. It leaves some out when a rule has more than 12, or when they are inside a local definition or function with inputs of its own. Move them to a rule of their own to cover them all.
+- **Look at longer lists.** When the report says that a combination may be missing, raise `--depth`.
+- **Cover a rule that is `not covered`.** The report says why, and what to change.
 
 ## Options
 
-| Option              | What it does                                        |
-| ------------------- | --------------------------------------------------- |
-| `--decision NAME`   | covers only this rule; repeat it for more           |
-| `--all`             | shows every example, not only the first few         |
-| `--timeout SECONDS` | how long the solver may take for each question (10) |
-| `--json`            | prints the report as JSON                           |
-| `--fixed-now TIME`  | sets the time that `NOW` and `TODAY` use            |
-
-It also takes `--max-open`, `--max-steps` (here 100,000 steps for one candidate input), `--eval-timeout` and `--max-eval-memory-mb`.
+| Option                   | What it does                                                |
+| ------------------------ | ----------------------------------------------------------- |
+| `--decision NAME`        | covers only this rule; repeat it for more                   |
+| `--all`                  | shows every example, where the report would say `(+2 more)` |
+| `--depth N`              | how many steps to follow a rule that calls itself (20)      |
+| `--timeout SECONDS`      | how long the solver may take for each question (10)         |
+| `--json`                 | prints the report as JSON                                   |
+| `--color WHEN`           | `auto`, `always` or `never`                                 |
+| `--fixed-now TIME`       | sets the time that `NOW` and `TODAY` use; without it, any   |
+| `--max-steps N`          | stops one calculation after this many steps (100,000)       |
+| `--max-open N`           | stops one that has more than this many duties open (10,000) |
+| `--eval-timeout S`       | stops the whole run if one takes longer than this           |
+| `--max-eval-memory-mb N` | stops the whole run if one asks for more memory, in MB      |
 
 ## Exit status
 
-| Status | Meaning                                                                                                |
-| ------ | ------------------------------------------------------------------------------------------------------ |
-| 0      | every case is decided                                                                                  |
-| 1      | the file or an option could not be used, or `--eval-timeout` or `--max-eval-memory-mb` stopped the run |
-| 2      | a case is `UNDECIDED`                                                                                  |
-| 3      | none undecided, but a rule could be covered only roughly or not at all; the report says why            |
-
-A rule that reads an `ASSUME` is not covered, and neither is one that reads the clock, or works on text, lists or a `MAYBE`.
+| Status | Meaning                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------- |
+| 0      | every case is decided                                                                       |
+| 1      | the file has an error, or a file or an option could not be used, or a limit stopped the run |
+| 2      | a case is `UNDECIDED`, or one may be missing, or a limit stopped a rule's conditions        |
+| 3      | some conditions were left out, or a rule was not covered                                    |
 
 ## Related pages
 
-- [Test your rules](../testing-your-rules.md): turn the cases that matter into `#ASSERT`s
-- [l4 verify](verify.md) and [l4 prove](prove.md): the other two checks
+- [l4 verify](verify.md): find conditions that can never matter
+- [l4 prove](prove.md): be sure of a claim

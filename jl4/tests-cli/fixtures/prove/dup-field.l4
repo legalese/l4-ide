@@ -4,8 +4,7 @@ DECLARE Shape IS ONE OF
     Circle HAS r IS A NUMBER
     Square HAS r IS A NUMBER
 
-§ `dup field`
-    GIVEN s IS A Shape
+ASSUME s IS A Shape
 
 -- proved: a Circle's r equals itself, and the Square arm is TRUE
 #ASSERT CONSIDER s

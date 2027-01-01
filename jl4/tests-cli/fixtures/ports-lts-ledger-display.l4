@@ -1,0 +1,27 @@
+-- The contract records a value of some thousands of parts that nothing reads.
+-- `l4 lts` shows no ledger row, so it has no reason to work the value out; a
+-- listing that does works it out again at every situation it looks into.
+DECLARE Side IS ONE OF buyer, seller
+DECLARE Action IS ONE OF pay, deliver
+DECLARE Tree IS ONE OF
+  Leaf
+  Node HAS `on the left` IS A Tree
+           `on the right` IS A Tree
+
+GIVEN depth IS A NUMBER
+GIVETH A Tree
+`grown to` depth MEANS IF depth EQUALS 0 THEN Leaf ELSE Node (`grown to` (depth MINUS 1)) (`grown to` (depth MINUS 1))
+
+GIVETH DEONTIC Side Action
+`sale` MEANS
+  PARTY buyer
+  MUST pay
+  WITHIN 30
+  HENCE RECORD `journal` IS (`grown to` 12)
+  HENCE `sale`
+
+#TRACE `sale` AT 0 WITH
+  PARTY buyer DOES pay AT 1
+  PARTY buyer DOES pay AT 2
+  PARTY buyer DOES pay AT 3
+  PARTY buyer DOES pay AT 4

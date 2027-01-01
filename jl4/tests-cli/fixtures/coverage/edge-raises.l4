@@ -1,0 +1,19 @@
+-- The edge of a condition is between two values at which it is TRUE and FALSE.
+-- Where it divides by zero it is neither, and that is no end of an edge.
+IMPORT daydate
+
+-- minus one is FALSE, nought has no answer, and the edge is between 100 and 101
+GIVEN heads IS A NUMBER
+GIVETH A BOOLEAN
+`100 shared gives 1 or more` heads MEANS 100 / heads AT LEAST 1
+
+-- TRUE above nought, FALSE below, and no answer between: no edge
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is a share of one` n MEANS 1 / n GREATER THAN 0
+
+-- the same, where a day is moved
+GIVEN n IS A NUMBER
+      y IS A DATE
+GIVETH A BOOLEAN
+`by days` n y MEANS n / (y MINUS DATE_FROM_DMY 1 3 2023) LESS THAN 3

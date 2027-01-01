@@ -1,0 +1,51 @@
+-- Read by CliTest.Ports: a rule may give an operator a meaning of its own, and
+-- each rule below is TRUE for the inputs of its #ASSERT. `l4 verify` read the
+-- operator as the built-in one, and said that no input makes the rule TRUE
+-- (legalese/l4-ide#1682).
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`own at most` a b MEANS
+  LET `__LEQ__` BE GIVEN x, y YIELD DATE_YEAR x AT MOST DATE_YEAR y
+  IN a AT MOST b AND DATE_YEAR a EQUALS DATE_YEAR b AND DATE_MONTH a GREATER THAN DATE_MONTH b
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`own at least` a b MEANS
+  LET `__GEQ__` BE GIVEN x, y YIELD DATE_YEAR x AT LEAST DATE_YEAR y
+  IN a AT LEAST b AND DATE_YEAR a EQUALS DATE_YEAR b AND DATE_MONTH a LESS THAN DATE_MONTH b
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+`own less than` a b MEANS
+  LET `__LT__` BE GIVEN x, y YIELD x EQUALS y PLUS 4
+  IN a LESS THAN b AND a EQUALS 7 AND b EQUALS 3
+
+GIVEN a IS A NUMBER
+      b IS A NUMBER
+GIVETH A BOOLEAN
+`own greater than` a b MEANS
+  LET `__GT__` BE GIVEN x, y YIELD y EQUALS x PLUS 4
+  IN a GREATER THAN b AND a EQUALS 3 AND b EQUALS 7
+
+GIVEN a IS A DATE
+      b IS A DATE
+GIVETH A BOOLEAN
+`own equals` a b MEANS
+  LET `__EQUALS__` BE GIVEN x, y YIELD DATE_MONTH x GREATER THAN DATE_MONTH y
+  IN a EQUALS b AND NOT (b EQUALS a)
+
+GIVEN a IS A BOOLEAN
+GIVETH A BOOLEAN
+`own not` a MEANS
+  LET `__NOT__` BE GIVEN x YIELD TRUE
+  IN NOT a AND a
+
+#ASSERT `own at most` (DATE_FROM_DMY 1 5 2024) (DATE_FROM_DMY 1 2 2024)
+#ASSERT `own at least` (DATE_FROM_DMY 1 2 2024) (DATE_FROM_DMY 1 5 2024)
+#ASSERT `own less than` 7 3
+#ASSERT `own greater than` 3 7
+#ASSERT `own equals` (DATE_FROM_DMY 1 5 2024) (DATE_FROM_DMY 1 2 2024)
+#ASSERT `own not` TRUE

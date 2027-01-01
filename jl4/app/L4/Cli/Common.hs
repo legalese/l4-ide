@@ -12,6 +12,7 @@ module L4.Cli.Common
   , EvalLimits(..)
   , evalLimitsParser
   , evalLimitsParserNoting
+  , evalLimitsParserObligations
   , evalLimitsParserStepsDefault
   , memoryLimitParser
   , warnWithoutMemoryStatistics
@@ -32,6 +33,11 @@ module L4.Cli.Common
   , runOneshot
   , runOneshotWithDiagnostics
   , runOneshotVerbose
+  , loadForAnalysis
+  , noteLeftOut
+  , depthOption
+  , obligationsOption
+  , obligationsOptionGiven
   , hasBlockingError
   , refuseUnlessClosureChecks
 
@@ -71,9 +77,10 @@ module L4.Cli.Common
 import Base.Text (Text)
 import qualified Base.Text as Text
 import qualified Data.Aeson as Aeson
+import Control.Monad (unless)
 import qualified Data.ByteString as BS
 import qualified Data.Text.Encoding as TextEncoding
-import Data.Maybe (catMaybes, isNothing)
+import Data.Maybe (fromMaybe, catMaybes, isNothing)
 import Data.Foldable (toList)
 import Data.IORef (modifyIORef', newIORef, readIORef, writeIORef)
 import GHC.Stats (getRTSStatsEnabled)
@@ -90,11 +97,12 @@ import System.IO (BufferMode (..), Handle, Newline (..), hPutStrLn, hSetBufferin
 import Control.Exception (IOException, SomeAsyncException, SomeException, displayException, fromException, throwIO, try)
 import System.Exit (ExitCode (..), exitFailure, exitSuccess, exitWith)
 import Control.Applicative ((<|>))
-import Control.Monad (unless, when)
+import Control.Monad (when)
 
 import LSP.Core.Types.Diagnostics (FileDiagnostic(..))
 import LSP.Core.Types.Location (normalizeFilePath)
 import LSP.L4.BlockingErrors (hasBlockingError, isBlockingDiagnostic)
+import LSP.L4.Analysis.Load (LeftOut)
 import LSP.L4.Oneshot (oneshotL4Action)
 import qualified LSP.L4.Oneshot as Oneshot
 import qualified LSP.L4.SharedSession as SharedSession
@@ -113,6 +121,7 @@ import Development.IDE.Graph (Action)
 
 import L4.Lexer (LangTag(..), isLangTagChar)
 import qualified LSP.L4.Rules as Rules
+import L4.Prove.Lower (defaultDepth, maxDepth)
 import L4.Syntax (Module (..), Resolved)
 import qualified Data.List as List
 import L4.EvaluateLazy
@@ -132,6 +141,7 @@ import L4.EvaluateLazy
   , EvalLimits(..)
   , applyEvalLimits
   , withRunStop
+  , maximumObligations
   )
 import L4.Evaluate.ValueLazy (NF (..), Term (..), Value (..), termNames)
 import L4.EvaluateLazy.Exceptions (EvalException (..), UserEvalException (..), maximumClosureApplications, maximumOpenObligations, maximumTracedClosureApplications, prettyEvalException)
@@ -194,13 +204,19 @@ evalLimitsParser = evalLimitsParserNoting ""
 -- command with another flag that a reader could take for it (@l4 lts
 -- --steps@, the step log).
 evalLimitsParserNoting :: String -> Options.Parser EvalLimits
-evalLimitsParserNoting = evalLimitsParserWith Nothing
+evalLimitsParserNoting = evalLimitsParserWith Nothing Nothing
+
+-- | 'evalLimitsParserNoting' for @l4 lts@, whose limit on open obligations is
+-- @--max-obligations@ unless @--max-open@ says otherwise ('obligationsOptionGiven').
+evalLimitsParserObligations :: String -> Options.Parser EvalLimits
+evalLimitsParserObligations =
+  evalLimitsParserWith (Just ("--max-obligations, " <> show maximumObligations)) Nothing
 
 -- | 'evalLimitsParserNoting' for a command whose own default for @--max-steps@
 -- is this number (@l4 coverage@): the help says that one, and not the evaluator's.
 -- The flag is read the same way, and @none@ still removes the limit.
 evalLimitsParserStepsDefault :: Int -> String -> Options.Parser EvalLimits
-evalLimitsParserStepsDefault = evalLimitsParserWith . Just
+evalLimitsParserStepsDefault = evalLimitsParserWith Nothing . Just
 
 -- | The memory one evaluation may use, in megabytes, unless @--max-memory-mb@
 -- says otherwise (legalese/l4-ide#1322: a rule that calls itself for ever took
@@ -242,13 +258,13 @@ readMemoryMB s = case reads s of
   [(n, "")] | n > 0 -> Right (Just n)
   _ -> Left ("expected a whole number above 0, or none, got " <> show s)
 
-evalLimitsParserWith :: Maybe Int -> String -> Options.Parser EvalLimits
-evalLimitsParserWith stepsDefault stepsNote = EvalLimits
+evalLimitsParserWith :: Maybe String -> Maybe Int -> String -> Options.Parser EvalLimits
+evalLimitsParserWith openDefault stepsDefault stepsNote = EvalLimits
   <$> optional (option countReader
         ( long "max-open"
         <> metavar "N|none"
         <> help ("Stop any one evaluation (an #EVAL, #ASSERT or #TRACE, or one input or trace the command tries) that has more than N obligations open at once, or joins more than N failures into one breach, as an error on that one (default "
-                 <> show maximumOpenObligations <> "; none: no limit)")
+                 <> fromMaybe (show maximumOpenObligations) openDefault <> "; none: no limit)")
         ))
   <*> optional (option countReader
         ( long "max-steps"
@@ -493,6 +509,62 @@ runOneshotWithDiagnostics evalConfig fp act = do
   (diags, res) <- Oneshot.oneshotL4ActionWithDiags filteredRec evalConfig fp act
   rawErrs <- getLog
   pure (filter (not . isProgressChatter) rawErrs, diags, res)
+
+-- | The file an analysis is given, or, for one that cannot be read as L4, what
+-- the pipeline said of it. What does not check is left out of it
+-- ("LSP.L4.Analysis.Load").
+--
+-- With what the pipeline said of it, which 'noteLeftOut' shows.
+loadForAnalysis :: EvalConfig -> FilePath -> (NormalizedUri -> Action (Maybe a)) -> IO (Either [Text] ([Text], a))
+loadForAnalysis evalConfig fp loader = do
+  (errs, _, res) <- runOneshotWithDiagnostics evalConfig fp \nfp -> do
+    _ <- Shake.addVirtualFileFromFS nfp
+    loader (normalizedFilePathToUri nfp)
+  pure (maybe (Left errs) (Right . (errs,)) res)
+
+-- | For a file with errors, those errors, as 'l4 check' shows them, and that
+-- the report is on the rest.
+noteLeftOut :: Text -> FilePath -> [Text] -> [LeftOut] -> IO ()
+noteLeftOut cmd fp errs leftOut = unless (null leftOut) $ putDiagnostics
+  (errs <> [cmd <> ": " <> Text.pack fp <> " could not be checked in full: what has an error, and what reads that, is left out of the report"])
+
+-- | @--depth@, for the analyses that write recursion out.
+depthOption :: Options.Parser Int
+depthOption = option (eitherReader readDepth)
+  ( long "depth"
+ <> metavar "N"
+ <> Options.value defaultDepth
+ <> Options.showDefault
+ <> help ("Follow a rule that calls itself, or walks along a list, this many steps (1 to " <> show maxDepth <> "); more takes longer")
+  )
+ where
+  readDepth s = case reads s of
+    [(n, "")] | n > 0 && n <= maxDepth -> Right n
+    _ -> Left ("--depth must be a whole number between 1 and " <> show maxDepth <> ", not " <> s)
+
+-- | @--max-obligations@, for the commands that run contracts.
+obligationsOption :: Options.Parser Int
+obligationsOption = option (eitherReader readMostObligations)
+  ( long "max-obligations"
+ <> metavar "N"
+ <> Options.value maximumObligations
+ <> Options.showDefault
+ <> help "Stop a contract that has more than N obligations in force at once"
+  )
+
+-- | @--max-obligations@ as @l4 lts@ reads it: 'Nothing' where it is not given, so
+-- that @--max-open@ can stand in for its default.
+obligationsOptionGiven :: Options.Parser (Maybe Int)
+obligationsOptionGiven = optional $ option (eitherReader readMostObligations)
+  ( long "max-obligations"
+ <> metavar "N"
+ <> help ("Stop a contract that has more than N obligations in force at once (default: " <> show maximumObligations <> ", unless --max-open says another number)")
+  )
+
+readMostObligations :: String -> Either String Int
+readMostObligations s = case reads s of
+  [(n, "")] | n > 0 -> Right n
+  _ -> Left ("--max-obligations must be a whole number that is 1 or more, not " <> s)
 
 -- | The recorder a command collects the pipeline's log with, as text, without
 -- its Debug-priority messages.

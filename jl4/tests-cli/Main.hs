@@ -79,8 +79,13 @@ import qualified CliTest.BuildIdentity as BuildIdentity
 import qualified CliTest.BuildVersion as BuildVersion
 import qualified CliTest.Catala as Catala
 import qualified CliTest.RecordUpdate as RecordUpdate
+import qualified CliTest.Returned as Returned
+import qualified CliTest.SectionGiven as SectionGiven
+import qualified CliTest.SolverSays as SolverSays
 import qualified CliTest.UnknownNames as UnknownNames
 import qualified CliTest.Coverage as Coverage
+import qualified CliTest.Ports as Ports
+import qualified CliTest.PortsProve as PortsProve
 import qualified CliTest.CoverageDates as CoverageDates
 import qualified CliTest.CoverageDayNumbers as CoverageDayNumbers
 import qualified CliTest.BreachText as BreachText
@@ -113,6 +118,9 @@ import qualified CliTest.Docassemble as Docassemble
 import qualified CliTest.EndingsByPlace as EndingsByPlace
 import qualified CliTest.OpenFisca as OpenFisca
 import qualified CliTest.Prove as Prove
+import qualified CliTest.Lts as Lts
+import qualified CliTest.Report as Report
+import qualified CliTest.Verify as Verify
 import qualified CliTest.Yscript as Yscript
 
 ----------------------------------------------------------------------------
@@ -891,8 +899,8 @@ verifyWrittenGuardsFixture       = fixtureDir </> "verify-written-guards.l4"
 verifyCoveredAlternativesFixture :: FilePath
 verifyCoveredAlternativesFixture = fixtureDir </> "verify-covered-alternatives.l4"
 
--- A local definition used more than once: one finding nothing deserves, the
--- limit the help states, and the true findings beside it.
+-- A local definition used more than once: what the rule needs once, and what it
+-- does not need at all.
 verifyDefinitionUsedTwiceFixture :: FilePath
 verifyDefinitionUsedTwiceFixture = fixtureDir </> "verify-definition-used-twice.l4"
 
@@ -1313,6 +1321,8 @@ runSuite = do
          , Docassemble.fixtures
          , Catala.fixtures
          , Coverage.fixtures
+         , Verify.fixtures
+         , Report.fixtures
          , CoverageDates.fixtures
          , CoverageDayNumbers.fixtures
          , Explore.fixtures
@@ -1334,6 +1344,9 @@ runSuite = do
          , Budgets.fixtures
          , JsonDecode.fixtures
          , Prove.fixtures
+         , Returned.fixtures
+         , SectionGiven.fixtures
+         , SolverSays.fixtures
          , BuildIdentity.fixtures
          , Ledger.fixtures
          , Lint.fixtures
@@ -1765,9 +1778,9 @@ spec bin = do
     -- forces b and raises; `#ASSERT b` reduces to the symbolic b WITHOUT
     -- raising, and used to fall through to "assertion failed" — so the two
     -- polarities disagreed about the same undecidable term.
-    it "reports both polarities of an #ASSERT on a bare assumed BOOLEAN as undecided" $ do
+    it "reports both polarities of an #ASSERT on a bare assumed BOOLEAN, and TRUE AND b, as undecided" $ do
       Output _ sout _ <- runL4 bin ["run", assertAssumedFixture]
-      length (filter ("assertion could not be evaluated" `isInfixOf`) (lines sout)) `shouldBe` 2
+      length (filter ("assertion could not be evaluated" `isInfixOf`) (lines sout)) `shouldBe` 3
       sout `shouldSatisfy` ("assumed term" `isInfixOf`)
       sout `shouldNotSatisfy` ("assertion failed" `isInfixOf`)
       sout `shouldNotSatisfy` ("assertion satisfied" `isInfixOf`)
@@ -2499,6 +2512,8 @@ spec bin = do
     forM_ [ ("a CONSIDER with no matching branch", "eval-consider-mid.l4", 14, ["reached a CONSIDER that has no branch for it"])
           , ("a division by zero",                 "eval-div0-mid.l4",     5, ["Division by zero"])
           , ("an #ASSERT whose expression raises", "assert-raises-mid.l4", 5, ["assertion could not be evaluated", "Division by zero"])
+          , ("a REPLACE of an empty text", "replace-nothing.l4", 2, ["REPLACE expects a text to look for, and was given an empty one"])
+          , ("a SPLIT at an empty text", "split-at-nothing.l4", 2, ["SPLIT expects a text to split at, and was given an empty one"])
           ] \(what, file, midLine, messages) -> do
       let fixture = fixtureDir </> file
 
@@ -6791,7 +6806,7 @@ spec bin = do
       explored.outStdout `shouldSatisfy` isInfixOf "time passes the deadline 42 (WAITUNTIL 43)"
       proved <- runL4 bin ["prove", okDir </> "duty.l4"]
       proved.outExit `shouldBe` ExitSuccess
-      proved.outStdout `shouldSatisfy` isInfixOf "by evaluation: assertion satisfied"
+      proved.outStdout `shouldSatisfy` isInfixOf "1 decided by the evaluator"
       covered <- runL4 bin ["coverage", okDir </> "duty.l4"]
       covered.outExit `shouldBe` ExitSuccess
       covered.outStdout `shouldSatisfy` isInfixOf "2 witnessed"
@@ -9971,7 +9986,7 @@ spec bin = do
     it "reports no findings on a clean module and exits 0" $ do
       Output code sout serr <- runL4 bin ["verify", verifyCleanFixture]
       code `shouldBe` ExitSuccess
-      unless ("0 finding(s)." `isInfixOf` sout) $
+      unless ("2 decisions checked: no findings" `isInfixOf` sout) $
         expectationFailure ("expected a zero-finding summary\n" ++ sout ++ serr)
 
     -- It printed an empty report and exited 0 (from main's #938).
@@ -9980,17 +9995,16 @@ spec bin = do
       code `shouldBe` ExitFailure 1
       serr `shouldSatisfy` ("no such rule" `isInfixOf`)
 
-    it "states its propositional bound in the report, not only in the source" $ do
+    it "says in the report that no findings is not a proof, not only in the source" $ do
       Output _ sout _ <- runL4 bin ["verify", verifyCleanFixture]
-      sout `shouldSatisfy` ("PROPOSITIONAL" `isInfixOf`)
-      sout `shouldSatisfy` ("SOUND, not COMPLETE" `isInfixOf`)
+      sout `shouldSatisfy` ("no findings is not a proof (see --help)" `isInfixOf`)
 
     -- Reachability, not prose. Every other subcommand answers
     -- `Invalid option '--help'`, so without the `helper` wired into this one
     -- the footer would exist and be unreadable.
     it "states the same bound in --help, where a caller reads it first" $ do
       Output _ sout _ <- runL4 bin ["verify", "--help"]
-      sout `shouldSatisfy` ("PROPOSITIONAL" `isInfixOf`)
+      unwords (words sout) `shouldSatisfy` ("Findings are sound; no findings is not a proof of consistency." `isInfixOf`)
       sout `shouldSatisfy` ("--no-coalesce-atoms" `isInfixOf`)
 
     -- The run receipt sends a reader to `--help` for the FULL statement of the
@@ -10013,7 +10027,7 @@ spec bin = do
       env <- jsonEnvelope bin ["verify", verifyCleanFixture, "--format", "json"]
       objField env "ok" `shouldBe` Just (Bool True)
       objField env "decisions" `shouldSatisfy` (/= Nothing)
-      objField env "bound" `shouldSatisfy` (/= Nothing)
+      objField env "conditionsCompared" `shouldSatisfy` (/= Nothing)
       case objField env "summary" >>= (`objField` "findings") of
         Just (Number n) -> n `shouldBe` 0
         other -> expectationFailure ("expected summary.findings, got " ++ show other)
@@ -10037,21 +10051,21 @@ spec bin = do
       Output code sout _ <-
         runL4 bin ["verify", verifySeamFixture, "--format", "json"
                   , "--decision", "`a rule that reaches nobody`"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("\"vacuous-guard\"" `isInfixOf`)
 
     it "goes RED when a rule's Complies verdict is unreachable" $ do
       Output code sout _ <-
         runL4 bin ["verify", verifySeamFixture, "--format", "json"
                   , "--decision", "`everyone in scope is in breach`"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("\"unreachable-outcome\"" `isInfixOf`)
 
     it "goes RED when a rule's InBreach verdict is unreachable" $ do
       Output code sout _ <-
         runL4 bin ["verify", verifySeamFixture, "--format", "json"
                   , "--decision", "`a requirement that adds nothing`"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("\"unreachable-outcome\"" `isInfixOf`)
 
     -- The seam's findings are the normal form's, and each is reported once:
@@ -10185,18 +10199,13 @@ spec bin = do
       [ round line :: Int
         | (nm, f) <- findingObjectsByDecision env, nm == "`a hurdle in a definition`"
         , Just w <- [objField f "writtenAt"], Just (Number line) <- [objField w "line"] ]
-        `shouldBe` [60, 60]
+        `shouldBe` [60]
       Output _ text _ <- runL4 bin ["verify", verifyWrittenGuardsFixture]
-      text `shouldSatisfy` ("[vacuous-guard] at body.or[0].and[1], written at 23:16" `isInfixOf`)
-      -- With --no-coalesce-atoms nothing is read through, so each call is an
-      -- atom of its own and adds a condition; the rest read the same.
+      text `shouldSatisfy` ("redundant    23:16   p OR q" `isInfixOf`)
+      -- With --no-coalesce-atoms every occurrence of a condition is its own, so
+      -- nothing is entailed by anything and nothing is reported.
       separate <- jsonEnvelope bin ["verify", verifyWrittenGuardsFixture, "--format", "json", "--no-coalesce-atoms"]
-      let found' = findingSitesByDecision separate
-          throughCalls = ["`a hurdle through a call`", "`a hurdle through an infix call`"]
-      lookup "`a hurdle through a call`" found' `shouldBe` Just []
-      lookup "`a hurdle through an infix call`" found' `shouldBe` Just []
-      filter ((`notElem` throughCalls) . fst) found'
-        `shouldBe` filter ((`notElem` throughCalls) . fst) found
+      findingSitesByDecision separate `shouldSatisfy` all (null . snd)
 
     -- Under a NOT, a conjunct the context entails is left out where the
     -- normal form reports its negation as a dead branch. That dead branch has
@@ -10237,19 +10246,14 @@ spec bin = do
         , Just (Number col) <- [objField w "column"] ]
         `shouldBe` [(20, 66), (26, 42), (33, 24), (43, 18), (60, 5), (60, 42)]
 
-    -- A local definition used more than once. `both qualify` and `either
-    -- qualifies` get a finding nothing in them deserves, at the `c` each use
-    -- repeats: the limit the help and the doc page state, pinned so that its
-    -- fix shows here. The rest are true findings, each placed where the
-    -- definition writes it, or, for a bare parameter (`a parameter twice`),
-    -- at the argument the use passes in. Judging a definition's copies as
-    -- one, tried while smucclaw/l4-ide#1093 was fixed, removed the first two
-    -- and hid every other; this test failed on that build, with no finding on
-    -- any of the seven. The last decision, added since, has both: its
-    -- `p OR c` is redundant and is reported where it is written, at line 87,
-    -- while the definition's `a` and `b`, at line 89, are reported only
-    -- because the other use repeats them, which is the same limit.
-    it "reports a condition in a local definition used twice, once for each use" $ do
+    -- A local definition used more than once: each finding is reported once,
+    -- placed where the definition writes it, or, for a bare parameter (`a
+    -- parameter twice`), at the argument the use passes in. What the finding
+    -- says of each is in CliTest.Verify. Judging a definition's copies as one,
+    -- tried while smucclaw/l4-ide#1093 was fixed, hid every one of them. The
+    -- last decision's `p OR c` is redundant and is reported where it is
+    -- written, at line 87.
+    it "reports a condition in a local definition used twice once, not once for each use" $ do
       env <- jsonEnvelope bin ["verify", verifyDefinitionUsedTwiceFixture, "--format", "json"]
       let found = findingSitesByDecision env
           guards sites = Just [("vacuous-guard", site) | site <- sites]
@@ -10259,20 +10263,19 @@ spec bin = do
             | (nm', f) <- findingObjectsByDecision env, nm' == nm
             , Just w <- [objField f "writtenAt"], Just (Number line) <- [objField w "line"] ]
           alt i = "body.and[1].or[" ++ show (i :: Int) ++ "]"
-      lookup "`both qualify`" found `shouldBe` guards (map at [1, 3])
-      lookup "`either qualifies`" found `shouldBe` guards ["body.or[1]", "body.or[3]"]
-      lookup "`a parameter twice`" found `shouldBe` guards (map at [0, 1])
-      lookup "`the same call twice`" found `shouldBe` guards (map at [0 .. 3])
-      lookup "`a name twice`" found `shouldBe` guards (map at [1 .. 4])
-      lookup "`a LET name twice`" found `shouldBe` guards (map at [1 .. 4])
-      lookup "`a name twice in an OR`" found `shouldBe` guards (map alt [0 .. 3])
-      lookup "`a definition with no parameters twice`" found
-        `shouldBe` guards ["body.and[2]", "body.and[2].or[0].and[0]", "body.and[2].or[0].and[1]"]
+      lookup "`both qualify`" found `shouldBe` guards [at 1]
+      lookup "`either qualifies`" found `shouldBe` guards ["body.or[1]"]
+      lookup "`a parameter twice`" found `shouldBe` guards [at 0]
+      lookup "`the same call twice`" found `shouldBe` guards (map at [0, 1])
+      lookup "`a name twice`" found `shouldBe` guards (map at [1, 2])
+      lookup "`a LET name twice`" found `shouldBe` guards (map at [1, 2])
+      lookup "`a name twice in an OR`" found `shouldBe` guards (map alt [0, 1])
+      lookup "`a definition with no parameters twice`" found `shouldBe` guards ["body.and[2]"]
       map linesOf
           [ "`both qualify`", "`either qualifies`", "`a parameter twice`", "`the same call twice`"
           , "`a name twice`", "`a LET name twice`", "`a name twice in an OR`"
           , "`a definition with no parameters twice`" ]
-        `shouldBe` [[18, 18], [30, 30], [38, 38], [52, 52, 52, 52], [60, 60, 60, 60], [65, 65, 65, 65], [76, 76, 76, 76], [87, 89, 89]]
+        `shouldBe` [[18], [30], [38], [52, 52], [60, 60], [65, 65], [76, 76], [87]]
 
     -- An alternative the others already cover adds nothing, and is reported
     -- where it is written, under a NOT too. Looking in the normal form, as
@@ -10308,16 +10311,16 @@ spec bin = do
       lineOf "`absorbed under a NOT`" `shouldBe` [22]
       lineOf "`absorbed inside a condition`" `shouldBe` [28]
       [msg | (nm, _, msg) <- placed, nm == "absorbed"]
-        `shouldSatisfy` all ("this alternative is already covered by the ones it is joined with" `T.isPrefixOf`)
+        `shouldSatisfy` all ("already covered by the alternatives beside it, so it admits nothing new" `T.isPrefixOf`)
 
     -- The weaker mode is documented as weaker; pin that it is not SILENTLY
     -- weaker. `x` here is a nullary reference to a GIVEN binder, so the two
     -- occurrences share a unique with or without coalescing and the finding
     -- survives. What --no-coalesce-atoms drops is compound leaves, which this
     -- fixture deliberately does not have.
-    it "still finds a binder-level contradiction with --no-coalesce-atoms" $ do
+    it "makes every occurrence its own condition with --no-coalesce-atoms, so x AND NOT x gives no finding" $ do
       Output code _ _ <- runL4 bin ["verify", verifyUnsatFixture, "--no-coalesce-atoms"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitSuccess
 
     -- smucclaw/l4-ide#1095. A decision whose body IS the literal FALSE is a
     -- constant the drafter chose ("the text says no", a provision switched
@@ -10330,9 +10333,8 @@ spec bin = do
       Output code text serr <- runL4 bin ["verify", verifyConstantsFixture]
       unless (code == ExitSuccess) $
         expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ text ++ serr)
-      text `shouldSatisfy` ("`the schedule applies`  (0 atoms, 1 ladder nodes) — a constant: its body is the literal FALSE, so there is nothing to check" `isInfixOf`)
-      text `shouldSatisfy` ("`the rule is in force`  (0 atoms, 1 ladder nodes) — a constant: its body is the literal TRUE, so there is nothing to check" `isInfixOf`)
-      text `shouldSatisfy` ("3 of the analysed decision(s) are constants" `isInfixOf`)
+      text `shouldSatisfy` ("3 decisions checked: no findings" `isInfixOf`)
+      text `shouldSatisfy` ("constant, not checked: `the schedule applies` (FALSE), `the waiver was signed` (FALSE), `the rule is in force` (TRUE)" `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyConstantsFixture, "--format", "json"]
       [ (nm, c)
         | Just (Array ds) <- [objField env "decisions"]
@@ -10392,27 +10394,27 @@ spec bin = do
           namesNone nm = case messages nm of
             [m] | not ("constant" `isInfixOf` m) -> pure ()
             other -> expectationFailure ("expected one finding on " ++ nm ++ " naming no constant, got " ++ show other)
-      names "`needs the waiver`" "It reads through VerifyConstantsReadThroughFixture.`the waiver was signed`, which is the constant FALSE."
-      names "`x cannot matter`" "It reads through VerifyConstantsReadThroughFixture.`the rule is in force`, which is the constant TRUE."
+      names "`needs the waiver`" "it reads through `the waiver was signed`, which is the constant FALSE"
+      names "`x cannot matter`" "it reads through `the rule is in force`, which is the constant TRUE"
       namesNone "`nobody can satisfy this`"
       namesNone "`false either way`"
       -- A rule whose meaning is FALSE only once read through is not called a
       -- constant: the listing does not list it as one.
-      names "`needs the recorded waiver`" "It reads through VerifyConstantsReadThroughFixture.`the waiver, as recorded`, whose meaning is FALSE."
+      names "`needs the recorded waiver`" "it reads through `the waiver, as recorded`, whose meaning is FALSE"
       -- Only a constant of the finding's sign is named: the FALSE one for a
       -- rule TRUE for no input, the TRUE one for a rule TRUE for every input.
       -- Before this was fixed, both were named on each.
-      names "`needs the waiver while in force`" "the constant FALSE."
-      messages "`needs the waiver while in force`" `shouldSatisfy` all (not . ("TRUE." `isSuffixOf`))
+      names "`needs the waiver while in force`" "the constant FALSE)"
+      messages "`needs the waiver while in force`" `shouldSatisfy` all (not . ("TRUE)" `isSuffixOf`))
       [ m | (nm, f) <- findingObjectsByDecision env, nm == "`x cannot matter, whatever the waiver`"
           , objField f "kind" == Just (String "unreachable-outcome"), Just (String m) <- [objField f "message"] ]
-        `shouldSatisfy` \ms -> length ms == 1 && all (\m -> "the constant TRUE." `T.isSuffixOf` m && not ("FALSE." `T.isInfixOf` m)) ms
+        `shouldSatisfy` \ms -> length ms == 1 && all (\m -> "the constant TRUE)" `T.isSuffixOf` m && not ("constant FALSE" `T.isInfixOf` m)) ms
       -- Under a NOT a constant stands for the other literal. The constant TRUE
       -- under a NOT can make a rule TRUE for no input, so it is named there;
       -- inside a condition reported as entailed, which it cannot make hold,
       -- it is not. Before this was fixed, the sign ignored the NOT: the first
       -- named nothing and the second named the constant.
-      names "`needs the rule not in force`" "It reads through VerifyConstantsReadThroughFixture.`the rule is in force`, which is the constant TRUE."
+      names "`needs the rule not in force`" "it reads through `the rule is in force`, which is the constant TRUE"
       let messagesAt nm site =
             [ T.unpack m
             | (nm', f) <- findingObjectsByDecision env, nm' == nm
@@ -10422,7 +10424,7 @@ spec bin = do
       messagesAt "`a NOT over the constant TRUE`" "body.and[1]"
         `shouldSatisfy` \ms -> length ms == 1 && not (any ("reads through" `isInfixOf`) ms)
       messagesAt "`a NOT over the constant TRUE`" "body.and[1].or[1]"
-        `shouldSatisfy` \ms -> length ms == 1 && all ("which is the constant TRUE." `isSuffixOf`) ms
+        `shouldSatisfy` \ms -> length ms == 1 && all ("which is the constant TRUE)" `isSuffixOf`) ms
       -- So does a constant in the scope of an IMPLIES, for a finding that the
       -- scope entails the requirement. Before this was fixed, that finding
       -- read the scope and the requirement as if both had to hold: the first
@@ -10431,7 +10433,7 @@ spec bin = do
       messagesAt "`in force, and x, means x`" "body"
         `shouldSatisfy` \ms -> length ms == 1 && not (any ("reads through" `isInfixOf`) ms)
       messagesAt "`signed, or x, means x`" "body"
-        `shouldSatisfy` \ms -> length ms == 1 && all ("`the waiver was signed`, which is the constant FALSE." `isSuffixOf`) ms
+        `shouldSatisfy` \ms -> length ms == 1 && all ("`the waiver was signed`, which is the constant FALSE)" `isSuffixOf`) ms
 
     -- A rule written as DECIDE clauses is analysed as the CONSIDER it stands for.
     -- Before, it was skipped as not boolean; then its generated nesting made
@@ -10458,13 +10460,18 @@ spec bin = do
               | Just (Array ds) <- [objField env "decisions"]
               , d <- toList ds
               , objField d "name" == Just (String nm)
-              , k <- ["analysed", "atoms", "atomClasses", "ladderNodes", "callsReadThrough", "callsLeftOpaque", "findings"]
+              , k <- ["analysed", "atoms", "atomClasses", "nodes", "callsReadThrough", "callsLeftOpaque", "findings"]
               , Just v <- [objField d k]
               ]
         length (stats clauses) `shouldBe` 7
         lookup "analysed" (stats clauses) `shouldBe` Just (Bool True)
         lookup "callsReadThrough" (stats clauses) `shouldBe` Just (Number calls)
-        stats clauses `shouldBe` stats hand
+        -- where each finding is differs between the two ways of writing one rule
+        let placeless = \case
+              Object o -> Object (KeyMap.map placeless (KeyMap.delete (Key.fromString "at") o))
+              Array a -> Array (fmap placeless a)
+              v -> v
+        map (fmap placeless) (stats clauses) `shouldBe` map (fmap placeless) (stats hand)
 
     -- Reading a table's clauses as their CONSIDER comes before putting any other
     -- binding in. In the other order the clauses' shared fall-through was walked
@@ -10486,7 +10493,7 @@ spec bin = do
                     | Just (Array ds) <- [objField env "decisions"]
                     , d <- toList ds
                     , objField d "name" == Just (String nm)
-                    , k <- ["analysed", "atoms", "atomClasses", "ladderNodes", "findings"]
+                    , k <- ["analysed", "atoms", "atomClasses", "nodes", "findings"]
                     , Just v <- [objField d k]
                     ]
               lookup "analysed" (stats "`table rule`") `shouldBe` Just (Bool True)
@@ -10513,7 +10520,7 @@ spec bin = do
               map (`objField` "name") decisions `shouldBe` [Just (String "`any of the exemptions`")]
               map (`objField` "analysed") decisions `shouldBe` [Just (Bool False)]
               [ T.takeWhile (/= ';') why | d <- decisions, Just (String why) <- [objField d "reason"] ]
-                `shouldBe` ["ladder exceeds --max-nodes=4096"]
+                `shouldBe` ["its normal form has more than 4096 nodes (--max-nodes)"]
               case objField env "summary" of
                 Just summ -> do
                   objField summ "analysed" `shouldBe` Just (Number 0)
@@ -10548,7 +10555,7 @@ spec bin = do
             Right env -> do
               let decisions = [ d | Just (Array ds) <- [objField env "decisions"], d <- toList ds ]
               map (`objField` "analysed") decisions `shouldBe` [Just (Bool True)]
-              map (`objField` "ladderNodes") decisions `shouldBe` [Just (Number 2305)]
+              map (`objField` "nodes") decisions `shouldBe` [Just (Number 2305)]
               (objField env "summary" >>= (`objField` "findings")) `shouldBe` Just (Number 0)
 
     -- Twenty such rules in one file (#1432) took 875 s, and take about 5 s.
@@ -10571,7 +10578,7 @@ spec bin = do
     it "refuses --max-nodes 0" $ do
       Output code _ serr <- runL4 bin ["verify", verifyWideAlternativesFixture, "--max-nodes", "0"]
       code `shouldNotBe` ExitSuccess
-      serr `shouldSatisfy` isInfixOf "expected a whole number above 0"
+      serr `shouldSatisfy` isInfixOf "must be a positive whole number, not 0"
 
     -- A rule that CALLS a rule written as clauses too long to read through. The
     -- callee is refused on its own line; the call is left as a box with the
@@ -10598,7 +10605,7 @@ spec bin = do
             case decisionNamed "caller" of
               [d] -> case objField d "callsLeftOpaque" of
                 Just (Array opaque) ->
-                  [why | String why <- toList opaque] `shouldSatisfy` any ("too long to draw" `T.isInfixOf`)
+                  [why | String why <- toList opaque] `shouldSatisfy` any ("too long to read through" `T.isInfixOf`)
                 other -> expectationFailure ("expected callsLeftOpaque on caller, got " ++ show other)
               other -> expectationFailure ("expected one decision named caller, got " ++ show other)
 
@@ -10621,7 +10628,7 @@ spec bin = do
         [(nm, analysed, reason)] -> do
           nm `shouldBe` "`flag is set`"
           analysed `shouldBe` False
-          reason `shouldSatisfy` T.isInfixOf "not broken down"
+          reason `shouldSatisfy` T.isInfixOf "the whole rule is one condition and there is nothing in it to check"
         other -> expectationFailure ("expected one decision, got " ++ show other)
 
     it "records a non-boolean DECIDE as skipped, never as clean" $ do
@@ -10647,7 +10654,7 @@ spec bin = do
     -- the group as the CONSIDER with the LET read through, so it is not a
     -- decision left unvisited; a WHERE the drafter wrote inside a clause is.
     it "does not count what a clause group is compiled to as WHERE-nested decisions" $ do
-      let nestedLine = "nested in a WHERE clause were NOT visited" :: String
+      let nestedLine = "nested in a WHERE was not checked on its own" :: String
           nestedCount fixture = do
             env <- jsonEnvelope bin ["verify", fixture, "--format", "json"]
             pure (objField env "summary" >>= (`objField` "nestedNotVisited"))
@@ -10657,11 +10664,11 @@ spec bin = do
       nestedCount verifyClauseGroupFixture `shouldReturn` Just (Number 0)
       -- three clauses, one WHERE the drafter wrote inside the second
       Output _ whereText _ <- runL4 bin ["verify", verifyClauseGroupWhereFixture]
-      whereText `shouldSatisfy` (("1 further decision(s) " <> nestedLine) `isInfixOf`)
+      whereText `shouldSatisfy` (("1 decision " <> nestedLine) `isInfixOf`)
       nestedCount verifyClauseGroupWhereFixture `shouldReturn` Just (Number 1)
       -- a hand-written WHERE-nested DECIDE outside any clause group
       Output _ handText _ <- runL4 bin ["verify", verifyNestedFixture]
-      handText `shouldSatisfy` (("1 further decision(s) " <> nestedLine) `isInfixOf`)
+      handText `shouldSatisfy` (("1 decision " <> nestedLine) `isInfixOf`)
 
     -- This test used to assert the OPPOSITE, as a tripwire: "a future change
     -- which starts descending announces itself here rather than by silently
@@ -10677,7 +10684,7 @@ spec bin = do
     -- why the count above is unchanged.
     it "reports a contradiction that a WHERE clause used to hide" $ do
       Output code sout _ <- runL4 bin ["verify", verifyNestedFixture, "--format", "json"]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitFailure 2
       sout `shouldSatisfy` ("unsat" `isInfixOf`)
 
     -- Referential transparency. Four spellings of `m AND NOT m`, three of which
@@ -10773,9 +10780,10 @@ spec bin = do
           objField summ "analysed" `shouldBe` Just (Number 5)
           objField summ "callsLeftOpaque" `shouldBe` Just (Number 1)
         Nothing -> expectationFailure "expected a summary"
-      lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just []
+      -- the call left as it is does not hide the contradiction: z3 still compares it with the exception it is made of
+      lookup "`the arrow is broken`" (findingsByDecision env) `shouldBe` Just ["unsat"]
       Output _ sout _ <- runL4 bin ["verify", verifyUnfoldCallsFixture, "--max-nodes", "5"]
-      sout `shouldSatisfy` ("call left as a leaf: `the offence is made out`" `isInfixOf`)
+      sout `shouldSatisfy` ("not read through in `the arrow is broken`: `the offence is made out`" `isInfixOf`)
 
     -- Termination: a recursive rule is never unfolded. Also a soundness guard: a
     -- compound leaf's variable id once collided with a bare input's unique, so
@@ -10807,23 +10815,17 @@ spec bin = do
       let text = filter (/= '\r') text0
       unless (code == ExitSuccess) $
         expectationFailure ("expected exit 0, got " ++ show code ++ "\n" ++ text ++ serr)
-      outLines text0 `shouldSatisfy`
-        ([ "combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 MAY REFUSE; no propositional findings where it answers"
-         , "    may refuse with: \"minors are not modelled\"" ] `isInfixOf`)
-      text `shouldSatisfy` (not . ("combo  (2 atoms, 4 ladder nodes, 1 call(s) read through) \8212 no propositional findings" `isInfixOf`))
-      outLines text0 `shouldSatisfy` ("eligible  (1 atoms, 1 ladder nodes) \8212 no propositional findings" `elem`)
-      outLines text0 `shouldSatisfy`
-        ([ "2 decision(s) analysed, 0 skipped, 0 finding(s)."
-         , "  1 decision(s) may refuse: each is marked above with its reasons, and none is reported as clean." ] `isInfixOf`)
+      text `shouldSatisfy` ("2 decisions checked: no findings" `isInfixOf`)
+      text `shouldSatisfy` ("combo may REFUSE: minors are not modelled" `isInfixOf`)
+      text `shouldSatisfy` (not . ("eligible may REFUSE" `isInfixOf`))
       env <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json"]
       mayRefuseByDecision env `shouldBe` [("combo", ["minors are not modelled"])]
       case [d | (nm, d) <- decisionObjects env, nm == "combo"] of
         [d] -> do
           objField d "analysed" `shouldBe` Just (Bool True)
-          objField d "mayRefuse" `shouldBe` Just (Bool True)
           objField d "findings" `shouldBe` Just (Array mempty)
         other -> expectationFailure ("expected one entry for combo, got " ++ show (length other))
-      [isJust (objField d "mayRefuse") | (nm, d) <- decisionObjects env, nm == "eligible"] `shouldBe` [False]
+      [objField d "mayRefuse" | (nm, d) <- decisionObjects env, nm == "eligible"] `shouldBe` [Just (Array mempty)]
       objField env "ok" `shouldBe` Just (Bool True)
       objField env "failOnMayRefuse" `shouldBe` Just (Bool False)
       case objField env "summary" of
@@ -10844,8 +10846,7 @@ spec bin = do
     it "fails on a rule that may refuse, with --fail-on-may-refuse, and only then" $ do
       Output code text0 _ <- runL4 bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture]
       code `shouldBe` ExitFailure 1
-      outLines text0 `shouldSatisfy`
-        any ("none is reported as clean. --fail-on-may-refuse is set, so the run fails." `isSuffixOf`)
+      outLines text0 `shouldSatisfy` any ("--fail-on-may-refuse is set, so the run fails." `isSuffixOf`)
       env <- jsonEnvelope bin ["verify", "--fail-on-may-refuse", verifyRefuseFixture, "--format", "json"]
       objField env "ok" `shouldBe` Just (Bool False)
       objField env "failOnMayRefuse" `shouldBe` Just (Bool True)
@@ -10872,9 +10873,7 @@ spec bin = do
         , ("`refuses in a LET`", ["the rest is not modelled, in a LET"])
         ]
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseOnePathFixture]
-      outLines text0 `shouldSatisfy`
-        ([ "    may refuse with: \"the first reason\""
-         , "    may refuse with: \"the second reason\"" ] `isInfixOf`)
+      outLines text0 `shouldSatisfy` any ("`refuses twice` may REFUSE: the first reason" `isInfixOf`)
       case objField env "summary" of
         Just summ -> do
           objField summ "analysed" `shouldBe` Just (Number 5)
@@ -10916,16 +10915,11 @@ spec bin = do
           objField summ "mayRefuse" `shouldBe` Just (Number 2)
           objField summ "placeholders" `shouldBe` Just (Number 2)
         Nothing -> expectationFailure "expected a summary"
-      -- The text warns separately, and counts the warnings in the summary.
+      -- The text warns separately, one line for each rule that reaches it.
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseImportsFixture]
       let text = filter (/= '\r') text0
-      length (filter ("    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" `isInfixOf`) (lines text))
-        `shouldBe` 2
-      text `shouldSatisfy`
-        ("TBD, the placeholder for a rule not yet written, is reached by 2 of the decision(s) above; each is named there." `isInfixOf`)
-      outLines text0 `shouldSatisfy`
-        ([ "`reads TBD`  (2 atoms, 3 ladder nodes) \8212 no propositional findings"
-         , "    warning: reaches a placeholder (TBD), which refuses with \"TBD: this rule has not been written yet\"" ] `isInfixOf`)
+      length (filter (("reaches a rule not yet written (TBD): " <> tbdReason) `isInfixOf`) (lines text)) `shouldBe` 2
+      outLines text0 `shouldSatisfy` any (("`reads TBD` reaches a rule not yet written (TBD): " <> tbdReason) `isInfixOf`)
 
     -- R7 sets apart the prelude's TBD, found by where it is defined: a TBD of the
     -- file's own, and a REFUSE that says what the prelude's TBD says, are
@@ -10957,7 +10951,7 @@ spec bin = do
       case [d | (nm, d) <- decisionObjects env, nm == "`a number that reads TBD`"] of
         [d] -> do
           objField d "analysed" `shouldBe` Just (Bool False)
-          objField d "mayRefuse" `shouldBe` Nothing
+          objField d "mayRefuse" `shouldBe` Just (Array mempty)
         other -> expectationFailure ("expected one entry for the number rule, got " ++ show (length other))
       case objField env "summary" of
         Just summ -> do
@@ -10969,7 +10963,7 @@ spec bin = do
         Nothing -> expectationFailure "expected a summary"
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseTbdFixture]
       let text = filter (/= '\r') text0
-      length (filter ("    warning: reaches a placeholder (TBD)" `isInfixOf`) (lines text)) `shouldBe` 5
+      length (filter ("reaches a rule not yet written (TBD)" `isInfixOf`) (lines text)) `shouldBe` 5
 
     -- TBD is the prelude's when `l4` reads the prelude built into it, or one in a
     -- checkout's jl4-core/libraries; a prelude it loads from another directory is
@@ -11015,7 +11009,7 @@ spec bin = do
       big <- jsonEnvelope bin ["verify", verifyRefuseFixture, "--format", "json", "--max-nodes", "2"]
       mayRefuseByDecision big `shouldBe` [("combo", ["minors are not modelled"])]
       objField (entryOf "combo" big) "analysed" `shouldBe` Just (Bool False)
-      reasonOf (entryOf "combo" big) `shouldSatisfy` ("exceeds --max-nodes=2" `isInfixOf`)
+      reasonOf (entryOf "combo" big) `shouldSatisfy` ("has more than 2 nodes (--max-nodes)" `isInfixOf`)
       objField (entryOf "eligible" big) "analysed" `shouldBe` Just (Bool True)
       case objField big "summary" of
         Just summ -> do
@@ -11025,20 +11019,17 @@ spec bin = do
         Nothing -> expectationFailure "expected a summary"
       Output _ bigText _ <- runL4 bin ["verify", "--max-nodes", "2", verifyRefuseFixture]
       let bigLines = outLines bigText
-      case break ("combo  \8212 NOT ANALYSED: ladder exceeds --max-nodes=2" `isPrefixOf`) bigLines of
-        (_, _ : next : _) -> next `shouldBe` "    may refuse with: \"minors are not modelled\""
-        _ -> expectationFailure ("no NOT ANALYSED line for combo in\n" ++ unlines bigLines)
-      bigLines `shouldSatisfy`
-        ("  1 decision(s) may refuse: each is marked above with its reasons, and none is reported as clean." `elem`)
+      bigLines `shouldSatisfy` any ("skipped combo: its normal form has more than 2 nodes (--max-nodes)" `isInfixOf`)
+      bigLines `shouldSatisfy` any ("combo may REFUSE: minors are not modelled" `isInfixOf`)
       clauses <- jsonEnvelope bin ["verify", verifyRefuseClausesFixture, "--format", "json"]
       mayRefuseByDecision clauses `shouldBe` [("`flag is set`", ["an unset flag is not modelled"])]
       objField (entryOf "`flag is set`" clauses) "analysed" `shouldBe` Just (Bool False)
-      reasonOf (entryOf "`flag is set`" clauses) `shouldSatisfy` ("not broken down into questions" `isInfixOf`)
+      reasonOf (entryOf "`flag is set`" clauses) `shouldSatisfy` ("there is nothing in it to check" `isInfixOf`)
       -- one that does not return a boolean, and the control that refuses nowhere
       nums <- jsonEnvelope bin ["verify", verifyRefuseNumberFixture, "--format", "json"]
       mayRefuseByDecision nums `shouldBe` [("`a number that may refuse`", ["there is no number then"])]
-      reasonOf (entryOf "`a number that may refuse`" nums) `shouldSatisfy` ("returns a boolean" `isInfixOf`)
-      objField (entryOf "`a number`" nums) "mayRefuse" `shouldBe` Nothing
+      objField (entryOf "`a number that may refuse`" nums) "analysed" `shouldBe` Just (Bool True)
+      objField (entryOf "`a number`" nums) "mayRefuse" `shouldBe` Just (Array mempty)
 
     -- ... and the switch fails on each of them, which it would not if the mark
     -- waited for the analysis. None has a finding, so each exits 0 without it.
@@ -11070,11 +11061,10 @@ spec bin = do
 
     -- A message with a double quote, a backslash and a line break is shown in the
     -- text the way a string literal is written, so the line stays one line; the
-    -- JSON `refusals` hold it as it is.
-    it "shows a refusal message that holds a quote or a line break as a string literal" $ do
+    -- JSON `mayRefuse` holds it as it is.
+    it "shows a refusal message that holds a quote or a line break on one line" $ do
       Output _ text0 _ <- runL4 bin ["verify", verifyRefuseQuotedFixture]
-      outLines text0 `shouldSatisfy`
-        ("    may refuse with: \"say \\\"no\\\" to 5\\\\6\\nthen stop\"" `elem`)
+      outLines text0 `shouldSatisfy` any ("`a message with a quote` may REFUSE: say \"no\" to 5\\6 then stop" `isInfixOf`)
       env <- jsonEnvelope bin ["verify", verifyRefuseQuotedFixture, "--format", "json"]
       let message = T.unpack (T.intercalate (T.singleton '\n') [T.pack "say \"no\" to 5\\6", T.pack "then stop"])
       mayRefuseByDecision env `shouldBe` [("`a message with a quote`", [message])]
@@ -11084,11 +11074,9 @@ spec bin = do
     -- with its exit code. It reads the same before this change and after.
     it "marks nothing, and reports as before, where no refusal is in reach" $ do
       Output code text0 _ <- runL4 bin ["verify", verifyRefuseNoneFixture]
-      code `shouldBe` ExitFailure 1
-      -- The report, not the bound printed under it, which says what the mark is.
-      let report = unlines (takeWhile (not . ("WHAT A CLEAN RUN PROVES" `isPrefixOf`)) (lines (filter (/= '\r') text0)))
-      report `shouldSatisfy` (not . ("may refuse" `isInfixOf`))
-      report `shouldSatisfy` (not . ("MAY REFUSE" `isInfixOf`))
+      code `shouldBe` ExitFailure 2
+      let report = filter (/= '\r') text0
+      report `shouldSatisfy` (not . ("may REFUSE" `isInfixOf`))
       env <- jsonEnvelope bin ["verify", verifyRefuseNoneFixture, "--format", "json"]
       mayRefuseByDecision env `shouldBe` []
       lookup "`a requirement nobody can meet`" (findingsByDecision env) `shouldBe` Just ["unsat"]
@@ -11101,11 +11089,11 @@ spec bin = do
         Nothing -> expectationFailure "expected a summary"
 
     -- A marked rule does not hide the findings of the rules beside it, and the
-    -- exit code is theirs alone. A rule that is not analysed for another reason,
-    -- here one that does not return a boolean, keeps that reason, and is marked.
+    -- exit code is theirs alone. A rule that does not return a boolean is checked
+    -- for cases no input gets to, and is marked too.
     it "keeps the findings of the rules beside a marked one, and exits on those alone" $ do
       Output code _ _ <- runL4 bin ["verify", verifyRefuseMixedFixture]
-      code `shouldBe` ExitFailure 1
+      code `shouldBe` ExitFailure 2
       env <- jsonEnvelope bin ["verify", verifyRefuseMixedFixture, "--format", "json"]
       mayRefuseByDecision env `shouldBe`
         [ ("`may refuse`", ["this is not modelled"])
@@ -11115,17 +11103,14 @@ spec bin = do
       lookup "`may refuse`" (findingsByDecision env) `shouldBe` Just []
       case [d | (nm, d) <- decisionObjects env, nm == "`a number that may refuse`"] of
         [d] -> do
-          objField d "analysed" `shouldBe` Just (Bool False)
-          objField d "mayRefuse" `shouldBe` Just (Bool True)
-          objField d "reason" `shouldSatisfy` \r -> case r of
-            Just (String t) -> "returns a boolean" `T.isInfixOf` t
-            _ -> False
+          objField d "analysed" `shouldBe` Just (Bool True)
+          objField d "findings" `shouldBe` Just (Array mempty)
         other -> expectationFailure ("expected one entry for the number rule, got " ++ show (length other))
       case objField env "summary" of
         Just summ -> do
           objField summ "decisions" `shouldBe` Just (Number 3)
-          objField summ "analysed" `shouldBe` Just (Number 2)
-          objField summ "skipped" `shouldBe` Just (Number 1)
+          objField summ "analysed" `shouldBe` Just (Number 3)
+          objField summ "skipped" `shouldBe` Just (Number 0)
           objField summ "mayRefuse" `shouldBe` Just (Number 2)
           objField summ "findings" `shouldBe` Just (Number 1)
         Nothing -> expectationFailure "expected a summary"
@@ -11135,14 +11120,10 @@ spec bin = do
     -- with nothing to refuse is reported and not marked.
     it "reports a finding in a rule that may refuse, and marks the rule" $ do
       Output code text0 _ <- runL4 bin ["verify", verifyRefuseContradictionFixture]
-      code `shouldBe` ExitFailure 1
-      outLines text0 `shouldSatisfy`
-        ([ "`needs y and not y`  (3 atoms, 7 ladder nodes) \8212 MAY REFUSE; 1 finding(s)"
-         , "    may refuse with: \"z is not modelled\""
-         , "    [unsat] at body" ] `isInfixOf`)
-      outLines text0 `shouldSatisfy`
-        ([ "`needs y and not y, no refusal`  (2 atoms, 5 ladder nodes) \8212 1 finding(s)"
-         , "    [unsat] at body" ] `isInfixOf`)
+      code `shouldBe` ExitFailure 2
+      length (filter ("no input makes this rule TRUE: a requirement nobody can meet" `isInfixOf`) (outLines text0)) `shouldBe` 2
+      outLines text0 `shouldSatisfy` any ("`needs y and not y` may REFUSE: z is not modelled" `isInfixOf`)
+      outLines text0 `shouldSatisfy` (not . any ("`needs y and not y, no refusal` may REFUSE" `isInfixOf`))
       env <- jsonEnvelope bin ["verify", verifyRefuseContradictionFixture, "--format", "json"]
       lookup "`needs y and not y`" (findingsByDecision env) `shouldBe` Just ["unsat"]
       lookup "`needs y and not y, no refusal`" (findingsByDecision env) `shouldBe` Just ["unsat"]
@@ -11193,24 +11174,24 @@ spec bin = do
             ]
           answers = ("where the rule answers, " ++)
       messages "redundant"
-        `shouldBe` [("vacuous-guard", "this condition is already entailed by the ones it is conjoined with, so it excludes nothing.")]
+        `shouldBe` [("vacuous-guard", "already implied by the conditions beside it, so it excludes nothing")]
       messages "`redundant, may refuse`"
-        `shouldBe` [("vacuous-guard", answers "this condition is already entailed by the ones it is conjoined with, so it excludes nothing.")]
+        `shouldBe` [("vacuous-guard", answers "already implied by the conditions beside it, so it excludes nothing")]
       messages "`covered alternative`"
-        `shouldBe` [("vacuous-guard", answers "this alternative is already covered by the ones it is joined with, so it admits nothing new.")]
+        `shouldBe` [("vacuous-guard", answers "already covered by the alternatives beside it, so it admits nothing new")]
       messages "`dead limb`"
-        `shouldBe` [("dead-branch", answers "this limb cannot hold in the context that reaches it; the rule reads identically with it deleted.")]
+        `shouldBe` [("dead-branch", answers "can never hold here; the rule reads the same without it")]
       messages "`scope entails requirement`"
-        `shouldBe` [("unreachable-outcome", answers "the scope already entails the requirement, so nothing within scope can breach it and the requirement adds nothing.")]
+        `shouldBe` [("unreachable-outcome", answers "the scope already implies the requirement, so the requirement adds nothing")]
       messages "`true for every assignment`"
-        `shouldBe` [("unreachable-outcome", answers "the decision is TRUE for every assignment of its atoms, so its FALSE outcome is unreachable and the atoms it names do not affect the answer.")]
+        `shouldBe` [("unreachable-outcome", answers "it is TRUE, never FALSE: its conditions do not affect the answer")]
       messages "`scope nobody is in`"
-        `shouldBe` [("vacuous-guard", answers "the scope of this rule is unsatisfiable, so it reaches nobody and its requirement is never tested. Note the decision still evaluates TRUE \8212 vacuously.")]
+        `shouldBe` [("vacuous-guard", answers "the scope can never hold, so the rule reaches nobody (TRUE only vacuously)")]
       -- the double bind in `always in breach` says what its conditions do, not what
       -- the rule does, and keeps its wording
       messages "`always in breach`"
-        `shouldBe` [ ("unreachable-outcome", answers "no case both falls within the scope and meets the requirement: whoever this rule reaches is necessarily in breach.")
-                   , ("unsat", "these conditions cannot all hold at once in the context that reaches them \8212 a double bind.") ]
+        `shouldBe` [ ("unreachable-outcome", answers "nobody in scope can meet the requirement: everyone it reaches is in breach")
+                   , ("unsat", "these can never all hold at once here: a double bind") ]
       -- and only a rule that may refuse is worded so
       mayRefuseByDecision env `shouldSatisfy` ((== 7) . length)
       lookup "redundant" (mayRefuseByDecision env) `shouldBe` Nothing
@@ -11248,6 +11229,10 @@ spec bin = do
   Docassemble.spec bin
   Catala.spec bin
   Coverage.spec bin
+  Verify.spec bin
+  Ports.spec bin
+  PortsProve.spec bin
+  Lts.spec bin
   CoverageDates.spec bin
   CoverageDayNumbers.spec bin
   Explore.spec bin
@@ -11268,6 +11253,9 @@ spec bin = do
   Budgets.spec bin
   JsonDecode.spec bin
   Prove.spec bin
+  Returned.spec bin
+  SectionGiven.spec bin
+  SolverSays.spec bin
   Extensions.spec
   BuildVersion.spec bin
   BuildIdentity.spec
@@ -11345,9 +11333,10 @@ placeholdersByDecision env =
 -- it may refuse with, in report order.
 mayRefuseByDecision :: Value -> [(String, [String])]
 mayRefuseByDecision env =
-  [ (nm, [T.unpack r | Array rs <- [fromMaybe Null (objField d "refusals")], String r <- toList rs])
+  [ (nm, reasons)
   | (nm, d) <- decisionObjects env
-  , objField d "mayRefuse" == Just (Bool True)
+  , let reasons = [T.unpack r | Array rs <- [fromMaybe Null (objField d "mayRefuse")], String r <- toList rs]
+  , not (null reasons)
   ]
 
 -- | Each decision in an @l4 verify@ JSON envelope, with the kinds of its

@@ -28,8 +28,8 @@ import L4.EvaluateLazy (EvalConfig)
 import L4.Syntax
 import qualified LSP.L4.Rules as Rules
 
-import L4.Cli.Coverage
-import L4.Cli.Prove (Solver (..))
+import L4.Cli.CoverageEngine
+import L4.Cli.ProveShared (Solver (..))
 
 -- | The gates, keyed by decision; the ladders the lowering must not ship,
 -- with why; and a note per decision that has a ladder but no gate.

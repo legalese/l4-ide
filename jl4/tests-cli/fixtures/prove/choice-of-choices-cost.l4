@@ -234,7 +234,6 @@ DECLARE Outer IS ONE OF
     O110 HAS v110 IS AN Inner
     O111 HAS v111 IS AN Inner
 
-§ `choice of choices cost`
-    GIVEN o IS AN Outer
+ASSUME o IS AN Outer
 
 #ASSERT (CONSIDER o WHEN O0 v THEN TRUE, OTHERWISE TRUE) OR (o EQUALS o AND FALSE)

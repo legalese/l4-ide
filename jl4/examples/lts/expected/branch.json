@@ -1,0 +1,261 @@
+[
+  {
+    "advancing": [
+      {
+        "event": {
+          "action": "`pay deposit` OF amount",
+          "at": 0,
+          "bound": {
+            "binds": [
+              "amount"
+            ],
+            "scope": "argument",
+            "witness": [
+              {
+                "name": "amount",
+                "value": "0"
+              }
+            ]
+          },
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "then": [
+          {
+            "action": "`ask for the balance`",
+            "dueWithin": "3",
+            "kind": "owed",
+            "modal": "MUST",
+            "party": "Landlord"
+          }
+        ]
+      }
+    ],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 5,
+          "missed": "MUST `pay deposit` amount",
+          "names": [
+            {
+              "due": 5,
+              "missed": "MUST `pay deposit` amount",
+              "party": "Tenant"
+            }
+          ],
+          "party": "Tenant",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 6
+        },
+        "event": {
+          "at": 6,
+          "deadline": 5,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`pay deposit` amount",
+              "modal": "MUST",
+              "party": "Tenant"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 0,
+    "contract": "deposit",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [],
+    "format": 1,
+    "line": 24,
+    "nextDeadline": {
+      "at": 5,
+      "whose": [
+        {
+          "action": "`pay deposit` OF amount",
+          "modal": "MUST",
+          "party": "Tenant"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`pay deposit` OF amount",
+        "dueBy": 5,
+        "dueWithin": "5",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Tenant"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": null,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [],
+    "clock": 2,
+    "contract": "deposit",
+    "deadlineNotKnown": [],
+    "discharging": [],
+    "events": [
+      "PARTY Tenant DOES `pay deposit` OF 500 AT 2"
+    ],
+    "format": 1,
+    "line": 27,
+    "nextDeadline": null,
+    "owed": [],
+    "passedOver": [],
+    "standing": {
+      "status": "fulfilled"
+    },
+    "steps": [
+      {
+        "clock": 2,
+        "event": {
+          "action": "`pay deposit` OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      }
+    ],
+    "untried": []
+  },
+  {
+    "advancing": [],
+    "breaching": [
+      {
+        "breach": {
+          "anchor": 0,
+          "due": 5,
+          "missed": "MUST `ask for the balance`",
+          "names": [
+            {
+              "due": 5,
+              "missed": "MUST `ask for the balance`",
+              "party": "Landlord"
+            }
+          ],
+          "party": "Landlord",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 6
+        },
+        "event": {
+          "at": 6,
+          "deadline": 5,
+          "kind": "tick",
+          "whose": [
+            {
+              "action": "`ask for the balance`",
+              "modal": "MUST",
+              "party": "Landlord"
+            }
+          ]
+        }
+      }
+    ],
+    "clock": 2,
+    "contract": "deposit",
+    "deadlineNotKnown": [],
+    "discharging": [
+      {
+        "action": "`ask for the balance`",
+        "at": 2,
+        "kind": "act",
+        "party": "Landlord"
+      }
+    ],
+    "events": [
+      "PARTY Tenant DOES `pay deposit` OF 100 AT 2"
+    ],
+    "format": 1,
+    "line": 31,
+    "nextDeadline": {
+      "at": 5,
+      "whose": [
+        {
+          "action": "`ask for the balance`",
+          "modal": "MUST",
+          "party": "Landlord"
+        }
+      ]
+    },
+    "owed": [
+      {
+        "action": "`ask for the balance`",
+        "dueBy": 5,
+        "dueWithin": "3",
+        "kind": "owed",
+        "modal": "MUST",
+        "party": "Landlord"
+      }
+    ],
+    "passedOver": [],
+    "standing": {
+      "status": "inProgress"
+    },
+    "steps": [
+      {
+        "clock": 2,
+        "event": {
+          "action": "`pay deposit` OF …",
+          "at": 2,
+          "kind": "act",
+          "party": "Tenant"
+        },
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Tenant"
+        },
+        "outcome": {
+          "then": "hence",
+          "what": "matched"
+        },
+        "scrutiny": "consumed"
+      },
+      {
+        "clock": 2,
+        "norm": {
+          "activation": 1,
+          "modal": "MUST",
+          "party": "Landlord"
+        },
+        "outcome": {
+          "what": "waiting"
+        },
+        "scrutiny": "noEvent"
+      }
+    ],
+    "untried": []
+  }
+]

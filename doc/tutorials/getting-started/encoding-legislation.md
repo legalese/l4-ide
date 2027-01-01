@@ -500,7 +500,7 @@ L4 accepts the file as it stands, and a rule marked `@export` asks the caller fo
 - There are tests for each paragraph and for the edges (thresholds, empty lists, exemptions).
 - Inert text (recitals, preambles) is carried as an outline, not dropped.
 - `l4 check` passes and every `#ASSERT` is satisfied.
-- Every condition can matter, and every case can be reached: [Run the checks](running-checks.md).
+- Every condition can matter, and every case can be reached: [Find gaps and contradictions](checking-rules.md).
 
 **Example:** a reviewed draft of a governor-disqualification article, with its tests: [governor-disqualification-example.l4](governor-disqualification-example.l4)
 
