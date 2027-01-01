@@ -69,7 +69,7 @@ import L4.Syntax
   , Pattern(..), BranchLhs(..)
   , Deonton(..), Deadline(..), Subject(..), RAction(..), DeonticModal(..)
   , Lit(..)
-  , rawName, rawNameToText, getActual, getUnique
+  , rawName, rawNameToText, getActual, Unique, getUnique
   , singlePartyLest
   )
 import L4.Annotation (HasSrcRange, rangeOf)
@@ -86,7 +86,7 @@ import L4.StateGraph
   )
 import L4.StateGraph.Dot (stateGraphToDot, defaultStateGraphOptions)
 import L4.FunctionSchema
-  ( Parameters(..), Parameter(..), declaresFromModule, typeToParameter, uncheckedParameter
+  ( Parameters(..), Parameter(..), typeToParameter, uncheckedParameter
   )
 import L4.TypeCheck.Environment (andUnique, falseUnique, impliesUnique, notUnique, orUnique, trueUnique)
 import L4.Export.Shape (moduleDeclares, recordLikeConstructor, shapeEnvFromDeclares)
@@ -94,6 +94,14 @@ import L4.Export.Shape (moduleDeclares, recordLikeConstructor, shapeEnvFromDecla
 -- ---------------------------------------------------------------------------
 -- Bundle types
 -- ---------------------------------------------------------------------------
+
+-- | The declared types of a module and of its imports. Two modules may each
+-- declare a type of one name, so a type is found by its own 'Unique'.
+type Declares = Map Unique (Declare Resolved)
+
+declaresByUnique :: [Module Resolved] -> Declares
+declaresByUnique modules = Map.fromList
+  [ (getUnique name, d) | d@(MkDeclare _ _ (MkAppForm _ name _ _) _) <- foldMap moduleDeclares modules ]
 
 -- | One exported L4 function in the compiled WASM module.
 --
@@ -412,15 +420,13 @@ bundleExports
   -> WasmBundle
 bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
   -- Merge DECLAREs from imported modules so record/enum types defined in
-  -- IMPORTed files are visible when expanding parameter schemas. The main
-  -- module's declares take precedence on key collision.
+  -- IMPORTed files are visible when expanding parameter schemas.
   --
   -- A record update is elaborated first, as the lowering does
   -- (RECORD-UPDATE-SPEC R3.1).
   let resolvedModule = elaborateUpdates resolvedModule0
       depModules = map elaborateUpdates depModules0
-      declares = Map.unions (declaresFromModule resolvedModule
-                            : map declaresFromModule depModules)
+      declares = declaresByUnique (resolvedModule : depModules)
       -- 'enrichParamTypes' fills bare-head params (@DECIDE factorial x IS@,
       -- no GIVEN) from the typechecker's inferred Fun type. Without it the
       -- param schema defaults to {"type":"object"}, marshalArg turns the
@@ -761,7 +767,7 @@ decideWasmSymbol :: Decide Resolved -> Text
 decideWasmSymbol (MkDecide _ _ (MkAppForm _ headRes _ _) _) =
   sanitizeWasmSymbol (rawNameToText (rawName (getActual headRes)))
 
-buildExport :: (Decide Resolved -> Bool) -> InfoMap -> Map Text (Declare Resolved) -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> FunctionExport
+buildExport :: (Decide Resolved -> Bool) -> InfoMap -> Declares -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> FunctionExport
 buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
   let name        = ef.exportName
       isDeonticFn = case ef.exportReturnType of
@@ -959,8 +965,7 @@ recordLikeUnsupportedReason :: Text
 recordLikeUnsupportedReason = "a type whose only constructor is named like it and carries fields, read as a record, in an input or the result, is not supported by the WASM backend"
 
 -- | A type whose only constructor is named like it and carries fields
--- ('recordLikeConstructor'), given the type's name as the declarations are
--- keyed by it.
+-- ('recordLikeConstructor'), given the type's name.
 isRecordLikeDecl :: Text -> TypeDecl Resolved -> Bool
 isRecordLikeDecl typeName decl = isJust (recordLikeConstructor typeName decl)
 
@@ -974,29 +979,29 @@ isTaggedDecl = \case
 -- in a LIST, a MAYBE, a type's argument, a record's field, a constructor's
 -- field, or behind a synonym? A declared type is looked at once, so a record
 -- that contains itself ends the walk.
-signatureHasEither :: Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasEither :: Declares -> ExportedFunction -> Bool
 signatureHasEither = signatureHasType (\name -> getUnique name == eitherUnique) (\_ _ -> False)
 
 -- | Does an input or the result of this export reach a declared type of which
 -- this is true, at any depth, as 'signatureHasEither' walks?
-signatureHas :: (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHas :: (Text -> TypeDecl Resolved -> Bool) -> Declares -> ExportedFunction -> Bool
 signatureHas = signatureHasType (const False)
 
 -- | The walk of 'signatureHasEither' and 'signatureHas': a built-in type by
 -- its name, a declared type by its name and its declaration.
-signatureHasType :: (Resolved -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Map Text (Declare Resolved) -> ExportedFunction -> Bool
+signatureHasType :: (Resolved -> Bool) -> (Text -> TypeDecl Resolved -> Bool) -> Declares -> ExportedFunction -> Bool
 signatureHasType builtin declared declares ef =
   any (go Set.empty) (mapMaybe (.paramType) ef.exportParams <> maybeToList ef.exportReturnType)
   where
-    go :: Set.Set Text -> Type' Resolved -> Bool
+    go :: Set.Set Unique -> Type' Resolved -> Bool
     go seen = \case
       TyApp _ name args
         | builtin name -> True
         | any (go seen) args -> True
         | otherwise ->
-            let nameText = rawNameToText (rawName (getActual name))
-            in not (Set.member nameText seen) && case Map.lookup nameText declares of
-                 Just (MkDeclare _ _ _ decl) -> declared nameText decl || inDecl (Set.insert nameText seen) decl
+            not (Set.member (getUnique name) seen) && case Map.lookup (getUnique name) declares of
+                 Just (MkDeclare _ _ _ decl) ->
+                   declared (rawNameToText (rawName (getActual name))) decl || inDecl (Set.insert (getUnique name) seen) decl
                  Nothing -> False
       Forall _ _ inner -> go seen inner
       _ -> False
@@ -1237,7 +1242,7 @@ modalToText = \case
 -- For deontic / unsupported functions we still populate this — the JSON
 -- consumer can ignore it. Body extraction goes through the 'Decide' AST:
 -- 'MkDecide _ _ appForm body' — we just pull out @body@.
-buildTraceMeta :: InfoMap -> Map Text (Declare Resolved) -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> TraceMeta
+buildTraceMeta :: InfoMap -> Declares -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> TraceMeta
 buildTraceMeta infoMap declares fnReturnTypes unannotatedFns ef =
   let paramPs = [ p.paramName | p <- ef.exportParams ]
   in buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFns paramPs ef.exportDecide
@@ -1250,7 +1255,7 @@ buildTraceMeta infoMap declares fnReturnTypes unannotatedFns ef =
 -- name, so the wasmSymbol agrees with what the lowering emits.
 buildTraceMetaFromDecide
   :: InfoMap
-  -> Map Text (Declare Resolved)
+  -> Declares
   -> Map Text (Type' Resolved)
     -- ^ Function name → GIVETH type, for App-call kind classification.
   -> Set.Set Text
@@ -1314,7 +1319,7 @@ buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFns paramHint
 -- @(id, resultKind)@ for the expression at that source range.
 collectTraceNodes
   :: InfoMap
-  -> Map Text (Declare Resolved)
+  -> Declares
   -> Map Text (Type' Resolved)
     -- ^ Source-level L4 type per param name. Used to classify a
     -- @Var@ reference (App with no args) by its declared type when
@@ -1487,7 +1492,7 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
     projFieldKind :: Expr Resolved -> Resolved -> Int
     projFieldKind recordExpr fieldRes = fromMaybe 3 $ do
       typeName <- recordTypeName recordExpr
-      MkDeclare _ _ _ td <- Map.lookup typeName declares
+      MkDeclare _ _ _ td <- Map.lookup (getUnique typeName) declares
       case td of
         RecordDecl _ _ fields ->
           let fname = rawNameToText (rawName (getActual fieldRes))
@@ -1600,10 +1605,11 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
           appForm = fieldName <> " OF " <> recordPretty
       typeName <- recordTypeName recordExpr
       let fieldList = recordFieldNames typeName
+          typeText  = rawNameToText (rawName (getActual typeName))
       pure ProjData
         { pdAppForm    = appForm
         , pdFieldName  = fieldName
-        , pdConsiderEx = considerExampleCode typeName fieldList fieldName
+        , pdConsiderEx = considerExampleCode typeText fieldList fieldName
         }
     projDataOf _ = Nothing
 
@@ -1617,12 +1623,12 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
       _           -> "(" <> Print.prettyLayout e <> ")"
 
     -- Resolve the L4 type name of a record-typed expression via the
-    -- typechecker's InfoMap. Returns the bare type name (`"LoanRequest"`).
-    recordTypeName :: Expr Resolved -> Maybe Text
+    -- typechecker's InfoMap (`LoanRequest`).
+    recordTypeName :: Expr Resolved -> Maybe Resolved
     recordTypeName e = do
       ty <- lookupTypeAt infoMap e
       case ty of
-        TyApp _ n _ -> Just (rawNameToText (rawName (getActual n)))
+        TyApp _ n _ -> Just n
         _           -> Nothing
 
     -- Look up a type's field names in declaration order, with each
@@ -1630,15 +1636,15 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
     -- names get backticks). Handles both RecordDecl and the
     -- single-constructor ConDecl form jl4 uses for record-like
     -- enums.
-    recordFieldNames :: Text -> [Text]
+    recordFieldNames :: Resolved -> [Text]
     recordFieldNames typeName =
-      case Map.lookup typeName declares of
+      case Map.lookup (getUnique typeName) declares of
         Just (MkDeclare _ _ _ (RecordDecl _ _ fields)) ->
           [ Print.prettyLayout n | MkTypedName _ n _ _ _ <- fields ]
         Just (MkDeclare _ _ _ (EnumDecl _ cons)) ->
           case [ fields
                | MkConDecl _ conName fields <- cons
-               , rawNameToText (rawName (getActual conName)) == typeName
+               , rawNameToText (rawName (getActual conName)) == rawNameToText (rawName (getActual typeName))
                ] of
             (fields:_) -> [ Print.prettyLayout n | MkTypedName _ n _ _ _ <- fields ]
             []         -> []
@@ -1878,8 +1884,8 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
 -- the walker doesn't yet handle (e.g. function types) — the runtime
 -- then falls back to the raw-pointer rendering.
 typeToRetSchema
-  :: Map Text (Declare Resolved)
-  -> Set.Set Text
+  :: Declares
+  -> Set.Set Unique
   -> Type' Resolved
   -> Maybe RetSchema
 typeToRetSchema declares visited ty = case ty of
@@ -1910,11 +1916,11 @@ typeToRetSchema declares visited ty = case ty of
         "time"     -> Just (RSScalar "time")
         "datetime" -> Just (RSScalar "datetime")
         _ ->
-          if Set.member nameText visited
+          if Set.member (getUnique nameRes) visited
             then Nothing
-            else case Map.lookup nameText declares of
+            else case Map.lookup (getUnique nameRes) declares of
               Just (MkDeclare _ _ _ (RecordDecl _ _ fields)) ->
-                buildRecord nameText
+                buildRecord nameRes
                   [ (rawNameToText (rawName (getActual fieldName)), fieldTy)
                   | MkTypedName _ fieldName fieldTy _ _ <- fields
                   ]
@@ -1926,14 +1932,14 @@ typeToRetSchema declares visited ty = case ty of
                   then Just (RSEnum "string" conNames)
                   else Nothing  -- record-like enums: not yet decodable
               _ -> Nothing
-    buildRecord :: Text -> [(Text, Type' Resolved)] -> Maybe RetSchema
-    buildRecord nameText fields =
-      let visited' = Set.insert nameText visited
+    buildRecord :: Resolved -> [(Text, Type' Resolved)] -> Maybe RetSchema
+    buildRecord nameRes fields =
+      let visited' = Set.insert (getUnique nameRes) visited
           go = mapM (\(fn, ft) -> do
                        sub <- typeToRetSchema declares visited' ft
                        pure (fn, sub)) fields
       in case go of
-           Just pairs -> Just (RSRecord nameText (map fst pairs) (Map.fromList pairs))
+           Just pairs -> Just (RSRecord (rawNameToText (rawName (getActual nameRes))) (map fst pairs) (Map.fromList pairs))
            Nothing    -> Nothing
 
 -- | Look up the L4 type of an expression at a given source range via
@@ -2063,7 +2069,7 @@ applyDiagnostics diags wb =
           | otherwise           = r : go (Set.insert r seen) rs
 
 -- | Convert an ExportedParam to a FunctionSchema Parameter entry.
-buildParamsFromExported :: Map Text (Declare Resolved) -> [ExportedParam] -> Parameters
+buildParamsFromExported :: Declares -> [ExportedParam] -> Parameters
 buildParamsFromExported declares params =
   let entries =
         [ (p.paramName, paramToParameter declares p)
@@ -2075,7 +2081,7 @@ buildParamsFromExported declares params =
        , required     = required
        }
 
-paramToParameter :: Map Text (Declare Resolved) -> ExportedParam -> Parameter
+paramToParameter :: Declares -> ExportedParam -> Parameter
 paramToParameter declares p =
   let base = case p.paramType of
         Nothing -> emptyParam "object"
@@ -2111,15 +2117,14 @@ paramToParameter declares p =
 -- resolve identically through 'typeToParameter''s own 'declareToParameter'
 -- recursion, so this only changes the primitive-name-colliding cases.
 -- Cycle-guarded via a visited set.
-unfoldSynonymType :: Map Text (Declare Resolved) -> Type' Resolved -> Type' Resolved
+unfoldSynonymType :: Declares -> Type' Resolved -> Type' Resolved
 unfoldSynonymType declares = go Set.empty
   where
     go visited ty = case ty of
       TyApp _ name []
-        | let nm = rawNameToText (rawName (getActual name))
-        , not (Set.member nm visited)
-        , Just (MkDeclare _ _ _ (SynonymDecl _ inner)) <- Map.lookup nm declares
-        -> go (Set.insert nm visited) inner
+        | not (Set.member (getUnique name) visited)
+        , Just (MkDeclare _ _ _ (SynonymDecl _ inner)) <- Map.lookup (getUnique name) declares
+        -> go (Set.insert (getUnique name) visited) inner
       _ -> ty
 
 emptyParam :: Text -> Parameter

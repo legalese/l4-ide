@@ -454,6 +454,43 @@ main = do
     , test "local WHERE helpers → distinct symbols"  testLocalHelperDistinctSymbols
     , test "WHERE definitions → each after what it uses"  testLocalDefinitionOrder
     , test "EQUALS of two lists in a helper → supported:false"  testListEqualsInHelper
+    , test "a field two records share, in the second of them" $
+        testPlacesRead [0] [] (twoRecords <> readTree "t's age")
+    , test "a field two records share, in the first of them" $
+        testPlacesRead [1] [] (twoRecords <> ["GIVEN t IS A Building", "GIVETH A NUMBER", "`compute` t MEANS t's age"])
+    , test "a field read by its name alone" $
+        testPlacesRead [1] [] (twoRecords <> readTree "height")
+    , test "a field read written as a call" $
+        testPlacesRead [1] [] (twoRecords <> readTree "height OF t")
+    , test "a field of a field" $
+        testPlacesRead [2, 0] [] $ twoRecords <>
+          [ "DECLARE Yard HAS", "  label IS A STRING", "  home IS A Building", "  oak IS A Tree", ""
+          , "GIVEN y IS A Yard", "GIVETH A NUMBER", "`compute` y MEANS y's oak's age" ]
+    , test "a field of what a WHEN binds" $
+        testPlacesRead [0, 1, 0] [] (twoRecords <>
+          [ "GIVEN ts IS A LIST OF Tree", "GIVETH A NUMBER", "`compute` ts MEANS", "  CONSIDER ts"
+          , "    WHEN first FOLLOWED BY rest THEN first's age", "    WHEN EMPTY THEN 0" ])
+    , test "a field of an imported record" $
+        testPlacesRead [1] [("sizes", T.unlines ["DECLARE Crate HAS", "  weight IS A NUMBER", "  height IS A NUMBER"])] $
+          "IMPORT sizes" : twoRecords <> ["GIVEN c IS A Crate", "GIVETH A NUMBER", "`compute` c MEANS c's height"]
+    , test "a field that is worked out → supported:false, by name" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith ["  area IS A NUMBER MEANS width TIMES depth"] <> exportOfPlot "p's area"
+    , test "a rule read with 's → supported:false, by name" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith [] <> areaRule <> exportOfPlot "p's area"
+    , test "the same rule as a call stays supported" $
+        testExportMark Nothing [] $
+          plotWith [] <> areaRule <> exportOfPlot "area p"
+    , test "a helper that reads a field that is worked out → caller unsupported" $
+        testExportMark (notStoredMark "area") [] $
+          plotWith ["  area IS A NUMBER MEANS width TIMES depth"] <> exportOfPlot "`half the area` p" <>
+          ["", "GIVEN p IS A Plot", "GIVETH A NUMBER", "`half the area` p MEANS p's area DIVIDED BY 2"]
+    , test "a field of one choice of a ONE OF → supported:false" $
+        testExportMark (Just "the field 'side' belongs to one choice of a ONE OF") []
+          [ "DECLARE Shape IS ONE OF", "  Circle HAS radius IS A NUMBER", "  Square HAS side IS A NUMBER", ""
+          , "@export", "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "`compute` n MEANS (Square n)'s side" ]
+    , test "a rule called WITH its inputs is a call" testCalledWithInputs
     , test "unsupported helper → caller unsupported" testDiagnosticPropagatesToCaller
     , test "NUMBER == (InfoMap miss) → __l4_rat_cmp" testNumberCmpInfoMapMiss
     , test "STRING == (InfoMap miss) → __l4_str_eq"  testStringEqInfoMapMiss
@@ -2081,6 +2118,80 @@ testListEqualsInHelper = do
                | otherwise -> do
       putStrLn $ "\n    expected a refusal. got:\n    " <> T.unpack (T.take 700 json)
       pure False
+
+-- | Two records with the same two fields, in opposite orders.
+twoRecords :: [T.Text]
+twoRecords =
+  [ "DECLARE Building HAS", "  height IS A NUMBER", "  age IS A NUMBER", ""
+  , "DECLARE Tree HAS", "  age IS A NUMBER", "  height IS A NUMBER", "" ]
+
+readTree :: T.Text -> [T.Text]
+readTree body = ["GIVEN t IS A Tree", "GIVETH A NUMBER", "`compute` t MEANS " <> body]
+
+-- | The places that the rule @compute@ reads in memory, in order, are the ones
+-- expected. A field of a record is read at its place in the declaration.
+testPlacesRead :: [Int] -> [(T.Text, T.Text)] -> [T.Text] -> IO Bool
+testPlacesRead want imports srcLines =
+  case checkWithImportsAndUri (vfsFromList imports) "main" (T.unlines srcLines) of
+    Left errs -> do
+      putStrLn $ "\n    the module did not check: " <> show errs
+      pure False
+    Right r
+      | not r.tcdSuccess -> do
+          putStrLn $ "\n    the module has type errors: " <> show (length r.tcdErrors)
+          pure False
+      | otherwise -> do
+          let deps = map (\ri -> ri.riTypeChecked.program) r.tcdResolvedImports
+              mlir = renderMLIR (lowerProgramWithInfo r.tcdInfoMap (substitutedEntityInfo r) r.tcdModule deps)
+              body = fst (T.breakOn "return" (snd (T.breakOn "func.func @compute(" mlir)))
+              -- Each read takes its offset in bytes from the constant above it.
+              offsets = [ T.takeWhile (/= ' ') (snd (T.breakOnEnd "arith.constant " before))
+                        | (before, _) <- T.breakOnAll " = llvm.getelementptr" body ]
+              good = offsets == map (T.pack . show . (* 8)) want
+          if good then pure () else putStrLn $ "\n    wanted the places " <> show want <> ", got the offsets " <> show offsets
+          pure good
+
+-- | A record of a width and a depth, with these fields after them.
+plotWith :: [T.Text] -> [T.Text]
+plotWith more = ["DECLARE Plot HAS", "  width IS A NUMBER", "  depth IS A NUMBER"] <> more <> [""]
+
+-- | A rule over that record.
+areaRule :: [T.Text]
+areaRule = ["GIVEN p IS A Plot", "GIVETH A NUMBER", "area p MEANS p's width TIMES p's depth", ""]
+
+exportOfPlot :: T.Text -> [T.Text]
+exportOfPlot body = ["@export Compute", "GIVEN p IS A Plot", "GIVETH A NUMBER", "`compute` p MEANS " <> body]
+
+-- | The mark an export gets that reads, with @'s@, what no record stores.
+notStoredMark :: T.Text -> Maybe T.Text
+notStoredMark name = Just $ "the field '" <> name <> "' is worked out, or is a rule read with 's, "
+  <> "which the WASM backend cannot read in this form; write it as a call"
+
+-- | A rule called WITH its inputs is a call, with each input at its own
+-- position, whatever the order they are written in. It used to be built as a
+-- record of the inputs, whose address was then read as the answer.
+testCalledWithInputs :: IO Bool
+testCalledWithInputs = do
+  let src = T.unlines
+        [ "GIVEN a IS A NUMBER, b IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`less` a b MEANS a MINUS b"
+        , ""
+        , "GIVEN x IS A NUMBER, y IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`compute` x y MEANS `less` WITH b IS y, a IS x"
+        ]
+  case lowerSource src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck/lower failed: " <> show errs
+      pure False
+    Right mlir -> do
+      let (params, body) = T.breakOn ")" (T.drop 1 (snd (T.breakOn "(" (snd (T.breakOn "func.func @compute(" mlir)))))
+          args = T.takeWhile (/= ')') (T.drop 1 (snd (T.breakOn "(" (snd (T.breakOn "func.call @less" body)))))
+          ok = not (T.null args) && map T.strip (T.splitOn "," args) == map (T.takeWhile (/= ':') . T.strip) (T.splitOn "," params)
+      if ok then pure () else putStrLn $
+        "\n    wanted a call of `less` with the inputs in order " <> show params <> ", got " <> show args
+      pure ok
 
 -- | An exported function that transitively calls an unsupported HELPER must
 -- itself be marked @supported: false@ — call-graph diagnostic propagation.

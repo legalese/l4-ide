@@ -26,6 +26,7 @@ import L4.MLIR.Dialect.LLVM
 import qualified L4.MLIR.Schema as Schema
 import L4.MLIR.ABI (l4Value)
 import qualified L4.Export as Export
+import L4.Export.Shape (moduleDeclares)
 
 import L4.Syntax
   ( Module(..), Section(..), TopDecl(..), Decide(..), Declare(..)
@@ -48,10 +49,10 @@ import qualified L4.Utils.IntervalMap as IV
 import Control.Monad (forM_, forM, unless, when)
 import Control.Monad.State.Strict
 import Data.Foldable (toList)
-import Data.List (zip4)
+import Data.List (sortOn, zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isJust, mapMaybe)
+import Data.Maybe (fromMaybe, isJust, mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -76,6 +77,13 @@ data LowerState = LowerState
     -- wrong truth value.
   , listElemTypes :: Map Text MLIRType -- L4 name → list element type (for LIST OF T)
   , typeEnv    :: TypeEnv           -- Record/enum layouts
+    -- | Where each declared field is kept, for the module and every module it
+    -- imports, keyed by the field's own 'Unique'. Two records may each have a
+    -- field of one name at different places, so the name does not say which
+    -- place is meant. A computed field is not stored, and is not here.
+  , fieldPlaces :: !(Map Unique FieldPlace)
+    -- | How many fields each record stores, keyed by its constructor.
+  , recordSizes :: !(Map Unique Int)
   , currentOps :: [Operation]       -- Ops accumulated in current block (reversed)
   , globals    :: [Operation]       -- Top-level global declarations
   , functions  :: [Operation]       -- Collected func.func operations
@@ -237,6 +245,11 @@ data LowerState = LowerState
   , nextLocalSym :: !Int
   }
 
+-- | Where a declared field is kept.
+data FieldPlace
+  = InRecord !Int  -- ^ A record's field: its slot, counted from 0.
+  | InChoice       -- ^ A field of one choice of a @ONE OF@, which is not stored.
+
 type LowerM a = State LowerState a
 
 initState :: InfoMap -> LowerState
@@ -248,6 +261,8 @@ initState info = LowerState
   , bindingL4Types = Map.empty
   , listElemTypes = Map.empty
   , typeEnv = emptyTypeEnv
+  , fieldPlaces = Map.empty
+  , recordSizes = Map.empty
   , currentOps = []
   , globals = []
   , functions = []
@@ -588,11 +603,14 @@ lowerProgramWithDiagnostics
 lowerProgramWithDiagnostics info entInfo mainMod deps =
   let mainNames = collectLocalNames mainMod
       exportArgs = collectExportAssumeArgs mainMod
+      declares = concatMap moduleDeclares (mainMod : deps)
       initial = (initState info)
         { exportAssumeArgs = exportArgs
         , overloadSymbols  = computeOverloadSymbols (mainMod : deps)
         , funcL4Types      = knownTermTypes entInfo
         , typeSynonyms     = Map.unions (map collectTypeSynonyms (mainMod : deps))
+        , fieldPlaces      = placesOfFields declares
+        , recordSizes      = sizesOfRecords declares
         }
       finalState = execState (do
         forM_ deps (registerDependencyModule mainNames)
@@ -722,6 +740,24 @@ allModuleDecides (MkModule _ _ sect) = goSection sect
     goDecl (Decide _ d)  = [d]
     goDecl (Section _ s) = goSection s
     goDecl _             = []
+
+-- | See 'fieldPlaces'.
+placesOfFields :: [Declare Resolved] -> Map Unique FieldPlace
+placesOfFields declares = Map.fromList $ concat
+  [ case typeDecl of
+      RecordDecl _ _ fields -> zip (map fieldUnique fields) (map InRecord [0 ..])
+      EnumDecl _ choices    -> [ (fieldUnique f, InChoice) | MkConDecl _ _ fields <- choices, f <- fields ]
+      SynonymDecl _ _       -> []
+      OpaqueDecl _          -> []
+  | MkDeclare _ _ _ typeDecl <- declares
+  ]
+  where
+    fieldUnique (MkTypedName _ n _ _ _) = getUnique n
+
+-- | See 'recordSizes'.
+sizesOfRecords :: [Declare Resolved] -> Map Unique Int
+sizesOfRecords declares = Map.fromList
+  [ (getUnique con, length fields) | MkDeclare _ _ _ (RecordDecl _ (Just con) fields) <- declares ]
 
 -- | Compute the disambiguated WASM symbol for every same-arity overload that
 -- needs one. Two DECIDEs sharing a sanitized name AND arity (but differing in
@@ -1704,10 +1740,7 @@ inferExprTypeHeuristic expr = do
       pure (resolveInferredType env (NamedType name))
     Cons _ _ _ -> pure l4NumberType
     List _ _ -> pure l4NumberType
-    Proj _ _ field -> do
-      -- Field access: find the field's type in the type env
-      let fieldName = resolvedName field
-      pure (findFieldType fieldName env)
+    Proj _ _ _ -> pure l4NumberType
     -- Recurse through structural wrappers whose type equals their payload's.
     -- 'inferExprType' is pure and can't re-enter the stateful path, so we
     -- dispatch these here directly — otherwise 'Where'/'LetIn'/etc. fall
@@ -1722,17 +1755,6 @@ inferExprTypeHeuristic expr = do
     MultiWayIf _ _ e -> inferExprTypeHeuristic e
     Percent _ _ -> pure l4NumberType
     _ -> pure (resolveInferredType env (inferExprType expr))
-
--- | Find the MLIR type of a field (searches all records in env).
-findFieldType :: Text -> TypeEnv -> MLIRType
-findFieldType fieldName env =
-  case [ ty
-       | (_, fields) <- Map.toList env.records
-       , (fname, ty) <- fields
-       , fname == fieldName
-       ] of
-    (t : _) -> t
-    [] -> l4NumberType
 
 -- | Resolve NamedType references to concrete struct types using the type env.
 resolveInferredType :: TypeEnv -> MLIRType -> MLIRType
@@ -1900,6 +1922,8 @@ lowerExprCases expr expectedTy = case expr of
     let rawName_ = resolvedName n
     funcN <- symbolFor n
     env <- gets (.typeEnv)
+    isField <- gets (Map.member (getUnique n) . (.fieldPlaces))
+    size <- gets (Map.lookup (getUnique n) . (.recordSizes))
     -- Closure conversion for @WHERE@ / @LET IN@ helpers: when the
     -- callee was lambda-lifted with captured outer-scope variables,
     -- prepend their current bindings to the call's args. See
@@ -1922,11 +1946,11 @@ lowerExprCases expr expectedTy = case expr of
         let capturePairs = [(v, l4NumberType) | v <- capturedVals]
             retTy = l4NumberType
         callL4 funcN (capturePairs <> userArgPairs) retTy
-      Nothing ->
-       case lookupRecordFields rawName_ env of
-        Just fields | length fields == length args ->
-          lowerPositionalRecord rawName_ fields args
-        _ ->
+      Nothing
+       -- A field read written as a call, @age OF t@.
+       | isField, [record] <- args -> lowerProjection record n
+       | size == Just (length args) -> lowerRecord (length args) (zip [0 ..] args)
+       | otherwise ->
          case lookupEnumTag rawName_ env of
           -- Enum constructor tag — encoded as f64 for the uniform ABI.
           Just tag -> emitVal $ \vid -> arithConstantFloat vid (fromIntegral tag)
@@ -2003,7 +2027,7 @@ lowerExprCases expr expectedTy = case expr of
             -- CONSIDER lowering ('testPatternTy'/'bindPatternTy') can
             -- dispatch on the tag and read the payload from slot 1. These
             -- fire only for the builtin: a user-declared constructor named
-            -- LEFT/RIGHT is caught above by 'lookupRecordFields' /
+            -- LEFT/RIGHT is caught above by 'recordSizes' /
             -- 'lookupEnumTag' HERE, and — crucially — the matching side
             -- ('testPatternTy'/'bindPatternTy') applies the SAME lookup-
             -- first ordering via 'isUserConstructor', so construction and
@@ -2109,8 +2133,17 @@ lowerExprCases expr expectedTy = case expr of
                 pure (v, ty)
               callL4 funcN argPairs retTy
 
-  -- Named application (WITH syntax for record construction)
-  AppNamed _ n namedArgs _ -> lowerRecordConstruction n namedArgs expectedTy
+  -- Named application: @Tree WITH height IS 3, age IS 2@, or a rule called
+  -- WITH its inputs. The checker leaves the position of each argument beside it.
+  AppNamed ann n namedArgs order -> do
+    size <- gets (Map.lookup (getUnique n) . (.recordSizes))
+    let placed = zip (fromMaybe [] order) [ e | MkNamedExpr _ _ e <- namedArgs ]
+    case size of
+      _ | length placed /= length namedArgs || any ((< 0) . fst) placed -> markUnsupported
+            ("'" <> resolvedName n <> "' is called WITH an input that is not one of its own, "
+              <> "which the WASM backend cannot pass on")
+      Just fields -> lowerRecord fields placed
+      Nothing     -> lowerExpr (App ann n (map snd (sortOn fst placed))) expectedTy
 
   -- Arithmetic — all routed through the exact-rational runtime.
   Plus _ lhs rhs -> lowerRatBinop "__l4_rat_add" lhs rhs
@@ -2166,7 +2199,7 @@ lowerExprCases expr expectedTy = case expr of
   Consider _ scrutinee branches -> lowerConsider scrutinee branches expectedTy
 
   -- Record field projection (foo's `field name`)
-  Proj _ record field -> lowerProjection record field expectedTy
+  Proj _ record field -> lowerProjection record field
 
   -- WHERE clause — local helpers may be multi-arg functions, may be
   -- mutually recursive, and may capture outer-scope variables. They
@@ -2862,7 +2895,7 @@ testPatternTy = go
       env <- gets (.typeEnv)
       -- User-declared constructors win over the builtin string cases.
       -- The CONSTRUCTION path ('lowerExpr' App) resolves a constructor by
-      -- consulting 'lookupRecordFields' / 'lookupEnumTag' BEFORE the
+      -- consulting 'recordSizes' / 'lookupEnumTag' BEFORE the
       -- prelude string intrinsics, so a user enum/record whose constructor
       -- happens to be named NOTHING/EMPTY is built with the user layout.
       -- We must mirror that ordering here or construction and matching
@@ -3113,57 +3146,42 @@ f64ToPtr f = do
   emitVal $ \vid -> mkOp [vid] "llvm.inttoptr" [intV] []
     [PointerType] [IntegerType 64]
 
--- | Lower positional record construction: @Person "Alice" 30@.
--- All field values are f64 (boxed under the uniform ABI), stored in
--- consecutive linear-memory slots.
-lowerPositionalRecord :: Text -> [(Text, MLIRType)] -> [Expr Resolved] -> LowerM Value
-lowerPositionalRecord _conName fields argExprs = do
-  let n = length fields
+-- | Build a record of @n@ fields from its values, each with the place of its
+-- field. All field values are f64 (boxed under the uniform ABI), stored in
+-- consecutive linear-memory slots, in the order of the declaration.
+lowerRecord :: Int -> [(Int, Expr Resolved)] -> LowerM Value
+lowerRecord n placed = do
   recPtr <- allocSlots n
-  forM_ (zip [0..] argExprs) $ \(idx, argExpr) -> do
-    argVal <- lowerExpr argExpr l4NumberType
-    storeSlot recPtr idx argVal
-  pure recPtr
-
--- | Lower @Record WITH field IS value, ...@ construction. Fields may
--- appear in any order; we dispatch to the declaration-order slot
--- using the registered record layout.
-lowerRecordConstruction :: Resolved -> [NamedExpr Resolved] -> MLIRType -> LowerM Value
-lowerRecordConstruction con namedArgs _expectedTy = do
-  env <- gets (.typeEnv)
-  let conName = resolvedName con
-      fieldMap = case lookupRecordFields conName env of
-        Just fs -> Map.fromList (zip (map fst fs) [0 :: Int ..])
-        Nothing -> Map.empty
-      n = case lookupRecordFields conName env of
-        Just fs -> length fs
-        Nothing -> length namedArgs
-  recPtr <- allocSlots n
-  forM_ namedArgs $ \(MkNamedExpr _ fieldN fieldExpr) -> do
-    let fieldName = resolvedName fieldN
-        idx = Map.findWithDefault 0 fieldName fieldMap
+  forM_ placed $ \(idx, fieldExpr) -> do
     fieldVal <- lowerExpr fieldExpr l4NumberType
     storeSlot recPtr idx fieldVal
   pure recPtr
 
 -- | Lower a record field projection (@record's \`field name\`@).
--- Under the uniform f64 ABI: the record is an f64-boxed pointer; we
--- compute the slot index from the declared layout and load the f64
--- directly.
-lowerProjection :: Expr Resolved -> Resolved -> MLIRType -> LowerM Value
-lowerProjection record field _expectedTy = do
-  env <- gets (.typeEnv)
+-- Under the uniform f64 ABI: the record is an f64-boxed pointer, and the field
+-- is loaded from the place that its own record gives it ('fieldPlaces').
+-- What is not stored in a record has no place to read, so it is refused.
+lowerProjection :: Expr Resolved -> Resolved -> LowerM Value
+lowerProjection record field = do
+  place <- gets (Map.lookup (getUnique field) . (.fieldPlaces))
   let fieldName = resolvedName field
-      (_, fieldIdx) = findFieldInEnv fieldName env
-  recordVal <- lowerExpr record l4NumberType
-  -- M5 slice 4E — when emitting `<fn>$trace`, mark this field
-  -- forced. The marker carries the record's wasm pointer (recordVal
-  -- itself, f64-boxed) so the runtime resolves it back to the
-  -- exact JS object the marshaler registered — no path strings, no
-  -- helper-call translation needed.
-  tracingNow <- gets (.tracing)
-  when tracingNow $ emitMarkForcedValue recordVal fieldName
-  loadSlot recordVal fieldIdx
+  case place of
+    Nothing -> markUnsupported $
+      "the field '" <> fieldName <> "' is worked out, or is a rule read with 's, "
+        <> "which the WASM backend cannot read in this form; write it as a call"
+    Just InChoice -> markUnsupported $
+      "the field '" <> fieldName <> "' belongs to one choice of a ONE OF, "
+        <> "and the WASM backend does not keep the values of a choice"
+    Just (InRecord idx) -> do
+      recordVal <- lowerExpr record l4NumberType
+      -- M5 slice 4E — when emitting `<fn>$trace`, mark this field
+      -- forced. The marker carries the record's wasm pointer (recordVal
+      -- itself, f64-boxed) so the runtime resolves it back to the
+      -- exact JS object the marshaler registered — no path strings, no
+      -- helper-call translation needed.
+      tracingNow <- gets (.tracing)
+      when tracingNow $ emitMarkForcedValue recordVal fieldName
+      loadSlot recordVal idx
 
 -- | Emit @__l4_mark_forced(recordValue, fieldNamePtr)@. The
 -- @recordValue@ is the f64-boxed wasm pointer of the record being
@@ -3178,19 +3196,6 @@ emitMarkForcedValue recordVal fieldTxt = do
   fieldPtrF <- ptrToF64 fieldPtr
   emit $ funcCall [] "__l4_mark_forced" [recordVal, fieldPtrF]
     [l4NumberType, l4NumberType] []
-
--- | Find which record contains a field and return the struct type + index.
--- Falls back to an anonymous single-field struct if the field can't be
--- located (e.g., field defined in a not-yet-registered imported module).
-findFieldInEnv :: Text -> TypeEnv -> (MLIRType, Int)
-findFieldInEnv fieldName env =
-  case [ (StructType rname (map snd fields), idx)
-       | (rname, fields) <- Map.toList env.records
-       , (idx, (fname, _)) <- zip [0..] fields
-       , fname == fieldName
-       ] of
-    ((ty, idx) : _) -> (ty, idx)
-    [] -> (StructType "l4.unknown" [l4NumberType], 0)
 
 -- | Lower a list literal @[a, b, c]@.
 -- Empty list is f64(0.0) which bitcasts to a null pointer; cons nodes
