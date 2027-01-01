@@ -4577,13 +4577,13 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   keptCalls =
     [ (caller, getUnique f, own)
     | (caller, ps, b) <-
-        [ (Just (getUnique (decideResolved d)), A.decideParams d, preparedBody d)
+        [ (Just (getUnique (decideResolved d)), valueParams d, preparedBody d)
         | d <- decides
         ]
           <> [(Nothing, [], preparedBody d) | d <- computedSelectorDecides]
     , (f, as) <- callsIn b
     , Just callee <- [Map.lookup (getUnique f) keptParameterised]
-    , let params = A.decideParams callee
+    , let params = valueParams callee
     , let own = length as == length params
                   && and (zipWith (ownInput (map (getUnique . fst) ps)) as params)
     ]
@@ -4601,6 +4601,15 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       App _ r [] ->
         getUnique r `elem` callerPs && nameOf r == nameOf p && Set.member (nameOf p) oneTypeNames
       _ -> False
+
+  -- The inputs that a call gives a value to. @GIVEN a IS A TYPE@ is none: no
+  -- call writes it, and no value of it reaches a model.
+  valueParams :: Decide Resolved -> [(Resolved, Maybe (Type' Resolved))]
+  valueParams d = [p | p@(_, mty) <- A.decideParams d, not (isTypeInput mty)]
+   where
+    isTypeInput = \case
+      Just (Type _) -> True
+      _             -> False
 
   -- The parameter names that every kept decide declares at one and the same
   -- type, so that they become one input ('mergedGroups' asks the same of the
@@ -6030,7 +6039,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
           }
       )
     | d <- decides
-    , let ps = map fst (A.decideParams d)
+    , let ps = map fst (valueParams d)
     , not (null ps)
     ]
 
@@ -6166,7 +6175,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     [ (u, (givens, closures))
     | d <- bkmDecides
     , let u = getUnique (decideResolved d)
-    , let givenPs = A.decideParams d
+    , let givenPs = valueParams d
     , let closureRefs =
             sortOn closureFeelName (Set.toList (Map.findWithDefault Set.empty u bkmClosure))
     , let closureNames = map closureFeelName closureRefs

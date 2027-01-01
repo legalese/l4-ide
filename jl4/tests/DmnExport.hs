@@ -3155,6 +3155,19 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         answerText (calledWith "GIVEN amount IS A NUMBER\n" "net x\n  WHERE x MEANS amount")
           `shouldBe` "net"
 
+      it "does not count a type as a value that a call must give" $ do
+        let generic body = drgOf $
+              "GIVEN a IS A TYPE\n      x IS AN a\n\
+              \GIVETH AN a\n\
+              \helper x MEANS x\n\
+              \GIVEN x IS A NUMBER, y IS A NUMBER\n\
+              \GIVETH A NUMBER\n`the answer` MEANS " <> body <> "\n"
+            textOf drg = case (decisionNamed "the answer" drg).dcnLogic of
+              LogicLiteral fe -> fe.feText
+              _               -> error "expected a boxed literal for `the answer`"
+        textOf (generic "helper y") `shouldBe` "helper(x: y)"
+        map (.fpName) (bkmNamed "helper" (generic "helper y")).bkmParams `shouldBe` ["x"]
+
       -- A function's inputs are its parameters, so a rule that it hands them to
       -- must be a function too: left a decision, it would read the globals.
       it "makes a function of each rule to which a function hands its inputs" $ do
