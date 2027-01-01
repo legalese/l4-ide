@@ -948,7 +948,7 @@ bySolver desk chain q ob said0 = do
     <> [ if allRead then whereItAnswers else "wherever the rules answer, and no value they build has a part that REFUSEs" | ob.obRefuses ]
 
   onward = \case
-    GotSat pairs -> either (\why -> pure (Unknown why [] 0)) (replay (saysOf pairs)) (point pairs)
+    GotSat pairs -> either (\why -> searched (Unknown why [])) (replay (saysOf pairs)) (point pairs)
     NoAnswer why -> searched (Unknown why (slow why <> open))
     Unreadable why -> pure (Defect why)
     GotUnsat -> proof Proved
