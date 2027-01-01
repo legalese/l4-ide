@@ -3270,6 +3270,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`a`"
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`b`"
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "emitted as a businessKnowledgeModel"
+        -- in plain words, for the caller who used to ask for it
+        (firstNote ns).lost `shouldSatisfy`
+          Text.isInfixOf "nobody can ask an engine for `half` by name any more"
         -- the callee is a BKM whose logic is the old body, parameterised
         let bkm = bkmNamed "half" drg
         map (.fpName) bkm.bkmParams `shouldBe` ["pot"]

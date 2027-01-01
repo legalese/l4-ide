@@ -46,13 +46,13 @@ fidelity report — DMN 1.3 (XML), camunda flavor
       lost: the stop: L4 gives no answer there, and the model's null can be taken for one
   [D-BKM] advisory — bkm_adult
       `adult` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `may buy`, `all adults`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
-      lost: the decision-as-variable reading: the callee no longer appears as a 0-ary decision variable, and is reachable only by invocation
+      lost: the rule as a decision: nobody can ask an engine for `adult` by name any more, only the rules that call it can use it; to get its answer for one case, write a rule that calls it
   [D-BKM] advisory — bkm_net_income
       `net income` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `qualifies`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
-      lost: the decision-as-variable reading: the callee no longer appears as a 0-ary decision variable, and is reachable only by invocation
+      lost: the rule as a decision: nobody can ask an engine for `net income` by name any more, only the rules that call it can use it; to get its answer for one case, write a rule that calls it
   [D-BKM] advisory — bkm_qualifies
       `qualifies` is emitted as a businessKnowledgeModel (a function): a rule that calls it gives it a value that is not the caller's own input of the same name, or is itself such a function (called by `both qualify`). Saturated call sites render as FEEL named-argument invocations with a knowledgeRequirement edge on each caller
-      lost: the decision-as-variable reading: the callee no longer appears as a 0-ary decision variable, and is reachable only by invocation
+      lost: the rule as a decision: nobody can ask an engine for `qualifies` by name any more, only the rules that call it can use it; to get its answer for one case, write a rule that calls it
   [D-BKM-CONSUMERS] advisory — definitions
       3 decision(s) are emitted as businessKnowledgeModels. Both target flavors execute BKMs (KIE 8.44, Camunda 8; §13.3), but two known NON-target consumers cannot: @hbtgmbh/dmn-eval-js has no BKM support and falls through to the next rule on an unresolvable callee (a plausible wrong answer), and Camunda 7 answers null, silently
       lost: nothing on the target engines; portability to BKM-less consumers, which fail silently rather than loudly

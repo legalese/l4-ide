@@ -7213,8 +7213,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
                <> ". Saturated call sites render as FEEL named-argument invocations \
                   \with a knowledgeRequirement edge on each caller"
                <> closureText)
-            "the decision-as-variable reading: the callee no longer appears as a 0-ary \
-            \decision variable, and is reachable only by invocation"
+            ("the rule as a decision: nobody can ask an engine for `" <> decideName d <> "` by \
+            \name any more, only the rules that call it can use it; to get its answer for \
+            \one case, write a rule that calls it")
         else
           dmnNote "D-BKM" Advisory did Nothing
             ("`" <> decideName d <> "` is classified as a businessKnowledgeModel candidate \
