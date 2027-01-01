@@ -59,14 +59,17 @@ l4QueryPlanOf source uriText functionName bindingsJson =
                  >>= planDecline (result.tcdModule : map (\ri -> ri.riTypeChecked.program) result.tcdResolvedImports) of
            Just declined -> encodeJson declined
            Nothing ->
-            case Ladder.visualizeByNameWithState result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution True functionName of
+            -- The rule as it is written, as the service plans it: multiplied out
+            -- ('L4.Transform.simplify') a condition is drawn several times over, and
+            -- each copy of a comparison or a call is then a question of its own.
+            case Ladder.visualizeByNameWithState result.tcdUri uriText 1 result.tcdModule result.tcdSubstitution False functionName of
             Left _ ->
               encodeJson $ Aeson.object ["error" Aeson..= ("Function not found or not visualizable" :: Text.Text)]
             Right (ladderInfo, vizState) ->
               let -- Build CachedDecisionQuery from viz results
                   (boolExpr, labels, order) = vizExprToBoolExpr ladderInfo.funDecl.body
                   refusals = Ladder.getRefusingAtoms vizState
-                  compiled = BDQ.compileDecisionQuery order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
+                  compiled = BDQ.compileDecisionQueryWithin BDQ.planLimits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
                   deps = Ladder.getAtomDeps vizState
                   inputRefs = Ladder.getAtomInputRefs vizState
                   cache = QP.CachedDecisionQuery
@@ -94,8 +97,9 @@ l4QueryPlanOf source uriText functionName bindingsJson =
                       ]
                     _ -> []
 
-                  result' = QP.queryPlan functionName paramsByUnique cache flatBindings
-              in encodeJson result'
+              in if compiled.overBudget
+                   then encodeJson $ Aeson.object ["error" Aeson..= QP.tooLargeMessage functionName]
+                   else encodeJson (QP.queryPlan functionName paramsByUnique cache flatBindings)
 
 -- | Convert a jl4-core VizExpr.IRExpr to a BoolExpr for BDD compilation.
 vizExprToBoolExpr ::

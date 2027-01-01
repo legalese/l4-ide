@@ -15,6 +15,7 @@ module L4.Decision.QueryPlan (
   atomIdByUnique,
   leafAtomIds,
   queryPlan,
+  tooLargeMessage,
 ) where
 
 import Base
@@ -120,6 +121,14 @@ data CachedDecisionQuery = CachedDecisionQuery
     -- disagree (smucclaw/l4-ide#935). Fill it from the ladder's state, never
     -- from labels.
   }
+
+-- | What a planner says of a rule whose decision diagram is past the limits of a plan
+-- ('BDQ.planLimits').
+tooLargeMessage :: Text -> Text
+tooLargeMessage name =
+  "No query plan for `" <> name <> "`: working out which of its conditions settle the \
+  \answer takes a decision diagram past the limit. Split the decision into named \
+  \sub-decisions to get a plan."
 
 data QueryAtom = QueryAtom
   { unique :: !Int

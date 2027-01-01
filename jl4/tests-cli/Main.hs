@@ -3259,6 +3259,15 @@ spec bin = do
           plannedAnswered `shouldSatisfy` T.isPrefixOf "determined: False\n"
         other -> expectationFailure ("Expected 5 replies, got " ++ show other)
 
+    -- It plans the rule as it is written. Multiplied out, the test on @n@ would be there
+    -- twice, each a question of its own, and @resident@ would stay on the list.
+    it "the REPL's :queryplan asks no condition that can no longer matter" $ withRepl \repl -> do
+      replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
+        replRepliesFor work repl mainFile [":queryplan spread adult=false"]
+      case replies of
+        [spread] -> spread `shouldSatisfy` T.isInfixOf "stillNeeded atoms: 1\n"
+        other -> expectationFailure ("Expected 1 reply, got " ++ show other)
+
     it "the REPL's :queryplan declines a rule that refuses through a definition in its own file" $ withRepl \repl -> do
       replies <- withSystemTempDirectory "l4-repl-queryplan" \work ->
         replRepliesFor work repl mainFile [":queryplan settled"]
