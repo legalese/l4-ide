@@ -31,6 +31,7 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.EvaluateLazy (EvalDirectiveResult(..), EvalConfig(..), readFixedNowEnv, resolveEvalConfig, traceUnavailable)
+import L4.Limits (Limits)
 import qualified L4.EvaluateLazy.GraphViz2 as GraphViz2
 
 import L4.Cli.Common
@@ -45,6 +46,7 @@ data TraceOptions = TraceOptions
   , traceOutputDir            :: Maybe FilePath
   , traceOptimize             :: Bool
   , traceNoDeduplicateBindings :: Bool
+  , traceLimits               :: Limits
   , traceFixedNow             :: FixedNowOpt
   }
 
@@ -66,6 +68,7 @@ traceOptionsParser = TraceOptions
         ))
   <*> switch (long "optimize" <> help "Collapse function lookups and simple paths in the trace")
   <*> switch (long "no-deduplicate-bindings" <> help "Disable binding deduplication (enabled by default)")
+  <*> limitsOption
   <*> fixedNowParser
 
 ----------------------------------------------------------------------------
@@ -199,7 +202,7 @@ makeTraceEvalConfig opts = do
   envFixed <- readFixedNowEnv
   failTrace <- lookupEnv "JL4_TEST_FAIL_TRACE_POSTPROCESS"
   let tp = makeTracePolicyForTrace opts.traceFormat opts.traceOutputDir
-  cfg <- resolveEvalConfig (opts.traceFixedNow.unFixedNow <|> envFixed) tp
+  cfg <- (\c -> c { limits = opts.traceLimits }) <$> resolveEvalConfig (opts.traceFixedNow.unFixedNow <|> envFixed) tp
   pure $ if failTrace == Just "1"
     then cfg { tracePostprocessor = const (error "postprocessTrace: failure injected by JL4_TEST_FAIL_TRACE_POSTPROCESS=1") }
     else cfg

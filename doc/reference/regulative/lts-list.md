@@ -178,7 +178,7 @@ If you write a program that reads it:
 
 - **Outside calls:** the contract is run again for every action and deadline the list tries. A rule that uses `FETCH`, `POST` or an LLM makes its call each time, which matters if the call costs money or changes something. `--all` makes no calls: it says which contracts depend on one.
 - **Endless rules:** there is no time limit, so a rule that never finishes keeps the command running. Stop it with Ctrl-C.
-- **Too many duties:** a contract that comes to have more than 2000 duties open at once is not worked out. `--max-obligations 5000` allows more. See [Too many obligations](../errors/README.md#eval-too-many-obligations).
+- **Too many duties:** a contract that comes to have more than 2000 duties open at once is not worked out. `--max-memory 2000` allows four times as many. See [Too many obligations](../errors/README.md#eval-too-many-obligations).
 - **Computed dates:** if the time of the last event cannot be worked out, the heading says that the clock is not known, and no dates are shown.
 
 ## Related pages

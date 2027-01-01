@@ -24,6 +24,7 @@ import Language.LSP.Protocol.Types (fromNormalizedUri, getUri, normalizedFilePat
 import qualified LSP.Core.Shake as Shake
 import LSP.L4.Rules (EvaluateLazy (..), GetLazyEvaluationDependenciesFile (..), ImportResult (..), dependencyImports)
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..))
+import L4.Limits (usualLimits)
 
 import L4.Cli.Common (FixedNowOpt (..), TraceTextMode (..), encodeLines, runOneshotWithDiagnostics)
 import L4.Cli.Run (RunOptions (..), runEvalConfig)
@@ -38,7 +39,7 @@ runOptions = RunOptions
   { runFile = importer
   , runJsonOut = False
   , runTrace = TraceTextFull
-  , runMost = 2000
+  , runLimits = usualLimits
   , runFixedNow = FixedNowOpt Nothing
   }
 

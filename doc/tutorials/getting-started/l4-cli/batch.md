@@ -81,16 +81,17 @@ l4 batch late-fee.l4 --inputs invoices.csv --format csv --output results.csv
 
 ## Options
 
-| Option                      | What it does                                                                                |
-| --------------------------- | ------------------------------------------------------------------------------------------- |
-| `-i`, `--inputs FILE`       | the cases; `-` reads them from standard input                                               |
-| `--input-format FORMAT`     | `csv`, `json` or `yaml`; needed with `-` or another file extension                          |
-| `-e`, `--entrypoint NAME`   | which rule to run; otherwise the `@export default` rule, or the first `@export` in the file |
-| `-c`, `--continue-on-error` | goes on after a case that fails                                                             |
-| `--validate-only`           | checks the cases without running the rule                                                   |
-| `-f`, `--format FORMAT`     | `ndjson` (one JSON object on each line, the default), `json`, `csv` or `yaml`               |
-| `-o`, `--output FILE`       | writes the results to a file                                                                |
-| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                                    |
+| Option                      | What it does                                                                                    |
+| --------------------------- | ----------------------------------------------------------------------------------------------- |
+| `-i`, `--inputs FILE`       | the cases; `-` reads them from standard input                                                   |
+| `--input-format FORMAT`     | `csv`, `json` or `yaml`; needed with `-` or another file extension                              |
+| `-e`, `--entrypoint NAME`   | which rule to run; otherwise the `@export default` rule, or the first `@export` in the file     |
+| `-c`, `--continue-on-error` | goes on after a case that fails                                                                 |
+| `--validate-only`           | checks the cases without running the rule                                                       |
+| `-f`, `--format FORMAT`     | `ndjson` (one JSON object on each line, the default), `json`, `csv` or `yaml`                   |
+| `-o`, `--output FILE`       | writes the results to a file                                                                    |
+| `--max-memory MB`           | how large one rule may get, in memory (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME`          | sets the time that `NOW` and `TODAY` use                                                        |
 
 ## Read the results
 

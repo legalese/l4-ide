@@ -13,8 +13,6 @@ module L4.EvaluateLazy.Exceptions
 , refusalMarker
 , parseRefusalMarker
 , maximumStackSize
-, maximumFrameDepth
-, maximumObligations
 )
 where
 
@@ -121,7 +119,7 @@ data UserEvalException =
     -- @action@) as a value of the type it declares for it, and as what
     -- (legalese/l4-ide#1163).
   | StackOverflow Int
-    -- ^ The frame limit that was reached: 'maximumFrameDepth', unless
+    -- ^ The frame limit that was reached: 'L4.Limits.maxFrameDepth', unless
     -- @JL4_MAX_FRAME_DEPTH@ set another.
   | TooManyObligations Int
     -- ^ More of a contract's obligations were in force at once than this.
@@ -274,7 +272,7 @@ prettyUserEvalException = \ case
   TooManyObligations most ->
     [ "More than " <> Text.textShow most <> " obligations would be in force at once, so this stops here."
     , "A HENCE or LEST that leads back to two obligations can double them each time round."
-    , "If the contract is meant to have more, give `l4 lts` or `l4 run` a higher --max-obligations." ]
+    , "If the contract is meant to have more, give `l4 lts` or `l4 run` a higher --max-memory." ]
   DivisionByZero op ->
     [ "Division by zero in the operation:"
     , prettyLayout op
@@ -300,19 +298,3 @@ prettyUserEvalException = \ case
 -- of the result are 'Omitted').
 maximumStackSize :: Int
 maximumStackSize = 200
-
--- | Maximum number of frames on the abstract machine's stack, as a backstop
--- against runaway recursion. (The historical 200-frame limit was never
--- actually enforced due to an accounting bug, so legitimate deeply-recursive
--- programs relied on an effectively unbounded stack; this bound is therefore
--- deliberately generous.) The environment variable @JL4_MAX_FRAME_DEPTH@
--- sets another, so that a test can reach the limit without a million frames.
-maximumFrameDepth :: Int
-maximumFrameDepth = 1_000_000
-
--- | How many obligations of a contract may be in force at once. A contract that
--- people wrote to be kept has a handful; one whose obligations double each time
--- round has millions after a few dozen, and no list of them can be read, or
--- held in memory.
-maximumObligations :: Int
-maximumObligations = 2_000

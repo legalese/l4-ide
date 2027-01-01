@@ -25,6 +25,7 @@ import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
 import L4.EvaluateLazy (EvalConfig(..), EvalDirectiveResult(..), EvalDirectiveValue(..), AssertionOutcome(..), ReductionOutcome(..), Refusal(..), prettyAssertionOutcome, prettyEvalException)
+import L4.Limits (Limits)
 import L4.Parser.SrcSpan (prettySrcRange)
 
 import L4.Cli.Common
@@ -37,7 +38,7 @@ data RunOptions = RunOptions
   { runFile      :: FilePath
   , runJsonOut   :: Bool
   , runTrace     :: TraceTextMode
-  , runMost      :: Int
+  , runLimits    :: Limits
   , runFixedNow  :: FixedNowOpt
   }
 
@@ -53,7 +54,7 @@ runOptionsParser = RunOptions
         <> showDefaultWith renderTraceTextMode
         <> help "Show the trace of each #EVALTRACE directive in the text output: none | full (--json output carries no trace)"
         )
-  <*> obligationsOption
+  <*> limitsOption
   <*> fixedNowParser
 
 ----------------------------------------------------------------------------
@@ -66,7 +67,7 @@ runOptionsParser = RunOptions
 -- dropped. So --json asks for none.
 runEvalConfig :: RunOptions -> IO EvalConfig
 runEvalConfig opts =
-  (\c -> c { maxObligations = opts.runMost }) <$> makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
+  (\c -> c { limits = opts.runLimits }) <$> makeRunEvalConfig traceMode opts.runFixedNow opts.runFile
  where
   traceMode = if opts.runJsonOut then TraceTextNone else opts.runTrace
 
