@@ -13252,9 +13252,10 @@ prettyCheckWarning = \ case
       , ""
       , "  " <> n.exit
       , ""
-      , meant
       , "Using it in time also counts as performing the contract, and a breach before it is forgotten."
       , "A permission with a time and no LEST of its own that is another side of this ROR has this effect too, so write each of them " <> (if ways then "in one of the ways below." else "this way.")
+      , ""
+      , meant
       , ""
       ] <> (case n.lestAdvice of
               LestPrinted ls ->
