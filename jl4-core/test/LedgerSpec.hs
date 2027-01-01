@@ -53,6 +53,7 @@ spec = do
   positionSpec deps
   timeSpec deps
   underHeadingSpec deps
+  calendarSpec
 
 ----------------------------------------------------------------------------
 -- Fixtures
@@ -760,3 +761,142 @@ underHeadingSpec deps = describe "a deployment whose source has an IMPORT below 
     plain <- run deps.dinner
     run faulty `shouldReturn` plain
     run faultyImport `shouldReturn` plain
+
+----------------------------------------------------------------------------
+-- A contract with a part that counts by the calendar
+----------------------------------------------------------------------------
+
+-- | Contracts with a period in them, and contracts without one, in one file
+-- and in a file that it imports (legalese/l4-ide#1639).
+calendarDeployment :: Deployment
+calendarDeployment = MkDeployment
+  { deploymentId = "calendar"
+  , deploymentVersion = "calendar-v1"
+  , deploymentSource = Text.unlines
+      [ "IMPORT periods"
+      , "IMPORT terms"
+      , "GIVETH A DEONTIC Person Act"
+      , "monthly MEANS PARTY Alice MUST pay WITHIN 2 months"
+      , "GIVETH A DEONTIC Person Act"
+      , "`in seconds` MEANS PARTY Alice MUST pay WITHIN 1000"
+      , "GIVETH A DEONTIC Person Act"
+      , "later MEANS PARTY Alice MUST pay WITHIN 1000 HENCE PARTY Bank MUST lend WITHIN 2 months"
+      , "GIVETH A DEONTIC Person Act"
+      , "`through a rule` MEANS PARTY Alice MUST pay WITHIN 1000 HENCE `the second part`"
+      , "GIVETH A DEONTIC Person Act"
+      , "`the second part` MEANS PARTY Bank MUST lend WITHIN 1000 HENCE monthly"
+      , "GIVETH A DEONTIC Person Act"
+      , "`through an import` MEANS PARTY Alice MUST pay WITHIN 1000 HENCE `the loan`"
+      , "`the time allowed` MEANS 3 weeks"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by a name` MEANS PARTY Alice MUST pay WITHIN `the time allowed`"
+      , "GIVEN p IS A PERIOD"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by an input` MEANS PARTY Alice MUST pay WITHIN p"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by a WHERE` MEANS PARTY Alice MUST pay WITHIN allowed"
+      , "  WHERE allowed MEANS 3 weeks"
+      , "GIVETH A DEONTIC Person Act"
+      , "`opens after` MEANS PARTY Alice MUST pay AFTER 1 month WITHIN 5"
+      , "GIVETH A DEONTIC Person Act"
+      , "`a term` MEANS"
+      , "  EXPIRES AFTER 2 months"
+      , "    PARTY Alice MUST pay WITHIN 1000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`a power to end` MEANS"
+      , "  UNTIL PARTY Bank DOES lend WITHIN 2 months"
+      , "    PARTY Alice MUST pay WITHIN 1000"
+      , "DECLARE Terms HAS"
+      , "  sum IS A NUMBER"
+      , "  `the duty` IS A DEONTIC Person Act MEANS PARTY Alice MUST pay WITHIN 2 months"
+      , "`the terms` MEANS Terms WITH sum IS 1"
+      , "GIVETH A DEONTIC Person Act"
+      , "`never taken` MEANS PARTY Alice MUST pay WITHIN 1000 HENCE (IF 1 EQUALS 2 THEN monthly ELSE FULFILLED)"
+      ]
+  , deploymentImports = [("terms", Text.unlines
+      [ "IMPORT periods"
+      , "DECLARE Person IS ONE OF Alice, Bank"
+      , "DECLARE Act IS ONE OF pay, lend"
+      , ""
+      , "GIVETH A DEONTIC Person Act"
+      , "`the loan` MEANS PARTY Bank MUST lend WITHIN 2 months"
+      ])]
+  , versionedCells = []
+  }
+
+-- | The clock of these tests is the service's: whole seconds since 1970.
+secondsNow :: Rational
+secondsNow = 1798817832
+
+-- | The reason an instance of the contract is refused, or 'Nothing' when it
+-- is made.
+refusalOf :: HasCallStack => Deployment -> Text.Text -> IO (Maybe Text.Text)
+refusalOf dep contract = do
+  env <- newEnv
+  let inst = MkInstance dep "i"
+  r <- atClock env secondsNow (createInstance env.ledgerOf inst contract)
+  rows <- rowsOf env inst
+  case r of
+    Appended {} -> Nothing <$ (length rows `shouldBe` 1)
+    Refused why _ _ -> Just why <$ (length rows `shouldBe` 0)
+    other -> fail ("neither made nor refused: " <> show other)
+
+-- | An instance whose opening an earlier build wrote, before it refused such a
+-- contract.
+madeBefore :: Env -> Text.Text -> Text.Text -> IO Instance
+madeBefore env name contract = do
+  let inst = MkInstance calendarDeployment name
+  r <- env.ledgerOf.store.appendRow (instanceKey inst) 1 MkRow
+    { seqNo = 1, event = OpeningEvent contract, at = secondsNow, txTime = secondsNow, verdict = VAdvancing
+    , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "calendar-v1" }
+  inst <$ (r `shouldBe` Right ())
+
+calendarSpec :: Spec
+calendarSpec = describe "a contract with a part that counts by the calendar (legalese/l4-ide#1639)" do
+  let says ps = maybe False (\ why -> all (`Text.isInfixOf` why) ps)
+      act p a key = MkProposed
+        { party = p, action = a, claimedAt = Nothing, decidedAgainst = Nothing, idempotencyKey = key, strict = False }
+  it "is refused when the instance is made, and the refusal names the rule, the line and the period" do
+    why <- refusalOf calendarDeployment "monthly"
+    why `shouldSatisfy` says ["`monthly` (line 4) says WITHIN 2 months, a period", "counts seconds from a number", "Write the time in seconds"]
+  it "is made when it has no such part, though others in its file do" do
+    refusalOf calendarDeployment "`in seconds`" `shouldReturn` Nothing
+  it "is refused when the period stands in a later part, in a rule that it reaches through another, or in an imported file" do
+    refusalOf calendarDeployment "later" >>= (`shouldSatisfy` says ["`later` (line 8) says WITHIN 2 months"])
+    refusalOf calendarDeployment "`through a rule`" >>= (`shouldSatisfy` says ["`monthly` (line 4) says WITHIN 2 months"])
+    refusalOf calendarDeployment "`through an import`" >>= (`shouldSatisfy` says ["`the loan` (in the imported file terms, line 6) says WITHIN 2 months"])
+  it "is refused when the period is a name, an input, a WHERE or a part of what the instance asks for" do
+    refusalOf calendarDeployment "`by a name`" >>= (`shouldSatisfy` says ["`by a name`", "WITHIN `the time allowed`"])
+    refusalOf calendarDeployment "`by an input` (2 months)" >>= (`shouldSatisfy` says ["`by an input`", "WITHIN p"])
+    refusalOf calendarDeployment "`by a WHERE`" >>= (`shouldSatisfy` says ["`by a WHERE`", "WITHIN allowed"])
+    refusalOf calendarDeployment "(PARTY Alice MUST pay WITHIN 2 months)" >>= (`shouldSatisfy` says ["The contract that was asked for says WITHIN 2 months, a period"])
+  it "is refused for AFTER, EXPIRES AFTER and the time that a power to end the contract has" do
+    refusalOf calendarDeployment "`opens after`" >>= (`shouldSatisfy` says ["`opens after`", "AFTER 1 month,"])
+    refusalOf calendarDeployment "`a term`" >>= (`shouldSatisfy` says ["`a term`", "EXPIRES AFTER 2 months"])
+    refusalOf calendarDeployment "`a power to end`" >>= (`shouldSatisfy` says ["`a power to end`", "WITHIN 2 months"])
+  it "is refused when the contract is a computed field of a record" do
+    refusalOf calendarDeployment "(`the terms`'s `the duty`)" >>= (`shouldSatisfy` says ["`the duty`", "WITHIN 2 months"])
+  -- a limit, and not an aim: nothing is run to find the period
+  it "is refused also when the part with the period can never be reached" do
+    refusalOf calendarDeployment "`never taken`" >>= (`shouldSatisfy` says ["`monthly` (line 4) says WITHIN 2 months"])
+  it "says how many more such parts there are" do
+    refusalOf calendarDeployment "(monthly RAND later)" >>= (`shouldSatisfy` says ["One more place in the contract counts by the calendar."])
+
+  it "answers as it did for an instance that an earlier build made: the position is worked out, and an event is unknown, with the evaluator's reason" do
+    env <- newEnv
+    inst <- madeBefore env "old" "monthly"
+    pos <- atClock env (secondsNow + 10) (positionNow env inst)
+    (pos.headSeq, pos.terminal) `shouldBe` (1, False)
+    atClock env (secondsNow + 10) (appendIf env.ledgerOf inst (act "Alice" "pay" "k1")) >>= \ case
+      Unknown why _ -> why `shouldSatisfy` Text.isInfixOf "WITHIN takes a calendar period here"
+      other -> expectationFailure ("expected Unknown, got " <> show other)
+    length <$> rowsOf env inst `shouldReturn` 1
+  it "still takes the events before the part with the period, for an instance that an earlier build made" do
+    env <- newEnv
+    inst <- madeBefore env "old-later" "later"
+    _ <- atClock env (secondsNow + 10) (appendIf env.ledgerOf inst (act "Alice" "pay" "k1")) >>= appended
+    pos <- atClock env (secondsNow + 20) (positionNow env inst)
+    (pos.headSeq, pos.terminal) `shouldBe` (2, False)
+    atClock env (secondsNow + 20) (appendIf env.ledgerOf inst (act "Bank" "lend" "k2")) >>= \ case
+      Unknown why _ -> why `shouldSatisfy` Text.isInfixOf "WITHIN takes a calendar period here"
+      other -> expectationFailure ("expected Unknown, got " <> show other)

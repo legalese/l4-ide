@@ -325,8 +325,12 @@ The silent ones are the ones to build around.
 - **`not found` (`404`).** No instance is made up in its place.
 - **`unknown` and `not applied` (`503`).** The act was not applied and the reply says so.
   The ledger gave no answer because the evaluator could not decide, because the request ran past `--eval-timeout` (60 seconds by default) or the ledger's memory limit, because every one of the ledger's evaluation slots was in use, or because the store failed or could not be opened.
-- **A contract with a period in months or years.** `WITHIN 2 months` is accepted when the instance is made, `201`, and then every event is `503`, because the ledger's time is a number of seconds and not a date ([legalese/l4-ide#1639](https://github.com/legalese/l4-ide/issues/1639)).
-  Write such a period as a number of seconds, or keep the contract outside the service.
+- **A contract with a period in days, weeks, months or years.** `WITHIN 2 months` is refused when the instance is made, `422`, and no instance exists afterwards, because the ledger's time is a number of seconds and not a date ([legalese/l4-ide#1639](https://github.com/legalese/l4-ide/issues/1639)).
+  The reply names the rule and the line where the period stands, for example: `` `monthly` (line 4) says WITHIN 2 months, a period that is counted from a day. ``
+  Write such a period as a number of seconds, or run the contract with `l4 run` and a `#TRACE` that starts `AT` a date.
+  The period is found by reading the contract and every rule that it names, in its own file and in the files it imports, and nothing is run.
+  So a contract is refused even if the part with the period could never be reached, and another contract in the same file, which does not use that part, is still made.
+  An instance that an earlier version made of such a contract stays as it was: its position is still worked out, its events are kept up to the part with the period, and from there every event is `503`.
 - **A misconfigured store at start.** `memory` without `--ledger-allow-nondurable`, `postgres` on a binary built without the flag or with no connection string, and a name the service does not know, each stop the service before it listens (measured for the first two: exit status 1).
 - **A tool error.** The MCP tool answers with `isError` for a deployment or instance that is not there, or a store that cannot be opened.
 - **A refused write tool.** A write tool answers with `isError` and `applied` false when the connection names no party, when the act is not offered to its party, when an argument is missing, of the wrong type or not the tool's, or when the instance is not there; and the ledger's own `refused`, `conflict` and `unknown` come back as `isError` too.
