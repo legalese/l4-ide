@@ -102,6 +102,7 @@ library
 
     LSP.L4.Actions
     LSP.L4.Analysis.Coverage
+    LSP.L4.Analysis.EnvReads
     LSP.L4.Analysis.Together
     LSP.L4.Analysis.Limits
     LSP.L4.Analysis.Load
@@ -212,6 +213,7 @@ test-suite jl4-lsp-test
     LatestDiagnosticsSpec
     LibraryResolutionSpec
     OutOfScopeGivenFixSpec
+    ProveEnvironmentSpec
     ProvisionEditorSpec
     SkippedVariantDiagnosticSpec
     SkippedVariantMessageSpec

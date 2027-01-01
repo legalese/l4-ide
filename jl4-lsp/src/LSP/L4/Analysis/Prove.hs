@@ -60,6 +60,7 @@ module LSP.L4.Analysis.Prove
   , conditionScripts
   , ProveReport (..)
   , proveModule
+  , reportOf
   , proveStatus
   , proveJson
   , proveText
@@ -70,7 +71,10 @@ module LSP.L4.Analysis.Prove
   , ProofCache
   , newProofCache
   , proveOne
-  , Verdict
+  , Verdict (..)
+  , Outcome (..)
+  , ProofCheck (..)
+  , Row (..)
   , Asked
   , verdictWord
   , proofNote
@@ -96,6 +100,7 @@ import GHC.Clock (getMonotonicTime)
 import System.Exit (ExitCode (..))
 
 import qualified LSP.L4.Rules as Rules
+import LSP.L4.Analysis.EnvReads (envReads, envSentence)
 
 import L4.Annotation (emptyAnno, rangeOf)
 import L4.Evaluate.ValueLazy (NF (..), Value (ValAssumed))
@@ -275,8 +280,7 @@ data ProveReport = ProveReport
 -- the reader.
 proveModule :: ProveConfig -> ProveInputs -> IO (Either Text ProveReport)
 proveModule cfg inp = do
-  let directives = _foldNodeType (: []) inp.loaded.checked.module' :: [Directive Resolved]
-      lowered = lowerQuestions cfg inp
+  let lowered = lowerQuestions cfg inp
       needSolver = or [ True | (_, BySolver _) <- lowered ]
   mchain <- if needSolver then resolveChain cfg.surface cfg.solvers else pure (Left "")
   case mchain of
@@ -290,18 +294,46 @@ proveModule cfg inp = do
         (BySolver _, Left why) -> pure (Unknown why [] 0, Nothing)
         (ByEvaluator, _) -> pure (fromMaybe (Unknown "the evaluator reported no result for this #ASSERT" [] 0) ((`Map.lookup` evaluated) =<< q.range), Nothing)
         (Settled v, _) -> pure (v, Nothing)
-      let rs = rowsOf (zip (map fst lowered) answers)
-      info <- either (const (pure Nothing)) (fmap Just . solverReport rs) mchain
-      pure (Right ProveReport
-        { config = cfg
-        , rows = rs
-        , refusedCount = length [ () | AssertRefused {} <- directives ]
-        , ignored = nubOrd [ f | (_, BySolver ob) <- lowered, f <- ob.obIgnored ]
-        , leftOut = inp.loaded.leftOut
-        , solverInfo = info
-        })
+      let report = reportOf cfg inp lowered answers
+      info <- either (const (pure Nothing)) (fmap Just . solverReport report.rows) mchain
+      pure (Right report { solverInfo = info })
  where
   for' = flip mapConcurrently
+
+-- | The report on a file whose questions came to these verdicts, in order, as
+-- 'proveModule' puts one together, with no word yet of the solvers. Nothing
+-- here is evaluated, so a test can say what is reported of a file that must not
+-- be run.
+reportOf :: ProveConfig -> ProveInputs -> Lowered -> [(Verdict, Maybe Asked)] -> ProveReport
+reportOf cfg inp lowered answers =
+  ProveReport
+    { config = cfg
+    , rows = rowsOf [ (q, (sayingEnv inp q v, asked)) | ((q, _), (v, asked)) <- zip lowered answers ]
+    , refusedCount = length [ () | AssertRefused {} <- directives ]
+    , ignored = nubOrd [ f | (_, BySolver ob) <- lowered, f <- ob.obIgnored ]
+    , leftOut = inp.loaded.leftOut
+    , solverInfo = Nothing
+    }
+ where
+  directives = _foldNodeType (: []) inp.loaded.checked.module' :: [Directive Resolved]
+
+-- | A verdict that the evaluator had a hand in says so where what was asked
+-- about uses @ENV@: the answer may be this machine's and not the file's.
+sayingEnv :: ProveInputs -> Question -> Verdict -> Verdict
+sayingEnv inp q verdict = case envReads modules q.expr of
+  [] -> verdict
+  names ->
+    let note = envSentence (claimed q) names
+        after said = Text.dropWhileEnd (== '.') said <> ". " <> note
+    in case verdict of
+      Refuted cex said -> Refuted cex (after said)
+      Evaluated o said -> Evaluated o (after said)
+      Proved c -> Proved c { usesEnv = Just note }
+      Partial c limits beyond -> Partial c { usesEnv = Just note } limits beyond
+      Unknown {} -> verdict
+      Defect _ -> verdict
+ where
+  modules = inp.loaded.checked.module' : map (.module') inp.loaded.checked.dependencies
 
 -- | The evaluator's verdict on the @#ASSERT@s at these places.
 evaluateAssertions :: ProveConfig -> ProveInputs -> Set SrcRange -> IO (Map SrcRange Verdict)
@@ -321,7 +353,7 @@ evaluateAssertions cfg inp places
       where (why, advice) = stoppedSaid cfg seconds stopped
     Right (Left crash) -> Unknown ("the evaluator " <> crash) [] 0
     Right (Right d) -> case d.result of
-      Assertion Holds -> Evaluated OHolds "the evaluator found it TRUE"
+      Assertion Holds -> Evaluated OHolds heldSaid
       Assertion Fails -> Evaluated OFails "the evaluator found it FALSE"
       Assertion a@(FailsBecause _) -> Evaluated OFails (oneLine (prettyAssertionOutcome a))
       -- a refusal is a designed outcome, exit 0, as under `l4 run`
@@ -332,6 +364,10 @@ evaluateAssertions cfg inp places
         | otherwise -> Evaluated OError (oneLine (Text.unlines (prettyEvalException exc)))
       Assertion a@(Undetermined _) -> Evaluated OError (oneLine (prettyAssertionOutcome a))
       Reduction _ -> Unknown "the evaluator reported this #ASSERT as an #EVAL" [] 0
+
+-- | What is said of an @#ASSERT@ that the evaluator found TRUE, and no more.
+heldSaid :: Text
+heldSaid = "the evaluator found it TRUE"
 
 -- | Whether an evaluation ended at a limit of the evaluator's (a count, time or
 -- memory, or the depth of its stack), or was not done because the run had
@@ -429,7 +465,7 @@ cacheSize = 256
 -- is sent to a solver. The 'Asked' is 'Nothing' when no solver was.
 proveOne :: ProofCache -> ProveConfig -> ProveInputs -> (SrcRange -> Bool) -> IO (Maybe (SrcRange, Verdict, Maybe Asked))
 proveOne (ProofCache cache) cfg inp at =
-  case [ (r, q, c) | (q, c) <- lowerQuestions cfg { everyRule = False } inp, Just r <- [q.range], at r ] of
+  fmap said <$> case [ (r, q, c) | (q, c) <- lowerQuestions cfg { everyRule = False } inp, Just r <- [q.range], at r ] of
     (r, _, Settled v) : _ -> pure (Just (r, v, Nothing))
     (r, q, BySolver ob) : _ -> (\(v, asked) -> Just (r, v, asked)) <$> do
         -- a text is a number in the script, and a counterexample shows the text
@@ -447,6 +483,11 @@ proveOne (ProofCache cache) cfg inp at =
               pure (v, Just asked)
     _ -> pure Nothing
  where
+  -- as in 'reportOf'
+  said (r, v, asked) = case [ q | (q, _) <- lowerQuestions cfg { everyRule = False } inp, q.range == Just r ] of
+    q : _ -> (r, sayingEnv inp q v, asked)
+    [] -> (r, v, asked)
+
   definite = \case
     Proved {} -> True
     Refuted _ _ -> True
@@ -539,6 +580,8 @@ data ProofCheck = ProofCheck
     -- the other way
   , refuses :: Maybe Text
     -- ^ where a rule ends in a REFUSE
+  , usesEnv :: Maybe Text
+    -- ^ that what was asked about uses @ENV@ ('sayingEnv')
   , tooLarge :: [Text]
     -- ^ the constructors no sample value could use, because every value built
     -- with one is too large
@@ -1076,7 +1119,7 @@ bySolver desk chain q ob said0 = do
                 [Reason ("at " <> at <> " the evaluator " <> msg) Nothing advice] 0
       -- a proof the evaluator could check at no point is not reported as one
       Right (0, why, _) -> Unknown "the solver proved it, but the evaluator could check the proof at no point" (nubOrdOn (.what) (sizes <> why)) 0
-      Right (n, _, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing Nothing skipped (if snd sampled then Just unused else Nothing))
+      Right (n, _, _) -> verdict (ProofCheck n Nothing Nothing Nothing Nothing Nothing Nothing skipped (if snd sampled then Just unused else Nothing))
    where
     check :: Checked -> [(FreeVar, Expr Resolved)] -> EvalAt -> Either Verdict Checked
     check (n, why, unfinished) p =
@@ -1382,7 +1425,7 @@ verdictWord = \case
 -- | What a proof's check left out, if anything.
 -- | What there is to say of a proof besides that it is one.
 remarks :: ProofCheck -> [Text]
-remarks c = catMaybes [c.hollow, c.untested, c.roundedDay, c.refuses]
+remarks c = catMaybes [c.hollow, c.untested, c.roundedDay, c.refuses, c.usesEnv]
 
 checkNotes :: ProofCheck -> [Text]
 checkNotes c =
@@ -1468,7 +1511,7 @@ proveText style file r =
     Unknown why reasons tried ->
       why : reasonLines style reasons <> [ dim style (triedNote tried) | tried > 0 ]
     Defect why -> [ "a bug in l4 prove, please report it: " <> why ]
-    Evaluated OHolds _ -> []
+    Evaluated OHolds what | what == heldSaid -> []
     Evaluated _ what -> [ dim style what ]
 
   summary =
