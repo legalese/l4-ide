@@ -1,8 +1,11 @@
 /** Going through a duty tree by hand: what an answer leads to is what L4 says it does. */
 import { describe, expect, it } from 'vitest'
+import type { IRExpr } from '@repo/viz-expr'
 import type { DutyModal, DutyNode } from 'jl4-client-rpc'
+import { guardsOf, laneBy, withLane, type Cases } from '../lib/duties/cases.js'
 import {
   answer,
+  answerBox,
   carried,
   decide,
   goRound,
@@ -12,6 +15,7 @@ import {
   type Answers,
 } from '../lib/duties/decide.js'
 import { paint } from '../lib/duties/duty-layout.js'
+import { and, guard, or, ubool } from './fixtures.js'
 
 let ids = 0
 type Duty = Extract<DutyNode, { kind: 'duty' }>
@@ -162,8 +166,8 @@ describe('cases, and a rule that starts again', () => {
       id: ids++,
       of: null,
       lanes: [
-        { keyword: 'IF', condition: 'c', body: pay },
-        { keyword: 'ELSE', condition: null, body: done },
+        { keyword: 'IF', condition: 'c', ladder: null, body: pay },
+        { keyword: 'ELSE', condition: null, ladder: null, body: done },
       ],
     }
     const call: DutyNode = {
@@ -204,6 +208,209 @@ describe('cases, and a rule that starts again', () => {
     const next = goRound(t, a, again.id)
     expect(next.sides).toEqual(new Map([[other.id, 'hence']]))
     expect(next.lanes.has(cases.id)).toBe(false)
+  })
+})
+
+describe('the boxes of an IF', () => {
+  const [a, b, c] = ['a', 'b', 'c'].map((l, i) => ubool(10 + i, i, l)) as [
+    IRExpr,
+    IRExpr,
+    IRExpr,
+  ]
+  const not = (negand: IRExpr): IRExpr => ({
+    $type: 'Not',
+    id: { id: 9 },
+    negand,
+  })
+  const ifs = (...conditions: IRExpr[]) => {
+    const bodies = [...conditions.map((_, i) => duty(`d${i}`)), duty('else')]
+    const root: Cases = {
+      kind: 'cases',
+      id: ids++,
+      of: null,
+      lanes: bodies.map((body, i) => ({
+        keyword: conditions[i] ? 'IF' : 'ELSE',
+        condition: conditions[i] ? `c${i}` : null,
+        ladder: conditions[i] ? guard(conditions[i]) : null,
+        body,
+      })),
+    }
+    return { root, bodies, t: placesOf(root) }
+  }
+  const boxes = (a: Answers, id: number) =>
+    Object.fromEntries(a.boxes.get(id) ?? [])
+
+  it('take the first case whose condition holds', () => {
+    const { root, bodies, t } = ifs(and(1, [a, or(2, [b, c])]), not(b))
+    const say = (...said: [string, boolean | null][]) =>
+      said.reduce(
+        (to, [l, v]) => answerBox(t, to, { id: root.id, lane: 0 }, l, v),
+        NONE
+      )
+    const at = (...said: [string, boolean | null][]) => {
+      const d = decide(t, say(...said), root.id)
+      const shut = paint(root, d.picture).shut
+      return [
+        owed(d),
+        root.lanes.flatMap((_, i) => (shut.has(`${root.id}/${i}`) ? [i] : [])),
+      ]
+    }
+    expect(at()).toEqual([[], []])
+    expect(at(['a', true])).toEqual([[], []])
+    // one answer is for every box that says it: the ELSE cannot be the one any more
+    expect(at(['b', false])).toEqual([[], [2]])
+    expect(at(['b', true])).toEqual([[], [1]])
+    expect(at(['a', true], ['b', true])).toEqual([[bodies[0]!.id], [1, 2]])
+    expect(at(['a', false], ['b', false])).toEqual([[bodies[1]!.id], [0, 2]])
+    expect(at(['a', false], ['b', true])).toEqual([[bodies[2]!.id], [0, 1]])
+    expect(at(['a', false], ['b', true], ['a', null])).toEqual([[], [1]])
+  })
+
+  it('follow from a case gone on in, and leave it when they say another', () => {
+    const { root, bodies, t } = ifs(and(1, [a, b]), c)
+    // a duty in the second case: its condition holds; which of a and b does not is not said
+    let now = answer(t, NONE, bodies[1]!.id, 'hence')
+    const seen = () =>
+      Object.fromEntries(decide(t, now).picture.boxes.get(root.id) ?? [])
+    expect(seen()).toEqual({ c: true })
+    now = answerBox(t, now, { id: root.id, lane: 0 }, 'a', true)
+    expect(now.lanes.get(root.id)).toBe(1)
+    expect(seen()).toEqual({ a: true, b: false, c: true })
+    // not sure of one: the others stay as they were seen
+    const open = answerBox(t, now, { id: root.id, lane: 1 }, 'c', null)
+    expect(open.lanes.has(root.id)).toBe(false)
+    expect(boxes(open, root.id)).toEqual({ a: true, b: false })
+    now = answerBox(t, now, { id: root.id, lane: 0 }, 'b', true)
+    expect(now.lanes.has(root.id)).toBe(false)
+    expect(decide(t, now).picture.lanes.get(root.id)).toBe(0)
+    // and a case that cannot be with what was said starts afresh
+    now = answer(t, now, root.id, 2)
+    expect(decide(t, now).picture.lanes.get(root.id)).toBe(2)
+    expect(seen()).toEqual({ c: false })
+    const none = answer(t, now, root.id, null)
+    expect([none.lanes.size, none.boxes.size]).toEqual([0, 0])
+  })
+
+  it('of a case further on say that the contract came to it', () => {
+    const { root, bodies, t } = ifs(a, and(1, [b, c]), c)
+    const at = (now: Answers, last = root.id) => {
+      const { picture } = decide(t, now, last)
+      return [
+        picture.lanes.get(root.id),
+        Object.fromEntries(picture.boxes.get(root.id) ?? []),
+        picture.about,
+      ]
+    }
+    const say = (now: Answers, lane: number, l: string, v: boolean | null) =>
+      answerBox(t, now, { id: root.id, lane }, l, v)
+    // until the case is known it is about the cases, and then about what follows
+    let now = say(NONE, 1, 'b', true)
+    expect(at(now)).toEqual([undefined, { a: false, b: true }, [root.id]])
+    now = say(now, 0, 'a', true)
+    expect(at(now)).toEqual([0, { a: true, b: true }, [bodies[0]!.id]])
+    // what was said of the first one goes, of this one it stays
+    now = say(now, 1, 'c', true)
+    expect(at(now)).toEqual([
+      1,
+      { a: false, b: true, c: true },
+      [bodies[1]!.id],
+    ])
+    // which of b and c does not hold can stay open
+    const two = ifs(and(1, [a, b]), c)
+    const on = answerBox(two.t, NONE, { id: two.root.id, lane: 1 }, 'c', true)
+    const { picture } = decide(two.t, on)
+    expect(picture.lanes.get(two.root.id)).toBe(1)
+    expect([...picture.due.keys()]).toEqual([two.bodies[1]!.id])
+    // the same box cannot say both: the first case is the one
+    const same = ifs(a, and(1, [a, b]))
+    const both = answerBox(
+      same.t,
+      NONE,
+      { id: same.root.id, lane: 1 },
+      'a',
+      true
+    )
+    expect(decide(same.t, both).picture.lanes.get(same.root.id)).toBe(0)
+  })
+
+  it('are the patterns of a CONSIDER too', () => {
+    const bodies = [duty('paid'), duty('late'), duty('else')]
+    const root: Cases = {
+      kind: 'cases',
+      id: ids++,
+      of: 'status',
+      lanes: bodies.map((body, i) => ({
+        keyword: i < 2 ? 'WHEN' : 'OTHERWISE',
+        condition: ['Paid', 'Late', null][i]!,
+        ladder: null,
+        body,
+      })),
+    }
+    const first = duty('sign', { hence: root })
+    const t = placesOf(first)
+    const at = (...said: [number, string, boolean][]) => {
+      const a = said.reduce(
+        (to, [lane, l, v]) => answerBox(t, to, { id: root.id, lane }, l, v),
+        NONE
+      )
+      // what leads there has happened
+      expect(a.sides.get(first.id)).toBe('hence')
+      const d = decide(t, a, root.id)
+      return [d.picture.lanes.get(root.id), owed(d)]
+    }
+    expect(at([0, 'Paid', true])).toEqual([0, [bodies[0]!.id]])
+    expect(at([0, 'Paid', false])).toEqual([undefined, []])
+    expect(at([1, 'Late', true])).toEqual([1, [bodies[1]!.id]])
+    expect(at([1, 'Late', false])).toEqual([2, [bodies[2]!.id]])
+    // once the duty is done it is about the first WHEN
+    const done = answer(t, NONE, first.id, 'hence')
+    expect(decide(t, done, first.id).picture.about).toEqual([root.id])
+  })
+
+  it('are never said to be what they need not be', () => {
+    // every pair of these conditions, every case, and everything that can be known before
+    const all = [
+      a,
+      not(b),
+      and(1, [a, b]),
+      or(2, [a, not(b)]),
+      and(3, [c, or(4, [a, b])]),
+    ]
+    const names = ['a', 'b', 'c']
+    const worlds = [...Array(8).keys()].map(
+      (n) => new Map(names.map((l, i) => [l, ((n >> i) & 1) === 1]))
+    )
+    const some = [...Array(27).keys()].map(
+      (n) =>
+        new Map(
+          names.flatMap((l, i): [string, boolean][] => {
+            const v = Math.floor(n / 3 ** i) % 3
+            return v === 2 ? [] : [[l, v === 1]]
+          })
+        )
+    )
+    for (const one of all)
+      for (const two of all) {
+        const { root } = ifs(one, two)
+        expect(guardsOf(root).map((g) => g === null)).toEqual([
+          false,
+          false,
+          true,
+        ])
+        for (const known of some)
+          for (const lane of [0, 1, 2]) {
+            const fit = worlds.filter(
+              (w) =>
+                laneBy(root, w) === lane &&
+                [...known].every(([l, v]) => w.get(l) === v)
+            )
+            const out = withLane(root, lane, known)
+            if (!out) expect(fit).toEqual([])
+            else
+              for (const w of fit)
+                for (const [l, v] of out) expect(w.get(l)).toBe(v)
+          }
+      }
   })
 })
 

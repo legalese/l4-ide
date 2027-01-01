@@ -148,7 +148,13 @@ data Node
   deriving stock (Generic)
   deriving anyclass (NFData)
 
-data Lane = Lane { keyword :: Text, condition :: Maybe Text, body :: Node }
+data Lane = Lane
+  { keyword   :: Text
+  , condition :: Maybe Text
+  , ladder    :: Maybe Aeson.Value
+    -- ^ an IF's condition as a decision graph, when it can be drawn as one
+  , body      :: Node
+  }
   deriving stock (Generic)
   deriving anyclass (NFData)
 
@@ -255,8 +261,10 @@ data Move = Move
 data Way
   = Ways [Way]
     -- ^ through each part of a RAND or a ROR
-  | Took Int Way
-    -- ^ by this case, counted from 0, and on
+  | Took Int [IntMap Bool] Way
+    -- ^ by this case, counted from 0, and on; with what each box of the
+    -- decision graphs of an IF's conditions came to, as far as this case, when
+    -- which case holds does not say
   | Unsaid
     -- ^ nothing to say: no case on it, or one that could not be worked out
   deriving stock (Generic)
@@ -290,7 +298,7 @@ instance Aeson.ToJSON Clock where
 instance Aeson.ToJSON TraceRef where
   toJSON r = Aeson.object ["index" .= r.index, "line" .= r.line]
 instance Aeson.ToJSON Lane where
-  toJSON l = Aeson.object ["keyword" .= l.keyword, "condition" .= l.condition, "body" .= l.body]
+  toJSON l = Aeson.object ["keyword" .= l.keyword, "condition" .= l.condition, "ladder" .= l.ladder, "body" .= l.body]
 instance Aeson.ToJSON Node where
   toJSON = \ case
     AllOf i ns -> node "all" i ["parts" .= ns]
@@ -325,12 +333,16 @@ instance Aeson.ToJSON Happened where
 instance Aeson.ToJSON Input where
   toJSON i = Aeson.object ["name" .= i.name, "value" .= i.value]
 instance Aeson.ToJSON Move where
-  toJSON m = Aeson.object (["site" .= m.site, "did" .= m.did, "to" .= m.to, "at" .= m.at] <> said m.way <> [ "tests" .= Map.fromList [ (Text.pack (show i), v) | (i, v) <- IntMap.toList m.tests ] | not (IntMap.null m.tests) ])
+  toJSON m = Aeson.object (["site" .= m.site, "did" .= m.did, "to" .= m.to, "at" .= m.at] <> said m.way <> [ "tests" .= byBox m.tests | not (IntMap.null m.tests) ])
 instance Aeson.ToJSON Way where
   toJSON = \ case
     Ways ws -> Aeson.toJSON ws
-    Took i w -> Aeson.object ["lane" .= i, "then" .= w]
+    Took i tests w -> Aeson.object (["lane" .= i, "then" .= w] <> [ "tests" .= map byBox tests | not (all IntMap.null tests) ])
     Unsaid -> Aeson.Null
+
+-- | What the boxes of a decision graph came to, by their ids.
+byBox :: IntMap Bool -> Map Text Bool
+byBox tests = Map.fromList [ (Text.pack (show i), v) | (i, v) <- IntMap.toList tests ]
 
 -- | A way, when it says something.
 said :: Way -> [(Aeson.Key, Aeson.Value)]
@@ -338,7 +350,7 @@ said w = [ "way" .= w | speaks w ]
  where
   speaks = \ case
     Ways ws -> any speaks ws
-    Took _ _ -> True
+    Took {} -> True
     Unsaid -> False
 
 instance Aeson.ToJSON Owing where
@@ -366,7 +378,13 @@ data Rules = Rules
   , sites   :: Map SrcRange Site
     -- ^ every obligation written in them, or in a @#TRACE@, by where its modal
     -- and action are, which is how the evaluator names one
+  , guards  :: Map SrcRange Guard
+    -- ^ the condition of every IF and BRANCH in them, by where it is
   }
+
+-- | A condition as a decision graph, with what each box stands for: drawn only
+-- when it is looked at, as a file has far more of them than its contracts do.
+data Guard = Guard { graph :: Maybe (V.FunDecl, IntMap (Expr Resolved)) }
 
 data Site = Site
   { number  :: Int
@@ -376,7 +394,7 @@ data Site = Site
   }
 
 rulesRead :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Rules
-rulesRead version main = Rules {version, main, rules, inner, sites}
+rulesRead version main = Rules {version, main, rules, inner, sites, guards}
  where
   rules = Map.fromList
     [ (getUnique n, (tc, d))
@@ -386,6 +404,11 @@ rulesRead version main = Rules {version, main, rules, inner, sites}
     | (i, (r, tc, o)) <- zip [0 ..] (sortOn (\ (r, _, _) -> r) (concatMap obligations written)) ]
   written = [ (tc, b) | (tc, MkDecide _ _ _ b) <- Map.elems rules ] <> [ (main, t.trContract) | t <- tracesOf main.module' ]
   obligations (tc, b) = [ (r, tc, o) | Regulative _ o <- within b, Just r <- [rangeOf o.action] ]
+  guards = Map.fromList
+    [ (r, Guard {graph = draw tc c})
+    | (tc, b) <- written, e <- within b
+    , c <- case e of IfThenElse _ c _ _ -> [c]; MultiWayIf _ rows _ -> [ c | MkGuardedExpr _ c _ <- rows ]; _ -> []
+    , Just r <- [rangeOf c] ]
   inner = Map.fromList
     [ (getUnique n, d)
     | (_, b) <- written, ds <- mapMaybe (\ case Where _ _ ds -> Just ds; LetIn _ ds _ -> Just ds; _ -> Nothing) (within b)
@@ -396,6 +419,9 @@ rulesRead version main = Rules {version, main, rules, inner, sites}
     Right (info, st) -> Just (info.funDecl, Ladder.getLeafExprs st)
     Left _ -> Nothing
   conditionRule = MkDecide emptyAnno (MkTypeSig emptyAnno (MkGivenSig emptyAnno []) Nothing) (MkAppForm emptyAnno (Def TC.trueUnique TC.trueName) [] Nothing)
+
+guardOf :: Rules -> Expr Resolved -> Maybe (V.FunDecl, IntMap (Expr Resolved))
+guardOf program c = rangeOf c >>= \ at -> Map.lookup at program.guards >>= (.graph)
 
 siteOf :: Rules -> Maybe SrcRange -> Maybe Site
 siteOf program r = r >>= \ at -> Map.lookup at program.sites
@@ -448,9 +474,18 @@ data Cased = Cased
   , numbered  :: Expr Resolved
     -- ^ the same with the number of each case for what it goes on with, which
     -- the evaluator works out to the case that holds
-  , lanes     :: [(Text, Maybe Text, Expr Resolved -> Expr Resolved, Expr Resolved)]
-    -- ^ each case's keyword and condition, what puts an expression where its
-    -- names are known, and what it goes on with
+  , lanes     :: [Case]
+  }
+
+data Case = Case
+  { word   :: Text
+  , test   :: Maybe Text
+    -- ^ its condition, or its pattern
+  , guard' :: Maybe (Expr Resolved)
+    -- ^ an IF's condition
+  , inCase :: Expr Resolved -> Expr Resolved
+    -- ^ puts an expression where the names of the case are known
+  , goesOn :: Expr Resolved
   }
 
 casesOf :: Expr Resolved -> Maybe Cased
@@ -459,20 +494,22 @@ casesOf = \ case
   MultiWayIf a rows e -> Just Cased
     { considers = Nothing
     , numbered = MultiWayIf a [ MkGuardedExpr b c (number i) | (i, MkGuardedExpr b c _) <- zip [0 ..] rows ] (number (length rows))
-    , lanes = [ ("IF", Just (shown c), id, b) | MkGuardedExpr _ c b <- rows ] <> [("OTHERWISE", Nothing, id, e)] }
+    , lanes = [ if' c b | MkGuardedExpr _ c b <- rows ] <> [otherwise' "OTHERWISE" e] }
   Consider a s branches -> Just Cased
     { considers = Just (shown s)
     , numbered = Consider a s [ MkBranch b lhs (number i) | (i, MkBranch b lhs _) <- zip [0 ..] branches ]
     , lanes =
-        [ (word, test, \ x -> Consider a s [MkBranch b lhs x], e)
+        [ Case {word, test, guard' = Nothing, inCase = \ x -> Consider a s [MkBranch b lhs x], goesOn = e}
         | MkBranch b lhs e <- branches, let (word, test) = case lhs of When _ p -> ("WHEN", Just (shown p)); Otherwise _ -> ("OTHERWISE", Nothing) ] }
   _ -> Nothing
  where
   number = Lit emptyAnno . NumericLit emptyAnno . fromIntegral @Int
+  if' c e = Case {word = "IF", test = Just (shown c), guard' = Just c, inCase = id, goesOn = e}
+  otherwise' word e = Case {word, test = Nothing, guard' = Nothing, inCase = id, goesOn = e}
   -- an ELSE that is an IF again is one more case
   ifs i = \ case
-    IfThenElse a c t e -> let (n, ls) = ifs (i + 1) e in (IfThenElse a c (number i) n, ("IF", Just (shown c), id, t) : ls)
-    e -> (number i, [("ELSE", Nothing, id, e)])
+    IfThenElse a c t e -> let (n, ls) = ifs (i + 1) e in (IfThenElse a c (number i) n, if' c t : ls)
+    e -> (number i, [otherwise' "ELSE" e])
 
 -- | A chain of one connective, however it is bracketed, is one group.
 flat :: Expr Resolved -> [Expr Resolved]
@@ -550,7 +587,8 @@ treeOf program mrule args e0 = evalState (go start e0) (Building 0 dutiesDrawn M
     Breach _ by why -> Breaches <$> fresh <*> pure (shown <$> by) <*> pure (reasonOf <$> why)
     e | Just c <- casesOf e -> do
           i <- fresh
-          Cases i c.considers <$> for c.lanes \ (word, test, _, body) -> Lane word test <$> go scope body
+          Cases i c.considers <$> for c.lanes \ l ->
+            Lane l.word l.test (Aeson.toJSON . fst <$> (guardOf program =<< l.guard')) <$> go scope l.goesOn
       | Just (f, as) <- callOf e -> called scope e f as
       | otherwise -> other e
 
@@ -668,8 +706,11 @@ callsFollowed = 200
 -- A rule it calls is read with what it is given: its text inside a LET of its
 -- arguments. Every name it defines gets a new number there, so that a rule that
 -- calls itself does not take one round's names for another's.
-wayOf :: Rules -> (Expr Resolved -> IO (Maybe Int)) -> Expr Resolved -> IO Way
-wayOf program number e0 = evalStateT (go id outside e0) 0
+--
+-- Of a condition with more than one box, @holds@ says what each came to: with
+-- one, whether the condition held says it.
+wayOf :: Rules -> (Expr Resolved -> IO (Maybe Int)) -> (Expr Resolved -> IO (Maybe Bool)) -> Expr Resolved -> IO Way
+wayOf program number holds e0 = evalStateT (go id outside e0) 0
  where
   outside = Scope [] Map.empty Map.empty
 
@@ -681,7 +722,8 @@ wayOf program number e0 = evalStateT (go id outside e0) 0
     e@RAnd {} -> Ways <$> traverse (go around scope) (flat e)
     e@ROr {} -> Ways <$> traverse (go around scope) (flat e)
     e | Just c <- casesOf e -> lift (number (around c.numbered)) >>= \ case
-          Just i | (_, _, inCase, body) : _ <- drop i c.lanes -> Took i <$> go (around . inCase) scope body
+          Just i | l : _ <- drop i c.lanes ->
+            Took i <$> lift (traverse (maybe (pure mempty) (boxes around) . (.guard')) (take (i + 1) c.lanes)) <*> go (around . l.inCase) scope l.goesOn
           _ -> pure Unsaid
       | Just (f, as) <- callOf e, let u = getUnique f ->
           if | null as, Just (where', what) <- Map.lookup u scope.given -> go around where' what
@@ -694,6 +736,16 @@ wayOf program number e0 = evalStateT (go id outside e0) 0
                    else go (around . LetIn emptyAnno (zipWith standsFor ps as)) scope {given = givenIn scope r' as <> scope.given} b
              | otherwise -> pure Unsaid
     _ -> pure Unsaid
+
+  -- a box stands for a part of the condition as the file has it, whose names
+  -- are other ones here: it is the part in the same place that says the same (a
+  -- NOT can have the place of what it is of)
+  boxes around c = case guardOf program c of
+    Just (_, leaves) | IntMap.size leaves > 1 -> IntMap.mapMaybe id <$> traverse (maybe (pure Nothing) (holds . around) . here) leaves
+    _ -> pure mempty
+   where
+    here leaf = rangeOf leaf >>= \ r ->
+      find (\ e -> rangeOf e == Just r && shown e == shown leaf) (Optics.toListOf (Optics.cosmosOf (Optics.gplate @(Expr Resolved))) c)
 
   renewed n r@(MkDecide _ _ (MkAppForm _ self _ _) _) = fmap new r
    where
@@ -994,9 +1046,10 @@ runOf program rig0 index tr = do
           _ -> (Unsaid, l)
 
   -- how a contract starts that stands in this environment
-  wayFrom p env around = wayOf program number
+  wayFrom p env around = wayOf program number (holds p there . around)
    where
-    number e = within' p (env <> foldMap (.roEnv) (take 1 (owedIn p)) <> p.posDocEnv) (around e) <&> \ case
+    there = env <> foldMap (.roEnv) (take 1 (owedIn p)) <> p.posDocEnv
+    number e = within' p there (around e) <&> \ case
       Right (MkNF (ValNumber n)) -> Just (round n)
       _ -> Nothing
 

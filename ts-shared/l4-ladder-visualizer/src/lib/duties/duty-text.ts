@@ -12,6 +12,7 @@ import {
 import type { FunDecl as VizFunDecl } from '@repo/viz-expr'
 import type { DutyClause, DutyModal } from 'jl4-client-rpc'
 import { displayLabel as plain, forDisplay } from '../model/ladder-model.js'
+import { guardsOf, isBox, type Cases } from './cases.js'
 import {
   L4_WORDS,
   look,
@@ -158,14 +159,25 @@ export function conditionScene(
       [...(tests ?? [])].map(([id, v]) => [id, v ? 'TrueV' : 'FalseV'])
     )
   )
-  const whole = tests ? (values.get(fn.body.id) ?? 'UnknownV') : 'UnknownV'
+  return sceneOf(fn, values, tests !== undefined, measure)
+}
+
+/** A condition drawn as a part of a duty or of an IF; `lit` once it has been come to. */
+export function sceneOf(
+  fn: FunDecl,
+  values: ReadonlyMap<NodeId, UBoolValue>,
+  lit: boolean,
+  measure: Measure,
+  moot: ReadonlySet<NodeId> = new Set()
+): LookScene {
+  const whole = lit ? (values.get(fn.body.id) ?? 'UnknownV') : 'UnknownV'
   return look({
     fn,
     values,
-    moot: new Set(),
+    moot,
     measure,
     words: L4_WORDS,
-    small: { lit: tests !== undefined },
+    small: { lit },
     lamp: {
       tone: whole === 'TrueV' ? 'yes' : whole === 'FalseV' ? 'no' : 'unk',
       label: '',
@@ -287,6 +299,59 @@ export function cardText(
     timed,
     below,
     label: [d.party, d.modal, d.action, ...d.inputs].map(plain).join(' '),
+  }
+}
+
+/** An IF, or a WHEN of a CONSIDER: one box with all of it, or its condition drawn in several. */
+export interface TestText {
+  readonly w: number
+  readonly h: number
+  readonly lines: readonly Line[]
+  /** The condition before anything is known of it, this far down under the lines. */
+  readonly scene: LookScene | null
+  readonly under: number
+}
+
+/** The widest the text of an IF gets, and the narrowest it is drawn. */
+const TEST = { MAX: 280, MIN: 64 } as const
+
+/** A case as a node of the tree. Only the first WHEN says what the CONSIDER considers. */
+export function testText(n: Cases, lane: number, measure: Measure): TestText {
+  const guard = guardsOf(n)[lane]
+  const body = guard?.fn.body
+  const says = body && guard.says.get(body.id)
+  const of =
+    n.of !== null && !lane
+      ? fill(
+          [
+            { text: 'CONSIDER', as: 'key' },
+            { text: plain(n.of), as: 'text' },
+          ],
+          TEST.MAX,
+          measure
+        )
+      : { lines: [], w: 0 }
+  const test = fill(
+    [
+      { text: n.lanes[lane]!.keyword, as: 'key' },
+      ...(says ? [{ text: plain(says), as: 'text' as const }] : []),
+    ],
+    TEST.MAX,
+    measure
+  )
+  const lines = [...of.lines, ...test.lines]
+  const w = Math.max(TEST.MIN, Math.max(of.w, test.w) + 22)
+  const tall = lines.length * SIZE.ROW
+  if (!body || isBox(body))
+    return { w, h: tall + 18, lines, scene: null, under: 0 }
+  const scene = sceneOf(guard.fn, new Map(), false, measure)
+  const under = tall + 8
+  return {
+    w: Math.max(w, scene.width),
+    h: under + scene.height,
+    lines,
+    scene,
+    under,
   }
 }
 

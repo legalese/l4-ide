@@ -1,6 +1,6 @@
 /**
  * A contract gone through by hand: the reader says of a duty that the party did it, or that
- * they did not, and of an IF, a BRANCH or a CONSIDER which case holds, and the tree shows
+ * they did not, and of the boxes of an IF or a CONSIDER whether each holds, and the tree shows
  * where that leads. No clock and no events: a `#TRACE` has those, and is the evaluator's.
  *
  * What follows is L4's: a MUST, a MAY or a DO that is done goes on with its HENCE and one that
@@ -15,6 +15,14 @@
  */
 import type { DutyNode } from 'jl4-client-rpc'
 import {
+  cameAs,
+  guardsOf,
+  laneBy,
+  valuesOf,
+  withLane,
+  type Boxes,
+} from './cases.js'
+import {
   childrenOf,
   type Mark,
   type NodeOf,
@@ -28,10 +36,22 @@ export type Side = 'hence' | 'lest'
  *  come to is kept, for when it does. */
 export interface Answers {
   readonly sides: ReadonlyMap<number, Side>
+  /** The cases gone on in, where the boxes need not say so. */
   readonly lanes: ReadonlyMap<number, number>
+  /** The boxes of each IF, BRANCH or CONSIDER. */
+  readonly boxes: ReadonlyMap<number, Boxes>
 }
-export const NONE: Answers = { sides: new Map(), lanes: new Map() }
-export const isNone = (a: Answers) => !a.sides.size && !a.lanes.size
+export const NONE: Answers = {
+  sides: new Map(),
+  lanes: new Map(),
+  boxes: new Map(),
+}
+export const isNone = (a: Answers) =>
+  !a.sides.size && !a.lanes.size && !a.boxes.size
+
+/** The case that the answers say is taken. */
+const laneIn = (a: Answers, n: NodeOf<'cases'>) =>
+  a.lanes.get(n.id) ?? laneBy(n, a.boxes.get(n.id))
 
 /** Where a duty goes on when the party did it (`true`), or did not. */
 export const sideOf = (d: Duty, did: boolean): Side =>
@@ -85,6 +105,13 @@ export function placesOf(root: DutyNode): Places {
   return { root, nodes, at }
 }
 
+/** `a`, to be changed. */
+const copied = (a: Answers) => ({
+  sides: new Map(a.sides),
+  lanes: new Map(a.lanes),
+  boxes: new Map(a.boxes),
+})
+
 /** `a` with this answer to a duty (a side) or to cases (a lane), or without one (`null`). What
  *  has to have happened for the contract to be there is then the answer to what leads to it. */
 export function answer(
@@ -93,18 +120,78 @@ export function answer(
   id: number,
   to: Side | number | null
 ): Answers {
-  const sides = new Map(a.sides)
-  const lanes = new Map(a.lanes)
-  const set = (id: number, to: Side | number) =>
-    typeof to === 'number' ? lanes.set(id, to) : sides.set(id, to)
+  const out = copied(a)
+  const { sides, lanes, boxes } = out
+  const set = (id: number, to: Side | number): void => {
+    if (typeof to !== 'number') {
+      sides.set(id, to)
+      return
+    }
+    const n = t.nodes.get(id)
+    if (n?.kind !== 'cases' || laneIn(out, n) === to) return
+    lanes.set(id, to)
+    // what was said of the boxes stays, if it can be so in this case
+    if (!withLane(n, to, boxes.get(id))) boxes.delete(id)
+  }
   if (to === null) {
     sides.delete(id)
     lanes.delete(id)
+    boxes.delete(id)
   } else {
     for (const s of t.at.get(id)?.way ?? []) set(s.id, s.to)
     set(id, to)
   }
-  return { sides, lanes }
+  return out
+}
+
+/** `a` with this said of a box of a case, or nothing (`null`). That the contract came to this
+ *  case is then said too: the ones before it do not hold. The case that was gone on in stays,
+ *  if it still can be the one. */
+export function answerBox(
+  t: Places,
+  a: Answers,
+  { id, lane }: { readonly id: number; readonly lane: number },
+  says: string,
+  holds: boolean | null
+): Answers {
+  const n = t.nodes.get(id)
+  if (n?.kind !== 'cases') return a
+  const from = t.at.get(id)!.way.at(-1)
+  const out = copied(from ? answer(t, a, from.id, from.to) : a)
+  const went = out.lanes.get(id)
+  const was = out.boxes.get(id)
+  if (holds === null) {
+    // the others stay as they are seen, also those that only followed from the case
+    const boxes = new Map(went === undefined ? was : withLane(n, went, was))
+    boxes.delete(says)
+    out.lanes.delete(id)
+    if (boxes.size) out.boxes.set(id, boxes)
+    else out.boxes.delete(id)
+    return out
+  }
+  const guards = guardsOf(n)
+  const said = new Map(was).set(says, holds)
+  /** Without what was said of the cases before it, when that cannot be any more. */
+  const afresh = () => {
+    const before = new Set(
+      guards.slice(0, lane).flatMap((g) => [...(g?.says.values() ?? [])])
+    )
+    before.delete(says)
+    return cameAs(n, lane, new Map([...said].filter(([b]) => !before.has(b))))
+  }
+  const boxes = cameAs(n, lane, said) ?? afresh() ?? said
+  out.boxes.set(id, boxes)
+  if (went !== undefined && (went < lane || !withLane(n, went, boxes)))
+    out.lanes.delete(id)
+  // which box of a case before it does not hold may be open: that this one does is enough
+  const g = guards[lane]
+  if (
+    g &&
+    laneBy(n, boxes) === undefined &&
+    valuesOf(g, boxes).get(g.fn.body.id) === 'TrueV'
+  )
+    out.lanes.set(id, lane)
+  return out
 }
 
 /** `a` as the rule starts again here: without the answers in that rule. */
@@ -112,15 +199,13 @@ export function goRound(t: Places, a: Answers, id: number): Answers {
   const n = t.nodes.get(id)
   if (n?.kind !== 'again') return a
   const call = t.at.get(id)!.calls.findLast((c) => c.rule === n.rule)
-  const sides = new Map(a.sides)
-  const lanes = new Map(a.lanes)
+  const out = copied(a)
   const forget = (n: DutyNode): void => {
-    sides.delete(n.id)
-    lanes.delete(n.id)
+    for (const of of [out.sides, out.lanes, out.boxes]) of.delete(n.id)
     childrenOf(n).forEach(forget)
   }
   forget(call ?? t.root)
-  return { sides, lanes }
+  return out
 }
 
 /** The answers after an edit: those to what still stands where it stood, and says the same. */
@@ -147,7 +232,7 @@ export function carried(from: Places, a: Answers, to: Places): Answers {
     }
     return out
   }
-  return { sides: move(a.sides), lanes: move(a.lanes) }
+  return { sides: move(a.sides), lanes: move(a.lanes), boxes: move(a.boxes) }
 }
 
 /** Where a contract, or a part of one, stands. */
@@ -167,6 +252,7 @@ export interface Decided extends Standing {
 export function decide(t: Places, a: Answers, last?: number): Decided {
   const marks = new Map<number, Mark>()
   const lanes = new Map<number, number>()
+  const boxes = new Map<number, Boxes>()
   const again = new Set<number>()
 
   /** Where it stands, and the duties owed in it: none once it is settled. */
@@ -213,10 +299,15 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
           : open(parts.flatMap((p) => p.owed))
       }
       case 'cases': {
-        const lane = a.lanes.get(n.id)
+        const lane = laneIn(a, n)
+        const said = a.boxes.get(n.id)
         const body = lane === undefined ? undefined : n.lanes[lane]?.body
-        if (!body) return open([])
+        if (!body) {
+          if (said) boxes.set(n.id, said)
+          return open([])
+        }
         lanes.set(n.id, lane!)
+        boxes.set(n.id, withLane(n, lane!, said) ?? new Map())
         return go(body)
       }
       case 'call':
@@ -233,18 +324,21 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
   /** What a contract that goes on here comes to first. */
   const first = (n: DutyNode | null | undefined): number[] => {
     if (!n) return []
-    if (n.kind === 'all' || n.kind === 'any' || n.kind === 'cases')
+    if (n.kind === 'all' || n.kind === 'any')
       return childrenOf(n).flatMap(first)
+    if (n.kind === 'cases') {
+      const lane = laneIn(a, n)
+      return lane === undefined ? [n.id] : first(n.lanes[lane]?.body)
+    }
     return n.kind === 'call' && n.body ? first(n.body) : [n.id]
   }
   const from = last === undefined ? undefined : t.nodes.get(last)
   const side = from && a.sides.get(from.id)
-  const lane = from && a.lanes.get(from.id)
   const about =
     from?.kind === 'duty' && side
       ? first(from[side])
-      : from?.kind === 'cases' && lane !== undefined
-        ? first(from.lanes[lane]?.body)
+      : from?.kind === 'cases'
+        ? first(from)
         : []
   return {
     ...standing,
@@ -253,6 +347,7 @@ export function decide(t: Places, a: Answers, last?: number): Decided {
       marks,
       tests: new Map(),
       lanes,
+      boxes,
       about: about.length || !from ? about : [from.id],
       loose: [],
       ends: new Set(),
