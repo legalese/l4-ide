@@ -500,3 +500,31 @@ spec = describe "l4/dutyTree" do
     map (at ["owing"]) (drop 1 (stagesOf tree)) `shouldBe` [Null, Null]
     [ m | m@(_, did, _) <- told (last (stagesOf tree)), did == "taken" ] `shouldBe` [(places !! 1, "taken", Number 10)]
     [ place | s <- stagesOf tree, (place, _, _) <- told s, place `notElem` places ] `shouldBe` []
+
+  it "tells a payment once where one rule is used for two people" do
+    let payments contract = do
+          tree <- withServer \server -> do
+            open server "lease" 1 (Text.unlines
+              [ "DECLARE Actor IS ONE OF alice, bob"
+              , "DECLARE Act IS ONE OF pay"
+              , "ASSUME excused IS A BOOLEAN"
+              , ""
+              , "GIVEN who IS AN Actor"
+              , "GIVETH A DEONTIC Actor Act"
+              , "`pays` who MEANS PARTY who MUST pay WITHIN 10 HENCE `pays` who"
+              , ""
+              , "GIVEN who IS AN Actor"
+              , "GIVETH A DEONTIC Actor Act"
+              , "`may be excused` who MEANS"
+              , "  PARTY who MUST pay WITHIN 10 HENCE `may be excused` who LEST (IF excused THEN FULFILLED ELSE BREACH)"
+              , ""
+              , "#TRACE (" <> contract <> ") AT 0 WITH"
+              , "  PARTY bob DOES pay AT 1"
+              , "  PARTY alice DOES pay AT 2" ])
+            ask server 2 "l4/dutyTree" ["trace" .= (0 :: Int)] >>= either (fail . Text.unpack) pure
+          pure [ length [ () | m <- items (at ["moves"] s), at ["did"] m == "taken" ] | s <- take 3 (stagesOf tree) ]
+    payments "`pays` alice RAND `pays` bob" >>= (`shouldBe` [0, 1, 1])
+    payments "`pays` alice ROR `pays` bob" >>= (`shouldBe` [0, 1, 1])
+    -- a side that may read an input nothing gives is run after the other side,
+    -- and not in step with it
+    payments "`may be excused` alice ROR `may be excused` bob" >>= (`shouldBe` [0, 1, 1])

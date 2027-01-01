@@ -986,9 +986,14 @@ stagesOf program rig0 docEnv index tr = do
     act <- case between of
       AnEvent q e _ -> actDone q e
       Passing -> pure Nothing
-    evalStateT (catMaybes <$> traverse (move act) (newSteps p.posSteps p'.posSteps)) (Looks Map.empty (case between of AnEvent _ _ ms -> ms; Passing -> []))
+    evalStateT (catMaybes <$> traverse (move act) (newSteps (map uncounted p.posSteps) (map uncounted p'.posSteps))) (Looks Map.empty (case between of AnEvent _ _ ms -> ms; Passing -> []))
    where
     before = case between of AnEvent q _ _ -> q; Passing -> p
+    -- A step counts as one that was there before without the number of its
+    -- obligation: that is the n-th entry into its place in the whole run, and
+    -- where the run goes through one side of an ROR before the other, one more
+    -- entry on the first side gives those of the second another number
+    uncounted s = s {dsNorm = (\ k -> k {nkActivation = 0}) <$> s.dsNorm}
 
     move act s = case s.dsNorm >>= \ n -> siteOf program n.nkSite of
       Nothing -> pure Nothing
