@@ -1,0 +1,602 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<definitions xmlns="https://www.omg.org/spec/DMN/20191111/MODEL/" xmlns:dmndi="https://www.omg.org/spec/DMN/20191111/DMNDI/" xmlns:dc="http://www.omg.org/spec/DMN/20180521/DC/" xmlns:di="http://www.omg.org/spec/DMN/20180521/DI/" id="definitions_silent_faults" name="silent-faults" namespace="https://legalese.com/l4/dmn/silent_faults" exporter="jl4">
+  <itemDefinition id="itemdef_person" name="Person">
+    <itemComponent id="itemdef_person_c1" name="age">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="itemdef_person_c2" name="income">
+      <typeRef>number</typeRef>
+    </itemComponent>
+    <itemComponent id="itemdef_person_c3" name="costs">
+      <typeRef>number</typeRef>
+    </itemComponent>
+  </itemDefinition>
+  <inputData id="input_age_of_the_buyer" name="age_of_the_buyer" label="age of the buyer">
+    <variable id="input_age_of_the_buyer_var" name="age_of_the_buyer" label="age of the buyer" typeRef="number"/>
+  </inputData>
+  <inputData id="input_ann" name="ann">
+    <variable id="input_ann_var" name="ann" typeRef="Person"/>
+  </inputData>
+  <inputData id="input_bob" name="bob">
+    <variable id="input_bob_var" name="bob" typeRef="Person"/>
+  </inputData>
+  <inputData id="input_people" name="people">
+    <variable id="input_people_var" name="people" typeRef="Any"/>
+  </inputData>
+  <inputData id="input_minor" name="minor">
+    <variable id="input_minor_var" name="minor" typeRef="boolean"/>
+  </inputData>
+  <inputData id="input_student" name="student">
+    <variable id="input_student_var" name="student" typeRef="boolean"/>
+  </inputData>
+  <inputData id="input_heads" name="heads">
+    <variable id="input_heads_var" name="heads" typeRef="number"/>
+  </inputData>
+  <inputData id="input_amount" name="amount">
+    <variable id="input_amount_var" name="amount" typeRef="number"/>
+  </inputData>
+  <inputData id="input_filed" name="filed">
+    <variable id="input_filed_var" name="filed" typeRef="date"/>
+  </inputData>
+  <inputData id="input_served" name="served">
+    <variable id="input_served_var" name="served" typeRef="date"/>
+  </inputData>
+  <inputData id="input_score" name="score">
+    <variable id="input_score_var" name="score" typeRef="number"/>
+  </inputData>
+  <inputData id="input_expiry" name="expiry">
+    <variable id="input_expiry_var" name="expiry" typeRef="date"/>
+  </inputData>
+  <inputData id="input_today" name="TODAY">
+    <variable id="input_today_var" name="TODAY" typeRef="date"/>
+  </inputData>
+  <decision id="decision_may_buy" name="may_buy" label="may buy">
+    <variable id="decision_may_buy_var" name="may_buy" label="may buy" typeRef="boolean"/>
+    <informationRequirement id="decision_may_buy_ir1">
+      <requiredInput href="#input_age_of_the_buyer"/>
+    </informationRequirement>
+    <knowledgeRequirement id="decision_may_buy_kr1">
+      <requiredKnowledge href="#bkm_adult"/>
+    </knowledgeRequirement>
+    <literalExpression id="decision_may_buy_literal">
+      <text>adult(age: age_of_the_buyer)</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_both_qualify" name="both_qualify" label="both qualify">
+    <variable id="decision_both_qualify_var" name="both_qualify" label="both qualify" typeRef="boolean"/>
+    <informationRequirement id="decision_both_qualify_ir1">
+      <requiredInput href="#input_ann"/>
+    </informationRequirement>
+    <informationRequirement id="decision_both_qualify_ir2">
+      <requiredInput href="#input_bob"/>
+    </informationRequirement>
+    <knowledgeRequirement id="decision_both_qualify_kr1">
+      <requiredKnowledge href="#bkm_qualifies"/>
+    </knowledgeRequirement>
+    <literalExpression id="decision_both_qualify_literal">
+      <text>qualifies(p: ann) and qualifies(p: bob)</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_all_adults" name="all_adults" label="all adults">
+    <variable id="decision_all_adults_var" name="all_adults" label="all adults" typeRef="boolean"/>
+    <informationRequirement id="decision_all_adults_ir1">
+      <requiredInput href="#input_people"/>
+    </informationRequirement>
+    <knowledgeRequirement id="decision_all_adults_kr1">
+      <requiredKnowledge href="#bkm_adult"/>
+    </knowledgeRequirement>
+    <literalExpression id="decision_all_adults_literal">
+      <text>(every q_elem in people satisfies adult(age: q_elem.age))</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_fee" name="fee">
+    <variable id="decision_fee_var" name="fee" typeRef="string"/>
+    <informationRequirement id="decision_fee_ir1">
+      <requiredInput href="#input_minor"/>
+    </informationRequirement>
+    <informationRequirement id="decision_fee_ir2">
+      <requiredInput href="#input_student"/>
+    </informationRequirement>
+    <decisionTable id="decision_fee_table" hitPolicy="FIRST" preferredOrientation="Rule-as-Row" outputLabel="fee">
+      <input id="decision_fee_i1" label="minor">
+        <inputExpression id="decision_fee_i1_expr" typeRef="boolean">
+          <text>minor</text>
+        </inputExpression>
+      </input>
+      <output id="decision_fee_o1"/>
+      <rule id="decision_fee_r1">
+        <description>NOT minor</description>
+        <inputEntry id="decision_fee_r1_i1">
+          <text>false</text>
+        </inputEntry>
+        <outputEntry id="decision_fee_r1_o1">
+          <text>"pays"</text>
+        </outputEntry>
+      </rule>
+      <rule id="decision_fee_r2">
+        <description>OTHERWISE</description>
+        <inputEntry id="decision_fee_r2_i1">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="decision_fee_r2_o1">
+          <text>"child"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_share" name="share">
+    <variable id="decision_share_var" name="share" typeRef="string"/>
+    <informationRequirement id="decision_share_ir1">
+      <requiredInput href="#input_amount"/>
+    </informationRequirement>
+    <informationRequirement id="decision_share_ir2">
+      <requiredInput href="#input_heads"/>
+    </informationRequirement>
+    <decisionTable id="decision_share_table" hitPolicy="FIRST" preferredOrientation="Rule-as-Row" outputLabel="share">
+      <input id="decision_share_i1" label="heads">
+        <inputExpression id="decision_share_i1_expr" typeRef="number">
+          <text>heads</text>
+        </inputExpression>
+      </input>
+      <input id="decision_share_i2" label="amount DIVIDED BY heads">
+        <inputExpression id="decision_share_i2_expr" typeRef="number">
+          <text>if heads = 0 then null else amount / heads</text>
+        </inputExpression>
+      </input>
+      <output id="decision_share_o1"/>
+      <rule id="decision_share_r1">
+        <description>heads EQUALS 0</description>
+        <inputEntry id="decision_share_r1_i1">
+          <text>0</text>
+        </inputEntry>
+        <inputEntry id="decision_share_r1_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="decision_share_r1_o1">
+          <text>"none"</text>
+        </outputEntry>
+      </rule>
+      <rule id="decision_share_r2">
+        <description>(amount DIVIDED BY heads) AT LEAST 5</description>
+        <inputEntry id="decision_share_r2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="decision_share_r2_i2">
+          <text>&gt;= 5</text>
+        </inputEntry>
+        <outputEntry id="decision_share_r2_o1">
+          <text>"large"</text>
+        </outputEntry>
+      </rule>
+      <rule id="decision_share_r3">
+        <description>OTHERWISE</description>
+        <inputEntry id="decision_share_r3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="decision_share_r3_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="decision_share_r3_o1">
+          <text>"small"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_remainder" name="remainder">
+    <variable id="decision_remainder_var" name="remainder" typeRef="string"/>
+    <informationRequirement id="decision_remainder_ir1">
+      <requiredInput href="#input_amount"/>
+    </informationRequirement>
+    <informationRequirement id="decision_remainder_ir2">
+      <requiredInput href="#input_heads"/>
+    </informationRequirement>
+    <decisionTable id="decision_remainder_table" hitPolicy="FIRST" preferredOrientation="Rule-as-Row" outputLabel="remainder">
+      <input id="decision_remainder_i1" label="heads">
+        <inputExpression id="decision_remainder_i1_expr" typeRef="number">
+          <text>heads</text>
+        </inputExpression>
+      </input>
+      <input id="decision_remainder_i2" label="amount MODULO heads">
+        <inputExpression id="decision_remainder_i2_expr" typeRef="number">
+          <text>if heads = 0 then null else modulo(amount, heads)</text>
+        </inputExpression>
+      </input>
+      <output id="decision_remainder_o1"/>
+      <rule id="decision_remainder_r1">
+        <description>heads EQUALS 0</description>
+        <inputEntry id="decision_remainder_r1_i1">
+          <text>0</text>
+        </inputEntry>
+        <inputEntry id="decision_remainder_r1_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="decision_remainder_r1_o1">
+          <text>"none"</text>
+        </outputEntry>
+      </rule>
+      <rule id="decision_remainder_r2">
+        <description>(amount MODULO heads) EQUALS 0</description>
+        <inputEntry id="decision_remainder_r2_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="decision_remainder_r2_i2">
+          <text>0</text>
+        </inputEntry>
+        <outputEntry id="decision_remainder_r2_o1">
+          <text>"even"</text>
+        </outputEntry>
+      </rule>
+      <rule id="decision_remainder_r3">
+        <description>OTHERWISE</description>
+        <inputEntry id="decision_remainder_r3_i1">
+          <text>-</text>
+        </inputEntry>
+        <inputEntry id="decision_remainder_r3_i2">
+          <text>-</text>
+        </inputEntry>
+        <outputEntry id="decision_remainder_r3_o1">
+          <text>"uneven"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_filing" name="filing">
+    <variable id="decision_filing_var" name="filing" typeRef="string"/>
+    <informationRequirement id="decision_filing_ir1">
+      <requiredInput href="#input_filed"/>
+    </informationRequirement>
+    <informationRequirement id="decision_filing_ir2">
+      <requiredInput href="#input_served"/>
+    </informationRequirement>
+    <decisionTable id="decision_filing_table" hitPolicy="UNIQUE" preferredOrientation="Rule-as-Row" outputLabel="filing">
+      <input id="decision_filing_i1" label="filed AT MOST (served PLUS 14)">
+        <inputExpression id="decision_filing_i1_expr" typeRef="boolean">
+          <text>filed &lt;= served + 14 * duration("P1D")</text>
+        </inputExpression>
+      </input>
+      <output id="decision_filing_o1">
+        <defaultOutputEntry id="decision_filing_o1_default">
+          <text>"late"</text>
+        </defaultOutputEntry>
+      </output>
+      <rule id="decision_filing_r1">
+        <description>filed AT MOST (served PLUS 14)</description>
+        <inputEntry id="decision_filing_r1_i1">
+          <text>true</text>
+        </inputEntry>
+        <outputEntry id="decision_filing_r1_o1">
+          <text>"in time"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_days_late" name="days_late" label="days late">
+    <variable id="decision_days_late_var" name="days_late" label="days late" typeRef="number"/>
+    <informationRequirement id="decision_days_late_ir1">
+      <requiredInput href="#input_filed"/>
+    </informationRequirement>
+    <informationRequirement id="decision_days_late_ir2">
+      <requiredInput href="#input_served"/>
+    </informationRequirement>
+    <literalExpression id="decision_days_late_literal">
+      <text>(filed - (served + duration("P1M"))).days</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_late_fee" name="late_fee" label="late fee">
+    <variable id="decision_late_fee_var" name="late_fee" label="late fee" typeRef="number"/>
+    <informationRequirement id="decision_late_fee_ir1">
+      <requiredInput href="#input_filed"/>
+    </informationRequirement>
+    <informationRequirement id="decision_late_fee_ir2">
+      <requiredInput href="#input_served"/>
+    </informationRequirement>
+    <decisionTable id="decision_late_fee_table" hitPolicy="UNIQUE" preferredOrientation="Rule-as-Row" outputLabel="late fee">
+      <input id="decision_late_fee_i1" label="filed MINUS served">
+        <inputExpression id="decision_late_fee_i1_expr" typeRef="number">
+          <text>(filed - served) / duration("P1D")</text>
+        </inputExpression>
+      </input>
+      <output id="decision_late_fee_o1">
+        <defaultOutputEntry id="decision_late_fee_o1_default">
+          <text>0</text>
+        </defaultOutputEntry>
+      </output>
+      <rule id="decision_late_fee_r1">
+        <description>(filed MINUS served) GREATER THAN 30</description>
+        <inputEntry id="decision_late_fee_r1_i1">
+          <text>&gt; 30</text>
+        </inputEntry>
+        <outputEntry id="decision_late_fee_r1_o1">
+          <text>(filed - served) / duration("P1D") * 10</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_same_side" name="same_side" label="same side">
+    <variable id="decision_same_side_var" name="same_side" label="same side" typeRef="boolean"/>
+    <informationRequirement id="decision_same_side_ir1">
+      <requiredInput href="#input_amount"/>
+    </informationRequirement>
+    <informationRequirement id="decision_same_side_ir2">
+      <requiredInput href="#input_heads"/>
+    </informationRequirement>
+    <literalExpression id="decision_same_side_literal">
+      <text>(amount &gt; 9) = (heads &gt; 1)</text>
+    </literalExpression>
+  </decision>
+  <decision id="decision_level" name="level">
+    <variable id="decision_level_var" name="level" typeRef="string"/>
+    <informationRequirement id="decision_level_ir1">
+      <requiredInput href="#input_score"/>
+    </informationRequirement>
+    <decisionTable id="decision_level_table" hitPolicy="UNIQUE" preferredOrientation="Rule-as-Row" outputLabel="level">
+      <input id="decision_level_i1" label="score AT LEAST (JUST OF 5)">
+        <inputExpression id="decision_level_i1_expr" typeRef="boolean">
+          <text>score != null and score &gt;= 5</text>
+        </inputExpression>
+      </input>
+      <output id="decision_level_o1">
+        <defaultOutputEntry id="decision_level_o1_default">
+          <text>"at least"</text>
+        </defaultOutputEntry>
+      </output>
+      <rule id="decision_level_r1">
+        <description>NOT score AT LEAST (JUST OF 5)</description>
+        <inputEntry id="decision_level_r1_i1">
+          <text>false</text>
+        </inputEntry>
+        <outputEntry id="decision_level_r1_o1">
+          <text>"below"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <decision id="decision_licence" name="licence">
+    <variable id="decision_licence_var" name="licence" typeRef="string"/>
+    <informationRequirement id="decision_licence_ir1">
+      <requiredInput href="#input_expiry"/>
+    </informationRequirement>
+    <informationRequirement id="decision_licence_ir2">
+      <requiredInput href="#input_today"/>
+    </informationRequirement>
+    <decisionTable id="decision_licence_table" hitPolicy="UNIQUE" preferredOrientation="Rule-as-Row" outputLabel="licence">
+      <input id="decision_licence_i1" label="expiry LESS THAN TODAY">
+        <inputExpression id="decision_licence_i1_expr" typeRef="boolean">
+          <text>expiry &lt; TODAY</text>
+        </inputExpression>
+      </input>
+      <output id="decision_licence_o1">
+        <defaultOutputEntry id="decision_licence_o1_default">
+          <text>"valid"</text>
+        </defaultOutputEntry>
+      </output>
+      <rule id="decision_licence_r1">
+        <description>expiry LESS THAN TODAY</description>
+        <inputEntry id="decision_licence_r1_i1">
+          <text>true</text>
+        </inputEntry>
+        <outputEntry id="decision_licence_r1_o1">
+          <text>"expired"</text>
+        </outputEntry>
+      </rule>
+    </decisionTable>
+  </decision>
+  <businessKnowledgeModel id="bkm_adult" name="adult">
+    <variable id="bkm_adult_var" name="adult" typeRef="boolean"/>
+    <encapsulatedLogic id="bkm_adult_logic">
+      <formalParameter id="bkm_adult_p1" name="age" typeRef="number"/>
+      <literalExpression id="bkm_adult_literal">
+        <text>age &gt;= 18</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_net_income" name="net_income" label="net income">
+    <variable id="bkm_net_income_var" name="net_income" label="net income" typeRef="number"/>
+    <encapsulatedLogic id="bkm_net_income_logic">
+      <formalParameter id="bkm_net_income_p1" name="p" typeRef="Person"/>
+      <literalExpression id="bkm_net_income_literal">
+        <text>p.income - p.costs</text>
+      </literalExpression>
+    </encapsulatedLogic>
+  </businessKnowledgeModel>
+  <businessKnowledgeModel id="bkm_qualifies" name="qualifies">
+    <variable id="bkm_qualifies_var" name="qualifies" typeRef="boolean"/>
+    <encapsulatedLogic id="bkm_qualifies_logic">
+      <formalParameter id="bkm_qualifies_p1" name="p" typeRef="Person"/>
+      <literalExpression id="bkm_qualifies_literal">
+        <text>net_income(p: p) &gt;= 100</text>
+      </literalExpression>
+    </encapsulatedLogic>
+    <knowledgeRequirement id="bkm_qualifies_kr1">
+      <requiredKnowledge href="#bkm_net_income"/>
+    </knowledgeRequirement>
+  </businessKnowledgeModel>
+  <dmndi:DMNDI>
+    <dmndi:DMNDiagram id="definitions_silent_faults_diagram" name="silent-faults">
+      <dmndi:DMNShape id="input_age_of_the_buyer_shape" dmnElementRef="input_age_of_the_buyer">
+        <dc:Bounds x="60" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_ann_shape" dmnElementRef="input_ann">
+        <dc:Bounds x="280" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_bob_shape" dmnElementRef="input_bob">
+        <dc:Bounds x="500" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_people_shape" dmnElementRef="input_people">
+        <dc:Bounds x="720" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_minor_shape" dmnElementRef="input_minor">
+        <dc:Bounds x="940" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_student_shape" dmnElementRef="input_student">
+        <dc:Bounds x="1160" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_heads_shape" dmnElementRef="input_heads">
+        <dc:Bounds x="1380" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_amount_shape" dmnElementRef="input_amount">
+        <dc:Bounds x="1600" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_filed_shape" dmnElementRef="input_filed">
+        <dc:Bounds x="1820" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_served_shape" dmnElementRef="input_served">
+        <dc:Bounds x="2040" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_score_shape" dmnElementRef="input_score">
+        <dc:Bounds x="2260" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_expiry_shape" dmnElementRef="input_expiry">
+        <dc:Bounds x="2480" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="input_today_shape" dmnElementRef="input_today">
+        <dc:Bounds x="2700" y="380" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_may_buy_shape" dmnElementRef="decision_may_buy">
+        <dc:Bounds x="60" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_both_qualify_shape" dmnElementRef="decision_both_qualify">
+        <dc:Bounds x="280" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_all_adults_shape" dmnElementRef="decision_all_adults">
+        <dc:Bounds x="500" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_fee_shape" dmnElementRef="decision_fee">
+        <dc:Bounds x="720" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_share_shape" dmnElementRef="decision_share">
+        <dc:Bounds x="940" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_remainder_shape" dmnElementRef="decision_remainder">
+        <dc:Bounds x="1160" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_filing_shape" dmnElementRef="decision_filing">
+        <dc:Bounds x="1380" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_days_late_shape" dmnElementRef="decision_days_late">
+        <dc:Bounds x="1600" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_late_fee_shape" dmnElementRef="decision_late_fee">
+        <dc:Bounds x="1820" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_same_side_shape" dmnElementRef="decision_same_side">
+        <dc:Bounds x="2040" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_level_shape" dmnElementRef="decision_level">
+        <dc:Bounds x="2260" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="decision_licence_shape" dmnElementRef="decision_licence">
+        <dc:Bounds x="2480" y="220" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="bkm_adult_shape" dmnElementRef="bkm_adult">
+        <dc:Bounds x="60" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="bkm_net_income_shape" dmnElementRef="bkm_net_income">
+        <dc:Bounds x="280" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNShape id="bkm_qualifies_shape" dmnElementRef="bkm_qualifies">
+        <dc:Bounds x="500" y="60" width="180" height="80"/>
+      </dmndi:DMNShape>
+      <dmndi:DMNEdge id="decision_may_buy_ir1_edge" dmnElementRef="decision_may_buy_ir1">
+        <di:waypoint x="150" y="380"/>
+        <di:waypoint x="150" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_both_qualify_ir1_edge" dmnElementRef="decision_both_qualify_ir1">
+        <di:waypoint x="370" y="380"/>
+        <di:waypoint x="370" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_both_qualify_ir2_edge" dmnElementRef="decision_both_qualify_ir2">
+        <di:waypoint x="590" y="380"/>
+        <di:waypoint x="370" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_all_adults_ir1_edge" dmnElementRef="decision_all_adults_ir1">
+        <di:waypoint x="810" y="380"/>
+        <di:waypoint x="590" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_fee_ir1_edge" dmnElementRef="decision_fee_ir1">
+        <di:waypoint x="1030" y="380"/>
+        <di:waypoint x="810" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_fee_ir2_edge" dmnElementRef="decision_fee_ir2">
+        <di:waypoint x="1250" y="380"/>
+        <di:waypoint x="810" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_share_ir1_edge" dmnElementRef="decision_share_ir1">
+        <di:waypoint x="1690" y="380"/>
+        <di:waypoint x="1030" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_share_ir2_edge" dmnElementRef="decision_share_ir2">
+        <di:waypoint x="1470" y="380"/>
+        <di:waypoint x="1030" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_remainder_ir1_edge" dmnElementRef="decision_remainder_ir1">
+        <di:waypoint x="1690" y="380"/>
+        <di:waypoint x="1250" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_remainder_ir2_edge" dmnElementRef="decision_remainder_ir2">
+        <di:waypoint x="1470" y="380"/>
+        <di:waypoint x="1250" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_filing_ir1_edge" dmnElementRef="decision_filing_ir1">
+        <di:waypoint x="1910" y="380"/>
+        <di:waypoint x="1470" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_filing_ir2_edge" dmnElementRef="decision_filing_ir2">
+        <di:waypoint x="2130" y="380"/>
+        <di:waypoint x="1470" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_days_late_ir1_edge" dmnElementRef="decision_days_late_ir1">
+        <di:waypoint x="1910" y="380"/>
+        <di:waypoint x="1690" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_days_late_ir2_edge" dmnElementRef="decision_days_late_ir2">
+        <di:waypoint x="2130" y="380"/>
+        <di:waypoint x="1690" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_late_fee_ir1_edge" dmnElementRef="decision_late_fee_ir1">
+        <di:waypoint x="1910" y="380"/>
+        <di:waypoint x="1910" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_late_fee_ir2_edge" dmnElementRef="decision_late_fee_ir2">
+        <di:waypoint x="2130" y="380"/>
+        <di:waypoint x="1910" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_same_side_ir1_edge" dmnElementRef="decision_same_side_ir1">
+        <di:waypoint x="1690" y="380"/>
+        <di:waypoint x="2130" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_same_side_ir2_edge" dmnElementRef="decision_same_side_ir2">
+        <di:waypoint x="1470" y="380"/>
+        <di:waypoint x="2130" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_level_ir1_edge" dmnElementRef="decision_level_ir1">
+        <di:waypoint x="2350" y="380"/>
+        <di:waypoint x="2350" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_licence_ir1_edge" dmnElementRef="decision_licence_ir1">
+        <di:waypoint x="2570" y="380"/>
+        <di:waypoint x="2570" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_licence_ir2_edge" dmnElementRef="decision_licence_ir2">
+        <di:waypoint x="2790" y="380"/>
+        <di:waypoint x="2570" y="300"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_may_buy_kr1_edge" dmnElementRef="decision_may_buy_kr1">
+        <di:waypoint x="150" y="140"/>
+        <di:waypoint x="150" y="220"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_both_qualify_kr1_edge" dmnElementRef="decision_both_qualify_kr1">
+        <di:waypoint x="590" y="140"/>
+        <di:waypoint x="370" y="220"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="decision_all_adults_kr1_edge" dmnElementRef="decision_all_adults_kr1">
+        <di:waypoint x="150" y="140"/>
+        <di:waypoint x="590" y="220"/>
+      </dmndi:DMNEdge>
+      <dmndi:DMNEdge id="bkm_qualifies_kr1_edge" dmnElementRef="bkm_qualifies_kr1">
+        <di:waypoint x="370" y="140"/>
+        <di:waypoint x="590" y="60"/>
+      </dmndi:DMNEdge>
+    </dmndi:DMNDiagram>
+  </dmndi:DMNDI>
+</definitions>

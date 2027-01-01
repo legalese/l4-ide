@@ -89,7 +89,7 @@ It needs nothing that `main` lacks.
 
 - A definition further down the file, or in a `WHERE`, cannot be copied unless it has a `GIVETH`: `young MEANS base BUT WITH age IS 1` is refused above `base MEANS Person WITH …`, where the full record is accepted (legalese/l4-ide#1568).
 - B6's refusal goes by the field's name alone (after `WITH` too, and on `main`): an imported record's computed field is called unknown, and a field that only another record computes is called computed. Not filed.
-- `l4 export dmn` drops the change where a rule is called on a changed record, or on any changed input, with an advisory note (legalese/l4-ide#1493, the row on `D-PARAM-AS-INPUT`).
+- `l4 export dmn` dropped the change where a rule is called on a changed record, or on any changed input (legalese/l4-ide#1493, the row on `D-PARAM-AS-INPUT`); since 2027-01-01 the called rule is a function and gets the changed value (#1619).
 - `l4 nlg`, unlike `render`, puts no brackets round a copy in a list, a field's value, a branch or the right side of a comparison. Not filed.
 
 ### Tests to take

@@ -1247,8 +1247,15 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
     it "two DIFFERENT terms spelling one FEEL name are flagged: DMN inputData has no scope" $ do
       -- `is even` and `bonus` each take their own GIVEN n. L4 scopes those to
       -- their own decisions; DMN's inputData is global, so the emitted model has
-      -- two elements a FEEL expression cannot tell apart.
-      let drg = drgOf undecomposableGuard
+      -- two elements a FEEL expression cannot tell apart. (At one type they are
+      -- one input since #1619, so the two are of different types here.)
+      let drg = drgOf
+            "GIVEN n IS A NUMBER\n\
+            \GIVETH A BOOLEAN\n\
+            \DECIDE `is even` n IF n EQUALS 2\n\
+            \GIVEN n IS A STRING\n\
+            \GIVETH A NUMBER\n\
+            \bonus n MEANS IF n EQUALS \"x\" THEN 1 ELSE 0\n"
       map (.idId) (drgInputData drg) `shouldBe` ["input_n", "input_n_2"]
       let shared = [n | n <- drg.drgNotes, n.code == "D-SCOPE"]
       map (.severity) shared `shouldBe` [Lossy]
@@ -1289,8 +1296,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
             , "                            y IS 7"
             ]
           total = decisionNamed "total" drg
-      sort (map requirementTarget total.dcnRequirements)
-        `shouldSatisfy` elem "decision_sum_of"
+      total.dcnKnowledgeReqs `shouldBe` [RequiredBkm "bkm_sum_of"]
       -- `input_x`/`input_y` are also required, because an @AppNamed@'s argument
       -- LABELS resolve to the callee's GIVEN binders and those binders are this
       -- exporter's inputData. That is pre-existing and unchanged -- it is what
@@ -1298,7 +1304,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       -- here rather than asserted away, so a later reader does not read the
       -- edge as something hydration introduced.
       sort (map requirementTarget total.dcnRequirements)
-        `shouldBe` ["decision_sum_of", "decision_the_base", "input_x", "input_y"]
+        `shouldBe` ["decision_the_base"]
 
   describe "emission" $ do
     it "is byte-identical across two independent lowerings of the same source" $ do
@@ -2368,7 +2374,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
     src <- Text.readFile (examplesRoot </> "canon" </> "us" </> "regcf" </> "regcf.l4")
     let notes = (dmnReport (drgAsCli "regcf.l4" src)).notes
     [n | n <- notes, n.code == "D-FEELNAME"] `shouldBe` []
-    [n | n <- notes, n.code == "D-RENAME"] `shouldSatisfy` (not . null)
+    -- Since #1619 none is renamed either: inputs of one name and type are one
+    -- input, and those of a function are its own parameters.
+    [n | n <- notes, n.code == "D-RENAME"] `shouldBe` []
 
   ----------------------------------------------------------------------
   -- Law time (spec §15): binding, interval tables, the D-RULEDATE family
@@ -2791,8 +2799,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         -- body; the population predicate must see through WHERE too
         names `shouldNotSatisfy` elem "the fee under the 2019 rules, doubled"
         let ns = [n | n <- (dmnReport drg).notes, n.code == "D-RULEDATE-UNBOUND"]
-        map (.severity) ns `shouldSatisfy` all (== Lossy)
-        length ns `shouldBe` 3
+        length [n | n <- ns, n.severity == Lossy] `shouldBe` 3
+        -- and the rule that reads one of them cannot answer by itself (#1621)
+        [n.element | n <- ns, n.severity == Blocking] `shouldBe` ["decision_twice_the_2016_fee"]
 
       it "keeps the CALLER, whose dropped callee surfaces as an inputData" $ do
         drg <- rebindDrg
@@ -2845,7 +2854,8 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
 
       it "records every population drop in drgOmitted, with the reason the note gives" $ do
         drg <- rebindDrg
-        let unbound = [n.element | n <- (dmnReport drg).notes, n.code == "D-RULEDATE-UNBOUND"]
+        let unbound = [ n.element | n <- (dmnReport drg).notes
+                      , n.code == "D-RULEDATE-UNBOUND", n.severity == Lossy ]
         [n | (n, DroppedRuleDateRebind) <- drg.drgOmitted] `shouldBe` unbound
         length drg.drgOmitted `shouldBe` 3
 
@@ -2904,7 +2914,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
           `shouldBe` [ "Group_4_disclosure_Rule_201_t_boundaries_at_124_000_618_000_1_235_000"
                      , "Periods_every_deadline_bound_once"
                      , "Thresholds_every_dollar_figure_bound_once_dated_per_regime"
-                     , "_2_Offering_limit_Rule_100_a_1"
+                     , "_4_Disclosure_requirements_Rules_201_201_t_203_a"
                      ]
         -- … and every mixed § says instead how many decides were dropped,
         -- naming the note code that carries each member's own loss
@@ -3103,30 +3113,77 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         map (.severity) ns `shouldBe` [Advisory]
         (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`p`"
 
-      -- the SINGLETON un-lift: no merge, but the call-site argument is
-      -- discarded all the same — `a MEANS net 100` renders as the bare name
-      -- `net` and the literal 100 vanishes, so gating D-PARAM-AS-INPUT on
-      -- merged groups turned a Blocking verbatim call into a silently wrong
-      -- number. One decision, one parameter, two identical applied sites.
-      let singletonUnlift =
+      -- #1619. A value that is not the caller's own input of the same name has
+      -- no place in an un-lifted callee, so the callee is a function: called
+      -- once or twice, with a literal, with another input, or with its own
+      -- inputs the other way round.
+      let calledWith decls body =
             "GIVEN amount IS A NUMBER\n\
             \GIVETH A NUMBER\n\
             \net amount MEANS amount TIMES 0.9\n\
+            \GIVEN amount IS A NUMBER, fee IS A NUMBER\n\
             \GIVETH A NUMBER\n\
-            \a MEANS net 100\n\
-            \GIVETH A NUMBER\n\
-            \b MEANS net 100\n"
+            \less amount fee MEANS amount MINUS fee\n"
+              <> decls <> "GIVETH A NUMBER\n`the answer` MEANS " <> body <> "\n"
+          answerText src = case (decisionNamed "the answer" (drgOf src)).dcnLogic of
+            LogicLiteral fe -> fe.feText
+            _               -> error "expected a boxed literal for `the answer`"
 
-      it "notes the discarded argument on a singleton un-lift (no merge required)" $ do
-        let drg = drgOf singletonUnlift
-            ns  = notesOf "D-PARAM-AS-INPUT" drg
-        map (.severity) ns `shouldBe` [Advisory]
-        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "`amount`"
-        (firstNote ns).message `shouldSatisfy` Text.isInfixOf "discarded"
-        -- the un-lift itself still happens; the note is the record of its cost
-        (decisionNamed "a" drg).dcnLogic `shouldSatisfy` \case
-          LogicLiteral fe -> fe.feText == "net" && fe.feFragment == SFeel
-          _               -> False
+      it "gives a called rule its value as a function (#1619)" $ do
+        answerText (calledWith "" "net 100") `shouldBe` "net(amount: 100)"
+        answerText (calledWith "GIVEN price IS A NUMBER\n" "net price") `shouldBe` "net(amount: price)"
+        answerText (calledWith "GIVEN amount IS A NUMBER\n" "net (amount PLUS 1)")
+          `shouldBe` "net(amount: amount + 1)"
+        answerText (calledWith "GIVEN fee IS A NUMBER, amount IS A NUMBER\n" "less fee amount")
+          `shouldBe` "less(amount: fee, fee: amount)"
+
+      it "leaves the function's own input out of the model" $ do
+        let drg = drgOf (calledWith "" "net 100")
+        map (.fpName) (bkmNamed "net" drg).bkmParams `shouldBe` ["amount"]
+        -- `amount` is still the input of `less`, which nobody calls
+        length (inputsNamed "amount" drg) `shouldBe` 1
+        length (inputsNamed "amount" (drgOf
+          "GIVEN amount IS A NUMBER\n\
+          \GIVETH A NUMBER\n\
+          \net amount MEANS amount TIMES 0.9\n\
+          \GIVETH A NUMBER\n\
+          \a MEANS net 100\n")) `shouldBe` 0
+
+      it "keeps a decision where the caller gives its own inputs, also through a local" $ do
+        answerText (calledWith "GIVEN amount IS A NUMBER, fee IS A NUMBER\n" "less amount fee")
+          `shouldBe` "less"
+        answerText (calledWith "GIVEN amount IS A NUMBER\n" "net x\n  WHERE x MEANS amount")
+          `shouldBe` "net"
+
+      -- A function's inputs are its parameters, so a rule that it hands them to
+      -- must be a function too: left a decision, it would read the globals.
+      it "makes a function of each rule to which a function hands its inputs" $ do
+        let drg = drgOf
+              "DECLARE P HAS v IS A NUMBER\n\
+              \GIVEN p IS A P\n\
+              \GIVETH A NUMBER\n\
+              \inner p MEANS p's v PLUS 1\n\
+              \GIVEN p IS A P\n\
+              \GIVETH A NUMBER\n\
+              \outer p MEANS inner p TIMES 2\n\
+              \GIVEN ann IS A P, bob IS A P\n\
+              \GIVETH A NUMBER\n\
+              \both ann bob MEANS outer ann PLUS outer bob\n"
+        (bkmNamed "outer" drg).bkmKnowledgeReqs `shouldBe` [RequiredBkm "bkm_inner"]
+        map (.fpName) (bkmNamed "outer" drg).bkmParams `shouldBe` ["p"]
+        length (inputsNamed "p" drg) `shouldBe` 0
+
+      -- A rule that can refuse keeps its <decision>, and hands on the same
+      -- inputs as the rules beside it, so it must read the same elements.
+      it "shares the inputs of a rule that can refuse with the rules it calls" $ do
+        let drg = drgOf
+              "GIVEN n IS A NUMBER\n\
+              \GIVETH A BOOLEAN\n\
+              \large n MEANS n AT LEAST 100\n\
+              \GIVEN n IS A NUMBER\n\
+              \GIVETH A STRING\n\
+              \size n MEANS IF n LESS THAN 0 THEN REFUSE \"negative\" ELSE IF large n THEN \"big\" ELSE \"small\"\n"
+        length (inputsNamed "n" drg) `shouldBe` 1
 
       it "stays silent on a vacuous singleton (zero applied call sites discard nothing)" $ do
         let drg = drgOf
@@ -3153,7 +3210,7 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
 
       -- fixture 3: directive polarity, both ways in one file. Two #ASSERTs
       -- apply `dbl` to two DIFFERENT argument expressions; one decision body
-      -- applies it to one. Directives are excluded from tiering (§2.1 as
+      -- applies it to its own input of the same name. Directives are excluded from tiering (§2.1 as
       -- amended by R6) so `dbl` is tier 1 — while the same directives are the
       -- fixture criterion's evidence, dropping `sample` (§2.5.7(b),(c)).
       it "excludes directives from tiering while the fixture verdict reads them as evidence" $ do
@@ -3161,8 +3218,9 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
               "GIVEN n IS A NUMBER\n\
               \GIVETH A NUMBER\n\
               \dbl n MEANS n TIMES 2\n\
+              \GIVEN n IS A NUMBER\n\
               \GIVETH A NUMBER\n\
-              \use MEANS dbl 7\n\
+              \use n MEANS dbl n\n\
               \GIVETH A NUMBER\n\
               \sample MEANS 42\n\
               \#ASSERT dbl 1 EQUALS 2\n\
@@ -3790,30 +3848,20 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
       e.feText `shouldSatisfy` Text.isInfixOf "every "
       e.feText `shouldSatisfy` Text.isInfixOf " in entity.purposes satisfies "
 
-    -- THE Gap 2 regression, and the only test here that would have passed
-    -- against the broken lowering. `counts` and `is political` are un-lifted
-    -- tier-1 decides: their `purpose` parameter becomes a module-level
-    -- inputData, and a saturated call to either renders as the callee's BARE
-    -- decision name with the argument discarded (D-PARAM-AS-INPUT). Under a
-    -- quantifier that is a wrong answer, not a lossy one -- every element sees
-    -- the one global -- and it is INVISIBLE on single-element lists, which is
-    -- why #936 insists on a multi-element battery. The emitted text must
-    -- therefore mention neither decision variable, and must read the fields off
-    -- the bound element.
-    it "does not read a shadowed global under the binder -- it re-renders per element" $ do
-      for_ [ "any `counts` (entity's `purposes`)"
-           , "all (GIVEN purpose YIELD `counts` purpose) (entity's `purposes`)"
-           ] \body -> do
+    -- THE Gap 2 regression. Every element must be judged by its own fields and
+    -- not by one global input, and the fault is INVISIBLE on single-element
+    -- lists, which is why #936 insists on a multi-element battery. The callees
+    -- are functions now (#1619), called with the bound element, whatever the
+    -- name that the predicate gives to it.
+    it "judges each element by itself, whatever the predicate calls it" $ do
+      for_ [ ("any `counts` (entity's `purposes`)", "purpose_elem")
+           , ("all (GIVEN purpose YIELD `counts` purpose) (entity's `purposes`)", "purpose_elem")
+           , ("all (GIVEN q YIELD `counts` q) (entity's `purposes`)", "q_elem")
+           ] \(body, var) -> do
         let e = answerText (corpus body)
         e.feFragment `shouldNotBe` L4Verbatim
-        -- the two un-lifted callees, by their FEEL names: neither may appear
-        e.feText `shouldSatisfy` (not . Text.isInfixOf "counts")
-        e.feText `shouldSatisfy` (not . Text.isInfixOf "is_political")
-        -- ...and the global inputData the binder shadows may not appear either
-        e.feText `shouldSatisfy` (not . Text.isInfixOf "purpose.")
-        -- what SHOULD appear: both fields, read off the bound element
-        e.feText `shouldSatisfy` Text.isInfixOf "_elem.charitable"
-        e.feText `shouldSatisfy` Text.isInfixOf "_elem.political"
+        e.feText `shouldSatisfy` Text.isInfixOf ("satisfies counts(purpose: " <> var <> ")")
+        length [() | NodeInputData i <- (drgOf (corpus body)).drgNodes, i.idName == "purpose"] `shouldBe` 0
 
     -- The refusal half. A predicate whose binder cannot be identified is not
     -- guessed at: it falls back to raw L4, loudly. A higher-order GIVEN is the
@@ -3842,6 +3890,174 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
            ] \body -> do
         let drg = drgOf (corpus body)
         [n.code | n <- (dmnReport drg).notes, n.severity == Blocking] `shouldBe` []
+
+  -- #1620, #1621, #1628. Each text below was run on KIE 8.44.0 and Camunda
+  -- 8.7.6 beside `l4 run` (2027-01-01); `silent-faults.l4` and its cases carry
+  -- that, and these pin the text.
+  describe "an engine answers as L4 does, or the report says that it may not" $ do
+    let blockingOn el drg = [n.code | n <- (dmnReport drg).notes, n.severity == Blocking, n.element == el]
+        cellsOf t = [(map showTest r.drInputs, r.drOutput.feText) | r <- t.dtRules]
+        showTest = renderUnaryTest
+        columnsOf t = map (.icExpr.feText) t.dtInputs
+
+    it "leaves out the row of an arm that nobody can reach" $ do
+      let t = tableOf "fee"
+            "GIVEN minor IS A BOOLEAN, student IS A BOOLEAN\n\
+            \GIVETH A STRING\n\
+            \fee MEANS\n\
+            \  IF NOT minor\n\
+            \  THEN (IF minor AND student THEN \"exempt\" ELSE \"pays\")\n\
+            \  ELSE \"child\"\n"
+      cellsOf t `shouldBe` [(["false"], "\"pays\""), (["-"], "\"child\"")]
+
+    it "joins two conditions on one column, or gives the second its own" $ do
+      let t = tableOf "r"
+            "GIVEN x IS A NUMBER\n\
+            \GIVETH A STRING\n\
+            \r MEANS\n\
+            \  IF x AT LEAST 10\n\
+            \  THEN IF x AT LEAST 20 AND NOT (x EQUALS 30) THEN \"a\" ELSE IF x LESS THAN 5 THEN \"never\" ELSE \"b\"\n\
+            \  ELSE \"c\"\n"
+      columnsOf t `shouldBe` ["x", "not(x = 30)"]
+      cellsOf t `shouldBe`
+        [([">= 20", "true"], "\"a\""), ([">= 10", "-"], "\"b\""), (["-", "-"], "\"c\"")]
+
+    it "gives a column that can stop what L4 asks before it" $ do
+      let guarded op = columnsOf . tableOf "share" $
+            "GIVEN total IS A NUMBER, n IS A NUMBER\n\
+            \GIVETH A STRING\n\
+            \share MEANS\n\
+            \  IF n EQUALS 0 THEN \"none\"\n\
+            \  ELSE IF total " <> op <> " n AT LEAST 5 THEN \"large\" ELSE \"small\"\n"
+      guarded "DIVIDED BY" `shouldBe` ["n", "if n = 0 then null else total / n"]
+      guarded "MODULO" `shouldBe` ["n", "if n = 0 then null else modulo(total, n)"]
+      -- a guard beside it, and one column for the two rows that ask it
+      columnsOf (tableOf "share"
+            "GIVEN total IS A NUMBER, n IS A NUMBER\n\
+            \GIVETH A STRING\n\
+            \share MEANS\n\
+            \  IF n GREATER THAN 0 AND total DIVIDED BY n AT LEAST 5 THEN \"large\"\n\
+            \  ELSE IF n GREATER THAN 0 AND total DIVIDED BY n AT LEAST 2 THEN \"mid\" ELSE \"small\"\n")
+        `shouldBe` ["n", "if n > 0 then total / n else null"]
+      -- a divisor that cannot be zero asks for nothing
+      columnsOf (tableOf "share"
+            "GIVEN total IS A NUMBER, n IS A NUMBER\n\
+            \GIVETH A STRING\n\
+            \share MEANS IF n EQUALS 0 THEN \"none\" ELSE IF total DIVIDED BY 2 AT LEAST 5 THEN \"large\" ELSE \"small\"\n")
+        `shouldBe` ["n", "total / 2"]
+
+    let dated gives body = case (decisionNamed "the answer" (drgOf src)).dcnLogic of
+          LogicLiteral e -> e
+          _              -> error "expected a boxed literal for `the answer`"
+         where
+          src = "IMPORT daydate\n\
+                \GIVEN served IS A DATE, paid IS A DATE, n IS A NUMBER\n\
+                \GIVETH A " <> gives <> "\n`the answer` MEANS " <> body <> "\n"
+
+    it "counts days with a duration" $ do
+      for_ [ ("DATE", "served PLUS 14", "served + 14 * duration(\"P1D\")")
+           , ("DATE", "served MINUS 14", "served - 14 * duration(\"P1D\")")
+           , ("DATE", "14 PLUS served", "served + 14 * duration(\"P1D\")")
+           , ("DATE", "served PLUS n", "served + floor(n) * duration(\"P1D\")")
+           , ("DATE", "served MINUS n", "served - ceiling(n) * duration(\"P1D\")")
+           , ("NUMBER", "paid MINUS served", "(paid - served) / duration(\"P1D\")")
+           , ("NUMBER", "(paid MINUS served) TIMES 10", "(paid - served) / duration(\"P1D\") * 10")
+           , ("NUMBER", "Day paid MINUS Day (`add months` served 1)", "(paid - (served + duration(\"P1M\"))).days")
+           ] \(gives, body, want) -> (dated gives body).feText `shouldBe` want
+      -- the sum of two dates is no date and no number of days
+      (dated "NUMBER" "served PLUS paid").feFragment `shouldBe` L4Verbatim
+
+    it "keeps the brackets round a comparison that is compared" $ do
+      let d = decisionNamed "s" (drgOf
+                "GIVEN x IS A NUMBER, y IS A NUMBER\n\
+                \GIVETH A BOOLEAN\n\
+                \s MEANS (x EQUALS 1) EQUALS (y EQUALS 1)\n")
+      case d.dcnLogic of
+        LogicLiteral e -> e.feText `shouldBe` "(x = 1) = (y = 1)"
+        _              -> expectationFailure "expected a boxed literal for `s`"
+
+    it "gives a case that an inner CONSIDER lacks a row of its own, and a blocking note" $ do
+      let src cons =
+            "DECLARE Kind IS ONE OF car, van, lorry\n\
+            \GIVEN k IS A Kind, late IS A BOOLEAN\n\
+            \GIVETH A NUMBER\n\
+            \fine MEANS\n\
+            \  IF late\n\
+            \  THEN CONSIDER k\n\
+            \       WHEN car THEN 10\n\
+            \       WHEN van THEN 20\n" <> cons <> "\
+            \  ELSE 0\n"
+          partialDrg = drgAsCli "fine.l4" (src "")
+          fullDrg    = drgAsCli "fine.l4" (src "       WHEN lorry THEN 30\n")
+          rowsIn drg = case (decisionNamed "fine" drg).dcnLogic of
+            LogicTable t -> cellsOf t
+            _            -> error "expected a table for `fine`"
+      rowsIn partialDrg `shouldBe`
+        [ (["true", "\"car\""], "10"), (["true", "\"van\""], "20")
+        , (["true", "-"], "null"), (["-", "-"], "0") ]
+      blockingOn "decision_fine" partialDrg `shouldBe` ["D-PARTIAL"]
+      length (rowsIn fullDrg) `shouldBe` 3  -- and the default output
+      map snd (rowsIn fullDrg) `shouldNotSatisfy` elem "null"
+      blockingOn "decision_fine" fullDrg `shouldBe` []
+
+    it "says of a division in an arm that it can stop, on the rule and on its reader" $ do
+      let src test =
+            "GIVEN total IS A NUMBER, n IS A NUMBER\n\
+            \GIVETH A NUMBER\n\
+            \share MEANS IF n " <> test <> " THEN 0 ELSE total DIVIDED BY n\n\
+            \GIVEN total IS A NUMBER, n IS A NUMBER\n\
+            \GIVETH A STRING\n\
+            \r MEANS IF share total n AT LEAST 5 THEN \"pays\" ELSE \"exempt\"\n"
+          stops = drgOf (src "LESS THAN 0")
+      blockingOn "decision_share" stops `shouldBe` ["D-PARTIAL"]
+      blockingOn "decision_r" stops `shouldBe` ["D-PARTIAL"]
+      -- a note does not make the rule unfit to be called
+      length [() | n <- (dmnReport stops).notes, n.code == "D-LITERALEXPR", n.severity == Blocking] `shouldBe` 0
+      -- each of these rules the zero out
+      for_ ["EQUALS 0", "AT MOST 0", "LESS THAN 1"] \test ->
+        [n.code | n <- (dmnReport (drgOf (src test))).notes, n.severity == Blocking] `shouldBe` []
+
+    it "compares a MAYBE that is NOTHING as FALSE" $ do
+      let t = tableOf "r"
+            "IMPORT prelude\n\
+            \GIVEN m IS A MAYBE NUMBER, n IS A MAYBE NUMBER\n\
+            \GIVETH A STRING\n\
+            \r MEANS IF NOT (m AT LEAST JUST 5) THEN \"below\" ELSE IF m LESS THAN n THEN \"less\" ELSE \"no\"\n"
+      columnsOf t `shouldBe` ["m != null and m >= 5", "m != null and n != null and m < n"]
+
+    it "asks the caller for TODAY" $ do
+      let drg = drgOf
+            "IMPORT daydate\n\
+            \TIMEZONE IS \"Asia/Singapore\"\n\
+            \GIVEN expiry IS A DATE\n\
+            \GIVETH A STRING\n\
+            \r MEANS IF expiry LESS THAN TODAY THEN \"expired\" ELSE \"valid\"\n"
+      [(i.idFeelName, i.idType) | NodeInputData i <- drg.drgNodes, i.idName == "TODAY"]
+        `shouldBe` [("TODAY", DmnDate)]
+      [(n.code, n.severity) | n <- (dmnReport drg).notes, n.code `elem` ["D-TODAY", "D-PARTIAL"]]
+        `shouldBe` [("D-TODAY", Advisory)]
+
+    it "blocks each rule that depends on one left out of the model" $ do
+      let drg = drgOf
+            "IMPORT daydate\n\
+            \TIMEZONE IS \"Asia/Singapore\"\n\
+            \GIVETH A NUMBER\n\
+            \rate MEANS IF `RULES EFFECTIVE DATE` AT LEAST YMD 2024 1 1 THEN 9 ELSE 7\n\
+            \GIVETH A NUMBER\n\
+            \old MEANS `EVAL UNDER RULES EFFECTIVE AT` (YMD 2023 1 1) rate\n\
+            \GIVETH A NUMBER\n\
+            \r MEANS old PLUS 1\n\
+            \GIVETH A NUMBER\n\
+            \s MEANS r PLUS 1\n"
+      for_ ["decision_r", "decision_s"] \el -> blockingOn el drg `shouldBe` ["D-RULEDATE-UNBOUND"]
+      blockingOn "decision_rate" drg `shouldBe` []
+
+    it "does not write the text `-` as the cell that matches anything" $ do
+      let drg = drgOf
+            "GIVEN s IS A STRING\n\
+            \GIVETH A STRING\n\
+            \r MEANS IF s EQUALS \"-\" THEN \"dash\" ELSE \"no\"\n"
+      emitMarkdown drg `shouldSatisfy` Text.isInfixOf "<!-- OMITTED: `r`"
 
   -- A BRANCH in EXPRESSION position, and prelude `elem`. Two lowerings, one
   -- block, because the reference corpus exhibits them together and neither
@@ -4803,6 +5019,13 @@ goldenSubjects =
   , ( "dmn" </> "rounding.l4"
     , "rounding"
     , "the rounding-and-aggregates exhibit"
+    )
+    -- The SAME-ANSWER exhibit (#1619, #1620, #1621, #1628): one rule for each
+    -- shape whose answer was once wrong with no blocking note. Engine-checked
+    -- in CI through its baseline.
+  , ( "dmn" </> "silent-faults.l4"
+    , "silent-faults"
+    , "the same-answer exhibit"
     )
   ]
 

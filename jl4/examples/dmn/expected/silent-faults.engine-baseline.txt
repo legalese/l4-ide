@@ -1,0 +1,8 @@
+# Expected external-engine verdicts for the same-answer exhibit
+# (silent-faults.l4; #1619, #1620, #1621, #1628). Same format and contract as
+# regcf-corpus.engine-baseline.txt: one line per engine, matched as a FIXED
+# SUBSTRING by the dmn-engines job of .github/workflows/pr-checks.yml.
+#
+# Measured 2027-01-02. Every expected value is what `l4 run` prints.
+KIE 8.44.0.Final VERDICT: 1 file(s), 3 case(s), 0 error(s), 0 warning(s), 36/36 decision(s) SUCCEEDED, 36/36 value(s) as expected
+Camunda 8.7.6 (zeebe-dmn) VERDICT: 1 file(s), 3 case(s), 1 parsed, 0 error(s), 36/36 decision(s) evaluated, 36/36 value(s) as expected

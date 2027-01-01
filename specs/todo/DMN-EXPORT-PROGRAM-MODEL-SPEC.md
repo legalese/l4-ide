@@ -178,8 +178,9 @@ For each top-level `DECIDE` `d` with parameters `p₁…pₙ`:
   to the same argument expressions. Then `d` becomes a `<decision>`; each `pᵢ` becomes an
   `<inputData>` shared with every other decision that names it; and references to `d` are bare names
   carrying an `<informationRequirement><requiredDecision>` edge. Nothing is lost.
-  (As built, that is true only where every call gives the caller's own inputs of the same names, or where the member of a list has the name of the rule's input and the rule is written out in its place.
-  Any other value that a call gives is dropped, and both engines then answer for another one: D8 of [the page on what is built](../as-built/export-dmn.md#calls), measured 2026-12-29, #1619.)
+  (Narrowed 2027-01-01, #1619: the same argument expressions are not enough.
+  A rule un-lifts where every caller gives it its **own inputs of the same names**, at the one type that all rules declare for that name; a local that only renames an input counts as the input.
+  Any other value, also one given by a single caller, makes the rule a function, and so does being called by a function, whose inputs are parameters and not globals; see D8 of [the page on what is built](../as-built/export-dmn.md#calls).)
 
   > **"Non-directive" added 2026-07-27 (R6).** §2.4.3 already found that counting
   > `#EVAL`/`#ASSERT`/`#TRACE` sites as call sites flips tier 2 from ~4% to 69–84%, i.e. inverts the
@@ -553,7 +554,7 @@ JSON decoder's dozen `UserError` sites are reachable only through these, so they
 **`DETERMINISTIC(d)`**: no clock reader at all. `TODAY` is total once `TIMEZONE IS` is declared, but
 DMN has no clock — kept separate from L10 because the remedy differs: partiality routes to a
 fallback, a clock reader routes to "synthesise `today` as an `inputData`".
-(Not built: `TODAY` is written as that bare word, for which KIE refuses the file, and which Camunda reads as null; measured 2026-12-30, #1628.)
+(Built 2027-01-01, #1628: `TODAY` is an input, with an advisory `D-TODAY`, and a rule that reads it is un-lifted or made a function as any other; in a module without `TIMEZONE IS` the clause above still holds.)
 
 **Explicitly _not_ a partiality: a reference to an `ASSUME`d term.** Forcing one is `Stuck` in L4
 precisely _because_ it is an input, and in DMN it is an `<inputData>` supplied at invocation.
@@ -615,9 +616,10 @@ the guard and the division sit in the same decision, and rejected only when the 
 _different_ decision from the division — which is precisely the configuration un-lifting creates
 and R2 exists to catch.
 
-(Measured 2026-12-30, #1628: as built, two things here do not hold.
-The condition of an `ELSE IF`, or of an `IF` inside an arm, becomes an input entry, which is strict by the list above, and yet the analysis counts it as guarded: for `IF n EQUALS 0 THEN "none" ELSE IF total DIVIDED BY n AT LEAST 5 THEN "high" ELSE "low"` with `n` 0, KIE fails the decision, and the report has `D-ORDERDEPENDENT` only.
-And an output entry counts as safe whether or not its row keeps the divisor from 0: `IF n LESS THAN 0 THEN 0 ELSE total DIVIDED BY n` is null for 0, with no `D-PARTIAL`.
+(Two things here did not hold as built, measured 2026-12-30, and were mended on 2027-01-01, #1628.
+An input entry is strict, and yet the analysis counts the condition of an `ELSE IF` as guarded; so a column that can stop now carries what L4 asks before it, as in `if n = 0 then null else total / n`.
+And an output entry counts as safe whether or not its row keeps the divisor from 0; so `D-PARTIAL` now stands on a rule with a division or a `MODULO` in an arm that no condition guards, and on each rule that reads it.
+That note does not change what may be un-lifted or made a function: many right exports would then be blocked.
 See D10 and D19 of [the page on what is built](../as-built/export-dmn.md#the-rules).)
 
 #### 2.4.2 On refusal: route by the _call site_, not by the node kind
@@ -1333,7 +1335,7 @@ expression rather than a name, a projection `investor.annual_income` **is** a bi
 its point of use. The columns materialise from what the decision reads; nothing declares them
 globally.
 
-(As built, a row whose conditions need one thing first false and then true, as the first in `IF NOT minor THEN (IF minor AND student THEN "exempt" ELSE "pays") ELSE "child"`, keeps only the `false`, so an arm that nobody can reach answers; D4 of [the page on what is built](../as-built/export-dmn.md#the-rules), measured 2026-12-30, #1628.)
+(Mended 2027-01-01, #1628: two conditions of a row on one column are both kept, joined or in two columns, and a row whose conditions contradict each other is left out; D4 of [the page on what is built](../as-built/export-dmn.md#the-rules).)
 
 **Consequence: columns come first, `itemDefinition` second.** A table is well-typed and
 analysable from its columns alone. `itemDefinition` is needed only to type the `<inputData>`
@@ -3435,12 +3437,13 @@ the census showed 0 cyclic files. The census is blind to suppressed self-edges b
 > silently, and it inherits `D-PARTIAL`'s migration obligation verbatim: when FIDELITY W1/W2
 > lands, the two severities collapse to one severity plus one `FidelityEffect`.
 
-(Measured 2026-12-29 and 30, on both engines: four rows below promise more than the build does.
-`D-PARAM-AS-INPUT` is `Advisory`, but the dropped value makes the answer wrong wherever it is not the caller's input of the same name.
-`D-PARTIAL` is missing for a `CONSIDER` without a case that is itself an arm of an `IF` or a `BRANCH`: the table then goes on to the next row (#1621).
-It is missing too for a division or `MODULO` in an arm, and for one in the condition of an `ELSE IF`, which KIE works out whichever row holds (#1628).
-`D-MAYBE-NULL` stands on the input or field, and the rule that compares it under a `NOT` answers wrongly for `NOTHING` with an `Advisory` note (#1628).
+(Measured 2026-12-29 and 30, on both engines, four rows below promised more than the build did; mended on 2027-01-01, #1619, #1621 and #1628, but for the last.
+`D-PARAM-AS-INPUT` is `Advisory` and no value is dropped any more: a rule given another value is a function.
+`D-PARTIAL` also stands on a rule whose `CONSIDER` lacks a case inside an arm, which has a row of its own for it, and on one that divides in an arm, with each rule that reads either.
+A comparison of a `MAYBE` asks first whether there is a value, so `D-MAYBE-NULL` no longer stands beside a wrong answer.
 `D-REFUSE` speaks of a `null`, but a call, with values, of a rule that can refuse is written as L4 text, and neither engine loads the file, legalese/l4-ide#1286.
+Three codes are new, each decided by Claude 2027-01-01, pending Meng's review: `D-TODAY` (`Advisory`, on the input), `D-BIGWHOLE` (`Blocking`, for Camunda, on a rule that gives a number and holds a whole number from 2^63 up), and `D-RULEDATE-UNBOUND` on each rule that depends on one left out (`Blocking`).
+The notes of a function's table, which the report left out, are in it too.
 See D8 to D11 and D19 of [the page on what is built](../as-built/export-dmn.md).)
 
 | Code                  | Change                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                | Rationale                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
@@ -3514,7 +3517,7 @@ See D8 to D11 and D19 of [the page on what is built](../as-built/export-dmn.md).
 
 ## 8. The markdown carrier
 
-(As built, the text `"-"` in a condition is written as the cell `-`, which means "anything", with no note (#1621), and the text `""` as an empty cell; measured 2026-12-29 and 30.)
+(Since 2027-01-01, #1621, a table with the text `"-"`, an empty text, or a text with a comma, a bar or a blank at an end is omitted with a blocking note, because dmnmd would read the cell as something else.)
 
 ### 8.0 `D-MD-NOCONTEXT`, and what R8-d′ did to `D-MD-NOLITERAL`
 
@@ -4164,8 +4167,7 @@ cast to BusinessKnowledgeModel` inside `parse()` and rejects the entire DRG**, i
     | `CONSIDER m WHEN JUST g THEN a / WHEN NOTHING THEN b` | `if m != null then a[g := m] else b` | `FullFeel`                            |
     | `isJust e` / `isNothing e`                            | `e != null` / `e = null`             | `FullFeel`                            |
 
-    (Not covered, and wrong as built: a comparison.
-    The prelude's `m AT LEAST JUST 5` is `FALSE` for `NOTHING`, and FEEL's `m >= 5` is null, so its negation takes the wrong arm; D11 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs), measured 2026-12-30, #1628.)
+    (A comparison is covered since 2027-01-01, #1628: the prelude's `m AT LEAST JUST 5` is `FALSE` for `NOTHING`, so it is `m != null and m >= 5`; D11 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs).)
 
     **All four rows are GUARDED on the MAYBE being one level deep and carrying no `EITHER`**, and
     the guard was added in review after the unguarded version shipped — see R8-c above for what it
@@ -4448,7 +4450,7 @@ that matters differs:
 expressions — it cannot run a BKM at all, which is exactly axis 2 — and it is end-of-life: 7.24.0
 is the final minor and Community received nothing after 2025-10-14. Camunda 8 ran every construct
 this exporter might emit, correctly.
-(Not a comparison of two comparisons: the export writes `(x EQUALS 1) EQUALS (y EQUALS 1)` as `x = 1 = (y = 1)`, for which Camunda 8.7.6 refuses the whole file; measured 2026-12-29, #1621.)
+(A comparison of two comparisons needs its brackets, `(x = 1) = (y = 1)`, which the export writes since 2027-01-01; without them Camunda 8.7.6 refuses the whole file, #1621.)
 
 Camunda 7 is still worth **measuring** — it is the reason axis 2 looked like a divergence — but it
 is not a flavor we emit for. Where C7 and C8 differ, C8 wins and C7's behaviour is recorded as
@@ -5508,7 +5510,7 @@ own rows, so the same number names the same source arm in all three refusal mess
 
 ### 15.4 FEEL dates
 
-(Not covered here, and wrong as built: a number of days added to a date, `d PLUS 14`, the difference of two dates, `b MINUS a` (#1620), and the days from a date that is worked out, ``Day b MINUS Day (`add months` a 1)``, which loses its inner brackets and is null (#1628); see D14 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs).)
+(Not covered here, and built 2027-01-01: a number of days added to a date, the difference of two dates (#1620), and the days from a date that is worked out (#1628); see D14 of [the page on what is built](../as-built/export-dmn.md#where-feel-differs).)
 
 > **AMENDED 2026-08-02: `YMD y m d` folds too.** The paragraph below saying "`YMD` is not folded at
 > all" is superseded — its stated reason does not survive reading the library, and the cost of the
@@ -6326,8 +6328,7 @@ Under the binder, three rules replace three unsound renderings:
 | bare reference to such a decide       | bare decision name                     | body inlined with the **shadowed** parameters bound to the element; the rest keep reading their globals, exactly as before |
 | a BKM's λ-lifted closure              | `name: name`, the global               | the lifted decide's body, inlined against the element                                                                      |
 
-(As built, the first row holds only where the bound variable has the name of the callee's `GIVEN`.
-`all (GIVEN q YIELD adult q) people`, with `GIVEN p` on `adult`, is still written with the bare name `adult`, so both engines ask about the input `p`; measured 2026-12-29, #1619.)
+(Since 2027-01-01, #1619, a rule that a predicate calls with the bound variable is a function, whatever the variable is called, so the first two rows are reached only for a rule that could not be certified, which cannot be a function.)
 
 A reference the binder covers that will not inline is **refused verbatim**. There is no fallback to
 the global: falling back is the silent wrong answer this ruling exists to prevent. `BkmCallInfo`

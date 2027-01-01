@@ -15,8 +15,8 @@ fidelity report — DMN 1.3 (XML), camunda flavor
       `invoked bare duty` is not a guarded chain (IF / BRANCH / CONSIDER), so it has no rows, so it is emitted as a boxed literal expression rather than a decision table; the expression is FEEL, and an engine evaluates it
       lost: the decision-table analyses (gap, overlap, consistency): the literal computes, but it is not rules a checker can reach
   [D-PARAM-AS-INPUT] advisory — input_trigger
-      the GIVEN parameter `trigger` of two decisions (`joint duty`, `invoked joint duty`) became the one shared model input `input_trigger`; those decisions can no longer be applied twice to different subjects within this model, and the argument expressions at their call sites are discarded
-      lost: per-call-site argument binding: L4 applied these decisions to expressions; the DMN model reads one global value
+      the GIVEN parameter `trigger` of two decisions (`joint duty`, `invoked joint duty`) became the one shared model input `input_trigger`; each call of one of them that the model carries gives it that same input, so no value is lost, but those decisions can no longer be applied to different subjects within this model
+      lost: the decisions as functions: L4 can apply them to any value; the DMN model reads one global value
   [D-PARTIAL] lossy — decision_reporting_duty  (main.l4:49:1-64:111)
       `reporting duty` could not be certified total (TERMINATES at main.l4:49:1-64:111: self-recursion could not be certified structurally terminating (no parameter position decreases through a FOLLOWED BY pattern on every recursive call)), so it is not un-lifted. Its deontic body is lowered to a verdict decision table (see D-VERDICT), which always answers one row, and no raw-L4 call site of it remains in the artifact; what could not be certified is the L4 source itself — the HENCE self-recursion may not terminate — and the artifact does not carry that recursion
       lost: the certainty that the SOURCE obligation spine terminates: the verdict table answers regardless, and the L4 recursion it summarises is what could not be certified

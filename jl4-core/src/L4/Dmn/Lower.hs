@@ -121,7 +121,7 @@ import Data.Ratio (denominator, numerator)
 import Data.Time.Calendar (Day, fromGregorianValid, showGregorian, toModifiedJulianDay)
 import Optics
 
-import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
+import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf, setAnno)
 import L4.Desugar (carameliseExpr)
 import L4.Elaborate (elaborateUpdates)
 import L4.Parser.SrcSpan (SrcRange (..), prettySrcRange)
@@ -2750,7 +2750,12 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
       , not (hasEffectfulNode scrut)
       ->
         let (ps, ts, fs) = go scrut
-            (_, ta, fa)  = go (substLocals (Map.singleton (getUnique g) scrut) a)
+            -- The scrutinee stands for the value inside it, so it takes the
+            -- type of each place where that value is read: no MAYBE there.
+            present x = case x of
+              App ann r [] | getUnique r == getUnique g -> setAnno ann scrut
+              _ -> over (gplate @(Expr Resolved)) present x
+            (_, ta, fa)  = go (present a)
             (_, tb, fb)  = go b
         in if L4Verbatim `elem` [fs, fa, fb]
              then verbatim e
@@ -6924,8 +6929,8 @@ lowerElaborated opts modul@(MkModule _ uri _) =
             [owner] ->
               ( "the GIVEN parameter `" <> nm <> "` of " <> tick owner
                   <> " became the model input " <> tick elemId
-                  <> "; each rule that calls the decision gives it that same input, so no \
-                     \value is lost, but the decision can no longer be applied to different \
+                  <> "; each call of the decision that the model carries gives it that same \
+                     \input, so no value is lost, but the decision can no longer be applied to different \
                      \subjects within this model"
               , "the decision as a function: L4 can apply it to any value; the DMN model \
                 \reads one global value"
@@ -6934,8 +6939,8 @@ lowerElaborated opts modul@(MkModule _ uri _) =
               ( "the GIVEN parameter `" <> nm <> "` of " <> englishCount (length members)
                   <> " decisions (" <> Text.intercalate ", " (map tick owners)
                   <> ") became the one shared model input " <> tick elemId
-                  <> "; a rule that calls one of them gives it that same input, so no value \
-                     \is lost, but those decisions can no longer be applied to different \
+                  <> "; each call of one of them that the model carries gives it that same \
+                     \input, so no value is lost, but those decisions can no longer be applied to different \
                      \subjects within this model"
               , "the decisions as functions: L4 can apply them to any value; the DMN model \
                 \reads one global value"
@@ -6949,6 +6954,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   singletonArgGroups =
     [ (nm, members)
     | (nm, members@[(_, _, _, ownerU)]) <- Map.toAscList paramGroups
+    , Set.member ownerU unliftedSet
     , any (.csApplied) (Map.findWithDefault [] ownerU callGraph.cgCalls)
     ]
 
