@@ -36,6 +36,10 @@ module L4.MLIR.Schema
   , sanitizePropertyName
   , sanitizeFunctionName
   , sanitizeWasmSymbol
+  , sharedNameSymbols
+  , allModuleDecides
+  , isBuiltin
+  , builtinName
 
     -- * JSON emission
   , encodeBundle
@@ -59,7 +63,7 @@ import qualified Data.Text as Text
 import L4.Elaborate (elaborateUpdates)
 import L4.Syntax
   ( Module(..), Resolved, Type'(..), Declare(..)
-  , Decide(..)
+  , Assume(..), Decide(..)
   , AppForm(..)
   , Expr(..), Branch(..), GuardedExpr(..), NamedExpr(..)
   , TypeDecl(..), TypedName(..), ConDecl(..)
@@ -69,15 +73,16 @@ import L4.Syntax
   , Pattern(..), BranchLhs(..)
   , Deonton(..), Deadline(..), Subject(..), RAction(..), DeonticModal(..)
   , Lit(..)
-  , rawName, rawNameToText, getActual, Unique, getUnique
+  , rawName, rawNameToText, getActual, Unique(..), getUnique
   , singlePartyLest
   )
 import L4.Annotation (HasSrcRange, rangeOf)
 import L4.Parser.SrcSpan (SrcRange(..))
 import L4.TypeCheck.Types (InfoMap, EntityInfo)
 import L4.TypeCheck.Environment (eitherUnique)
+import L4.TypeCheck.Environment.TH (builtinUri)
 import qualified L4.Utils.IntervalMap as IV
-import L4.Export (ExportedFunction(..), ExportedParam(..), checkExports, getExportedFunctions, enrichReturnTypes, enrichParamTypes, isContractResult, withoutRefused)
+import L4.Export (ExportedFunction(..), ExportedParam(..), checkExports, getExportedFunctions, enrichReturnTypes, enrichParamTypes, isContractResult, isExportedDecide, withoutRefused)
 import L4.Refusal (refusalReasons)
 import qualified L4.Print as Print
 import L4.StateGraph
@@ -471,13 +476,17 @@ bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
       -- The lowering's @dedupAndSynthExterns@ mangles overloaded names
       -- by this exact arity; mirroring it here lets the schema build a
       -- @helperTraceMeta@ key the runtime can disambiguate on.
+      --
+      -- The checker's types are the main module's and are found by their place,
+      -- which does not name the file, so an import's helper is given none.
       allHelperDecideArities =
-        concatMap collectAllDecidesWithArity depModules
-        ++ collectAllDecidesWithArity resolvedModule
+        [ (IV.empty, d) | m <- depModules, d <- collectAllDecidesWithArity m ]
+        ++ [ (infoMap, d) | d <- collectAllDecidesWithArity resolvedModule ]
+      symbols = sharedNameSymbols resolvedModule depModules
       helperDecides =
-        [ (sym, d)
-        | (d, arity) <- allHelperDecideArities
-        , let bareSym = decideWasmSymbol d
+        [ (sym, types, d)
+        | (types, (d@(MkDecide _ _ (MkAppForm _ headRes _ _) _), arity)) <- allHelperDecideArities
+        , let bareSym = Map.findWithDefault (decideWasmSymbol d) (getUnique headRes) symbols
               -- Always-mangle convention. Lower.hs's
               -- @__l4_trace_enter_fn@ uses the same key shape so the
               -- runtime's @nodesByFn@ lookup matches per-helper, even
@@ -492,16 +501,14 @@ bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
       -- the module + its deps. Used by 'collectTraceNodes' to classify
       -- the result kind of a call @App f args@ when 'infoMap' has no
       -- entry — happens for prelude bodies whose source ranges aren't
-      -- in the main module's typechecker info. Same wasm-side dedup
-      -- rule applies: when two Decides share a sanitized name, the
-      -- FIRST in source order wins (matches 'shouldSkip').
+      -- in the main module's typechecker info.
       allFnDecides =
         concatMap collectAllDecides depModules
         ++ collectAllDecides resolvedModule
         ++ map (.exportDecide) exports
-      fnReturnTypes :: Map Text (Type' Resolved)
+      fnReturnTypes :: Map Unique (Type' Resolved)
       fnReturnTypes = Map.fromListWith (\_new old -> old)
-        [ (rawNameToText (rawName (getActual headRes)), retTy)
+        [ (getUnique headRes, retTy)
         | MkDecide _ (MkTypeSig _ _ (Just (MkGivethSig _ retTy))) appF _ <- allFnDecides
         , let MkAppForm _ headRes _ _ = appF
         ]
@@ -512,9 +519,9 @@ bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
       -- @at@'s recursive helper, etc.). Mirror that default here so
       -- a call into these helpers renders as kind 0 instead of an
       -- unrenderable raw-pointer kind 3.
-      unannotatedFnNames :: Set.Set Text
-      unannotatedFnNames = Set.fromList
-        [ rawNameToText (rawName (getActual headRes))
+      unannotatedFns :: Set.Set Unique
+      unannotatedFns = Set.fromList
+        [ getUnique headRes
         | MkDecide _ (MkTypeSig _ _ Nothing) appF _ <- allFnDecides
         , let MkAppForm _ headRes _ _ = appF
         ]
@@ -537,13 +544,13 @@ bundleExports wasmPath version infoMap entInfo resolvedModule0 depModules0 =
       -- at the wasm side.
       helperMetas =
         Map.toList $ Map.fromListWith (\_new old -> old)
-          [ (sym, buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFnNames [] d)
-          | (sym, d) <- helperDecides
+          [ (sym, buildTraceMetaFromDecide types declares fnReturnTypes unannotatedFns [] d)
+          | (sym, types, d) <- helperDecides
           ]
   in WasmBundle
        { bundleWasmFile = wasmPath
        , bundleVersion  = version
-       , bundleExports  = map (buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFnNames) exports
+       , bundleExports  = map (buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns) exports
        , bundleStateGraphs = stateGraphs
        , bundleHelpers     = helperMetas
        }
@@ -763,11 +770,70 @@ freeVarsOfExpr expr0 bound0 = go bound0 expr0
       PatCons _ h t -> Set.union (patternBindNames h) (patternBindNames t)
       _ -> Set.empty
 
+-- | A name that the language itself defines, and no file.
+isBuiltin :: Resolved -> Bool
+isBuiltin r = (getUnique r).moduleUri == builtinUri
+
+-- | The name of a built-in, and nothing for a name that a file defines, which
+-- may be spelled the same: a file may declare a type @Date@ of its own.
+builtinName :: Resolved -> Text
+builtinName r
+  | isBuiltin r = rawNameToText (rawName (getActual r))
+  | otherwise   = ""
+
+-- | Every DECIDE in a module, descending into nested sections.
+allModuleDecides :: Module Resolved -> [Decide Resolved]
+allModuleDecides m = [ d | Decide _ d <- allTopDecls m ]
+
+-- | Every top-level declaration in a module, descending into nested sections.
+allTopDecls :: Module Resolved -> [TopDecl Resolved]
+allTopDecls (MkModule _ _ section0) = goSection section0
+  where
+    goSection (MkSection _ _ _ _ decls) = concatMap goDecl decls
+    goDecl = \case
+      Section _ s -> goSection s
+      d           -> [d]
+
+-- | A WASM symbol of its own (@name__ovN@) for each rule and each @ASSUME@ that
+-- would otherwise have the symbol of another one, keyed by its 'Unique', which
+-- every reference to it carries.
+--
+-- A rule's symbol is its name, and the number of its inputs where a name is used
+-- with more than one ('dedupAndSynthExterns'), which does not tell apart two
+-- rules that the checker does: those of two files or of two sections, and those
+-- whose inputs are of other types. A name that the main module exports stays
+-- with the exported rule, since callers find it by that, and everything else of
+-- that name gets another. Two exported rules of one name keep it both, and are
+-- refused.
+sharedNameSymbols :: Module Resolved -> [Module Resolved] -> Map Unique Text
+sharedNameSymbols mainModule deps = Map.fromList
+  [ (u, name <> "__ov" <> Text.pack (show (i :: Int)))
+  | (name, members) <- Map.toList (Map.fromListWith (flip (<>)) named)
+  , let others = Map.fromList [ (u, arity) | (u, arity) <- members, u `Set.notMember` exported ]
+        groups
+          | Map.size others < length members = [members]
+          | otherwise = Map.elems (Map.fromListWith (flip (<>)) [ (arity, [(u, arity)]) | (u, arity) <- members ])
+  , sharing <- groups
+  , length sharing > 1
+  , (i, u) <- zip [0 ..] (filter (`Map.member` others) (map fst sharing))
+  ]
+  where
+    exported = Set.fromList
+      [ getUnique h | d@(MkDecide _ _ (MkAppForm _ h _ _) _) <- allModuleDecides mainModule, isExportedDecide d ]
+    named =
+      [ (sanitizeWasmSymbol (rawNameToText (rawName (getActual h))), [(getUnique h, arity)])
+      | (h, arity) <- concatMap (mapMaybe headOf . allTopDecls) (mainModule : deps)
+      ]
+    headOf = \case
+      Decide _ (MkDecide _ _ (MkAppForm _ h params _) _) -> Just (h, length params)
+      Assume _ (MkAssume _ _ (MkAppForm _ h params _) _ _) -> Just (h, length params)
+      _ -> Nothing
+
 decideWasmSymbol :: Decide Resolved -> Text
 decideWasmSymbol (MkDecide _ _ (MkAppForm _ headRes _ _) _) =
   sanitizeWasmSymbol (rawNameToText (rawName (getActual headRes)))
 
-buildExport :: (Decide Resolved -> Bool) -> InfoMap -> Declares -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> FunctionExport
+buildExport :: (Decide Resolved -> Bool) -> InfoMap -> Declares -> Map Unique (Type' Resolved) -> Set.Set Unique -> ExportedFunction -> FunctionExport
 buildExport mayRefuse infoMap declares fnReturnTypes unannotatedFns ef =
   let name        = ef.exportName
       isDeonticFn = case ef.exportReturnType of
@@ -1242,7 +1308,7 @@ modalToText = \case
 -- For deontic / unsupported functions we still populate this — the JSON
 -- consumer can ignore it. Body extraction goes through the 'Decide' AST:
 -- 'MkDecide _ _ appForm body' — we just pull out @body@.
-buildTraceMeta :: InfoMap -> Declares -> Map Text (Type' Resolved) -> Set.Set Text -> ExportedFunction -> TraceMeta
+buildTraceMeta :: InfoMap -> Declares -> Map Unique (Type' Resolved) -> Set.Set Unique -> ExportedFunction -> TraceMeta
 buildTraceMeta infoMap declares fnReturnTypes unannotatedFns ef =
   let paramPs = [ p.paramName | p <- ef.exportParams ]
   in buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFns paramPs ef.exportDecide
@@ -1256,10 +1322,10 @@ buildTraceMeta infoMap declares fnReturnTypes unannotatedFns ef =
 buildTraceMetaFromDecide
   :: InfoMap
   -> Declares
-  -> Map Text (Type' Resolved)
-    -- ^ Function name → GIVETH type, for App-call kind classification.
-  -> Set.Set Text
-    -- ^ Names of @Decide@s lacking GIVETH; passed through to
+  -> Map Unique (Type' Resolved)
+    -- ^ Function → GIVETH type, for App-call kind classification.
+  -> Set.Set Unique
+    -- ^ The @Decide@s lacking GIVETH; passed through to
     -- 'collectTraceNodes' so calls into them default to NUMBER.
   -> [Text]               -- ^ Pretty-printed param names; @[]@ asks us to derive them from the AppForm.
   -> Decide Resolved
@@ -1279,13 +1345,13 @@ buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFns paramHint
       paramTypeMap =
         let MkTypeSig _ (MkGivenSig _ ps) _ = typeSig
         in Map.fromList
-             [ (rawNameToText (rawName (getActual n)), ty)
+             [ (getUnique n, ty)
              | MkOptionallyTypedName _ n (Just ty) _ <- ps
              ]
       unannotatedParamSet =
         let MkTypeSig _ (MkGivenSig _ ps) _ = typeSig
         in Set.fromList
-             [ rawNameToText (rawName (getActual n))
+             [ getUnique n
              | MkOptionallyTypedName _ n Nothing _ <- ps
              ]
       (bodyNodes, _rangeMap) = collectTraceNodes infoMap declares paramTypeMap fnReturnTypes unannotatedParamSet unannotatedFns body
@@ -1320,27 +1386,27 @@ buildTraceMetaFromDecide infoMap declares fnReturnTypes unannotatedFns paramHint
 collectTraceNodes
   :: InfoMap
   -> Declares
-  -> Map Text (Type' Resolved)
-    -- ^ Source-level L4 type per param name. Used to classify a
+  -> Map Unique (Type' Resolved)
+    -- ^ Source-level L4 type per param. Used to classify a
     -- @Var@ reference (App with no args) by its declared type when
     -- 'infoMap' has no exact-range entry — common inside prelude
     -- bodies. Pass 'Map.empty' from call sites that don't have a
     -- function context (the lowering's IDs-only walk).
-  -> Map Text (Type' Resolved)
-    -- ^ Source-level L4 return type per @Decide@ name in the module
+  -> Map Unique (Type' Resolved)
+    -- ^ Source-level L4 return type per @Decide@ in the module
     -- (and dependencies). Used to classify the result kind of a call
     -- @App f args@ when 'infoMap' has no exact-range entry — same
     -- coverage gap as @paramTypes@ but for @taxable income tp@,
     -- @max 0 x@, etc. The lowering passes the same map so its
     -- @rangeMap@-driven trace-exit kinds agree with the schema's.
-  -> Set.Set Text
-    -- ^ Names of un-annotated local parameters of the current
+  -> Set.Set Unique
+    -- ^ The un-annotated local parameters of the current
     -- @Decide@. The Lowering ('paramToMLIR') defaults these to
     -- NUMBER; mirror that here so a force-traced @Var@ leaf inside
     -- a prelude helper (e.g. @acc@ in @go acc l MEANS …@) renders
     -- as a NUMBER instead of an unrenderable kind-3 pointer.
-  -> Set.Set Text
-    -- ^ Names of @Decide@s whose 'TypeSig' has no GIVETH. Acts as
+  -> Set.Set Unique
+    -- ^ The @Decide@s whose 'TypeSig' has no GIVETH. Acts as
     -- the function-level analogue of 'unannotatedParams': calls
     -- into these helpers default to NUMBER kind, matching the
     -- Lowering's @paramToMLIR@ / @retType@ defaults. Without this,
@@ -1437,21 +1503,15 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
           -- 'TypeSig') so a force-traced Var inside an IF branch gets
           -- the right kind even when the typechecker's 'InfoMap' has
           -- no exact-range entry — common inside prelude bodies.
-          -- Known limitation: when two prelude helpers share a source
-          -- name (e.g. there are two @max@ definitions, one with
-          -- NUMBER params and one with MAYBE NUMBER), only the last
-          -- in source order wins under @helperTraceMeta@, so the
-          -- kind may end up as 3 instead of 0 — covered by the
-          -- prelude helper-name disambiguation gap noted above.
-          let nameText = rawNameToText (rawName (getActual headRes))
-          in case Map.lookup nameText paramTypes of
+          let u = getUnique headRes
+          in case Map.lookup u paramTypes of
             Just ty -> kindFromL4Type ty
             Nothing -> case lookupTypeAt infoMap e of
               Just ty -> kindFromL4Type ty
-              Nothing -> case Map.lookup nameText fnReturnTypes of
+              Nothing -> case Map.lookup u fnReturnTypes of
                 Just ty -> kindFromL4Type ty
                 Nothing
-                  | nameText `Set.member` unannotatedParams -> 0
+                  | u `Set.member` unannotatedParams -> 0
                   | otherwise -> 3
         App _ headRes _ -> case rawNameToText (rawName (getActual headRes)) of
           "__PLUS__"   -> 0
@@ -1473,12 +1533,12 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
           -- type to the call's range that 'kindFromL4Type' can't
           -- map and that defaults to kind 3 — but the Decide's
           -- GIVETH is concrete and tells us exactly what comes back.
-          other -> case Map.lookup other fnReturnTypes of
+          _ -> case Map.lookup (getUnique headRes) fnReturnTypes of
             Just ty -> kindFromL4Type ty
             Nothing -> case lookupTypeAt infoMap e of
               Just ty -> kindFromL4Type ty
               Nothing
-                | other `Set.member` unannotatedFns -> 0
+                | getUnique headRes `Set.member` unannotatedFns -> 0
                 | otherwise -> 3
         _ -> case lookupTypeAt infoMap e of
           Just ty -> kindFromL4Type ty
@@ -1541,8 +1601,7 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
                         -- the result pointer and falls back to the raw
                         -- f64 bit pattern (e.g. @7.273e-321@).
                         App _ headRes _ ->
-                          let nm = rawNameToText (rawName (getActual headRes))
-                          in Map.lookup nm fnReturnTypes >>= typeToRetSchema declares Set.empty
+                          Map.lookup (getUnique headRes) fnReturnTypes >>= typeToRetSchema declares Set.empty
                         _ -> Nothing
                   in primary <|> fromFn
                 else Nothing
@@ -1841,8 +1900,7 @@ collectTraceNodes infoMap declares paramTypes fnReturnTypes unannotatedParams un
                       -- schema the runtime can walk.
                       fromFnR = case rhs of
                         App _ rhsHead _ ->
-                          let nm = rawNameToText (rawName (getActual rhsHead))
-                          in Map.lookup nm fnReturnTypes >>= typeToRetSchema declares Set.empty
+                          Map.lookup (getUnique rhsHead) fnReturnTypes >>= typeToRetSchema declares Set.empty
                         _ -> Nothing
                   in primaryR <|> fromFnR
                 wrapperNode = TraceNode
@@ -1888,10 +1946,10 @@ typeToRetSchema
   -> Set.Set Unique
   -> Type' Resolved
   -> Maybe RetSchema
-typeToRetSchema declares visited ty = case ty of
+typeToRetSchema declares visited ty0 = case unfoldSynonymType declares ty0 of
   TyApp _ name [] -> scalarOrRecord name
   TyApp _ name [inner] ->
-    let lo = Text.toLower (rawNameToText (rawName (getActual name)))
+    let lo = Text.toLower (builtinName name)
     in if lo `elem` ["list", "listof"]
          then RSList <$> typeToRetSchema declares visited inner
          else if lo `elem` ["maybe", "optional"]
@@ -1903,8 +1961,7 @@ typeToRetSchema declares visited ty = case ty of
   where
     scalarOrRecord :: Resolved -> Maybe RetSchema
     scalarOrRecord nameRes =
-      let nameText = rawNameToText (rawName (getActual nameRes))
-      in case Text.toLower nameText of
+      case Text.toLower (builtinName nameRes) of
         "number"   -> Just (RSScalar "number")
         "int"      -> Just (RSScalar "number")
         "integer"  -> Just (RSScalar "number")
@@ -2026,12 +2083,10 @@ lookupTypeAt info e = case rangeOf e of
 kindFromL4Type :: Type' Resolved -> Int
 kindFromL4Type t = case t of
   TyApp _ n _
-    | resolvedNameText n `elem` ["NUMBER", "number"]   -> 0
-    | resolvedNameText n `elem` ["BOOLEAN", "boolean"] -> 1
-    | resolvedNameText n `elem` ["STRING", "string"]   -> 2
+    | builtinName n `elem` ["NUMBER", "number"]   -> 0
+    | builtinName n `elem` ["BOOLEAN", "boolean"] -> 1
+    | builtinName n `elem` ["STRING", "string"]   -> 2
   _ -> 3
-  where
-    resolvedNameText r = rawNameToText (rawName (getActual r))
 
 -- ---------------------------------------------------------------------------
 -- Diagnostics — mark functions the lowering couldn't faithfully compile
