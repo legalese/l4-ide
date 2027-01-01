@@ -40,6 +40,9 @@ jobs:
   dependencies:
     name: Build and cache Haskell dependencies
     runs-on: ubuntu-latest
+    # Twice the longest successful run among the last 40 (23 November 2026 to 1 January 2027), rounded up.
+    # It leaves room for both attempts of one apt command to be killed after their eight minutes.
+    timeout-minutes: 50 # longest successful run seen: 24.5 min
     container:
       image: ubuntu:24.04
     env:
@@ -47,25 +50,40 @@ jobs:
       LANG: C.UTF-8
 
     steps:
+      # The two apt steps have eight minutes per attempt, then one retry, as in pr-checks.yml, which says why.
       - name: Update repositories
-        run: apt update
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt update < /dev/null && exit 0
+            echo "::warning::apt update: attempt $attempt failed or timed out"
+          done
+          exit 1
       - name: Install deps
-        run: >
-          apt install -y
-          git
-          sudo
-          software-properties-common
-          build-essential
-          curl
-          libffi-dev
-          libffi8
-          libgmp-dev
-          libgmp10
-          libncurses-dev
-          pkg-config
-          zlib1g-dev
-          liblzma-dev
-          xz-utils
+        env:
+          PACKAGES: >
+            git
+            sudo
+            software-properties-common
+            build-essential
+            curl
+            libffi-dev
+            libffi8
+            libgmp-dev
+            libgmp10
+            libncurses-dev
+            pkg-config
+            zlib1g-dev
+            liblzma-dev
+            xz-utils
+        run: |
+          for attempt in 1 2; do
+            timeout --signal=KILL 480 apt install -y $PACKAGES < /dev/null && exit 0
+            echo "::warning::apt install: attempt $attempt failed or timed out"
+            if [ "$attempt" = 1 ]; then
+              timeout --signal=KILL 480 dpkg --configure -a < /dev/null || true
+            fi
+          done
+          exit 1
       - name: Update git config
         run: git config --global --add safe.directory $GITHUB_WORKSPACE
       - uses: actions/checkout@v5
