@@ -18,7 +18,7 @@ It is the one home for these rules, so this page does not repeat them; where the
 | contributing from outside Legalese                             | [Fork and pull request](https://github.com/legalese/commons/blob/main/ENCODING-GUIDE.md#contributing-from-outside-legalese-fork-and-pull-request)                                                                          |
 
 A new encoding links to its sources and leaves their text out, and texts already stored in Commons stay.
-Commons's `check.sh` compares the quotation lines of a linked source with a copy that you supply, with `--texts DIR` or `SOURCE_TEXT_DIR`, and reports each line as compared, NOT COMPARED or wrong ([source record, section 11](https://github.com/legalese/commons/blob/main/docs/source-record/README.md#11-a-linked-source)).
+The `check.sh` kept in `legalese/commons`, unlike this skill's `assets/check.sh`, compares the quotation lines of a linked source with a copy that you supply, with `--texts DIR` or `SOURCE_TEXT_DIR`, and reports each line as compared, NOT COMPARED or wrong ([source record, section 11](https://github.com/legalese/commons/blob/main/docs/source-record/README.md#11-a-linked-source)).
 
 Three things the guide does not say:
 
