@@ -1,0 +1,135 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+waituntil-any-time.l4:28:1-29:32:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:31:1-32:30:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:34:1-35:33:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:37:1-38:32:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:40:1-41:28:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:43:1-44:40:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:46:1-49:14:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:52:1-54:43:
+  FULFILLED
+waituntil-any-time.l4:56:1-60:41:
+  FULFILLED
+waituntil-any-time.l4:63:1-101:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:64:1-91:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      740244
+    surpassed the deadline of party
+      Alice
+    who had to do obligatory action
+      MUST pay
+    before their deadline, which was at
+      740234
+waituntil-any-time.l4:65:1-81:
+  PARTY Alice MUST pay WITHIN 10 HENCE FULFILLED

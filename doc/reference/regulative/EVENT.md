@@ -75,6 +75,9 @@ This gives a breach: the deadline at 3 passed with no delivery.
 This works whatever type the parties have: a name from an enumeration, as here, or a `STRING`, a `NUMBER`, a `LIST`, a date, a time or a record.
 A `WAITUNTIL` that comes before a duty's deadline neither fulfils nor breaches that duty.
 
+In a `#TRACE`, the time needs no brackets, just as after `AT`: `WAITUNTIL start PLUS 5`.
+Anywhere else, such as in a `LIST` of events for `EVALTRACE`, put brackets around a time that is more than one name or number: `WAITUNTIL (start PLUS 5)`.
+
 ## EVENT as a type
 
 `EVENT` names the type of events as well as the function that makes one.
