@@ -10,7 +10,7 @@ It needs the z3 solver, which comes with the VS Code extension and the install s
 
 [Prove an assertion for every input](../proving-assertions.md) shows how to write a claim, and what to do with each verdict.
 
-It checks every `#ASSERT` in the file. One without an `ASSUME` is simply tested, as `l4 run` does, so there `TODAY` is the day you run it.
+It checks every `#ASSERT` in the file. One that reads no input (an `ASSUME` or a section `GIVEN`) is simply tested, as `l4 run` does, so there `TODAY` is the day you run it.
 
 ## Common tasks
 
@@ -61,6 +61,9 @@ So this deploys only when every claim holds:
 ```bash
 l4 prove rules.l4 && l4 deploy rules.l4
 ```
+
+A claim that is proved but says nothing about your rules, such as one whose condition can never be true, also exits 0.
+The report says so under its line, and in `--json` it is the key `saysNothing`.
 
 ## Related pages
 

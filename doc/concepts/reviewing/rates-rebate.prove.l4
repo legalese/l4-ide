@@ -1,0 +1,54 @@
+-- rates-rebate.prove.l4
+-- A New Zealand rates rebate, as a 2019 conference deck encodes it, with the
+-- bug the deck's code had. `l4 prove rates-rebate.prove.l4` finds it.
+-- The numbers are the deck's, of 2019, and are not today's.
+
+IMPORT prelude
+
+`income threshold` MEANS 25180
+
+GIVEN dependants IS A NUMBER
+GIVETH A NUMBER
+`allowable income` dependants MEANS
+  `income threshold` PLUS dependants TIMES 500
+
+GIVEN rates IS A NUMBER
+GIVETH A NUMBER
+`rates excess` rates MEANS max 0 (rates MINUS 160)
+
+-- $1 for each $8 by which the income exceeds the allowable income.
+-- THE BUG: below the allowable income this comes out negative.
+GIVEN income     IS A NUMBER
+      dependants IS A NUMBER
+GIVETH A NUMBER
+`income excess` income dependants MEANS
+  FLOOR ((income MINUS `allowable income` dependants) DIVIDED BY 8)
+
+GIVEN rates      IS A NUMBER
+      income     IS A NUMBER
+      dependants IS A NUMBER
+GIVETH A NUMBER
+`rebate` rates income dependants MEANS
+  max 0
+    (min rates
+      (min (((2 TIMES `rates excess` rates) DIVIDED BY 3) MINUS `income excess` income dependants)
+           630))
+
+§ `Any ratepayer`
+    GIVEN rates      IS A NUMBER
+          income     IS A NUMBER
+          later      IS A NUMBER
+          dependants IS A NUMBER
+
+`a ratepayer` MEANS
+      rates AT LEAST 0
+  AND income AT LEAST 0
+  AND dependants AT LEAST 0
+  AND ISINTEGER dependants
+
+-- The rule's own words: two-thirds of the amount over 160, "reduced by" the
+-- income excess, so a reduction cannot lift the rebate above two-thirds.
+#ASSERT `a ratepayer` IMPLIES `rebate` rates income dependants AT MOST (2 TIMES `rates excess` rates) DIVIDED BY 3
+
+-- The claim most people write first: the rebate never rises when income rises.
+#ASSERT `a ratepayer` AND later AT LEAST income IMPLIES `rebate` rates later dependants AT MOST `rebate` rates income dependants

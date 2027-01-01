@@ -36,9 +36,9 @@ In VS Code, hover the `#ASSERT`:
 ```text
 ❌ assertion is refuted
 
-Counterexample: `the price paid` = -1
+Counterexample: `the price paid` = -0.5
 
-The evaluator agrees: the assertion is FALSE there
+The evaluator found this one: the assertion is FALSE there
 ```
 
 For a negative price, the refund is larger than the price.
@@ -53,7 +53,7 @@ Hover again, and the assertion is proved.
 
 **To keep a verdict in view,** click **Track result** above the `#ASSERT` and open the **Inspector** tab in the **L4** sidebar. It is updated when you change the rule.
 
-**To check a whole file,** ask Legalese AI to prove its assertions, or use the command line:
+**To check a whole file,** ask Legalese AI to prove its assertions, or add your `#ASSERT` lines to the file and use the command line:
 
 ```bash
 l4 prove refund-example.l4
@@ -82,7 +82,7 @@ l4 prove refund-example.l4
 - **Two rules never both apply:** nobody is both exempt and liable.
 - **Two wordings mean the same:** the old and the new version of a rule give the same answer.
 - **Dates keep their order:** whoever is born earlier turns 18 no later. A claim about dates is checked for every date, leap years included. A `DATETIME` that comes in is in the file's `TIMEZONE`, or in UTC if there is none.
-- **It holds whenever you ask:** in a claim with an `ASSUME`, `TODAY`, `NOW` and `CURRENTTIME` can be any time, and a counterexample names it. A claim without one is only tested for today.
+- **It holds whenever you ask:** in a claim about an input (an `ASSUME` or a section `GIVEN`), `TODAY`, `NOW` and `CURRENTTIME` can be any time, and a counterexample names it. A claim with no input is only tested for today.
 
 No idea yet? `l4 prove rules.l4 --all` asks about every rule, without any `#ASSERT`: does it answer for every input, and where does it `REFUSE`?
 
@@ -129,8 +129,9 @@ In the editor, correct the errors first.
 
 ## How sure is a proof?
 
-The answers come from [z3](https://github.com/Z3Prover/z3), a solver that finds a value where a claim fails, or shows that there is none.
-L4 checks its answers against your rules: it calculates every counterexample again, and tries every proof at a set of sample values.
+L4 first tries the claim at a set of sample values.
+Where those show no failure, it asks [z3](https://github.com/Z3Prover/z3), a solver that finds a value where a claim fails, or shows that there is none.
+L4 checks its answers against your rules: it calculates a counterexample from the solver again, and accepts a proof only where the claim held at the sample values.
 
 A proof is about your rules as written.
 Whether they say what the law says is still for you to judge.
