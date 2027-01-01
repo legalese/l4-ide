@@ -4,8 +4,11 @@
 -- main's cases from its LtsListSpec, which this branch's is not.
 module LtsAheadSpec (spec) where
 
-import Data.Foldable (toList)
+import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy as LazyByteString
+import Data.Foldable (for_, toList)
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
 
 import L4.Lts.Ahead (Ahead (..))
 import L4.Lts.List
@@ -121,3 +124,60 @@ spec = describe "what a contract can still come to" do
         , ""
         , "later MEANS PARTY Alice MUST deliver AFTER 10 WITHIN 5" ] []
       (doomed a, a.ahPlain) `shouldBe` (Nothing, False)
+
+    -- A duty that begins when a deadline passes can be over before one whole unit
+    -- more has gone by (legalese/l4-ide#1694). Each contract has events that keep it.
+    let short title contract events steps = it ("tries a short duty that begins when a deadline passes: " <> title) do
+          a <- aheadOf contract []
+          (fulfilled a, doomed a, a.ahPlain) `shouldBe` (Just steps, Nothing, True)
+          txt <- textAt False 0 (module' contract ("#TRACE c AT 0 WITH" : events))
+          txt `shouldSatisfy` has "Standing: FULFILLED"
+    short "after a prohibition"
+      [ "c MEANS PARTY Bob MUST NOT deliver WITHIN 1 HENCE PARTY Alice MUST deliver WITHIN 0.5" ]
+      [ "  PARTY Alice DOES deliver AT 1.25" ] 2
+    short "after a duty that was missed"
+      [ "c MEANS PARTY Bob MUST deliver WITHIN 5 HENCE BREACH LEST (PARTY Alice MUST deliver WITHIN 0.5)" ]
+      [ "  PARTY Alice DOES deliver AT 5.5" ] 2
+    short "with a deadline that is worked out"
+      [ "c MEANS PARTY Bob MUST NOT deliver WITHIN 1 HENCE PARTY Alice MUST deliver WITHIN (1 DIVIDED BY 3)" ]
+      [ "  PARTY Alice DOES deliver AT 1.25" ] 2
+    short "that goes on to a breach when it is missed"
+      [ "c MEANS", "  PARTY Bob MUST NOT deliver WITHIN 1"
+      , "  HENCE (PARTY Alice MUST deliver WITHIN 0.5 LEST (PARTY Bob MUST deliver WITHIN 3 HENCE BREACH))" ]
+      [ "  PARTY Alice DOES deliver AT 1.25" ] 2
+    -- at 2, Bob's is missed already, which hides that Alice's shorter one is too
+    short "behind the breach of another"
+      [ "c MEANS", "  PARTY Bob MUST NOT deliver WITHIN 1"
+      , "  HENCE ((PARTY Bob MUST deliver WITHIN 0.5) RAND (PARTY Alice MUST deliver WITHIN 0.1))" ]
+      [ "  PARTY Alice DOES deliver AT 1.05", "  PARTY Bob DOES deliver AT 1.25" ] 3
+    it "does not call the passing of a deadline a dead end where a short duty begins then" do
+      let c = [ "c MEANS", "  PARTY Alice MUST deliver WITHIN 3"
+              , "  HENCE (PARTY Bob MUST deliver WITHIN 2 HENCE BREACH LEST (PARTY Bob MUST deliver WITHIN 0.5))"
+              , "  LEST FULFILLED" ]
+      a <- aheadOf c []
+      (fulfilled a, doomed a, length a.ahDeadEnds) `shouldBe` (Just 1, Nothing, 0)
+    it "still says that it always ends in breach where the short duty cannot help" do
+      a <- aheadOf [ "c MEANS PARTY Bob MUST NOT deliver WITHIN 1 HENCE PARTY Alice MUST deliver WITHIN 0.5 HENCE BREACH" ] []
+      (fulfilled a, doomed a) `shouldBe` (Nothing, Just [])
+
+    -- A step that leaves a choice is named by the value that was tried: of the
+    -- others, each may end elsewhere (legalese/l4-ide#1695). Here any `n` below 5
+    -- is a breach, and 5 is the one that was tried.
+    let banned = [ "c MEANS (PARTY Alice MUST pay amount WITHIN 10)"
+                 , "  RAND (PARTY Alice MUST NOT pay n PROVIDED n LESS THAN 5 WITHIN 10)" ]
+    it "names the value with which a contract can end fulfilled" do
+      txt <- textAhead banned
+      txt `shouldSatisfy` has "it can end fulfilled: Alice does pay OF 5 now (at 0), then nothing happens by 10 (the clock reaches 11)"
+      for_ [ ("5", "FULFILLED"), ("3", "BREACHED") ] \(n, end) -> do
+        kept <- textAt False 0 (module' banned [ "#TRACE c AT 0 WITH", "  PARTY Alice DOES pay " <> n <> " AT 0", "  (WAITUNTIL 11)" ])
+        kept `shouldSatisfy` has ("Standing: " <> end)
+    it "names it in the JSON too" do
+      reports <- reportsAhead 40 (module' banned ["#TRACE c AT 0 WITH"])
+      let json = Text.concat [ Text.decodeUtf8 (LazyByteString.toStrict (Aeson.encode (reportJson False r))) | r <- reports ]
+      json `shouldSatisfy` has "\"fulfilledBy\":[{\"action\":\"pay OF 5\",\"at\":0,"
+    it "names the act where the rule leaves all of it open" do
+      -- the act tried is one that the trace has
+      reports <- reportsAhead 40 (module'
+        [ "c MEANS PARTY Bob MUST deliver WITHIN 3 HENCE (PARTY Alice MUST `some act` WITHIN 3 HENCE PARTY Bob MUST deliver WITHIN 3)" ]
+        [ "#TRACE c AT 0 WITH", "  PARTY Bob DOES deliver AT 1" ])
+      map (renderReport False) reports `shouldSatisfy` all (has "it can end fulfilled: Alice does deliver now (at 1), then Bob does deliver now (at 1)")

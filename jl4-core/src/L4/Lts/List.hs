@@ -403,7 +403,12 @@ aheadLines inst a = said <> [ crowded | a.ahCrowded > 0 ]
   notFound = "no way to end fulfilled was found in " <> count a.ahLooked "situation" <> ", each act tried once, "
     <> (if a.ahPlain then "as early as it can be done" else "at once, so one that can be done only later was not seen to help")
   pathText = Text.intercalate ", then " . map stepText
-  stepText = candidateLine inst
+  stepText = candidateLine inst . replayed
+
+-- | A step of a path as it was run: where its party chooses a part of the act,
+-- with the value that was tried, since with another the path may end elsewhere.
+replayed :: Outcome -> Outcome
+replayed o = o { ocCandidate = o.ocCandidate { cdBound = Nothing } }
 
 -- | Why the contract passed an act over, in words. The classification is
 -- the what-if's ('confirmAct', read from the machine's steps); this only
@@ -878,7 +883,7 @@ aheadJson :: Ahead -> Aeson.Value
 aheadJson a = Aeson.object $
   [ "situations"      .= a.ahLooked
   , "allSituations"   .= a.ahFinished
-  , "fulfilledBy"     .= fmap (map candidateJson) a.ahFulfilled
+  , "fulfilledBy"     .= fmap (map (candidateJson . replayed)) a.ahFulfilled
   , "alwaysBreached"  .= isJust a.ahDoomed
   , "breachedBy"      .= maybe [] toList a.ahDoomed
   , "breachedOnce"    .= map (map candidateJson) a.ahDeadEnds

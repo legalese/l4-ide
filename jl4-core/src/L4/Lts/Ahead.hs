@@ -28,6 +28,7 @@ import qualified Data.Set as Set
 import Optics (cosmosOf, gplate, toListOf)
 
 import L4.Annotation (emptyAnno)
+import L4.EvaluateLazy.DeonticStep (DeonticStep (..), StepOutcome (..))
 import L4.Lts.Marking (Blame (..), Countdown (..), LiveNorm (..), NormPlacement (..))
 import L4.Lts.WhatIf hiding (Operand (Open))
 import L4.Syntax
@@ -83,7 +84,7 @@ data Situation = MkSituation
 -- | Look ahead of a trace in progress, at so many situations at most. The
 -- first is the one the caller has looked at already.
 lookAhead :: Closed -> Int -> Rig -> Trace -> EnabledSet -> IO Ahead
-lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 0 (0, 0, 0) 0 [] start.esOutcomes
+lookAhead closed most rig tr start = nearer rig tr start >>= fmap summary . visit IntMap.empty Map.empty 1 0 (0, 0, 0) 0 []
  where
   -- the queue is in the order of deadlines passed, then steps taken
   visit :: IntMap Situation -> Map (Int, Int, Int) (Int, [Outcome]) -> Int -> Int -> (Int, Int, Int) -> Int -> [Outcome] -> [Outcome] -> IO (Bool, Int, IntMap Situation)
@@ -102,7 +103,7 @@ lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 
       | otherwise -> uncurry (enabledSetUpTo closed aheadMostOwed) (after' path) >>= \case
           Nothing -> next seen queue' unused crowded
           Just (Left _) -> next seen queue' unused (crowded + 1)
-          Just (Right es) -> visit seen queue' unused crowded (missed, steps, here) before path es.esOutcomes
+          Just (Right es) -> uncurry nearer (after' path) es >>= visit seen queue' unused crowded (missed, steps, here) before path
 
   -- the trace with these steps as events, and a module that has it
   after' path =
@@ -112,6 +113,22 @@ lookAhead closed most rig tr start = summary <$> visit IntMap.empty Map.empty 1 
     MkModule a uri (MkSection sa sn saka sg decls) = rig.rigModule
     events = tr.trEvents <> [ hypotheticalExpr h | o <- path, Right h <- [o.ocCandidate.cdHypothetical] ]
     directive = Contract emptyAnno tr.trContract tr.trStart events
+
+  -- A deadline passes and the clock moves on, which can be past the whole time of
+  -- a duty that begins at that deadline: then nobody had the chance to do it. Such
+  -- a step is taken again, to a moment that no duty begun since has ended by. A
+  -- breach can hide the end of a shorter one, so that is looked at again each time,
+  -- and a step that still passes over one after so many tries says nothing.
+  nearer rig' tr' es = for es.esOutcomes (again (20 :: Int))
+   where
+    again tries o = case (o.ocCandidate.cdKind, o.ocCandidate.cdHypothetical) of
+      (TickPast d _, Right (Tick t))
+        | ended : _ <- sort [ e | Expired _ e <- map (.dsOutcome) o.ocSteps, e > d, e >= clock, e < t ] ->
+            if tries == 0
+              then pure o { ocVerdict = Untried "a duty that began when the deadline passed was over before it could be tried" }
+              else tryCandidate rig' tr' es.esPosition o.ocCandidate { cdHypothetical = Right (Tick (max clock ((d + ended) / 2))) } >>= again (tries - 1)
+      _ -> pure o
+    clock = es.esPosition.posClock
 
   summary (finished, crowded, seen) = MkAhead
     { ahLooked = IntMap.size seen

@@ -100,6 +100,12 @@ The list tries each act at once, and for other duties that is not enough: an act
 So neither is said of a contract that uses `EVERY`, `AFTER`, `BEFORE`, `ONCE`, `UNTIL`, `EXPIRES`, a deadline counted from another event, `THE TIME OF THE ACTION` or the ledger, or that continues in a contract of another file.
 That it can end fulfilled is said of any contract, because the list has run those steps.
 
+A duty that begins when a deadline passes can last less than one full step.
+The clock then takes a smaller step, such as `nothing happens by 1 (the clock reaches 1.25)`, so that this duty is tried too.
+
+Where a step leaves a [choice](#open-choices) to the party, this section names the value that was tried, such as `payment OF 20`.
+Another value may end elsewhere.
+
 ## Open choices
 
 A rule can leave part of the action to the party.
@@ -175,7 +181,7 @@ If you write a program that reads it:
 - Use `dueBy` for the deadline. It is a number, while `dueWithin` is the text of the `WITHIN` in the rule. `dueBy` is missing if there is no deadline, or if it is not known yet.
 - In `steps`, `party` is `null` until the party is worked out. Until then, `partyAsWritten` has the words of the rule.
 - An entry in `owed` with the kind `lapsed` is a missed alternative. It has a `breach` instead of a `party`, `action` and deadline. Several can share one entry, so do not count them.
-- In `ahead`, `fulfilledBy` has the steps that complete the contract, or `null`. `alwaysBreached` is `true` where it can only end in breach, and `breachedOnce` lists the steps after which it can; `false` and an empty list can also mean that this is [not known](#looking-further-ahead). `situationsNotLookedInto` is there only where a situation had more than 100 obligations in force, and counts them.
+- In `ahead`, `fulfilledBy` has the steps that complete the contract, or `null`. Where a step leaves a choice, its `action` has the value that was tried. `alwaysBreached` is `true` where it can only end in breach, and `breachedOnce` lists the steps after which it can; `false` and an empty list can also mean that this is [not known](#looking-further-ahead). `situationsNotLookedInto` is there only where a situation had more than 100 obligations in force, and counts them.
 - The same action can appear as `payment 100` and as `payment OF 100`.
 - A breach lists its failures under `names`, and `anchor` says which of them the other keys describe, counting from 0.
 - A broken prohibition has a `missed` that starts with `MUST NOT`. If the rule has its own `LEST BREACH`, there is no `missed`, only the `party` named after `BY` and the `reason` given after `BECAUSE`.
