@@ -1,0 +1,4 @@
+executing contract `c` at 10 with the following events: party `Bob` did `deliver` at -5 party `Bob` did `deliver` at 12
+`after the first event`
+`EVALTRACE` with `after the first event`, -5 and list of `EVENT` with `Bob`, `deliver` and 12
+executing contract `d` at 10 with the following events: party `Bob` did `deliver` at 12

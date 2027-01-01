@@ -1,0 +1,33 @@
+executing contract `or, then and` at 0 with the following events: `WAITUNTIL` with 11
+executing contract `and, then or` at 0 with the following events: `WAITUNTIL` with 11
+executing contract `or, then and` at 0 with the following events: `WAITUNTIL` with 2 `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract `and, then or` at 0 with the following events: `WAITUNTIL` with 2 `WAITUNTIL` with 6 `WAITUNTIL` with 11
+executing contract `both due at 5` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `both due at 5, swapped` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `miss and declared` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `declared and miss` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `kept, then R` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `kept, then R` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 10
+executing contract `kept breach and q` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `q and kept breach` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `kept breach and q` at 0 with the following events: `WAITUNTIL` with 6 `WAITUNTIL` with 10
+executing contract `may or q` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `q or may` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `may and q` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `q and may` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `whole` at 0 with the following events: `WAITUNTIL` with 200
+executing contract `p or q later` at 0 with the following events: `WAITUNTIL` with 11
+executing contract `q later or p` at 0 with the following events: `WAITUNTIL` with 11
+executing contract `p or q later` at 0 with the following events: party `R` did `z` at 6 party `R` did `z` at 11
+executing contract `q later or p` at 0 with the following events: party `R` did `z` at 6 party `R` did `z` at 11
+executing contract `p or q at once` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `q or p at once` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `alice by 8` or `bob by 5` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `bob by 5` or `alice by 8` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `carol by 9, then a breach` or `bob by 2, then a breach` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `bob by 2, then a breach` or `carol by 9, then a breach` at 0 with the following events: `WAITUNTIL` with 20
+executing contract `top` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `top or` at 0 with the following events: `WAITUNTIL` with 10
+executing contract `broken prohibition` at 0 with the following events: party `Alice` did `x` at 4 `WAITUNTIL` with 10
+executing contract `broken prohibition` at 0 with the following events: party `Alice` did `x` at 6 `WAITUNTIL` with 10
+executing contract `alice by 8` and `bob by 2, then a breach` at 0 with the following events: `WAITUNTIL` with 10

@@ -140,7 +140,8 @@ data Blame = MkBlame
   , blAction   :: !(Maybe Text)
     -- ^ what the revealing event was (a @DeadlineMissed@ names it)
   , blStamp    :: !(Maybe Rational)
-    -- ^ when; 'Nothing' for an @ExplicitBreach@, which carries no time
+    -- ^ when the revealing event happened; 'Nothing' for an
+    -- @ExplicitBreach@, whose instants are not read here
   , blObliged  :: !(Maybe Text)
     -- ^ the obligation missed, as @MUST …@
   , blSite     :: !(Maybe SrcRange)
@@ -241,7 +242,7 @@ liveObligations = \ case
 -- breach names whom its @BY@ names and its @BECAUSE@, when it has them.
 blameOf :: LayoutPrinter a => ReasonForBreach a -> Blame
 blameOf = \ case
-  DeadlineMissed evParty evAction stamp party act deadline -> MkBlame
+  DeadlineMissed evParty evAction stamp party act deadline _ -> MkBlame
     { blParty    = Just (prettyLayout party)
     , blAction   = Just (prettyLayout evAction)
     , blStamp    = Just stamp
@@ -255,7 +256,7 @@ blameOf = \ case
         , beDeadline = Just deadline, beReason = Nothing }]
     , blAnchor   = 0
     }
-  ExplicitBreach mParty mReason -> MkBlame
+  ExplicitBreach mParty mReason _ -> MkBlame
     { blParty    = prettyLayout <$> mParty
     , blAction   = Nothing
     , blStamp    = Nothing

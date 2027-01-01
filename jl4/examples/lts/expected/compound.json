@@ -1388,7 +1388,7 @@
           ],
           "operator": "or",
           "result": "breached",
-          "tieBreak": true,
+          "tieBreak": false,
           "what": "joined",
           "winner": "right"
         },
@@ -1403,14 +1403,18 @@
       {
         "breach": {
           "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
           "names": [
             {
-              "party": "Landlord",
-              "reason": "\"no repair\""
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
             }
           ],
-          "party": "Landlord",
-          "reason": "\"no repair\""
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
         },
         "event": {
           "at": 21,
@@ -1591,7 +1595,7 @@
           ],
           "operator": "or",
           "result": "breached",
-          "tieBreak": true,
+          "tieBreak": false,
           "what": "joined",
           "winner": "right"
         },
@@ -1781,7 +1785,7 @@
           ],
           "operator": "or",
           "result": "breached",
-          "tieBreak": true,
+          "tieBreak": false,
           "what": "joined",
           "winner": "right"
         },
@@ -1874,14 +1878,18 @@
       {
         "breach": {
           "anchor": 0,
+          "due": 20,
+          "missed": "MUST inspect",
           "names": [
             {
-              "party": "Landlord",
-              "reason": "\"no repair\""
+              "due": 20,
+              "missed": "MUST inspect",
+              "party": "Agent"
             }
           ],
-          "party": "Landlord",
-          "reason": "\"no repair\""
+          "party": "Agent",
+          "reason": "revealed when the clock ran on with nothing happening",
+          "seenAt": 21
         },
         "event": {
           "at": 21,
@@ -2193,7 +2201,7 @@
           ],
           "operator": "or",
           "result": "breached",
-          "tieBreak": true,
+          "tieBreak": false,
           "what": "joined",
           "winner": "right"
         },
@@ -2591,7 +2599,7 @@
           ],
           "operator": "or",
           "result": "breached",
-          "tieBreak": true,
+          "tieBreak": false,
           "what": "joined",
           "winner": "right"
         },

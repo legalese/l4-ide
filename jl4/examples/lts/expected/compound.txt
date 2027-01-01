@@ -181,7 +181,7 @@
     at 8: the clock runs to 8 with nothing happening; Landlord MUST — not this party's event; passed over
     at 8: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
-    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: breached by Landlord (decided by the second part)
 
 `either, one still live` — after 1 event, the clock stands at 11 (the #TRACE on line 113)
     WAITUNTIL OF 11
@@ -195,7 +195,7 @@
     - Agent does inspect now (at 11) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 20 (the clock reaches 21) → Landlord is in breach — "no repair"
+    - nothing happens by 20 (the clock reaches 21) → Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
 
   Next deadline: 20 (Agent: inspect)
 
@@ -206,7 +206,7 @@
     at —: BREACH declared by Tenant
     at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
-    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: breached by Landlord (decided by the second part)
     at —: either part: kept as two parts, not combined into one
 
 `either, pair first` — after 1 event, the clock stands at 11 (the #TRACE on line 116)
@@ -230,7 +230,7 @@
     at —: BREACH declared by Tenant
     at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
-    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: breached by Landlord (decided by the second part)
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
     at 11: Agent MUST — no more events; still waiting
     at —: either part: kept as two parts, not combined into one
@@ -249,7 +249,7 @@
     - Landlord does repair now (at 8) → fulfilled
 
   What would put someone in breach:
-    - nothing happens by 20 (the clock reaches 21) → Landlord is in breach — "no repair"
+    - nothing happens by 20 (the clock reaches 21) → Agent is in breach: MUST inspect was due by 20; the clock reached 21 without it
 
   What would move things along (neither ends nor breaches it):
     - nothing happens by 10 (the clock reaches 11) → then:
@@ -277,7 +277,7 @@
     at —: BREACH declared by Tenant
     at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; on to the fallback
     at —: BREACH declared by Landlord
-    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: breached by Landlord (decided by the second part)
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
     at 11: Agent MUST — no more events; still waiting
     at —: both parts together: breached by Landlord (decided by the first part)
@@ -326,7 +326,7 @@ rent ROR repairs ROR inspection — after 1 event, the clock stands at 11 (the #
   Steps, in order:
     at 0: the clock runs to 11 with nothing happening; Tenant MUST — deadline 7 passed without the act; that is a breach
     at 0: the clock runs to 11 with nothing happening; Landlord MUST — deadline 10 passed without the act; that is a breach
-    at —: either part: breached by Landlord (decided by the second part, by the tie-break rule)
+    at —: either part: breached by Landlord (decided by the second part)
     at 11: the clock runs to 11 with nothing happening; Agent MUST — not this party's event; passed over
     at 11: Agent MUST — no more events; still waiting
     at —: either part: kept as two parts, not combined into one

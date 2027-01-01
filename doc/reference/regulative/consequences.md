@@ -59,8 +59,43 @@ The last day is then day 44, whether the missed payment is noticed on day 31 or 
 - Time only moves when there is an event. To let a deadline pass with nobody acting, use [WAITUNTIL](EVENT.md#waituntil).
 - A late action can still count for the rule after `LEST`, if it is in time for that one.
 - A deadline cannot be a fixed date, such as 1 January 2026. To count from an event, put the rule after the `HENCE` of the rule for that event, as in the example.
-- A `WITHIN` below zero is a deadline that has already passed.
+- A `WITHIN` below zero is a deadline that has already passed, as [the next section](#a-rule-that-starts-after-its-deadline) says.
 - In a result, `WITHIN` shows the time that is left.
+
+### A rule that starts after its deadline
+
+A `WITHIN` can work out below zero, so that the deadline has passed before the rule starts.
+The rule fails at its deadline, or at the moment it started if that is later.
+So a rule that starts after its deadline fails when it starts, even when an event dated before the start shows the miss first.
+A performance dated before the start still fulfils it.
+The rule after its `LEST` counts from the moment of failure.
+
+Alice's rule below starts on day 10 with a deadline of day 0, so it fails on day 10.
+Bob's rule counts from day 10 and gives him until day 13.
+In the first `#TRACE`, his delivery on day 12 is in time, and the contract is fulfilled.
+In the second, Bob's act on day -5 comes first and changes nothing: the delivery on day 12 is still in time.
+
+```l4
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF pay, deliver
+
+GIVETH A DEONTIC Person Action
+`late start` MEANS
+  PARTY Alice
+  MUST pay
+  WITHIN -10
+  LEST PARTY Bob MUST deliver WITHIN 3
+
+#TRACE `late start` AT 10 WITH
+  PARTY Bob DOES deliver AT 12
+
+#TRACE `late start` AT 10 WITH
+  PARTY Bob DOES deliver AT -5
+  PARTY Bob DOES deliver AT 12
+```
+
+Before 26 December 2026 the second `#TRACE` was a breach: Alice's rule counted from its deadline, day 0, so that Bob's delivery on day 12 was late.
+A rule like this with no `LEST` ends in a breach that says when the rule started: see [A breach that came to light before it took effect](#a-breach-that-came-to-light-before-it-took-effect).
 
 ## HENCE and LEST
 
@@ -236,7 +271,7 @@ GIVETH A DEONTIC Party Action
 
 - Put each rule in brackets, also after `HENCE` or `LEST`.
 - `RAND` goes before `ROR`: `A ROR B RAND C` means `A ROR (B RAND C)`.
-- When both sides are breached, the result names one breach: the earlier one for `RAND`, the later one for `ROR`. If one event revealed both, or a side ends in a written `BREACH`, `RAND` names the left side and `ROR` the right.
+- When both sides are breached, the result names one breach. `RAND` names the failure that took effect first, and `ROR` the one that took effect last. When both took effect together, the one that came to light first is named, and if both came to light together, the left side. [Which breach a RAND or ROR names](#which-breach-a-rand-or-ror-names) has examples.
 
 ### Open duties
 
@@ -278,6 +313,257 @@ GIVETH A DEONTIC Party Action
 - Choose a unit of time that keeps the number of missed deadlines in the thousands, such as days instead of seconds. With millions, L4 can stop with a [stack overflow error](../errors/README.md#infinite-loop-detected).
 - When several rules restart each other with `RAND` or `ROR`, work out the next input the same way in all of them, such as `month + 1`. For a longer calculation, define one function and use it in every rule. Otherwise L4 can list the same duty many times, and a long `#TRACE` becomes slow.
 - The same happens when one of those rules uses `RAND` and another `ROR`. There is no way around that yet.
+
+## When a breach happened
+
+A breach has two moments: when it took effect, and when it came to light.
+
+| The breach is                    | It took effect at                                             |
+| -------------------------------- | ------------------------------------------------------------- |
+| a missed deadline                | the deadline, or the moment the rule started if that is later |
+| a broken `SHANT`                 | the act that broke it                                         |
+| a `BREACH` after `LEST`          | the moment the rule before it failed                          |
+| a `BREACH` after `HENCE`         | the moment the rule before it was complied with               |
+| a `BREACH` in the rule you trace | the start of the `#TRACE`                                     |
+
+It came to light at the time of the event that showed it.
+L4 learns that a deadline has passed from an event stamped after it.
+So a deadline of 5 that no event shows until day 10 took effect on day 5, and came to light on day 10.
+
+A result says when a missed deadline came to light, as the `at` under the event that showed it.
+Both deadlines of this example are 5, and one event at 10 shows both missed:
+
+```l4
+DECLARE Party IS ONE OF P, Q
+DECLARE Action IS ONE OF x, y
+
+GIVETH A DEONTIC Party Action
+`both due at 5` MEANS (PARTY P MUST x WITHIN 5) RAND (PARTY Q MUST y WITHIN 5)
+
+#TRACE `both due at 5` AT 0 WITH
+  WAITUNTIL 10
+```
+
+It prints:
+
+```text
+DEONTIC BREACHED:
+  party
+    NEVERMATCHESPARTY
+  who did action
+    NEVERMATCHESACT
+  at
+    10
+  surpassed the deadline of party
+    P
+  who had to do obligatory action
+    MUST x
+  before their deadline, which was at
+    5
+```
+
+Both failures took effect on day 5, and came to light together on day 10, so the result is the breach of the left side, P.
+Written the other way round, the result is Q's.
+`NEVERMATCHESPARTY` and `NEVERMATCHESACT` are how a `WAITUNTIL` event prints.
+
+### A breach that came to light before it took effect
+
+A rule that [starts after its deadline](#a-rule-that-starts-after-its-deadline) fails when it starts.
+An event stamped before the rule started can show that it missed its deadline.
+The breach then came to light before it took effect.
+
+Here Alice's rule starts on day 10 with a deadline of day 0, and an event on day 5 shows the miss:
+
+```l4
+DECLARE Person IS ONE OF Alice
+DECLARE Action IS ONE OF pay
+
+GIVETH A DEONTIC Person Action
+`pay at once` MEANS PARTY Alice MUST pay WITHIN -10
+
+#TRACE `pay at once` AT 10 WITH
+  WAITUNTIL 5
+```
+
+It prints:
+
+```text
+DEONTIC BREACHED:
+  party
+    NEVERMATCHESPARTY
+  who did action
+    NEVERMATCHESACT
+  at
+    5
+  surpassed the deadline of party
+    Alice
+  who had to do obligatory action
+    MUST pay
+  before their deadline, which was at
+    0
+  but was only entered at, and so failed at
+    10
+```
+
+The breach came to light on day 5, and took effect on day 10, when the rule started.
+The last two lines say so.
+
+### Which breach a RAND or ROR names
+
+When both sides of a `RAND` are breached, or every alternative of an `ROR`, the result is one breach.
+
+- A `RAND` is lost when its first side fails, so it took effect at the earlier moment.
+- An `ROR` is lost when its last alternative fails, so it took effect at the later moment.
+- The result is the breach of the side that fixes that moment.
+- When both sides took effect at the same moment, the one that came to light first is named.
+- Of two failures that came to light together, the left one is named, for a `RAND` and for an `ROR`. One that came to light later is named only if it took effect earlier.
+- A `BREACH` written after `LEST` comes to light when the rule before it fails, not at the event that showed that failure. For a rule that started after its deadline, that is the moment it started.
+- A `RAND` or `ROR` inside another is worked out first.
+
+In this example P misses day 1, Q day 10 and R day 5, and one event on day 12 shows all three:
+
+```l4
+DECLARE Party IS ONE OF P, Q, R
+DECLARE Action IS ONE OF x, y, z
+
+GIVETH A DEONTIC Party Action
+`three duties` MEANS
+  ((PARTY P MUST x WITHIN 1) ROR (PARTY Q MUST y WITHIN 10))
+    RAND (PARTY R MUST z WITHIN 5)
+
+#TRACE `three duties` AT 0 WITH
+  WAITUNTIL 12
+```
+
+The `ROR` is lost on day 10, when Q's deadline passes.
+P's miss on day 1 loses nothing while Q can still act.
+The `RAND` is lost on day 5, when R's deadline passes, which is before day 10.
+So the result is R's breach:
+
+```text
+DEONTIC BREACHED:
+  party
+    NEVERMATCHESPARTY
+  who did action
+    NEVERMATCHESACT
+  at
+    12
+  surpassed the deadline of party
+    R
+  who had to do obligatory action
+    MUST z
+  before their deadline, which was at
+    5
+```
+
+Two failures can take effect together and come to light at different times.
+Here the tenant's and the landlord's rules both start on day 10, after their deadlines of day 0 and day 8, so both fail on day 10.
+The event on day 5 shows that the tenant missed, and the event on day 20 that the landlord did:
+
+```l4
+DECLARE Person IS ONE OF Tenant, Landlord
+DECLARE Action IS ONE OF `give notice`, `inspect the flat`
+
+GIVEN `days left` IS A NUMBER
+GIVETH A DEONTIC Person Action
+`move out` `days left` MEANS
+  (PARTY Tenant MUST `give notice` WITHIN `days left`)
+  RAND
+  (PARTY Landlord MUST `inspect the flat` WITHIN `days left` + 8 LEST BREACH BY Landlord BECAUSE "no inspection")
+
+-- one run to day 5
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+
+-- one run to day 20
+#TRACE `move out` (0 - 10) AT 10 WITH
+  WAITUNTIL 5
+  WAITUNTIL 20
+
+-- the run to day 5, stepped on to day 20
+GIVETH A DEONTIC Person Action
+`after day 5` MEANS EVALTRACE (`move out` (0 - 10)) 10 (LIST WAITUNTIL 5)
+
+#EVAL EVALTRACE `after day 5` 5 (LIST WAITUNTIL 20)
+```
+
+The tenant's failure came to light first, so it is the result in all three runs, however the two rules are written.
+
+A `BREACH` that a rule declares is named as it is written, and it took effect at the moment that its `HENCE` or `LEST` counts from.
+Here Alice's deadline is day 8, and Bob's is day 2, with a `BREACH` after it:
+
+```l4
+DECLARE Person IS ONE OF Alice, Bob
+DECLARE Action IS ONE OF x, y
+
+GIVETH A DEONTIC Person Action
+`alice and bob` MEANS
+  (PARTY Alice MUST x WITHIN 8)
+  RAND
+  (PARTY Bob MUST y WITHIN 2 LEST BREACH BY Bob BECAUSE "late")
+
+#TRACE `alice and bob` AT 0 WITH
+  WAITUNTIL 10
+```
+
+Bob's `BREACH` took effect on day 2, when his deadline passed, so it is the result.
+Alice's deadline on day 8 does not matter:
+
+```text
+DEONTIC BREACHED:
+  BREACH
+  BY Bob
+  BECAUSE "late"
+```
+
+### A limit: a `RAND` that holds an `ROR`
+
+In one case, a run that stops early and the same run continued name different breaches.
+It needs a `RAND` with an `ROR` as one operand, and the `ROR` has lost one alternative and still has another open.
+The other operand of the `RAND` fails at a moment when the `ROR` can still fail, and the result of a `RAND` that is breached on one side does not wait for the `ROR`.
+A later event can end the `ROR` at that same moment.
+The alternative of the `ROR` that came to light first is then named, if it came to light before the other operand's failure, or together with it and to its left.
+A run that stops before that event names the other operand, and so does a run stepped on with `EVALTRACE` (see [DEONTIC](DEONTIC.md#evaluation)).
+
+In this example, all three rules start on day 10, after their deadlines of day 5 (Alice), day 2 (Bob) and day 8 (Carol), so each fails on day 10.
+The event on day 4 shows that Bob missed, and the event on day 6 that Alice did.
+Carol, the other alternative of the `ROR`, is shown missed only on day 20:
+
+```l4
+DECLARE Person IS ONE OF Alice, Bob, Carol
+DECLARE Action IS ONE OF x, y, z
+
+GIVETH A DEONTIC Person Action
+`three rules` MEANS
+  (PARTY Alice MUST x WITHIN -5)
+    RAND
+      ((PARTY Bob MUST y WITHIN -8) ROR (PARTY Carol MUST z WITHIN -2))
+
+-- the run to day 6
+#TRACE `three rules` AT 10 WITH
+  WAITUNTIL 4
+  WAITUNTIL 6
+
+-- the run to day 20
+#TRACE `three rules` AT 10 WITH
+  WAITUNTIL 4
+  WAITUNTIL 6
+  WAITUNTIL 20
+
+-- the run to day 6, stepped on to day 20
+GIVETH A DEONTIC Person Action
+`after day 6` MEANS EVALTRACE `three rules` 10 (LIST WAITUNTIL 4, WAITUNTIL 6)
+
+#EVAL EVALTRACE `after day 6` 6 (LIST WAITUNTIL 20)
+```
+
+| The events                                 | The result names       |
+| ------------------------------------------ | ---------------------- |
+| day 4 and day 6                            | Alice, who did not `x` |
+| day 4, day 6 and day 20, in one run        | Bob, who did not `y`   |
+| day 4 and day 6, then stepped on to day 20 | Alice, who did not `x` |
+
+The examples of this section and of the one on a rule that starts after its deadline are in [one file](breach-dating-example.l4).
 
 ## Related pages
 

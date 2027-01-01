@@ -11,7 +11,7 @@ deontic-breach-semantics.l4:53:1-54:17:
     BREACH
     BY Alice
     BECAUSE "missed first"
-deontic-breach-semantics.l4:69:1-70:17:
+deontic-breach-semantics.l4:70:1-71:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -25,12 +25,21 @@ deontic-breach-semantics.l4:69:1-70:17:
       MUST deliver
     before their deadline, which was at
       10
-deontic-breach-semantics.l4:72:1-73:17:
+deontic-breach-semantics.l4:73:1-74:17:
   DEONTIC BREACHED:
-    BREACH
-    BY Alice
-    BECAUSE "missed payment"
-deontic-breach-semantics.l4:97:1-99:17:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      20
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+deontic-breach-semantics.l4:99:1-101:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -44,7 +53,7 @@ deontic-breach-semantics.l4:97:1-99:17:
       MUST deliver
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:101:1-103:17:
+deontic-breach-semantics.l4:103:1-105:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -58,7 +67,7 @@ deontic-breach-semantics.l4:101:1-103:17:
       MUST deliver
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:106:1-108:17:
+deontic-breach-semantics.l4:108:1-110:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -72,7 +81,7 @@ deontic-breach-semantics.l4:106:1-108:17:
       MUST deliver
     before their deadline, which was at
       10
-deontic-breach-semantics.l4:110:1-112:17:
+deontic-breach-semantics.l4:112:1-114:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -86,7 +95,7 @@ deontic-breach-semantics.l4:110:1-112:17:
       MUST deliver
     before their deadline, which was at
       10
-deontic-breach-semantics.l4:115:1-116:17:
+deontic-breach-semantics.l4:117:1-118:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -100,35 +109,7 @@ deontic-breach-semantics.l4:115:1-116:17:
       MUST deliver
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:118:1-119:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      20
-    surpassed the deadline of party
-      Bob
-    who had to do obligatory action
-      MUST deliver
-    before their deadline, which was at
-      10
-deontic-breach-semantics.l4:122:1-123:17:
-  DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      20
-    surpassed the deadline of party
-      Bob
-    who had to do obligatory action
-      MUST deliver
-    before their deadline, which was at
-      10
-deontic-breach-semantics.l4:125:1-126:17:
+deontic-breach-semantics.l4:120:1-121:17:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -142,39 +123,58 @@ deontic-breach-semantics.l4:125:1-126:17:
       MUST deliver
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:141:1-142:17:
+deontic-breach-semantics.l4:124:1-125:17:
   DEONTIC BREACHED:
-    BREACH
-    BY Alice
-    BECAUSE "missed payment"
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      20
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
+deontic-breach-semantics.l4:127:1-128:17:
+  DEONTIC BREACHED:
+    party
+      NEVERMATCHESPARTY
+    who did action
+      NEVERMATCHESACT
+    at
+      20
+    surpassed the deadline of party
+      Bob
+    who had to do obligatory action
+      MUST deliver
+    before their deadline, which was at
+      10
 deontic-breach-semantics.l4:144:1-145:17:
   DEONTIC BREACHED:
-    party
-      NEVERMATCHESPARTY
-    who did action
-      NEVERMATCHESACT
-    at
-      20
-    surpassed the deadline of party
-      Bob
-    who had to do obligatory action
-      MUST deliver
-    before their deadline, which was at
-      10
-deontic-breach-semantics.l4:149:1-150:16:
+    BREACH
+    BY Alice
+    BECAUSE "missed payment"
+deontic-breach-semantics.l4:147:1-148:17:
+  DEONTIC BREACHED:
+    BREACH
+    BY Alice
+    BECAUSE "missed payment"
+deontic-breach-semantics.l4:152:1-153:16:
   DEONTIC BREACHED:
     BREACH
     BY Alice
     BECAUSE "missed payment"
   OR
   PARTY Bob MUST deliver WITHIN 3 HENCE FULFILLED
-deontic-breach-semantics.l4:164:1-165:30:
+deontic-breach-semantics.l4:167:1-168:30:
   FULFILLED
-deontic-breach-semantics.l4:175:1-176:30:
-  FULFILLED
-deontic-breach-semantics.l4:180:1-181:31:
+deontic-breach-semantics.l4:178:1-179:30:
   FULFILLED
 deontic-breach-semantics.l4:183:1-184:31:
+  FULFILLED
+deontic-breach-semantics.l4:186:1-187:31:
   DEONTIC BREACHED:
     party
       Bob
@@ -188,9 +188,9 @@ deontic-breach-semantics.l4:183:1-184:31:
       MUST deliver
     before their deadline, which was at
       15
-deontic-breach-semantics.l4:194:1-195:30:
-  PARTY Alice MUST pay 2 WITHIN 1 HENCE FULFILLED
 deontic-breach-semantics.l4:197:1-198:30:
+  PARTY Alice MUST pay 2 WITHIN 1 HENCE FULFILLED
+deontic-breach-semantics.l4:200:1-201:30:
   DEONTIC BREACHED:
     party
       Bob
@@ -204,7 +204,7 @@ deontic-breach-semantics.l4:197:1-198:30:
       MUST pay 2
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:209:1-212:31:
+deontic-breach-semantics.l4:212:1-215:31:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -218,26 +218,26 @@ deontic-breach-semantics.l4:209:1-212:31:
       MUST deliver
     before their deadline, which was at
       15
-deontic-breach-semantics.l4:229:1-230:34:
+deontic-breach-semantics.l4:232:1-233:34:
   FULFILLED
-deontic-breach-semantics.l4:232:1-233:36:
+deontic-breach-semantics.l4:235:1-236:36:
   DEONTIC BREACHED:
     BREACH
-deontic-breach-semantics.l4:235:1-237:36:
+deontic-breach-semantics.l4:238:1-240:36:
   DEONTIC BREACHED:
     BREACH
-deontic-breach-semantics.l4:239:1-241:36:
+deontic-breach-semantics.l4:242:1-244:36:
   DEONTIC BREACHED:
     BREACH
-deontic-breach-semantics.l4:244:1-246:34:
+deontic-breach-semantics.l4:247:1-249:34:
   FULFILLED
-deontic-breach-semantics.l4:256:1-257:30:
+deontic-breach-semantics.l4:259:1-260:30:
   FULFILLED
-deontic-breach-semantics.l4:269:1-270:32:
+deontic-breach-semantics.l4:272:1-273:32:
   FULFILLED
-deontic-breach-semantics.l4:273:1-274:14:
+deontic-breach-semantics.l4:276:1-277:14:
   PARTY Alice MUST pay 100 WITHIN 0 HENCE FULFILLED
-deontic-breach-semantics.l4:277:1-278:14:
+deontic-breach-semantics.l4:280:1-281:14:
   DEONTIC BREACHED:
     party
       NEVERMATCHESPARTY
@@ -251,7 +251,7 @@ deontic-breach-semantics.l4:277:1-278:14:
       MUST pay 100
     before their deadline, which was at
       5
-deontic-breach-semantics.l4:287:1-288:31:
+deontic-breach-semantics.l4:290:1-291:31:
   DEONTIC BREACHED:
     party
       Alice
@@ -265,9 +265,9 @@ deontic-breach-semantics.l4:287:1-288:31:
       MUST NOT smoke
     before their deadline, which was at
       30
-deontic-breach-semantics.l4:291:1-292:15:
+deontic-breach-semantics.l4:294:1-295:15:
   FULFILLED
-deontic-breach-semantics.l4:300:12-19:
+deontic-breach-semantics.l4:303:12-19:
   I found a problem while checking the definition of `pay exactly 100`:
     EXACTLY is no longer needed here, and it is being retired.
     Nothing is broken: the file still checks, runs and exports as before.
@@ -278,11 +278,11 @@ deontic-breach-semantics.l4:300:12-19:
       100
     
     in place of the EXACTLY and this rule means exactly what it means now.
-deontic-breach-semantics.l4:303:1-304:33:
+deontic-breach-semantics.l4:306:1-307:33:
   FULFILLED
-deontic-breach-semantics.l4:324:1-325:31:
+deontic-breach-semantics.l4:327:1-328:31:
   FULFILLED
-deontic-breach-semantics.l4:328:1-329:32:
+deontic-breach-semantics.l4:331:1-332:32:
   DEONTIC BREACHED:
     party
       Alice
@@ -296,22 +296,22 @@ deontic-breach-semantics.l4:328:1-329:32:
       MUST pay 50
     before their deadline, which was at
       25
-deontic-breach-semantics.l4:333:1-334:33:
+deontic-breach-semantics.l4:336:1-337:33:
   PARTY Bob MUST deliver WITHIN 10 HENCE FULFILLED
-deontic-breach-semantics.l4:342:1-343:14:
+deontic-breach-semantics.l4:345:1-346:14:
   FULFILLED
-deontic-breach-semantics.l4:353:1-354:14:
+deontic-breach-semantics.l4:356:1-357:14:
   DEONTIC BREACHED:
     BREACH
     BY Alice
     BECAUSE "permission not used"
-deontic-breach-semantics.l4:356:1-357:33:
+deontic-breach-semantics.l4:359:1-360:33:
   FULFILLED
-deontic-breach-semantics.l4:371:1-372:32:
+deontic-breach-semantics.l4:374:1-375:32:
   FULFILLED
-deontic-breach-semantics.l4:374:1-376:16:
+deontic-breach-semantics.l4:377:1-379:16:
   FULFILLED
-deontic-breach-semantics.l4:379:1-380:34:
+deontic-breach-semantics.l4:382:1-383:34:
   DEONTIC BREACHED:
     party
       Alice
@@ -325,9 +325,9 @@ deontic-breach-semantics.l4:379:1-380:34:
       MUST deliver
     before their deadline, which was at
       105
-deontic-breach-semantics.l4:389:1-390:33:
+deontic-breach-semantics.l4:392:1-393:33:
   FULFILLED
-deontic-breach-semantics.l4:400:1-402:15:
+deontic-breach-semantics.l4:403:1-405:15:
   DEONTIC BREACHED:
     party
       Alice
@@ -341,7 +341,7 @@ deontic-breach-semantics.l4:400:1-402:15:
       MUST NOT smoke
     before their deadline, which was at
       12
-deontic-breach-semantics.l4:404:1-407:15:
+deontic-breach-semantics.l4:407:1-410:15:
   DEONTIC BREACHED:
     party
       Alice
@@ -355,9 +355,9 @@ deontic-breach-semantics.l4:404:1-407:15:
       MUST NOT smoke
     before their deadline, which was at
       12
-deontic-breach-semantics.l4:421:1-422:30:
-  FULFILLED
 deontic-breach-semantics.l4:424:1-425:30:
+  FULFILLED
+deontic-breach-semantics.l4:427:1-428:30:
   DEONTIC BREACHED:
     party
       Bob
