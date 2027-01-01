@@ -131,6 +131,7 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/opened-field-collision-at-opening`   | An input opens a field name an earlier input already opens.                              |
 | `check/opened-field-collision-at-read`      | A bare field name that several opened inputs have, at the read.                          |
 | `check/opening-not-an-instant`              | The value after AFTER is neither a NUMBER nor a DATE.                                    |
+| `check/outside-meaning-not-taken`           | Beside errors: an untyped input or name of the rule kept a name. Severity Information.   |
 | `check/read-refused`                        | A norm-log read with no instant, of wrong arity, or matching no norm.                    |
 | `check/regulative-actor-mismatch`           | A party performs an action that belongs to another actor.                                |
 | `check/restated-section-binder`             | A definition's GIVEN restates a name a section GIVEN binds.                              |
@@ -151,6 +152,9 @@ Three come from the type checker instead and are errors: `check/export-assume-ar
 | `check/withal-misused`                      | WITHAL on something that is not a record whose defaults it can take.                     |
 | `check/withal-removed`                      | An error: WITHAL was removed; write out every field of the record.                       |
 | `check/duplicate-update-field`              | A BUT WITH gives one field two values.                                                   |
+| `check/duplicate-named-input`               | A WITH gives one input, or one field, two values.                                        |
+| `check/let-over-section-input`              | A LET gives a name that a section of the file has as an input.                           |
+| `check/let-over-file-definition`            | A LET gives a name that the file defines as a rule or an ASSUME.                         |
 | `check/update-base-not-record`              | A BUT WITH on a value that is not a record with one shape.                               |
 | `check/update-base-type-unknown`            | A BUT WITH on a value whose type is not yet known where it is written.                   |
 | `check/update-needs-brackets`               | Brackets are needed: a list with commas inside a field of another, or BUT WITH after OF. |
@@ -201,6 +205,7 @@ Warnings, except `lint/redundant-lang-en`, which is a hint.
 | `lint/nonassertable-not-attached`      | `parser` | `@nonassertable` attached to nothing.                                                        |
 | `lint/nonassertable-same-line`         | `parser` | `@nonassertable` on the line of the definition it marks.                                     |
 | `lint/nonassertable-superseded`        | `parser` | A `@nonassertable` that a later one supersedes.                                              |
+| `lint/list-of-bullets`                 | `check`  | `LIST` above a block of bullets: a list that holds one list.                                 |
 | `lint/not-reach-changed`               | `parser` | A NOT whose connective on a deeper line is now outside it. One release only.                 |
 | `lint/opened-field-shadows-definition` | `check`  | An opened field won a read over a definition of the same name.                               |
 | `lint/percent-reach-changed`           | `check`  | A % after a call's last input, which divided the whole call until now. One release only.     |

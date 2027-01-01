@@ -30,14 +30,42 @@ wrongNumber = dir </> "wrong-number.l4"
 wrongString = dir </> "wrong-string.l4"
 
 fixtures :: [FilePath]
-fixtures = [importer, importee, wrongNumber, wrongString]
+fixtures =
+  [importer, importee, wrongNumber, wrongString]
+    <> [ edges </> f
+       | f <- [ "unknown-answer.l4", "unknown-answer.json" ] ]
 
 -- | The first line of each result @l4 run@ prints.
 results :: String -> [String]
 results out = [ l | (prev, l) <- zip ("" : lines out) (lines out), prev == "Result:" ]
 
 spec :: FilePath -> Spec
-spec bin = tooLong bin >> decodeSpec bin
+spec bin = tooLong bin >> unknownAnswers bin >> decodeSpec bin
+
+edges :: FilePath
+edges = "tests-cli" </> "fixtures" </> "batch-edges"
+
+-- | An answer that is a fact nobody supplied, whole or inside a record or a
+-- list, is a row that waits for it, not a success (legalese/l4-ide#1605).
+unknownAnswers :: FilePath -> Spec
+unknownAnswers bin = describe "a row whose answer holds a fact nobody supplied" $ do
+  forM_ ["interest is due", "interest is due again", "the account", "the flags"] $ \export ->
+    forM_ ["ndjson", "json", "csv", "yaml"] $ \format ->
+      it ("is undetermined, names what it needs, and exits 1: " <> export <> " as " <> format) $ do
+        Output code sout serr <- runL4 bin
+          ["batch", edges </> "unknown-answer.l4", "--inputs", edges </> "unknown-answer.json", "--entrypoint", export, "--format", format]
+        code `shouldBe` ExitFailure 1
+        let out = sout <> serr
+        out `shouldSatisfy` ("undetermined" `isInfixOf`)
+        out `shouldSatisfy` ("late" `isInfixOf`)
+        out `shouldNotSatisfy` ("<assumed:" `isInfixOf`)
+        out `shouldNotSatisfy` ("success" `isInfixOf`)
+  forM_ ["interest is due at a high rate", "k is over one"] $ \export ->
+    it ("is still a success when the known side decides it: " <> export) $ do
+      Output code sout serr <- runL4 bin
+        ["batch", edges </> "unknown-answer.l4", "--inputs", edges </> "unknown-answer.json", "--entrypoint", export]
+      (code, serr) `shouldBe` (ExitSuccess, serr)
+      sout `shouldSatisfy` ("\"status\":\"success\"" `isInfixOf`)
 
 -- | A batch case is decoded by JSONDECODE, so a number in it that is too long
 -- to write out in full is refused, by a run and by @--validate-only@, which

@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. A WHERE local that is a function defined further
+-- down, so of unknown type where it is applied, still hides the top-level
+-- function of its name.
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+foo n MEANS n + 100
+
+GIVETH A NUMBER
+`r` MEANS foo 3
+    WHERE
+        foo MEANS inc2
+
+inc2 MEANS GIVEN n YIELD n + 1
+
+#EVAL `r`

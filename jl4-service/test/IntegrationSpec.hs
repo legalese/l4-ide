@@ -74,7 +74,7 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
+import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBesideRecordJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
 import TestStoreDir (withStoreDir)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
@@ -2129,13 +2129,10 @@ spec = describe "integration" do
     -- wrapper path" above.
     let uncertain = Aeson.object []
 
-    -- This pins the answer, not the wrapper's binding for the ASSUME. The
-    -- wrapper binds an ASSUME with a LET around the call, and that LET never
-    -- reaches the rule's body: the rule reads the module's own ASSUME, so
-    -- evaluation stops on it whatever the LET binds. A value supplied for an
-    -- ASSUME is ignored on this path for the same reason; that is not fixed
-    -- here. 'evaluateDirectAST' in Backend/Jl4.hs explains why the direct
-    -- path binds ASSUMEs around the inlined body instead.
+    -- The wrapper has no way to give an ASSUME a value: the rule reads the
+    -- module's own ASSUME, and evaluation stops on it. 'evaluateDirectAST' in
+    -- Backend/Jl4.hs explains why the direct path binds ASSUMEs around the
+    -- inlined body instead.
     it "refuses, naming the rule's own ASSUME, when a BOOLEAN ASSUME is left uncertain" do
       withServiceFromSources "w1-assume" [("eligible.l4", assumeBooleanJL4)] \baseUrl mgr -> do
         resp <- evalFunction baseUrl mgr "w1-assume" "eligible"
@@ -2148,10 +2145,24 @@ spec = describe "integration" do
         assertStopsOn resp "has criminal record"
         responseBody resp `shouldNotSatisfy` (BS8.isInfixOf "(not supplied)" . LBS.toStrict)
 
+    it "answers when the ASSUME does not decide the question, and names it when it does, with a {} in a record or a null in a list" do
+      withServiceFromSources "w1-assume-nested" [("eligible.l4", assumeBesideRecordJL4)] \baseUrl mgr -> do
+        let ask resident nickname scores = evalFunction baseUrl mgr "w1-assume-nested" "eligible" $ Aeson.object
+              [ "arguments" Aeson..= Aeson.object
+                  [ "person" Aeson..= Aeson.object [ "is resident" Aeson..= (resident :: Bool), "nickname" Aeson..= nickname ]
+                  , "scores" Aeson..= Aeson.toJSON (scores :: [Aeson.Value])
+                  ]
+              ]
+            shapes = [ (uncertain, [Aeson.Number 1]), (Aeson.String "Al", [Aeson.Number 1, Aeson.Null]) ]
+        for_ shapes \(nickname, scores) -> do
+          abroad <- ask False nickname scores
+          abroad `shouldCarry` Answers (Aeson.Bool False)
+          home <- ask True nickname scores
+          assertStopsOn home "has criminal record"
+
   describe "an input name that needs backticks but has no space, on the wrapper path" do
     -- The wrapper names its own variables after each input (supplied_<name>,
-    -- unwrapped_<name>, converted_<name>) and binds an ASSUME under its own
-    -- name. Each must be backticked whenever it is not a plain identifier,
+    -- unwrapped_<name>, converted_<name>). Each must be backticked whenever it is not a plain identifier,
     -- not only when it contains a space: `LET supplied_self-employed =` does
     -- not parse, so every wrapper request to such a rule failed.
     let uncertain = Aeson.object []

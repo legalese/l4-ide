@@ -158,6 +158,18 @@ spec bin = describe "l4 list-exports" $ do
     (field "value" =<< waits) `shouldBe` Nothing
     (statusOf =<< lookup "plain" (exportsOf line)) `shouldBe` Just "success"
 
+  -- The same when the answer holds the fact nobody supplied inside it, as a
+  -- field of a record or a member of a list: its JSON would have the text
+  -- <assumed:late> in the place of the field (legalese/l4-ide#1605).
+  it "lists an export whose answer holds an unsupplied fact inside a record or a list as undetermined, not as a value with a marker in it" $ do
+    (code, [line]) <- lines' bin ["undetermined.l4"]
+    code `shouldBe` ExitFailure 1
+    forM_ ["inside a record", "inside a list"] $ \name -> do
+      let e = lookup name (exportsOf line)
+      (statusOf =<< e) `shouldBe` Just "undetermined"
+      (field "needs" =<< field "undetermined" =<< e) `shouldBe` Just (Array (pure (String "late")))
+      (field "value" =<< e) `shouldBe` Nothing
+
   it "lists the other exports of a file when one export's name is ambiguous, and says why for that one" $ do
     (code, [line]) <- lines' bin ["shadowed-name.l4"]
     code `shouldBe` ExitFailure 1

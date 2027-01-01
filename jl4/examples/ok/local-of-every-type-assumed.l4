@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. Twin of local-of-every-type, the local declared with
+-- ASSUME.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH A NUMBER
+`r` MEANS foo 3
+    WHERE
+        GIVEN a IS A TYPE
+        ASSUME foo IS AN a
+
+`s` MEANS 1
+
+#EVAL `s`

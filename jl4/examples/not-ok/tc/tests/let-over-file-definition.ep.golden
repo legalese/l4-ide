@@ -1,0 +1,121 @@
+-- A LET that gives a name of its own to something this file defines is
+-- refused, as a LET over a section input is (IMPLICIT-PROPS-DESIGN section
+-- 11.13, R9: a LET shadowing a name in scope stays an error; legalese/l4-ide#1587).
+-- The rules it calls would still read the file's one.
+
+IMPORT prelude
+
+DECLARE Colour IS ONE OF Red, Green
+
+DECLARE Shop HAS `shop name` IS A STRING
+
+ASSUME `the base fee` IS A NUMBER
+
+GIVETH A NUMBER
+`the rate` MEANS 100
+
+-- over a rule of the file
+GIVETH A NUMBER
+`late fee` MEANS
+  LET `the rate` MEANS 2
+  IN  `the rate` PLUS 1
+
+-- over an ASSUMEd name
+GIVETH A NUMBER
+`assumed fee` MEANS
+  LET `the base fee` MEANS 2
+  IN  `the base fee` PLUS 1
+
+-- over a rule of a section the LET is inside
+§ `Outer`
+GIVETH A NUMBER
+`outer rate` MEANS 7
+
+§§ `Inner`
+GIVETH A NUMBER
+`inner fee` MEANS
+  LET `outer rate` MEANS 2
+  IN  `outer rate` PLUS 1
+
+-- NOT refused: a constructor or a field of the file (a LET named like a field
+-- hides nothing that a rule called from its body reads) ...
+GIVETH A NUMBER
+`constructor name` MEANS
+  LET Red MEANS 2
+  IN  Red PLUS 1
+
+GIVETH A STRING
+`field name` MEANS
+  LET `shop name` MEANS "mine"
+  IN  `shop name`
+
+-- ... a word of a mixfix rule of the file ...
+GIVEN n IS A NUMBER
+      s IS A NUMBER
+GIVETH A NUMBER
+`the day` n `days before` s MEANS s MINUS n
+
+GIVETH A NUMBER
+`mixfix word` MEANS
+  LET `the day` MEANS 10
+  IN  `the day` PLUS 1
+
+-- ... a name that the file does not define ...
+GIVETH A NUMBER
+`other fee` MEANS
+  LET surcharge MEANS 2
+  IN  `the rate` PLUS surcharge
+
+-- ... a name of the standard library (imported, not the file's) ...
+GIVETH A NUMBER
+`library name` MEANS
+  LET sum MEANS 2
+  IN  sum PLUS 1
+
+-- ... and a neighbour in the same WHERE, which is not a rule of the file.
+GIVETH A NUMBER
+`neighbour` MEANS first PLUS second
+  WHERE
+    first MEANS
+      LET second MEANS 1
+      IN  second PLUS 1
+    second MEANS 2
+
+-- Refused: a rule of another section, which every rule of the file can read ...
+§ `Elsewhere`
+GIVETH A NUMBER
+`elsewhere rate` MEANS 9
+
+§ `Somewhere else`
+GIVETH A NUMBER
+`sibling fee` MEANS
+  LET `elsewhere rate` MEANS 2
+  IN  `elsewhere rate` PLUS 1
+
+-- ... and a whole rule whose name is also a word of a mixfix rule.
+GIVETH A NUMBER
+`days before` MEANS 30
+
+GIVETH A NUMBER
+`whole rule` MEANS
+  LET `days before` MEANS 2
+  IN  `days before` PLUS 1
+
+-- ... and the AKA name of a mixfix rule, which a call reads by itself.
+GIVEN p IS A NUMBER
+      q IS A NUMBER
+GIVETH A NUMBER
+p `added to` q AKA total MEANS p PLUS q
+
+GIVETH A NUMBER
+`other name of a mixfix rule` MEANS
+  LET total MEANS 2
+  IN  total PLUS 1
+
+-- NOT refused: an ASSUMEd type has no value that the LET could differ from.
+ASSUME Thing IS A TYPE
+
+GIVETH A NUMBER
+`type name` MEANS
+  LET Thing MEANS 2
+  IN  Thing PLUS 1

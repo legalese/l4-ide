@@ -127,6 +127,8 @@ How each kind of JSON decodes:
 - A type that takes a type decodes as the type does, with what it is given in place of its parameters: with `DECLARE Box a HAS value IS AN a`, `{"value": 5}` decodes to a `Box OF NUMBER`, and with `DECLARE Pick a IS ONE OF Skip, Take HAS item IS AN a`, `"Skip"` and `{"Take": {"item": 5}}` decode to a `Pick OF NUMBER`.
 - A type declared as another name for a type (`DECLARE Year IS A NUMBER`) decodes as that type, and so does one for a MAYBE: with `DECLARE MaybeYear IS A MAYBE NUMBER`, `null` decodes to `NOTHING` and `2026` to `JUST 2026`.
 
+- A name declared for an EITHER (`DECLARE Outcome IS AN EITHER STRING Point`) decodes as the EITHER does, whether the decode is written for the name or for the EITHER spelled out: `JSONDECODE` of `{"x": 1}` is `RIGHT (Point OF 1)` for both, because the result of `JSONDECODE` is itself an `EITHER STRING`, and the text to decode is the `Point`, not another `EITHER`.
+
 ```l4
 DECLARE Person HAS
   name IS A STRING

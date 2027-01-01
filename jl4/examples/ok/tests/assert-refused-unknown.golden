@@ -1,0 +1,89 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+assert-refused-unknown.l4:12:8-9:
+  I found a problem while checking the assumption of `x`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `x`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN x IS A BOOLEAN
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+assert-refused-unknown.l4:13:8-9:
+  I found a problem while checking the assumption of `n`:
+    ASSUME is an older way of introducing a name, and it is being retired.
+    Nothing is broken: the file still checks, runs and exports as before.
+    This one leaves
+    
+      `n`
+    
+    open for somebody outside the file to supply. Say that
+    with a GIVEN indented under the heading of the section whose rules
+    read it (add a § heading if the file has none):
+    
+      § <heading>
+          GIVEN n IS A NUMBER
+    
+    (If this ASSUME instead marked a case the rules cannot answer, that is
+    REFUSE "<the reason>" -- see doc/reference/control-flow/REFUSE.md.)
+    
+    The manual explains the move: doc/reference/types/ASSUME.md.
+assert-refused-unknown.l4:16:1-18:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:17:1-40:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:18:1-22:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:21:1-29:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:22:1-29:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:23:1-35:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    n
+  but it is an assumed term.
+assert-refused-unknown.l4:24:1-27:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    n
+  but it is an assumed term.
+assert-refused-unknown.l4:27:1-30:
+  assertion failed: expected a refusal, but the expression produced a value
+assert-refused-unknown.l4:28:1-28:
+  assertion failed: expected a refusal, but the expression produced a value
+assert-refused-unknown.l4:29:1-31:
+  assertion failed: expected a refusal, but the expression produced a value
+assert-refused-unknown.l4:32:1-69:
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
+assert-refused-unknown.l4:35:1-69:
+  assertion satisfied

@@ -7,12 +7,14 @@
 -- same rows through @TODATETIME@ and @JSONDECODE@.
 module DatetimeReadSpec (spec) where
 
+import Data.Either (isRight)
+import Data.Maybe (isJust, isNothing)
 import Data.Text (Text)
 import qualified Data.Text as Text
 import Data.Time (UTCTime (..), fromGregorian, secondsToDiffTime)
 import Test.Hspec
 
-import L4.EvaluateLazy.Machine (readDatetime)
+import L4.EvaluateLazy.Machine (directDateText, directTimeText, readDatetime)
 
 -- | The instant, in UTC.
 at :: Integer -> Int -> Int -> Int -> Int -> Int -> UTCTime
@@ -132,3 +134,21 @@ spec = describe "readDatetime (card Z1b)" do
       none "2026-07-01T23:00:00+09:00[Asia/Singapore]" `shouldSatisfy` (`refusedWith` "is not the offset of Asia/Singapore")
       none "2026-07-01T23:00:00 [Asia/Singapore]" `shouldSatisfy` (`refusedWith` "Could not parse datetime string")
       none "2026-07-01T23:00:00+08:00[+08:00]" `shouldSatisfy` (`refusedWith` "is not an IANA time zone name")
+
+  describe "an offset no clock has (legalese/l4-ide#1618)" do
+    let outOfRange = ["+80:00", "+8000", "+99:99", "+14:01", "+1401", "+15:00", "-12:01", "-13:00", "-23:59", "+24:00", "+08:60", "+08:75", "+0875"]
+        inRange = ["+14:00", "+1400", "+08:00", "+00:00", "-00:00", "-12:00", "-1200", "-05:30", "+05:45"]
+    it "readDatetime refuses each, with the range" do
+      mapM_ (\ o -> none (Text.pack ("2026-01-31T10:30:00" <> o)) `shouldSatisfy` (`refusedWith` "Offsets run from -12:00 to +14:00")) outOfRange
+    it "readDatetime reads each offset a clock has" do
+      mapM_ (\ o -> none (Text.pack ("2026-01-31T10:30:00" <> o)) `shouldSatisfy` isRight) inRange
+    it "the reader of a TIME with an offset refuses what readDatetime refuses and reads what it reads" do
+      mapM_ (\ o -> directTimeText (Text.pack ("14:30:00" <> o)) `shouldSatisfy` isNothing) outOfRange
+      mapM_ (\ o -> directTimeText (Text.pack ("14:30:00" <> o)) `shouldSatisfy` isJust) inRange
+    it "the reader of a DATE with a time after it refuses what readDatetime refuses and reads what it reads" do
+      mapM_ (\ o -> directDateText (Text.pack ("2026-01-31T10:30:00" <> o)) `shouldSatisfy` isNothing) outOfRange
+      mapM_ (\ o -> directDateText (Text.pack ("2026-01-31 10:30:00" <> o)) `shouldSatisfy` isNothing) outOfRange
+      mapM_ (\ o -> directDateText (Text.pack ("2026-01-31T10:30:00" <> o)) `shouldBe` Just (fromGregorian 2026 1 31)) inRange
+    it "a TIME or a DATE with no offset is read as before" do
+      directTimeText "14:30:00" `shouldBe` directTimeText "14:30:00Z"
+      directDateText "2026-01-31T10:30:00Z" `shouldBe` Just (fromGregorian 2026 1 31)

@@ -662,11 +662,37 @@ spec = describe "REFUSE" $ do
       length outs `shouldBe` 2
       for_ outs notDecided
 
-    -- Pending: this asserts main's #762 design; the 2026-11 sync keeps unstable's (D4).
-    xit "is not satisfied by an assumed term, which is undecided, as a plain #ASSERT reports one" $ do
+    -- An unknown is no value, so the assertion cannot say whether the
+    -- expression would refuse: undecided, as a plain #ASSERT reports one, and
+    -- never "the expression produced a value" (legalese/l4-ide#1609).
+    it "is not satisfied by an assumed term, which is undecided, as a plain #ASSERT reports one" $ do
       outs <- evalAll "ASSUME `the rate` IS A NUMBER\n\n#ASSERT REFUSED `the rate`\n"
       length outs `shouldBe` 1
       for_ (map Text.strip outs) notDecided
+
+    it "is undecided for every shape of an expression that waits for an assumed term, with or without a reason" $ do
+      outs <- evalAll $ Text.unlines
+        [ "ASSUME x IS A BOOLEAN"
+        , "ASSUME n IS A NUMBER"
+        , "#ASSERT REFUSED x"
+        , "#ASSERT REFUSED x BECAUSE \"some reason\""
+        , "#ASSERT REFUSED NOT x"
+        , "#ASSERT REFUSED (x AND TRUE)"
+        , "#ASSERT REFUSED (TRUE AND x)"
+        , "#ASSERT REFUSED (x OR FALSE)"
+        , "#ASSERT REFUSED (n GREATER THAN 1)"
+        , "#ASSERT REFUSED (n PLUS 1)"
+        ]
+      length outs `shouldBe` 8
+      for_ (map Text.strip outs) notDecided
+
+    it "fails for an expression the known side of a connective decides, which is a value whatever the assumed term is" $ do
+      outs <- evalAll $ Text.unlines
+        [ "ASSUME x IS A BOOLEAN"
+        , "#ASSERT REFUSED (x AND FALSE)"
+        , "#ASSERT REFUSED (x OR TRUE)"
+        ]
+      map Text.strip outs `shouldBe` replicate 2 "assertion failed: expected a refusal, but the expression produced a value"
 
     it "takes an expression of any type, because a refusal is at any type" $ do
       outs <- outcomes

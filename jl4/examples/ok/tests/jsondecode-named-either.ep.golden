@@ -1,0 +1,76 @@
+-- JSONDECODE into an EITHER that a DECLARE names decodes as the EITHER written out does
+-- (legalese/l4-ide#1611). `GIVETH AN Outcome` and `GIVETH AN EITHER STRING Point` mean the
+-- same, so the text to decode is the Point alone, `{"x": 1}`, in both. The name was taken for the
+-- type inside the RIGHT, and the decode gave one RIGHT too many, which no WHEN RIGHT (Point n)
+-- could match.
+-- Decided by Claude 2026-12-30, pending Meng's review: this changes what such a decode gives.
+IMPORT prelude
+
+DECLARE Point HAS x IS A NUMBER
+DECLARE Outcome IS AN EITHER STRING Point
+DECLARE `Wider outcome` IS AN Outcome
+
+GIVETH AN Outcome
+`the outcome` MEANS JSONDECODE "{\"x\": 1}"
+
+GIVETH AN EITHER STRING Point
+`written out` MEANS JSONDECODE "{\"x\": 1}"
+
+GIVETH A `Wider outcome`
+`through two names` MEANS JSONDECODE "{\"x\": 1}"
+
+GIVETH A NUMBER
+answer MEANS
+  CONSIDER `the outcome`
+    WHEN RIGHT (Point n) THEN n
+    OTHERWISE 99
+
+-- the same value, and a RIGHT of a Point
+#EVAL `the outcome`
+#EVAL `written out`
+#EVAL `through two names`
+#EVAL `the outcome` EQUALS `written out`
+#EVAL answer
+
+-- a text that is not a Point is a refusal of the decode under either name
+GIVETH AN Outcome
+`not a point` MEANS JSONDECODE "{\"y\": 1}"
+
+#EVAL `not a point`
+
+-- a bare JSONDECODE passed on, as map does, reads its name through too, whether the function is
+-- named for the type or the type is written out (the first gave RIGHT NOTHING)
+GIVETH A LIST OF Outcome
+`each` MEANS map JSONDECODE (LIST "{\"x\": 1}", "{\"x\": 2}")
+
+GIVETH A FUNCTION FROM STRING TO Outcome
+`the decoder` MEANS JSONDECODE
+
+GIVETH A FUNCTION FROM STRING TO EITHER STRING Point
+`the decoder written out` MEANS JSONDECODE
+
+GIVETH A LIST OF Outcome
+`each by name` MEANS map `the decoder` (LIST "{\"x\": 1}")
+
+GIVETH A LIST OF (EITHER STRING Point)
+`each written out` MEANS map `the decoder written out` (LIST "{\"x\": 1}")
+
+#EVAL `each`
+#EVAL `each by name`
+#EVAL `each written out`
+#EVAL `the decoder` "{\"x\": 1}"
+#EVAL `the decoder written out` "{\"x\": 1}"
+
+-- the NAMED EITHER inside an EITHER keeps its own RIGHT
+DECLARE Pair HAS first IS AN Outcome
+
+GIVETH AN EITHER STRING Pair
+`inside a record` MEANS JSONDECODE "{\"first\": {\"RIGHT\": [{\"x\": 1}]}}"
+
+#EVAL `inside a record`
+
+-- JSONENCODE writes the same text under either name
+GIVETH A STRING
+`encoded` MEANS JSONENCODE `the outcome`
+
+#EVAL `encoded`

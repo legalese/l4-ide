@@ -1,0 +1,42 @@
+-- An offset that no clock has is refused, as month 13 is (legalese/l4-ide#1618).
+-- Offsets run from -12:00 to +14:00, and a minute is from 00 to 59.
+-- Before, +80:00 was read as 80 hours and moved the day by three days with no message,
+-- and +08:75 as 9 hours 15 minutes.
+-- Every reader of a DATETIME from text reads the offset the same way: TODATETIME gives
+-- NOTHING, DATETIME_FROM_TEXT and JSONDECODE stop with the message, which gives the range.
+-- Decided by Claude 2026-12-30, pending Meng's review: this refuses what was read.
+IMPORT prelude
+
+-- the ends of the range, and an offset with minutes: read
+#EVAL TODATETIME "2026-01-31T10:30:00-12:00"
+#EVAL TODATETIME "2026-01-31T10:30:00+14:00"
+#EVAL TODATETIME "2026-01-31T10:30:00+05:45"
+#EVAL TODATETIME "2026-01-31T10:30:00-0930"
+
+-- -00:00 is the offset 0, as RFC 3339 writes an offset not known
+#EVAL TODATETIME "2026-01-31T10:30:00-00:00"
+
+-- an offset outside the range: refused
+#EVAL TODATETIME "2026-01-31T10:30:00+80:00"
+#EVAL TODATETIME "2026-01-31T10:30:00+14:01"
+#EVAL TODATETIME "2026-01-31T10:30:00-12:01"
+#EVAL TODATETIME "2026-01-31T10:30:00-13:00"
+#EVAL TODATETIME "2026-01-31T10:30:00+24:00"
+
+-- minutes over 59: refused, in either spelling
+#EVAL TODATETIME "2026-01-31T10:30:00+08:75"
+#EVAL TODATETIME "2026-01-31T10:30:00+0860"
+
+-- with a fraction of a second, a space for the T, and a zone's name after
+#EVAL TODATETIME "2026-01-31T10:30:00.5+80:00"
+#EVAL TODATETIME "2026-01-31 10:30:00+80:00"
+#EVAL TODATETIME "2026-01-31T10:30:00+80:00[Asia/Singapore]"
+#EVAL TODATETIME "2026-01-31T10:30:00+14:00[Pacific/Kiritimati]"
+
+-- the other readers refuse with the message
+#EVAL DATETIME_FROM_TEXT "2026-01-31T10:30:00+14:01"
+
+GIVETH AN EITHER STRING DATETIME
+`decoded` MEANS JSONDECODE "\"2026-01-31T10:30:00-12:01\""
+
+#EVAL `decoded`

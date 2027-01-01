@@ -20,7 +20,7 @@ File: field-captured-by-nearer-name.l4
 
 File: field-captured-by-nearer-name.l4
   Hidden: no
-  Range: 24:10-24:18
+  Range: 34:34-34:42
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -31,13 +31,13 @@ File: field-captured-by-nearer-name.l4
 
     The input is declared at field-captured-by-nearer-name.l4:13:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-by-nearer-name.l4:23:7-16 answers to it.
+    where the `applicant` declared at field-captured-by-nearer-name.l4:34:15-24 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
 
 File: field-captured-by-nearer-name.l4
   Hidden: no
-  Range: 30:34-30:42
+  Range: 40:55-40:63
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -48,13 +48,13 @@ File: field-captured-by-nearer-name.l4
 
     The input is declared at field-captured-by-nearer-name.l4:13:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-by-nearer-name.l4:30:15-24 answers to it.
+    where the `applicant` declared at field-captured-by-nearer-name.l4:40:23-32 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.
 
 File: field-captured-by-nearer-name.l4
   Hidden: no
-  Range: 36:55-36:63
+  Range: 60:35-60:43
   Source: check
   Severity: DiagnosticSeverity_Error
   Code: check/opened-field-captured
@@ -65,23 +65,6 @@ File: field-captured-by-nearer-name.l4
 
     The input is declared at field-captured-by-nearer-name.l4:13:11-20 (applicant IS A Person).
     A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-by-nearer-name.l4:36:23-32 answers to it.
-    So the field of that one would be read, and the input's would not.
-    Give the two different names.
-
-File: field-captured-by-nearer-name.l4
-  Hidden: no
-  Range: 56:35-56:43
-  Source: check
-  Severity: DiagnosticSeverity_Error
-  Code: check/opened-field-captured
-  Message:
-    This name is a field of the input `applicant`, but here `applicant` is not that input:
-
-      `bankrupt`
-
-    The input is declared at field-captured-by-nearer-name.l4:13:11-20 (applicant IS A Person).
-    A bare field name stands for applicant's bankrupt, and a name is looked up where it is written,
-    where the `applicant` declared at field-captured-by-nearer-name.l4:53:1-10 answers to it.
+    where the `applicant` declared at field-captured-by-nearer-name.l4:57:1-10 answers to it.
     So the field of that one would be read, and the input's would not.
     Give the two different names.

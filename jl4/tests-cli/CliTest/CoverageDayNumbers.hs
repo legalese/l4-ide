@@ -46,7 +46,7 @@ fixtures :: [FilePath]
 fixtures = [ dir </> f | f <- sources <> goldens ]
  where
   goldens = [ "expected" </> n <> ".txt" | n <- names <> ["step-bound-drop", "step-bound-none"] ]
-  names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days" ]
+  names = [ "from-serial", "rule-around-date", "library-date", "plus-days", "days-between", "plus-months", "date-boundary", "one-date-two-paths", "own-plus-days", "own-plus-days-let" ]
   sources = [ n <> ".l4" | n <- names <> ["beyond-a-million-months", "step-bound-drop", "step-bound-guard", "step-bound-witness", "step-bound-default", "step-bound-left-out", "step-bound-hidden-guard", "step-bound-replays", "step-bound-product", "step-bound-swapped", "step-bound-range", "step-bound-modulo", "step-bound-modulo-only", "step-bound-divided", "step-bound-answers-vary", "step-bound-answers-budget", "step-bound-tiers", "step-bound-tiers-many", "step-bound-condition"] ]
 
 dir :: FilePath
@@ -86,8 +86,14 @@ spec bin = describe "l4 coverage, over a day number" $ do
   -- has its own definition lowered by its body, a local one that takes parameters or a function that a LET binds is refused by name (checked
   -- against the evaluator with the differential of the specification, 2026-12-20; decided by Claude 2026-12-20, pending Meng's review).
   describe "a file's own operator over a date and a number of days" $
-    it "reads the file's own `__PLUS__`, top-level, local or bound by LET, by its body" $ withZ3 $
+    it "reads the file's own `__PLUS__`, top-level or local, by its body" $ withZ3 $
       expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-plus-days.l4"] (dir </> "expected/own-plus-days.txt")
+
+  -- The same operator as a function that a LET binds, apart from the file that defines it at the top level, because a LET over the
+  -- name of a rule of the same file is refused by the checker (legalese/l4-ide#1587).
+  describe "a LET-bound operator over a date and a number of days" $
+    it "reads a call of a function that a LET binds, by its body" $ withZ3 $
+      expectReport bin ExitSuccess ["coverage", "--all", dir </> "own-plus-days-let.l4"] (dir </> "expected/own-plus-days-let.txt")
 
   -- The library's `Date` counts a month in closed form, so the months that once took the evaluator thousands of steps, or past
   -- its recursion depth, are now quick: a step bound that used to cut decisions short no longer does.

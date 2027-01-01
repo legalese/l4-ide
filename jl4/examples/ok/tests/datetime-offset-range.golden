@@ -1,0 +1,39 @@
+Parsing successful
+Typechecking successful
+Evaluation successful
+datetime-offset-range.l4:11:1-45:
+  JUST OF (2026-01-31T22:30:00+0000)
+datetime-offset-range.l4:12:1-45:
+  JUST OF (2026-01-30T20:30:00+0000)
+datetime-offset-range.l4:13:1-45:
+  JUST OF (2026-01-31T04:45:00+0000)
+datetime-offset-range.l4:14:1-44:
+  JUST OF (2026-01-31T20:00:00+0000)
+datetime-offset-range.l4:17:1-45:
+  JUST OF (2026-01-31T10:30:00+0000)
+datetime-offset-range.l4:20:1-45:
+  NOTHING
+datetime-offset-range.l4:21:1-45:
+  NOTHING
+datetime-offset-range.l4:22:1-45:
+  NOTHING
+datetime-offset-range.l4:23:1-45:
+  NOTHING
+datetime-offset-range.l4:24:1-45:
+  NOTHING
+datetime-offset-range.l4:27:1-45:
+  NOTHING
+datetime-offset-range.l4:28:1-44:
+  NOTHING
+datetime-offset-range.l4:31:1-47:
+  NOTHING
+datetime-offset-range.l4:32:1-45:
+  NOTHING
+datetime-offset-range.l4:33:1-61:
+  NOTHING
+datetime-offset-range.l4:34:1-65:
+  JUST OF (2026-01-31T10:30:00+1400)
+datetime-offset-range.l4:37:1-53:
+  Could not parse datetime string '2026-01-31T10:30:00+14:01': the offset +14:01 is not one that any clock has. Offsets run from -12:00 to +14:00, with minutes from 00 to 59. Write an offset such as +08:00, or Z for UTC.
+datetime-offset-range.l4:42:1-16:
+  Could not parse datetime string '2026-01-31T10:30:00-12:01': the offset -12:01 is not one that any clock has. Offsets run from -12:00 to +14:00, with minutes from 00 to 59. Write an offset such as +08:00, or Z for UTC.

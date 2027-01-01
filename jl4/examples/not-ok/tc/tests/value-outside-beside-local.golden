@@ -1,0 +1,15 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: value-outside-beside-local.l4
+  Hidden: no
+  Range: 5:11-5:16
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-a-function
+  Message:
+    You are giving 1 input to
+
+      foo (defined at value-outside-beside-local.l4:6:11-14) of type NUMBER
+
+    but it is not a function, so it takes none.

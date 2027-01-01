@@ -279,7 +279,7 @@ Every case that is run produces one line, or one item with `--format json`, `yam
 
 - `success`: the rules gave an answer.
 - `error`: the rules could not be run on the case, or raised an error. A fact is missing or `null`, a value cannot be read as the type the fact declares, a CSV line has the wrong number of cells, or the rules themselves failed (the `result` is then an object holding the message); `diagnostics` says which. The batch stops after the first such case unless you pass `--continue-on-error`; a case that goes over a time or memory limit stops it even then ([Stopping a line that runs too long](run.md#stopping-a-line-that-runs-too-long)).
-- `undetermined`: the rules need a fact the case does not supply (see [Needed the value of an assumed term](../../../reference/errors/README.md#needed-the-value-of-an-assumed-term)). The batch carries on.
+- `undetermined`: the rules need a fact the case does not supply (see [Needed the value of an assumed term](../../../reference/errors/README.md#needed-the-value-of-an-assumed-term)), or the answer holds one, as a whole, as a field of a record or as a member of a list: the `output` then names what is needed under `undetermined`, and never has the text `<assumed:late>` where a boolean, a number or a field should be. The batch carries on.
 - `refused`: the rules declined to answer this case, and `diagnostics` says why. That is an answer, not a failure, and the batch carries on. A case turned away before the rules ran is an `error`, not `refused`.
 
 The command exits with status 0 when every case was `success` or `refused`, and 1 when any case was `error` or `undetermined`, once every case that was going to run has run.

@@ -8,3 +8,18 @@
 
 @export A fact that waits on nothing
 `plain` MEANS 2
+
+-- An answer that holds a fact nobody supplied inside it, as a field of a record
+-- or a member of a list, waits for that fact as one that is the fact does
+-- (legalese/l4-ide#1605).
+DECLARE Account HAS flag IS A BOOLEAN, amount IS A NUMBER
+
+@export A record that holds a fact nobody supplied
+`inside a record` MEANS Account late 3
+  WHERE
+    ASSUME late IS A BOOLEAN
+
+@export A list that holds a fact nobody supplied
+`inside a list` MEANS LIST late, TRUE
+  WHERE
+    ASSUME late IS A BOOLEAN

@@ -1,0 +1,56 @@
+-- Field opening, old smucclaw/l4-ide#982 (legalese/l4-ide#1484): a bare field
+-- name reads the field of the input that has it, `applicant's bankrupt`, and
+-- `applicant` there is a NAME, looked up from the nearest outward. A nearer
+-- thing with the input's name used to take the read, and the rule answered
+-- from the wrong record with no message. Now the read is an error that says
+-- which nearer thing it is, and the fix is to give the two different names.
+-- (`applicant's bankrupt` says out loud whose field is meant, but it names the
+-- nearer one: it is no way to ask for the input's.)
+
+DECLARE Person HAS bankrupt IS A BOOLEAN
+
+§ `Checks`
+    GIVEN applicant IS A Person
+
+-- A `WHERE` local named like the input.
+GIVETH A BOOLEAN
+DECIDE `where local` IF NOT bankrupt
+  WHERE applicant MEANS Person WITH bankrupt IS TRUE
+
+-- A `LET` local.
+GIVETH A BOOLEAN
+DECIDE `let local` IS
+  LET applicant BE Person WITH bankrupt IS TRUE
+  IN NOT bankrupt
+
+-- A pattern variable.
+GIVETH A BOOLEAN
+DECIDE `pattern variable` IS
+  CONSIDER JUST (Person WITH bankrupt IS TRUE)
+    WHEN JUST applicant THEN NOT bankrupt
+    WHEN NOTHING THEN TRUE
+
+-- A lambda's input.
+GIVETH A BOOLEAN
+DECIDE `lambda input` IS
+  LET check BE (GIVEN applicant IS A Person YIELD NOT bankrupt)
+  IN check OF (Person WITH bankrupt IS TRUE)
+
+-- The same name read as a field of the nearer one, said out loud: no error,
+-- and the answer is the nearer one's.
+GIVETH A BOOLEAN
+DECIDE `says whose field` IF NOT applicant's bankrupt
+  WHERE applicant MEANS Person WITH bankrupt IS TRUE
+
+-- A different name for the local: no error, and the bare name is the input's.
+GIVETH A BOOLEAN
+DECIDE `other name` IF NOT bankrupt
+  WHERE other MEANS Person WITH bankrupt IS TRUE
+
+-- A definition in a section nearer than the input's, read from inside it.
+§§ `Inner`
+GIVETH A Person
+applicant MEANS Person WITH bankrupt IS TRUE
+
+GIVETH A BOOLEAN
+DECIDE `nearer definition` IF NOT bankrupt
