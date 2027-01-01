@@ -1,0 +1,12 @@
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the day number of 21 September 2026
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the day number of 21 September 2026
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the day number of 21 September 2026
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the sum of `the start` and 20
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with `days later` with 20
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with (20 days after `the start`)
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the sum of `the start` and 20
+executing contract `the sale` at `the start` with the following events: `WAITUNTIL` with the day number of 6 September 2026 party `Alice` did `pay` at the day number of 7 September 2026
+executing contract `the sale` at `the start` with the following events: party `Bob` did `deliver` at `days later` with 1 `WAITUNTIL` with the sum of `the start` and 2 `WAITUNTIL` with `days later` with 5 party `Alice` did `pay` at `days later` with 6
+`EVALTRACE` with `the sale`, `the start` and list of `WAITUNTIL` with `the start` and `WAITUNTIL` with `days later` with 20
+`EVALTRACE` with `the sale`, `the start` and `WAITUNTIL` applied to each item of list of `the start` and `days later` with 20
+`EVALTRACE` with `the sale`, `the start` and `WAITUNTIL` with `the start` followed by `EMPTY`
