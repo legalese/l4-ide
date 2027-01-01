@@ -1628,6 +1628,101 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
   }
 }
 
+// The serial number of a TIME is the fraction of the day that has gone by. The
+// answers written here are those of `l4 run`.
+{
+  const same = (name, handle, want) =>
+    eq(`${name} is ${want}`, env.__l4_rat_cmp(handle, num(want)), 0);
+  const hms = (h, m, s) => env.__l4_time_from_hms(num(h), num(m), num(s));
+  const serial = (s) => env.__l4_time_from_serial(num(s));
+  for (const [h, m, s, want] of [
+    ["12", "0", "0", "0.5"],
+    ["0", "0", "0", "0"],
+    ["8", "0", "0", "1/3"],
+    ["0", "0", "0.1", "1/864000"],
+    ["23", "59", "59.123456", "86399123456/86400000000"],
+  ])
+    same(
+      `TIME_SERIAL of ${h}:${m}:${s}`,
+      env.__l4_time_serial(hms(h, m, s)),
+      want,
+    );
+  for (const [n, want] of [
+    ["0.5", "12:00:00"],
+    ["0", "00:00:00"],
+    ["1/3", "08:00:00"],
+    ["0.999", "23:58:33"],
+  ])
+    eq(
+      `TIME_FROM_SERIAL ${n}`,
+      rt.unmarshalScalar(serial(n), "TIME").slice(0, 8),
+      want,
+    );
+  // There and back, both ways.
+  for (const [h, m, s] of [
+    ["6", "0", "0"],
+    ["10", "20", "30.5"],
+    ["23", "59", "59.999999"],
+  ])
+    eq(
+      `TIME_FROM_SERIAL (TIME_SERIAL t), t = ${h}:${m}:${s}`,
+      env.__l4_time_from_serial(env.__l4_time_serial(hms(h, m, s))),
+      hms(h, m, s),
+    );
+  for (const n of ["0.25", "1/3", "0.999"])
+    same(
+      `TIME_SERIAL (TIME_FROM_SERIAL ${n})`,
+      env.__l4_time_serial(serial(n)),
+      n,
+    );
+  // time.l4: a MINUS b is (TIME_SERIAL a MINUS TIME_SERIAL b) TIMES 86400.
+  const minus = (a, b) =>
+    env.__l4_rat_mul(
+      env.__l4_rat_sub(env.__l4_time_serial(a), env.__l4_time_serial(b)),
+      num("86400"),
+    );
+  for (const [a, b, want] of [
+    [["10", "0", "0"], ["9", "0", "0"], "3600"],
+    [["9", "0", "0"], ["10", "0", "1"], "-3601"],
+    [["23", "59", "59.5"], ["0", "0", "0.25"], "86399.25"],
+  ])
+    same(
+      `${a.join(":")} MINUS ${b.join(":")}, as time.l4 has it`,
+      minus(hms(...a), hms(...b)),
+      want,
+    );
+  // The parts of a TIME from a serial number outside the day.
+  for (const [n, h, m, s] of [
+    ["1.5", "23", "59", "43260"],
+    ["1", "23", "59", "60"],
+    ["-0.25", "-6", "0", "0"],
+    ["0.75", "18", "0", "0"],
+  ]) {
+    same(`TIME_HOUR (TIME_FROM_SERIAL ${n})`, env.__l4_time_hour(serial(n)), h);
+    same(
+      `TIME_MINUTE (TIME_FROM_SERIAL ${n})`,
+      env.__l4_time_minute(serial(n)),
+      m,
+    );
+    same(
+      `TIME_SECOND (TIME_FROM_SERIAL ${n})`,
+      env.__l4_time_second(serial(n)),
+      s,
+    );
+  }
+  same(
+    "TIME_SECOND of 1:00:00.1",
+    env.__l4_time_second(hms("1", "0", "0.1")),
+    "0.1",
+  );
+  // 12342.857142857142 seconds: a double does not keep the last of them.
+  throws(
+    "TIME_FROM_SERIAL (1/7) stops, as its last decimal places would be lost",
+    () => serial("1/7"),
+    (e) => /more decimal places/.test(e.message),
+  );
+}
+
 console.log(
   `\n${pass} passed, ${fail} failed, ${xfailPending} xfail (pending), ${xpass} XPASS`,
 );

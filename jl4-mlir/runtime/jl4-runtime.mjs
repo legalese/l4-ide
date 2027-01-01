@@ -3580,6 +3580,7 @@ export function createRuntime(opts) {
   // TIME: f64 seconds since midnight.
   // DATETIME: pointer (bit-cast to f64) to a 2-slot record
   //   [utcSeconds, tzNamePtr].
+  const PICOS_IN_A_SECOND = 10n ** 12n;
   const DATE_EPOCH_SHIFT = 4; // 1969-12-28 (Sun) to 1970-01-01 (Thu)
   // Date.UTC has a Y2K-era quirk where 0..99 silently map to 1900..1999.
   // Build via setUTCFullYear so AD years like 0001 land in the right century.
@@ -3611,6 +3612,41 @@ export function createRuntime(opts) {
     );
   }
   const timeFromHMS = (h, m, s) => h * 3600 + m * 60 + s;
+  // The seconds of a TIME as an exact number. A double keeps the seconds of a
+  // day to ten decimal places, and the shortest text that names the double is
+  // the decimal that was put in it: 3600.1 is 3600.1 and not
+  // 3600.09999999999990905.
+  const timeSeconds = (t) => ratFromDecimalString(String(Number(t)));
+  // The TIME that is so many seconds after midnight, cut to the picosecond as
+  // the interpreter cuts it. One with more decimal places than the double keeps
+  // stops the evaluation, as its last digits would be lost.
+  function timeFromSeconds(seconds, opLabel) {
+    const pico = ratFloor(ratMul(seconds, fromInt(PICOS_IN_A_SECOND)));
+    const exact = ratDiv(pico, fromInt(PICOS_IN_A_SECOND));
+    const t = ratToDouble(exact);
+    if (ratCmp(timeSeconds(t), exact) !== 0) {
+      throw new Error(
+        `${opLabel}: this TIME has more decimal places of a second than a compiled rule keeps`,
+      );
+    }
+    return t;
+  }
+  // The hour, the minute and the second of a TIME. One at or after the end of
+  // the day, which TIME_FROM_SERIAL gives for 1 or more, is 23:59 and the rest
+  // in its seconds, and one before midnight has an hour below 0, both as the
+  // interpreter has them.
+  function timeParts(t) {
+    const s = timeSeconds(t);
+    const whole = Number(ratFloor(s).num);
+    const late = whole >= 86400;
+    const hour = late ? 23 : Math.floor(whole / 3600);
+    const minute = late ? 59 : Math.floor((whole - hour * 3600) / 60);
+    return {
+      hour,
+      minute,
+      second: ratSub(s, fromInt(BigInt(hour * 3600 + minute * 60))),
+    };
+  }
   function parseTimeStr(s) {
     const m = /^(\d{1,2}):(\d{2})(?::(\d{2}(?:\.\d+)?))?/.exec(String(s));
     if (!m) return NaN;
@@ -4222,11 +4258,17 @@ export function createRuntime(opts) {
           // seconds may be fractional in jl4-core; drop to Double.
           numToF64(sH),
         ),
-      __l4_time_from_serial: (nH) => numToF64(nH),
-      __l4_time_serial: (t) => f64ToNum(Number(t)),
-      __l4_time_hour: (t) => ratFromInt(Math.floor(Number(t) / 3600)),
-      __l4_time_minute: (t) => ratFromInt(Math.floor((Number(t) % 3600) / 60)),
-      __l4_time_second: (t) => f64ToNum(Number(t) % 60),
+      // The serial number of a TIME is the fraction of the day that has gone
+      // by, as in jl4-core: 0.5 is noon.
+      __l4_time_from_serial: (nH) =>
+        timeFromSeconds(
+          ratMul(ratUnbox(nH), fromInt(86400n)),
+          "TIME_FROM_SERIAL",
+        ),
+      __l4_time_serial: (t) => ratBox(ratDiv(timeSeconds(t), fromInt(86400n))),
+      __l4_time_hour: (t) => ratFromInt(timeParts(t).hour),
+      __l4_time_minute: (t) => ratFromInt(timeParts(t).minute),
+      __l4_time_second: (t) => ratBox(timeParts(t).second),
       __l4_to_time: (sPtrF) => {
         const v = parseTimeStr(readCString(Number(f64ToU64(sPtrF))));
         return Number.isFinite(v) ? mbJustF64(v) : mbNothing();

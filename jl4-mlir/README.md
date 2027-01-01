@@ -65,9 +65,8 @@ A function the schema marks `"supported": false` is not run, and an evaluation t
 Beyond that they differ, at least in these ways (read from the source; this is not an exhaustive audit):
 
 - a successful response carries no `presumed` list, which the service's always does;
-- a `BOOLEAN` sent as `{}`, or as any other value JavaScript counts as true, such as `"no"`, reads `TRUE` (`marshalArg`), where the service takes `{}` as not known;
-- an enum value the schema does not list becomes the enum's first member, where the service refuses it;
-- a `TYPICALLY` default is not used, and `presumption` is not read: the WASM schema lists a defaulted input as required, where the service's lets a caller leave it out.
+- a `BOOLEAN` sent as `{}`, or as any other value JavaScript counts as true, such as `"no"`, reads `TRUE` (`marshalArg`), where the service takes `{}` as not known and refuses the others;
+- an enum value the schema does not list is refused with `422`, as the service refuses it, but in other words: `Parameter 'c': "Purple" is not one of Red, Green`, where the service names the type too.
 
 ### DATETIME inputs and text
 

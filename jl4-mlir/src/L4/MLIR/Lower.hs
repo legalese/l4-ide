@@ -2305,15 +2305,17 @@ operandDateTimeKind e = do
       | isTimeType t = Just SKTime
       | otherwise    = Nothing
 
--- | serial (raw f64) → rational handle, via the runtime's own bridge
--- (@__l4_date_serial@ / @__l4_time_serial@ each do @ratFromInt(Number(d))@).
+-- | DATE or TIME (raw f64) → its serial number as a rational handle, via the
+-- runtime's own bridge: @__l4_date_serial@, and @__l4_time_serial@, which is
+-- the fraction of the day that has gone by.
 serialToHandle :: SerialKind -> Value -> LowerM Value
 serialToHandle k v = emitVal $ \vid ->
   funcCall [vid] (serialBuiltin k) [v] [l4NumberType] [l4NumberType]
   where serialBuiltin SKDate = "__l4_date_serial"
         serialBuiltin SKTime = "__l4_time_serial"
 
--- | rational handle → serial (raw f64), the inverse bridge
+-- | a serial number as a rational handle → DATE or TIME (raw f64), the inverse
+-- bridge
 -- (@__l4_date_from_serial@ / @__l4_time_from_serial@).
 handleToSerial :: SerialKind -> Value -> LowerM Value
 handleToSerial k v = emitVal $ \vid ->
@@ -2582,10 +2584,11 @@ isBooleanType t = case t of
   _ -> False
 
 -- | DATE\/TIME are NUMBER-compatible in jl4-core (a date /is/ its day-serial,
--- a time /is/ its second-serial — see @libraries/daydate.l4@, which does
+-- a time /is/ a fraction of a day — see @libraries/daydate.l4@, which does
 -- @DATE PLUS NUMBER@ etc. directly). But in this backend a DATE\/TIME value
--- flows as a /raw f64 serial/ (the date intrinsics — @__l4_date_serial@,
--- @make-date@, weekday — all read\/write the bare serial), whereas the generic
+-- flows as a /raw f64/, the days of a DATE and the seconds since midnight of a
+-- TIME (the date intrinsics — @__l4_date_serial@,
+-- @make-date@, weekday — all read\/write it), whereas the generic
 -- rational ops @__l4_rat_*@ operate on rational-pool /handles/. So a DATE\/TIME
 -- operand of @MINUS@\/@PLUS@\/… must be boxed serial→handle before the op (and
 -- a DATE\/TIME /result/ unboxed handle→serial after). 'lowerRatBinop' does this
