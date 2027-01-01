@@ -134,7 +134,8 @@
       model.shownVerdict,
       model.questionsLeft,
       model.declined,
-      model.stopsAt
+      model.stopsAt,
+      model.refusesWith
     )
   })
 
