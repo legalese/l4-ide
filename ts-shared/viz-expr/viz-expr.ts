@@ -289,7 +289,8 @@ export interface UBoolVar extends IRNode {
  * about it, in words taken from the source as written, never evaluated. The leaf's value, its
  * name and its `atomId` are those of the call; the note changes only how it is drawn.
  * `items` is present when the list is written out (in the call, or in the DECIDE of a name);
- * `list` when it is a name or an expression, as written.
+ * `list` when it is a name or an expression, as written. Only the editor's ladder has it:
+ * the one in the service's query plan has the call as it prints.
  */
 export interface MemberPhrase {
   /** The first argument, as written, on one line. */
@@ -449,7 +450,7 @@ export const UBoolVar: Schema.Schema<UBoolVar> = Schema.Struct({
   expansion: Schema.optional(
     Schema.suspend((): Schema.Schema<IRExpr> => IRExpr)
   ),
-  /** See `MemberPhrase`. Optional, so a reply without it decodes as before. */
+  /** See `MemberPhrase`. Optional: most leaves have none. */
   phrase: Schema.optional(
     Schema.Struct({
       member: Schema.String,

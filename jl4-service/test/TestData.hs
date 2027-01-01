@@ -8,6 +8,7 @@ module TestData (
   constantFunction,
   constantJL4,
   qualifiesJL4,
+  watchedNamesJL4,
   recordJL4,
   maybeParamJL4,
   maybeSynonymJL4,
@@ -273,6 +274,22 @@ GIVEN walks IS A BOOLEAN
       drinks IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE compute_qualifies IF walks AND eats AND drinks
+|]
+
+-- | A rule that looks a name up in a list another rule writes out.
+watchedNamesJL4 :: Text
+watchedNamesJL4 =
+  [l4|
+IMPORT prelude
+
+GIVETH A LIST OF STRING
+DECIDE `watched names` IS LIST "Ada Example", "Bo Example"
+
+@export default may this person go ahead
+GIVEN name IS A STRING
+      `is new` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE eligible IF `is new` AND elem name `watched names`
 |]
 
 -- | A decision with TWIN atoms: one compound leaf written twice.
