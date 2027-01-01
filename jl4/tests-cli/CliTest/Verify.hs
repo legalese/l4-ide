@@ -709,6 +709,16 @@ spec bin = describe "l4 verify" $ do
         sort (nub [ (nm, k) | (nm, kinds) <- findingKinds env, k <- kinds ]) `shouldBe` sort expected
         code `shouldBe` (if null expected then ExitSuccess else ExitFailure 2)
 
+  -- Each rule of these files gives, for the inputs at the end of its file, what it
+  -- could not give if two conditions of it that are written alike were one. So a
+  -- finding on it that the table above does not have would be false.
+  describe "the rules whose like conditions have two values give what they say" $
+    forM_ evaluatedTable \(name, expected) ->
+      it (name <> ".l4") do
+        (_, env) <- jsonRun run ["run", "--json", verifyFixture name]
+        [ line | r <- arrayAt "results" env, Just value <- [stringAt "value" r], line <- take 1 (lines value) ]
+          `shouldBe` expected
+
   reportSpec bin "verify" (verifyFixture "dead-branch") "l4 verify"
 
 -- | A finding without where it is, for two rules that say the same.
@@ -745,6 +755,20 @@ comparedFindingsTable =
       , ("`may enter`", "dead-branch"), ("`may enter`", "vacuous-guard") ])
   ]
 
+-- | The results of the files whose rules have conditions written alike that have
+-- two values.
+evaluatedTable :: [(String, [String])]
+evaluatedTable =
+  [ ("clock-set-back", ["1", "1", "TRUE"])
+  , ("definition-that-calls-itself", ["5", "5", "5", "3", "14"])
+  , ("one-condition-in-two-calls", ["TRUE"])
+  , ("one-text-at-two-types", ["TRUE"])
+  , ("record-read-again", ["TRUE", "TRUE", "TRUE", "TRUE", "TRUE"])
+  , ("record-read-twice", ["33", "33", "2", "2", "FALSE", "1", "2", "1"])
+  , ("rule-that-calls-itself", ["TRUE", "TRUE", "0", "TRUE"])
+  , ("two-values-of-one-name", ["33", "33", "33", "1", "1", "TRUE", "TRUE"])
+  ]
+
 -- | Each verify fixture, with the (decision, finding kind) pairs
 -- @l4 verify --json@ reports on it.
 verifyFindingsTable :: [(String, [(String, String)])]
@@ -755,6 +779,7 @@ verifyFindingsTable =
   , ("clause-group", [])
   , ("clause-table-large", [])
   , ("clean", [])
+  , ("clock-set-back", [])
   , ("comment-in-string", [("`odd rule`", "unsat")])
   , ("constants-read-through",
       [ ("`a NOT over the constant TRUE`", "dead-branch"), ("`a NOT over the constant TRUE`", "vacuous-guard")
@@ -785,13 +810,20 @@ verifyFindingsTable =
       , ("`a name twice in an OR`", "vacuous-guard"), ("`a name twice`", "vacuous-guard")
       , ("`a parameter twice`", "vacuous-guard"), ("`both qualify`", "vacuous-guard")
       , ("`either qualifies`", "vacuous-guard"), ("`the same call twice`", "vacuous-guard") ])
+  , ("definition-that-calls-itself", [("`in one that does not`", "never-reached")])
   , ("manufactured-clauses", [])
   , ("nested", [("`the outer one`", "unsat")])
+  , ("one-condition-in-two-calls", [("`class B only`", "unsat"), ("`class D`", "vacuous-guard")])
+  , ("one-text-at-two-types", [])
+  , ("record-read-again", [])
+  , ("record-read-twice", [("`in a part of a condition, with no record`", "vacuous-guard")])
+  , ("rule-that-calls-itself", [("`counts down`", "never-reached"), ("`in the left and not in it`", "unsat")])
   , ("recursive-local-copies", [("same", "unsat")])
   , ("seam",
       [ ("`a requirement that adds nothing`", "unreachable-outcome")
       , ("`a rule that reaches nobody`", "vacuous-guard")
       , ("`everyone in scope is in breach`", "unreachable-outcome") ])
+  , ("two-values-of-one-name", [])
   , ("unfold-calls", [("`the arrow is broken`", "unsat")])
   , ("unfold-imports", [("`the arrow is broken across an import`", "unsat")])
   , ("unfold-named-calls", [("`named and negated`", "unsat")])

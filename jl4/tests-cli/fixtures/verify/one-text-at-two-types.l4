@@ -1,0 +1,36 @@
+-- JSONDECODE reads one text as the type that is asked for, so what it gives at
+-- two types is two values. The rule is TRUE for the text at the end.
+IMPORT prelude
+
+DECLARE Long HAS
+  age IS A NUMBER
+  size IS A NUMBER
+
+DECLARE Short HAS
+  age IS A NUMBER
+
+GIVEN t IS A STRING
+GIVETH A BOOLEAN
+`read in two ways` t MEANS
+      NOT JSONENCODE long EQUALS "{\"RIGHT\":[{\"age\":1}]}"
+  AND JSONENCODE short EQUALS "{\"RIGHT\":[{\"age\":1}]}"
+  WHERE
+    GIVETH AN EITHER STRING Long
+    long MEANS JSONDECODE t
+    GIVETH AN EITHER STRING Short
+    short MEANS JSONDECODE t
+
+-- never TRUE, because both read it as one type; that is not said, because a
+-- condition on JSONDECODE is taken by itself
+GIVEN t IS A STRING
+GIVETH A BOOLEAN
+`read in one way` t MEANS
+      NOT JSONENCODE one EQUALS "{\"RIGHT\":[{\"age\":1}]}"
+  AND JSONENCODE other EQUALS "{\"RIGHT\":[{\"age\":1}]}"
+  WHERE
+    GIVETH AN EITHER STRING Short
+    one MEANS JSONDECODE t
+    GIVETH AN EITHER STRING Short
+    other MEANS JSONDECODE t
+
+#EVAL `read in two ways` "{\"age\":1,\"size\":2}"

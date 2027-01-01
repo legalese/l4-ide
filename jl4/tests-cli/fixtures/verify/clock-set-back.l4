@@ -1,0 +1,43 @@
+-- Within EVAL AS OF SYSTEM TIME the day is another one, so a condition on the
+-- day is another condition there: by itself, in a rule with no inputs, and in a
+-- rule that gives a BOOLEAN. Each rule gives, for the input at the end, what it
+-- could not give if the day were one.
+IMPORT daydate
+
+TIMEZONE IS "UTC"
+
+GIVEN d IS A DATE
+GIVETH A NUMBER
+`in sight` d MEANS
+  IF TODAY AT LEAST (DATE_FROM_DMY 1 1 2020)
+  THEN `EVAL AS OF SYSTEM TIME` (DATE_FROM_DMY 1 1 2010) (IF NOT (TODAY AT LEAST (DATE_FROM_DMY 1 1 2020)) THEN 1 ELSE 2)
+  ELSE 3
+
+`since 2020` MEANS TODAY AT LEAST (DATE_FROM_DMY 1 1 2020)
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`in a rule with no inputs` n MEANS
+  IF `since 2020`
+  THEN `EVAL AS OF SYSTEM TIME` (DATE_FROM_DMY 1 1 2010) (IF NOT `since 2020` THEN 1 ELSE 2)
+  ELSE 3
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`since the year` n MEANS TODAY AT LEAST (DATE_FROM_DMY 1 1 n)
+
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`in a rule that it calls` n MEANS
+  `since the year` n AND `EVAL AS OF SYSTEM TIME` (DATE_FROM_DMY 1 1 2010) (NOT `since the year` n)
+
+-- never TRUE, because nothing sets the clock here; that is not said, because a
+-- condition on the clock is taken by itself
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`on one day` n MEANS
+  `since the year` n AND NOT `since the year` n
+
+#EVAL `in sight` (DATE_FROM_DMY 1 1 2020)
+#EVAL `in a rule with no inputs` 0
+#EVAL `in a rule that it calls` 2020
