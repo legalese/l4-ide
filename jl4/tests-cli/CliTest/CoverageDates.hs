@@ -29,7 +29,7 @@ import qualified Data.ByteString.Lazy.Char8 as BSL8
 import Data.Bits (testBit, (.|.))
 import Data.Char (isSpace)
 import Data.Foldable (toList)
-import Data.List (isInfixOf, isPrefixOf, isSuffixOf)
+import Data.List (isInfixOf, isPrefixOf)
 import qualified Data.Text as T
 import System.Exit (ExitCode (..))
 import System.FilePath ((</>))
@@ -367,10 +367,28 @@ expectReport bin want args goldenPath = do
     expectationFailure $
       "Output does not match golden " ++ goldenPath
       ++ "\n(to update: l4 " ++ unwords args ++ " > " ++ goldenPath
-      ++ ", then put $Z3_VERSION where the solver's version is and <a witness the solver found> for each line that ends (found by the solver: ...))"
+      ++ ", then put $Z3_VERSION where the solver's version is)"
       ++ "\n--- got ---\n" ++ sout ++ "\n--- golden ---\n" ++ golden ++ "\n--- stderr ---\n" ++ serr
  where
-  scrub = unlines . map scrubWitness . lines . scrubSolverVersion
-  scrubWitness l
-    | "(found by the solver: no candidate input realises this bucket)" `isSuffixOf` l = "          <a witness the solver found>"
-    | otherwise = l
+  scrub = unlines . map T.unpack . scrubWitnesses . map T.pack . lines . scrubSolverVersion
+
+-- | A report without the values that the solver chose: in the row that it found them for, in an edge that is looked for from
+-- one of them, and where a condition rests on a day that does not exist.
+scrubWitnesses :: [T.Text] -> [T.Text]
+scrubWitnesses ls = go ls
+ where
+  chosen = concat [ T.splitOn ", " (valuesIn row) | l <- ls, let (row, found) = T.breakOn " (found by the solver)" l, not (T.null found) ]
+  valuesIn l = case T.breakOnEnd "witnessed" l of
+    ("", whole) -> T.strip whole
+    (_, values) -> T.strip values
+  go [] = []
+  go (l : rest)
+    | (row, found) <- T.breakOn " (found by the solver)" l, not (T.null found) =
+        (fst (T.breakOnEnd "witnessed" row) <> "   <a witness the solver found>") : go rest
+    | (what, at) <- T.breakOn " a day that does not exist, at " l, not (T.null at) =
+        (what <> " a day that does not exist, at a value the solver found") : go rest
+    | "    the edge of " `T.isPrefixOf` l
+    , (edge, at) <- T.breakOn ", at " l
+    , any (`elem` chosen) (T.splitOn ", " (T.drop 5 at)) =
+        (edge <> ", at a value the solver found") : go (dropWhile ("      " `T.isPrefixOf`) rest)
+    | otherwise = l : go rest
