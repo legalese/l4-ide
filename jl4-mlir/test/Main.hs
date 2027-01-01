@@ -515,6 +515,24 @@ main = do
           [ "GIVEN n IS A NUMBER", "GIVETH A NUMBER", "fee n MEANS n", ""
           , "GIVEN fee IS A NUMBER", "GIVETH A NUMBER", "`compute` fee MEANS add 2", "  WHERE", "    add k MEANS k PLUS fee" ]
     , test "a declared type named Date is given back as what it is" testDeclaredDate
+    , test "a number inside JUST is compared" $
+        testComputeBody ["@__l4_rat_cmp", "-> (i1)"] [] [] $ maybeNumber "JUST 3"
+    , test "a choice inside JUST is compared" $
+        testComputeBody ["arith.constant 2.0 ", "-> (i1)"] [] []
+          [ "DECLARE Light IS ONE OF green, unlit, amber", "GIVEN m IS A MAYBE Light", "GIVETH A BOOLEAN", "`compute` m MEANS"
+          , "  CONSIDER m", "    WHEN JUST amber THEN TRUE", "    OTHERWISE FALSE" ]
+    , test "both parts of FOLLOWED BY are compared" $
+        testComputeBody ["@__l4_rat_cmp", "@__l4_str_eq", "-> (i1)"] [] []
+          [ "GIVEN xs IS A LIST OF NUMBER, s IS A LIST OF STRING", "GIVETH A BOOLEAN", "`compute` xs s MEANS"
+          , "  (CONSIDER xs WHEN 3 FOLLOWED BY r THEN TRUE OTHERWISE FALSE)", "  AND (CONSIDER s WHEN x FOLLOWED BY \"b\" FOLLOWED BY r THEN TRUE OTHERWISE FALSE)" ]
+    , test "a name inside a pattern is not compared" $
+        testComputeBody [] ["-> (i1)"] [] $ maybeNumber "JUST x"
+    , test "a sum inside a pattern is refused" $
+        testRefused "computed-expression pattern" $ "@export" : maybeNumber "JUST (1 PLUS 2)"
+    , test "a choice with a value inside a pattern is refused" $
+        testRefused "payload-carrying user constructor"
+          [ "DECLARE Shape IS ONE OF", "  Dot", "  Square HAS side IS A NUMBER", "@export", "GIVEN n IS A NUMBER", "GIVETH A BOOLEAN"
+          , "`compute` n MEANS", "  CONSIDER JUST (Square n)", "    WHEN JUST (Square 3) THEN TRUE", "    OTHERWISE FALSE" ]
     , test "unsupported helper → caller unsupported" testDiagnosticPropagatesToCaller
     , test "NUMBER == (InfoMap miss) → __l4_rat_cmp" testNumberCmpInfoMapMiss
     , test "STRING == (InfoMap miss) → __l4_str_eq"  testStringEqInfoMapMiss
@@ -2195,6 +2213,21 @@ testComputeBody wanted unwanted imports srcLines =
       pure good
     Right r -> False <$ putStrLn ("\n    the module has type errors: " <> show (length r.tcdErrors))
     Left errs -> False <$ putStrLn ("\n    the module did not check: " <> show errs)
+
+-- | An exported rule @compute@ is refused, in these words.
+testRefused :: T.Text -> [T.Text] -> IO Bool
+testRefused words_ srcLines = case schemaWithDiagnostics (T.unlines srcLines) of
+  Left errs -> False <$ putStrLn ("\n    typecheck failed: " <> show errs)
+  Right json -> do
+    let good = all (`T.isInfixOf` json) ["\"supported\":false", words_]
+    if good then pure () else putStrLn ("\n    not refused in the words " <> show words_ <> ": " <> T.unpack (T.take 600 json))
+    pure good
+
+-- | A rule that asks whether a MAYBE NUMBER matches this pattern.
+maybeNumber :: T.Text -> [T.Text]
+maybeNumber pat =
+  [ "GIVEN m IS A MAYBE NUMBER", "GIVETH A BOOLEAN", "`compute` m MEANS", "  CONSIDER m"
+  , "    WHEN " <> pat <> " THEN TRUE", "    OTHERWISE FALSE" ]
 
 -- | A record that the file declares under the name of a built-in type is given
 -- back with its fields, and a synonym of that name as the type it stands for.

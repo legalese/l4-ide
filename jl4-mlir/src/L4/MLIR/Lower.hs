@@ -2822,9 +2822,11 @@ lowerBranches scrutVal (MkBranch _ branchLhs body : rest) = do
 -- Conventions by pattern shape:
 --   * PatApp "NOTHING" []   — scrutinee is a MAYBE record (ptr→[tag,value]).
 --       Match if tag == 0.0 (i.e. unboxBoolI1 tag == false).
---   * PatApp "JUST"    [p]  — match if tag == 1.0. Bind p to slot 1.
+--   * PatApp "JUST"    [p]  — match if tag == 1.0, and slot 1 matches p.
+--                             Bind p to slot 1.
 --   * PatApp "EMPTY"   []   — scrutinee is a list ptr. Match if ptr is null.
---   * PatCons _ hd tl       — scrutinee is non-null list ptr.
+--   * PatCons _ hd tl       — scrutinee is non-null list ptr, slot 0
+--                             matches hd and slot 1 matches tl.
 --                             Bind hd=slot 0, tl=slot 1.
 --   * PatApp con []         — enum constructor: match if scrutinee == tag.
 --   * PatApp con args       — enum-with-data constructor: match the tag.
@@ -2857,8 +2859,10 @@ testPatternTy = go
           "EMPTY" -> do
             zero <- emitVal $ \vid -> arithConstantFloat vid 0.0
             emitVal $ \vid -> arithCmpf vid OEQ scrutF64 zero
+          "TRUE"  -> unboxBoolI1 scrutF64
+          "FALSE" -> enumTagCmpF64 scrutF64 0
           _ -> unsupportedMatch (unresolvedEnumReason (resolvedName con))
-    go scrutF64 _ (PatApp _ con [_]) = do
+    go scrutF64 _ (PatApp _ con [inner]) = do
       -- A user constructor reaching THIS arm binds a payload (arity 1): it
       -- is either a record constructor or an @ONE OF … HAS …@ enum-with-
       -- data variant. The construction path lowers such a constructor to a
@@ -2872,20 +2876,23 @@ testPatternTy = go
         else case builtinName con of
           "JUST" -> do
             tag <- loadSlot scrutF64 0
-            unboxBoolI1 tag
+            holds <- unboxBoolI1 tag
+            partsToo holds scrutF64 [(1, inner)]
           -- EITHER RIGHT — matches when the tag slot is 1.0 (see the LEFT/
           -- RIGHT construction in 'lowerExpr'); binds the payload in
           -- 'bindPatternTy'. Same [tag, payload] layout as MAYBE's JUST.
           "RIGHT" -> do
             tag <- loadSlot scrutF64 0
-            unboxBoolI1 tag
+            holds <- unboxBoolI1 tag
+            partsToo holds scrutF64 [(1, inner)]
           -- EITHER LEFT — matches when the tag slot is 0.0 (NOT the tag),
           -- mirroring the NOTHING test.
           "LEFT" -> do
             tag <- loadSlot scrutF64 0
             tagI1 <- unboxBoolI1 tag
             trueBit <- trueI1
-            emitVal $ \vid -> arithXori vid tagI1 trueBit
+            holds <- emitVal $ \vid -> arithXori vid tagI1 trueBit
+            partsToo holds scrutF64 [(1, inner)]
           _ -> unsupportedMatch (unresolvedEnumReason (resolvedName con))
     go _ _ (PatApp _ con _) = do
       -- Arity ≥ 2: necessarily a user constructor carrying multiple fields
@@ -2923,13 +2930,33 @@ testPatternTy = go
         [scrutF64, litF64] [l4NumberType, l4NumberType] [l4NumberType]
       one <- emitVal $ \vid -> arithConstantFloat vid 1.0
       emitVal $ \vid -> arithCmpf vid OEQ eqF one
-    go scrutF64 _ (PatCons _ _ _) = do
+    go scrutF64 _ (PatCons _ hd tl) = do
       -- List is non-null: scrutinee != 0.0
       zero <- emitVal $ \vid -> arithConstantFloat vid 0.0
-      emitVal $ \vid -> arithCmpf vid ONE scrutF64 zero
+      holds <- emitVal $ \vid -> arithCmpf vid ONE scrutF64 zero
+      partsToo holds scrutF64 [(0, hd), (1, tl)]
     go _ _ (PatExpr _ _) =
       unsupportedMatch
         "CONSIDER with a computed-expression pattern is not supported by the WASM backend"
+
+    -- | The test @holds@ of a value, and then those of its parts, each with
+    -- the slot that it is in. A part is read only where @holds@ is TRUE:
+    -- there is nothing to read in an empty list. A part that is only given a
+    -- name, or @_@, matches whatever it is.
+    partsToo holds scrutF64 parts = case [(i, p) | (i, p) <- parts, not (isName p)] of
+      [] -> pure holds
+      (i, p) : rest -> do
+        (yes, yesOps) <- collectOps $ do
+          part <- loadSlot scrutF64 i
+          partHolds <- go part l4NumberType p
+          partsToo partHolds scrutF64 rest
+        (no, noOps) <- collectOps falseI1
+        let block ops v = Region [Block 0 [] (ops ++ [scfYield [v] [IntegerType 1]])]
+        emitVal $ \vid -> scfIf [vid] holds (block yesOps yes) (block noOps no) [IntegerType 1]
+
+    isName = \case
+      PatVar _ _ -> True
+      _          -> False
 
     -- | Reason string for a constructor tag that the lowering can't
     -- resolve to a concrete enum index. Such a pattern used to always
