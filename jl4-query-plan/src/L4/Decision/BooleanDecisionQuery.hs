@@ -1,3 +1,4 @@
+{-# LANGUAGE BangPatterns #-}
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE DeriveGeneric #-}
 {-# LANGUAGE DerivingStrategies #-}
@@ -14,6 +15,9 @@ module L4.Decision.BooleanDecisionQuery (
   CompiledDecisionQuery (..),
   compileDecisionQuery,
   compileDecisionQueryWithin,
+  Limits (..),
+  noLimits,
+  planLimits,
   queryDecision,
 
   -- * Many satisfiability checks over one BDD
@@ -95,14 +99,37 @@ data Bdd = Bdd
   , nextId :: !NodeId
   , applyMemo :: Map (Op, NodeId, NodeId) NodeId
   , negMemo :: Map NodeId NodeId
-  , budget :: !Int
-    -- ^ How many nodes may be made ('compileDecisionQueryWithin'); no limit
-    -- otherwise.
+  , steps :: !Int
+    -- ^ How many pairs of nodes 'apply' has worked out so far, each of which is
+    -- an entry of 'applyMemo'.
+  , limits :: !Limits
+    -- ^ How much may be done ('compileDecisionQueryWithin'); no limit otherwise.
   , spent :: !Bool
-    -- ^ The budget ran out. From then on every operation returns at once, and
+    -- ^ A limit was reached. From then on every operation returns at once, and
     -- what the diagram says means nothing.
   }
   deriving stock (Eq, Show)
+
+-- | How much building a decision diagram may take.
+data Limits = Limits
+  { maxNodes :: !Int
+    -- ^ nodes made
+  , maxSteps :: !Int
+    -- ^ steps of joining two diagrams into one: pairs of their nodes worked out
+  }
+  deriving stock (Eq, Show)
+
+noLimits :: Limits
+noLimits = Limits {maxNodes = maxBound, maxSteps = maxBound}
+
+-- | The limits of a query plan, in the service, the web editor and the REPL. A plan
+-- reads the diagram over again for every condition, so the time of one grows with the
+-- nodes and with the conditions.
+--
+-- Assumed, not ruled: settled from timings by Claude on 2027-01-02, pending Meng's
+-- review.
+planLimits :: Limits
+planLimits = Limits {maxNodes = 100_000, maxSteps = 500_000}
 
 emptyBdd :: Bdd
 emptyBdd =
@@ -112,7 +139,8 @@ emptyBdd =
     , nextId = 2
     , applyMemo = Map.empty
     , negMemo = Map.empty
-    , budget = maxBound
+    , steps = 0
+    , limits = noLimits
     , spent = False
     }
 
@@ -125,7 +153,7 @@ mk v lo hi bdd
   | otherwise =
       case Map.lookup (v, lo, hi) bdd.uniqueTable of
         Just existing -> (existing, bdd)
-        Nothing | bdd.nextId >= bdd.budget -> (0, bdd {spent = True})
+        Nothing | bdd.nextId >= bdd.limits.maxNodes -> (0, bdd {spent = True})
         Nothing ->
           let nid = bdd.nextId
               nodes' = Map.insert nid (Branch v lo hi) bdd.nodes
@@ -172,6 +200,7 @@ apply op a b bdd
   | otherwise =
       case Map.lookup (op, a, b) bdd.applyMemo of
         Just cached -> (cached, bdd)
+        Nothing | bdd.steps >= bdd.limits.maxSteps -> (0, bdd {spent = True})
         Nothing ->
           let an = bdd.nodes Map.! a
               bn = bdd.nodes Map.! b
@@ -188,7 +217,7 @@ apply op a b bdd
               (bLo, bHi) = case bn of
                 Branch v lo hi | v == top -> (lo, hi)
                 _ -> (b, b)
-              (loRes, bdd1) = apply op aLo bLo bdd
+              (loRes, bdd1) = apply op aLo bLo bdd {steps = bdd.steps + 1}
               (hiRes, bdd2) = apply op aHi bHi bdd1
               (res, bdd3) = mk top loRes hiRes bdd2
               bdd4 = bdd3 {applyMemo = Map.insert (op, a, b) res bdd3.applyMemo}
@@ -432,16 +461,21 @@ data CompiledDecisionQuery v = CompiledDecisionQuery
   -- is read off these, not off 'roots'; without one, 'roots' are what they always
   -- were, and so is every plan.
   , overBudget :: Bool
-  -- ^ The diagram was past the budget of 'compileDecisionQueryWithin', so nothing
-  -- may be read off this. Asking builds the diagram, as far as the budget lets it.
+  -- ^ The diagram was past the limits of 'compileDecisionQueryWithin', so there is
+  -- none here, and nothing may be read off this.
   }
 
 compileDecisionQuery :: (Ord v) => [v] -> BoolExpr v -> CompiledDecisionQuery v
-compileDecisionQuery = compileDecisionQueryWithin maxBound
+compileDecisionQuery = compileDecisionQueryWithin noLimits
 
--- | 'compileDecisionQuery', giving up once the diagram has this many nodes
+-- | 'compileDecisionQuery', giving up once the diagram is past one of the limits
 -- ('overBudget'). The size of a diagram depends on the order of the variables as well
--- as on their number.
+-- as on their number. So there is a limit on its size and one on the steps of building
+-- it.
+--
+-- Evaluating the result builds the diagram. What is kept is the diagram alone, or, past
+-- a limit, only the fact that it was: whoever keeps the result and asks again is
+-- answered at once.
 --
 -- The parts of an AND or an OR are joined from the last to the first ('lastFirst').
 -- There is one diagram for a rule and an order of its variables, so this changes
@@ -449,10 +483,10 @@ compileDecisionQuery = compileDecisionQueryWithin maxBound
 -- the order in which the rule names them, and a part joined in front of the rest then
 -- leaves the nodes of the rest as they are. Joined behind, it makes them all again: an
 -- OR of 300 conditions made some 45,000 nodes for a diagram of 300.
-compileDecisionQueryWithin :: (Ord v) => Int -> [v] -> BoolExpr v -> CompiledDecisionQuery v
-compileDecisionQueryWithin nodeBudget order expr =
+compileDecisionQueryWithin :: (Ord v) => Limits -> [v] -> BoolExpr v -> CompiledDecisionQuery v
+compileDecisionQueryWithin within order expr =
   let vToIdx = Map.fromList (zip order [0 ..])
-      (fnRoot, bdd0) = compile vToIdx (lastFirst expr) emptyBdd {budget = nodeBudget}
+      (fnRoot, bdd0) = compile vToIdx (lastFirst expr) emptyBdd {limits = within}
       -- Compile the seam's two sides as roots of their own. Recompiling them is
       -- near-free — the diagram is hash-consed, so every node comes straight back out
       -- of the unique table — and it buys us the one thing `fnRoot` threw away.
@@ -473,16 +507,23 @@ compileDecisionQueryWithin nodeBudget order expr =
                   _ -> (Nothing, bddL)
              in (Just (LazyRoots fnLazy seamLazy), bddS)
         | otherwise = (Nothing, bdd1)
-   in CompiledDecisionQuery
-        { varOrder = order
-        , vToIdx
-        , idxToV = Map.fromList (zip [0 ..] order)
-        , roots = Roots fnRoot seamRoots
-        , -- What a plan makes from here on is not held to the budget of the build.
-          bdd = bdd2 {budget = maxBound}
-        , lazyRoots
-        , overBudget = bdd2.spent
-        }
+      compiled =
+        CompiledDecisionQuery
+          { varOrder = order
+          , vToIdx
+          , idxToV = Map.fromList (zip [0 ..] order)
+          , roots = Roots fnRoot seamRoots
+          , bdd = emptyBdd
+          , lazyRoots
+          , overBudget = False
+          }
+   in if bdd2.spent
+        then compiled {roots = Roots 0 Nothing, lazyRoots = Nothing, overBudget = True}
+        else
+          -- What a plan makes from here on is not held to the limits of the build,
+          -- and does not read what the build remembered.
+          let !kept = bdd2 {limits = noLimits, applyMemo = Map.empty, negMemo = Map.empty}
+           in compiled {bdd = kept}
  where
   lastFirst :: BoolExpr v -> BoolExpr v
   lastFirst = \case

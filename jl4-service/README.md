@@ -980,7 +980,7 @@ The service enforces several resource limits to protect against abuse:
 - **File count**: Upload rejected with `400` if zip contains more than `--max-file-count` entries.
 - **Deployment count**: New deployment rejected with `400` if `--max-deployments` is reached.
 - **Ladder size**: `query-plan` and `ladder` return `400` if the decision's ladder diagram exceeds `--max-ladder-nodes`. This bounds a _response_, not a runtime, which is why no timeout covers it on `ladder`. A rule is drawn as it is written, so its ladder is mostly as large as its text, but each row of an `IF`, a `BRANCH` or a `CONSIDER` is drawn with the conditions of the rows before it: a `BRANCH` of a hundred rows is past the default, and a condition that is itself an `IF` is drawn twice. The default is far above any diagram a person could read and far below the pathological cases; raise it if a legitimate model meets it. The check short-circuits, so an oversized decision is refused in milliseconds rather than measured at length.
-- **Query plan size**: `query-plan` returns `400` if working out which conditions settle the answer takes a decision diagram past a fixed limit. That can happen to a rule whose ladder is small, when it names its conditions in an unlucky order; `ladder` still draws it. Split the decision into named sub-decisions to get a plan.
+- **Query plan size**: `query-plan` returns `400` if working out which conditions settle the answer takes a decision diagram past a fixed limit on its size or on the steps of building it. That can happen to a rule whose ladder is small, when it names its conditions in an unlucky order; `ladder` still draws it. Split the decision into named sub-decisions to get a plan.
 
 ### What the limits do not cover yet
 

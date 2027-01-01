@@ -95,7 +95,10 @@ data CachedDecisionQuery = CachedDecisionQuery
   { varLabelByUnique :: !(Map Int Text)
   , varDepsByUnique :: !(IntMap IntSet)
   , varInputRefsByUnique :: !(IntMap (Set InputRef))
-  , compiled :: !(BDQ.CompiledDecisionQuery Int)
+  , compiled :: BDQ.CompiledDecisionQuery Int
+    -- ^ The decision diagram, and whether it is past its limits. Not strict: it is
+    -- built when it is first read, so the service's ladder route, which keeps one of
+    -- these and reads only the drawing, never builds it.
   , priorsByUnique :: !(Map Int Double)
     -- ^ Per-atom prior @P(atom = TRUE)@ from boolean @TYPICALLY@ defaults, keyed
     -- by atom unique. Absent atoms are prior-free (0.5). Feeds the info-gain

@@ -194,7 +194,7 @@ decisionQueryCacheKey funName sourceText =
 --
 -- Nor does either bound the decision diagram, whose size depends on the order in
 -- which the rule names its conditions as well as on their number. It is built when a
--- plan first reads it, and has a budget of its own ('planNodeBudget').
+-- plan first reads it, and has limits of its own ('BDQ.planLimits').
 buildDecisionQueryCacheFromCompiled ::
   (MonadError ServerError m) =>
   Int ->
@@ -249,7 +249,7 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       -- that has one is declined by the query-plan route before a plan is
       -- built from this, so the marks are read by no plan.
       refusals = LadderViz.getRefusingAtoms vizState
-      bddCompiled = BDQ.compileDecisionQueryWithin planNodeBudget order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
+      bddCompiled = BDQ.compileDecisionQueryWithin BDQ.planLimits order (BDQ.refusing (Set.fromList (IntMap.keys refusals)) boolExpr)
       deps = LadderViz.getAtomDeps vizState
       inputRefs = LadderViz.getAtomInputRefs vizState
 
@@ -296,14 +296,9 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       , paramSchema = parametersFromDecideWithErrors resolvedModule decide []
       }
 
--- | How many nodes the decision diagram of a plan may have. A plan reads the
--- diagram over again for every condition, so the time of one grows with both.
-planNodeBudget :: Int
-planNodeBudget = 100_000
-
--- | Is the rule's decision diagram past 'planNodeBudget', so that no plan can be
--- made? Asking builds the diagram, so ask under a time limit. The ladder of such a
--- rule is drawn all the same.
+-- | Is the rule's decision diagram past the limits of a plan ('BDQ.planLimits'), so
+-- that no plan can be made? Asking builds the diagram the first time, so ask under a
+-- time limit. The ladder of such a rule is drawn all the same.
 planTooLarge :: CachedDecisionQuery -> Bool
 planTooLarge cached = cached.core.compiled.overBudget
 
