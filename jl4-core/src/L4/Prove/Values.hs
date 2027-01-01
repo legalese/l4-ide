@@ -303,13 +303,14 @@ nearerYears zone vs = case [ y | all (inZone zone) vs, day <- concatMap datesIn 
   later by day = let (y, m, d) = Time.toGregorian day in calendarDay (y + by) (toInteger m) (toInteger d)
 
 -- | Each date, moment, time of day and number in a value, as the whole value with
--- that one so many steps later or more: days, seconds, or 1. The dates come
--- first, the latest before the others.
-movable :: Maybe Text -> Expr Resolved -> [(Down (Maybe Time.Day), Integer -> Maybe (Expr Resolved))]
+-- that one so many steps later or more: days, seconds, or 1; and for a date or a
+-- moment, its day and how many steps a day is. In the order of those the dates
+-- come first, the latest before the others.
+movable :: Maybe Text -> Expr Resolved -> [(Down (Maybe (Time.Day, Integer)), Integer -> Maybe (Expr Resolved))]
 movable zone x = case x of
-  DateValue day -> [(Down (Just day), \n -> dateValue (serialOfDay day + n) <$ guard (abs n < 1000000))]
+  DateValue day -> [(Down (Just (day, 1)), \n -> dateValue (serialOfDay day + n) <$ guard (abs n < 1000000))]
   App _ f [DateValue day, _, _] | getUnique f == getUnique TC.datetimeFromDTZRef, Just now <- momentOf x ->
-    [(Down (Just day), \n -> momentValue zone (serialOfTime now + fromInteger n / 86400))]
+    [(Down (Just (day, 86400)), \n -> momentValue zone (serialOfTime now + fromInteger n / 86400))]
   App _ f [Lit _ (NumericLit _ h), Lit _ (NumericLit _ m), Lit _ (NumericLit _ s)] | getUnique f == getUnique TC.timeFromHMSRef ->
     [(Down Nothing, \n -> timeValue (h * 3600 + m * 60 + s + fromInteger n))]
   Lit _ (NumericLit _ k) -> [(Down Nothing, Just . numeral . (k +) . fromInteger)]
