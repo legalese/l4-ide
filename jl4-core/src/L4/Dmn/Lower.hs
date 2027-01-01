@@ -393,6 +393,10 @@ data TableCtx = MkTableCtx
   , tcUri          :: !NormalizedUri
   , tcLibrary      :: !(NormalizedUri -> Maybe Text)
     -- ^ 'dloLibraryModule', for the provenance tests ('fromPrelude')
+  , tcStops        :: !(Expr Resolved -> Bool)
+    -- ^ can evaluating this stop in L4 (a division by what may be zero, or a
+    -- call of a rule that holds one)? KIE evaluates every column before it
+    -- looks at a row, so such a column must carry what L4 asks before it.
   }
 
 -- | Enough to satisfy 'rowsToDmn' standing alone. Knows no constructors, so a
@@ -413,6 +417,7 @@ defaultTableCtx = MkTableCtx
   , tcSubst        = Map.empty
   , tcUri          = toNormalizedUri (Uri "")
   , tcLibrary      = embeddedLibraryModule
+  , tcStops        = not . null . A.stopSites A.noStopFacts
   }
 
 -- | The typechecker's answer to "what type is this expression?", bundled — the
@@ -816,7 +821,7 @@ rowsToDmnWith ctx = rowsToDmnWith' ctx [] []
 -- flatten. Both are reported, not silently absorbed.
 rowsToDmnWith'
   :: TableCtx -> [Text] -> [Expr Resolved] -> GuardedRows -> Either FidelityLoss DecisionTable
-rowsToDmnWith' ctx inlined cappedBodies rows = do
+rowsToDmnWith' ctx inlined cappedBodies rows0 = do
   -- A DMN input expression is evaluated ONCE for the whole table and then tested
   -- by every rule, whereas BRANCH short-circuits. Tabulating an effectful guard
   -- would therefore change how often the effect runs. (GUARDED-ROWS.md §6.)
@@ -829,9 +834,13 @@ rowsToDmnWith' ctx inlined cappedBodies rows = do
  where
   bodies = map snd rows.grRows <> maybeToList rows.grOtherwise
 
-  decomposed  = map (decomposeGuard ctx . fst) rows.grRows
+  -- A row whose conditions contradict each other is the arm nobody can
+  -- reach: it is left out, and what it says is never asked.
+  (decomposed, live) =
+    unzip [(cs, row) | (Just cs, row) <- zip (decomposeRows ctx (map fst rows0.grRows)) rows0.grRows]
+  rows        = rows0 { grRows = live }
   columnCells = orderedColumns decomposed
-  columnKeys  = map (.cellKey) columnCells
+  columnKeys  = map columnKey columnCells
   columns     = zipWith (mkColumn ctx) [1 :: Int ..] columnCells
 
   -- Note what does NOT happen here: a row whose body is FALSE is kept. The
@@ -842,7 +851,7 @@ rowsToDmnWith' ctx inlined cappedBodies rows = do
     [ [ maybe TestAny (.cellTest) (findCell key row) | key <- columnKeys ]
     | row <- decomposed
     ]
-  findCell key row = listToMaybe [c | c <- row, c.cellKey == key]
+  findCell key row = listToMaybe [c | c <- row, columnKey c == key]
 
   policy = if rows.grDisjoint && rulesPairwiseDisjoint ruleCells then HitUnique else HitFirst
 
@@ -921,29 +930,98 @@ data Cell = MkCell
   , cellTest     :: !UnaryTest
   , cellFallback :: !Bool             -- ^ did we have to demote it to a boolean column?
   , cellNote     :: !Bool             -- ^ ...and is that worth reporting?
+  , cellAsked    :: ![Asked]
+    -- ^ what L4 asks before it evaluates the subject, in that order. Empty
+    -- unless the subject can stop ('tcStops').
   }
 
--- | Split a guard into conjuncts and classify each one.
---
--- Two conjuncts of one row landing on the same column is a real possibility
--- (@income AT LEAST 100 AND income LESS THAN 200@) and a DMN cell is a
--- /disjunctive/ list, so they cannot simply both be written there. Where they
--- form an interval we merge them into one; otherwise the later one is demoted to
--- its own boolean column, which is verbose but says the same thing.
-decomposeGuard :: TableCtx -> Expr Resolved -> [Cell]
-decomposeGuard ctx = foldl' add [] . filter (not . isInert) . conjuncts
- where
-  add acc conj =
-    let cell = classify ctx conj
-    in case break (\c -> c.cellKey == cell.cellKey) acc of
-      (_, [])             -> acc <> [cell]
-      (before, c : after) -> case mergeTests c.cellTest cell.cellTest of
-        Just merged -> before <> [c { cellTest = merged }] <> after
-        Nothing     -> acc <> [fallbackCell conj]
+-- | One condition on the way to a subject.
+data Asked
+  = Held !(Expr Resolved)
+    -- ^ this had to be true
+  | Failed ![Expr Resolved]
+    -- ^ an earlier arm asked these together, and it was not taken
+  deriving stock (Eq, Ord, Show)
 
-  -- An Inert node is grammatical scaffolding that evaluates to its context's
-  -- identity; in a conjunction that is TRUE, so it constrains nothing. The words
-  -- are not lost: the rule's description carries the guard's full source text.
+-- | The identity of a column: its subject, and what is asked before it.
+columnKey :: Cell -> (Expr Resolved, [Asked])
+columnKey c = (c.cellKey, map clearAsked c.cellAsked)
+
+clearAsked :: Asked -> Asked
+clearAsked = \case
+  Held e    -> Held (clearAnno e)
+  Failed es -> Failed (map clearAnno es)
+
+-- | Decompose the guards of a table's rows, in order; 'Nothing' for a row that
+-- can never hold.
+--
+-- Two conditions of one row on one subject are BOTH kept: joined into one test
+-- where the two have a joint form, and otherwise the second gets a column of
+-- its own. If they contradict each other the row goes.
+--
+-- A subject that can stop is given what L4 asks before it ('cellAsked'). A
+-- later row that asks the same subject shares the column where its own
+-- conditions include those of the column: L4 has then evaluated the subject by
+-- the time the later row asks.
+decomposeRows :: TableCtx -> [Expr Resolved] -> [Maybe [Cell]]
+decomposeRows ctx = go [] []
+ where
+  go _ _ [] = []
+  go before known (g : gs) =
+    let ps = filter (not . isInert) (conjuncts g)
+    in case foldM (add before known) [] (zip (inits ps) ps) of
+         Nothing    -> Nothing : go before known gs
+         Just cells -> Just cells : go (before <> [ps]) (known <> cells) gs
+
+  add before known acc (prefix, conj) = place True (classify ctx conj)
+   where
+    place again cell =
+      case break (\c -> c.cellKey == cell.cellKey) acc of
+        (_, [])             -> Just (acc <> [cell { cellAsked = askedOf cell }])
+        (earlier, c : after)
+          | testsDisjoint c.cellTest cell.cellTest -> Nothing
+          | Just merged <- mergeTests c.cellTest cell.cellTest ->
+              Just (earlier <> [c { cellTest = merged }] <> after)
+          | again     -> place False (fallbackCell conj)
+          | otherwise -> Just acc  -- unreachable: two boolean tests are equal or disjoint
+    askedOf cell
+      | not (ctx.tcStops cell.cellSubject) = []
+      | otherwise =
+          let asked = askedBefore before prefix
+              new   = Set.fromList (map clearAsked asked)
+          in fromMaybe asked . listToMaybe $
+               [ k.cellAsked
+               | k <- known
+               , k.cellKey == cell.cellKey
+               , Set.isSubsetOf (Set.fromList (map clearAsked k.cellAsked)) new
+               ]
+
+  -- What L4 has asked when it gets to the conjunct after @prefix@: each
+  -- earlier row was not taken, and the conjuncts of the prefix hold. An
+  -- earlier row that begins with the same conjuncts (the arms of one inner
+  -- IF) fails by the rest of it, and is asked after them.
+  askedBefore before prefix = nubOrdOn clearAsked . map unNegated $
+    concat
+      [ [Failed rest | (n, rest) <- failures, n == k] <> [Held p | p <- take 1 (drop k prefix)]
+      | k <- [0 .. length prefix]
+      ]
+   where
+    failures =
+      [ (n, rest)
+      | ps <- before
+      , let n = length (takeWhile id (zipWith (\a b -> clearAnno a == clearAnno b) ps prefix))
+      , let rest = drop n ps
+      , not (or [contradict a b | a <- rest, b <- prefix])
+      ]
+    contradict a b =
+      let ca = classify ctx a
+          cb = classify ctx b
+      in ca.cellKey == cb.cellKey && testsDisjoint ca.cellTest cb.cellTest
+    unNegated = \case
+      Held (Not _ e)     -> Failed [e]
+      Failed [Not _ e]   -> Held e
+      asked              -> asked
+
   isInert = \case
     Inert {} -> True
     _        -> False
@@ -977,6 +1055,7 @@ classify ctx e = case e of
     , cellTest     = t
     , cellFallback = fb
     , cellNote     = note
+    , cellAsked    = []
     }
 
 -- | The always-correct answer: the conjunct becomes its own boolean column with
@@ -989,6 +1068,7 @@ fallbackCell e = MkCell
   , cellTest     = TestEq (VBool True)
   , cellFallback = True
   , cellNote     = isCompound e
+  , cellAsked    = []
   }
 
 isCompound :: Expr Resolved -> Bool
@@ -1423,8 +1503,8 @@ orderedColumns rows = go Set.empty [c | row <- rows, c <- row]
  where
   go _ [] = []
   go seen (c : cs)
-    | Set.member c.cellKey seen = go seen cs
-    | otherwise                 = c : go (Set.insert c.cellKey seen) cs
+    | Set.member (columnKey c) seen = go seen cs
+    | otherwise                     = c : go (Set.insert (columnKey c) seen) cs
 
 -- | The column, and — from the same walk of the subject's type — its domain
 -- (§3.1). One classification answers both, which is what keeps a column's
@@ -1434,12 +1514,26 @@ mkColumn :: TableCtx -> Int -> Cell -> InputColumn
 mkColumn ctx i c = MkInputColumn
   { icId     = ctx.tcIdPrefix <> "_i" <> tshow i
   , icLabel  = oneLine (prettyLayout c.cellSubject)
-  , icExpr   = renderFeelIn ctx.tcNames ctx.tcConstructors (oracleOf ctx) c.cellSubject
+  , icExpr   = snd (foldr askFirst (False, render c.cellSubject) c.cellAsked)
   , icType   = ty
   , icValues = dom
   }
  where
   (ty, dom, _) = oracleClassify (oracleOf ctx) c.cellSubject
+  render = renderFeelIn ctx.tcNames ctx.tcConstructors (oracleOf ctx)
+  -- FEEL's @if@ evaluates only the branch it takes, and both engines stop at
+  -- the first false operand of @and@ (measured 2027-01-01).
+  askFirst asked (nested, inner) = case asked of
+    Held e    -> branch e (if nested then "(" <> inner.feText <> ")" else inner.feText) "null"
+    Failed [] -> (False, MkFeelExpr "null" FullFeel)
+    Failed (e : es) -> branch (foldl' (And emptyAnno) e es) "null" inner.feText
+   where
+    branch cond yes no =
+      let c' = render cond
+      in ( True
+         , MkFeelExpr ("if " <> c'.feText <> " then " <> yes <> " else " <> no)
+             (maximum [FullFeel, c'.feFragment, inner.feFragment])
+         )
 
 -- | When L4's own type is opaque to FEEL, fall back to what the cells say.
 typeFromCells :: [UnaryTest] -> DmnType
@@ -1489,35 +1583,84 @@ isNumericText t =
 -- the interval is non-empty; anything else returns 'Nothing' and the caller
 -- falls back to a separate column.
 mergeTests :: UnaryTest -> UnaryTest -> Maybe UnaryTest
-mergeTests a b = case (a, b) of
-  (TestCmp OpGeq lo, TestCmp OpLeq hi) -> range True lo hi True
-  (TestCmp OpGeq lo, TestCmp OpLt  hi) -> range True lo hi False
-  (TestCmp OpGt  lo, TestCmp OpLeq hi) -> range False lo hi True
-  (TestCmp OpGt  lo, TestCmp OpLt  hi) -> range False lo hi False
-  (TestCmp OpLeq _, TestCmp OpGeq _)   -> mergeTests b a
-  (TestCmp OpLt  _, TestCmp OpGeq _)   -> mergeTests b a
-  (TestCmp OpLeq _, TestCmp OpGt  _)   -> mergeTests b a
-  (TestCmp OpLt  _, TestCmp OpGt  _)   -> mergeTests b a
-  _                                    -> Nothing
+mergeTests a b
+  | implies a b = Just a
+  | implies b a = Just b
+  | otherwise = case (a, b) of
+      (TestOneOf ts, _) | Just t <- keep ts b -> Just t
+      (_, TestOneOf ts) | Just t <- keep ts a -> Just t
+      _ -> case (limits a, limits b) of
+        (Just (lo1, hi1), Just (lo2, hi2)) ->
+          range (tightest OpGt lo1 lo2) (tightest OpLt hi1 hi2)
+        _ -> Nothing
  where
-  range lc lo hi hc = case (lo, hi) of
-    (VNum x, VNum y)   | x <= y -> Just (TestRange lc lo hi hc)
-    -- The same merge on the DATE axis, which is what turns an inline law-time
-    -- window (`RULES EFFECTIVE DATE AT LEAST d1 AND AT MOST d2`) into one
-    -- interval cell rather than two boolean columns.
-    (VDate x, VDate y) | x <= y -> Just (TestRange lc lo hi hc)
-    _                           -> Nothing
+  -- The listed values that the other test lets through, when it decides each.
+  keep ts u =
+    let rest = [t | t <- ts, not (testsDisjoint t u)]
+    in if all (`implies` u) rest
+         then case rest of
+                []  -> Nothing
+                [t] -> Just t
+                _   -> Just (TestOneOf rest)
+         else Nothing
 
--- | Can no input satisfy both cells? Sound but incomplete: a 'False' costs only
--- a hit-policy downgrade, never correctness.
+  limits = \case
+    TestCmp op v | op `elem` [OpGt, OpGeq] -> Just (Just (op, v), Nothing)
+                 | otherwise               -> Just (Nothing, Just (op, v))
+    r@TestRange {} -> case rangeBounds r of
+      [lo, hi] -> Just (Just lo, Just hi)
+      _        -> Nothing
+    _ -> Nothing
+
+  tightest _ Nothing y = y
+  tightest _ x Nothing = x
+  tightest _ (Just x) (Just y)
+    | implies (uncurry TestCmp x) (uncurry TestCmp y) = Just x
+    | otherwise                                       = Just y
+
+  range (Just (o1, lo)) (Just (o2, hi)) = case (lo, hi) of
+    (VNum x, VNum y)   | x <= y -> Just (TestRange (o1 == OpGeq) lo hi (o2 == OpLeq))
+    (VDate x, VDate y) | x <= y -> Just (TestRange (o1 == OpGeq) lo hi (o2 == OpLeq))
+    _                           -> Nothing
+  range _ _ = Nothing
+
+-- | Does every value that passes the first test pass the second? 'False' also
+-- where this cannot tell.
+implies :: UnaryTest -> UnaryTest -> Bool
+implies a b
+  | a == b = True
+  | otherwise = case (a, b) of
+      (TestOneOf ts, _)           -> all (`implies` b) ts
+      (_, TestOneOf ts)           -> any (implies a) ts
+      (_, TestNot t)              -> testsDisjoint a t
+      (TestEq x, TestCmp op v)    -> satisfies x op v == Just True
+      (TestEq x, TestRange {})    -> and [satisfies x op v == Just True | (op, v) <- rangeBounds b]
+      (TestCmp o v, TestCmp p w)  -> tighter o v p w
+      (TestRange {}, TestCmp p w) -> or [tighter o v p w | (o, v) <- rangeBounds a]
+      (TestRange {}, TestRange {}) -> and [implies a (TestCmp p w) | (p, w) <- rangeBounds b]
+      _                           -> False
+ where
+  tighter o v p w = case (o, p) of
+    (OpGt,  OpGt)  -> le w v
+    (OpGt,  OpGeq) -> le w v
+    (OpGeq, OpGeq) -> le w v
+    (OpGeq, OpGt)  -> lt w v
+    (OpLt,  OpLt)  -> le v w
+    (OpLt,  OpLeq) -> le v w
+    (OpLeq, OpLeq) -> le v w
+    (OpLeq, OpLt)  -> lt v w
+    _              -> False
+  le x y = satisfies x OpLeq y == Just True
+  lt x y = satisfies x OpLt  y == Just True
+
 testsDisjoint :: UnaryTest -> UnaryTest -> Bool
 testsDisjoint a b = case (a, b) of
   (TestAny, _)                   -> False
   (_, TestAny)                   -> False
   (TestOneOf ts, u)              -> all (`testsDisjoint` u) ts
   (u, TestOneOf ts)              -> all (testsDisjoint u) ts
-  (TestNot x, y)                 -> x == y
-  (x, TestNot y)                 -> x == y
+  (TestNot x, y)                 -> implies y x
+  (x, TestNot y)                 -> implies x y
   (TestEq x, TestEq y)           -> x /= y
   (TestEq x, TestCmp op v)       -> refutes x op v
   (TestCmp op v, TestEq x)       -> refutes x op v
@@ -1830,6 +1973,7 @@ datedTable ctx refs ranges rows arms oth lawRef inlined = table
     , cellTest     = t
     , cellFallback = False
     , cellNote     = False
+    , cellAsked    = []
     }
 
   decomposed  = [[cellOf t] | t <- tests]
@@ -4388,6 +4532,11 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   preparedBody d =
     let caramelised = carameliseExpr (view decideBody d)
     in either (const caramelised) fst (peelLocals caramelised)
+
+  -- Which decides can stop (a division by what may be zero, or a MODULO, that
+  -- no condition on the way to it rules out), and where; closed under calls.
+  stopFacts :: A.StopFacts
+  stopFacts = A.stopFactsOf [(getUnique (decideResolved d), preparedBody d) | d <- decides]
 
   isBkmDecide d = Set.member (getUnique (decideResolved d)) bkmCandidateSet
 
@@ -7133,6 +7282,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
       , tcSubst        = opts.dloSubstitution
       , tcUri          = uri
       , tcLibrary      = opts.dloLibraryModule
+      , tcStops        = not . null . A.stopSites stopFacts
       }
 
     subExprs = toListOf (cosmosOf (gplate @(Expr Resolved))) body
