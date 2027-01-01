@@ -60,7 +60,10 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
   - `main` (#1640), and ours before 2027-01-02: a click makes `REFUSE "not modelled"` true, and the rule `Holds`; the server knows which boxes refuse (`getRefusingAtoms`) and does not say.
     Ours now sends them (`refusals`, below), and `takesValue` in `ladder-core` says which boxes can be answered: no refusal, no constant, no plain words.
     L4 reads from left to right, so `REFUSE "x" OR a` refuses whatever `a` is, and `a OR REFUSE "x"` holds when `a` does; `stopsFor` follows that order and gives the reason, and `verdictFor` says `Undetermined` there.
-  - A call with inputs of a rule that always refuses, and a comparison with a refusal inside it, are still boxes that can be answered.
+  - Still boxes that can be answered: a call with inputs of a rule that refuses, a comparison with a refusal inside it, a `CONSIDER` that names what is in a value (`WHEN JUST x`, drawn as one box) with a refusal in it, and a rule or a `WHERE` definition that refuses on only some paths.
+    The last, left unanswered, does not hold the verdict back either: `` `the exemption applies` b OR c `` with `c` TRUE is `Holds`, though L4 refuses if the first rule does.
+  - A row whose answer is FALSE has no branch of its own, and a refusal in its condition is drawn only where a later row has another answer (`guardedToLadder` in `L4.Viz.GuardedRows`).
+  - The web editor draws one module, so there an imported name that always refuses, `TBD` among them, is a box that can be answered too.
 - B3. `NOT` is a small circle after the box, where the answer turns: a FALSE box lets the wire through.
   A negated group has a dashed frame too.
 - B4. A call of another rule is one box.
@@ -80,10 +83,11 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 
 `{"verDocId", "funDecl": {"name", "params", "body"}}`, where `body` is made of `And`, `Or`, `Not`, `Implies`, boxes (`UBoolVar`, or `App` for a call with only BOOLEAN inputs), `TrueE`, `FalseE`, plain words (`InertE`) and, on `main`, `Consider`.
 The query plan takes the `atomId`s as names of answers.
-Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, or the bare name of a rule that always refuses.
+Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, or the bare name of a rule that always refuses, of this module or, in the service and the language server, of an import (`TBD`).
 `unique` is the `name.unique` of the box; the field is left out when there is none.
 A result that is no BOOLEAN gets 400, and so do more than 10,000 nodes (`--max-ladder-nodes`), or 300 boxes for a rule in `DECIDE` clauses; outlasting `--eval-timeout` gets 500.
-The query plan alone also gets 400 when its decision diagram is past 100,000 nodes (`planNodeBudget`); the ladder is still drawn.
+The query plan alone also gets 400 when its decision diagram is past 100,000 nodes, or past 500,000 steps of joining its parts (`planLimits`, assumed and not ruled); the ladder is still drawn.
+The web editor's planner and the REPL's have the same limits and plan from the rule as written too.
 
 ### Who decided, and what it needs
 
