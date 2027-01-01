@@ -1677,7 +1677,8 @@ secondSolverSpec bin = describe "a second solver (smucclaw/l4-ide#1098)" $ do
     withStubSolvers
       [ ("z3", unknownReply)
       , ("cvc5", Says "sat\n((l4_x (root-obj (+ (^ x 2) (- 2)) 1)) (l4.defined true) (l4.goal false))" 0) ] \_ env -> do
-      Output code sout _ <- run env [secondFailsFixture]
+      -- (a claim that is TRUE at every value tried: one that is not is refuted there)
+      Output code sout _ <- run env [secondHoldsFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 6 sout `shouldBe` "unknown"
       unwords (rowFor 6 sout) `shouldSatisfy` ("model value not a rational" `isInfixOf`)
