@@ -244,7 +244,8 @@ Every reply is JSON and says whether it `applied` anything.
 `503` applied nothing: the evaluator could not decide, a limit stopped the request, every one of the ledger's slots was taken, or the store could not be opened.
 A retry with the same `idempotencyKey` is always safe; if the row was written before the reply was lost, the retry reads it back.
 The contract's source is the one `.l4` file of the deployment that no other `.l4` file imports, and a deployment with two such files is refused with `422`.
-A contract that has a period in days, weeks, months or years anywhere in it, or in a rule that it uses, is refused with `422` when the instance is made, because such a period is counted from a day and the ledger clock is a number; the reply names the rule and the line (legalese/l4-ide#1639).
+A contract that has a period in days, weeks, months or years in one of its limits of time, or in one of a rule that it uses, is refused with `422` when the instance is made, because such a period is counted from a day and the ledger clock is a number; the reply names the rule and the line (legalese/l4-ide#1639).
+A contract with a limit that names a day (`BEFORE`, `AFTER`, `WITHIN n OF`, `AFTER n OF` or `EXPIRES ON` a date) is refused in the same way, because on that clock a duty due before a day in 2090 was in breach at its first event, and a ban until that day was over at once.
 The ledger clock is whole seconds since the Unix epoch, and what one unit of a contract's time is against wall time is not decided, so a contract written against another unit or epoch runs with every deadline shifted, and nothing says so.
 Each request runs under `--eval-timeout` and the ledger's own allocation limit, `--ledger-max-eval-memory-mb`.
 

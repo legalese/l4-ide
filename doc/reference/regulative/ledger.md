@@ -187,16 +187,16 @@ Every reply from these routes is JavaScript Object Notation (JSON), and every on
 A `false` can still follow tick rows that the same call appended; they are listed under `ticks`, and "Due ticks survive a refusal" under [Silent](#silent) says what to read.
 Every reply also says which store answered (`store`), and the in-memory store adds a `warning`.
 
-| HTTP status              | `result`                   | `applied` | What it means                                                                                                                  |
-| ------------------------ | -------------------------- | --------- | ------------------------------------------------------------------------------------------------------------------------------ |
-| `200` (`201` for create) | `appended`                 | `true`    | The act is now row `seq`. The row's `verdict` says what the rule made of it, and `commits` what it did to the official record. |
-| `422`                    | `refused`                  | `false`   | The proposal cannot be an event of this contract, or is malformed. `because` says how.                                         |
-| `422`                    | `not applied`              | `false`   | The deployment failed to compile, or has no single contract file to run.                                                       |
-| `409`                    | `conflict`                 | `false`   | A `strict` proposal whose versioned cell moved since the head it decided against.                                              |
-| `409`                    | `refused`                  | `false`   | Create only: the instance already exists.                                                                                      |
-| `404`                    | `not found`                | `false`   | No such instance. A deployment that does not exist is also `404`, with the result `not applied`.                               |
-| `503`                    | `unknown` or `not applied` | `false`   | The ledger could not decide, or a limit or a failure stopped the request. Nothing was applied, and `Retry-After: 1` is set.    |
-| `400`                    | (an `error` text)          |           | The instance name is not one.                                                                                                  |
+| HTTP status              | `result`                   | `applied` | What it means                                                                                                                       |
+| ------------------------ | -------------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `200` (`201` for create) | `appended`                 | `true`    | The act is now row `seq`. The row's `verdict` says what the rule made of it, and `commits` what it did to the official record.      |
+| `422`                    | `refused`                  | `false`   | The proposal cannot be an event of this contract, or is malformed, or no instance can be made of this contract. `because` says how. |
+| `422`                    | `not applied`              | `false`   | The deployment failed to compile, or has no single contract file to run.                                                            |
+| `409`                    | `conflict`                 | `false`   | A `strict` proposal whose versioned cell moved since the head it decided against.                                                   |
+| `409`                    | `refused`                  | `false`   | Create only: the instance already exists.                                                                                           |
+| `404`                    | `not found`                | `false`   | No such instance. A deployment that does not exist is also `404`, with the result `not applied`.                                    |
+| `503`                    | `unknown` or `not applied` | `false`   | The ledger could not decide, or a limit or a failure stopped the request. Nothing was applied, and `Retry-After: 1` is set.         |
+| `400`                    | (an `error` text)          |           | The instance name is not one.                                                                                                       |
 
 An act whose guard reaches a [`REFUSE`](../control-flow/REFUSE.md) is one the ledger could not decide: it comes back as `503`, with the result `unknown`, and `because` holds the refusal's text: `The model refuses to answer:` and the reason.
 Unlike an answer to an evaluation request, it is not a `200`: nothing was appended, and a client that read only the status must not take the act for one that was.
@@ -331,6 +331,10 @@ The silent ones are the ones to build around.
   The period is found by reading the contract and every rule that it names, in its own file and in the files it imports, and nothing is run.
   So a contract is refused even if the part with the period could never be reached, and another contract in the same file, which does not use that part, is still made.
   An instance that an earlier version made of such a contract stays as it was: its position is still worked out, its events are kept up to the part with the period, and from there every event is `503`.
+- **A contract with a limit that names a day.** `BEFORE (YMD 2090 6 1)`, `AFTER` a date, `WITHIN 30 OF` a date, `AFTER 30 OF` a date and `EXPIRES ON` a date, on an act, a ban or the line that joins a group, are refused in the same way when the instance is made, `422`, because which day a second is on is not decided for a contract.
+  A day that was turned into a number first is not found (see [Silent](#silent)).
+  The same rules apply: the contract is read and not run, and a limit that could never be reached is refused too.
+  Write the day as its seconds since the start of 1970, such as `WITHIN 0 OF 3799958400` for a limit at the start of 1 June 2090 (UTC), `AFTER 0 OF` the same number for what opens then, or run the contract with `l4 run` and a `#TRACE` that starts `AT` a date.
 - **A misconfigured store at start.** `memory` without `--ledger-allow-nondurable`, `postgres` on a binary built without the flag or with no connection string, and a name the service does not know, each stop the service before it listens (measured for the first two: exit status 1).
 - **A tool error.** The MCP tool answers with `isError` for a deployment or instance that is not there, or a store that cannot be opened.
 - **A refused write tool.** A write tool answers with `isError` and `applied` false when the connection names no party, when the act is not offered to its party, when an argument is missing, of the wrong type or not the tool's, or when the instance is not there; and the ledger's own `refused`, `conflict` and `unknown` come back as `isError` too.
@@ -353,6 +357,18 @@ The silent ones are the ones to build around.
   Measured: sending `Alice is done` under the key already used for Alice's check returned `200`, `appended`, the check's row, and added nothing.
   A new act needs a new key.
 - **The clock.** A contract written for another unit or starting point runs with its deadlines shifted, with no error (see [The clock](#the-clock)).
+- **A limit that names a day, in an instance that an earlier version made.** The ledger reads the day as its day number, which a clock of seconds passed long ago.
+  So a duty due `BEFORE` a day in 2090 is in breach at its first event, a ban until that day is over at once and breaking it is no breach, and a permission `AFTER` that day is open at once.
+  Such a contract is refused now, but the instances that an earlier version made still answer so.
+- **A day that was turned into a number, or a count of days.** To the ledger a number is a number of seconds, and nothing says so when it was meant in days.
+  `WITHIN 30 OF (DATE_SERIAL d)`, or the same with the `Day` of the [date library](../libraries/daydate.md), is long past, and goes wrong as a limit that names a day did.
+  A number of business days counted from `THE JOIN` comes out as so many seconds.
+  A [lasting duty](../libraries/lasting.md) with dates is accepted in a later part of a contract, and when the contract comes to it every event is `503`.
+- **A `PROVIDED` that compares `THE TIME OF THE ACTION` with a day's number.** The time is a number of seconds here, and so later than `DATE_SERIAL` of any day.
+  Such a contract is not refused.
+- **A `PROVIDED` that reads `TODAY`.** Every position is worked out from all the events again, and `TODAY` is then the day of reading and not the day of the act.
+  A payment that was in time under `PROVIDED TODAY AT MOST (YMD 2027 6 1)` is owed again when the position is read in July 2027, and a ban that was broken is no longer broken.
+  Such a contract is not refused.
 - **A `503` that hides a write.** If a time or memory limit fell after the row was written, the reply cannot tell.
   The reply says as much in `retry`, and a retry under the same key then reads the row back.
 - **A deadline that passes unnoticed.** No tick row is written until the next proposal, so an instance whose deadline has passed still shows its obligations at its head.

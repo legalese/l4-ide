@@ -17,13 +17,29 @@
 -- that is never taken is refused too. A rule that the contract does not reach
 -- is not looked at, so a file with such a contract still gives instances of
 -- its others.
+--
+-- A limit that names a day is refused too: @BEFORE@ and @AFTER@ a date, a
+-- @WITHIN@ or an @AFTER@ counted @OF@ a date, and @EXPIRES ON@ a date. Here the
+-- evaluator refuses only the last. It reads any other date as its day number,
+-- and a clock of seconds passed every day number long ago. So a duty due
+-- @BEFORE@ a day sixty years ahead was in breach at its first event, a ban
+-- until that day was over at once, and an act that breaks it was no breach; a
+-- permission that opens @AFTER@ that day was open at once. Nothing said so.
+--
+-- What is asked of a limit is its type, a period or a date, so no name, field,
+-- input or import hides one. A day that was turned into a number first, with
+-- @DATE_SERIAL@ or the @Day@ of the date library, is a number like any other
+-- here and is not found: whether such a number counts days or seconds cannot be
+-- read off it, and a sum that works out the right second is right.
 module L4.Ledger.Calendar
   ( CalendarEdge (..)
+  , Counts (..)
   , calendarEdges
   , calendarRefusal
   ) where
 
 import Base
+import Control.Applicative ((<|>))
 import qualified Base.Map as Map
 import qualified Base.Set as Set
 import qualified Base.Text as Text
@@ -46,7 +62,14 @@ data CalendarEdge = MkCalendarEdge
   , line     :: !(Maybe Int)
   , written  :: !Text
     -- ^ as its author wrote it, @WITHIN 2 months@
+  , counts   :: !Counts
   }
+  deriving stock (Eq, Show)
+
+-- | How a limit of time is counted by the calendar.
+data Counts
+  = ByPeriod -- ^ in days, weeks, months or years, from a day
+  | ByDay    -- ^ it names a day
   deriving stock (Eq, Show)
 
 -- | A module as it is searched: its name when it is imported, its source, and
@@ -86,37 +109,47 @@ calendarEdges src r contract = go Set.empty [(Nothing, own, contract)]
           next = [ (Just n, s', body) | u <- new, Just (n, s', body) <- [Map.lookup u rules] ]
       in map (edgeOf who s) (edgesIn s e) <> go (Set.union seen (Set.fromList new)) (rest <> next)
 
-    edgeOf who s (keyword, range) = MkCalendarEdge
+    edgeOf who s (keyword, range, counts) = MkCalendarEdge
       { rule = who
       , imported = s.name
       , line = (.start.line) <$> range
       , written = keyword <> maybe "" (between s.source) range
+      , counts
       }
 
 -- | The limits of time written in an expression itself that are counted by the
--- calendar: the keyword that the range leaves out, and the range.
-edgesIn :: Searched -> Expr Resolved -> [(Text, Maybe SrcRange)]
+-- calendar: the keyword that the range leaves out, the range, and how it is
+-- counted.
+edgesIn :: Searched -> Expr Resolved -> [(Text, Maybe SrcRange, Counts)]
 edgesIn s = concatMap here . toListOf (cosmosOf (gplate @(Expr Resolved)))
   where
     here = \ case
-      Regulative _ d   -> foldMap opening d.opens <> foldMap deadline d.due <> foldMap ending d.until
+      Regulative _ d   -> foldMap opening d.opens <> foldMap deadline d.due <> foldMap ending d.until <> foldMap joinLine d.join
       Ended _ ends _ _ -> concatMap ending ends
       _                -> []
-    opening o = [ ("", rangeOf o) | isPeriod o.offset ]
-    -- BEFORE takes a date, and never a period
+    opening o = edge "" o (byType o.offset <|> (o.anchor >>= ofDay))
     deadline = \ case
-      l@(MkDeadline _ d _) -> [ ("", rangeOf l) | isPeriod d ]
-      MkBefore _ _         -> []
+      l@(MkDeadline _ d anchor) -> edge "" l (byType d <|> (anchor >>= ofDay))
+      l@(MkBefore _ _)          -> edge "" l (Just ByDay) -- it takes a date only
+    ofDay = \ case
+      AnchorAt _ e -> byType e
+      _            -> Nothing -- an instant of the contract's own clock
+    joinLine = \ case
+      JoinOnce _ _ due -> foldMap deadline due
+      JoinUpon _ _ due -> foldMap deadline due
     ending = \ case
       EndsUpon _ acts _             -> concatMap act acts
       EndsOnDay _ day notice back _ -> lastDay day <> foldMap act notice <> foldMap act back
     act a = foldMap opening a.opens <> foldMap deadline a.due
     lastDay = \ case
-      OnDay _ _           -> []
-      l@(AfterLength _ e) -> [ ("EXPIRES ", rangeOf l) | isPeriod e ]
-    isPeriod e = case s.zonk <$> typeOf e of
-      Just (TyApp _ n []) -> getUnique n == TCEnv.periodUnique
-      _                   -> False
+      l@(OnDay _ e)       -> edge "EXPIRES " l (byType e)
+      l@(AfterLength _ e) -> edge "EXPIRES " l (byType e)
+    edge keyword l = maybe [] \ counts -> [(keyword, rangeOf l, counts)]
+    byType e = case s.zonk <$> typeOf e of
+      Just (TyApp _ n [])
+        | getUnique n == TCEnv.periodUnique -> Just ByPeriod
+        | getUnique n == TCEnv.dateUnique   -> Just ByDay
+      _ -> Nothing
     typeOf e = case getAnno e ^. annInfo of
       Just (TypeInfo t _) -> Just t
       _                   -> Nothing
@@ -139,10 +172,15 @@ calendarRefusal :: Text -> TypeCheckWithDepsResult -> Expr Resolved -> Maybe Tex
 calendarRefusal src r contract = case calendarEdges src r contract of
   [] -> Nothing
   e : more -> Just (Text.unwords
-    [ place e <> " says " <> e.written <> ", a period that is counted from a day."
-    , "The clock of a contract that is kept counts seconds from a number, and not days from a date,"
-    , "so the contract would stop there and take no more events."
-    , also more <> "Write the time in seconds, such as WITHIN 86400 for one day,"
+    [ place e <> " says " <> e.written <> case e.counts of
+        ByPeriod -> ", a period that is counted from a day."
+        ByDay    -> ", which names a day."
+    , case e.counts of
+        ByPeriod -> "The clock of a contract that is kept counts seconds from a number, and not days from a date, so the contract would stop there and take no more events."
+        ByDay    -> "The clock of a contract that is kept counts seconds from a number, and L4 does not say yet which day a second is on, so the day cannot be compared with it."
+    , also more <> case e.counts of
+        ByPeriod -> "Write the time in seconds, such as WITHIN 86400 for one day,"
+        ByDay    -> "Write the day as its seconds since the start of 1970, such as WITHIN 0 OF 3799958400 for a limit at the start of 1 June 2090 (UTC),"
     , "or run the contract with l4 run, and a #TRACE that starts AT a date."
     ])
   where

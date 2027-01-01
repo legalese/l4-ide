@@ -93,6 +93,7 @@ spec = do
   partyGivenSpec
   readsNormLogSpec
   calendarSpec
+  namedDaySpec
 
 ----------------------------------------------------------------------------
 -- The service
@@ -725,3 +726,24 @@ calendarSpec = describe "an instance of a contract with a period in months" do
         (code'', body'') <- new "i2" "`in seconds`"
         code'' `shouldBe` 201
         str "result" body'' `shouldBe` Just "appended"
+
+-- | A contract with a limit that names a day has no instance either: on the ledger's
+-- clock a duty due BEFORE a day in 2090 was in breach at its first event.
+namedDaySpec :: Spec
+namedDaySpec = describe "an instance of a contract with a limit that names a day" do
+  it "is refused by name when the instance is created" do
+    let bundle = Map.fromList [("sale.l4", Text.unlines
+          [ "IMPORT periods"
+          , "DECLARE Person IS ONE OF Alice, Bank"
+          , "DECLARE Act IS ONE OF pay, lend"
+          , "GIVETH A DEONTIC Person Act"
+          , "`due before` MEANS PARTY Alice MUST pay BEFORE (YMD 2090 6 1)"
+          ])]
+    withStoreDir "ledger-routes-named-day" \ dir -> do
+      clk <- newIORef 1798817832
+      withService dir clk [("sale", bundle)] \ s -> do
+        (code, body) <- request s "POST" "/deployments/sale/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i1" :: Text), "contract" Aeson..= ("`due before`" :: Text)]))
+        code `shouldBe` 422
+        str "result" body `shouldBe` Just "refused"
+        maybe "" id (str "because" body) `shouldSatisfy` Text.isInfixOf "`due before` (line 5) says BEFORE (YMD 2090 6 1), which names a day"

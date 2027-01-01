@@ -54,6 +54,7 @@ spec = do
   timeSpec deps
   underHeadingSpec deps
   calendarSpec
+  namedDaySpec
 
 ----------------------------------------------------------------------------
 -- Fixtures
@@ -900,3 +901,104 @@ calendarSpec = describe "a contract with a part that counts by the calendar (leg
     atClock env (secondsNow + 20) (appendIf env.ledgerOf inst (act "Bank" "lend" "k2")) >>= \ case
       Unknown why _ -> why `shouldSatisfy` Text.isInfixOf "WITHIN takes a calendar period here"
       other -> expectationFailure ("expected Unknown, got " <> show other)
+
+-- | Contracts with a limit that names a day, and contracts whose limits are all
+-- numbers.
+namedDayDeployment :: Deployment
+namedDayDeployment = MkDeployment
+  { deploymentId = "named-day"
+  , deploymentVersion = "named-day-v1"
+  , deploymentSource = Text.unlines
+      [ "IMPORT periods"
+      , "DECLARE Person IS ONE OF Alice, Bank"
+      , "DECLARE Act IS ONE OF pay, lend"
+      , "GIVETH A DEONTIC Person Act"
+      , "`due before` MEANS PARTY Alice MUST pay BEFORE (YMD 2090 6 1)"
+      , "GIVETH A DEONTIC Person Act"
+      , "`open after` MEANS PARTY Alice MAY pay AFTER (YMD 2090 6 1)"
+      , "GIVETH A DEONTIC Person Act"
+      , "`days of a day` MEANS PARTY Alice MUST pay WITHIN 30 OF (YMD 2090 6 1)"
+      , "GIVETH A DEONTIC Person Act"
+      , "`open days of a day` MEANS PARTY Alice MUST pay AFTER 30 OF (YMD 2090 6 1) WITHIN 1000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`until a day` MEANS"
+      , "  EXPIRES ON (YMD 2090 6 1)"
+      , "    PARTY Alice MUST pay WITHIN 1000"
+      , "`the day` MEANS YMD 2090 6 1"
+      , "GIVETH A DEONTIC Person Act"
+      , "`later, by a name` MEANS PARTY Alice MUST pay WITHIN 1000 HENCE PARTY Bank MUST lend WITHIN 30 OF `the day`"
+      , "GIVETH A DEONTIC Person Act"
+      , "`banned before` MEANS PARTY Alice SHANT lend BEFORE (YMD 2090 6 1)"
+      , "GIVEN d IS A DATE"
+      , "GIVETH A DEONTIC Person Act"
+      , "`by an input` MEANS PARTY Alice MUST pay BEFORE d"
+      , "GIVETH A DEONTIC Person Act"
+      , "`as a number` MEANS PARTY Alice SHANT lend WITHIN 30 OF (DATE_SERIAL (YMD 2090 6 1))"
+      , "GIVETH A DEONTIC Person Act"
+      , "`as the right second` MEANS PARTY Alice SHANT lend WITHIN 0 OF ((DATE_SERIAL `the day` MINUS DATE_SERIAL (YMD 1970 1 1)) TIMES 86400)"
+      , "`chosen by a day` MEANS IF (DATE_SERIAL `the day`) AT LEAST (DATE_SERIAL (YMD 2024 1 1)) THEN 1000 ELSE 2000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`a number chosen by a day` MEANS PARTY Alice MUST pay WITHIN `chosen by a day`"
+      , "GIVETH A DEONTIC Person Act"
+      , "`all of them` MEANS"
+      , "  EVERY p IN (LIST Alice, Bank)"
+      , "    MUST pay"
+      , "    WITHIN 1000"
+      , "    ONCE ALL HAVE WITHIN 30 OF (YMD 2090 6 1)"
+      , "    HENCE FULFILLED"
+      , "    LEST PARTY Bank MUST lend WITHIN 1000"
+      , "GIVETH A DEONTIC Person Act"
+      , "`numbers only` MEANS"
+      , "  PARTY Alice MUST pay AFTER 10 WITHIN 1000"
+      , "  HENCE PARTY Bank MUST lend WITHIN 30 OF THE JOIN"
+      , "GIVETH A DEONTIC Person Act"
+      , "`until a number` MEANS"
+      , "  EXPIRES ON 2000000000"
+      , "    PARTY Alice MUST pay WITHIN 1000"
+      ]
+  , deploymentImports = []
+  , versionedCells = []
+  }
+
+-- | The evaluator reads a date on this clock as its day number, which a clock of
+-- seconds passed long ago, so a duty due before a day in 2090 was in breach at its
+-- first event.
+namedDaySpec :: Spec
+namedDaySpec = describe "a contract with a limit that names a day" do
+  let refuses contract ps = refusalOf namedDayDeployment contract
+        >>= (`shouldSatisfy` maybe False (\ why -> all (`Text.isInfixOf` why) ps))
+  it "is refused when the instance is made, for BEFORE, AFTER, OF and EXPIRES ON, and the refusal names the rule, the line and the limit" do
+    refuses "`due before`" ["`due before` (line 5) says BEFORE (YMD 2090 6 1), which names a day.", "L4 does not say yet which day a second is on", "Write the day as its seconds since the start of 1970, such as WITHIN 0 OF 3799958400 for"]
+    refuses "`open after`" ["`open after` (line 7) says AFTER (YMD 2090 6 1), which names a day."]
+    refuses "`days of a day`" ["`days of a day` (line 9) says WITHIN 30 OF (YMD 2090 6 1), which names a day."]
+    refuses "`open days of a day`" ["`open days of a day` (line 11) says AFTER 30 OF (YMD 2090 6 1), which names a day."]
+    refuses "`until a day`" ["`until a day` (line 14) says EXPIRES ON (YMD 2090 6 1), which names a day."]
+  -- the worst of them: the ban was over at once, and the act that broke it was no breach
+  it "is refused for a ban until a day" do
+    refuses "`banned before`" ["`banned before`", "BEFORE (YMD 2090 6 1)"]
+  it "is refused when the day is an input, or stands in the line that joins a group" do
+    refuses "`by an input` (YMD 2090 6 1)" ["`by an input`", "BEFORE d, which names a day"]
+    refuses "`all of them`" ["`all of them`", "WITHIN 30 OF (YMD 2090 6 1)"]
+  it "is refused when the day is a name, in a later part" do
+    refuses "`later, by a name`" ["says WITHIN 30 OF `the day`, which names a day."]
+  it "is made when its limits are numbers, or are counted from an instant of its own" do
+    refusalOf namedDayDeployment "`numbers only`" `shouldReturn` Nothing
+    refusalOf namedDayDeployment "`until a number`" `shouldReturn` Nothing
+  it "is made when a date only decides which number of seconds its limit is, or the right second is worked out from it" do
+    refusalOf namedDayDeployment "`a number chosen by a day`" `shouldReturn` Nothing
+    refusalOf namedDayDeployment "`as the right second`" `shouldReturn` Nothing
+  -- a limit of the check, which the page states: a day's number is a number
+  it "is made, and wrong, when the day was turned into its number first" do
+    refusalOf namedDayDeployment "`as a number`" `shouldReturn` Nothing
+  it "answers as it did for an instance that an earlier build made" do
+    env <- newEnv
+    let inst = MkInstance namedDayDeployment "old"
+    made <- env.ledgerOf.store.appendRow (instanceKey inst) 1 MkRow
+      { seqNo = 1, event = OpeningEvent "`due before`", at = secondsNow, txTime = secondsNow, verdict = VAdvancing
+      , decidedAgainst = Nothing, idempotencyKey = Nothing, ruleVersion = "named-day-v1" }
+    made `shouldBe` Right ()
+    pos <- atClock env (secondsNow + 10) (positionNow env inst)
+    (pos.headSeq, pos.terminal) `shouldBe` (1, False)
+    r <- atClock env (secondsNow + 10) (appendIf env.ledgerOf inst MkProposed
+      { party = "Alice", action = "pay", claimedAt = Nothing, decidedAgainst = Nothing, idempotencyKey = "k1", strict = False }) >>= appended
+    r.row.verdict `shouldBe` VBreaching (Just "Alice")
