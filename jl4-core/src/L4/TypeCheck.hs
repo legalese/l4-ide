@@ -113,7 +113,6 @@ import qualified L4.Lexer as Lexer
 import Data.Char (isAlpha, isPrint)
 
 import Control.Applicative
-import Data.Monoid
 import Control.Monad.Extra (mapMaybeM)
 import qualified Control.Monad.Extra as Extra
 import Data.Either (partitionEithers)
@@ -125,7 +124,6 @@ import Data.List.Split (splitWhen)
 import Optics ((%), (%~), (^.), gplate)
 import qualified Base.Set as Set
 import Data.Function (on)
-import Control.Exception (assert)
 import L4.Desugar (desugarComputedFields, detectComputedFieldCycles, extractComputedFieldNames)
 import L4.Lint.NotReach (NotReachSite (..), connectiveReading, detectSameLineNotReach)
 
@@ -3084,21 +3082,6 @@ leaveActionPattern = local (\ env -> env { actionPatternPos = NotInActionPattern
 inActionPattern :: Check Bool
 inActionPattern = (/= NotInActionPattern) <$> asks (.actionPatternPos)
 
-buildConstructorLookup :: [DeclChecked (Declare Resolved)] -> Map Unique [Resolved]
-buildConstructorLookup = foldMap \decl ->
-  let MkDeclare _ _ (MkAppForm _ tr _ _) td = decl.payload
-   in Map.singleton (getUnique tr) case td of
-    RecordDecl _ mc _ -> [fromMaybe tr mc] -- if the constructor name is 'Nothing', that means it's identical to the type name
-    EnumDecl _ cds -> map (\(MkConDecl _ n _) -> n) cds
-    SynonymDecl _ _ -> [] -- TODO: how to look up synonyms?
-
--- | Builtin algebraic types with a finite constructor set, so that CONSIDER
--- scrutinees of these types are covered by exhaustiveness analysis just like
--- user-declared enumerations.
-builtinConstructorLookup :: Map Unique [Resolved]
-builtinConstructorLookup =
-  Map.singleton booleanUnique [Def trueUnique trueName, Def falseUnique falseName]
-
 -- A CONSIDER that 'L4.Parser.matchClauses' generated from the clauses of a
 -- multi-clause group ('PmConsider') is reported in the drafter's terms. A
 -- pattern of the wrong type is about an input of the group, not about "the
@@ -3132,17 +3115,11 @@ builtinConstructorLookup =
 -- asked for cases after an arm that matches everything. EITHER and another
 -- module's types are assumed, not ruled, as they stand down the same way:
 -- @WHEN LEFT Basic@ over @EITHER Tier Tier@ was told @WHEN LEFT Gold@, and
--- through the clauses' engine nothing. Main's own analysis lists a
--- constructor's arguments as one set of constraints, so below a constructor
--- whose arms name several combinations of arguments it listed some missing
--- ones and not others: @WHEN faz qux qux@ alone asked for six of the eight
--- missing @faz@ arms (smucclaw/l4-ide#1030). When the
+-- through the clauses' engine nothing. When the
 -- clauses' engine gives up on such a CONSIDER, as it does past
 -- 'maxMissingClauses' rows or 'clauseMatrixFuel' steps, main's own analysis
--- reads it instead, so that it warns as it did before (assumed, not ruled,
--- 2026-10-10): a record of three fields over six values with three arms
--- has 208 missing values, of which main's own analysis lists 108 and the
--- clauses' engine, giving up, none. A CONSIDER generated from
+-- reads it instead, so that it still warns (assumed, not ruled,
+-- 2026-10-10). A CONSIDER generated from
 -- clauses keeps the routing above: its missing branches are the group's,
 -- which 'checkClauseMatrix' reports, and past those limits the group gets
 -- no warning, as everywhere else.
@@ -3164,7 +3141,7 @@ checkConsider ec ann e branches t = do
   resolvedDecls <- asks (Map.elems . (.declareDeclarations))
   let withLiteral = any armHasLiteral rbranches
       engineWithFallback = not withLiteral && isNothing generated && not (armsNameUnlisted (constructorFamilies resolvedDecls) rbranches)
-      ownAnalysis = considerWithoutLiterals generated leftToClauseMatrix re te rbranches
+      ownAnalysis = considerWithoutLiterals generated leftToClauseMatrix te rbranches
   if withLiteral || engineWithFallback
     then considerWithLiterals (if engineWithFallback then Just ownAnalysis else Nothing) generated leftToClauseMatrix re te rbranches
     else ownAnalysis
@@ -3204,19 +3181,13 @@ armsNameUnlisted families = any \ case
 -- EXACTLY in it, one of whose arms names a constructor of a MAYBE, a LIST,
 -- an EITHER or a type declared in another module ('armsNameUnlisted'), and
 -- of a CONSIDER generated from clauses with none of them ('checkConsider').
-considerWithoutLiterals :: Maybe PmSynthetic -> Bool -> Expr Resolved -> Type' Resolved -> [Branch Resolved] -> Check ()
-considerWithoutLiterals generated leftToClauseMatrix re te rbranches = do
+-- It is 'readBranches' that reads the arms.
+considerWithoutLiterals :: Maybe PmSynthetic -> Bool -> Type' Resolved -> [Branch Resolved] -> Check ()
+considerWithoutLiterals generated leftToClauseMatrix te rbranches = do
   resolvedDecls <- asks (Map.elems . (.declareDeclarations))
-  (scrutVar, pt) <- desugarBranches re rbranches
-  let cl = buildConstructorLookup resolvedDecls <> builtinConstructorLookup
-      bs = concretizeInfo cl pt
-      families = constructorFamilies resolvedDecls
-      arity c = fromMaybe 0 do
-        family <- Map.lookup (getUnique c) families
-        snd <$> List.find (sameResolved c . fst) family
-
-  let redundant = filter (`notElem` takingWaitUntil rbranches) $ redundantBranches $ annotateRefinement bs
-      missing = andWaitUntil rbranches $ nubBy ((==) `on` fmap getUnique) $ expandToPattern arity scrutVar $ normalizeRefinement $ uncoverRefinement bs
+  let (unreached, unmatched) = readBranches (constructorFamilies resolvedDecls) rbranches
+      redundant = filter (`notElem` takingWaitUntil rbranches) unreached
+      missing = andWaitUntil rbranches (take maxMissingBranches unmatched)
 
   -- Skip pattern analysis warnings for primitive types (NUMBER, STRING, DATE)
   -- because the analysis is designed for algebraic data types with known constructors.
@@ -4081,263 +4052,123 @@ givenToHead slot t nargs = do
         _         -> void (unifyOrLeaveAlone s' rt)
     _ -> pure ()
 
--- | pattern tree, vaguely adapted from lower your guards
-data PatTree' i n
-  = PatOr (PatTree' i n) (PatTree' i n)
-  -- ^ choice between two pattern trees
-  | PatLeaf (Branch n)
-  -- ^ select RHS
-  | PatAnd (Guard i n) (PatTree' i n)
-  -- ^ a constructor name that must be matched
-  | PatNoBranches
-  deriving stock (Eq, Show, Generic, Functor)
+-- | A part of the value a CONSIDER reads, by the way to it: the field of a
+-- constructor, by its position, and the part that constructor is at. The value
+-- itself is at the empty way. The parts of a part have ways of their own: the
+-- tail of a list is a list too, and its head is not that of the whole.
+type Part = [(Unique, Int)]
 
--- | simplified guard type
-data Guard i n
-  = MkGuard
-  { info :: i
-  , binding :: n
-  , constructor :: n
-  , constructorArgs :: [n] }
-  deriving stock (Eq, Show, Generic, Functor)
+-- | A branch tests whether a part is this constructor, with this many fields.
+data Test = MkTest
+  { part        :: Part
+  , constructor :: Resolved
+  , fieldCount  :: Int
+  }
 
-type PatTree = PatTree' Info
+-- | The tests a branch makes, a part before its own parts. It matches the
+-- values that pass them all, and every value where there are none.
+branchTests :: Branch Resolved -> [Test]
+branchTests (MkBranch _ lhs _) = case lhs of
+  When _ p     -> go [] p
+  Otherwise {} -> []
+  where
+    go at = \ case
+      PatApp _ c ps  -> test at c ps
+      PatCons _ p ps -> test at consRef [p, ps]
+      PatVar {}      -> []
+      PatExpr {}     -> []
+      PatLit {}      -> []
+    test at c ps = MkTest at c (length ps) : concat (zipWith (\ i -> go ((getUnique c, i) : at)) [0 ..] ps)
 
-desugarBranches :: Expr Resolved -> [Branch Resolved] -> Check (Resolved, PatTree Resolved)
-desugarBranches scrut nebs = do
-  v <- case scrut of
-    Var _ x -> pure x
-    _ -> newPatName
-  res <- case nebs of
-    [] -> pure PatNoBranches
-    _ -> flip evalStateT mempty $ foldr1 PatOr <$> traverse (desugarBranch v) nebs
-  pure (v, res)
- where
-  desugarBranch :: Resolved -> Branch Resolved -> StateT VarEnv Check (PatTree Resolved)
-  desugarBranch v  = \ case
-    b@(MkBranch _ (When _ p) _) -> do
-      foldr PatAnd (PatLeaf b) <$> desugarPat v p
-    b@(MkBranch _ (Otherwise {}) _) -> pure (PatLeaf b)
+-- | What the tests so far say of a value, by part. Nothing is known of a part
+-- that is not in it.
+type Known = Map Part Finding
 
-  newPatName = do
-    unq <- newUnique
-    let rn = NormalName "patvar"
-        n = MkName emptyAnno rn
-    pure $ Def unq n
+data Finding
+  = Is Resolved Int
+  -- ^ this constructor, with this many fields
+  | IsNone [Resolved]
+  -- ^ none of these constructors
 
-  -- NOTE: if there's no scrutinee, we create a new variable that is then putas the scrutinee.
-  -- So: WHEN Foo Bar THEN expr essentially becomes WHEN Foo bar THEN CONSIDER bar WHEN Bar THEN expr
+-- | What is known of the values that pass a test, if any can.
+passing :: Known -> Test -> Maybe Known
+passing known t = case Map.lookup t.part known of
+  Just (Is c _)    | not (c `sameResolved` t.constructor) -> Nothing
+  Just (IsNone cs) | any (sameResolved t.constructor) cs  -> Nothing
+  _ -> Just (Map.insert t.part (Is t.constructor t.fieldCount) known)
 
-  desugarPat :: Resolved -> Pattern Resolved -> StateT VarEnv Check [Guard Info Resolved]
-  desugarPat scrut' = \ case
-    PatApp ((.extra.resolvedInfo) -> Just info) c ps ->
-      Map.lookup (getUnique c) <$> get >>= \ case
-        Just existingVars -> do
-          pats <- getAp $ flip foldMap (zip existingVars ps) \(var, p) -> Ap do
-            desugarPat var p
+-- | What is known of the values that fail a test, if any can.
+failing :: Known -> Test -> Maybe Known
+failing known t = case Map.lookup t.part known of
+  Just (Is c _)
+    | c `sameResolved` t.constructor -> Nothing
+    | otherwise                      -> Just known
+  Just (IsNone cs) -> Just (Map.insert t.part (IsNone (t.constructor : cs)) known)
+  Nothing          -> Just (Map.insert t.part (IsNone [t.constructor]) known)
 
-          pure (MkGuard info scrut' c existingVars : pats)
+-- | The values that fail one of the tests: those that fail the first, and
+-- those that pass it and fail one of the rest. No value is in two of them.
+failingOne :: [Test] -> Known -> [Known]
+failingOne [] _ = []
+failingOne (t : ts) known = maybeToList (failing known t) <> maybe [] (failingOne ts) (passing known t)
 
-        Nothing -> do
-          (vs, pats) <- getAp $ flip foldMap ps \p -> Ap do
-            n <- lift newPatName
-            guards <- desugarPat n p
-            pure ([n], guards)
+-- | The branches that no value reaches, and the missing ones, for the values
+-- that no branch matches. Each branch is given the values the ones above it
+-- leave.
+--
+-- A value that is none of the constructors of its type counts as reaching a
+-- branch, so an OTHERWISE below branches that name them all is not redundant:
+-- it is there for the constructors the type may get.
+readBranches :: Map Unique [(Resolved, Int)] -> [Branch Resolved] -> ([Branch Resolved], [BranchLhs Resolved])
+readBranches families branches = (unreached, concatMap (missingFrom constructorsAt) left)
+  where
+    (unreached, left) = go [Map.empty] [ (b, branchTests b) | b <- branches ]
 
-          modify' (Map.insert (getUnique c) vs)
-          pure (MkGuard info scrut' c vs : pats)
+    go known = \ case
+      []              -> ([], known)
+      (b, tests) : bs ->
+        let (redundant, left') = go (concatMap (failingOne tests) known) bs
+            reached = any (\ k -> isJust (foldM passing k tests)) known
+        in ([ b | not reached ] <> redundant, left')
 
-    -- NOTE: this second case is very similar to the one for PatApp, because Cons in general is basically a PatApp
-    PatCons ((.extra.resolvedInfo) -> Just info) ph pt ->
-      Map.lookup consUnique <$> get >>= \ case
-        Just [nh, nt] -> do
-          ph' <- desugarPat nh ph
-          pt' <- desugarPat nt pt
-          pure (MkGuard info scrut' consRef [nh, nt] : ph' <> pt')
+    -- The constructors a part can be, with their numbers of fields, given one
+    -- of them: those of its type, or where 'constructorFamilies' does not have
+    -- it, as for a MAYBE or a LIST, those the branches name there. So a
+    -- NOTHING that no branch has a place for is not asked for.
+    constructorsAt at c = fromMaybe (Map.findWithDefault [] at namedAt) (Map.lookup (getUnique c) families)
+    namedAt = nubOrdOn (getUnique . fst) <$> Map.fromListWith (flip (<>))
+      [ (t.part, [(t.constructor, t.fieldCount)]) | b <- branches, t <- branchTests b ]
 
-        _p -> assert (isNothing _p) do
-          nh <- lift newPatName
-          nt <- lift newPatName
-          ph' <- desugarPat nh ph
-          pt' <- desugarPat nt pt
-          modify' (Map.insert consUnique [nh, nt])
-          pure (MkGuard info scrut' consRef [nh, nt] : ph' <> pt')
+-- | The most missing branches one CONSIDER is told of. A record of several
+-- fields, each with several values, can leave open more than anyone would
+-- write, and more than fit in memory. The warning says where its list stops.
+maxMissingBranches :: Int
+maxMissingBranches = 200
 
-    PatVar _ _ -> pure []
-    PatExpr _ _ -> pure []
-    PatLit _ _ -> pure []
-    -- This wildcard fires only for a PatApp/PatCons whose anno lacks
-    -- 'resolvedInfo'. That requires a RANGELESS anno: 'setAnnResolvedType'
-    -- routes through 'withRange', which is a silent no-op when the anno has no
-    -- 'SrcRange'. The parser stamps ranges on pattern annos, so surface syntax
-    -- is not expected to reach this (no test pins that). Any future stage that
-    -- synthesizes CONSIDER branches with 'emptyAnno' would land here — the
-    -- root cause would be the missing range, not missing type information.
-    _ -> error "fatal internal error: expected type information but didn't get any"
+-- | The branches that match the values of which this is known, where the first
+-- argument has the constructors a part can be. There are none where those are
+-- all ruled out.
+missingFrom :: (Part -> Resolved -> [(Resolved, Int)]) -> Known -> [BranchLhs Resolved]
+missingFrom constructorsAt known = map toBranch (patterns [])
+  where
+    toBranch = \ case
+      PatVar {} -> Otherwise emptyAnno
+      p         -> When emptyAnno p
 
-type VarEnv = Map Unique [Resolved]
-
--- | replace 'Info' with the names of the constructors that the type has
-concretizeInfo :: Map Unique [n] ->  PatTree n -> PatTree' [n] n
-concretizeInfo cmap = \case
- PatOr t1 t2 -> PatOr (concretizeInfo cmap t1) (concretizeInfo cmap t2)
- PatLeaf e -> PatLeaf e
- PatNoBranches -> PatNoBranches
- PatAnd (MkGuard i b n ns) t -> case i of
-   TypeInfo ty _
-     | TyApp _ r _ <- ty
-     , Just cs <- Map.lookup (getUnique r) cmap
-     -> PatAnd (MkGuard cs b n ns) (concretizeInfo cmap t)
-   _ -> PatAnd (MkGuard [] b n ns) (concretizeInfo cmap t)
-
-data Refinement n
-  = RefineConj (Refinement n) (Constr n)
-  | RefineDisj (Refinement n) (Refinement n)
-  | RefineTop
-  | RefineBottom
-  deriving stock (Eq, Show, Generic, Functor)
-
--- a constraint
-data Constr n
-  = IsEq n n [n]
-  -- ^ in that order:
-  -- - the expression that is scrutinized (most often a Var)
-  -- - the constructor
-  -- - the variables that are scrutinized when scrutinizing this constructor's arguments
-  | IsNotEq n n [n] [n]
-  -- ^ in that order:
-  -- - the expression that is scrutinized (most often a Var)
-  -- - the constructor
-  -- - the variables that are scrutinized when scrutinizing this constructor's arguments
-  -- - the other constructors of the type that this constraint is about
-  deriving stock (Eq, Ord, Show, Generic, Functor, Foldable)
-
--- this is suposed to generate the "unconvered" set, i.e. the
--- values that are not covered by the pattern tree
-uncoverRefinement :: PatTree' [n] n -> Refinement n
-uncoverRefinement = uncoverRefinementWith RefineTop
-
-uncoverRefinementWith :: Refinement n -> PatTree' [n] n -> Refinement n
-uncoverRefinementWith tau = \case
-  PatLeaf _e -> RefineBottom
-  PatOr t1 t2 -> uncoverRefinementWith (uncoverRefinementWith tau t1) t2
-  PatAnd (MkGuard cs b n ns) t -> (tau `RefineConj` IsNotEq b n ns cs) `RefineDisj`
-    uncoverRefinementWith (tau `RefineConj` IsEq b n ns) t
-  PatNoBranches -> tau
-
-data AnnBranch n
-  = AnnLeaf (Refinement n) (Branch n)
-  | AnnEmpty
-  deriving stock (Eq, Show, Generic)
-
-redundantBranches :: [AnnBranch Resolved] -> [Branch Resolved]
-redundantBranches = mapMaybe \case
-  AnnLeaf r b | not (isConsistent r) -> Just b
-  _ -> Nothing
- where
-  isConsistent :: Refinement Resolved -> Bool
-  isConsistent = go [] where
-    go seen = \ case
-      RefineConj r c -> go (c : seen) r && all (isConsistentWith c) seen
-      RefineDisj r1 r2 -> go seen r1 || go seen r2
-      RefineTop -> True
-      RefineBottom -> False
-
--- this is supposed to generate the patterns that *are* matched
-annotateRefinement :: PatTree' [n] n -> [AnnBranch n]
-annotateRefinement = go RefineTop
- where
-  go tau = \case
-    PatLeaf e -> [AnnLeaf tau e]
-    PatOr t1 t2 -> go tau t1 <> go (uncoverRefinementWith tau t1) t2
-    PatAnd (MkGuard _i b n ns) t -> go (tau `RefineConj` IsEq b n ns) t
-    PatNoBranches -> [AnnEmpty]
-
-data Nabla n
- = Bottom
- | Consistent !(Set (Constr n))
- deriving stock (Foldable)
-
-instance Ord n => Semigroup (Nabla n) where
-  Bottom <> s = s
-  s <> Bottom = s
-  Consistent s1 <> Consistent s2 = Consistent $ s1 `Set.union` s2
-
-instance Ord n => Monoid (Nabla n) where
-  mempty = Bottom
-
-lookupConstraints :: Eq n => n -> Nabla n -> [Constr n]
-lookupConstraints n = \ case
-  Bottom -> []
-  Consistent s -> mapMaybe (\c -> if constraintName c == n then Just c else Nothing) $ Set.toList s
-
-constraintName :: Constr n -> n
-constraintName = \ case
-  IsEq n _ _ -> n
-  IsNotEq n _ _ _ -> n
-
-normalizeRefinement :: Refinement Resolved -> Nabla Resolved
-normalizeRefinement = go (Consistent mempty)
- where
-  go nabla = \ case
-   RefineConj r c -> go (addConsistentConstraint nabla c) r
-   RefineDisj r1 r2 -> go nabla r1 <> go nabla r2
-   RefineTop -> nabla
-   RefineBottom -> Bottom
-
-  addConsistentConstraint :: Nabla Resolved -> Constr Resolved -> Nabla Resolved
-  addConsistentConstraint nabla c = case lookupConstraints (constraintName c) nabla of
-    [] -> insertConstraint c nabla
-    cs -> if all (c `isConsistentWith`) cs then insertConstraint c nabla else nabla
-
-  insertConstraint c = \ case
-    Bottom -> Consistent (Set.singleton c)
-    Consistent s -> Consistent (Set.insert c s)
-
-isConsistentWith :: Constr Resolved -> Constr Resolved -> Bool
-IsEq n1 c1 _ `isConsistentWith` IsEq n2 c2 _ | n1 `sameResolved` n2 = c1 `sameResolved` c2
-IsNotEq n1 c1 _ _ `isConsistentWith` IsEq n2 c2 _ | n1 `sameResolved` n2 = not $ c1 `sameResolved` c2
-IsEq n1 c1 _ `isConsistentWith` IsNotEq n2 c2 _ _ | n1 `sameResolved` n2 = not $ c1 `sameResolved` c2
-_ `isConsistentWith` _ = True
-
-data ConsistentSet n
-  = EqCon n [n] (ConsistentSet n)
-  | NotEqCons [n] [n]
-  | NoInfo
-
--- | The missing branches, from what the arms leave open. The first argument
--- is a constructor's number of fields.
-expandToPattern :: (Resolved -> Int) -> Resolved -> Nabla Resolved -> [BranchLhs Resolved]
-expandToPattern arity scrut = \ case
-  Bottom -> []
-  n@Consistent {} -> map patternToBranch (go scrut n)
- where
-  patternToBranch pat
-    | PatVar _ var <- pat, var `sameResolved` underscoreRef
-    = Otherwise emptyAnno
-    | otherwise = When emptyAnno pat
-
-  toConsistentSet :: [Constr Resolved] -> ConsistentSet Resolved
-  toConsistentSet [] = NoInfo
-  toConsistentSet (IsEq _ c ns : rest) = EqCon c ns (toConsistentSet rest)
-  toConsistentSet (IsNotEq _ c ns cs : rest) = case toConsistentSet rest of
-    NotEqCons _ ncs -> NotEqCons ns (delByUnq c ncs)
-    NoInfo -> NotEqCons ns (delByUnq c cs)
-    e@EqCon {} -> e
-
-  delByUnq = deleteBy sameResolved
-
-  go :: Resolved -> Nabla Resolved -> [Pattern Resolved]
-  go scrutVar nabla = go' cnstrs
-   where
-    cnstrs = toConsistentSet $ lookupConstraints scrutVar nabla
-    go' = \ case
-      EqCon c ns more -> map (PatApp emptyAnno c) (traverse (`go` nabla) ns) <> go' more
-      -- A constructor no arm names gets a `_` for each of its fields, as
+    patterns at = case Map.lookup at known of
+      Just (Is c n) ->
+        let fields = [ patterns ((getUnique c, i) : at) | i <- [0 .. n - 1] ]
+        -- One field with nothing to list leaves nothing of the others to list,
+        -- and they can have a great many combinations.
+        in if any null fields then [] else PatApp emptyAnno c <$> sequence fields
+      -- A constructor no branch names gets a `_` for each of its fields, as
       -- 'coverageToPattern' writes one, so that the branch type-checks when
       -- pasted: a bare @WHEN Circle@ for a constructor with a field does not.
-      NotEqCons _ns ncs -> map (\n' -> PatApp emptyAnno n' (replicate (arity n') (PatVar emptyAnno underscoreRef))) ncs
-      NoInfo -> [PatVar emptyAnno underscoreRef]
+      Just (IsNone cs@(c : _)) ->
+        [ PatApp emptyAnno c' (replicate n anything) | (c', n) <- constructorsAt at c, not (any (sameResolved c') cs) ]
+      _ -> [anything]
+
+    anything = PatVar emptyAnno underscoreRef
 
 sameResolved :: Resolved -> Resolved -> Bool
 sameResolved = (==) `on` getUnique
@@ -6413,6 +6244,10 @@ prettyCheckWarning = \ case
     <>
     map (("  " <>) . prettyMissingBranchLhs) b
     <> [ "" ]
+    <> concat
+         [ [ "The list stops at " <> Text.textShow maxMissingBranches <> " branches. There can be more.", "" ]
+         | length b >= maxMissingBranches
+         ]
     <> waitUntilNote "branch" [ p | When _ p <- b ]
   PatternClausesMissing _ headName clauseCount rows ->
     [ (if clauseCount == 1 then "This clause does not cover all cases." else "This multi-clause definition does not cover all cases.")

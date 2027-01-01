@@ -161,6 +161,9 @@ M2 is about publishing, not about missing cases; it is described under "Refusing
 On unstable, #185 (merge `9e684f9b8`) is seven commits: `97cc781c9` (the parser records the clause matrix), `4556d4419` (the checker), `38f0f6fb7` (the column-wildcard fix), fixtures and goldens (`683b20cb0`, `51b08333f`), a DMN test (`0cc42baf6`) and spec notes (`f0e224fd0`).
 This branch carries the code of `97cc781c9` and `38f0f6fb7`, with comments adapted to main, and `4556d4419`'s outer structure; the analysis inside it is new, because #185's runs on the residual-set coverage oracle (`analyzeGuardRows` over `analyzeBranch`, `maxUncoveredNablas`, `constructorArity`, `constructorsInScopeFromEntityInfo`), which reached unstable before #185 and is not on main.
 Main's own CONSIDER analysis is not reused either: `normalizeRefinement` merges every disjunct into one constraint set (`jl4-core/src/L4/TypeCheck.hs:3050-3057`, with the union at `:3034`), which loses the row structure a group of several columns needs: traced by hand on `f TRUE TRUE` / `f FALSE FALSE`, it reports nothing missing (not run, since a `CONSIDER` has one scrutinee).
+Since 2027-01-01 that analysis is another one (`readBranches`): it keeps what is left over as separate cases instead of one constraint set, and keeps the parts of a value apart by where they are in it.
+Before, a constructor inside another of the same type was read as one and the same value: `WHEN Green FOLLOWED BY (Red FOLLOWED BY rest)` was called redundant after `WHEN Red FOLLOWED BY rest`, and a list read by its length, or a `MAYBE` of a `MAYBE`, could keep the check from ending.
+What this document measures of "main's own analysis" below is the earlier one. Which `CONSIDER` goes to which analysis, and that a missing `NOTHING`, `EMPTY`, `LEFT` or `RIGHT` is not asked for, are unchanged. Its list stops at 200 branches, and says so.
 
 Where it lives:
 

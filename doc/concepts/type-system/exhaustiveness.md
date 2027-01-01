@@ -129,7 +129,7 @@ An enumeration declared in another file and brought in with `IMPORT` is not anal
 
 ### Very large tables
 
-For a rule written as clauses, the check gives up without a warning when it would have to list more than 64 clauses, or needs more than 10,000 steps to find them. When the clauses match numbers or text, it does not fall silent at that limit, but gives a shorter, coarser list. A large `CONSIDER` still warns, but may list only some of the missing branches.
+For a rule written as clauses, the check gives up without a warning when it would have to list more than 64 clauses, or needs more than 10,000 steps to find them. When the clauses match numbers or text, it does not fall silent at that limit, but gives a shorter, coarser list. A large `CONSIDER` still warns, and lists up to 200 of the missing branches.
 
 ### Where the check applies
 
