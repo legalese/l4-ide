@@ -384,6 +384,11 @@ metamodel parser says:
 > reaches the limit check. The pin now records the model truth with that
 > derivation — the fourth member of the deliberately-pinned-'wrong' quartet,
 > which is now four for four.
+>
+> **The quartet is gone since 2027-01-02 (#1619).** The value that a rule gives
+> to another reaches the model, so the four `... case qualifies` rules for a
+> case that must fail answer `false` on both engines, as their `#ASSERT` lines
+> in `regcf.l4` do, and the pins say so.
 
 > **Extended later the same day (2026-08-02): the dropped fixtures' temporal
 > truths relocate into the case harness.** Ruling R-C (spec §15.12.1: "the
