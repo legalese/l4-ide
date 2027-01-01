@@ -6,7 +6,9 @@ Lists every position a contract can reach, and how it gets there. Use it to look
 l4 explore FILE
 ```
 
-[l4 lts](lts.md) looks at one moment of a contract. `l4 explore` starts at the beginning and tries every act and every missed deadline, again and again, until nothing new turns up.
+[l4 lts](lts.md) looks at one moment of a contract. `l4 explore` starts at the beginning and tries every act and every missed deadline, again and again, until nothing new turns up or a limit is reached.
+
+It explores each contract that a [`#TRACE`](../../../reference/regulative/README.md#testing-with-trace) in the file names, from its start. Without a `#TRACE`, name the contract with `--contract`. A contract that takes inputs needs a `#TRACE`, because that is where the inputs are.
 
 ## Example
 
@@ -22,13 +24,17 @@ The answer begins with the number of positions, and lists them. Each has a name,
 
 ```
 `sale contract`, explored from its outset at 0: 6 states, 9 transitions
-
+…
 s4  depth 2, residual r4
     first reached by:
       PARTY Seller DOES delivery AT 0
       WAITUNTIL OF 8
     ledgers: nothing kept
+…
 ```
+
+Here the seller delivered at once and then nothing happened until day 8, so the buyer's time to pay, which ended on day 7, is over.
+The output calls a position a _state_, a step from one to another a _transition_, and what is still owed in a position its _residual_. A position where the contract is over is _terminal_.
 
 Then come the steps from one position to the next:
 
@@ -47,15 +53,17 @@ Transitions (9):
 
 `Residuals` says what is still owed in each position: `r3` is `FULFILLED`, and `r2` and `r5` are breaches.
 
-**Read the last line first.** It starts with `Coverage:` and says whether the list is complete:
+**Read the `Coverage:` line first.** It says what was left out. Each contract has its own, at the end of its part of the answer:
 
 ```
 Coverage: 6 states, 9 transitions; frontier exhausted; nothing refused; nothing untried; …
 ```
 
-`frontier exhausted`, `nothing refused` and `nothing untried` together mean that it is. Anything else names what is missing, and the exit status is not 0.
+`frontier exhausted`, `nothing refused` and `nothing untried` together mean that `l4` left out nothing that it knows of.
+That is not a proof that there is no other way through: each act is tried at chosen moments only, and by default those are whole numbers; and some gaps are not reported.
+`REFUSED`, `UNTRIED` or `NOT exhausted` means that the list is not complete. The line says what is missing, and the exit status is not 0.
 
-[l4 explore](../../../reference/regulative/explore.md) in the reference explains every line of the answer, which moments are tried, and what can be missed.
+[l4 explore](../../../reference/regulative/explore.md) in the reference explains every line of the answer, which moments are tried, and what can be missed [without a word](../../../reference/regulative/explore.md#loud-and-silent-failures).
 
 ## Common tasks
 
@@ -65,33 +73,41 @@ Coverage: 6 states, 9 transitions; frontier exhausted; nothing refused; nothing 
   l4 explore lts-list-example.l4 --contract 'sale contract'
   ```
 
-- **Check that something always holds.** Write it as a rule that gives a BOOLEAN from what the contract has recorded, and name it after `--always`. If some run breaks it, you get that run as a `#TRACE` that you can paste into your file. See [Checking properties](../../../reference/regulative/explore.md#checking-properties).
+- **Check that something always holds.** This works for a contract that records what happens in it, with `RECORD` or the like. Write what must hold as a rule that gives a BOOLEAN from those records, and name it after `--always`. If a run breaks it, you get that run as a `#TRACE` that you can paste into your file. [explore-example.l4](../../../reference/regulative/explore-example.l4) has such a rule, and a contract that breaks it:
+
+  ```bash
+  l4 explore explore-example.l4 --always 'every dinner was accepted while open'
+  ```
+
+  [Checking properties](../../../reference/regulative/explore.md#checking-properties) says how to write one.
 
 - **Go on from what has happened so far.** `--from-trace` starts after the events of each `#TRACE`, and not at the beginning.
 
-- **Stop a contract that goes on and on.** Each step is tried by running the whole contract again, so a large one takes minutes and a lot of memory. `--max-depth 6` looks at the first six steps only, and `--max-states 500` at no more than 500 positions. The `Coverage:` line then says that there was more.
+- **Stop a contract that keeps reaching new positions,** such as one whose price rises each time. Each step is tried by running the whole contract again, so a large one takes minutes and a lot of memory. `--max-depth 6` looks at the first six steps only, and `--max-states 500` at no more than 500 positions. The `Coverage:` line then says that there was more.
 
-- **Draw it.** `--dot` prints the graph for [Graphviz](https://graphviz.org/download/):
+- **Draw it.** `--dot` prints the graph for [Graphviz](https://graphviz.org/download/), one for each contract, so name the one that you want:
 
   ```bash
-  l4 explore lts-list-example.l4 --dot | dot -Tsvg > sale.svg
+  l4 explore lts-list-example.l4 --contract 'sale contract' --dot | dot -Tsvg > sale.svg
   ```
 
 ## What it does not follow yet
 
-A contract that [`UNTIL` or `EXPIRES`](../../../reference/regulative/UNTIL.md) can end is not explored, and neither is a [lasting duty](../../../reference/libraries/lasting.md).
-The command says so, explores the other contracts of the file, and exits 1. Use [l4 lts](lts.md) for these.
+- **A contract that can be ended.** When a contract has [`UNTIL` or `EXPIRES`](../../../reference/regulative/UNTIL.md) in it, or a [lasting duty](../../../reference/libraries/lasting.md), the command says so and does not explore it. If the ending only comes up later in the contract, it explores the part before that and names the rest as `UNTRIED`. [l4 lts](lts.md) does follow these.
+- **A file that asks what became of a duty,** with `EVER FAILED`, `OUTSTANDING` and [the like](../../../reference/regulative/norm-log-read.md). None of its contracts is explored, and [l4 lts](lts.md) does not list them either. Use [l4 run](run.md).
 
 ## Exit status
 
-| Status | Meaning                                                                                     |
-| ------ | ------------------------------------------------------------------------------------------- |
-| 0      | the list is complete, and everything you asked to check holds                               |
-| 1      | the file or an option has an error, or a contract can't be explored                         |
-| 2      | something was left out: an act with a number or a text that is open, or a step it can't try |
-| 3      | `--max-depth` or `--max-states` stopped it                                                  |
-| 4      | something you asked to check does not hold; the run that breaks it is printed               |
-| 5      | the list is complete, but one of the checks can't be answered from it                       |
+| Status | Meaning                                                                                                                                     |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| 0      | nothing that it knows of was left out, and everything you asked to check holds; also when the file has no `#TRACE` and nothing was explored |
+| 1      | the file or an option has an error, or a contract can't be explored                                                                         |
+| 2      | something was left out: an act whose number or text the rule leaves open, a duty with no deadline, or a step or moment that it did not try  |
+| 3      | it stopped at the limit on steps (100, or your `--max-depth`) or on positions (10,000, or your `--max-states`)                              |
+| 4      | something you asked to check does not hold; for `--always`, the run that breaks it is printed                                               |
+| 5      | nothing was left out, but one of the checks can't be answered from the list                                                                 |
+
+If more than one is true, you get the first of 1, 4, 2, 3 and 5. So after a 4, look at the `Coverage:` line as well.
 
 ## Related pages
 

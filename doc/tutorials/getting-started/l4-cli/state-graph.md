@@ -38,10 +38,10 @@ dot -Tsvg -O contracts.dot
 
 ## A contract that can be ended
 
-A part that [`UNTIL` or `EXPIRES`](../../../reference/regulative/UNTIL.md) can end is drawn as a box marked `UNTIL: RUNS, AND CAN BE ENDED` (or `EXPIRES`, or both).
+A part that [`UNTIL` or `EXPIRES`](../../../reference/regulative/UNTIL.md) can end is drawn as an oval marked `UNTIL: RUNS, AND CAN BE ENDED` (or `EXPIRES`, or both).
 One arrow without words leads into the part, and there is one more for each way it can end, such as `the last day is over: 100`.
 What is still owed after the end, because of an earlier failure, is not drawn.
-A rule that is only a [lasting duty](../../../reference/libraries/lasting.md) has no drawing.
+A rule that is only a [lasting duty](../../../reference/libraries/lasting.md) has no drawing. If the file has no other rule for a contract, the command says `No regulative rules found in module` and exits 1.
 
 ## The acts every path needs
 

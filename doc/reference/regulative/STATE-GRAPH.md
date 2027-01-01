@@ -326,10 +326,10 @@ An arm that can never run is not drawn: one after an `OTHERWISE` or after an arm
 An `IF` whose later `ELSE IF` can never be reached is still drawn with that arm, because the map does not work out when a condition holds.
 The **Show state graph** lens in the editor, the decision service's list of state graphs and the bundle compiled by the MLIR backend all list the rules that have a map, so a rule whose body is a `CONSIDER` appears in each.
 
-**An ending line is a box with an arrow out.** A part that [`UNTIL` or `EXPIRES`](UNTIL.md) can end is
-entered from a box marked `UNTIL: RUNS, AND CAN BE ENDED` (or `EXPIRES`, or both).
+**An ending line is an oval with an arrow out.** A part that [`UNTIL` or `EXPIRES`](UNTIL.md) can end is
+entered from an oval marked `UNTIL: RUNS, AND CAN BE ENDED` (or `EXPIRES`, or both).
 One arrow with no caption leads into the part, and one arrow for each ending line leads to what follows that ending, captioned with the act, with `the last day is over` and the day or the notice, or, for an `EXPIRES AFTER`, with `the time is over` and the length.
-The arrow starts at the box and not at each place inside the part, although the ending can come at any of them.
+The arrow starts at the oval and not at each place inside the part, although the ending can come at any of them.
 The map does not show what is kept when the part ends: a duty that is there because of an earlier failure stays owed.
 
 **A rule that renews itself is a loop.** `HENCE` back into the rule's own name draws an arrow back

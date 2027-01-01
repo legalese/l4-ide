@@ -224,7 +224,7 @@ What is different when files are done together:
 ## The list headed "Norm log"
 
 If a file asks whether a duty was ever failed or is still outstanding (`EVER FAILED`, `OUTSTANDING` and [the like](../../../reference/regulative/norm-log-read.md)), the result of each `#TRACE` has a list under it, headed `Norm log:`.
-It shows the record that the question is answered from: when each duty began, and what became of it. It is not an error.
+It shows the record that the question is answered from: when each duty began (`armed`), and what became of it. It is not an error.
 
 ## When there are no results
 
