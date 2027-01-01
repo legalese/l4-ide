@@ -859,10 +859,10 @@ spec = describe "the analysis requests" do
         shown `shouldSatisfy` maybe False ("A hover gives each solver 2 s" `Text.isInfixOf`)
         solverEnds server `shouldReturn` True
 
-    -- a proof stands without it, and says nothing of them: the script that asks
-    -- whether the premises are ever met does not name the conclusion (40)
+    -- a proof stands without it, and says nothing of them: only the script of the
+    -- claim itself says that it is a negation
     it "proves an #ASSERT whose premises it had no time to ask about, and says nothing of them" do
-      withStubSolver "ByPosition [(\"40\",Says \"unsat\" 0)] Hangs" [] \server -> do
+      withStubSolver "ByPosition [(\"the negation of\",Says \"unsat\" 0)] Hangs" [] \server -> do
         open server "rules" 1 vacuousAssert
         hover server 2 2 10
         shown <- hoverShows <$> answerTo server 2
