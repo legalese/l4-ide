@@ -722,8 +722,10 @@ newDesk cfg inp = Desk cfg inp <$> newMVar ()
 decide :: Desk -> Chain -> Question -> Obligation -> IO (Verdict, Asked)
 decide desk chain q ob = settled desk chain q ob >>= \case
   (Proved c, asked) | q.asks == AnAssert -> do
-    ((why, left), turns) <- concurrently (hollowness desk chain q) (missingDayMatters desk chain q)
-    pure (Proved c { hollow = why, untested = left, roundedDay = turns }, asked)
+    (says, turns) <- concurrently (hollowness desk chain q ob) (missingDayMatters desk chain q)
+    pure case says of
+      Left defect -> (Defect defect, asked)
+      Right (why, left) -> (Proved c { hollow = why, untested = left, roundedDay = turns }, asked)
   (Proved c, asked) | WhetherAnswers _ <- q.asks -> do
     at <- refusal desk chain q
     pure (Proved c { refuses = at }, asked)
@@ -763,17 +765,22 @@ refusal desk chain q = case lowerRefusal (programAt desk.inp) desk.cfg.depth q.i
 -- | Why an assertion that holds says nothing about the rules: no value meets
 -- its condition, whatever they answer, or it holds whatever they answer. The
 -- other is what it leaves untested, where it is the rules that never let its
--- condition be TRUE. One that ends in FALSE says just that.
-hollowness :: Desk -> Chain -> Question -> IO (Maybe Text, Maybe Text)
-hollowness desk chain q = case conditionOf q.solved of
-  Just (condition, end) -> neverTrue condition >>= \case
-    True | not (callsRules program condition) -> pure (nothing, Nothing)
-         | otherwise -> holdsWithoutRules (Not emptyAnno condition) <&> \case
-             True -> (nothing, Nothing)
-             False | isFalse end -> (Nothing, Nothing)
-                   | otherwise -> (Nothing, Just ("the rules never make its condition TRUE, so what comes after " <> claimFollows <> " is not tested"))
-    False -> whatever
-  Nothing -> whatever
+-- condition be TRUE. One that ends in FALSE says just that. Where its
+-- condition can be TRUE, the proof is checked at the solver's values too, and
+-- what the evaluator says against it there is a 'Left'.
+hollowness :: Desk -> Chain -> Question -> Obligation -> IO (Either Text (Maybe Text, Maybe Text))
+hollowness desk chain q ob = case conditionOf q.solved of
+  Just (condition, end) -> askCondition desk chain q condition >>= \case
+    Just (_, GotUnsat)
+      | not (callsRules program condition) -> pure (Right (nothing, Nothing))
+      | otherwise -> holdsWithoutRules (Not emptyAnno condition) <&> \case
+          True -> Right (nothing, Nothing)
+          False | isFalse end -> Right (Nothing, Nothing)
+                | otherwise -> Right (Nothing, Just ("the rules never make its condition TRUE, so what comes after " <> claimFollows <> " is not tested"))
+    Just (met, GotSat pairs) -> atCondition desk q ob met pairs >>= maybe (Right <$> whatever) (pure . Left)
+    Just (_, NoAnswer _) -> Right . fmap (<|> Just "whether its condition can ever be TRUE is not known") <$> whatever
+    _ -> Right <$> whatever
+  Nothing -> Right <$> whatever
  where
   program = programAt desk.inp
   -- the word that the claim follows, in the form that the assertion is written
@@ -781,9 +788,6 @@ hollowness desk chain q = case conditionOf q.solved of
     IfThenElse{} -> "THEN"
     _ -> "IMPLIES"
   nothing = Just conditionNeverTrue
-  neverTrue condition = askCondition desk chain q condition <&> \case
-    Just (_, GotUnsat) -> True
-    _ -> False
   whatever
     | callsRules program q.solved = holdsWithoutRules q.solved <&> \case
         True -> (Just "it holds whatever the rules say, so it does not test them", Nothing)
@@ -797,6 +801,41 @@ hollowness desk chain q = case conditionOf q.solved of
 -- | Why a proof of an assertion whose condition is never TRUE says nothing.
 conditionNeverTrue :: Text
 conditionNeverTrue = "its condition is never TRUE, so it says nothing about the rules"
+
+-- | The proof of an assertion, checked where the solver says its condition can
+-- be TRUE, since no sample point may meet it. An input that the condition does
+-- not read takes its first sample value. What the evaluator says against the
+-- proof there is a defect, as at a sample point. Where the solver's own account
+-- is that the condition is not defined there, it is no such point.
+atCondition :: Desk -> Question -> Obligation -> Obligation -> [SExpr] -> IO (Maybe Text)
+atCondition desk q ob met pairs = case (conditionOf q.expr, pointOf met pairs) of
+  (Just (condition, _), Right found') | valueOf pairs definedSymbol /= Just (Atom "false") -> do
+    -- All the solver's values, and a sample value for each other input of the
+    -- claim, but no second clock: the two scripts may hold the time as TODAY in
+    -- one and as NOW in the other.
+    let theirs = map (first (.fvUnique)) found'
+        fill fv
+          | isClock fv, any (isClock . fst) found' = Nothing
+          | otherwise = listToMaybe (map (.svExpr) (proofSamples ob fv.fvSort))
+        point = [ (fv, x) | fv <- ob.obFree, Just x <- [lookup fv.fvUnique theirs <|> fill fv] ]
+             <> [ (fv, x) | (fv, x) <- found', fv.fvUnique `notElem` map (.fvUnique) ob.obFree ]
+        at = showBinding (showPoint point)
+        answer question = forGoal question . snd <$> evaluateAt desk question (fromIntegral desk.cfg.timeout) point
+        unmet said = Just ("the solver says its condition is TRUE at " <> at <> ", but the evaluator " <> said)
+        against said = Just ("the solver proved it, but at " <> at <> " the evaluator " <> said)
+        exact = null met.obGaps && not met.obCautious
+    answer q { expr = condition } >>= \case
+      EvHolds -> answer q <&> \case
+        EvFails -> against "says it is FALSE"
+        EvRaised msg -> against ("says it raises: " <> msg)
+        EvRefused msg -> against ("says it refuses: " <> msg)
+        EvOther said | null ob.obGaps -> against said
+        _ -> Nothing
+      EvFails | exact -> pure (unmet "says it is FALSE")
+      EvRaised msg | exact -> pure (unmet ("says it raises: " <> msg))
+      EvRefused msg | exact, not met.obRefuses -> pure (unmet ("says it refuses: " <> msg))
+      _ -> pure Nothing
+  _ -> pure Nothing
 
 -- | Whether the condition of an assertion can ever be TRUE, as a solver is
 -- asked it. 'Nothing' where it cannot be put to one.
@@ -910,7 +949,7 @@ bySolver desk chain q ob said0 = do
           unread <- case within of
             GotUnsat | ob.obRefuses, ob.obCautious -> failsUnread
             _ -> pure (Right True)
-          let partProof = proofWithin ob.obDeep . partial (either (const True) id unread)
+          let partProof = proofWithin False ob.obDeep . partial (either (const True) id unread)
           case within of
             GotUnsat | Left bad <- unread -> pure (bad, asked)
             GotUnsat -> do
@@ -958,7 +997,7 @@ bySolver desk chain q ob said0 = do
     <> [ if allRead then whereItAnswers else "wherever the rules answer, and no value they build has a part that REFUSEs" | ob.obRefuses ]
 
   onward = \case
-    GotSat pairs -> either (\why -> pure (Unknown why [] 0)) (replay (saysOf pairs)) (point pairs)
+    GotSat pairs -> either (\why -> searched (Unknown why [])) (replay (saysOf pairs)) (point pairs)
     NoAnswer why -> searched (Unknown why (slow why <> open))
     Unreadable why -> pure (Defect why)
     GotUnsat -> proof Proved
@@ -1109,11 +1148,15 @@ bySolver desk chain q ob said0 = do
   -- say otherwise at any point it is asked about. A point where it does is an
   -- encoding that rules too much out, which would otherwise prove everything.
   --
+  -- A proof with no exception is contradicted by a point where the rules
+  -- REFUSE too. Only one that holds wherever the rules answer is not, and it
+  -- says so.
+  --
   -- Of a proof within the depth, a point where it does is one that goes deeper,
   -- as at a number a rule counts down from without end: a counterexample.
-  proof = proofWithin False
+  proof = proofWithin True False
   partial allRead past c = Partial c (limits allRead) past
-  proofWithin deeperPoints verdict = do
+  proofWithin noException deeperPoints verdict = do
     r <- atPoints (0, [], Nothing) check
     pure case r of
       Left bad -> bad
@@ -1138,7 +1181,7 @@ bySolver desk chain q ob said0 = do
         EvRaised msg | deeperPoints -> Left (found q p ("raises there: " <> msg))
                      | otherwise -> bad ("says it raises: " <> msg)
         EvUnread ty -> passed (unreadable ty)
-        EvRefused msg | ob.obRefuses -> passed (Reason ("the rules REFUSE at every value tried: " <> msg) Nothing "")
+        EvRefused msg | ob.obRefuses, not noException -> passed (Reason ("the rules REFUSE at every value tried: " <> msg) Nothing "")
                       | otherwise -> bad ("says it refuses: " <> msg)
         EvOther said | null ob.obGaps -> bad said
                      | otherwise -> passed (Reason ("the evaluator " <> said) Nothing "")

@@ -410,7 +410,7 @@ prove/dates-int-arithmetic.l4	15	proved
 prove/dates-int-arithmetic.l4	18	proved	
 prove/dates-int-arithmetic.l4	21	proved	
 prove/dates-int-arithmetic.l4	24	proved	
-prove/dates-int-arithmetic.l4	27	pending	proved
+prove/dates-int-arithmetic.l4	27	proved	
 prove/dates-int-arithmetic.l4	30	refuted	fractional number
 prove/dates-int-arithmetic.l4	33	refuted	
 prove/dates-many-calls.l4	about	four and five calls of a rule around DATE_FROM_SERIAL are kept apart
@@ -697,9 +697,9 @@ prove/refuse-sorts.l4	66	partial	no tree below 0
 prove/refuse-sorts.l4	67	proved	
 prove/refuse-sorts.l4	68	refuted	the assertion is FALSE there
 prove/vacuous.l4	about	a claim whose premises no input satisfies says nothing
-prove/vacuous.l4	14	pending	proved, says nothing
+prove/vacuous.l4	14	proved	never make its condition TRUE
 prove/vacuous.l4	17	proved	never make its condition TRUE
 prove/vacuous.l4	20	proved	
 prove/vacuous.l4	23	proved	
 prove/vacuous.l4	26	proved	tried at
-prove/vacuous.l4	29	pending	proved, says nothing
+prove/vacuous.l4	29	proved, says nothing	

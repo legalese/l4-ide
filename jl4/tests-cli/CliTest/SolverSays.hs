@@ -107,18 +107,18 @@ checks =
       [ Claim 11 "defect" ["unexpected solver output"], Claim 12 "refuted" [] ]
   , Check "tries values too where a solver said sat and its values cannot be read"
       "section-given/second-fails.l4" ["--solver-first"]
-      [("z3", sat "(|l4_x| (root-obj (+ (^ x 2) (- 2)) 1))")] [] (ExitFailure 3)
-      [ Owed 6 "unknown" "refuted" [] ]
+      [("z3", sat "(|l4_x| (root-obj (+ (^ x 2) (- 2)) 1))")] [] (ExitFailure 2)
+      [ Claim 6 "refuted" [] ]
   , Check "reports a point where the premises hold and the evaluator finds the assertion FALSE as a DEFECT"
       "prove/premises-replay.l4" ["--solver-first"]
-      [("z3", onCondition (sat "(|l4_a| (/ 1.0 15.0))"))] [] ExitSuccess
-      [ Claim 9 "proved" [], Owed 13 "proved" "defect" ["a = 1 DIVIDED BY 15, b = 0"] ]
+      [("z3", onCondition (sat "(|l4_a| (/ 1.0 15.0))"))] [] (ExitFailure 4)
+      [ Claim 9 "proved" [], Claim 13 "defect" ["a = 1 DIVIDED BY 15, b = 0"] ]
   , Check "reports a point where the solver says the premises hold and the evaluator does not as a DEFECT"
-      "prove/vacuous.l4" ["--solver-first"] [("z3", onCondition (sat "(|l4_age| 20.0)"))] [] ExitSuccess
-      [ Owed 14 "proved" "defect" ["age = 20"] ]
+      "prove/vacuous.l4" ["--solver-first"] [("z3", onCondition (sat "(|l4_age| 20.0)"))] [] (ExitFailure 4)
+      [ Claim 14 "defect" ["age = 20"] ]
   , Check "says it is not known whether the premises can hold when no solver answers that question"
       "prove/vacuous.l4" ["--solver-first"] [("z3", onCondition unknown)] [] ExitSuccess
-      [ Owed 14 "proved" "proved" ["is not known"] ]
+      [ Claim 14 "proved" ["is not known"] ]
   ]
 
 ----------------------------------------------------------------------------

@@ -1,0 +1,7 @@
+-- The condition raises at x = 1/15, which no sample point meets, and nowhere
+-- else: a solver's point there is one at which the condition is TRUE only if
+-- the solver says the condition is defined there.
+§ `Premises that raise`
+    GIVEN x IS A NUMBER
+
+#ASSERT x TIMES 3 EQUALS 1 DIVIDED BY 5 AND 1 DIVIDED BY (x TIMES 3 MINUS 1 DIVIDED BY 5) GREATER THAN 0 IMPLIES x GREATER THAN 0
