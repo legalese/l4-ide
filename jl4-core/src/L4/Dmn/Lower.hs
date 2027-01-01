@@ -2288,6 +2288,17 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     -- where the one executed corpus collision lands (§5.3.4): two distinct
     -- fields folding to one path step is valid FEEL computing a wrong number.
     Proj _ x n             -> unary e SFeel (\t -> t <> "." <> feelFieldIn names n) x
+    -- Date arithmetic counts days, and FEEL counts them with a duration: a date
+    -- plus a bare number is null on both engines, and the difference of two
+    -- dates is a duration, which no number compares with (#1620). The
+    -- operators are the DATE overloads of @daydate@ (@IMPORT daydate@), which
+    -- round a part of a day down; the overloads that add two dates, or take a
+    -- date from a number, are an accident of the day numbers and have no form.
+    -- All five forms measured 2027-01-01 on KIE 8.44.0 and Camunda 8.7.6.
+    Plus _ a b
+      | (DmnDate, DmnNumber) <- (typeOf a, typeOf b) -> moveDate "+" "floor" a b
+      | (DmnNumber, DmnDate) <- (typeOf a, typeOf b) -> moveDate "+" "floor" b a
+      | DmnDate `elem` [typeOf a, typeOf b]          -> verbatim e
     Plus      _ a b -> binary e 6 SFeel "+"  a b
     -- `Day d2 MINUS Day d1` is L4's way of asking how many days lie between two
     -- dates, via daydate's days-since-epoch serial. FEEL has no serial, but it
@@ -2309,7 +2320,15 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     Minus _ a b
       | Just da <- serialOf a
       , Just db <- serialOf b
-      -> pair e FullFeel (\ta tb -> "(" <> ta <> " - " <> tb <> ").days") da db
+      -> let (_, td, fd) = binary e 6 FullFeel "-" da db
+         in if fd == L4Verbatim then verbatim e else (atomPrec, "(" <> td <> ").days", fd)
+      | (DmnDate, DmnNumber) <- (typeOf a, typeOf b) -> moveDate "-" "ceiling" a b
+      | (DmnDate, DmnDate) <- (typeOf a, typeOf b)   ->
+          let (_, td, fd) = binary e 6 FullFeel "-" a b
+          in if fd == L4Verbatim
+               then verbatim e
+               else (7, "(" <> td <> ") / duration(\"P1D\")", fd)
+      | DmnDate `elem` [typeOf a, typeOf b]          -> verbatim e
     Minus     _ a b -> binary e 6 SFeel "-"  a b
     Times     _ a b -> binary e 7 SFeel "*"  a b
     DividedBy _ a b -> binary e 7 SFeel "/"  a b
@@ -2320,7 +2339,7 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     -- Equality, unlike ordering, is total in FEEL: Table 52 requires only that
     -- both sides be "of the same kind/datatype", and Table 53 gives boolean its
     -- own row ("e1 and e2 must both be true or both be false").
-    Equals    _ a b -> binary e 5 SFeel "="  a b
+    Equals    _ a b -> comparison e "=" a b
     -- Inert text is grammatical scaffolding -- a quoted fragment of the statute
     -- carried along for isomorphism -- whose VALUE is its context's identity
     -- element. That is the evaluator's own definition
@@ -2726,7 +2745,7 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
         in if L4Verbatim `elem` [fs, fa, fb]
              then verbatim e
              else ( 0
-                  , "if " <> parenIf (ps < 5) ts <> " != null then " <> ta <> " else " <> tb
+                  , "if " <> parenIf (ps <= 5) ts <> " != null then " <> ta <> " else " <> tb
                   , maximum [FullFeel, fs, fa, fb]
                   )
     -- REFUSE lowers to FEEL @null@ — ruling D1, accepted 2026-09-05
@@ -2806,7 +2825,7 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
       let (px, tx, fx) = go x
       in if fx == L4Verbatim
            then verbatim whole
-           else (5, parenIf (px < 5) tx <> " " <> op <> " null", max FullFeel fx)
+           else (5, parenIf (px <= 5) tx <> " " <> op <> " null", max FullFeel fx)
 
     inertText = \case
       InertCtxAnd  -> "true"
@@ -2853,7 +2872,35 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     -- verbatim is what raises @D-NONFEELINPUT@ \/ @D-NONFEELOUTPUT@ Blocking.
     ordering whole op a b
       | any (isBooleanOperand oracle) [a, b] = verbatim whole
-      | otherwise                            = binary whole 5 SFeel op a b
+      | otherwise                            = comparison whole op a b
+
+    -- A comparison does not chain, so a comparison on either side of one keeps
+    -- its brackets: Camunda refuses a file that holds @x = 1 = (y = 1)@.
+    comparison whole op a b =
+      let (pa, ta, fa) = go a
+          (pb, tb, fb) = go b
+      in if fa == L4Verbatim || fb == L4Verbatim
+           then verbatim whole
+           else ( 5
+                , parenIf (pa <= 5) ta <> " " <> op <> " " <> parenIf (pb <= 5) tb
+                , maximum [SFeel, fa, fb]
+                )
+
+    typeOf = oracleType oracle
+
+    -- @days@ days from @date@. L4 takes the whole day of the sum, so a part of
+    -- a day goes down after PLUS and up after MINUS.
+    moveDate op rounding date days =
+      let (pd, td, fd) = go date
+          (pn, tn, fn) = go days
+          count | isJust (intLitOf days) = parenIf (pn < 7) tn
+                | otherwise              = rounding <> "(" <> tn <> ")"
+      in if fd == L4Verbatim || fn == L4Verbatim
+           then verbatim e
+           else ( 6
+                , parenIf (pd < 6) td <> " " <> op <> " " <> count <> " * duration(\"P1D\")"
+                , maximum [FullFeel, fd, fn]
+                )
 
     binary whole prec frag op a b =
       let (pa, ta, fa) = go a
