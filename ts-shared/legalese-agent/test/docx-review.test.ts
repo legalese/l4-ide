@@ -6,7 +6,6 @@ import { readDraft, typedLabel, type Draft } from '../src/docx/draft.js'
 import {
   mainDocumentPart,
   readParts,
-  reencodeUtf16,
   stripFolioMarkup,
   writeParts,
 } from '../src/docx/package.js'
@@ -118,20 +117,6 @@ describe('docx package', () => {
     }
     // The same parts make the same bytes.
     assert.deepEqual(writeParts(parts), writeParts(parts))
-  })
-
-  test('UTF-16 parts are re-encoded as UTF-8 for folio', () => {
-    const parts = new Map([
-      ['customXml/item1.xml', utf16Part()],
-      ['word/document.xml', bytes('<w:document/>')],
-    ])
-    const { parts: out, changed } = reencodeUtf16(parts)
-    assert.deepEqual(changed, ['customXml/item1.xml'])
-    assert.equal(
-      text(out.get('customXml/item1.xml')!),
-      '<?xml version="1.0" encoding="UTF-8"?><metadata><matter>42</matter></metadata>'
-    )
-    assert.equal(out.get('word/document.xml'), parts.get('word/document.xml'))
   })
 
   test('folio markup comes out; text and other attributes stay', () => {
@@ -457,6 +442,27 @@ describe('docx review', () => {
       text(parts.get('word/commentsExtended.xml')!),
       /w15:paraId="20000001" w15:done="1"/
     )
+  })
+
+  test('a UTF-16 part, with or without a byte order mark, stays as it was', async () => {
+    for (const [order, mark] of [
+      ['le', false],
+      ['be', true],
+      ['be', false],
+    ] as const) {
+      const part = utf16Part(order, mark)
+      const parts = readParts(fixtureDocx())
+      parts.set('customXml/item1.xml', part)
+      const d = await readDraft(writeParts(parts))
+      const w = await writeReview(d, [items[0]!], [])
+      const name = `${order}${mark ? ' with a mark' : ''}`
+      assert.deepEqual(
+        w.placed.map((p) => p.item.id),
+        ['1'],
+        name
+      )
+      assert.deepEqual(readParts(w.docx).get('customXml/item1.xml'), part, name)
+    }
   })
 
   test('two findings in one paragraph, the second quoting the first', async () => {

@@ -83,7 +83,7 @@ export async function writeReview(
   const refused = new Map<string, string>()
   for (let pass = 1; ; pass++) {
     const planned = plan(draft, items, refused)
-    const doc = await FolioDoc.open(draft.prepared)
+    const doc = await FolioDoc.open(draft.original)
     const result = applyOps(doc, planned.placed)
     if (result.skipped.size > 0 && pass < MAX_PASSES) {
       for (const [id, reason] of result.skipped) refused.set(id, reason)
@@ -396,8 +396,7 @@ export function reviewParts(original: Parts): Set<string> {
 /**
  * The saved package as we write it: folio's own markup taken out of the
  * parts a review changes, and every other part exactly as in the original
- * (folio drops an attached template's link, and the parts re-encoded for
- * it go back to their own encoding).
+ * (folio drops an attached template's link).
  */
 export function finishPackage(original: Parts, saved: Uint8Array): Uint8Array {
   const out = readParts(saved)
