@@ -1,0 +1,68 @@
+-- An input that is a function, or holds one, need not give the same answer
+-- twice: the function may read the record. So two conditions that use one are
+-- two, and nothing is found in the rules that do so. The #EVALs show them to be
+-- TRUE, or to get to the case that reads like one never reached.
+IMPORT prelude
+
+DECLARE Hook HAS
+  test IS A FUNCTION FROM NUMBER TO BOOLEAN
+  size IS A NUMBER
+
+-- TRUE the first time, and FALSE after that.
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`first time` n MEANS
+  CONSIDER (RECALL `x`)
+  WHEN NOTHING THEN (RECORD `x` IS n) EQUALS n
+  WHEN JUST k THEN FALSE
+
+GIVEN f IS A FUNCTION FROM NUMBER TO BOOLEAN
+GIVETH A BOOLEAN
+`a function` f MEANS f 3 AND NOT f 3
+
+GIVEN g IS A Hook
+GIVETH A BOOLEAN
+says g MEANS
+  CONSIDER g
+  WHEN Hook f s THEN f 3
+
+GIVEN h IS A Hook
+GIVETH A BOOLEAN
+`in a record, by a helper` h MEANS says h AND NOT says h
+
+GIVEN h IS A Hook
+GIVETH A BOOLEAN
+`in a record, from a WHEN` h MEANS
+  CONSIDER h
+  WHEN Hook f s THEN f 3 AND NOT f 3
+
+GIVEN m IS A MAYBE (FUNCTION FROM NUMBER TO BOOLEAN)
+GIVETH A NUMBER
+`in a MAYBE` m MEANS
+  CONSIDER m
+  WHEN NOTHING THEN 0
+  WHEN JUST f THEN
+    IF f 3
+    THEN IF f 3 THEN 1 ELSE 2
+    ELSE 3
+
+-- The control: a record of numbers holds no function.
+DECLARE Pair HAS
+  first IS A NUMBER
+  second IS A NUMBER
+
+GIVEN p IS A Pair
+GIVETH A BOOLEAN
+`is large` p MEANS
+  CONSIDER p
+  WHEN Pair a b THEN a > 3
+
+GIVEN p IS A Pair
+GIVETH A BOOLEAN
+`with a number in its place` p MEANS `is large` p AND NOT `is large` p
+
+#EVAL `a function` `first time`
+#EVAL `in a record, by a helper` (Hook `first time` 1)
+#EVAL `in a record, from a WHEN` (Hook `first time` 1)
+#EVAL `in a MAYBE` (JUST `first time`)
+#EVAL `with a number in its place` (Pair 5 1)

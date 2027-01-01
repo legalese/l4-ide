@@ -765,6 +765,7 @@ evaluatedTable =
   , ("one-text-at-two-types", ["TRUE"])
   , ("record-read-again", ["TRUE", "TRUE", "TRUE", "TRUE", "TRUE"])
   , ("record-read-twice", ["33", "33", "2", "2", "FALSE", "1", "2", "1"])
+  , ("function-in-an-input", ["TRUE", "TRUE", "TRUE", "2", "FALSE"])
   , ("rule-that-calls-itself", ["TRUE", "TRUE", "0", "TRUE"])
   , ("two-values-of-one-name", ["33", "33", "33", "1", "1", "TRUE", "TRUE"])
   ]
@@ -817,6 +818,7 @@ verifyFindingsTable =
   , ("one-text-at-two-types", [])
   , ("record-read-again", [])
   , ("record-read-twice", [("`in a part of a condition, with no record`", "vacuous-guard")])
+  , ("function-in-an-input", [("`with a number in its place`", "unsat")])
   , ("rule-that-calls-itself", [("`counts down`", "never-reached"), ("`in the left and not in it`", "unsat")])
   , ("recursive-local-copies", [("same", "unsat")])
   , ("seam",
@@ -833,9 +835,10 @@ verifyFindingsTable =
       [ ("`a requirement nobody can meet`", "unreachable-outcome"), ("`a requirement nobody can meet`", "unsat") ])
   , ("unsat", [("`nobody can satisfy this`", "unsat")])
   , ("vacuous-guard", [("`the second hurdle is not one`", "vacuous-guard")])
-  , ("where-local-copies",
-      [ ("`the same argument, through a local passed by name`", "unsat")
-      , ("`the same argument, through a recursive local`", "unsat") ])
+  -- Two rules of it can never be TRUE, those with one argument twice. That is
+  -- not said: a condition that holds a local definition is never one with
+  -- another ('L4.Analysis.Identity.steady').
+  , ("where-local-copies", [])
   , ("where-recursive", [])
   , ("wide-alternatives", [])
   , ("where-transparency",

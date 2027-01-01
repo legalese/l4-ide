@@ -5,7 +5,7 @@ module L4.Analysis.Identity
   , atomKey
   , steadyBuiltins
   , steadyNames
-  , isFunction
+  , holdsFunction
   , Reading
   , newReading
   , countingFrom
@@ -245,7 +245,7 @@ steadyBuiltins = Set.fromList $
 -- all through a run: the built-in functions of 'steadyBuiltins', constructors,
 -- stored fields, and each rule, computed fields among them, whose body is steady
 -- by the same test. With 'True' the inputs of a section, and what is ASSUMEd,
--- are among them, except the functions.
+-- are among them, except what can be, or hold, a function ('holdsFunction').
 --
 -- A rule is taken to be steady until something in it is not, so one that calls
 -- itself can be.
@@ -253,11 +253,12 @@ steadyNames :: [(TC.EntityInfo, Section Resolved)] -> Bool -> Unique -> Bool
 steadyNames modules givens = \u -> plain u || u `Set.member` steadyRules
  where
   info = Map.unions (map fst modules)
+  functionIn = holdsFunction info
   plain u = u `Set.member` steadyBuiltins || case Map.lookup u info of
     Just (_, TC.KnownTerm ty kind) -> case kind of
       Constructor -> True
       Selector -> True
-      Assumed -> givens && not (isFunction ty)
+      Assumed -> givens && not (functionIn ty)
       Computable -> False
       ComputedSelector -> False
       Local -> False
@@ -275,12 +276,38 @@ steadyNames modules givens = \u -> plain u || u `Set.member` steadyRules
     let more = changing <> Map.keysSet (Map.filter (not . Set.disjoint changing . snd) rules)
      in if more == changing then changing else grow more
 
--- | Is this the type of a function?
-isFunction :: Type' Resolved -> Bool
-isFunction = \case
-  Fun _ args _ -> not (null args)
-  Forall _ _ ty -> isFunction ty
-  _ -> False
+-- | Can a value of this type be a function, or hold one: in a field of a record
+-- or a choice, in a list or a @MAYBE@, or because the type is left open? What a
+-- function gives can differ from one call to the next, since it may read the
+-- record. A type that is not known here is taken to hold one.
+holdsFunction :: TC.EntityInfo -> Type' Resolved -> Bool
+holdsFunction info = go Set.empty
+ where
+  -- given the types that are being looked into, and those that stand for an
+  -- input of a type, which is looked at where the type is used
+  go :: Set Unique -> Type' Resolved -> Bool
+  go seen = \case
+    Type _ -> False
+    Fun _ args result -> not (null args) || go seen result
+    Forall _ vars ty -> go (foldr (Set.insert . getUnique) seen vars) ty
+    InfVar {} -> True
+    TyApp _ n args -> any (go seen) args || (u `Set.notMember` seen && within (Set.insert u seen) u)
+     where u = getUnique n
+  within seen u = case Map.lookup u info of
+    Just (_, TC.KnownType _ params body) ->
+      let seen' = foldr (Set.insert . getUnique) seen params
+       in any (go seen') body || any (go seen') (Map.findWithDefault [] u parts)
+    _ -> True
+  -- what each type is built from, by its constructors
+  parts = Map.fromListWith (<>)
+    [ (getUnique t, [ty'])
+    | (_, TC.KnownTerm ty Constructor) <- Map.elems info
+    , (args, TyApp _ t _) <- [built ty]
+    , ty' <- args ]
+  built = \case
+    Forall ann vars ty -> let (args, result) = built ty in (map (Forall ann vars) args, result)
+    Fun _ args result -> ([ ty | MkOptionallyNamedType _ _ ty <- args ], result)
+    result -> ([], result)
 
 ----------------------------------------------------------------------------
 -- Terms

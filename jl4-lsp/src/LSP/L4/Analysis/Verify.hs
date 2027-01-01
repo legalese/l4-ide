@@ -72,7 +72,7 @@ import Optics (gplate, toListOf, traverseOf)
 
 import qualified LSP.L4.Rules as Rules
 
-import L4.Analysis.Identity (Reading, countingFrom, isFunction, newReading, steadyNames, tellNamesApart, wasToldApart)
+import L4.Analysis.Identity (Reading, countingFrom, holdsFunction, newReading, steadyNames, tellNamesApart, wasToldApart)
 import L4.Analysis.Skeleton
 import qualified L4.Decision.BooleanDecisionQuery as BDQ
 import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
@@ -420,7 +420,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc inputs callees decide@(M
   -- one reading goes through all that is drawn of the rule
   start = newReading \u -> u `Set.member` given || callees.steady keeps u
   keeps = not (callees.disturbs body0)
-  given = Set.fromList [ getUnique n | keeps, i <- inputs, not (isFunction i.inType), n <- i.inNames ]
+  given = Set.fromList [ getUnique n | keeps, i <- inputs, not (callees.functionIn i.inType), n <- i.inNames ]
   skipped why = pure (DecisionReport name (Left why) noUnfolding 0 0 [] [])
   tooBig = skipped (Refused ("its normal form has more than " <> tshow cfg.maxNodes
                              <> " nodes (" <> cfg.surface.option "max-nodes" <> "); it grows exponentially with the width of an OR of ANDs"))
@@ -657,6 +657,8 @@ data Callees = Callees
     -- because an input is not worked out before it is needed: it writes to the
     -- record, has a part worked out as if at another time, as @EVAL AS OF SYSTEM
     -- TIME@ has, or supplies a section's input, here or in a rule that it names
+  , functionIn :: Type' Resolved -> Bool
+    -- ^ whether a value of this type can be a function, or hold one
   }
 
 -- | Every top-level DECIDE that returns a BOOLEAN, in this module and every
@@ -669,6 +671,7 @@ unfoldableRules tc0 =
     , tooLong = Map.keysSet tooLongToRead
     , steady = \givens -> if givens then kept else unkept
     , disturbs = \e -> any disturbing (cosmos e) || not (Set.disjoint disturbers (Transform.callees e))
+    , functionIn = holdsFunction (Map.unions (map fst roots))
     }
  where
   modules = tc0 : Rules.transitiveDependencies tc0
