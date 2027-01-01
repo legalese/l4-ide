@@ -885,7 +885,7 @@ A permission with a `LEST` of its own does what the `LEST` says instead.
 [When the Text Says Or](../../tutorials/obligations/when-the-text-says-or.md) goes through the clauses that say "or", with what to write for each.
 `l4 check` says so ([A contract that is left by an ROR](../errors/README.md#lint-exit-by-ror)), and prints ways to write it instead, according to whether the duty begins only when the permission has lapsed or runs from the start.
 Where the duty is not one plain `WITHIN`, or the permission lasts as long as the duty, or longer, it prints only the second; in the second case the duty as the `LEST` of the permission would begin after its own last day.
-Where the permission has something in its `HENCE`, it says that the `ROR` is lost in the same way and prints only the second; where the permission is used by its name it says nothing.
+Where the permission has something in its `HENCE`, it says that the `ROR` is lost in the same way and prints only the second; where the permission is used by its name, or an `EXPIRES` stands over such an `ROR`, it says nothing.
 
 A side of an `ROR` that refuses does not end the run when it is reached (card S1 of the Semantics Rulings bench, NORM-LOG-SPEC §6.1).
 The side that refused takes no more events, and the others go on.

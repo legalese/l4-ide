@@ -5,6 +5,7 @@
 -- the page, in the order the page presents them, and the wrong forms too,
 -- so that you can see what they answer. L4 warns of the wrong forms of the
 -- opening clause when it checks the file: those warnings are meant to be here.
+-- It also warns of the ferry in Recipe 5, which is right as it stands.
 -- Run it with:
 --     l4 run when-the-text-says-or.l4
 

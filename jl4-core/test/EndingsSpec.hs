@@ -264,11 +264,20 @@ spec = do
       m <- one ["(PARTY Seller MUST deliver WITHIN 60 LEST BREACH BY Seller)", "  ROR (PARTY Buyer MAY terminate WITHIN 20 HENCE (PARTY Seller MUST pay WITHIN 30 HENCE deposit))"]
       for_ ["    HENCE ... (what follows the permission now)", "    ... (the other side (line "] \ t -> m `shouldSatisfy` T.isInfixOf t
       three <- one ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Seller MUST pay WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"]
-      three `shouldSatisfy` T.isInfixOf "    ... (the other side (line "
-    it "does not offer a LEST on the duty, which leaves the ROR fulfilled when nobody acts" $ do
+      for_ ["    ... (all the other sides, with ROR between them)", "so that this permission takes nothing away until it is used:"] \ t -> three `shouldSatisfy` T.isInfixOf t
+      verdicts ["UNTIL PARTY Buyer DOES terminate WITHIN 20", " " <> thenPay, "  (PARTY Seller MUST deliver WITHIN 60) ROR (PARTY Seller MUST pay WITHIN 60)"] [[], ["PARTY Seller DOES pay AT 50"]]
+        `shouldReturn` ["BREACH", "FULFILLED"]
+    it "says nothing under an EXPIRES, where the last day can come first and leave a breach" $ do
+      let body = ["((PARTY Seller MUST deliver WITHIN 10 LEST PARTY Seller MUST pay WITHIN 50)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> "))"]
+          ended = "EXPIRES ON 15" : map ("  " <>) body
+      kinds body `shouldReturn` ["lint/exit-by-ror"]
+      verdicts body [[]] `shouldReturn` ["FULFILLED"]
+      said ended `shouldReturn` []
+      verdicts ended [[]] `shouldReturn` ["BREACH"]
+      -- and where the last day is over a rule that holds the ROR
+      said (["EXPIRES ON 15", "  choice", "", "#GIVETH A DEONTIC Party Act", "#choice MEANS"] <> body) `shouldReturn` []
+    it "is right that a LEST on the duty does not help: nobody acts, and the ROR is fulfilled" $
       verdicts ["(PARTY Seller MUST deliver WITHIN 60 LEST BREACH BY Seller)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] [[]] `shouldReturn` ["FULFILLED"]
-      m <- one (ror " WITHIN 20")
-      m `shouldNotSatisfy` T.isInfixOf "LEST"
     it "says it whatever the permission leads to, and of a duty under a name" $ do
       for_ ["PARTY Buyer MAY pay WITHIN 5", "PARTY Buyer SHANT pay", "deposit"] \ h ->
         kinds ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20 HENCE " <> h <> ")"] `shouldReturn` ["lint/exit-by-ror"]

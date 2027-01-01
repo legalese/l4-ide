@@ -78,6 +78,8 @@ data LeadsOn = MkLeadsOn
     -- one name, or where one line would change it
   , owed      :: Maybe Text
     -- ^ the other side, likewise. Nothing also where there is more than one other side
+  , several   :: Bool
+    -- ^ there is more than one other side
   }
   deriving stock (Eq, Generic, Show)
   deriving anyclass NFData
@@ -251,6 +253,9 @@ endingNotices render m = nubOrdOn key (map earliest raw)
 
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
+    -- every ROR that an EXPIRES can end, in its part or in a rule that the part names
+    underALastDay = Set.fromList
+      [ rangeOf x | Ended _ ends part _ <- everyExpr, or [ True | EndsOnDay {} <- ends ], x@ROr {} <- reached defs part ]
 
     ofExpr e = case endedPart e of
       Ended ann ends part next ->
@@ -602,15 +607,17 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     -- A permission that leads on to something in its @HENCE@ lapses in the same way, and is
     -- told of beside a side that starts with a duty. A duty that another side only leads to is
     -- not enough there: a choice of permissions, each with what follows it, has nothing in it
-    -- that is owed when nobody acts. (Decided by Claude 2027-01-02, pending Meng's review;
-    -- legalese/l4-ide#1673.)
+    -- that is owed when nobody acts. Nor is it told of under an @EXPIRES@: the last day can
+    -- come before the lapse, and a duty missed by then whose @LEST@ is still owed is kept as a
+    -- breach. (Decided by Claude 2027-01-02, pending Meng's review; legalese/l4-ide#1673.)
     exits whole sides =
       [ ExitByRor
           { site = rangeOf s, exit = permissionText s, heading = headingOf (asHeading pann p d), dated = isJust d.due
           , lestAdvice = if isJust d.due && isNothing next then lestAdviceOf i d else NoLest
           , leadsOn = (\ h -> MkLeadsOn
               { dutyAt = join (listToMaybe duties), following = onOneLine h
-              , owed = case otherSides of { [o] -> onOneLine o; _ -> Nothing } }) <$> next
+              , owed = case otherSides of { [o] -> onOneLine o; _ -> Nothing }
+              , several = length otherSides > 1 }) <$> next
           , ror = whole, others = [ rangeOf o | (j, o) <- indexed, j /= i ] }
       | (i, Regulative sann d) <- indexed
       , d.action.modal == DMay, isNothing d.lest
@@ -619,7 +626,7 @@ endingNotices render m = nubOrdOn key (map earliest raw)
             s = Regulative sann (if isJust next then d {hence = Nothing} else d)
             otherSides = [ o | (j, o) <- indexed, j /= i ]
             duties = [ rangeOf o | o <- otherSides, any isDuty (starting o) ]
-      , if isJust next then not (null duties) else any (any isDuty . reached defs) otherSides ]
+      , if isJust next then not (null duties) && whole `Set.notMember` underALastDay else any (any isDuty . reached defs) otherSides ]
       where
         -- one duty with nothing after it, or one name. A duty with a HENCE and a LEST is not
         -- put on one line: a LEST there can be read as that of the duty inside the HENCE

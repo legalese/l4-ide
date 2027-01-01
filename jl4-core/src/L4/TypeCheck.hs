@@ -13239,11 +13239,13 @@ prettyCheckWarning = \ case
       , "  " <> n.exit
       , ""
       , meant
-      , "If it is not, write it so that the duty stays until the permission is used:"
+      , if more.several
+          then "If it is not, write it so that this permission takes nothing away until it is used:"
+          else "If it is not, write it so that the duty stays until the permission is used:"
       , ""
       , "  " <> fromMaybe "UNTIL ... (the permission, with DOES in place of MAY)" n.heading
       , "    HENCE " <> fromMaybe "... (what follows the permission now)" more.following
-      , "    " <> fromMaybe ("... (the other side" <> upToLine more.dutyAt <> ")") more.owed
+      , "    " <> fromMaybe (if more.several then "... (all the other sides, with ROR between them)" else "... (the other side" <> upToLine more.dutyAt <> ")") more.owed
       ] <> [ "", "The manual has a recipe for each kind of clause, under \"When the Text Says Or\"." ]
     ExitByRor {} | n.dated ->
       let ways = case n.lestAdvice of { LestPrinted _ -> True; LestInWords -> True; _ -> False }

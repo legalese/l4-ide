@@ -2922,7 +2922,10 @@ With nobody acting, the repair is breached on day 60.
 If the landlord ends the lease by day 20, the repair is no longer owed, and the tenant must move out.
 A `LEST` on the repair does not help: the permission still lapses, and that fulfils the `ROR`.
 
-It is said only where the other side starts with a duty.
+With more than two sides, put all the others under the heading, with `ROR` between them.
+Each of them can still fulfil the `ROR` by itself, as a ban that is kept does.
+
+It is said only where another side starts with a duty.
 A choice of permissions, each with something in its `HENCE`, has nothing in it that is owed when nobody acts.
 
 #### Where nothing is said
@@ -2932,7 +2935,10 @@ Nothing is said of these, which lapse in the same way and give `FULFILLED` when 
 - a permission with a `LEST` of its own: a `LEST FULFILLED` fulfils the `ROR` all the same, but a `LEST` that is a duty starts that duty at the lapse, so that nobody acting is a breach;
 - a permission called by name, in an `EVERY`, under an `IF`, in a `RAND` with another permission, or under its own `UNTIL`;
 - a duty that exists only in the `LEST` of the other side;
-- an undated permission under an `EXPIRES`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
+- an undated permission under an `EXPIRES` with nothing in its `HENCE`, which lapses with the term: the notice speaks of it only in its older words, which do not say so.
+
+Nor is anything said of an `ROR` under an `EXPIRES` where the permission has something in its `HENCE`.
+The last day can come before the permission lapses, and then the answer depends on what was missed by that day: most such clauses are `FULFILLED`, but a missed duty whose `LEST` is still owed stays, and is a breach.
 
 ---
 
