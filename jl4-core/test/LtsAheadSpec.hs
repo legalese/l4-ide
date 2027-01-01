@@ -104,5 +104,20 @@ spec = describe "what a contract can still come to" do
       txt <- textAhead [ "c MEANS PARTY Bob MUST deliver WITHIN 3 HENCE (PARTY Alice MUST deliver AFTER 10 WITHIN 5)" ]
       txt `shouldSatisfy` has "each act tried once, at once, so one that can be done only later was not seen to help"
     it "still says so of a duty whose condition is never met" do
-      a <- aheadOf [ "c MEANS PARTY Alice MUST deliver PROVIDED FALSE WITHIN 3" ] []
+      a <- aheadOf [ "c MEANS PARTY Alice MUST deliver PROVIDED FALSE WITHIN 3 HENCE FULFILLED" ] []
       (doomed a, a.ahPlain) `shouldBe` (Just ["Alice"], True)
+    it "still says so of a contract made of other rules of the file" do
+      a <- aheadOf
+        [ "c MEANS (first OF Alice) RAND second"
+        , ""
+        , "GIVEN who IS A Person"
+        , "first who MEANS PARTY who MUST NOT deliver WITHIN 3 HENCE FULFILLED LEST (BREACH BY who BECAUSE \"x\")"
+        , ""
+        , "second MEANS PARTY Alice MUST deliver WITHIN 1 HENCE FULFILLED" ] []
+      (doomed a, a.ahPlain) `shouldBe` (Just ["Alice"], True)
+    it "does not say so where another rule of the file has the window" do
+      a <- aheadOf
+        [ "c MEANS PARTY Bob MUST deliver WITHIN 3 HENCE later"
+        , ""
+        , "later MEANS PARTY Alice MUST deliver AFTER 10 WITHIN 5" ] []
+      (doomed a, a.ahPlain) `shouldBe` (Nothing, False)

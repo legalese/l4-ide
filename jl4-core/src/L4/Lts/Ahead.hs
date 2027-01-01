@@ -32,6 +32,7 @@ import L4.Lts.Marking (Blame (..), Countdown (..), LiveNorm (..), NormPlacement 
 import L4.Lts.WhatIf hiding (Operand (Open))
 import L4.Syntax
 import qualified L4.TypeCheck as TC
+import L4.TypeCheck.Environment.TH (builtinUri)
 import L4.TypeCheck.Types (CheckEntity (..))
 
 -- | What was seen from a position in progress. A path is the steps taken, each
@@ -199,7 +200,7 @@ plain rig contract = go Set.empty [contract]
 
   -- a name of another module that stands for a contract, or makes one
   MkModule _ here _ = rig.rigModule
-  foreign' u = u.moduleUri /= here && case entity u of
+  foreign' u = u.moduleUri `notElem` [here, builtinUri] && case entity u of
     Just (KnownTerm ty _) -> ofContracts Set.empty ty
     _ -> False
   ofContracts seen ty = flip any (toListOf (gplate @Resolved) ty) \r ->
