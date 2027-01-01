@@ -1,4 +1,5 @@
 {
+  "used-above-its-definition": [{ "n": 3 }, { "n": -0.5 }, { "n": 0 }],
   "calculate-bonus": [
     { "years of service": 5, "performance rating": 9 },
     { "years of service": 2, "performance rating": 5 },

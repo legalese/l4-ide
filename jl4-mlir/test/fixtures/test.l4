@@ -599,6 +599,24 @@ DECIDE `waitlist position` IS
     `tickets sold`   IS 100
     `promo code`     IS NOTHING
 
+§§ `Definitions written below their use`
+
+@export A value, and a function that uses an input of the rule, each used above its definition
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`used above its definition` n MEANS `and the surcharge` doubled
+  WHERE
+    GIVEN amount IS A NUMBER
+    GIVETH A NUMBER
+    `and the surcharge` amount MEANS `and the count` (amount TIMES 100)
+    doubled MEANS increased TIMES 2
+    GIVEN amount IS A NUMBER
+    GIVETH A NUMBER
+    `and the count` amount MEANS amount PLUS n
+    increased MEANS n PLUS 1
+
+#ASSERT `used above its definition` 3 EQUALS 803
+
 §§ `Ticket tests`
 
 #ASSERT `tickets available` `small vip order`

@@ -47,9 +47,11 @@ import qualified L4.Utils.IntervalMap as IV
 
 import Control.Monad (forM_, forM, unless, when)
 import Control.Monad.State.Strict
+import Data.Foldable (toList)
 import Data.List (zip4)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
+import Data.Maybe (mapMaybe)
 import Data.Ratio (numerator, denominator)
 import qualified Data.Set as Set
 import qualified Data.Text as Text
@@ -2159,7 +2161,7 @@ lowerExprCases expr expectedTy = case expr of
   -- mutually recursive, and may capture outer-scope variables. They
   -- are lambda-lifted with explicit closure parameters.
   Where _ body locals -> withScope $ do
-    forM_ locals (lowerLocalDecl LocalScopeWhere)
+    forM_ (dependencyOrder locals) (lowerLocalDecl LocalScopeWhere)
     lowerExpr body expectedTy
 
   -- LET ... IN ... — value bindings (single-use, typically). By L4
@@ -2168,7 +2170,7 @@ lowerExprCases expr expectedTy = case expr of
   -- transparent access to the caller's scope and avoids the cost of
   -- closure conversion where it isn't needed.
   LetIn _ locals body -> withScope $ do
-    forM_ locals (lowerLocalDecl LocalScopeLetIn)
+    forM_ (dependencyOrder locals) (lowerLocalDecl LocalScopeLetIn)
     lowerExpr body expectedTy
 
   -- Percent (x% = x / 100) — exact rational division.
@@ -3248,13 +3250,9 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
   case params of
     [] | shouldLift -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
-      currentBindings <- gets (Map.keysSet . (.bindings))
+      captured <- capturesOf (Set.singleton name) body
       l4TyMap <- gets (.bindingL4Types)
-      let freeInBody = freeVarsOfExpr body
-            (knownTopLevels <> Set.singleton name)
-          captured = [v | v <- Set.toList freeInBody, v `Set.member` currentBindings]
-          headRes = appFormHead' appForm
+      let headRes = appFormHead' appForm
           mkParam c = MkOptionallyTypedName emptyAnno
                         (renameResolved c headRes)
                         (Map.lookup c l4TyMap)
@@ -3300,13 +3298,8 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
           bindTy name val bodyTy
     _ -> do
       funcN <- localSymbolFor (appFormHead' appForm)
-      let paramSet = Set.fromList (map resolvedName params)
-      knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
-      currentBindings <- gets (Map.keysSet . (.bindings))
-      let freeInBody = freeVarsOfExpr body
-            (paramSet <> knownTopLevels <> Set.singleton name)
-          captured = [v | v <- Set.toList freeInBody, v `Set.member` currentBindings]
-          extraParams = case givenSigParams ts of
+      captured <- capturesOf (Set.fromList (name : map resolvedName params)) body
+      let extraParams = case givenSigParams ts of
             (template:_) -> [synthParam c template | c <- captured]
             []           -> []
           newAppForm = extendAppFormWith captured appForm
@@ -3318,8 +3311,38 @@ lowerLocalDecl _scope (LocalDecide _anno decide@(MkDecide dAnno ts appForm body)
       lowerDecide (MkDecide dAnno newTs newAppForm body)
 lowerLocalDecl _ (LocalAssume _ _) = pure ()
 
+-- | The definitions of one WHERE or LET, each after those that it uses. L4
+-- lets a definition use one that is written below it, and 'lowerLocalDecl'
+-- needs a value bound, and a helper's captures recorded, before the first use.
+-- Definitions already in such an order stay in it, and so do helpers that call
+-- each other, which have no such order.
+dependencyOrder :: [LocalDecl Resolved] -> [LocalDecl Resolved]
+dependencyOrder locals = go [(defined d, Set.fromList (getUnique <$> toList d), d) | d <- locals]
+  where
+    defined = \case
+      LocalDecide _ (MkDecide _ _ af _)   -> getUnique (appFormHead' af)
+      LocalAssume _ (MkAssume _ _ af _ _) -> getUnique (appFormHead' af)
+    go [] = []
+    go ds@((_, _, first) : rest) = case break ready ds of
+      (before, (_, _, d) : after) -> d : go (before <> after)
+      (_, [])                     -> first : go rest
+      where ready (u, uses, _) = not (any (\(v, _, _) -> v /= u && v `Set.member` uses) ds)
+
+-- | The names of the enclosing scope that a lambda-lifted helper is handed:
+-- those that its body mentions, minus @own@, and those that the helpers that
+-- it calls are handed, which its body need not mention.
+capturesOf :: Set.Set Text -> Expr Resolved -> LowerM [Text]
+capturesOf own body = do
+  knownTopLevels <- gets (Set.fromList . Map.keys . (.funcSigs))
+  currentBindings <- gets (Map.keysSet . (.bindings))
+  captures <- gets (.localCaptures)
+  callees <- mapM symbolFor (toList body)
+  let mentioned = freeVarsOfExpr body (own <> knownTopLevels)
+      handedOn  = Set.fromList (concat (mapMaybe (`Map.lookup` captures) callees))
+  pure [v | v <- Set.toList (mentioned <> handedOn), v `Set.member` currentBindings]
+
 -- | Collect names referenced as values in an expression, minus a
--- known-bound set. Used by 'lowerLocalDecl' for free-variable analysis.
+-- known-bound set. Used by 'capturesOf' for free-variable analysis.
 freeVarsOfExpr :: Expr Resolved -> Set.Set Text -> Set.Set Text
 freeVarsOfExpr expr0 bound0 = go bound0 expr0
   where

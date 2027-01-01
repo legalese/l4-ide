@@ -452,6 +452,7 @@ main = do
     , test "overload collision → supported:false" testOverloadCollisionUnsupported
     , test "same-arity overloads → distinct symbols" testOverloadSameArityDispatch
     , test "local WHERE helpers → distinct symbols"  testLocalHelperDistinctSymbols
+    , test "WHERE definitions → each after what it uses"  testLocalDefinitionOrder
     , test "unsupported helper → caller unsupported" testDiagnosticPropagatesToCaller
     , test "NUMBER == (InfoMap miss) → __l4_rat_cmp" testNumberCmpInfoMapMiss
     , test "STRING == (InfoMap miss) → __l4_str_eq"  testStringEqInfoMapMiss
@@ -2017,6 +2018,44 @@ testLocalHelperDistinctSymbols = do
       pure ok
   where
     unless' b act = if b then pure () else act
+
+-- | L4 lets a definition of a WHERE use one that is written below it. Lowered
+-- as written, @firstOfMonth@ called a symbol that nothing defines, and the
+-- compiled rule stopped with "unresolved runtime symbol". 'Date' of @daydate@
+-- has this shape. The second helper hands on @n@, which its own body does not
+-- mention: lowered without it, the whole file did not compile.
+testLocalDefinitionOrder :: IO Bool
+testLocalDefinitionOrder = do
+  let src = T.unlines
+        [ "@export Uses above definitions"
+        , "GIVEN n IS A NUMBER"
+        , "GIVETH A NUMBER"
+        , "`order` n MEANS outer firstOfMonth"
+        , "  WHERE"
+        , "    GIVEN a IS A NUMBER"
+        , "    GIVETH A NUMBER"
+        , "    outer a MEANS inner (a TIMES 100)"
+        , "    firstOfMonth MEANS monthsOn TIMES 2"
+        , "    GIVEN b IS A NUMBER"
+        , "    GIVETH A NUMBER"
+        , "    inner b MEANS b PLUS n"
+        , "    monthsOn MEANS n MINUS 1"
+        ]
+  case lowerSource src of
+    Left errs -> do
+      putStrLn $ "\n    typecheck/lower failed: " <> show errs
+      pure False
+    Right mlir -> do
+      let calls   = [ T.takeWhile (/= '(') c | (_, c) <- T.breakOnAll "call @" mlir ]
+          callsTo = length . (`filter` calls) . T.isInfixOf
+          params  = [ T.count "f64" (T.takeWhile (/= ')') f)
+                    | (_, f) <- T.breakOnAll "func.func @outer__loc" mlir ]
+          ok = callsTo "monthsOn" == 0 && callsTo "firstOfMonth" == 0
+            && callsTo "inner__loc" > 0 && not (null params) && all (== 2) params
+      if ok then pure () else putStrLn $
+        "\n    expected no call to a value, and outer with two parameters. calls: "
+          <> show calls <> ", parameters: " <> show params
+      pure ok
 
 -- | An exported function that transitively calls an unsupported HELPER must
 -- itself be marked @supported: false@ — call-graph diagnostic propagation.
