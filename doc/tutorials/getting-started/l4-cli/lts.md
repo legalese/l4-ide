@@ -56,6 +56,17 @@ l4 lts lts-list-example.l4
 
 - **See how it got here.** `--steps` adds what the contract did with each event.
 
+- **See who can end it, and when.** For a contract that [`UNTIL` or `EXPIRES`](../../../reference/regulative/UNTIL.md) can end, **Owed now** also lists the act that ends it, and the last day:
+
+  ```
+    Owed now:
+      - Alice MUST Pay OF Alice, `Ms Ng`, 1500 — due by 30 (30 from now)
+      - Alice MAY `Hand back the keys` OF Alice — no deadline (this ends the part under UNTIL)
+      - the last day — 100 (100 from now)
+  ```
+
+  For a [lasting duty](../../../reference/libraries/lasting.md) that is in order, the line to read is **Next deadline**: it says until when it stays so if nobody does anything.
+
 - **Find out whether it can still end well.** For a contract with more than one step to go, the list ends with **Looking further ahead**: the steps that complete it, and the step after which it is lost.
 
   ```
@@ -88,5 +99,6 @@ l4 lts lts-list-example.l4
 
 ## Related pages
 
+- [l4 explore](explore.md): every position a contract can reach
 - [l4 state-graph](state-graph.md): all the paths a contract can take, as a picture
 - [Regulative rules](../../../reference/regulative/README.md): write a contract in L4
