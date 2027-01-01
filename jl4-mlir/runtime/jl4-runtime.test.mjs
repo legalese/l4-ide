@@ -15,6 +15,7 @@ import {
   DEFAULT_MAX_HEAP_BYTES,
   DeonticInputError,
   MissingInputError,
+  ChoiceInputError,
   evaluationErrorResponse,
   UnsupportedFunctionError,
 } from "./jl4-runtime.mjs";
@@ -1294,6 +1295,77 @@ eq("memory cap: default constant", DEFAULT_MAX_HEAP_BYTES, 64 * 1024 * 1024);
     '{"contents":{"contents":"Parameter \'y\': missing required parameter","tag":"InterpreterError"},"report":"default","tag":"Error"}',
   );
   eq("inputs: which does not respawn the worker", refused.fatal, false);
+}
+
+// --- What stands inside a record or a list is stored as compiled code reads it
+{
+  const rts = createRuntime();
+  const mem = new WebAssembly.Memory({ initial: 4 });
+  rts.attachMemory(mem);
+  const f64At = (boxed, i) =>
+    new DataView(mem.buffer).getFloat64(Number(rts.f64ToU64(boxed)) + i, true);
+  const hue = { type: "string", enum: ["red", "amber"] };
+  const fields = {
+    day: { type: "string", format: "date" },
+    hour: { type: "string", format: "time" },
+    yes: { type: "boolean" },
+    hue,
+  };
+  const same = {
+    supported: true,
+    returnType: "BOOLEAN",
+    returnSchema: { kind: "scalar", type: "BOOLEAN" },
+    paramOrder: ["p", "days", "hues", "day", "hour"],
+    parameters: {
+      properties: {
+        p: { type: "object", properties: fields },
+        days: { type: "array", items: fields.day },
+        hues: { type: "array", items: hue },
+        day: fields.day,
+        hour: fields.hour,
+      },
+    },
+    wasmSymbol: "same",
+  };
+  let seen;
+  const instance = {
+    exports: {
+      memory: mem,
+      same: (p, days, hues, day, hour) => {
+        seen = {
+          "a DATE in a record": f64At(p, 0) === day,
+          "a TIME in a record": f64At(p, 8) === hour,
+          "a BOOLEAN in a record": f64At(p, 16) === 1,
+          "a choice in a record": f64At(p, 24) === 1,
+          "a DATE in a list": f64At(days, 0) === day,
+          "a choice in a list": f64At(hues, 0) === 1,
+        };
+        return 1;
+      },
+    },
+  };
+  const args = {
+    p: { day: "2026-01-05", hour: "10:00:00", yes: true, hue: "amber" },
+    days: ["2026-01-05"],
+    hues: ["amber"],
+    day: "2026-01-05",
+    hour: "10:00:00",
+  };
+  rts.invokeFunction(instance, same, args);
+  for (const [what, ok] of Object.entries(seen))
+    eq("inputs: " + what + " is the same value as one alone", ok, true);
+  throws(
+    "inputs: refuses what is none of the choices",
+    () => rts.invokeFunction(instance, same, { ...args, hues: ["purple"] }),
+    (e) =>
+      e instanceof ChoiceInputError &&
+      e.message === "Parameter 'hues': \"purple\" is not one of red, amber",
+  );
+  throws(
+    "a value that no branch of a CONSIDER fits is an error",
+    () => rts.makeImports().env.__l4_no_branch(),
+    (e) => /no branch for it/.test(e.message),
+  );
 }
 
 // --- Where a deadline that passed leads, and from when it counts -----------

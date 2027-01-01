@@ -531,14 +531,19 @@ export class MissingInputError extends Error {
  * worker's wasm state may be inconsistent after it. A missing input gets
  * jl4-service's own 422 body, byte for byte: an 'InterpreterError' under
  * the 'Error' tag, with the report every response states (U7b); so does a
- * DATETIME input the reader refuses ('DatetimeInputError', card Z1b). A
+ * DATETIME input the reader refuses ('DatetimeInputError', card Z1b), or one
+ * that is none of the choices of its type ('ChoiceInputError'). A
  * malformed deontic request is a 400, a function the schema marks
  * "supported": false a 501 ('UnsupportedFunctionError', thrown before
  * anything runs), and a memory cap a 413, each with a plain error body;
  * anything else is a 500. Only the last two are fatal.
  */
 export function evaluationErrorResponse(err) {
-  if (err instanceof MissingInputError || err instanceof DatetimeInputError) {
+  if (
+    err instanceof MissingInputError ||
+    err instanceof ChoiceInputError ||
+    err instanceof DatetimeInputError
+  ) {
     return {
       status: 422,
       body: aesonStringify({
@@ -3402,6 +3407,23 @@ export function datetimeLocal(utcSec, zone) {
   return { days, secs: local - days * 86400 + (utcSec - whole) };
 }
 
+// An input that is none of the choices of its type. It used to be read as the
+// first of them.
+export class ChoiceInputError extends Error {
+  constructor(parameter, text, choices) {
+    super(
+      (parameter === null ? "" : "Parameter '" + parameter + "': ") +
+        JSON.stringify(text) +
+        " is not one of " +
+        choices.join(", "),
+    );
+    this.name = "ChoiceInputError";
+    this.parameter = parameter;
+    this.text = text;
+    this.choices = choices;
+  }
+}
+
 // The refusal an input DATETIME gets, in the words jl4-service uses for one
 // its check before routing refuses.
 export class DatetimeInputError extends Error {
@@ -3803,6 +3825,8 @@ export function createRuntime(opts) {
       } catch (e) {
         if (e instanceof DatetimeInputError && e.parameter === null)
           throw new DatetimeInputError(pn, e.text, e.why, e.notAString);
+        if (e instanceof ChoiceInputError && e.parameter === null)
+          throw new ChoiceInputError(pn, e.text, e.choices);
         throw e;
       }
       if (isMaybe || isPointerSchema(fs_)) return u64ToF64(m);
@@ -3815,7 +3839,8 @@ export function createRuntime(opts) {
     if (value === null || value === undefined) return 0;
     if (schema && schema.enum && schema.enum.length > 0) {
       const idx = schema.enum.indexOf(String(value));
-      return idx >= 0 ? idx : 0;
+      if (idx < 0) throw new ChoiceInputError(null, value, schema.enum);
+      return idx;
     }
     if (schema && schema.format === "date" && schema.type === "string")
       return parseDateStr(value);
@@ -3839,6 +3864,14 @@ export function createRuntime(opts) {
     }
   }
 
+  // Write a marshalled value to the eight bytes at p, in the form in which
+  // the compiled code writes and reads one there: a text, a list, a record or
+  // a DATETIME is an address, and any other value is an f64.
+  function storeMarshalled(p, m, schema) {
+    if (isPointerSchema(schema)) memView.setBigUint64(p, BigInt(m), true);
+    else memView.setFloat64(p, Number(m), true);
+  }
+
   function marshalMaybe(value, innerSchema) {
     const p = allocBytes(16);
     if (value === null || value === undefined) {
@@ -3847,23 +3880,7 @@ export function createRuntime(opts) {
       return p;
     }
     memView.setFloat64(p, 1.0, true);
-    const inner = marshalArg(value, innerSchema);
-    // NUMBER handles are f64 bit-patterns; store directly. Other f64
-    // values (DATE/TIME serials, enums, BOOL) likewise. Pointers (string /
-    // array / object) come in as integer addresses — encode as u64.
-    if (
-      innerSchema &&
-      (innerSchema.type === "number" || innerSchema.type === "boolean")
-    )
-      memView.setFloat64(p + 8, Number(inner), true);
-    else if (
-      innerSchema &&
-      (innerSchema.format === "date" || innerSchema.format === "time")
-    )
-      memView.setFloat64(p + 8, Number(inner), true);
-    else if (innerSchema && innerSchema.enum && innerSchema.enum.length > 0)
-      memView.setFloat64(p + 8, Number(inner), true);
-    else memView.setBigUint64(p + 8, BigInt(inner), true);
+    storeMarshalled(p + 8, marshalArg(value, innerSchema), innerSchema);
     return p;
   }
 
@@ -3899,15 +3916,10 @@ export function createRuntime(opts) {
       const fs_ = schema.properties[name] || {};
       const v = (value || {})[name];
       const isMaybe = !required.has(name);
-      const isEnum = !!(fs_.enum && fs_.enum.length > 0);
       if (isMaybe) {
         memView.setBigUint64(p + idx * 8, BigInt(marshalMaybe(v, fs_)), true);
-      } else if (fs_.type === "number" || isEnum) {
-        // NUMBER: marshalArg returns the f64 bit-pattern of the rational
-        // handle. Enum: a small integer encoded as f64.
-        memView.setFloat64(p + idx * 8, Number(marshalArg(v, fs_)), true);
       } else {
-        memView.setBigUint64(p + idx * 8, BigInt(marshalArg(v, fs_)), true);
+        storeMarshalled(p + idx * 8, marshalArg(v, fs_), fs_);
       }
     });
     return p;
@@ -3918,10 +3930,7 @@ export function createRuntime(opts) {
     let head = 0;
     for (let i = values.length - 1; i >= 0; i--) {
       const p = allocBytes(16);
-      const item = marshalArg(values[i], itemSchema);
-      if (itemSchema && itemSchema.type === "number")
-        memView.setFloat64(p, Number(item), true);
-      else memView.setBigUint64(p, BigInt(item), true);
+      storeMarshalled(p, marshalArg(values[i], itemSchema), itemSchema);
       memView.setBigUint64(p + 8, BigInt(head), true);
       head = p;
     }
@@ -4126,6 +4135,13 @@ export function createRuntime(opts) {
       __l4_str_len: (sF) => readCString(Number(f64ToU64(sF))).length,
       // NUMBER → STRING. Matches jl4-core: integers print with no decimal
       // point, non-integers print as their correctly-rounded shortest Double.
+      // No branch of a CONSIDER fits the value. An error, as in jl4-core.
+      __l4_no_branch: () => {
+        throw new Error(
+          "A value reached a CONSIDER that has no branch for it. " +
+            "Add a WHEN branch for this case, or a catch-all OTHERWISE branch.",
+        );
+      },
       __l4_to_string: (vF) =>
         u64ToF64(writeString(String(ratToJSONValue(ratUnbox(vF))))),
       // ---- Exact-rational NUMBER ABI (M4). Args/results are f64-boxed
