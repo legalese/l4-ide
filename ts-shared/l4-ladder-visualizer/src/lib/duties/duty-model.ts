@@ -119,7 +119,7 @@ export function roundsOf(root: DutyNode): ReadonlyMap<number, DutyNode> {
 }
 
 /** A box that stands for a contract the tree does not write out. */
-const isEnd = (n: DutyNode) =>
+export const isEnd = (n: DutyNode) =>
   n.kind === 'other' || (n.kind === 'call' && !n.body)
 
 /** The way through one part of a RAND or a ROR, or on from the lane taken. */
