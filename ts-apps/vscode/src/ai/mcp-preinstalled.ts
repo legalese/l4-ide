@@ -19,7 +19,7 @@ export const PREINSTALLED_MCP_SERVERS: Readonly<
   // Open rules-as-code encodings of laws: legalese.com/commons
   'Legalese Commons': {
     type: 'http',
-    url: 'https://commons.utility.workers.dev/',
+    url: 'https://commons.legalese.workers.dev/',
   },
 }
 
