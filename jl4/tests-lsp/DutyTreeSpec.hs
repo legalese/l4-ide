@@ -279,6 +279,44 @@ spec = describe "l4/dutyTree" do
     at ["run", "stages", "0", "standing"] late `shouldBe` String "breached"
     lanes (at ["run", "stages", "0", "way"] late) `shouldBe` [Number 0, Number 1]
 
+  it "draws the condition of an IF as a decision graph, and says what each of its boxes came to" do
+    sale <- traced
+      [ "GIVEN urgent IS A BOOLEAN, price IS A NUMBER"
+      , "GIVETH DEONTIC Party Act"
+      , "`the sale` urgent price MEANS `the delivery` price"
+      , "  WHERE"
+      , "    `the limit` MEANS 10"
+      , "    GIVEN amount IS A NUMBER"
+      , "    GIVETH A DEONTIC Party Act"
+      , "    `the delivery` amount MEANS"
+      , "      IF (NOT urgent) AND amount GREATER THAN 1"
+      , "      THEN PARTY Seller MUST deliver WITHIN 9"
+      , "      ELSE"
+      , "        IF amount GREATER THAN `the limit` OR urgent"
+      , "        THEN PARTY Seller MUST deliver WITHIN 2"
+      , "        ELSE FULFILLED"
+      , ""
+      , "#TRACE `the sale` TRUE 7 AT 0 WITH" ]
+    let cases = items (at ["root", "body", "lanes"] sale)
+        way = at ["run", "stages", "0", "way"] sale
+        -- each box of a graph: its id, and what it says
+        boxes v = case v of
+          Object o | String "UBoolVar" <- at ["$type"] v, Number i <- at ["id", "id"] v -> [(Text.pack (show (round i :: Int)), at ["name", "label"] v)]
+                   | otherwise -> foldMap boxes o
+          Array a -> foldMap boxes a
+          _ -> []
+    map (at ["ladder", "body", "$type"]) cases `shouldBe` ["And", "Or", Null]
+    lanes way `shouldBe` [Number 1]
+    [ [ (label, at [i] told) | (i, label) <- boxes (at ["ladder"] c) ] | (c, told) <- zip cases (items (at ["tests"] way)) ]
+      `shouldBe` [ [("urgent", Bool True), ("amount GREATER THAN 1", Bool True)]
+                 , [("amount GREATER THAN `the limit`", Bool False), ("urgent", Bool True)] ]
+    -- of one box, which case holds says it
+    Right lease' <- withServer \server -> do
+      open server "lease" 1 lease
+      ask server 2 "l4/dutyTree" ["trace" .= (0 :: Int)]
+    at ["root", "lanes", "0", "ladder", "body", "$type"] lease' `shouldBe` "UBoolVar"
+    at ["run", "stages", "0", "way"] lease' `shouldBe` object ["lane" .= (0 :: Int), "then" .= Null]
+
   it "follows a duty that a #TRACE has written in it" do
     tree <- traced
       [ "#TRACE (PARTY Buyer MUST pay x WITHIN 5 HENCE (PARTY Seller MUST deliver WITHIN 5)) AT 0 WITH"

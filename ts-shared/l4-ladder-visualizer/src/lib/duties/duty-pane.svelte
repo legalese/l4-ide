@@ -4,8 +4,9 @@
   once; going through the run only recolours it (`paint`), and brings what it is about into view.
 
   Without a #TRACE the reader decides (`decide.ts`), as on the decision graph: a click on a duty
-  asks whether the party did it, a click on a case takes it, and a click on a rule that starts
-  again goes round. Y / N / U, the arrow keys and ⌘Z / Ctrl+Z are the decision graph's too.
+  asks whether the party did it, a click on a box of an IF whether it holds, a click on a case
+  takes it, and a click on a rule that starts again goes round. Y / N / U, the arrow keys and
+  ⌘Z / Ctrl+Z are the decision graph's too.
 -->
 <script module lang="ts">
   import type { DutyTree } from 'jl4-client-rpc'
@@ -42,9 +43,11 @@
   import '../view/pane.css'
   import { displayLabel as plain } from '../model/ladder-model.js'
   import AtBox from './at-box.svelte'
+  import { guardsOf, type Boxes } from './cases.js'
   import { makeClock } from './clock.js'
   import {
     answer,
+    answerBox,
     canPass,
     carried,
     decide,
@@ -62,11 +65,14 @@
     dutyModel,
     holdsAt,
     stageAt,
+    type NodeOf,
     type Picture,
   } from './duty-model.js'
   import DutyCard, { type Tone, type When } from './duty-card.svelte'
   import DutyDock from './duty-dock.svelte'
+  import { sceneOf } from './duty-text.js'
   import EndPill from './end-pill.svelte'
+  import Guard from './guard.svelte'
   import Lines from './lines.svelte'
   import Sign from './sign.svelte'
 
@@ -100,6 +106,7 @@
     marks: new Map(),
     tests: new Map(),
     lanes: new Map(),
+    boxes: new Map(),
     about: [],
     loose: [],
     ends: new Set(),
@@ -112,8 +119,8 @@
   let past: readonly Answers[] = $state.raw([])
   /** What was answered last. */
   let last: number | undefined = $state()
-  /** The duty whose answers are open. */
-  let asked: number | undefined = $state()
+  /** The box whose answers are open, by its name (`boxesOf`). */
+  let asked: string | undefined = $state()
   const decided = $derived(
     deciding && !isNone(answers) ? decide(places, answers, last) : undefined
   )
@@ -156,6 +163,14 @@
       : undefined
   )
   const duties = $derived(new Map(dutiesOf(tree.root).map((d) => [d.id, d])))
+  const guardAt = (i: { id: number; lane: number }) => {
+    const n = places.nodes.get(i.id)
+    return n?.kind === 'cases' ? guardsOf(n)[i.lane] : undefined
+  }
+  const NO_BOXES: Boxes = new Map()
+  /** The contract came to these cases, in a run or as decided. */
+  const cameTo = (id: number) =>
+    (!!decided || tree.run !== null) && look.at.has(id)
 
   onMount(() => {
     measure = measureIn(root!)
@@ -276,11 +291,12 @@
     return w <= width - 40 && h <= room - 40 ? all : [end]
   }
 
+  type Place = Pick<Item, 'x' | 'y' | 'w' | 'h'>
   /** The view moved so that what the stage is about, or these boxes, are in it; nothing when
    *  they are already. */
   function seeing(
     v: Viewport,
-    boxes: readonly Item[] = subject(v.zoom)
+    boxes: readonly Place[] = subject(v.zoom)
   ): Viewport | undefined {
     if (!boxes.length) return undefined
     const x0 = Math.min(...boxes.map((b) => b.x)) * v.zoom
@@ -307,7 +323,7 @@
     return x === v.x && y === v.y ? undefined : { x, y, zoom: v.zoom }
   }
 
-  function follow(boxes?: readonly Item[]) {
+  function follow(boxes?: readonly Place[]) {
     const v = seeing(flow.getViewport(), boxes)
     if (!v) return
     moved = true
@@ -374,24 +390,81 @@
     const taken = decided?.picture.lanes.get(id) === lane
     change(answer(places, answers, id, taken ? null : lane), id)
   }
+  /** Whether a box of an IF's conditions holds, as far as that is known. */
+  const holdsIn = (id: number, says: string): boolean | null =>
+    picture.boxes.get(id)?.get(says) ?? null
+  function sayBox(id: number, says: string, holds: boolean | null) {
+    if (holds === holdsIn(id, says)) asked = undefined
+    else change(answerBox(places, answers, id, says, holds), id)
+  }
   /** What was said of a duty the contract came to. */
   function saidOf(id: number): boolean | null {
     const d = duties.get(id)
     if (!d || !picture.marks.has(id)) return null
     return answers.sides.get(id) === sideOf(d, true)
   }
-  const askedDuty = $derived(
-    asked === undefined ? undefined : duties.get(asked)
+  /** What can be decided, each with the name it has on the page and where it is: `id` of a
+   *  duty, `id/lane` of a case, `id/lane/box` of a box of a case's condition. */
+  type Box = { readonly name: string } & Place
+  function boxesOf(i: Item): Box[] {
+    const { id, x, y, w, h } = i
+    if (i.k === 'card') return [{ name: `${id}`, x, y, w, h }]
+    if (i.k !== 'case') return []
+    const g = i.lines ? undefined : guardAt(i)
+    if (!g || !measure) return [{ name: `${id}/${i.lane}`, x, y, w, h }]
+    const small = { lit: false, bare: true }
+    return sceneOf(g.fn, new Map(), small, measure).nodes.map((n) => ({
+      name: `${id}/${i.lane}/${n.id}`,
+      x: x + n.x,
+      y: y + n.y,
+      w: n.w,
+      h: n.h,
+    }))
+  }
+  /** What a box asks, what was said of it, and what an answer does. */
+  interface Question {
+    readonly duty?: NodeOf<'duty'>
+    readonly label: string
+    readonly was: boolean | null
+    readonly canDeny: boolean
+    readonly say: (to: boolean | null) => void
+  }
+  function questionOf(name: string): Question | undefined {
+    const [id, lane, box] = name.split('/').map(Number) as [number, ...number[]]
+    const duty = duties.get(id)
+    if (duty)
+      return {
+        duty,
+        label:
+          `${plain(duty.party)} DOES ${plain(duty.action)} ${duty.inputs.map(plain).join(' ')}`.trim(),
+        was: saidOf(id),
+        canDeny: canPass(duty),
+        say: (to) => say(id, to),
+      }
+    const says =
+      lane === undefined || box === undefined
+        ? undefined
+        : guardAt({ id, lane })?.says.get(box)
+    return says === undefined
+      ? undefined
+      : {
+          label: says,
+          was: holdsIn(id, says),
+          canDeny: true,
+          say: (to) => sayBox(id, says, to),
+        }
+  }
+  const question = $derived(asked === undefined ? undefined : questionOf(asked))
+  const askedBox = $derived(
+    asked === undefined
+      ? undefined
+      : scene?.items
+          .filter((i) => i.id === parseInt(asked!))
+          .flatMap(boxesOf)
+          .find((b) => b.name === asked)
   )
-  const askedBox = $derived(asked === undefined ? undefined : boxOf(asked))
+  const ask = (name: string) => (asked = asked === name ? undefined : name)
 
-  /** The boxes that can be decided: `id` of a duty, `id/lane` of a case. */
-  const boxKey = (i: Item) =>
-    i.k === 'card'
-      ? `${i.id}`
-      : i.k === 'case'
-        ? `${i.id}/${i.lane}`
-        : undefined
   const ARROWS: Record<string, NavDirection> = {
     ArrowLeft: 'left',
     ArrowRight: 'right',
@@ -415,33 +488,33 @@
     const dir = ARROWS[e.key]
     if (dir) {
       e.preventDefault()
-      const boxes = (scene?.items ?? []).flatMap((i) => {
-        const id = boxKey(i)
-        return id === undefined
-          ? []
-          : [{ id, x: i.x, y: i.y, width: i.w, height: i.h, item: i }]
-      })
-      const next = boxes.find((b) => b.id === nextBox(boxes, on, dir))
+      const boxes = (scene?.items ?? []).flatMap(boxesOf)
+      const to = nextBox(
+        boxes.map((b) => ({ ...b, id: b.name, width: b.w, height: b.h })),
+        on,
+        dir
+      )
+      const next = boxes.find((b) => b.name === to)
       if (!next) return
       root
-        ?.querySelector<HTMLElement>(`[data-box="${next.id}"]`)
+        ?.querySelector<HTMLElement>(`[data-box="${next.name}"]`)
         ?.focus({ preventScroll: true })
-      follow([next.item])
+      follow([next])
       return
     }
-    const id =
-      asked ?? (on !== undefined && !on.includes('/') ? Number(on) : undefined)
-    if (id === undefined) return
+    const name = asked ?? on
+    const q = name === undefined ? undefined : questionOf(name)
+    if (!q) return
     const k = e.key.toLowerCase()
     if (k === 'y' || k === 'n' || k === 'u') {
       e.preventDefault()
-      say(id, k === 'u' ? null : k === 'y')
+      if (k !== 'n' || q.canDeny) q.say(k === 'u' ? null : k === 'y')
     } else if (
       (e.key === 'Enter' || e.key === ' ') &&
-      (e.target as HTMLElement).dataset.box === `${id}`
+      (e.target as HTMLElement).dataset.box === name
     ) {
       e.preventDefault()
-      asked = asked === id ? undefined : id
+      ask(name!)
     }
   }
 
@@ -518,7 +591,11 @@
       return settled ? 'off' : ''
     }
     if (typeof side === 'number')
-      return look.shut.has(`${i.id}/${side}`) ? 'off' : ''
+      return look.shut.has(`${i.id}/${side}`)
+        ? 'off'
+        : cameTo(i.id) && picture.lanes.get(i.id) === side
+          ? 'yes'
+          : ''
     const mark = picture.due.has(i.id) ? undefined : picture.marks.get(i.id)
     if (!mark) return ''
     if ((mark.to === 'breach' ? 'lest' : mark.to) !== side) return 'off'
@@ -529,7 +606,7 @@
     const d = duties.get(id)
     if (e.metaKey || e.ctrlKey) {
       if (d && d.line !== null) onreveal?.(d.line, d.file ?? uri)
-    } else if (deciding) asked = asked === id ? undefined : id
+    } else if (deciding) ask(`${id}`)
   }
   const said = (id: number) => {
     const s = saidOf(id)
@@ -539,6 +616,11 @@
   const trace = $derived(tree.traces.find((t) => t.index === tree.run?.index))
   const place = (line: number | null | undefined) =>
     line == null ? file : `${file}:${line}`
+  /** A case that cannot be the one any more. That an IF's condition does not hold is shown in
+   *  its boxes: only what comes after the case taken fades. */
+  const isShut = (i: Item & { k: 'case' }) =>
+    look.shut.has(`${i.id}/${i.lane}`) &&
+    (i.lines !== null || i.lane > (picture.lanes.get(i.id) ?? Infinity))
   const isCall = (id: number) => scene?.calls.has(id) ?? false
   type Panel = Item & { k: 'panel' }
   const panelTone = (p: Panel) =>
@@ -673,6 +755,25 @@
                     <path class="tip" d="M{i.w - 8} -4.5V4.5L{i.w} 0Z" />
                   {/if}
                 </svg>
+              {:else if i.k === 'fork'}
+                {@const shut = look.shut.has(`${i.id}/${i.lane}`)}
+                <svg
+                  class="fork"
+                  class:on={cameTo(i.id) && !shut}
+                  class:shut
+                  class:off={look.off.has(i.id)}
+                  aria-hidden="true"
+                  style:left="{i.x}px"
+                  style:top="{i.y}px"><path d={i.d} /></svg
+                >
+              {:else if i.k === 'start'}
+                <div
+                  class="item start"
+                  class:on={cameTo(i.id)}
+                  class:off={look.off.has(i.id)}
+                  style:left="{i.x}px"
+                  style:top="{i.y}px"
+                ></div>
               {:else}
                 <div
                   class="item {i.k}"
@@ -682,9 +783,7 @@
                       ? standing?.as === 'breached'
                       : i === scene.breach
                         ? settled && !look.unsaid
-                        : look.off.has(i.id) ||
-                          (i.k === 'case' &&
-                            look.shut.has(`${i.id}/${i.lane}`))}
+                        : look.off.has(i.id) || (i.k === 'case' && isShut(i))}
                   style:left="{i.x}px"
                   style:top="{i.y}px"
                   style:width="{i.w}px"
@@ -700,8 +799,8 @@
                       aria-label={deciding
                         ? `${i.card.label}, ${said(i.id)}`
                         : undefined}
-                      aria-expanded={deciding ? asked === i.id : undefined}
-                      data-box={boxKey(i)}
+                      aria-expanded={deciding ? asked === `${i.id}` : undefined}
+                      data-box={i.id}
                       onclick={(e) => onduty(e, i.id)}
                     >
                       <DutyCard
@@ -728,19 +827,40 @@
                   {:else if i.k === 'word'}
                     <span class="join">{i.text}</span><span class="rule"></span>
                   {:else if i.k === 'case'}
-                    {#if deciding}
+                    {@const g = i.lines ? undefined : guardAt(i)}
+                    {#if g}
+                      <Guard
+                        guard={g}
+                        boxes={picture.boxes.get(i.id) ?? NO_BOXES}
+                        lit={cameTo(i.id) && !isShut(i)}
+                        done={picture.lanes.has(i.id)}
+                        {measure}
+                        ask={deciding
+                          ? {
+                              name: (box) => `${i.id}/${i.lane}/${box}`,
+                              open: asked,
+                              onask: ask,
+                            }
+                          : undefined}
+                      />
+                    {:else if deciding}
                       {@const taken = picture.lanes.get(i.id) === i.lane}
                       <button
                         type="button"
                         class="chip"
                         class:taken
                         aria-pressed={taken}
-                        data-box={boxKey(i)}
+                        data-box="{i.id}/{i.lane}"
                         onclick={() => take(i.id, i.lane)}
-                        ><Lines lines={i.lines} /></button
+                        ><Lines lines={i.lines ?? []} /></button
                       >
                     {:else}
-                      <div class="chip"><Lines lines={i.lines} /></div>
+                      <div
+                        class="chip"
+                        class:taken={picture.lanes.get(i.id) === i.lane}
+                      >
+                        <Lines lines={i.lines ?? []} />
+                      </div>
                     {/if}
                   {:else if i.k === 'box'}
                     {@const here = decided?.again.has(i.id) ?? false}
@@ -796,36 +916,35 @@
             {/each}
           </div>
         </ViewportPortal>
-        {#if askedDuty && askedBox}
-          {@const d = askedDuty}
-          {@const was = saidOf(d.id)}
-          {@const inputs = d.inputs.map(plain).join(' ')}
+        {#if question && askedBox}
+          {@const { duty, label, was, canDeny, say } = question}
           <AtBox box={askedBox} {width} {height}>
-            <Popover
-              label={`${plain(d.party)} DOES ${plain(d.action)} ${inputs}`.trim()}
-            >
+            <Popover {label}>
               {#snippet title()}
-                {plain(d.party)} <span class="does">DOES</span>
-                {plain(d.action)}
-                {#if inputs}<span class="inputs">{inputs}</span>{/if}
+                {#if duty}
+                  {@const inputs = duty.inputs.map(plain).join(' ')}
+                  {plain(duty.party)} <span class="does">DOES</span>
+                  {plain(duty.action)}
+                  {#if inputs}<span class="inputs">{inputs}</span>{/if}
+                {:else}{label}{/if}
               {/snippet}
               <div class="answers">
                 <button
                   type="button"
                   aria-pressed={was === true}
-                  onclick={() => say(d.id, true)}>Yes <kbd>Y</kbd></button
+                  onclick={() => say(true)}>Yes <kbd>Y</kbd></button
                 >
-                {#if canPass(d)}
+                {#if canDeny}
                   <button
                     type="button"
                     aria-pressed={was === false}
-                    onclick={() => say(d.id, false)}>No <kbd>N</kbd></button
+                    onclick={() => say(false)}>No <kbd>N</kbd></button
                   >
                 {/if}
                 <button
                   type="button"
                   aria-pressed={was === null}
-                  onclick={() => say(d.id, null)}>Not sure</button
+                  onclick={() => say(null)}>Not sure</button
                 >
               </div>
             </Popover>
@@ -1006,15 +1125,52 @@
     height: 1px;
     background: var(--eline);
   }
+  /* as on the decision graph */
+  .fork {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: visible;
+    fill: none;
+    stroke: var(--wire);
+    stroke-width: 2;
+    stroke-linecap: round;
+    transition: opacity 200ms ease;
+  }
+  .fork.on {
+    z-index: 1;
+    stroke: var(--on);
+    stroke-width: 3.5;
+  }
+  .fork.shut {
+    stroke-dasharray: 2 5;
+    opacity: 0.7;
+  }
+  .fork.off {
+    opacity: 0.42;
+  }
+  .start {
+    z-index: 1;
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    background: var(--wire);
+  }
+  .start.on {
+    background: var(--on);
+  }
+  .case {
+    z-index: 2;
+  }
   .chip {
     height: 100%;
     box-sizing: border-box;
-    padding: 6px 12px;
+    padding: 3px 11.5px;
     line-height: 17px;
-    color: var(--case-ink);
+    color: var(--case);
     background: var(--ed);
-    border: 1px solid var(--case);
-    border-radius: 14px;
+    border: 1.5px solid var(--case);
+    border-radius: 13px;
   }
   button.chip {
     width: 100%;
@@ -1026,7 +1182,8 @@
     cursor: pointer;
   }
   button.chip:hover {
-    box-shadow: inset 0 0 0 1px var(--case);
+    border-width: 2.5px;
+    padding: 2px 10.5px;
   }
   .chip.taken {
     color: var(--oncase);
@@ -1041,6 +1198,11 @@
     background: var(--grp);
     border: 1px solid var(--eline);
     border-radius: 10px;
+  }
+  /* beside the line that comes in */
+  .cases + .heading {
+    left: 30px;
+    top: 14px;
   }
   .group.cases {
     background: var(--casebg);

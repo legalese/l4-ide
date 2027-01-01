@@ -16,6 +16,7 @@ import {
   L4_WORDS,
   look,
   type Font,
+  type LookInput,
   type LookScene,
   type Measure,
 } from '../view/look.js'
@@ -24,8 +25,9 @@ import {
 export interface Piece {
   readonly text: string
   /** `name`: who a duty is on; `modal` and `key`: L4's keywords; `code`: an identifier or a
-   *  value; `text` and `row`: what the author says, on a card and in its rows. */
-  readonly as: 'name' | 'modal' | 'key' | 'code' | 'text' | 'row'
+   *  value; `text` and `row`: what the author says, on a card and in its rows; `case`: a WHEN's
+   *  pattern. */
+  readonly as: 'name' | 'modal' | 'key' | 'code' | 'text' | 'row' | 'case'
 }
 export type Line = readonly Piece[]
 
@@ -36,6 +38,7 @@ const FACE: Record<Piece['as'], Font> = {
   code: 'code',
   text: 'text',
   row: 'bind',
+  case: 'chip',
 }
 
 export const SIZE = {
@@ -158,14 +161,25 @@ export function conditionScene(
       [...(tests ?? [])].map(([id, v]) => [id, v ? 'TrueV' : 'FalseV'])
     )
   )
-  const whole = tests ? (values.get(fn.body.id) ?? 'UnknownV') : 'UnknownV'
+  return sceneOf(fn, values, { lit: tests !== undefined }, measure)
+}
+
+/** A condition drawn as a part of a duty, or of a case, where its line goes on from it. */
+export function sceneOf(
+  fn: FunDecl,
+  values: ReadonlyMap<NodeId, UBoolValue>,
+  small: NonNullable<LookInput['small']>,
+  measure: Measure,
+  moot: ReadonlySet<NodeId> = new Set()
+): LookScene {
+  const whole = small.lit ? (values.get(fn.body.id) ?? 'UnknownV') : 'UnknownV'
   return look({
     fn,
     values,
-    moot: new Set(),
+    moot,
     measure,
     words: L4_WORDS,
-    small: { lit: tests !== undefined },
+    small,
     lamp: {
       tone: whole === 'TrueV' ? 'yes' : whole === 'FalseV' ? 'no' : 'unk',
       label: '',

@@ -24,6 +24,7 @@ import type {
   DutyWay,
 } from 'jl4-client-rpc'
 import { displayLabel as plain } from '../model/ladder-model.js'
+import { boxesIn, withLane, type Boxes } from './cases.js'
 
 export type NodeOf<K extends DutyNode['kind']> = Extract<DutyNode, { kind: K }>
 
@@ -48,6 +49,8 @@ export interface Picture {
   /** The lane that each IF, BRANCH or CONSIDER the contract came to went on in, when the
    *  duties owed say so. */
   readonly lanes: ReadonlyMap<number, number>
+  /** What the boxes of an IF's conditions came to, of each that the contract came to. */
+  readonly boxes: ReadonlyMap<number, Boxes>
   /** The duties this stage is about: those it opened, else those it met or put to the test. */
   readonly about: readonly number[]
   /** What is owed with no card that says so: a contract that is worked out, or not written out. */
@@ -208,13 +211,14 @@ export function dutyModel(tree: DutyTree): DutyModel {
     way: DutyWay | undefined,
     by: Told,
     lanes: Map<number, number>,
+    boxes: Map<number, Boxes>,
     ends: Set<number>,
     been: ReadonlySet<DutyNode> = new Set()
   ): void => {
     if (!n) return
     if (isEnd(n)) ends.add(n.id)
     const on = (n: DutyNode, way?: DutyWay, went = been) =>
-      choose(n, way, by, lanes, ends, went)
+      choose(n, way, by, lanes, boxes, ends, went)
     switch (n.kind) {
       case 'all':
       case 'any':
@@ -230,9 +234,14 @@ export function dutyModel(tree: DutyTree): DutyModel {
       }
       case 'cases': {
         lanes.delete(n.id)
+        boxes.delete(n.id)
+        const go = (i: number, said?: Boxes) => {
+          lanes.set(n.id, i)
+          boxes.set(n.id, withLane(n, i, said) ?? said ?? new Map())
+        }
         const took = laneOf(way)
         if (took && n.lanes[took.lane]) {
-          lanes.set(n.id, took.lane)
+          go(took.lane, boxesIn(n, took.tests))
           return on(n.lanes[took.lane]!.body, took.then)
         }
         const all = n.lanes.map((l, i) => {
@@ -255,7 +264,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
         }
         if (fit.length !== 1) return
         const { i } = fit[0]!
-        lanes.set(n.id, i)
+        go(i)
         return on(n.lanes[i]!.body)
       }
     }
@@ -324,6 +333,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
     marks: Map<number, Mark>,
     tests: Map<number, ReadonlyMap<number, boolean>>,
     lanes: Map<number, number>,
+    boxes: Map<number, Boxes>,
     entered: readonly Entry[],
     touched: readonly number[],
     opened: ReadonlySet<number>,
@@ -363,13 +373,21 @@ export function dutyModel(tree: DutyTree): DutyModel {
       .filter((l) => due.has(l.duty.id) || !opened.has(l.duty.id))
     const now = [...opened].filter((id) => due.has(id))
     for (const { at, way, done } of entered)
-      choose(at, way, { due, done, loose: loose.length > 0 }, lanes, ends)
+      choose(
+        at,
+        way,
+        { due, done, loose: loose.length > 0 },
+        lanes,
+        boxes,
+        ends
+      )
     return {
       live: next,
       due,
       marks,
       tests,
       lanes,
+      boxes,
       about: now.length
         ? now
         : loose.length
@@ -386,6 +404,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
     const marks = new Map(prev.marks)
     const tests = new Map(prev.tests)
     const lanes = new Map(prev.lanes)
+    const boxes = new Map(prev.boxes)
     const ends = new Set(prev.ends)
     const moves = [...s.moves]
     const touched: number[] = []
@@ -428,7 +447,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
       const { way } = m
       entered.push({ at: next, way, done: new Set() })
       const forget = (n: DutyNode): void => {
-        for (const of of [marks, tests, lanes, ends]) of.delete(n.id)
+        for (const of of [marks, tests, lanes, boxes, ends]) of.delete(n.id)
         childrenOf(n).forEach(forget)
       }
       afresh(next, way).forEach(forget)
@@ -464,7 +483,18 @@ export function dutyModel(tree: DutyTree): DutyModel {
         moves.shift()
       live.push(...take(l))
     }
-    return settle(live, marks, tests, lanes, entered, touched, opened, ends, s)
+    return settle(
+      live,
+      marks,
+      tests,
+      lanes,
+      boxes,
+      entered,
+      touched,
+      opened,
+      ends,
+      s
+    )
   }
 
   const stages: Stage[] = []
@@ -478,6 +508,7 @@ export function dutyModel(tree: DutyTree): DutyModel {
             new Map(),
             new Map(),
             new Map(),
+            new Map(),
             [{ at: tree.root, way: s.way, done: new Set() }],
             [],
             new Set(dutiesOf(tree.root).map((d) => d.id)),
@@ -486,14 +517,14 @@ export function dutyModel(tree: DutyTree): DutyModel {
           )
         : step(prev, s)
     states.push(state)
-    const { due, marks, tests, lanes, about, loose, ends } = state
+    const { due, marks, tests, lanes, boxes, about, loose, ends } = state
     stages.push({
       ...s,
       against:
         s.cause === 'event' &&
         s.event?.party != null &&
         !s.moves.some((m) => m.did === 'taken' && m.to === 'hence'),
-      picture: { due, marks, tests, lanes, about, loose, ends },
+      picture: { due, marks, tests, lanes, boxes, about, loose, ends },
     })
   }
 

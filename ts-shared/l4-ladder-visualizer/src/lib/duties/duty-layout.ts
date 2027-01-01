@@ -2,7 +2,8 @@
  * Where everything of a duty tree goes: HENCE leads to the right of a duty, LEST down from
  * it. What follows on LEST stands as high as it can without touching what follows on HENCE.
  * A RAND or a ROR is a panel with its parts one under another; an IF, a BRANCH or a CONSIDER
- * is a panel with a lane for each case; a call of another rule is a frame named for it, or
+ * is a panel with a lane for each case, as on the decision graph: the line forks to the
+ * conditions, drawn in their boxes, and goes on from the one that holds; a call of another rule is a frame named for it, or
  * one box while it is folded. To the right of it all is how the whole contract is FULFILLED,
  * and below its last duty how it is a BREACH, where the file does not write one.
  *
@@ -17,11 +18,13 @@ import {
   cardText,
   endText,
   fill,
+  sceneOf,
   type CardText,
   type EndText,
   type Line,
 } from './duty-text.js'
 import { displayLabel as plain } from '../model/ladder-model.js'
+import { guardsOf, shutOf } from './cases.js'
 import {
   childrenOf,
   dutiesOf,
@@ -45,8 +48,11 @@ const GAP = {
   /** Between the parts of a RAND or a ROR: the word is in it. */
   PARTS: 32,
   LANES: 26,
-  /** The case at the start of a lane, and from it to what it leads to. */
-  CASE: 200,
+  /** Where the line to the cases goes down, and where they start. */
+  TRUNK: 14,
+  CASES: 36,
+  /** The widest a WHEN gets, and from the cases to what they lead to. */
+  CASE: 220,
   LANE: 44,
   /** The name over a call's frame. */
   NAME: 42,
@@ -82,15 +88,22 @@ export type Item = At &
     | {
         readonly k: 'panel'
         readonly as: 'all' | 'any' | 'cases' | 'call'
-        /** The call, or what a CONSIDER considers. */
+        /** The call; or IF, BRANCH, or CONSIDER and what it considers. */
         readonly name: readonly Line[]
       }
     /** RAND or ROR, with a line after it. */
     | { readonly k: 'word'; readonly text: string }
+    /** The line from where it comes into the cases to one of them. */
+    | { readonly k: 'fork'; readonly lane: number; readonly d: string }
+    /** Where that line starts, when nothing leads into it from the left. */
+    | { readonly k: 'start' }
+    /** What a case goes by: an IF's condition is drawn in its boxes, with its line this far down
+     *  (`cy`); a WHEN, an ELSE or an OTHERWISE is a chip. */
     | {
         readonly k: 'case'
         readonly lane: number
-        readonly lines: readonly Line[]
+        readonly lines: readonly Line[] | null
+        readonly cy: number
       }
     | {
         readonly k: 'arrow'
@@ -112,6 +125,14 @@ export interface DutyScene {
   readonly end: Item | undefined
   /** The BREACH that is not written: of a duty that has no LEST. */
   readonly breach: Item | undefined
+}
+
+/** A line that goes down at `x` and then right to `to`, `h` lower than it starts: from the left
+ *  edge, or from there. */
+function fork(x: number, to: number, h: number, led: boolean): string {
+  const r = Math.min(20, h / 2)
+  const turn = led ? `M0 0C${x} 0 ${x} 0 ${x} ${r}` : `M${x} 0V${r}`
+  return `${turn}V${h - r}C${x} ${h} ${x} ${h} ${to} ${h}`
 }
 
 interface Placed {
@@ -327,7 +348,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     ]
     // the last one's goes to the right of everything
     if (n.hence && n !== last) {
-      const to = place(n.hence)
+      const to = place(n.hence, true)
       const x = card.w + GAP.X
       items.push(
         ...hence(n.id, card.w, x),
@@ -372,63 +393,88 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     }
   }
 
-  const cases = (n: NodeOf<'cases'>): Placed => {
-    const name: Line[] = n.of
-      ? fill(
-          [
-            { text: 'CONSIDER', as: 'key' },
-            { text: plain(n.of), as: 'code' },
-          ],
-          420,
-          measure
-        ).lines
-      : []
-    const items: Item[] = []
-    let y = name.length ? 16 + name.length * 17 + 8 : GAP.PAD
-    let nameW = 0
-    for (const l of name) nameW = Math.max(nameW, fill(l, 1e6, measure).w)
-    n.lanes.forEach((lane, i) => {
-      const { lines } = fill(
+  const cases = (n: NodeOf<'cases'>, led: boolean): Placed => {
+    const word =
+      n.of !== null
+        ? 'CONSIDER'
+        : n.lanes.at(-1)?.keyword === 'OTHERWISE'
+          ? 'BRANCH'
+          : 'IF'
+    const { lines: name, w: nameW } = fill(
+      [
+        { text: word, as: 'key' },
+        ...(n.of !== null ? [{ text: plain(n.of), as: 'code' as const }] : []),
+      ],
+      420,
+      measure
+    )
+    const guards = guardsOf(n)
+    const starts = n.lanes.map((lane, i) => {
+      const g = guards[i]
+      if (g) {
+        const s = sceneOf(g.fn, new Map(), { lit: false, bare: true }, measure)
+        return { lines: null, w: s.width, h: s.height, cy: s.source.y }
+      }
+      // a CONSIDER says WHEN for all of them
+      const { lines, w } = fill(
         [
-          { text: lane.keyword, as: 'key' },
-          ...(lane.condition
-            ? [{ text: plain(lane.condition), as: 'row' as const }]
-            : []),
+          lane.condition === null
+            ? { text: lane.keyword, as: 'case' }
+            : { text: plain(lane.condition), as: 'case' },
         ],
         GAP.CASE - 26,
         measure
       )
-      const h = lines.length * 17 + 14
-      const to = place(lane.body)
-      const mid = Math.max(Math.round(h / 2), to.ay)
-      const x = GAP.PAD + GAP.CASE
+      const h = lines.length * 17 + 9
+      return { lines, w: w + 26, h, cy: h / 2 }
+    })
+    const x = GAP.CASES + Math.max(...starts.map((s) => s.w)) + GAP.LANE
+    const items: Item[] = []
+    let y = 20 + name.length * 17 + 8
+    n.lanes.forEach((lane, i) => {
+      const { lines, w, h, cy } = starts[i]!
+      const to = place(lane.body, true)
+      const mid = y + Math.max(Math.ceil(cy), to.ay)
+      const of = { id: n.id, lane: i }
+      const from = GAP.CASES + w
       const placed: Item[] = [
-        {
-          k: 'case',
-          id: n.id,
-          lane: i,
-          lines,
-          x: GAP.PAD,
-          y: y + mid - Math.round(h / 2),
-          w: GAP.CASE,
-          h,
-        },
+        { k: 'case', ...of, lines, cy, x: GAP.CASES, y: mid - cy, w, h },
         {
           k: 'arrow',
           id: n.id,
           side: i,
           down: false,
-          x,
-          y: y + mid,
-          w: GAP.LANE - 1,
+          x: from,
+          y: mid,
+          w: x - from - 1,
           h: 0,
         },
-        ...move(to.items, x + GAP.LANE, y + mid - to.ay),
+        ...move(to.items, x, mid - to.ay),
       ]
-      items.push(...placed)
+      items.push(
+        {
+          k: 'fork',
+          ...of,
+          d: fork(GAP.TRUNK, GAP.CASES, mid - GAP.HENCE, led),
+          x: 0,
+          y: GAP.HENCE,
+          w: GAP.CASES,
+          h: mid - GAP.HENCE,
+        },
+        ...placed
+      )
       y = bottom(placed) + GAP.LANES
     })
-    const w = Math.max(right(items), GAP.PAD + nameW) + GAP.PAD
+    if (!led)
+      items.push({
+        k: 'start',
+        id: n.id,
+        x: GAP.TRUNK - 5,
+        y: GAP.HENCE - 5,
+        w: 10,
+        h: 10,
+      })
+    const w = Math.max(right(items), GAP.CASES + nameW) + GAP.PAD
     return {
       items: [panel(n.id, 'cases', w, y - 8, name), ...items],
       ay: GAP.HENCE,
@@ -461,14 +507,15 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     name: readonly Line[] = []
   ): Item => ({ k: 'panel', id, as, name, x: 0, y: 0, w, h })
 
-  function place(n: DutyNode): Placed {
-    const { items, ay } = placed(n)
+  /** `led`: an arrow comes to it from the left. */
+  function place(n: DutyNode, led = false): Placed {
+    const { items, ay } = placed(n, led)
     if (n === foot && n.kind !== 'duty')
       items.push(...lest(n.id, items, items[0]!.h, breach()))
     return { items, ay }
   }
 
-  function placed(n: DutyNode): Placed {
+  function placed(n: DutyNode, led: boolean): Placed {
     switch (n.kind) {
       case 'duty':
         return duty(n)
@@ -479,7 +526,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
       case 'any':
         return group(n)
       case 'cases':
-        return cases(n)
+        return cases(n, led)
       case 'call':
         return call(n)
       case 'again':
@@ -534,6 +581,8 @@ export interface Paint {
   readonly unsaid: boolean
   /** The lanes of cases it did not take: `node/lane`. */
   readonly shut: ReadonlySet<string>
+  /** The cases it came to. */
+  readonly at: ReadonlySet<number>
 }
 
 /** `breached`: that is how the contract stands. */
@@ -543,6 +592,7 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
   const live = new Set<number>()
   const lost = new Set<number>()
   const shut = new Set<string>()
+  const at = new Set<number>()
   const touched = (n: DutyNode) =>
     dutiesOf(n).some((d) => p.due.has(d.id) || p.marks.has(d.id))
 
@@ -572,12 +622,17 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
         if (dark) off.add(n.id)
         const parts = n.kind === 'cases' ? n.lanes.map((l) => l.body) : n.parts
         const lane = n.kind === 'cases' ? p.lanes.get(n.id) : undefined
+        const no =
+          n.kind === 'cases'
+            ? shutOf(n, lane, p.boxes.get(n.id))
+            : new Set<number>()
+        if (n.kind === 'cases' && came && !dark) at.add(n.id)
         // once one alternative is on its way, those that are not are out
         const begun = n.kind === 'any' && parts.some(touched)
         let any = false
         parts.forEach((part, i) => {
-          const out = lane !== undefined ? i !== lane : begun && !touched(part)
-          if (out && lane !== undefined) shut.add(`${n.id}/${i}`)
+          const out = no.has(i) || (begun && !touched(part))
+          if (no.has(i)) shut.add(`${n.id}/${i}`)
           any =
             go(
               part,
@@ -648,5 +703,5 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
   )
     fell(root, (n) => p.ends.has(n.id), lost)
   const unsaid = breached && !fell(root, written, new Set())
-  return { off, reached, live, lost, shut, unsaid }
+  return { off, reached, live, lost, shut, at, unsaid }
 }

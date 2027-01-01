@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import type { DutyNode, DutyOwed, DutyStage, DutyTree } from 'jl4-client-rpc'
 import type { FunDecl as VizFunDecl, UBoolVar } from '@repo/viz-expr'
 import { makeClock } from '../lib/duties/clock.js'
-import { layoutDuties, paint } from '../lib/duties/duty-layout.js'
+import { layoutDuties, paint, type Item } from '../lib/duties/duty-layout.js'
 import {
   dutiesOf,
   dutyModel,
@@ -14,6 +14,7 @@ import {
 import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
 import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
 import type { LookBox, Measure } from '../lib/view/look.js'
+import { and, guard, or, ubool } from './fixtures.js'
 
 /** Monospaced: 7px a character. */
 const mono: Measure = (t) => t.length * 7
@@ -226,8 +227,8 @@ describe('a run followed through the tree', () => {
       id: ids++,
       of: null,
       lanes: [
-        { keyword: 'IF', condition: 'c', body: first },
-        { keyword: 'ELSE', condition: null, body: ends },
+        { keyword: 'IF', condition: 'c', ladder: null, body: first },
+        { keyword: 'ELSE', condition: null, ladder: null, body: ends },
       ],
     }
     const move = (site: number, at: number) => ({
@@ -264,8 +265,8 @@ describe('a run followed through the tree', () => {
       id: ids++,
       of: null,
       lanes: [
-        { keyword: 'IF', condition: 'c', body: only },
-        { keyword: 'ELSE', condition: null, body: ends },
+        { keyword: 'IF', condition: 'c', ladder: null, body: only },
+        { keyword: 'ELSE', condition: null, ladder: null, body: ends },
       ],
     }
     const paid = (at: number) => ({
@@ -308,6 +309,7 @@ describe('a run followed through the tree', () => {
     lanes: bodies.map((body, i) => ({
       keyword: i < bodies.length - 1 ? 'IF' : 'ELSE',
       condition: i < bodies.length - 1 ? `c${i}` : null,
+      ladder: null,
       body,
     })),
   })
@@ -333,6 +335,32 @@ describe('a run followed through the tree', () => {
     expect(paint(root, start!).shut).toEqual(new Set([`${root.id}/0`]))
     // without a word on it, it does not say that one of them does not hold
     expect(at()[0]!.lanes.has(root.id)).toBe(false)
+  })
+
+  it('has what the run says of the boxes of an IF, and what follows from the case', () => {
+    const root = cases(duty(0, 'Buyer'), duty(1, 'Buyer'), duty(2, 'Buyer'))
+    if (root.kind !== 'cases') throw new Error('no cases')
+    root.lanes[1]!.ladder = guard(or(1, [ubool(2, 1, 'a'), ubool(3, 2, 'b')]))
+    const at = (tests?: Record<string, boolean>[]) =>
+      dutyModel(
+        treeOf(root, [
+          stage({
+            at: 0,
+            cause: 'start',
+            owing: owes(1, 5),
+            way: { lane: 1, then: null, ...(tests ? { tests } : {}) },
+          }),
+        ])
+      ).stages[0]!.picture.boxes.get(root.id)
+    expect(at([{}, { 2: false, 3: true }])).toEqual(
+      new Map([
+        ['c0', false],
+        ['a', false],
+        ['b', true],
+      ])
+    )
+    // which of the two holds does not follow
+    expect(at()).toEqual(new Map([['c0', false]]))
   })
 
   it('takes no longer for a rule that starts again at once in several cases', () => {
@@ -615,9 +643,15 @@ describe('the layout', () => {
               {
                 keyword: 'WHEN',
                 condition: 'JUST y',
+                ladder: null,
                 body: call('two', chain(2)),
               },
-              { keyword: 'OTHERWISE', condition: null, body: end() },
+              {
+                keyword: 'OTHERWISE',
+                condition: null,
+                ladder: null,
+                body: end(),
+              },
             ],
           },
         ],
@@ -652,6 +686,56 @@ describe('the layout', () => {
               b.y < a.y + a.h
           ).toBe(false)
     }
+  })
+
+  it('forks the line to the cases, each drawn by what it goes by, and on to what follows', () => {
+    const condition = and(1, [ubool(2, 1, 'a'), or(3, [ubool(4, 2, 'b')])])
+    const bodies = [duty(0, 'Tenant'), duty(1, 'Tenant'), end()]
+    const root: DutyNode = {
+      kind: 'cases',
+      id: ids++,
+      of: null,
+      lanes: [
+        {
+          keyword: 'IF',
+          condition: 'a AND b',
+          ladder: guard(condition),
+          body: bodies[0]!,
+        },
+        { keyword: 'IF', condition: 'c', ladder: null, body: bodies[1]! },
+        { keyword: 'ELSE', condition: null, ladder: null, body: bodies[2]! },
+      ],
+    }
+    const draw = (root: DutyNode) =>
+      layoutDuties({
+        tree: treeOf(root, []),
+        folded: new Set(),
+        when: 0,
+        measure: mono,
+      }).items
+    const items = draw(root)
+    const words = (i: Item) =>
+      i.k === 'case' ? i.lines?.flat().map((p) => p.text) : undefined
+    const cases = items.filter((i) => i.k === 'case')
+    // an IF's conditions are drawn in their boxes, ELSE is a word
+    expect(cases.map(words)).toEqual([undefined, undefined, ['ELSE']])
+    expect(
+      items.flatMap((i) => (i.k === 'panel' ? i.name.flat() : []))
+    ).toEqual([{ text: 'IF', as: 'key' }])
+    cases.forEach((c, i) => {
+      const line = c.y + c.cy
+      const fork = items.find((f) => f.k === 'fork' && f.lane === i)!
+      expect([fork.x + fork.w, fork.y + fork.h]).toEqual([c.x, line])
+      const on = items.find((a) => a.k === 'arrow' && a.side === i)!
+      expect([on.x, on.y]).toEqual([c.x + c.w, line])
+      const to = items.find((b) => b.id === bodies[i]!.id)!
+      expect(to.x).toBe(on.x + on.w + 1)
+    })
+    // the line starts with a dot where no arrow brings it
+    const dots = (root: DutyNode) => draw(root).filter((i) => i.k === 'start')
+    expect(dots(root)).toHaveLength(1)
+    expect(dots(duty(2, 'Tenant', { hence: root }))).toHaveLength(0)
+    expect(dots(duty(2, 'Tenant', { lest: root }))).toHaveLength(1)
   })
 
   it('ends at the far right in the one FULFILLED of the whole contract, written or not', () => {

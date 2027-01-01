@@ -43,6 +43,10 @@
   .row {
     font-size: 12px;
   }
+  .case {
+    font-size: 12px;
+    font-weight: 600;
+  }
   .key {
     font-size: 11px;
     font-weight: 700;
