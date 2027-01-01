@@ -100,6 +100,11 @@ jobs:
               # sidebar's TypeScript test reads it too, and it is in no `.hs`
               # glob, so an edit to it alone would otherwise reach neither job.
               - 'jl4-service/test/fixtures/default-change-cases.json'
+              # Random rules, each with its ladder and what L4 says of it.
+              # jl4-service-test (LadderTruthSpec) writes and checks this file,
+              # and the TypeScript tests read it, so an edit to it alone must
+              # reach both jobs.
+              - 'ts-shared/ladder-core/test/fixtures/ladder-truth.jsonl'
               - '.github/workflows/pr-checks.yml'
               # It checks the jl4-service binary this job builds.
               - 'etc/check-glibc.sh'

@@ -18,11 +18,29 @@
 --     fixture that this module writes and checks.
 --
 -- The rules have AND, OR, NOT, IMPLIES, plain words of the text, @REFUSE@, a named
--- rule that always refuses, TRUE and FALSE, IF, BRANCH, CONSIDER and WHERE. They
--- leave out two things, and say so where they do ('draw'): a guard that may
--- refuse in front of an answer that is the constant FALSE, which the drawing
--- drops, and a WHERE definition that refuses on some answers only, which is drawn
--- as one box that is asked about.
+-- rule that always refuses, of the file and of an import (the prelude's @TBD@), TRUE
+-- and FALSE, IF, BRANCH, CONSIDER, WHERE, and calls with inputs of a rule that cannot
+-- refuse.
+--
+-- What they leave out, because the ladder does not say there what L4 says:
+--
+--   * a guard that may refuse in front of an answer that is the constant FALSE: such
+--     a row has no branch of its own, and its guard is drawn only where a later row
+--     has another answer ('genE');
+--   * a CONSIDER that takes a value apart and names what is in it, with a refusal
+--     inside: one box, which is asked about;
+--   * a WHERE definition that refuses on some answers only: one box, which is asked
+--     about ('genRule');
+--   * a call with inputs of a rule that may refuse, or always does: one box, which is
+--     asked about;
+--   * a CONSIDER with a case missing, at which L4 stops with an error.
+--
+-- What they leave out for no such reason, so that nothing here speaks for it:
+-- comparisons, but those the drawing makes of a CONSIDER; inputs that are not BOOLEAN,
+-- but @kind@; a comparison with a refusal inside it; a named rule without inputs that
+-- can be answered; calls with named inputs; rules written as DECIDE clauses, as a LET
+-- or with a section's GIVEN; the same test written twice, but for a bare input; and the
+-- editor's ladder, with its calls drawn open and its simplified form.
 --
 -- The generator is its own small one and not QuickCheck's, so that the fixture
 -- changes only when this file or the ladder does.
@@ -89,6 +107,9 @@ data E
   | Words Int             -- ^ plain words of the text
   | Refusal Int           -- ^ @REFUSE "…"@
   | Named Int             -- ^ the name of a rule that always refuses
+  | Imported              -- ^ the name of a rule of the prelude that always refuses
+  | Call E E              -- ^ a call of a rule of two BOOLEAN inputs that cannot refuse
+  | CallKind              -- ^ a call of a rule of the input @kind@ that cannot refuse
   | Local' Int             -- ^ the name of a WHERE definition
   | Not' E
   | And' [E]
@@ -119,6 +140,10 @@ reason, namedReason :: Int -> Text
 reason i = "reason " <> Text.pack (show i)
 namedReason i = "named reason " <> Text.pack (show i)
 
+-- | What the prelude's @TBD@ refuses with.
+importedReason :: Text
+importedReason = "TBD: this rule has not been written yet"
+
 render :: E -> Text
 render = \case
   Input i -> inputNames !! i
@@ -127,6 +152,9 @@ render = \case
   Words i -> "\"words " <> Text.pack (show i) <> "\""
   Refusal i -> "(REFUSE \"" <> reason i <> "\")"
   Named i -> "`not modelled " <> Text.pack (show i) <> "`"
+  Imported -> "TBD"
+  Call x y -> "(`one of the two` OF " <> render x <> ", " <> render y <> ")"
+  CallKind -> "(`is a warm colour` OF kind)"
   Local' i -> localName i
   Not' x -> "(NOT " <> render x <> ")"
   And' xs -> group " AND " xs
@@ -174,7 +202,13 @@ params r = [(n, "BOOLEAN") | n <- take r.inputs inputNames] <> [("kind", "Kind")
 preamble :: Text
 preamble =
   Text.unlines $
-    ["DECLARE Kind IS ONE OF " <> Text.intercalate ", " kinds, ""]
+    [ "IMPORT prelude", ""
+    , "DECLARE Kind IS ONE OF " <> Text.intercalate ", " kinds, ""
+    , "GIVEN p IS A BOOLEAN", "      q IS A BOOLEAN", "GIVETH A BOOLEAN"
+    , "DECIDE `one of the two` p q IF (p AND NOT q) OR (q AND NOT p)", ""
+    , "GIVEN k IS A Kind", "GIVETH A BOOLEAN"
+    , "DECIDE `is a warm colour` k IF k EQUALS Red", ""
+    ]
       <> concat
         [ ["GIVETH A BOOLEAN", "`not modelled " <> Text.pack (show i) <> "` MEANS REFUSE \"" <> namedReason i <> "\"", ""]
         | i <- [0, 1 :: Int]
@@ -204,6 +238,9 @@ model r a = go True
     Words _ -> Right w
     Refusal i -> Left (reason i)
     Named i -> Left (namedReason i)
+    Imported -> Left importedReason
+    Call x y -> (/=) <$> go True x <*> go True y
+    CallKind -> Right (a.kind == 0)
     Local' i -> go True (r.locals !! i)
     Not' x -> not <$> go True x
     And' xs -> foldr (\x rest -> go True x >>= \v -> if v then rest else Right False) (Right True) xs
@@ -234,6 +271,7 @@ leafValue r a label =
          | i <- [0 .. length r.locals - 1], let n = localName i, q <- [id, Text.filter (/= '`')] ]
       <> [(q ("`not modelled " <> Text.pack (show i) <> "`"), Nothing) | i <- [0, 1 :: Int], q <- [id, Text.filter (/= '`')]]
       <> [("REFUSE \"" <> reason i <> "\"", Nothing) | i <- [0 .. 9]]
+      <> [("TBD", Nothing)]
   equals = [" EQUALS ", " = "]
   bare = Text.filter (`notElem` (" \n()`," :: String))
 
@@ -293,10 +331,14 @@ genE c depth
         , (2, row >>= \(g, x) -> If g x <$> sub)
         , (1, Branch' <$> (below 2 >>= \n -> replicateM (n + 1) row) <*> sub)
         , (1, below c.nInputs >>= \i -> Flag i <$> sub <*> sub)
+        , (2, Call <$> given <*> given)
         ]
           <> [(2, genKind) | c.ctxKind]
+          <> [(1, pure CallKind) | c.ctxKind]
  where
   sub = genE c (depth - 1)
+  -- What a call is given: an input or its opposite, so that the call cannot refuse.
+  given = (Input <$> below c.nInputs) >>= \i -> frequency [(4, pure i), (1, pure (Not' i))]
   -- See the module header: a row whose answer is the constant FALSE is not always
   -- drawn, its guard included, so a guard that may refuse gets another answer.
   row = do
@@ -322,6 +364,7 @@ genE c depth
       ]
         <> [(2, Refusal <$> below 10) | c.mayRefuse]
         <> [(1, Named <$> below 2) | c.mayRefuse]
+        <> [(1, pure Imported) | c.mayRefuse]
         <> [(4, Local' <$> below c.nLocals) | c.nLocals > 0]
 
 -- | An expression and everything inside it.
@@ -335,6 +378,7 @@ parts e = e : concatMap parts case e of
   Branch' rows o -> o : concat [[g, x] | (g, x) <- rows]
   Kind arms o -> toList o <> map snd arms
   Flag _ x y -> [x, y]
+  Call x y -> [x, y]
   _ -> []
 
 mentionsRefusal :: E -> Bool
@@ -343,6 +387,7 @@ mentionsRefusal = any isRefusal . parts
   isRefusal = \case
     Refusal _ -> True
     Named _ -> True
+    Imported -> True
     Local' _ -> True  -- it may be one that always refuses
     _ -> False
 
@@ -419,10 +464,12 @@ evaluated source =
       other -> fail ("neither TRUE, FALSE nor a refusal: " <> Text.unpack other)
   -- The reason is one of this module's own, so the one the text holds is it.
   reasonIn t =
-    case [x | x <- map namedReason [0, 1] <> map reason [0 .. 9], x `Text.isInfixOf` t] of
+    case [x | x <- importedReason : map namedReason [0, 1] <> map reason [0 .. 9], x `Text.isInfixOf` t] of
       x : _ -> x
       [] -> t
 
+-- | The boxes that the plan can ask about. A call is one, its inputs are drawn beside it
+-- and are not.
 leavesOf :: V.IRExpr -> [(Text, Text)]
 leavesOf = \case
   V.And _ xs -> concatMap leavesOf xs
