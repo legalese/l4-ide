@@ -3,7 +3,8 @@
  * it. What follows on LEST stands as high as it can without touching what follows on HENCE.
  * A RAND or a ROR is a panel with its parts one under another; an IF, a BRANCH or a CONSIDER
  * is a panel with a lane for each case; a call of another rule is a frame named for it, or
- * one box while it is folded. To the right of it all is how the whole contract is FULFILLED.
+ * one box while it is folded. To the right of it all is how the whole contract is FULFILLED,
+ * and below its last duty how it is a BREACH, where the file does not write one.
  *
  * The places are the same at every stage of a run, so that going through it moves nothing:
  * `paint` says what a stage changes.
@@ -21,7 +22,14 @@ import {
   type Line,
 } from './duty-text.js'
 import { displayLabel as plain } from '../model/ladder-model.js'
-import { dutiesOf, type NodeOf, type Picture } from './duty-model.js'
+import {
+  childrenOf,
+  dutiesOf,
+  isEnd,
+  roundsOf,
+  type NodeOf,
+  type Picture,
+} from './duty-model.js'
 
 const GAP = {
   /** From a duty to what follows on HENCE, and down to what follows on LEST. */
@@ -46,8 +54,9 @@ const GAP = {
   END: 240,
 } as const
 
-/** The id of an end that is not written. */
-const NO_NODE = -1
+/** The ids of the ends that are not written. */
+const FULFILLED = -1
+const BREACH = -2
 
 export type Side = 'hence' | 'lest'
 
@@ -101,6 +110,8 @@ export interface DutyScene {
   readonly shows: ReadonlyMap<number, Item>
   /** The FULFILLED of the whole contract, which is always there, unless it is a BREACH. */
   readonly end: Item | undefined
+  /** The BREACH that is not written: of a duty that has no LEST. */
+  readonly breach: Item | undefined
 }
 
 interface Placed {
@@ -116,6 +127,31 @@ function lastOf(root: DutyNode): DutyNode {
   while (n.kind === 'duty' && n.hence && n.hence.kind !== 'fulfilled')
     n = n.hence
   return n
+}
+
+/** Where the BREACH that is not written goes: below the last node of the first row that can be
+ *  breached with no LEST to say so, or of what follows on its LEST. To let a MAY go is none. */
+function footOf(root: DutyNode): DutyNode | undefined {
+  const rounds = roundsOf(root)
+  const been = new Set<DutyNode>()
+  const unsaid = (n: DutyNode): boolean => {
+    if (been.has(n)) return false
+    been.add(n)
+    if (n.kind === 'duty' && !n.lest && n.modal !== 'MAY') return true
+    if (n.kind === 'again') return unsaid(rounds.get(n.id)!)
+    return isEnd(n) || childrenOf(n).some(unsaid)
+  }
+  const below = (n: DutyNode): DutyNode | undefined => {
+    if (n.kind === 'duty' && n.hence) {
+      const later = below(n.hence)
+      if (later) return later
+    }
+    let d = n
+    while (d.kind === 'duty' && d.lest) d = d.lest
+    been.clear()
+    return (d.kind === 'duty' ? d.modal !== 'MAY' : unsaid(d)) ? d : undefined
+  }
+  return below(root)
 }
 
 const move = (items: readonly Item[], dx: number, dy: number): Item[] =>
@@ -188,6 +224,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
   const { tree, folded, when, measure } = input
   const calls = callKeys(tree.root)
   const last = lastOf(tree.root)
+  const foot = footOf(tree.root)
   /** The duties in each folded call. */
   const inside = new Map<number, number[]>()
 
@@ -262,6 +299,27 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     ]
   }
 
+  /** What follows on LEST, below these items, and the arrow to it from one `h` high. */
+  const lest = (id: number, items: readonly Item[], h: number, to: Placed) => {
+    const y = clear(items, to.items, h + GAP.Y)
+    return [
+      {
+        k: 'arrow' as const,
+        id,
+        side: 'lest' as const,
+        down: true,
+        x: GAP.LEST,
+        y: h,
+        w: 0,
+        h: y - h - 1,
+      },
+      label(id, 'lest', GAP.LEST + 10, h + 12),
+      ...move(to.items, 0, y),
+    ]
+  }
+  const breach = () =>
+    end({ kind: 'breach', id: BREACH, by: null, because: null })
+
   const duty = (n: NodeOf<'duty'>): Placed => {
     const card = cardText(n, n.ladder, when, measure)
     const items: Item[] = [
@@ -276,24 +334,8 @@ export function layoutDuties(input: LayoutInput): DutyScene {
         ...move(to.items, x, GAP.HENCE - to.ay)
       )
     }
-    if (n.lest) {
-      const to = place(n.lest)
-      const y = clear(items, to.items, card.h + GAP.Y)
-      items.push(
-        {
-          k: 'arrow',
-          id: n.id,
-          side: 'lest',
-          down: true,
-          x: GAP.LEST,
-          y: card.h,
-          w: 0,
-          h: y - card.h - 1,
-        },
-        label(n.id, 'lest', GAP.LEST + 10, card.h + 12),
-        ...move(to.items, 0, y)
-      )
-    }
+    const under = n.lest ? place(n.lest) : n === foot ? breach() : undefined
+    if (under) items.push(...lest(n.id, items, card.h, under))
     return { items, ay: GAP.HENCE }
   }
 
@@ -420,6 +462,13 @@ export function layoutDuties(input: LayoutInput): DutyScene {
   ): Item => ({ k: 'panel', id, as, name, x: 0, y: 0, w, h })
 
   function place(n: DutyNode): Placed {
+    const { items, ay } = placed(n)
+    if (n === foot && n.kind !== 'duty')
+      items.push(...lest(n.id, items, items[0]!.h, breach()))
+    return { items, ay }
+  }
+
+  function placed(n: DutyNode): Placed {
     switch (n.kind) {
       case 'duty':
         return duty(n)
@@ -446,7 +495,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     const x = from.x + from.w
     const to = Math.max(x + GAP.X, right(items) + GAP.CLEAR)
     const written = last.kind === 'duty' ? last.hence : null
-    const own = end({ kind: 'fulfilled', id: written?.id ?? NO_NODE })
+    const own = end({ kind: 'fulfilled', id: written?.id ?? FULFILLED })
     if (last.kind !== 'breach')
       items.push(...move(hence(last.id, x, to), 0, ay - GAP.HENCE))
     items.push(...move(own.items, to, ay - own.ay))
@@ -467,6 +516,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     calls,
     shows,
     end: e.k === 'end' && e.text.as === 'fulfilled' ? e : undefined,
+    breach: all.find((i) => i.id === BREACH),
   }
 }
 
@@ -478,8 +528,10 @@ export interface Paint {
   readonly reached: ReadonlySet<number>
   /** The calls and groups with a duty owed inside. */
   readonly live: ReadonlySet<number>
-  /** The calls and boxes that a breached contract was breached in. */
+  /** The calls, groups and boxes that a breached contract was breached in. */
   readonly lost: ReadonlySet<number>
+  /** Whether it is a breach that no written BREACH says. */
+  readonly unsaid: boolean
   /** The lanes of cases it did not take: `node/lane`. */
   readonly shut: ReadonlySet<string>
 }
@@ -555,34 +607,46 @@ export function paint(root: DutyNode, p: Picture, breached = false): Paint {
   }
   go(root, false, true)
 
-  /** Whether it was breached here. `unsaid`: in the box of a contract that is not written out. */
-  const fell = (n: DutyNode | null, unsaid: number | undefined): boolean => {
+  /** Whether it was breached here, by what `is` says of a BREACH, a duty or a box. */
+  const fell = (
+    n: DutyNode | null,
+    is: (n: DutyNode) => boolean,
+    into: Set<number>
+  ): boolean => {
     if (!n) return false
-    const on = (n: DutyNode | null) => fell(n, unsaid)
+    const on = (n: DutyNode | null) => fell(n, is, into)
+    const group = (here: boolean) => {
+      if (here) into.add(n.id)
+      return here
+    }
     switch (n.kind) {
-      case 'fulfilled':
-        return false
-      case 'breach':
-        return reached.has(n.id)
       case 'duty': {
         const to = p.due.has(n.id) ? undefined : p.marks.get(n.id)?.to
-        return to === 'breach' || (!!to && on(n[to]))
+        return to === 'breach' ? is(n) : !!to && on(n[to])
       }
       case 'all':
-        return n.parts.map(on).includes(true)
+        return group(n.parts.map(on).includes(true))
       case 'any':
-        return n.parts.length > 0 && !n.parts.map(on).includes(false)
+        return group(n.parts.length > 0 && !n.parts.map(on).includes(false))
       case 'cases':
-        return on(n.lanes[p.lanes.get(n.id) ?? -1]?.body ?? null)
-      default: {
-        const is = n.kind === 'call' && n.body ? on(n.body) : n.id === unsaid
-        if (is) lost.add(n.id)
-        return is
-      }
+        return group(on(n.lanes[p.lanes.get(n.id) ?? -1]?.body ?? null))
+      case 'call':
+        return group(n.body ? on(n.body) : is(n))
+      case 'other':
+        return group(is(n))
+      default:
+        return is(n)
     }
   }
-  // when no card or end says so it was in such a box, which is known when there is but one
-  if (breached && !fell(root, undefined) && p.ends.size === 1)
-    fell(root, [...p.ends][0])
-  return { off, reached, live, lost, shut }
+  const written = (n: DutyNode) => n.kind === 'breach' && reached.has(n.id)
+  // when no card or end says so it was in a box of what is not written out, which is known when
+  // there is but one
+  if (
+    breached &&
+    !fell(root, (n) => n.kind === 'duty' || written(n), lost) &&
+    p.ends.size === 1
+  )
+    fell(root, (n) => p.ends.has(n.id), lost)
+  const unsaid = breached && !fell(root, written, new Set())
+  return { off, reached, live, lost, shut, unsaid }
 }

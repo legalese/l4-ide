@@ -142,6 +142,7 @@
     measure ? layoutDuties({ tree, folded, when, measure }) : undefined
   )
   const look = $derived(paint(tree.root, picture, standing?.as === 'breached'))
+  const settled = $derived(!!standing && standing.as !== 'open')
   /** What a breached contract ends in. */
   const breach = $derived(
     standing?.as === 'breached'
@@ -250,12 +251,12 @@
       standing?.as === 'fulfilled'
         ? scene?.end
         : standing?.as === 'breached'
-          ? scene?.items.find(
+          ? (scene?.items.find(
               (i) =>
                 i.k === 'end' &&
                 i.text.as === 'breach' &&
                 look.reached.has(i.id)
-            )
+            ) ?? (look.unsaid ? scene?.breach : undefined))
           : undefined
     if (!end) return boxes
     const all = [...boxes, end]
@@ -510,18 +511,17 @@
   function wayOf(i: Item & { k: 'arrow' | 'label' }): string {
     const { side } = i
     if (look.off.has(i.id)) return 'off'
-    // from a group, a call or a box: only what leads to the end of the contract does
-    if (side === 'hence' && !duties.has(i.id))
-      return standing?.as === 'fulfilled'
-        ? 'yes'
-        : standing?.as === 'breached'
-          ? 'off'
-          : ''
+    // from a group, a call or a box: only what leads to an end of the contract does
+    if (typeof side !== 'number' && !duties.has(i.id)) {
+      if (side === 'hence' && standing?.as === 'fulfilled') return 'yes'
+      if (side === 'lest' && look.unsaid && look.lost.has(i.id)) return 'no'
+      return settled ? 'off' : ''
+    }
     if (typeof side === 'number')
       return look.shut.has(`${i.id}/${side}`) ? 'off' : ''
     const mark = picture.due.has(i.id) ? undefined : picture.marks.get(i.id)
     if (!mark) return ''
-    if (mark.to !== side) return 'off'
+    if ((mark.to === 'breach' ? 'lest' : mark.to) !== side) return 'off'
     return mark.as === 'missed' ? 'no' : 'yes'
   }
 
@@ -680,8 +680,11 @@
                     ? wayOf(i) === 'off'
                     : i === scene.end
                       ? standing?.as === 'breached'
-                      : look.off.has(i.id) ||
-                        (i.k === 'case' && look.shut.has(`${i.id}/${i.lane}`))}
+                      : i === scene.breach
+                        ? settled && !look.unsaid
+                        : look.off.has(i.id) ||
+                          (i.k === 'case' &&
+                            look.shut.has(`${i.id}/${i.lane}`))}
                   style:left="{i.x}px"
                   style:top="{i.y}px"
                   style:width="{i.w}px"
@@ -715,7 +718,9 @@
                       text={i.text}
                       reached={standing && i === scene.end
                         ? standing.as === 'fulfilled'
-                        : look.reached.has(i.id)}
+                        : i === scene.breach
+                          ? look.unsaid
+                          : look.reached.has(i.id)}
                     />
                   {:else if i.k === 'label'}
                     {@const way = wayOf(i)}
