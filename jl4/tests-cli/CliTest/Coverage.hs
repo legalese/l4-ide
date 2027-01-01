@@ -69,6 +69,16 @@ spec bin = describe "l4 coverage" $ do
     forM_ ["08:59:59 Asia/Singapore  F  gives \"closed\"", "09:00:00 Asia/Singapore  T  gives", "31 October 2012 16:59:59 Asia/Singapore  F", "31 October 2012 17:00:00 Asia/Singapore  T"] \said ->
       clock `shouldSatisfy` (said `isInfixOf`)
 
+  -- At nought the first condition divides by zero, and was called TRUE there
+  it "ends no edge at a value where the condition has no answer" $ withZ3 $ do
+    (code, env) <- coverageJson [coverageFixture "edge-raises"]
+    code `shouldBe` ExitSuccess
+    let ends d = [ [ (field "is" v, stringAt "answer" v, stringAt "error" v) | v <- arrayAt "between" e ] | e <- arrayAt "edges" d ]
+        both = [(Just (Bool True), Just "TRUE", Nothing), (Just (Bool False), Just "FALSE", Nothing)]
+    map ends (decisionsIn env) `shouldBe` [[both], [], [reverse both]]
+    (_, sout, _) <- l4 ["coverage", coverageFixture "edge-raises"]
+    forM_ ["heads = 100  T  gives TRUE", "heads = 101  F  gives FALSE"] \said -> sout `shouldSatisfy` (said `isInfixOf`)
+
   it "takes the time for one more input, so that a rule about TODAY has both its sides" $ withZ3 $ do
     (code, env) <- coverageJson [coverageFixture "clock"]
     code `shouldBe` ExitSuccess

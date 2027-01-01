@@ -594,7 +594,10 @@ coverTargetWith ce t = do
   -- condition is another, and then the two values next to each other are found
   -- between which it changes. Small steps are tried from every example before
   -- larger ones, to find the nearest such place, and those come first that have
-  -- the fewest values to move, which are the easiest to read, too.
+  -- the fewest values to move, which are the easiest to read, too. On the way a
+  -- value at which the condition has no answer counts as no change, so both ends
+  -- are read once more: where one of them is such a value, that is no edge, and
+  -- the next larger steps are tried.
   edgesOf spent pts examples = do
     -- how far to go: not where a condition took too long once
     tooFar <- newIORef maxBound
@@ -628,10 +631,13 @@ coverTargetWith ce t = do
                 narrowed step (maybe near snd (listToMaybe (reverse same))) (maybe far snd (listToMaybe other))
           tries = [ (way, n) | way <- ways, power <- powers, n <- [2 ^ power, negate (2 ^ power)] ]
       turned <- is [ step n | ((_, step), n) <- tries ]
-      for (listToMaybe [ try' | (True, try') <- zip turned tries ]) \((k, step), far) -> do
+      fmap join . for (listToMaybe [ try' | (True, try') <- zip turned tries ]) $ \((k, step), far) -> do
         (near, far') <- narrowed step (far `quot` 2) far
         let ends = catMaybes [ (, v) <$> step n | (n, v) <- sortOn fst [(near, b), (far', not b)] ]
-        Edge i k <$> for ends \(args', v) -> (\answer -> (Row (map showValue args') answer True, v)) <$> answerAt spent args'
+        was <- patternsAt spent { evalSecs = 1 } [p] (map fst ends)
+        if map (join . listToMaybe) was /= map (Just . snd) ends
+          then pure Nothing
+          else Just . Edge i k <$> for ends \(args', v) -> (\answer -> (Row (map showValue args') answer True, v)) <$> answerAt spent args'
   firstOf xs f = foldr (\x more -> f x >>= maybe more (pure . Just)) (pure Nothing) xs
 
   -- An input at which a condition is not the same where a day that a month does
