@@ -38,7 +38,8 @@ module LedgerRoutesSpec
   , dinnersAtHead
   ) where
 
-import Control.Concurrent.MVar (readMVar)
+import Control.Concurrent.MVar (modifyMVar_, readMVar)
+import Control.Exception (throwIO)
 import Control.Concurrent.STM (newTVarIO)
 import Control.Monad (forM_)
 import qualified Codec.Archive.Zip as Zip
@@ -69,6 +70,7 @@ import Compiler (compileBundle, computeVersion)
 import Ledger (ledgerDeployment, validInstanceId)
 import Ledger.Service
 import Ledger.Store.Config (OpenedStore (..), ResolvedStore, resolveStoreConfig)
+import Ledger.Store.Sql (LedgerStoreError (..))
 import Ledger.Store.Sqlite (ledgerFileName)
 import Logging (newLogger)
 import Options (Options (..), buildOpts)
@@ -78,6 +80,8 @@ import IntegrationSpec (withFixedNow)
 import Types
 
 import L4.Ledger.Replay (Deployment (..))
+import L4.Ledger.Row (Row (..), RowEvent (..))
+import L4.Ledger.Store (LedgerStore (..))
 
 spec :: Spec
 spec = do
@@ -131,7 +135,8 @@ withService = withServiceArgs []
 
 -- | Which ledger the service runs: the one its options choose, none, or
 -- one over a store of the test's choosing.
-data LedgerChoice = DefaultLedger | NoLedger | LedgerAt ResolvedStore
+-- Or the one its options choose, with its opened store changed by the test.
+data LedgerChoice = DefaultLedger | NoLedger | LedgerAt ResolvedStore | LedgerChanged (OpenedStore -> OpenedStore)
 
 -- | 'withService' with more options than the store path.
 withServiceArgs :: [String] -> FilePath -> IORef Rational -> [(Text, Map FilePath Text)] -> (Service -> IO a) -> IO a
@@ -161,14 +166,19 @@ withEnvUsing choice args dir clockRef deployments act = do
   mLedger <- case choice of
     NoLedger -> pure Nothing
     LedgerAt resolved -> Just <$> newLedgerService opts resolved (readIORef clockRef)
-    DefaultLedger -> do
-      resolved <- either (fail . Text.unpack) pure (resolveStoreConfig opts.storePath opts.ledgerStore)
-      Just <$> newLedgerService opts resolved (readIORef clockRef)
+    DefaultLedger -> Just <$> chosen opts
+    LedgerChanged change -> do
+      ldg <- chosen opts
+      withOpenedStore ldg pure >>= either (fail . Text.unpack) \ o -> modifyMVar_ ldg.opened (const (pure (Just (change o))))
+      pure (Just ldg)
   r <- act (MkAppEnv registry pendingUpd store Nothing logger opts tasksReg slots mLedger)
   for_ mLedger \ ldg -> readMVar ldg.opened >>= traverse_' (.close)
   pure r
   where
     traverse_' f = maybe (pure ()) f
+    chosen opts = do
+      resolved <- either (fail . Text.unpack) pure (resolveStoreConfig opts.storePath opts.ledgerStore)
+      newLedgerService opts resolved (readIORef clockRef)
     register store logger (did, sources) = do
       -- a deployment already on disk (a restart) keeps its stored version
       existing <- BundleStore.listDeployments store
@@ -439,9 +449,10 @@ lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#16
       verdictOf (code, v) = (code, field "row" v >>= field "verdict", tickRows v, field "late" v)
       discharging = Aeson.object ["kind" Aeson..= ("discharging" :: Text)]
       advancing = Aeson.object ["kind" Aeson..= ("advancing" :: Text)]
-      withSmall act = withStoreDir "ledger-routes-late" \ dir -> do
+      withSmall = withSmallUsing DefaultLedger []
+      withSmallUsing choice args act = withStoreDir "ledger-routes-late" \ dir -> do
         clk <- newIORef 0
-        withService dir clk [("small", small)] act
+        withServiceUsing choice args dir clk [("small", small)] act
 
   it "is no breach if it was done in time: Ann must buy within 4, buys on 1, and it is reported on 7" do
     withSmall \ s -> do
@@ -496,6 +507,101 @@ lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#16
       let other = field "late" (snd r) >>= field "ifCountedWhenClaimed"
       (other >>= str "standing") `shouldBe` Just "not worked out"
       (other >>= str "because") `shouldSatisfy` maybe False ("the text does not say what follows" `Text.isInfixOf`)
+
+  it "says who owes what where the contract is open both ways, as the position says it: late, Ann owes a fee; in time, Bob owes the price" do
+    withSmall \ s -> do
+      [_, r] <- run s "fee" [(Nothing, 5, "Cat", "leave"), (Just 2, 5, "Ann", "buy")]
+      (_, p) <- position s "small" "i"
+      let mark = field "late" (snd r)
+          owedIn which v = v >>= field which >>= field "owed"
+          owes which v = debts (owedIn which v)
+          debts = \ case
+            Just (Aeson.Array os) -> [ (str "party" o, str "action" o, int "dueBy" o) | o <- toList os ]
+            _ -> []
+      (mark >>= field "stands" >>= str "standing", mark >>= field "ifCountedWhenClaimed" >>= str "standing") `shouldBe` (Just "open", Just "open")
+      owes "stands" mark `shouldBe` [(Just "Ann", Just "pay OF 10", Just 94)]
+      owes "ifCountedWhenClaimed" mark `shouldBe` [(Just "Bob", Just "pay OF 100", Just 92)]
+      owes "stands" mark `shouldBe` debts (field "position" p >>= field "owed")
+      [ owedIn w (field "late" p) | w <- ["stands", "ifCountedWhenClaimed"] ] `shouldBe` [ owedIn w mark | w <- ["stands", "ifCountedWhenClaimed"] ]
+
+  it "gives a claim that lies before the clock's zero as a number" do
+    withSmall \ s -> do
+      [r] <- run s "duty" [(Just (-5), 1, "Ann", "buy")]
+      (field "row" (snd r) >>= field "claimedAt", field "late" (snd r) >>= field "claimedAt")
+        `shouldBe` (Just (Aeson.Number (-5)), Just (Aeson.Number (-5)))
+
+  it "says how the contract stands where a limit stops only the other standing" do
+    -- the record is written to when this contract begins, so each act that
+    -- counts at a time it claims is asked again whether it writes there: nine
+    -- replays, against four at most for an event, the position, or the first
+    -- half, so one of these limits, each half as much again, lies in between
+    let acts = [(Nothing, 10, "Cat", "leave"), (Just 1, 11, "Ann", "buy")] <> [ (Just t, fromIntegral t + 1, "Cat", "leave") | t <- [11 .. 17 :: Int] ]
+        under mb = withSmallUsing DefaultLedger ["--ledger-max-eval-memory-mb", show (mb :: Int)] \ s -> do
+          (made, _) <- at s 0 (request s "POST" "/deployments/small/instances"
+            (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`fee on the record`" :: Text)])))
+          kept <- if made == 201 then mapM (tell s) acts else pure []
+          (code, p) <- position s "small" "i"
+          let part which = field "late" p >>= field which
+          pure ( all ((== 200) . fst) kept && code == 200
+               , part "stands" >>= str "standing"
+               , part "ifCountedWhenClaimed" >>= str "standing"
+               , maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`) (part "ifCountedWhenClaimed" >>= str "because") )
+    answers <- mapM under [256, 384, 576, 864, 1296, 1944]
+    answers `shouldSatisfy` elem (True, Just "open", Just "not worked out", True)
+    -- with room enough, both are there
+    under 8192 `shouldReturn` (True, Just "open", Just "open", False)
+
+  it "lists the missed deadlines that went in before the store failed, and the same event goes in after them" do
+    refusing <- newIORef True
+    let failingOn o = MkOpenedStore {store = failing o.store, backend = o.backend, nonDurable = o.nonDurable, instancesOf = o.instancesOf, close = o.close}
+        failing st = MkLedgerStore {readRows = st.readRows, appendRow = \ k n row -> readIORef refusing >>= \ case
+          True | ActEvent _ _ <- row.event -> throwIO (LedgerStoreError "the disk is full")
+          _ -> st.appendRow k n row}
+    withSmallUsing (LedgerChanged failingOn) [] \ s -> do
+      [(code, r)] <- run s "both" [(Nothing, 5, "Bob", "pay 10")]
+      (code, field "applied" r, tickRows r) `shouldBe` (503, Just (Aeson.Bool False), [(Just 2, Just (Aeson.Number 4))])
+      str "because" r `shouldSatisfy` maybe False ("the disk is full" `Text.isInfixOf`)
+      writeIORef refusing False
+      (code', r') <- tell s (Nothing, 5, "Bob", "pay 10")
+      (code', int "seq" r', tickRows r') `shouldBe` (200, Just 3, [])
+
+  let -- rent that is due in every second, in a file that is as long as asked
+      rentFile rules = Map.fromList [("rent.l4", Text.unlines (rentRules <> concatMap charge [1 .. rules :: Int]))]
+      rentRules =
+        [ "IMPORT prelude", "", "DECLARE Person IS ONE OF Ann, Bob", "DECLARE Act IS ONE OF", "    `pay the rent`", "    `give notice`", ""
+        , "GIVETH A DEONTIC Person Act", "`rent` MEANS", "    PARTY Ann MUST `pay the rent` WITHIN 1", "    HENCE `rent`", "    LEST `rent`" ]
+      charge i = let n = Text.pack (show i) in
+        [ "", "GIVEN `the sum " <> n <> "` IS A NUMBER", "      `the rate " <> n <> "` IS A NUMBER", "      `it applies " <> n <> "` IS A BOOLEAN", "GIVETH A NUMBER"
+        , "`charge number " <> n <> "` MEANS", "    IF `it applies " <> n <> "` AND `the sum " <> n <> "` > " <> n
+        , "    THEN `the sum " <> n <> "` TIMES `the rate " <> n <> "` PLUS " <> n, "    ELSE `the sum " <> n <> "` MINUS `the rate " <> n <> "`", "" ]
+      -- the event of this second, sent again with the same key until it is
+      -- kept: every reply but the last is a 503 that lists some new ticks
+      untilKept mb rules second = withStoreDir "ledger-routes-many" \ dir -> do
+        clk <- newIORef 0
+        withServiceArgs ["--ledger-max-eval-memory-mb", show (mb :: Int)] dir clk [("rent", rentFile rules)] \ s -> do
+          (made, _) <- at s 0 (request s "POST" "/deployments/rent/instances"
+            (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= ("`rent`" :: Text)])))
+          made `shouldBe` 201
+          let send n listed
+                | n > (40 :: Int) = fail "the event was not kept in 40 tries"
+                | otherwise = at s (fromIntegral (second + n)) (request s "POST" "/deployments/rent/instances/i/events" (Just (Aeson.object
+                    [ "party" Aeson..= ("Ann" :: Text), "action" Aeson..= ("`pay the rent`" :: Text), "idempotencyKey" Aeson..= ("k" :: Text), "claimedAt" Aeson..= (second :: Int) ]))) >>= \ case
+                      (200, r) -> pure (n, listed <> map fst (tickRows r), int "seq" r, field "row" r >>= field "at")
+                      (code, r) -> do
+                        (code, str "because" r, null (tickRows r)) `shouldSatisfy` \ (c, why, none) ->
+                          c == 503 && maybe False ("--ledger-max-eval-memory-mb" `Text.isInfixOf`) why && not none
+                        send (n + 1) (listed <> map fst (tickRows r))
+          send 1 []
+      through (tries, listed, seqNo, countsAt) second = do
+        tries `shouldSatisfy` (> 1)
+        (listed, seqNo, countsAt) `shouldBe` (map Just [2 .. second], Just (second + 1), Just (Aeson.Number (fromIntegral second)))
+
+  -- at the 8th try, and the next at the 3rd, on a 4-core Linux machine, 2027-01-02
+  it "goes on from where a limit stopped it: 59 missed deadlines in a file of 262 lines, under 2048 MB" do
+    untilKept 2048 25 60 >>= (`through` 60)
+
+  it "goes on from where a limit stopped it: 29 missed deadlines in a file of 1,012 lines, under the limit that is the default" do
+    untilKept 8192 100 30 >>= (`through` 30)
 
 -- | The small contracts that the library's own tests run.
 loadSmallContracts :: IO (Map FilePath Text)

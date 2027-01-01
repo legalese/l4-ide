@@ -52,14 +52,16 @@ The event's answer is 200 and the verdict `advancing`; the position then has `"h
   The row keeps the claim (`claimedAt`) beside the time it counts at (`at`).
   Where another row came first, so that the event counts later than claimed, it is a late report, and nothing that was answered is taken back.
   The event's answer then has `late`, and so has every later position: `claimedAt`, `countedAt`, how the contract `stands`, and how it would stand `ifCountedWhenClaimed` (#1631, the first question below).
+  Where it is open, each of the two has `owed`, who owes what, as the position has it.
   That last field says: if every act of this contract that was reported late had been kept at the time claimed for it, with all other acts where they are kept and the missed deadlines worked out again, the contract would stand so at the time of the last row.
   Where that cannot be worked out, the event is kept all the same and the field says why: a limit, a `REFUSE`, or an act that would then have led to a `COMMIT`, which could not have counted at the time claimed.
 - B7. The clock is whole seconds since 1970, also for a contract meant in days.
 - B8. A missed deadline is kept only when the next event is, as a row before it.
   Each gets its own, the oldest first, until the contract is at an end: 1 after the deadline (on it, nothing would change), or half-way to the next if nearer than 1.
   Until then the position is the last row's, and lists payment as what would fulfil the contract; only `"deadlinePassed": true` says otherwise.
-  An event that is 409, 422 or 503 writes nothing, so a timely purchase, misspelt in its first report, can be reported again.
-  One case is left: where two requests race, the deadlines that the slower one had written stay, and its answer lists them in `ticks`, whatever it comes to.
+  An event that is 409 or 422, or that the contract has no answer to, writes nothing, so a timely purchase, misspelt in its first report, can be reported again.
+  A missed deadline can stay without its event in three cases: two requests race, and the slower one had written it; the store fails, or the service stops, between the two; or more than 8 were due, which are written 8 at a time, and a limit fell after some.
+  The answer, if there is one, lists them in `ticks`, and the same event sent again goes on from them.
   A deadline between the time an event counts at and now is not written with it: an act reported later may have met it.
   Ours: `WITHIN days` (an input) or `` WITHIN `the limit` `` (a definition) can be unknown until its duty has seen an event; `deadlinePassed` is then `false`, and a breach the event's own verdict.
 - B9. The position is what `l4 lts --json` says of the same rows, `(WAITUNTIL t)` for a missed deadline.
@@ -104,6 +106,7 @@ Meng ruled on 2026-10-25: a breach is kept like any event; the key comes before 
 On 2026-11-29: before this reaches `main`, `` `the limit` `` is read as `unstable`'s `l4 lts` reads it (`main`'s does not), or this is ruled out.
 The rest was chosen in building, but B8's first sentence follows from B6's reason.
 The marks of B6 (`late`) and the two rules that a refused event writes nothing and that a strict one is not stopped by its own request's deadlines: decided by Claude 2027-01-02, pending Meng's review.
+So are `owed` in the mark, and that missed deadlines are written 8 at a time: with all of them worked out first, a contract with very many was stopped by the same limit at every try, and could never take an event again.
 
 It needs `l4 lts`; `main`'s lacks `confirmProposed`, which tells an act taken from one passed over.
 Tests: `jl4-service/test/LedgerRoutesSpec.hs`, `LedgerStoreSpec.hs` (restart, kill, races, keys), `jl4-core/test/LedgerSpec.hs` (the reports of B6 with their random histories).

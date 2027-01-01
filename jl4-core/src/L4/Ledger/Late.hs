@@ -31,13 +31,17 @@
 module L4.Ledger.Late
   ( lateRows
   , asClaimed
+  , askedAgain
   , Stands (..)
   , LateMark (..)
   , lateMark
+  , standsAsKept
+  , standsIfClaimed
   ) where
 
 import Base
 import qualified Base.Text as Text
+import qualified Data.Aeson as Aeson
 import Data.Functor ((<&>))
 
 import L4.EvaluateLazy (EvalConfig)
@@ -56,6 +60,8 @@ import L4.Lts.Marking (Blame (..), BlameEntry (..))
 -- been followed in any case, and the row is listed. The ticks that the act's
 -- own request wrote before it are not what it was held to: they carry its
 -- transaction time, and are passed by where the act counts at that time.
+-- A tick that another request left in that same second looks the same in the
+-- rows, and hides the report that it held back: nothing here can tell.
 lateRows :: [Row] -> [Row]
 lateRows = go []
   where
@@ -85,7 +91,9 @@ data Stands
   = StandsFulfilled
   | StandsBreached ![Text]
     -- ^ the parties named, each once
-  | StandsOpen
+  | StandsOpen ![Aeson.Value]
+    -- ^ who owes what, as the position's @owed@ has it: two contracts that
+    -- are both open can have different debtors
   | NotWorkedOut !Text
     -- ^ why there is no answer
   deriving stock (Eq, Show, Generic)
@@ -101,34 +109,53 @@ data LateMark = MkLateMark
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData
 
+-- | The acts whose own step has to be asked again whether it writes to the
+-- official record: those that in the other history count at a time they claim,
+-- each with what then stands before it. An act that stands before the first
+-- one that was moved has the history that it was kept with, and was asked then.
+askedAgain :: [Row] -> [([Row], Row)]
+askedAgain rows = [ (before, r) | (before, r : _) <- dropWhile (not . moved) (zip (inits claimed) (tails claimed)), r.at < r.txTime ]
+  where
+    claimed = asClaimed rows
+    late = map (.seqNo) (lateRows rows)
+    moved (_, rest) = any ((`elem` late) . (.seqNo)) (take 1 rest)
+
 -- | The mark for these rows, which hold at least one of 'lateRows'. It
 -- writes nothing, and each of its replays is under the time bound.
 lateMark :: EvalConfig -> Int -> Deployment -> [Row] -> IO LateMark
-lateMark cfg bound dep rows = do
-  kept <- standingAt cfg bound dep (map rowEventAt rows)
-  other <- standingAt cfg bound dep (map rowEventAt claimed <> [ (TickEvent, r.at) | r <- take 1 (reverse rows) ])
-  ifCounted <- case other of
-    Right (standing, _ : _) -> firstJustM writesThere atClaims <&> \ case
-      Just why -> NotWorkedOut why
-      Nothing -> standsOf standing
-    _ -> pure (answerOf other)
-  pure MkLateMark {stands = answerOf kept, ifCountedWhenClaimed = ifCounted}
-  where
-    claimed = asClaimed rows
-    -- each act that counts at a time it claims, with what stands before it
-    atClaims = [ (before, r) | (before, r : _) <- zip (inits claimed) (tails claimed), r.at < r.txTime ]
-    -- the clock is brought to the act's own time first, so that what a missed
-    -- deadline writes is not taken for the act's writing
-    writesThere (before, r) = replay cfg bound dep (before <> [r {event = TickEvent}]) (Just (rowEventAt r)) <&> \ case
-      Left f -> Just (failureText f)
-      Right rep | any (not . null . (.commits)) rep.outcome -> Just ("the act of row " <> Text.pack (show r.seqNo) <> " would then write to the official record at a time claimed for it, and an act that writes there counts when it is kept, whatever it claims")
-                | otherwise -> Nothing
-    firstJustM f = foldr (\ x next -> f x >>= maybe next (pure . Just)) (pure Nothing)
-    answerOf = either (NotWorkedOut . Text.strip . failureText) (standsOf . fst)
+lateMark cfg bound dep rows = MkLateMark <$> standsAsKept cfg bound dep rows <*> standsIfClaimed cfg bound dep rows
 
-standsOf :: Standing -> Stands
-standsOf = \ case
+-- | The first half of the mark. The halves are apart so that a caller can
+-- give each its own limits: the second costs more.
+--
+-- Both look at the time of the last row, and both with a tick there. The kept
+-- rows do not need it to stand as they do, but a duty that no event has come
+-- after is worded as the contract writes it (@dueWithin@), and after a tick as
+-- what is left of it: the same debt would read differently in the two halves.
+standsAsKept :: EvalConfig -> Int -> Deployment -> [Row] -> IO Stands
+standsAsKept cfg bound dep rows = answerOf <$> standingAt cfg bound dep (map rowEventAt rows <> tickAtLast rows)
+
+-- | The clock brought to the time of the last row.
+tickAtLast :: [Row] -> [(RowEvent, Rational)]
+tickAtLast rows = [ (TickEvent, r.at) | r <- take 1 (reverse rows) ]
+
+-- | The second half.
+standsIfClaimed :: EvalConfig -> Int -> Deployment -> [Row] -> IO Stands
+standsIfClaimed cfg bound dep rows = do
+  other <- standingAt cfg bound dep (map rowEventAt (asClaimed rows) <> tickAtLast rows)
+  case other of
+    Right (_, _, _ : _) -> firstJustM writesThere (askedAgain rows) <&> maybe (answerOf other) NotWorkedOut
+    _ -> pure (answerOf other)
+  where
+    writesThere (before, r) = writesOfItself cfg bound dep before (rowEventAt r) <&> \ case
+      Left f -> Just (failureText f)
+      Right True -> Just ("the act of row " <> Text.pack (show r.seqNo) <> " would then write to the official record at a time claimed for it, and an act that writes there counts when it is kept, whatever it claims")
+      Right False -> Nothing
+    firstJustM f = foldr (\ x next -> f x >>= maybe next (pure . Just)) (pure Nothing)
+
+answerOf :: Either Failure (Standing, [Aeson.Value], [Text]) -> Stands
+answerOf = either (NotWorkedOut . Text.strip . failureText) \ (standing, owed, _) -> case standing of
   Fulfilled -> StandsFulfilled
-  InProgress -> StandsOpen
+  InProgress -> StandsOpen owed
   InBreach b -> StandsBreached (nubOrd (catMaybes (map (.beParty) b.blNamed <> [b.blParty])))
   NotEvaluated why -> NotWorkedOut (Text.strip why)

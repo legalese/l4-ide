@@ -35,6 +35,7 @@ module L4.Ledger.Replay
   , replayOpening
   , positionAt
   , standingAt
+  , writesOfItself
   , outOfTime
   , liftEvents
   , traceModule
@@ -46,6 +47,8 @@ module L4.Ledger.Replay
   ) where
 
 import Base
+import qualified Data.Aeson as Aeson
+import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Base.DList as DList
 import qualified Base.Map as Map
 import qualified Base.Text as Text
@@ -62,7 +65,7 @@ import L4.EvaluateLazy.DeonticStep (DeonticStep)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..), extractImportNames)
 import L4.Ledger.Calendar (calendarRefusal, dayReadBy)
 import L4.Ledger.Row
-import L4.Lts.List (Standing, TraceReport, reportFrom, standingOf)
+import L4.Lts.List (Standing (..), TraceReport, reportFrom, reportJson, standingOf)
 import L4.Lts.Marking (Blame (..), contextOf)
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
@@ -141,6 +144,10 @@ data EventOutcome = MkEventOutcome
     -- those: 'wrote' less the parties' own ledgers, but as cells and values
     -- and not as the words @l4 run@ prints, so that nobody has to read a
     -- line to learn what was committed
+  , deadlinesAfter :: ![(Rational, Rational)]
+    -- ^ after a tick, each live deadline that is left, read as
+    -- 'headDeadlines' are, so that the next tick needs no replay of its own
+    -- to be found; empty after an act, where nobody asks
   }
   deriving stock (Show, Generic)
   deriving anyclass NFData
@@ -200,14 +207,12 @@ replayChecked checked bound mextra =
     run c = position c.rigRows c.rowsTrace >>= \ case
       Nothing -> pure (Left (Undecided "the replay of the rows produced no result"))
       Just pos -> do
-        cands <- candidatesOf c.rigRows c.rowsTrace pos
+        deadlines <- deadlinesOf c.rigRows c.rowsTrace pos
         let headVerdict = classify (contextOf pos.posSteps) pos.posResult
             terminal = case headVerdict of
               Discharging -> True
               Breaching _ -> True
               _           -> False
-            deadlines = sortOn fst
-              [ (d, t) | MkCandidate {cdKind = TickPast d _, cdHypothetical = Right (Tick t)} <- cands ]
             headLines = ledgerLines pos.posResult.ledger
             headOff = officialLines pos.posResult.ledger
             headCommitted = officialEntries pos.posResult.ledger
@@ -217,6 +222,9 @@ replayChecked checked bound mextra =
             mout <- for mextra \ (ev, t) -> position c.rigFull c.fullTrace >>= \ case
               Nothing -> pure (Left (Undecided "the replay with the event produced no result"))
               Just after -> do
+                deadlinesAfter <- case ev of
+                  TickEvent -> deadlinesOf c.rigFull c.fullTrace after
+                  _ -> pure []
                 let caused = newSteps pos.posSteps after.posSteps
                     raw = classify (contextOf after.posSteps) after.posResult
                     judged = case ev of
@@ -232,6 +240,7 @@ replayChecked checked bound mextra =
                     , ledger = ledgerLines after.posResult.ledger
                     , official = officialLines after.posResult.ledger
                     , commits = officialWrites pos.posResult.ledger after.posResult.ledger
+                    , deadlinesAfter
                     }
             case sequence mout of
               Left f -> pure (Left f)
@@ -245,6 +254,8 @@ replayChecked checked bound mextra =
                 , headDeadlines = deadlines
                 , outcome = out
                 })
+    deadlinesOf rig tr pos = candidatesOf rig tr pos <&> \ cands -> sortOn fst
+      [ (d, t) | MkCandidate {cdKind = TickPast d _, cdHypothetical = Right (Tick t)} <- cands ]
     -- the deadline a tick at t passes: the latest one below it
     tickDeadline ds t = maybe t fst (listToMaybe (reverse [ x | x@(d, _) <- ds, d < t ]))
 
@@ -265,18 +276,44 @@ positionAt cfg bound dep rows =
         Nothing -> pure (Left (Undecided "the replay of the rows produced no result"))
         Just es -> pure (Right (es, reportFrom c.rowsTrace es))
 
--- | How the contract stands after these events, the opening first, and what
--- they wrote to the official record. No act is tried, so it costs one replay
--- where 'positionAt' costs one for each candidate.
-standingAt :: EvalConfig -> Int -> Deployment -> [(RowEvent, Rational)] -> IO (Either Failure (Standing, [Text]))
+-- | How the contract stands after these events, the opening first; who owes
+-- what, while it is open; and what the events wrote to the official record.
+--
+-- What is owed is the @owed@ of the position ('reportJson'), so that a reader
+-- can lay the two side by side. Its dates are those of deadlines that a tick
+-- was tried on, so an open contract costs what 'positionAt' costs, and one
+-- that has ended costs one replay.
+standingAt :: EvalConfig -> Int -> Deployment -> [(RowEvent, Rational)] -> IO (Either Failure (Standing, [Aeson.Value], [Text]))
 standingAt cfg bound dep evs =
   bounded bound case check cfg dep evs Nothing of
     Left f -> pure (Left f)
     Right mk -> mk >>= \ case
       Left f -> pure (Left f)
-      Right c -> position c.rigRows c.rowsTrace <&> \ case
-        Nothing -> Left (Undecided "the replay of the rows produced no result")
-        Just pos -> Right (standingOf pos.posResult, officialLines pos.posResult.ledger)
+      Right c -> position c.rigRows c.rowsTrace >>= \ case
+        Nothing -> pure noResult
+        Just pos -> case standingOf pos.posResult of
+          InProgress -> enabledSet c.rigRows c.rowsTrace <&> \ case
+            Nothing -> noResult
+            Just es -> Right (InProgress, owedIn (reportJson False (reportFrom c.rowsTrace es)), officialLines pos.posResult.ledger)
+          standing -> pure (Right (standing, [], officialLines pos.posResult.ledger))
+  where
+    noResult = Left (Undecided "the replay of the rows produced no result")
+    owedIn = \ case
+      Aeson.Object o | Just (Aeson.Array owed) <- KeyMap.lookup "owed" o -> toList owed
+      _ -> []
+
+-- | Whether an act's own step would write to the official record at this
+-- time, after these rows.
+--
+-- The act may be the first event to show that a deadline was missed, and what
+-- follows the missed deadline may write there too. A deadline written as a
+-- number has a tick for that; one that has a name, or is worked out, has none
+-- ('headDeadlines'), and then the act is charged with what it only shows. So
+-- the clock is brought to the act's time first, by a tick that no row records.
+writesOfItself :: EvalConfig -> Int -> Deployment -> [Row] -> (RowEvent, Rational) -> IO (Either Failure Bool)
+writesOfItself cfg bound dep before (ev, t) =
+  replay cfg bound dep (before <> [ r {event = TickEvent, at = t} | r <- take 1 (reverse before) ]) (Just (ev, t))
+    <&> fmap (any (not . null . (.commits)) . (.outcome))
 
 -- | The rows' events as the type checker resolved them: the @#TRACE@'s
 -- event expressions, in order (the opening is the directive itself, not an

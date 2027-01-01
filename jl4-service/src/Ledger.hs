@@ -25,10 +25,13 @@
 --   (@Unknown@), a limit stopped the request, the ledger's slots are all
 --   taken, the store could not be reached. A 503 is "not applied", as the
 --   app-wide limiter's own 503 is (D-O10), and a retry with the same
---   idempotency key is always safe. Nothing else was written either, unless
---   the request lost a race: a tick row that it had appended before another
---   appender won stays, and the reply lists it under @ticks@, as an applied
---   one lists its own.
+--   idempotency key is always safe. A missed deadline may have been written
+--   all the same, as a tick row: where the request lost a race, where the
+--   store failed between the ticks and the act, and where a limit stopped a
+--   request that had more of them to write than it works out at once. The
+--   reply lists them under @ticks@, as an applied one lists its own, and the
+--   retry goes on from them. Only a service that stops in between lists
+--   nothing.
 -- * __Said, and easy to miss__: a report that counts later than the time
 --   claimed for it, because another row was already there. It is applied
 --   like any other, and the reply's @late@, and the position's, say how the
@@ -77,8 +80,9 @@ import Types
 import Control.Concurrent.MVar (withMVar)
 import Control.Concurrent.STM (readTVarIO)
 import Control.DeepSeq (NFData)
-import Control.Exception (IOException, catches)
+import Control.Exception (IOException, catches, mask_)
 import qualified Control.Exception as Exception
+import Control.Monad (when)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Reader (ask, runReaderT)
 import Data.Aeson ((.=))
@@ -87,6 +91,8 @@ import qualified Data.Aeson.KeyMap as KeyMap
 import qualified Data.Aeson.Types as Aeson
 import Data.ByteString (ByteString)
 import Data.Char (isAlphaNum)
+import Data.Either (isRight)
+import Data.IORef (modifyIORef', newIORef, readIORef)
 import Data.List (sort)
 import Data.Map.Strict (Map)
 import qualified Data.Map.Strict as Map
@@ -366,46 +372,64 @@ runLimited ldg act = runReply ldg (\ o -> (, Nothing) <$> act o) (\ _ -> pure Ae
 -- | 'runLimited', with the mark of late reports ('LateQuestion') added to
 -- the reply where there is one to work out.
 --
--- It is worked out after the rest, in the same slot, under limits of its
--- own. By then the event is a row, and a reply that failed for the mark
--- would tell its proposer that it may not be; so whatever stops the mark is
--- said in the mark.
+-- It is worked out after the rest, in the same slot, each half of it under
+-- limits of its own. By then the event is a row, and a reply that failed for
+-- the mark would tell its proposer that it may not be; so whatever stops a
+-- half is said in that half.
 runMarked :: LedgerService -> Instance -> (OpenedStore -> IO (LedgerReply, Maybe LateQuestion)) -> AppM LedgerReply
 runMarked ldg inst act = runReply ldg act \ q -> do
-  let unworked why = MkLateMark (NotWorkedOut why) (NotWorkedOut why)
-  worked <- trySync (withThreadLimits ldg.timeoutSec ldg.memoryMb
-    (lateMark ldg.evalConfig (ldg.timeoutSec * 1_000_000) inst.deploymentOf (rowsAsked q)))
-  pure $ lateJson q case worked of
-    Right (Right (mark, _)) -> mark
-    Right (Left (hit, _)) -> unworked (limitText ldg hit)
-    Left e -> unworked (Text.pack (Exception.displayException e))
+  let half work = trySync (withThreadLimits ldg.timeoutSec ldg.memoryMb
+        (work ldg.evalConfig (ldg.timeoutSec * 1_000_000) inst.deploymentOf (rowsAsked q))) >>= \ case
+          Right (Right (answered, _)) -> pure answered
+          Right (Left (hit, _)) -> pure (NotWorkedOut (limitText ldg hit))
+          Left e -> pure (NotWorkedOut (Text.pack (Exception.displayException e)))
+  lateJson q <$> (MkLateMark <$> half standsAsKept <*> half standsIfClaimed)
 
 runReply :: LedgerService -> (OpenedStore -> IO (LedgerReply, Maybe LateQuestion)) -> (LateQuestion -> IO Aeson.Value) -> AppM LedgerReply
 runReply ldg act markOf = liftIO do
   withOpenedStore ldg pure >>= \ case
     Left why -> pure (MkLedgerReply 503 (notApplied why))
     Right o -> do
+      ticked <- newIORef []
+      let watched = MkOpenedStore
+            { store = noting ticked o.store, backend = o.backend, nonDurable = o.nonDurable
+            , instancesOf = o.instancesOf, close = o.close }
+          -- a reply that stands in for the one the request was making
+          stopped b = (\ ts -> b `withTicks` reverse ts) <$> readIORef ticked
       slot <- withLedgerSlot ldg do
-        first' <- withThreadLimits ldg.timeoutSec ldg.memoryMb (forced <$> guarded (act o))
+        first' <- withThreadLimits ldg.timeoutSec ldg.memoryMb (forced <$> guarded stopped (act watched))
         case first' of
           Right ((code, b, Just q), _) -> (\ mark -> Right (code, withField b ("late" .= mark))) <$> markOf q
           Right ((code, b, Nothing), _) -> pure (Right (code, b))
           Left (hit, _) -> pure (Left hit)
-      pure $ withStore o case slot of
-        Nothing -> MkLedgerReply 503 (notApplied ("all " <> showT ldg.slotCount <> " of the ledger's evaluation slots are taken; ask again"))
-        Just (Left hit) -> MkLedgerReply 503 (notApplied (limitText ldg hit) `withField` ("retry" .= retryText))
-        Just (Right (code, b)) -> MkLedgerReply code b
+      withStore o <$> case slot of
+        Nothing -> pure (MkLedgerReply 503 (notApplied ("all " <> showT ldg.slotCount <> " of the ledger's evaluation slots are taken; ask again")))
+        Just (Left hit) -> MkLedgerReply 503 <$> stopped (notApplied (limitText ldg hit) `withField` ("retry" .= retryText))
+        Just (Right (code, b)) -> pure (MkLedgerReply code b)
   where
     forced (r, q) = (r.status, r.body, q)
     retryText :: Text
-    retryText = "if the limit fell after the row was written, the same idempotency key reads it back; if before, the retry appends it"
+    retryText = "send it again with the same idempotency key: if the limit fell after the row was written, that reads it back; if before, it begins again, after any missed deadlines listed under ticks"
+    withTicks b = \ case
+      [] -> b
+      ts -> b `withField` ("ticks" .= map rowJson ts)
+    -- the store, with each tick noted as it goes in, newest first. Masked, so
+    -- that a limit cannot fall between a tick and its note
+    noting ticked s = MkLedgerStore
+      { readRows = s.readRows
+      , appendRow = \ k n r -> mask_ do
+          done <- s.appendRow k n r
+          when (isRight done && r.event == TickEvent) (modifyIORef' ticked (r :))
+          pure done
+      }
     -- a store that fails, or a file that cannot be read, is a reply, not a
     -- dropped connection; nothing asynchronous is caught here, so the
     -- limits still stop the request
-    guarded io = io `catches`
-      [ Exception.Handler \ (LedgerStoreError why) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> why)), Nothing)
-      , Exception.Handler \ (e :: IOException) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> Text.pack (show e))), Nothing)
+    guarded stopped io = io `catches`
+      [ Exception.Handler \ (LedgerStoreError why) -> failed stopped why
+      , Exception.Handler \ (e :: IOException) -> failed stopped (Text.pack (show e))
       ]
+    failed stopped why = (\ b -> (MkLedgerReply 503 b, Nothing)) <$> stopped (notApplied ("the ledger store failed: " <> why))
 
 limitText :: LedgerService -> LimitHit -> Text
 limitText ldg = \ case
@@ -520,7 +544,7 @@ lateJson q mark = Aeson.object (which <> ["stands" .= standsJson mark.stands, "i
     standsJson = \ case
       StandsFulfilled -> Aeson.object ["standing" .= ("fulfilled" :: Text)]
       StandsBreached who -> Aeson.object ["standing" .= ("in breach" :: Text), "parties" .= who]
-      StandsOpen -> Aeson.object ["standing" .= ("open" :: Text)]
+      StandsOpen owed -> Aeson.object ["standing" .= ("open" :: Text), "owed" .= owed]
       NotWorkedOut why -> Aeson.object ["standing" .= ("not worked out" :: Text), "because" .= why]
 
 notApplied :: Text -> Aeson.Value
@@ -552,7 +576,11 @@ rowJson r = Aeson.object
 -- | A time on the contract clock: a JSON number when it has an exact
 -- decimal form, as every stamp of the service's whole-second clock does,
 -- else the string @n/d@, never a float.
+--
+-- A claim can lie before the clock's zero, and a row's own line cannot, so a
+-- negative time is the number that its opposite is, negated.
 timeJson :: Rational -> Aeson.Value
+timeJson t | t < 0, Aeson.Number x <- timeJson (negate t) = Aeson.Number (negate x)
 timeJson t = case renderStamp t of
   Right s | [(x, "")] <- reads (Text.unpack s) -> Aeson.Number x
   _ -> Aeson.String (showT (numerator t) <> "/" <> showT (denominator t))

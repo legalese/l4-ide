@@ -202,3 +202,73 @@ GIVETH A DEONTIC Person Act
     RAND (PARTY Bob MUST pay 10 WITHIN 90
           HENCE COMMIT `paid` IS TRUE
                 HENCE FULFILLED)
+
+-- A purchase in time leaves Bob the price to pay; a late one leaves Ann a fee.
+GIVETH A DEONTIC Person Act
+fee MEANS
+    PARTY Ann MUST buy WITHIN 4
+    HENCE PARTY Bob MUST pay 100 WITHIN 90
+    LEST PARTY Ann MUST pay 10 WITHIN 90
+
+`the short limit` MEANS 4
+
+-- Ann's missed deadline is written to the official record. Her payment, which
+-- makes up for it, is not.
+GIVETH A DEONTIC Person Act
+`cured default` MEANS
+    PARTY Ann MUST buy WITHIN `the short limit`
+    LEST COMMIT `Ann is in default` IS TRUE
+         HENCE PARTY Ann MUST pay 20 WITHIN 5
+
+-- The same, with the limit as a number.
+GIVETH A DEONTIC Person Act
+`cured default in 4` MEANS
+    PARTY Ann MUST buy WITHIN 4
+    LEST COMMIT `Ann is in default` IS TRUE
+         HENCE PARTY Ann MUST pay 20 WITHIN 5
+
+-- Ann's missed deadline is written to the official record. Bob's debt is his own.
+GIVETH A DEONTIC Person Act
+`default beside a debt` MEANS
+    (PARTY Ann MUST buy WITHIN `the short limit`
+     LEST COMMIT `Ann is in default` IS TRUE
+          HENCE PARTY Ann MUST pay 20 WITHIN 90)
+    RAND (PARTY Bob MUST pay 10 WITHIN 7)
+
+-- The same, with the limit as a number.
+GIVETH A DEONTIC Person Act
+`default in 4 beside a debt` MEANS
+    (PARTY Ann MUST buy WITHIN 4
+     LEST COMMIT `Ann is in default` IS TRUE
+          HENCE PARTY Ann MUST pay 20 WITHIN 90)
+    RAND (PARTY Bob MUST pay 10 WITHIN 7)
+
+-- A purchase is due in every second, whether or not the last one was made.
+GIVETH A DEONTIC Person Act
+`every second` MEANS
+    PARTY Ann MUST buy WITHIN 1
+    HENCE `every second`
+    LEST `every second`
+
+-- Beside it, a payment that is written to the official record if it is in time.
+GIVETH A DEONTIC Person Act
+`every second with a record` MEANS
+    `every second`
+    RAND (PARTY Bob MAY pay 10 WITHIN 4
+          HENCE COMMIT `paid` IS TRUE
+                HENCE FULFILLED)
+
+-- Beside it, a payment after which the text is silent.
+GIVETH A DEONTIC Person Act
+`every second with a gap` MEANS
+    `every second`
+    RAND (PARTY Bob MAY pay 10
+          HENCE `the text is silent`)
+
+-- The record is written to when the contract begins, and the rest is a fee.
+GIVETH A DEONTIC Person Act
+`fee on the record` MEANS
+    COMMIT `begun` IS TRUE
+    HENCE PARTY Ann MUST buy WITHIN 4
+          HENCE PARTY Bob MUST pay 100 WITHIN 90
+          LEST PARTY Ann MUST pay 10 WITHIN 90

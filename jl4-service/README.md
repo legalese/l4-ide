@@ -240,7 +240,9 @@ Long routes only.
 | `GET`  | `/deployments/{id}/instances/{instance}/position` |                                                                                                  | `200`: the head, the enabled set in the words of `l4 lts`, the next deadline, and `late` where the contract has such a report           |
 
 An event may say when it happened (`claimedAt`), and counts then, but not before the last row: see [An act reported late](../doc/reference/regulative/ledger.md#an-act-reported-late) for `late`, which says how the contract would stand had it counted when claimed.
-An event that is `409`, `422` or `503` writes nothing, except the ticks of a lost race, which its `ticks` lists.
+An event that is `409` or `422`, or that the contract has no answer to, writes nothing.
+A missed deadline that was written before its event can stay behind where another request won the race for the next row, where the store failed or the service stopped in between, and where a limit stopped an event that had more than eight of them before it.
+The reply, if there is one, lists them in `ticks`; send the event again with the same key and the same `claimedAt`, and it goes on from there.
 
 The position reads a deadline as `l4 lts` did before smucclaw/l4-ide#1107.
 One written as a name or as arithmetic (`` WITHIN `ten days` ``), which `l4 lts` now works out, is not counted in `nextDeadline` (which is `null` when it is the only deadline) until its obligation has seen an event, and so `deadlinePassed` does not reflect it: it stays `false` when this is the only deadline, however late the clock stands, because the reply says a deadline has passed only of a `nextDeadline` it has.
