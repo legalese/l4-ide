@@ -265,8 +265,7 @@ export interface LookScene {
   readonly inverters: readonly { readonly x: number; readonly y: number }[]
   readonly source: { readonly x: number; readonly y: number }
   readonly lamp: LookLamp
-  /** Drawn as a part of something else: no dot at the start, and a plain dot at the end, or
-   *  none (a circle of no size) when its line goes on. */
+  /** Drawn as a part of something else: no dot at the start, and a plain dot at the end. */
   readonly small: boolean
 }
 
@@ -292,9 +291,8 @@ export interface LookInput {
     readonly detail?: string
   }
   readonly words?: LookWords
-  /** Draw it as a part of something else, with little around it, or nothing (`bare`): its line
-   *  then starts at its left edge and ends at its right one. `lit` when current arrives. */
-  readonly small?: { readonly lit: boolean; readonly bare?: boolean }
+  /** Draw it as a part of something else, with little around it; `lit` when current arrives. */
+  readonly small?: { readonly lit: boolean }
 }
 
 /* ------------------------------------------------------------------ layout */
@@ -1031,22 +1029,6 @@ export function look(input: LookInput): LookScene {
   }
 
   const root = lay(fn.body)
-  if (small?.bare) {
-    draw(root, 0, 0, small.lit)
-    return {
-      width: root.w,
-      height: root.h,
-      nodes,
-      panels,
-      wires,
-      texts,
-      pills,
-      inverters,
-      source: { x: 0, y: root.cy },
-      lamp: { x: root.w, y: root.cy, r: 0, ...input.lamp },
-      small: true,
-    }
-  }
   const bx = small ? MARGIN + 18 : MARGIN + 30
   const top = small ? MARGIN + 2 : MARGIN + 8
   const y = top + root.cy

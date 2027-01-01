@@ -243,7 +243,10 @@ describe('the boxes of an IF', () => {
   it('take the first case whose condition holds', () => {
     const { root, bodies, t } = ifs(and(1, [a, or(2, [b, c])]), not(b))
     const say = (...said: [string, boolean | null][]) =>
-      said.reduce((to, [l, v]) => answerBox(t, to, root.id, l, v), NONE)
+      said.reduce(
+        (to, [l, v]) => answerBox(t, to, { id: root.id, lane: 0 }, l, v),
+        NONE
+      )
     const at = (...said: [string, boolean | null][]) => {
       const d = decide(t, say(...said), root.id)
       const shut = paint(root, d.picture).shut
@@ -270,14 +273,14 @@ describe('the boxes of an IF', () => {
     const seen = () =>
       Object.fromEntries(decide(t, now).picture.boxes.get(root.id) ?? [])
     expect(seen()).toEqual({ c: true })
-    now = answerBox(t, now, root.id, 'a', true)
+    now = answerBox(t, now, { id: root.id, lane: 0 }, 'a', true)
     expect(now.lanes.get(root.id)).toBe(1)
     expect(seen()).toEqual({ a: true, b: false, c: true })
     // not sure of one: the others stay as they were seen
-    const open = answerBox(t, now, root.id, 'c', null)
+    const open = answerBox(t, now, { id: root.id, lane: 1 }, 'c', null)
     expect(open.lanes.has(root.id)).toBe(false)
     expect(boxes(open, root.id)).toEqual({ a: true, b: false })
-    now = answerBox(t, now, root.id, 'b', true)
+    now = answerBox(t, now, { id: root.id, lane: 0 }, 'b', true)
     expect(now.lanes.has(root.id)).toBe(false)
     expect(decide(t, now).picture.lanes.get(root.id)).toBe(0)
     // and a case that cannot be with what was said starts afresh
@@ -286,6 +289,82 @@ describe('the boxes of an IF', () => {
     expect(seen()).toEqual({ c: false })
     const none = answer(t, now, root.id, null)
     expect([none.lanes.size, none.boxes.size]).toEqual([0, 0])
+  })
+
+  it('of a case further on say that the contract came to it', () => {
+    const { root, bodies, t } = ifs(a, and(1, [b, c]), c)
+    const at = (now: Answers, last = root.id) => {
+      const { picture } = decide(t, now, last)
+      return [
+        picture.lanes.get(root.id),
+        Object.fromEntries(picture.boxes.get(root.id) ?? []),
+        picture.about,
+      ]
+    }
+    const say = (now: Answers, lane: number, l: string, v: boolean | null) =>
+      answerBox(t, now, { id: root.id, lane }, l, v)
+    // until the case is known it is about the cases, and then about what follows
+    let now = say(NONE, 1, 'b', true)
+    expect(at(now)).toEqual([undefined, { a: false, b: true }, [root.id]])
+    now = say(now, 0, 'a', true)
+    expect(at(now)).toEqual([0, { a: true, b: true }, [bodies[0]!.id]])
+    // what was said of the first one goes, of this one it stays
+    now = say(now, 1, 'c', true)
+    expect(at(now)).toEqual([
+      1,
+      { a: false, b: true, c: true },
+      [bodies[1]!.id],
+    ])
+    // which of b and c does not hold can stay open
+    const two = ifs(and(1, [a, b]), c)
+    const on = answerBox(two.t, NONE, { id: two.root.id, lane: 1 }, 'c', true)
+    const { picture } = decide(two.t, on)
+    expect(picture.lanes.get(two.root.id)).toBe(1)
+    expect([...picture.due.keys()]).toEqual([two.bodies[1]!.id])
+    // the same box cannot say both: the first case is the one
+    const same = ifs(a, and(1, [a, b]))
+    const both = answerBox(
+      same.t,
+      NONE,
+      { id: same.root.id, lane: 1 },
+      'a',
+      true
+    )
+    expect(decide(same.t, both).picture.lanes.get(same.root.id)).toBe(0)
+  })
+
+  it('are the patterns of a CONSIDER too', () => {
+    const bodies = [duty('paid'), duty('late'), duty('else')]
+    const root: Cases = {
+      kind: 'cases',
+      id: ids++,
+      of: 'status',
+      lanes: bodies.map((body, i) => ({
+        keyword: i < 2 ? 'WHEN' : 'OTHERWISE',
+        condition: ['Paid', 'Late', null][i]!,
+        ladder: null,
+        body,
+      })),
+    }
+    const first = duty('sign', { hence: root })
+    const t = placesOf(first)
+    const at = (...said: [number, string, boolean][]) => {
+      const a = said.reduce(
+        (to, [lane, l, v]) => answerBox(t, to, { id: root.id, lane }, l, v),
+        NONE
+      )
+      // what leads there has happened
+      expect(a.sides.get(first.id)).toBe('hence')
+      const d = decide(t, a, root.id)
+      return [d.picture.lanes.get(root.id), owed(d)]
+    }
+    expect(at([0, 'Paid', true])).toEqual([0, [bodies[0]!.id]])
+    expect(at([0, 'Paid', false])).toEqual([undefined, []])
+    expect(at([1, 'Late', true])).toEqual([1, [bodies[1]!.id]])
+    expect(at([1, 'Late', false])).toEqual([2, [bodies[2]!.id]])
+    // once the duty is done it is about the first WHEN
+    const done = answer(t, NONE, first.id, 'hence')
+    expect(decide(t, done, first.id).picture.about).toEqual([root.id])
   })
 
   it('are never said to be what they need not be', () => {

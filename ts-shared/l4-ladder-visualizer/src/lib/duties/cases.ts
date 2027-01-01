@@ -1,9 +1,9 @@
 /**
- * The cases of an IF, a BRANCH or a CONSIDER, as the decision graph has them: the conditions of
- * an IF are drawn in boxes, each of which holds or does not, and the first case whose condition
- * holds is the one taken. What is known of the boxes says which case that is; and where the
- * case is known first (the run says it, or the reader went on in it), it says what it can of
- * the boxes.
+ * The cases of an IF, a BRANCH or a CONSIDER, one after another: the condition of each is drawn
+ * in boxes, as on the decision graph, each of which holds or does not (a WHEN is one box), and
+ * the first case whose condition holds is the one taken. What is known of the boxes says which
+ * case that is; and where the case is known first (the run says it, or the reader went on in
+ * it), it says what it can of the boxes.
  *
  * A box goes by what it says: in the conditions of one IF, the same words are the same question.
  *
@@ -23,11 +23,11 @@ import { forDisplay } from '../model/ladder-model.js'
 
 export type Cases = Extract<DutyNode, { kind: 'cases' }>
 
-/** What is known of the boxes of an IF's conditions, by what they say. */
+/** What is known of the boxes of some cases, by what they say. */
 export type Boxes = ReadonlyMap<string, boolean>
 const NONE: Boxes = new Map()
 
-/** An IF's condition as it is drawn. */
+/** An IF's condition, or a WHEN's pattern, as it is drawn. */
 export interface Guard {
   readonly fn: FunDecl
   /** What each of its boxes says. */
@@ -43,7 +43,7 @@ const partsOf = (e: IRExpr): readonly IRExpr[] =>
         ? [e.scope, e.requirement]
         : []
 
-const isBox = (e: IRExpr) => e.$type === 'UBoolVar' || e.$type === 'App'
+export const isBox = (e: IRExpr) => e.$type === 'UBoolVar' || e.$type === 'App'
 
 function guardOf(lane: Cases['lanes'][number]): Guard {
   const drawn = lane.ladder && forDisplay(fromVizFunDecl(lane.ladder).fn)
@@ -68,13 +68,11 @@ function guardOf(lane: Cases['lanes'][number]): Guard {
 
 const known = new WeakMap<Cases, readonly (Guard | null)[]>()
 
-/** The condition of each case: none for an ELSE, an OTHERWISE, or the WHENs of a CONSIDER. */
+/** What each case goes by: none for an ELSE or an OTHERWISE. */
 export function guardsOf(n: Cases): readonly (Guard | null)[] {
   let out = known.get(n)
   if (!out) {
-    out = n.lanes.map((l) =>
-      n.of === null && l.condition !== null ? guardOf(l) : null
-    )
+    out = n.lanes.map((l) => (l.condition !== null ? guardOf(l) : null))
     known.set(n, out)
   }
   return out
@@ -92,7 +90,6 @@ export function valuesOf(g: Guard, boxes: Boxes): Map<NodeId, UBoolValue> {
 
 /** Whether each case is the one taken, as far as the boxes say. */
 function takenBy(n: Cases, boxes: Boxes): readonly UBoolValue[] {
-  if (n.of !== null) return n.lanes.map(() => 'UnknownV' as const)
   const holds = guardsOf(n).map((g) =>
     g ? (valuesOf(g, boxes).get(g.fn.body.id) ?? 'UnknownV') : 'TrueV'
   )
@@ -119,14 +116,13 @@ export function shutOf(
   return out
 }
 
-/** The boxes, with what follows for the others from the case that is taken: its condition holds,
- *  and those before it do not. Nothing when that cannot be with what is known. */
-export function withLane(
+/** The boxes, with what follows for the others from what these conditions come to. Nothing when
+ *  that cannot be with what is known. */
+function following(
   n: Cases,
-  lane: number,
-  boxes: Boxes = NONE
+  holds: (lane: number) => boolean | undefined,
+  boxes: Boxes
 ): Boxes | undefined {
-  if (n.of !== null) return boxes
   const out = new Map(boxes)
   let fits = true
   let more = true
@@ -172,11 +168,20 @@ export function withLane(
   while (more && fits) {
     more = false
     guardsOf(n).forEach((g, i) => {
-      if (g && i <= lane) must(g.fn.body, i === lane, g)
+      const to = holds(i)
+      if (g && to !== undefined) must(g.fn.body, to, g)
     })
   }
   return fits ? out : undefined
 }
+
+/** The boxes as this case is taken: its condition holds, and those before it do not. */
+export const withLane = (n: Cases, lane: number, boxes: Boxes = NONE) =>
+  following(n, (i) => (i > lane ? undefined : i === lane), boxes)
+
+/** The boxes as the contract came to this case: those before it do not hold. */
+export const cameAs = (n: Cases, lane: number, boxes: Boxes = NONE) =>
+  following(n, (i) => (i < lane ? false : undefined), boxes)
 
 /** What a run says of the boxes: for each case, by the boxes' ids. */
 export function boxesIn(

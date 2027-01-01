@@ -1,11 +1,11 @@
 /**
  * Where everything of a duty tree goes: HENCE leads to the right of a duty, LEST down from
  * it. What follows on LEST stands as high as it can without touching what follows on HENCE.
- * A RAND or a ROR is a panel with its parts one under another; an IF, a BRANCH or a CONSIDER
- * is a panel with a lane for each case, as on the decision graph: the line forks to the
- * conditions, drawn in their boxes, and goes on from the one that holds; a call of another rule is a frame named for it, or
- * one box while it is folded. To the right of it all is how the whole contract is FULFILLED,
- * and below its last duty how it is a BREACH, where the file does not write one.
+ * An IF is a node too: THEN leads to the right of it, ELSE down to the next IF or to what the
+ * ELSE says. The cases of a BRANCH or a CONSIDER are such nodes one below another. A RAND or a
+ * ROR is a panel with its parts one under another; a call of another rule is a frame named for
+ * it, or one box while it is folded. To the right of it all is how the whole contract is
+ * FULFILLED, and below its last duty how it is a BREACH, where the file does not write one.
  *
  * The places are the same at every stage of a run, so that going through it moves nothing:
  * `paint` says what a stage changes.
@@ -18,13 +18,14 @@ import {
   cardText,
   endText,
   fill,
-  sceneOf,
+  testText,
   type CardText,
   type EndText,
   type Line,
+  type TestText,
 } from './duty-text.js'
 import { displayLabel as plain } from '../model/ladder-model.js'
-import { guardsOf, shutOf } from './cases.js'
+import { shutOf } from './cases.js'
 import {
   childrenOf,
   dutiesOf,
@@ -35,25 +36,18 @@ import {
 } from './duty-model.js'
 
 const GAP = {
-  /** From a duty to what follows on HENCE, and down to what follows on LEST. */
+  /** From a node to what follows on HENCE or THEN, and down to what follows on LEST or ELSE. */
   X: 84,
   Y: 46,
-  /** Where the arrows leave a card: HENCE below its top, LEST right of its left. */
+  /** Where the arrows leave a node: HENCE below its top, LEST right of its left. */
   HENCE: 26,
   LEST: 28,
-  /** Between what follows on LEST and anything else. */
+  /** Between what follows down an arrow and anything else. */
   CLEAR: 18,
   /** Inside a panel. */
   PAD: 18,
   /** Between the parts of a RAND or a ROR: the word is in it. */
   PARTS: 32,
-  LANES: 26,
-  /** Where the line to the cases goes down, and where they start. */
-  TRUNK: 14,
-  CASES: 36,
-  /** The widest a WHEN gets, and from the cases to what they lead to. */
-  CASE: 220,
-  LANE: 44,
   /** The name over a call's frame. */
   NAME: 42,
   /** The widest an end, or a call that starts again, gets. */
@@ -64,7 +58,13 @@ const GAP = {
 const FULFILLED = -1
 const BREACH = -2
 
-export type Side = 'hence' | 'lest'
+export type Side = 'hence' | 'lest' | 'then' | 'else' | 'otherwise'
+
+/** Where an arrow comes from: a node, or a case of one. */
+interface From {
+  readonly id: number
+  readonly lane?: number
+}
 
 interface At {
   /** The node of the tree it belongs to. */
@@ -87,30 +87,21 @@ export type Item = At &
       }
     | {
         readonly k: 'panel'
-        readonly as: 'all' | 'any' | 'cases' | 'call'
-        /** The call; or IF, BRANCH, or CONSIDER and what it considers. */
+        readonly as: 'all' | 'any' | 'call'
+        /** The call. */
         readonly name: readonly Line[]
       }
     /** RAND or ROR, with a line after it. */
     | { readonly k: 'word'; readonly text: string }
-    /** The line from where it comes into the cases to one of them. */
-    | { readonly k: 'fork'; readonly lane: number; readonly d: string }
-    /** Where that line starts, when nothing leads into it from the left. */
-    | { readonly k: 'start' }
-    /** What a case goes by: an IF's condition is drawn in its boxes, with its line this far down
-     *  (`cy`); a WHEN, an ELSE or an OTHERWISE is a chip. */
-    | {
-        readonly k: 'case'
-        readonly lane: number
-        readonly lines: readonly Line[] | null
-        readonly cy: number
-      }
+    /** An IF, or a WHEN. */
+    | { readonly k: 'test'; readonly lane: number; readonly test: TestText }
     | {
         readonly k: 'arrow'
-        readonly side: Side | number
+        readonly side: Side
+        readonly lane?: number
         readonly down: boolean
       }
-    | { readonly k: 'label'; readonly side: Side }
+    | { readonly k: 'label'; readonly side: Side; readonly lane?: number }
   )
 
 export interface DutyScene {
@@ -127,26 +118,25 @@ export interface DutyScene {
   readonly breach: Item | undefined
 }
 
-/** A line that goes down at `x` and then right to `to`, `h` lower than it starts: from the left
- *  edge, or from there. */
-function fork(x: number, to: number, h: number, led: boolean): string {
-  const r = Math.min(20, h / 2)
-  const turn = led ? `M0 0C${x} 0 ${x} 0 ${x} ${r}` : `M${x} 0V${r}`
-  return `${turn}V${h - r}C${x} ${h} ${x} ${h} ${to} ${h}`
-}
-
 interface Placed {
   readonly items: Item[]
   /** Where a line into it arrives, from its top. */
   readonly ay: number
 }
 
-/** The node that a contract's first row ends with, by way of each HENCE. A FULFILLED after it is
- *  that of the whole contract. */
+/** What follows to the right of a node: on HENCE, or on the first THEN. */
+const nextOf = (n: DutyNode): DutyNode | null =>
+  n.kind === 'duty'
+    ? n.hence
+    : n.kind === 'cases'
+      ? (n.lanes[0]?.body ?? null)
+      : null
+
+/** The node that a contract's first row ends with. A FULFILLED after it is that of the whole
+ *  contract. */
 function lastOf(root: DutyNode): DutyNode {
   let n = root
-  while (n.kind === 'duty' && n.hence && n.hence.kind !== 'fulfilled')
-    n = n.hence
+  for (let to = nextOf(n); to && to.kind !== 'fulfilled'; to = nextOf(n)) n = to
   return n
 }
 
@@ -162,13 +152,22 @@ function footOf(root: DutyNode): DutyNode | undefined {
     if (n.kind === 'again') return unsaid(rounds.get(n.id)!)
     return isEnd(n) || childrenOf(n).some(unsaid)
   }
+  const lowest = (n: DutyNode): DutyNode =>
+    n.kind === 'duty' && n.lest ? lowest(n.lest) : n
   const below = (n: DutyNode): DutyNode | undefined => {
+    if (n.kind === 'cases') {
+      for (const { body } of n.lanes) {
+        const first = below(body)
+        if (first) return first
+      }
+      return undefined
+    }
     if (n.kind === 'duty' && n.hence) {
       const later = below(n.hence)
       if (later) return later
     }
-    let d = n
-    while (d.kind === 'duty' && d.lest) d = d.lest
+    const d = lowest(n)
+    if (d.kind === 'cases') return below(d)
     been.clear()
     return (d.kind === 'duty' ? d.modal !== 'MAY' : unsaid(d)) ? d : undefined
   }
@@ -293,26 +292,32 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     }
   }
 
-  const label = (id: number, side: Side, x: number, y: number): Item => ({
+  const label = (of: From, side: Side, x: number, y: number): Item => ({
     k: 'label',
-    id,
+    ...of,
     side,
     x,
     y,
     w: Math.ceil(measure(side, 'bind')),
     h: 16,
   })
-  /** The arrow to what follows on HENCE, with its word where it leaves. */
-  const hence = (id: number, from: number, to: number): Item[] => {
-    const l = label(id, 'hence', 0, GAP.HENCE - 20)
+  /** The arrow to what follows on the right, at `y`, with its word where it leaves. */
+  const across = (
+    of: From,
+    side: Side,
+    from: number,
+    to: number,
+    y: number
+  ): Item[] => {
+    const l = label(of, side, 0, y - 20)
     return [
       {
         k: 'arrow',
-        id,
-        side: 'hence',
+        ...of,
+        side,
         down: false,
         x: from,
-        y: GAP.HENCE,
+        y,
         w: to - from - 1,
         h: 0,
       },
@@ -320,21 +325,27 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     ]
   }
 
-  /** What follows on LEST, below these items, and the arrow to it from one `h` high. */
-  const lest = (id: number, items: readonly Item[], h: number, to: Placed) => {
+  /** What follows below these items, and the arrow to it from one `h` high. */
+  const down = (
+    of: From,
+    side: Side,
+    items: readonly Item[],
+    h: number,
+    to: Placed
+  ): Item[] => {
     const y = clear(items, to.items, h + GAP.Y)
     return [
       {
-        k: 'arrow' as const,
-        id,
-        side: 'lest' as const,
+        k: 'arrow',
+        ...of,
+        side,
         down: true,
         x: GAP.LEST,
         y: h,
         w: 0,
         h: y - h - 1,
       },
-      label(id, 'lest', GAP.LEST + 10, h + 12),
+      label(of, side, GAP.LEST + 10, h + 12),
       ...move(to.items, 0, y),
     ]
   }
@@ -348,15 +359,15 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     ]
     // the last one's goes to the right of everything
     if (n.hence && n !== last) {
-      const to = place(n.hence, true)
+      const to = place(n.hence)
       const x = card.w + GAP.X
       items.push(
-        ...hence(n.id, card.w, x),
+        ...across({ id: n.id }, 'hence', card.w, x, GAP.HENCE),
         ...move(to.items, x, GAP.HENCE - to.ay)
       )
     }
     const under = n.lest ? place(n.lest) : n === foot ? breach() : undefined
-    if (under) items.push(...lest(n.id, items, card.h, under))
+    if (under) items.push(...down({ id: n.id }, 'lest', items, card.h, under))
     return { items, ay: GAP.HENCE }
   }
 
@@ -393,92 +404,45 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     }
   }
 
-  const cases = (n: NodeOf<'cases'>, led: boolean): Placed => {
-    const word =
-      n.of !== null
-        ? 'CONSIDER'
-        : n.lanes.at(-1)?.keyword === 'OTHERWISE'
-          ? 'BRANCH'
-          : 'IF'
-    const { lines: name, w: nameW } = fill(
-      [
-        { text: word, as: 'key' },
-        ...(n.of !== null ? [{ text: plain(n.of), as: 'code' as const }] : []),
-      ],
-      420,
-      measure
-    )
-    const guards = guardsOf(n)
-    const starts = n.lanes.map((lane, i) => {
-      const g = guards[i]
-      if (g) {
-        const s = sceneOf(g.fn, new Map(), { lit: false, bare: true }, measure)
-        return { lines: null, w: s.width, h: s.height, cy: s.source.y }
-      }
-      // a CONSIDER says WHEN for all of them
-      const { lines, w } = fill(
+  const cases = (n: NodeOf<'cases'>): Placed => {
+    // one that is still being written
+    if (!n.lanes.length)
+      return box(
+        n.id,
+        'other',
         [
-          lane.condition === null
-            ? { text: lane.keyword, as: 'case' }
-            : { text: plain(lane.condition), as: 'case' },
+          { text: 'CONSIDER', as: 'key' },
+          { text: plain(n.of ?? ''), as: 'code' },
         ],
-        GAP.CASE - 26,
-        measure
+        0
       )
-      const h = lines.length * 17 + 9
-      return { lines, w: w + 26, h, cy: h / 2 }
-    })
-    const x = GAP.CASES + Math.max(...starts.map((s) => s.w)) + GAP.LANE
-    const items: Item[] = []
-    let y = 20 + name.length * 17 + 8
-    n.lanes.forEach((lane, i) => {
-      const { lines, w, h, cy } = starts[i]!
-      const to = place(lane.body, true)
-      const mid = y + Math.max(Math.ceil(cy), to.ay)
-      const of = { id: n.id, lane: i }
-      const from = GAP.CASES + w
-      const placed: Item[] = [
-        { k: 'case', ...of, lines, cy, x: GAP.CASES, y: mid - cy, w, h },
-        {
-          k: 'arrow',
-          id: n.id,
-          side: i,
-          down: false,
-          x: from,
-          y: mid,
-          w: x - from - 1,
-          h: 0,
-        },
-        ...move(to.items, x, mid - to.ay),
-      ]
-      items.push(
-        {
-          k: 'fork',
-          ...of,
-          d: fork(GAP.TRUNK, GAP.CASES, mid - GAP.HENCE, led),
-          x: 0,
-          y: GAP.HENCE,
-          w: GAP.CASES,
-          h: mid - GAP.HENCE,
-        },
-        ...placed
-      )
-      y = bottom(placed) + GAP.LANES
-    })
-    if (!led)
-      items.push({
-        k: 'start',
-        id: n.id,
-        x: GAP.TRUNK - 5,
-        y: GAP.HENCE - 5,
-        w: 10,
-        h: 10,
-      })
-    const w = Math.max(right(items), GAP.CASES + nameW) + GAP.PAD
-    return {
-      items: [panel(n.id, 'cases', w, y - 8, name), ...items],
-      ay: GAP.HENCE,
+    // an ELSE or an OTHERWISE is where the arrow down leads, unless there is nothing before it
+    const tests = n.lanes.map((l, i) =>
+      l.condition !== null || !i ? testText(n, i, measure) : null
+    )
+    const x = Math.max(...tests.map((t) => t?.w ?? 0)) + GAP.X
+    const other = n.lanes.at(-1)?.keyword === 'ELSE' ? 'else' : 'otherwise'
+    const from = (lane: number): Placed => {
+      const { body } = n.lanes[lane]!
+      const test = tests[lane]
+      if (!test) return place(body)
+      const { w, h } = test
+      const of = { id: n.id, lane }
+      const ay = Math.min(GAP.HENCE, Math.floor(h / 2))
+      const items: Item[] = [{ k: 'test', ...of, test, x: 0, y: 0, w, h }]
+      // the last one's goes to the right of everything
+      if (lane || n !== last) {
+        const to = place(body)
+        items.push(
+          ...across(of, 'then', w, x, ay),
+          ...move(to.items, x, ay - to.ay)
+        )
+      }
+      if (n.lanes[lane + 1])
+        items.push(...down(of, other, items, h, from(lane + 1)))
+      return { items, ay }
     }
+    return from(0)
   }
 
   const call = (n: NodeOf<'call'>): Placed => {
@@ -501,21 +465,20 @@ export function layoutDuties(input: LayoutInput): DutyScene {
 
   const panel = (
     id: number,
-    as: 'all' | 'any' | 'cases' | 'call',
+    as: 'all' | 'any' | 'call',
     w: number,
     h: number,
     name: readonly Line[] = []
   ): Item => ({ k: 'panel', id, as, name, x: 0, y: 0, w, h })
 
-  /** `led`: an arrow comes to it from the left. */
-  function place(n: DutyNode, led = false): Placed {
-    const { items, ay } = placed(n, led)
+  function place(n: DutyNode): Placed {
+    const { items, ay } = placed(n)
     if (n === foot && n.kind !== 'duty')
-      items.push(...lest(n.id, items, items[0]!.h, breach()))
+      items.push(...down({ id: n.id }, 'lest', items, items[0]!.h, breach()))
     return { items, ay }
   }
 
-  function placed(n: DutyNode, led: boolean): Placed {
+  function placed(n: DutyNode): Placed {
     switch (n.kind) {
       case 'duty':
         return duty(n)
@@ -526,7 +489,7 @@ export function layoutDuties(input: LayoutInput): DutyScene {
       case 'any':
         return group(n)
       case 'cases':
-        return cases(n, led)
+        return cases(n)
       case 'call':
         return call(n)
       case 'again':
@@ -541,10 +504,11 @@ export function layoutDuties(input: LayoutInput): DutyScene {
     const from = items.find((i) => i.id === last.id)!
     const x = from.x + from.w
     const to = Math.max(x + GAP.X, right(items) + GAP.CLEAR)
-    const written = last.kind === 'duty' ? last.hence : null
-    const own = end({ kind: 'fulfilled', id: written?.id ?? FULFILLED })
-    if (last.kind !== 'breach')
-      items.push(...move(hence(last.id, x, to), 0, ay - GAP.HENCE))
+    const own = end({ kind: 'fulfilled', id: nextOf(last)?.id ?? FULFILLED })
+    if (last.kind === 'cases' && last.lanes.length)
+      items.push(...across({ id: last.id, lane: 0 }, 'then', x, to, ay))
+    else if (last.kind !== 'breach')
+      items.push(...across({ id: last.id }, 'hence', x, to, ay))
     items.push(...move(own.items, to, ay - own.ay))
   }
   // what a first arrow would reach may stand above where it starts
@@ -579,9 +543,9 @@ export interface Paint {
   readonly lost: ReadonlySet<number>
   /** Whether it is a breach that no written BREACH says. */
   readonly unsaid: boolean
-  /** The lanes of cases it did not take: `node/lane`. */
+  /** The cases it did not take: `node/lane`. */
   readonly shut: ReadonlySet<string>
-  /** The cases it came to. */
+  /** The nodes with cases that it came to. */
   readonly at: ReadonlySet<number>
 }
 

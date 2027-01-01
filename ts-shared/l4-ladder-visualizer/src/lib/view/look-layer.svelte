@@ -94,32 +94,31 @@
   {#if !scene.small}
     <circle class="src" cx={scene.source.x} cy={scene.source.y} r="5" />
   {/if}
-  {#if lamp.r}<g class="lamp {lamp.tone}">
-      {#if declined}<title>{declined}</title>{/if}
-      <circle cx={lamp.x} cy={lamp.y} r={lamp.r} />
-      {#if scene.small}
-        <!-- the dot itself says it -->
-      {:else if lamp.tone === 'yes'}
-        <path d="M{lamp.x - 5} {lamp.y}l3.5 3.5 6.5-7" />
-      {:else if lamp.tone === 'no'}
-        <path
-          d="M{lamp.x - 4.5} {lamp.y - 4.5}l9 9M{lamp.x + 4.5} {lamp.y -
-            4.5}l-9 9"
-        />
-      {:else}
-        <path d="M{lamp.x - 4} {lamp.y}h8" />
-      {/if}
-      {#if lamp.label}
-        <text class="lampt" x={lamp.x} y={lamp.y + lamp.r + 15}
-          >{lamp.label}</text
-        >
-      {/if}
-      {#if lamp.detail}
-        <text class="lampd" x={lamp.x} y={lamp.y + lamp.r + 29}
-          >{lamp.detail}</text
-        >
-      {/if}
-    </g>{/if}
+  <g class="lamp {lamp.tone}">
+    {#if declined}<title>{declined}</title>{/if}
+    <circle cx={lamp.x} cy={lamp.y} r={lamp.r} />
+    {#if scene.small}
+      <!-- the dot itself says it -->
+    {:else if lamp.tone === 'yes'}
+      <path d="M{lamp.x - 5} {lamp.y}l3.5 3.5 6.5-7" />
+    {:else if lamp.tone === 'no'}
+      <path
+        d="M{lamp.x - 4.5} {lamp.y - 4.5}l9 9M{lamp.x + 4.5} {lamp.y -
+          4.5}l-9 9"
+      />
+    {:else}
+      <path d="M{lamp.x - 4} {lamp.y}h8" />
+    {/if}
+    {#if lamp.label}
+      <text class="lampt" x={lamp.x} y={lamp.y + lamp.r + 15}>{lamp.label}</text
+      >
+    {/if}
+    {#if lamp.detail}
+      <text class="lampd" x={lamp.x} y={lamp.y + lamp.r + 29}
+        >{lamp.detail}</text
+      >
+    {/if}
+  </g>
 </svg>
 
 <style>
