@@ -2449,10 +2449,9 @@ renderFeelIn names ctors oracle top = let (_, txt, frag) = go top in MkFeelExpr 
     -- parameters are module-level inputData now, so the FEEL name resolves to
     -- its <decision> variable and the requiredDecision edge (already emitted
     -- by 'classifyRef', which records every body reference) makes the DRG
-    -- agree with the text. The ARGUMENT expression is discarded — that is the
-    -- loss @D-PARAM-AS-INPUT@ names, and binding the parameter to the shared
-    -- argument instead is a strictly better lowering the spec does not rule
-    -- (deliberately not built in Phase 4).
+    -- agree with the text. Nothing is discarded: a decide is un-lifted only
+    -- when every caller gives it its own inputs of the same names
+    -- ('bkmCandidateSet'), and those are the inputs the decision reads.
     App _ f (_ : _) | Set.member (getUnique f) names.neUnlifted ->
       (atomPrec, feelIdentIn names f, SFeel)
     -- Phase 5 (§6.1, corrected block; §6.2): a SATURATED call to an emitted
@@ -4284,7 +4283,9 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   decidesAnn = localDecidesAnn <> importedConstantsAnn
   decides = map snd decidesAnn
 
-  -- Tier-1, DMN-SAFE, parameterised, kept: the un-lift set (§2.1, §2.4).
+  -- DMN-SAFE, parameterised, kept, and not a function: the un-lift set (§2.1,
+  -- §2.4). Every call of one gives it the caller's own inputs of the same
+  -- names, so its bare name says the same thing as the call.
   -- Everything else keeps today's behaviour — a <decision> whose saturated
   -- call sites render verbatim (already Blocking-noted) — which is OPEN-1's
   -- ruling: Phase 4 classifies and reports; it does not change node kind.
@@ -4294,29 +4295,99 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | d <- decides
     , let u = getUnique (decideResolved d)
     , not (null (A.decideParams d))
-    , A.tierOf callGraph u == A.Tier1
     , not (Map.member u safetyIssues)
+    , not (Set.member u bkmCandidateSet)
     ]
 
   ------------------------------------------------------------------------
   -- Phase 5: BKM emission (§6.2)
   ------------------------------------------------------------------------
 
-  -- Tier-2, DMN-SAFE, parameterised, kept: the emitted-BKM set. The same
-  -- predicate as the D-BKM classification, MINUS the safety-refused members
-  -- (§6.2's stated boundary): a tier-2 decide with safetyIssues keeps its
-  -- <decision> node, its verbatim call sites and its D-PARTIAL note exactly
-  -- as in Phase 4 — an uncertified body inside a BKM would be the same silent
-  -- null one element kind later.
+  -- The emitted-BKM set: DMN-SAFE, parameterised, kept, and called somewhere
+  -- with a value that is not the caller's own input of the same name (tier 2,
+  -- two different argument lists, is the case of it that §2.1 named first).
+  -- Such a value has no other place in the model: an un-lifted callee reads
+  -- one global input, so the engine would answer about another case (#1619).
+  --
+  -- CLOSED under calls: inside a function the inputs are parameters, so a rule
+  -- to which a function hands them must be a function too. Left a decision, it
+  -- would read the globals while its caller reads the values it was called
+  -- with.
+  --
+  -- MINUS the safety-refused members (§6.2's stated boundary): a decide with
+  -- safetyIssues keeps its <decision> node, its verbatim call sites and its
+  -- D-PARTIAL note exactly as in Phase 4 — an uncertified body inside a BKM
+  -- would be the same silent null one element kind later.
   bkmCandidateSet :: Set Unique
-  bkmCandidateSet = Set.fromList
-    [ u
-    | d <- decides
-    , let u = getUnique (decideResolved d)
-    , not (null (A.decideParams d))
-    , A.tierOf callGraph u == A.Tier2
-    , not (Map.member u safetyIssues)
+  bkmCandidateSet = grow (Set.filter eligible seeds)
+   where
+    eligible u = Set.member u parameterised && not (Map.member u safetyIssues)
+    parameterised = Set.fromList
+      [getUnique (decideResolved d) | d <- decides, not (null (A.decideParams d))]
+    seeds =
+      Set.fromList [callee | (_, callee, own) <- keptCalls, not own]
+        <> Set.filter (\u -> A.tierOf callGraph u == A.Tier2) parameterised
+    calleesOf = Map.fromListWith (<>)
+      [(c, [callee]) | (Just c, callee, _) <- keptCalls]
+    grow s =
+      let s' = Set.union s . Set.fromList . filter eligible $
+                 concat [Map.findWithDefault [] u calleesOf | u <- Set.toList s]
+      in if Set.size s' == Set.size s then s else grow s'
+
+  -- Every reference to a parameterised decide that the model keeps: who makes
+  -- it, to whom, and whether it gives the caller's own inputs of the same
+  -- names. Read off the body as it is lowered (locals inlined), so a local
+  -- that only renames an input does not count as another value. A reference
+  -- without values (the rule handed to a quantifier) gives the members of a
+  -- list, which are not the caller's inputs. What stands inside an obligation
+  -- is not in the model (R13), so a call there gives nothing to anybody.
+  keptCalls :: [(Maybe Unique, Unique, Bool)]
+  keptCalls =
+    [ (caller, getUnique f, own)
+    | (caller, ps, b) <-
+        [ (Just (getUnique (decideResolved d)), A.decideParams d, preparedBody d)
+        | d <- decides
+        ]
+          <> [(Nothing, [], preparedBody d) | d <- computedSelectorDecides]
+    , (f, as) <- callsIn b
+    , Just callee <- [Map.lookup (getUnique f) keptParameterised]
+    , let params = A.decideParams callee
+    , let own = length as == length params
+                  && and (zipWith (ownInput (map (getUnique . fst) ps)) as params)
     ]
+   where
+    keptParameterised = Map.fromList
+      [(getUnique (decideResolved d), d) | d <- decides, not (null (A.decideParams d))]
+    callsIn e = case e of
+      Regulative {} -> []
+      _ -> here e <> concatMap callsIn (toListOf (gplate @(Expr Resolved)) e)
+    here = \case
+      App _ f as       -> [(f, as)]
+      AppNamed _ f _ _ -> [(f, [])]  -- written as raw L4 in any case (D9)
+      _                -> []
+    ownInput callerPs a (p, _) = case a of
+      App _ r [] ->
+        getUnique r `elem` callerPs && nameOf r == nameOf p && Set.member (nameOf p) oneTypeNames
+      _ -> False
+
+  -- The parameter names that every kept decide declares at one and the same
+  -- type, so that they become one input ('mergedGroups' asks the same of the
+  -- decides that stay decisions, which are some of these).
+  oneTypeNames :: Set Text
+  oneTypeNames = Map.keysSet . Map.filter single $ Map.fromListWith (<>)
+    [ (nameOf p, [oneLine . prettyLayout <$> mty])
+    | d <- decides
+    , (p, mty) <- A.decideParams d
+    ]
+   where
+    single tys = length (nubOrd tys) == 1 && all isJust tys
+
+  -- A body as the lowering reads it: desugared, its locals inlined where they
+  -- can be.
+  preparedBody :: Decide Resolved -> Expr Resolved
+  preparedBody d =
+    let caramelised = carameliseExpr (view decideBody d)
+    in either (const caramelised) fst (peelLocals caramelised)
 
   isBkmDecide d = Set.member (getUnique (decideResolved d)) bkmCandidateSet
 
@@ -4337,7 +4408,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
   -- Phase 4: the name-keyed parameter merge (§2.1, §2.5.3)
   ------------------------------------------------------------------------
 
-  -- GIVEN parameters of un-lifted decisions, grouped by VERBATIM L4 name
+  -- GIVEN parameters of the decides that stay decisions, grouped by VERBATIM L4 name
   -- (OPEN-2: two spellings that merely FOLD to one FEEL identifier are
   -- different parameters; 'uniquifyIn' renames them apart and @D-RENAME@
   -- reports it). Each entry: binder unique, declared-type spelling
@@ -4353,8 +4424,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
           )
         ]
       )
-    | d <- decides
-    , Set.member (getUnique (decideResolved d)) unliftedSet
+    | d <- plainDecides
     , (p, mty) <- A.decideParams d
     ]
 
@@ -5667,9 +5737,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     [ ( getUnique (decideResolved d)
       , MkDecideShape
           { dsParams = ps
-          , dsBody   =
-              let caramelised = carameliseExpr (view decideBody d)
-              in either (const caramelised) fst (peelLocals caramelised)
+          , dsBody   = preparedBody d
           }
       )
     | d <- decides
@@ -6569,21 +6637,21 @@ lowerElaborated opts modul@(MkModule _ uri _) =
             [owner] ->
               ( "the GIVEN parameter `" <> nm <> "` of " <> tick owner
                   <> " became the model input " <> tick elemId
-                  <> "; the decision can no longer be applied to different subjects \
-                     \within this model, and the argument expressions at its call sites \
-                     \are discarded — each call site now reads the one global value"
-              , "per-call-site argument binding: L4 applied this decision to an \
-                \expression; the DMN model reads one global value"
+                  <> "; each rule that calls the decision gives it that same input, so no \
+                     \value is lost, but the decision can no longer be applied to different \
+                     \subjects within this model"
+              , "the decision as a function: L4 can apply it to any value; the DMN model \
+                \reads one global value"
               )
             _ ->
               ( "the GIVEN parameter `" <> nm <> "` of " <> englishCount (length members)
                   <> " decisions (" <> Text.intercalate ", " (map tick owners)
                   <> ") became the one shared model input " <> tick elemId
-                  <> "; those decisions can no longer be applied twice to different subjects \
-                     \within this model, and the argument expressions at their call sites are \
-                     \discarded"
-              , "per-call-site argument binding: L4 applied these decisions to expressions; \
-                \the DMN model reads one global value"
+                  <> "; a rule that calls one of them gives it that same input, so no value \
+                     \is lost, but those decisions can no longer be applied to different \
+                     \subjects within this model"
+              , "the decisions as functions: L4 can apply them to any value; the DMN model \
+                \reads one global value"
               )
     ]
 
@@ -6754,10 +6822,11 @@ lowerElaborated opts modul@(MkModule _ uri _) =
         then
           dmnNote "D-BKM" Advisory did Nothing
             ("`" <> decideName d <> "` is emitted as a businessKnowledgeModel \
-              \(tier 2): it is applied to distinct argument expressions"
+              \(a function): a rule that calls it gives it a value that is not the \
+              \caller's own input of the same name, or is itself such a function"
                <> (if null callerNames
                      then ""
-                     else " by " <> Text.intercalate ", " (map tick callerNames))
+                     else " (called by " <> Text.intercalate ", " (map tick callerNames) <> ")")
                <> ". Saturated call sites render as FEEL named-argument invocations \
                   \with a knowledgeRequirement edge on each caller"
                <> closureText)
@@ -6783,7 +6852,7 @@ lowerElaborated opts modul@(MkModule _ uri _) =
     | d <- decides
     , let u = getUnique (decideResolved d)
     , not (null (A.decideParams d))
-    , A.tierOf callGraph u == A.Tier2
+    , Set.member u bkmCandidateSet || A.tierOf callGraph u == A.Tier2
     , let did = Map.findWithDefault (decideName d) u decideByUnique
     , let callerNames = nubOrd
             [ droppedNameOf c
