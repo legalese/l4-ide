@@ -102,6 +102,11 @@ data Row = MkRow
     -- ^ the proposer's retry key; openings and ticks have none
   , ruleVersion    :: !Text
     -- ^ the deployment version the row was appended under
+  , claimedAt      :: !(Maybe Rational)
+    -- ^ when the proposer said the act had happened, as it was sent: 'at' is
+    -- where it counts, and the two differ where the claim could not be
+    -- followed ("L4.Ledger.Late"). 'Nothing' where nothing was claimed, on
+    -- openings and ticks, and on a row stored before rows kept it
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass NFData

@@ -1,0 +1,204 @@
+-- Small contracts for the tests of an act that is reported after it was done
+-- (legalese/l4-ide#1631): a bare duty, a permission, a ban, remedies, two
+-- duties side by side, a group, a period that is an input, and contracts that
+-- read and write the official record.
+--
+-- jl4-core/test/LedgerSpec.hs and jl4-service/test/LedgerRoutesSpec.hs run them.
+
+DECLARE Person IS ONE OF Ann, Bob, Cat
+DECLARE Act IS ONE OF
+    buy
+    leave
+    pay HAS amount IS A NUMBER
+
+GIVETH A DEONTIC Person Act
+duty MEANS PARTY Ann MUST buy WITHIN 4
+
+GIVETH A DEONTIC Person Act
+permission MEANS
+    PARTY Ann MAY buy WITHIN 4
+    HENCE PARTY Bob MUST pay amount PROVIDED amount >= 10 WITHIN 4
+
+GIVETH A DEONTIC Person Act
+permlest MEANS
+    PARTY Ann MAY buy WITHIN 3
+    HENCE FULFILLED
+    LEST PARTY Bob MUST pay 10 WITHIN 4
+
+GIVETH A DEONTIC Person Act
+ban MEANS
+    PARTY Ann SHANT leave WITHIN 4
+    HENCE PARTY Bob MUST pay 10 WITHIN 3
+
+GIVETH A DEONTIC Person Act
+banremedy MEANS
+    PARTY Ann SHANT leave WITHIN 4
+    LEST PARTY Ann MUST pay 10 WITHIN 3
+
+GIVETH A DEONTIC Person Act
+both MEANS
+    (PARTY Ann MUST buy WITHIN 3)
+    RAND (PARTY Bob MUST pay 10 WITHIN 6)
+
+GIVETH A DEONTIC Person Act
+either MEANS
+    (PARTY Ann MUST buy WITHIN 3)
+    ROR (PARTY Bob MUST pay 10 WITHIN 6)
+
+GIVETH A DEONTIC Person Act
+remedy MEANS
+    PARTY Ann MUST buy WITHIN 3
+    LEST PARTY Ann MUST pay 10 WITHIN 4
+
+GIVETH A DEONTIC Person Act
+remedy2 MEANS
+    PARTY Ann MUST buy WITHIN 2
+    LEST PARTY Bob MUST pay 10 WITHIN 2
+         LEST PARTY Cat MUST leave WITHIN 3
+
+GIVETH A DEONTIC Person Act
+chain MEANS
+    PARTY Ann MUST buy WITHIN 4
+    HENCE PARTY Bob MUST pay amount PROVIDED amount >= 10 WITHIN 4
+          HENCE PARTY Cat MUST leave WITHIN 4
+
+GIVETH A DEONTIC Person Act
+eitherremedy MEANS
+    (PARTY Ann MUST buy WITHIN 2
+     LEST PARTY Ann MUST pay 10 WITHIN 3)
+    ROR (PARTY Bob MUST pay 10 WITHIN 7)
+
+GIVETH A DEONTIC Person Act
+bothban MEANS
+    (PARTY Ann SHANT leave WITHIN 5)
+    RAND (PARTY Bob MUST pay 10 WITHIN 4 HENCE PARTY Cat MUST leave WITHIN 4)
+
+GIVETH A DEONTIC Person Act
+bothremedy MEANS
+    (PARTY Ann MUST buy WITHIN 2 LEST PARTY Ann MUST pay 10 WITHIN 3)
+    RAND (PARTY Bob MUST buy WITHIN 4 LEST PARTY Bob MUST pay 10 WITHIN 3)
+
+GIVETH A DEONTIC Person Act
+nodeadline MEANS
+    PARTY Ann MUST buy
+    HENCE PARTY Bob MUST pay 10 WITHIN 3
+
+GIVETH A DEONTIC Person Act
+everyall MEANS
+    EVERY p IN (LIST Ann, Bob)
+        MUST buy
+        WITHIN 4
+        ONCE ALL HAVE
+        HENCE PARTY Cat MUST leave WITHIN 4
+
+GIVETH A DEONTIC Person Act
+everyeach MEANS
+    EVERY p IN (LIST Ann, Bob)
+        MUST buy
+        WITHIN 4
+        UPON EACH
+        HENCE PARTY p MUST pay 10 WITHIN 4
+
+GIVETH A DEONTIC Person Act
+everylest MEANS
+    EVERY p IN (LIST Ann, Bob)
+        MUST buy
+        WITHIN 3
+        ONCE ALL HAVE
+        HENCE FULFILLED
+        LEST PARTY Cat MUST leave WITHIN 4
+
+GIVEN days IS A NUMBER
+GIVETH A DEONTIC Person Act
+dutyd days MEANS PARTY Ann MUST buy WITHIN days
+
+GIVEN days IS A NUMBER
+GIVETH A DEONTIC Person Act
+remedyd days MEANS
+    PARTY Ann MUST buy WITHIN days
+    LEST PARTY Ann MUST pay 10 WITHIN days
+
+GIVEN days IS A NUMBER
+GIVETH A DEONTIC Person Act
+chaind days MEANS
+    PARTY Ann MUST buy WITHIN days
+    HENCE PARTY Bob MUST pay 10 WITHIN days
+
+GIVEN days IS A NUMBER
+GIVETH A DEONTIC Person Act
+bothd days MEANS
+    (PARTY Ann MUST buy WITHIN days)
+    RAND (PARTY Bob MUST pay 10 WITHIN days PLUS 3)
+
+-- Ann buys on 2 and Bob pays on 7; Ann's purchase is reported on 8.
+GIVETH A DEONTIC Person Act
+`buy and pay` MEANS
+    (PARTY Ann MUST buy WITHIN 5)
+    RAND (PARTY Bob MUST pay 10 WITHIN 90)
+
+-- What follows the missed deadline is not settled.
+GIVETH A DEONTIC Person Act
+`the text is silent` MEANS REFUSE "the text does not say what follows"
+
+GIVETH A DEONTIC Person Act
+unsettled MEANS
+    PARTY Ann MUST buy WITHIN 4
+    LEST `the text is silent`
+
+-- What follows if Ann leaves is not settled.
+GIVETH A DEONTIC Person Act
+`silent ban` MEANS
+    (PARTY Ann SHANT leave WITHIN 10
+     LEST `the text is silent`)
+    RAND (PARTY Bob MUST pay 10 WITHIN 90)
+
+-- The purchase is written to the official record if it is in time.
+GIVETH A DEONTIC Person Act
+`written in time` MEANS
+    PARTY Ann MUST buy WITHIN 4
+    HENCE COMMIT `bought` IS TRUE
+          HENCE FULFILLED
+    LEST PARTY Ann MUST buy WITHIN 90
+
+`the limit` MEANS 40
+
+-- The same, with a limit that has a name.
+GIVETH A DEONTIC Person Act
+`written within the limit` MEANS
+    PARTY Ann MUST buy WITHIN `the limit`
+    HENCE COMMIT `bought` IS TRUE
+          HENCE FULFILLED
+
+-- The purchase is written to the official record if it is not in time.
+GIVETH A DEONTIC Person Act
+`written when late` MEANS
+    PARTY Ann MUST buy WITHIN 4
+    LEST PARTY Ann MUST buy WITHIN 90
+         HENCE COMMIT `bought late` IS TRUE
+               HENCE FULFILLED
+
+GIVETH A BOOLEAN
+`nobody has paid` MEANS
+    CONSIDER RECALL OFFICIAL's `paid`
+    WHEN NOTHING THEN TRUE
+    WHEN JUST p  THEN FALSE
+
+-- Ann may buy only while the official record has no payment.
+GIVETH A DEONTIC Person Act
+`before payment` MEANS
+    (PARTY Ann MUST buy PROVIDED `nobody has paid` WITHIN 90)
+    RAND (PARTY Bob MUST pay 10 WITHIN 90
+          HENCE COMMIT `paid` IS TRUE
+                HENCE FULFILLED)
+
+-- The purchase is written to the official record if nobody has paid by then.
+GIVETH A DEONTIC Person Act
+`first to act` MEANS
+    (PARTY Ann MUST buy WITHIN 90
+     HENCE IF `nobody has paid`
+           THEN COMMIT `first buyer` IS TRUE
+                HENCE FULFILLED
+           ELSE FULFILLED)
+    RAND (PARTY Bob MUST pay 10 WITHIN 90
+          HENCE COMMIT `paid` IS TRUE
+                HENCE FULFILLED)

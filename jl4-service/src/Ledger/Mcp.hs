@@ -165,9 +165,7 @@ callLedgerTool ldg vis mScope reqId args = do
       case found of
         Left err -> pure (toolResult reqId True (errorBody err))
         Right inst -> do
-          now <- runLimited ldg \ o -> do
-            t <- ldg.clock
-            positionReply inst t <$> positionOf (ledgerOf ldg o) inst
+          now <- positionNow ldg inst
           ifNow <- traverse (\ p -> runLimited ldg \ o -> previewReply <$> preview ldg o inst p) mAct
           writes <- if env.options.ledgerMcpWrite
             then Just <$> writeToolsReport ldg vis inst.deploymentOf

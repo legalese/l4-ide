@@ -1,6 +1,6 @@
 -- | The instance ledger's operations (OPERATIONAL-LOWERING-SPEC §3.2-§3.4):
--- create an instance, propose an act to it ('appendIf'), let the clock
--- pass its deadlines ('appendDueTicks'), and ask what may be done now
+-- create an instance, propose an act to it ('appendIf'), write down the
+-- deadlines the clock has passed ('appendDueTicks'), and ask what may be done now
 -- ('positionOf').
 --
 -- An instance's step is a compare-and-append loop, not a held lock: read
@@ -19,13 +19,18 @@
 -- * __Silent, if ignored__: 'Unknown' (the evaluator could not decide, or
 --   the time bound passed). The act is not appended either, but a proposer
 --   that reads it as permission and acts anyway is design D1, unguarded.
--- * __Written before the act, and listed__: the due ticks. They are
---   appended before the act is looked at, so a 'Refused', 'Conflict' or
---   'Unknown' that follows them leaves them written. Every 'Result' but
---   'NotFound' lists the ticks this call wrote under @ticks@ ('resultTicks'),
---   those of a lost race included, and the head of a refusal or conflict
---   is the head past them. A caller that reads only whether the act was
---   appended does not learn that the head moved.
+-- * __Written with the act, and listed__: the due ticks, the deadlines that
+--   were missed before the time the act counts at. They are worked out in
+--   hand and written just before the act's own row, so an act that is not
+--   appended leaves the store as it was. The one exception is a lost race:
+--   a tick that went in before another appender won is a row and stays one,
+--   whatever the next attempt comes to. Every 'Result' but 'NotFound' lists
+--   the ticks this call wrote under @ticks@ ('resultTicks'), those of a lost
+--   race included.
+-- * __Silent, if nobody asks__: a report that arrives when a later row is
+--   already there counts from that row's time and not from its own, and is
+--   'Appended' like any other. 'L4.Ledger.Late.lateRows' of the rows in
+--   @upTo@ says so.
 -- * 'Appended' covers every act that evaluates, breaching and passed-over
 --   ones included (R-O2): the verdict is on the row, and an act the rule
 --   blocked is auditable because it is there.
@@ -85,10 +90,11 @@ data Proposed = MkProposed
   , action         :: !Text
     -- ^ L4 source of a value of the contract's action type
   , claimedAt      :: !(Maybe Rational)
-    -- ^ when the party says the act happened in the world. Used only for an
-    -- act whose step does not @COMMIT@ to the official record, clamped to
-    -- @[previous row's at, txTime]@; an act that does @COMMIT@ is stamped
-    -- @txTime@ whatever is claimed (R-O1)
+    -- ^ when the party says the act happened in the world. Kept on the row,
+    -- and followed only for an act whose step does not @COMMIT@ to the
+    -- official record, clamped to @[previous row's at, txTime]@; an act that
+    -- does @COMMIT@, at that time or at @txTime@, is stamped @txTime@
+    -- whatever is claimed (R-O1)
   , decidedAgainst :: !(Maybe SeqNo)
     -- ^ the head the proposer decided against: provenance, and what a
     -- strict proposal is checked against
@@ -117,6 +123,9 @@ data Result
         -- original, and nothing was replayed
       , ticks    :: ![Row]
         -- ^ ticks that were due and were appended first
+      , upTo     :: ![Row]
+        -- ^ the instance's rows up to this one, with it; empty for a retry,
+        -- whose row may have others after it
       }
   | Refused  { because :: !Text, headSeq :: !SeqNo, ticks :: ![Row] }
     -- ^ every constructor but 'NotFound' carries @ticks@: the ticks that
@@ -161,6 +170,7 @@ createInstance l inst contract = do
               , decidedAgainst = Nothing
               , idempotencyKey = Nothing
               , ruleVersion = inst.deploymentOf.deploymentVersion
+              , claimedAt = Nothing
               }
         r <- replayOpening l.evalConfig l.timeBound inst.deploymentOf provisional
         case r of
@@ -171,17 +181,21 @@ createInstance l inst contract = do
             appended <- l.store.appendRow key 1 opening
             pure case appended of
               Left current -> Refused "the instance already exists" current []
-              Right () -> Appended {row = opening, steps = rep.headSteps, wrote = rep.headLedger, commits = Just rep.headCommits, replayed = True, ticks = []}
+              Right () -> Appended {row = opening, steps = rep.headSteps, wrote = rep.headLedger, commits = Just rep.headCommits, replayed = True, ticks = [], upTo = [opening]}
   where
     key = instanceKey inst
 
 -- | Propose an act (§3.2). In order: the idempotency key is looked up, and
 -- a hit returns the original row without replaying anything; the rows are
--- read; the clock is read, and any tick that is due is appended first, and
--- listed in the 'Result' whatever follows; the act is stamped (§3.4) and
--- replayed as sent on the rows; a strict proposal
--- is held to its versioned cells; and the row is appended at head plus one,
--- the whole step re-run from the read if another appender won.
+-- read, and the clock; the act is given its time (§3.4), the one claimed for
+-- it unless it writes to the official record, and is replayed as sent on the
+-- rows, after the ticks of the deadlines missed before that time; a strict
+-- proposal is held to its versioned cells; and the ticks and then the act
+-- are appended at head plus one, the whole step re-run from the read if
+-- another appender won.
+--
+-- A deadline between the act's time and the clock is not written here: an
+-- act reported later may yet have met it (legalese/l4-ide#1631).
 appendIf :: Ledger -> Instance -> Proposed -> IO Result
 appendIf l inst p = attempt 0 []
   where
@@ -196,62 +210,80 @@ appendIf l inst p = attempt 0 []
       | otherwise = l.store.readRows key >>= \ case
           [] -> pure NotFound
           rows -> case find (\ r -> r.idempotencyKey == Just p.idempotencyKey) rows of
-            Just original -> pure Appended {row = original, steps = [], wrote = [], commits = Nothing, replayed = False, ticks = written}
+            Just original -> pure Appended {row = original, steps = [], wrote = [], commits = Nothing, replayed = False, ticks = written, upTo = []}
             Nothing -> fresh n written rows
 
-    fresh n written rows0
-      | Text.null (Text.strip p.idempotencyKey) = pure (Refused "a proposal carries an idempotency key" (length rows0) written)
+    fresh n written rows
+      | Text.null (Text.strip p.idempotencyKey) = pure (Refused "a proposal carries an idempotency key" (length rows) written)
       | otherwise = case (,) <$> canonicalExpr p.party <*> canonicalExpr p.action of
-          Left why -> pure (Refused why (length rows0) written)
+          Left why -> pure (Refused why (length rows) written)
           Right (party', action') -> do
             now <- l.clock
-            due <- dueTicks l inst rows0 now
-            case due of
-              TicksLost new -> attempt (n + 1) (written <> new)
-              TicksFailed why new -> pure (Unknown why (written <> new))
-              TicksDone rows new -> propose n (written <> new) rows now (ActEvent party' action')
+            propose n written rows now (ActEvent party' action')
 
     propose n written rows now ev = do
       let headNo = length rows
-          prev = lastRow rows
-          tx = nextTxTime (Just prev.txTime) now
+          tx = nextTxTime (Just (lastRow rows).txTime) now
+          failed = \ case
+            Malformed why -> Refused why headNo written
+            Undecided why -> Unknown why written
       case spelled ev tx of
         Just why -> pure (Refused why headNo written)
-        Nothing -> replay l.evalConfig l.timeBound dep rows (Just (ev, tx)) >>= \ case
-          Left (Malformed why) -> pure (Refused why headNo written)
-          Left (Undecided why) -> pure (Unknown why written)
-          Right rep1 -> case rep1.outcome of
-            Nothing -> pure (Unknown "the replay returned no outcome for the act" written)
-            Just o1 -> strictCheck written rows rep1 >>= \ case
+        Nothing -> replay l.evalConfig l.timeBound dep rows Nothing >>= \ case
+          Left f -> pure (failed f)
+          Right rep0 -> placed rows rep0 tx ev >>= \ case
+            Left f -> pure (failed f)
+            Right t -> strictCheck written rows rep0 >>= \ case
               Just stop -> pure stop
               Nothing -> do
-                let committed = length o1.official > length rep1.headOfficial
-                stamped <- case p.claimedAt of
-                  Just claimed | not committed ->
-                    let reported = clampReported prev.at tx claimed
-                    in if reported == tx
-                      then pure (Right (tx, o1))
-                      else replay l.evalConfig l.timeBound dep rows (Just (ev, reported)) <&> \ case
-                        Left f -> Left f
-                        Right rep2 -> maybe (Left (Undecided "the replay returned no outcome for the act")) (Right . (reported,)) rep2.outcome
-                  _ -> pure (Right (tx, o1))
-                case stamped of
-                  Left (Malformed why) -> pure (Refused why headNo written)
-                  Left (Undecided why) -> pure (Unknown why written)
-                  Right (atTime, o) -> do
-                    let newRow = MkRow
-                          { seqNo = headNo + 1
-                          , event = ev
-                          , at = atTime
-                          , txTime = tx
-                          , verdict = o.verdict
-                          , decidedAgainst = p.decidedAgainst
-                          , idempotencyKey = Just p.idempotencyKey
-                          , ruleVersion = dep.deploymentVersion
-                          }
-                    l.store.appendRow key newRow.seqNo newRow >>= \ case
-                      Left _ -> attempt (n + 1) written
-                      Right () -> pure Appended {row = newRow, steps = o.steps, wrote = o.wrote, commits = Just o.commits, replayed = True, ticks = written}
+                let newRow = MkRow
+                      { seqNo = headNo + length t.due + 1
+                      , event = ev
+                      , at = t.time
+                      , txTime = tx
+                      , verdict = t.outcome.verdict
+                      , decidedAgainst = p.decidedAgainst
+                      , idempotencyKey = Just p.idempotencyKey
+                      , ruleVersion = dep.deploymentVersion
+                      , claimedAt = p.claimedAt
+                      }
+                appendRows l inst t.due >>= \ case
+                  (new, False) -> attempt (n + 1) (written <> new)
+                  (new, True) -> l.store.appendRow key newRow.seqNo newRow >>= \ case
+                    Left _ -> attempt (n + 1) (written <> new)
+                    Right () -> pure Appended
+                      { row = newRow
+                      , steps = t.outcome.steps
+                      , wrote = t.outcome.wrote
+                      , commits = Just t.outcome.commits
+                      , replayed = True
+                      , ticks = written <> new
+                      , upTo = rows <> t.due <> [newRow]
+                      }
+
+    -- The act where it counts (R-O1): at the time claimed for it, held to the
+    -- last row's and the clock's, unless its step writes to the official
+    -- record there or at the clock, and then at the clock. An act that the
+    -- rules give no answer for at the clock is not known to write there, so
+    -- it still counts at the time claimed (a contract can refuse to say what
+    -- follows a deadline that the act in fact met); but a replay that ran out
+    -- of time says nothing about the rules.
+    placed rows rep0 tx ev = do
+      let reported = maybe tx (clampReported (lastRow rows).at tx) p.claimedAt
+      atClock <- tried rows rep0 tx ev tx
+      if reported == tx || either (== outOfTime l.timeBound) (.commits) atClock
+        then pure atClock
+        else tried rows rep0 tx ev reported <&> \ case
+          Right t | t.commits -> atClock
+          atClaim -> atClaim
+
+    tried rows rep0 tx ev time = dueRows l inst rows rep0 tx time >>= \ case
+      Left f -> pure (Left f)
+      Right due -> replay l.evalConfig l.timeBound dep (rows <> due) (Just (ev, time)) <&> \ case
+        Left f -> Left f
+        Right rep -> case rep.outcome of
+          Nothing -> Left (Undecided "the replay returned no outcome for the act")
+          Just outcome -> Right MkTried {due, time, outcome, commits = length outcome.official > length rep.headOfficial}
 
     -- The act must read back from its own line as itself, or the line
     -- says something the proposal did not.
@@ -262,8 +294,10 @@ appendIf l inst p = attempt 0 []
 
     -- R-O4's opt-in (b): the per-cell version, the count of recorded
     -- entries of each versioned cell, must not have moved since the head
-    -- the proposer decided against.
-    strictCheck written rows rep1
+    -- the proposer decided against. It is held to the rows that were there:
+    -- the ticks that go in with the act moved nothing the proposer could
+    -- have read.
+    strictCheck written rows rep0
       | not p.strict = pure Nothing
       | otherwise = case p.decidedAgainst of
           Nothing -> pure (Just (Refused "a strict proposal names the head it decided against" headNo written))
@@ -277,7 +311,7 @@ appendIf l inst p = attempt 0 []
                   let moved = [ (c, before, now')
                               | c <- dep.versionedCells
                               , let before = officialCount c then'.headOfficial
-                                    now' = officialCount c rep1.headOfficial
+                                    now' = officialCount c rep0.headOfficial
                               , before /= now' ]
                   in case moved of
                     [] -> Nothing
@@ -286,11 +320,24 @@ appendIf l inst p = attempt 0 []
                            | (c, b, a) <- moved ]) headNo written)
       where headNo = length rows
 
--- | Append every tick that is due, oldest deadline first (§3.4, WPO1): read
--- the head's marking, and while the clock is past a deadline it can read,
--- append the tick past that deadline through the same compare-and-append
--- as any act. 'Left' is 'NotFound' or 'Unknown'; the ticks that the call
--- wrote are listed on 'Right', and on an 'Unknown' that follows some.
+-- | An act replayed at one time: the ticks that go in before it, what it
+-- did, and whether its step wrote to the official record.
+data Tried = MkTried
+  { due     :: ![Row]
+  , time    :: !Rational
+  , outcome :: !EventOutcome
+  , commits :: !Bool
+  }
+
+-- | Append every tick that is due, oldest deadline first (§3.4, WPO1), with
+-- no act after them: the deadlines the clock has passed, through the same
+-- compare-and-append as any act. 'Left' is 'NotFound' or 'Unknown'; the
+-- ticks that the call wrote are listed on 'Right', and on an 'Unknown' that
+-- follows some.
+--
+-- No route of the service calls it. A tick says that nothing was done in
+-- time, and an act reported after it can no longer say otherwise, so a
+-- caller that only looks should not write one.
 appendDueTicks :: Ledger -> Instance -> IO (Either Result [Row])
 appendDueTicks l inst = go (0 :: Int) []
   where
@@ -300,59 +347,66 @@ appendDueTicks l inst = go (0 :: Int) []
           [] -> pure (Left NotFound)
           rows -> do
             now <- l.clock
-            dueTicks l inst rows now >>= \ case
-              TicksLost new -> go (n + 1) (written <> new)
-              TicksFailed why new -> pure (Left (Unknown why (written <> new)))
-              TicksDone _ new -> pure (Right (written <> new))
+            let unknown f = pure (Left (Unknown (failureText f) written))
+            replay l.evalConfig l.timeBound inst.deploymentOf rows Nothing >>= \ case
+              Left f -> unknown f
+              Right rep0 -> dueRows l inst rows rep0 (nextTxTime (Just (lastRow rows).txTime) now) now >>= \ case
+                Left f -> unknown f
+                Right due -> appendRows l inst due >>= \ case
+                  (new, True) -> pure (Right (written <> new))
+                  (new, False) -> go (n + 1) (written <> new)
 
--- | Each outcome of the tick loop says which ticks it appended, oldest
--- first, for the ticks that were appended stay appended whichever way the
--- loop ends.
-data TickStep
-  = TicksDone ![Row] ![Row]
-    -- ^ the rows with the ticks appended, and the ticks
-  | TicksLost ![Row]
-    -- ^ another appender won; re-read. The ticks appended before it did
-  | TicksFailed !Text ![Row]
-    -- ^ why, and the ticks appended before it
+-- | Append these rows, each at its own number, and stop at the first that
+-- another appender got in before: the ones that went in, and whether all did.
+appendRows :: Ledger -> Instance -> [Row] -> IO ([Row], Bool)
+appendRows l inst = go []
+  where
+    go acc [] = pure (reverse acc, True)
+    go acc (r : rest) = l.store.appendRow (instanceKey inst) r.seqNo r >>= \ case
+      Left _ -> pure (reverse acc, False)
+      Right () -> go (r : acc) rest
 
--- | The tick loop over rows already read. Each tick is stamped just past
--- its deadline, as 'L4.Lts.WhatIf.tickPast' does (the machine expires on a
--- stamp strictly past the deadline), but never past the clock, and held to
--- 'L4.Lts.WhatIf.confirmTick': a tick that reveals no expiry is not
--- appended. Bounded, so a deadline that the tick does not consume cannot
--- loop.
-dueTicks :: Ledger -> Instance -> [Row] -> Rational -> IO TickStep
-dueTicks l inst rows0 now = go (16 :: Int) rows0 []
+-- | The ticks that are due before an instant, worked out over rows already
+-- read and their replay, and not written. Each is stamped just past its
+-- deadline, as 'L4.Lts.WhatIf.tickPast' does (the machine expires on a
+-- stamp strictly past the deadline), but never past the instant, and held to
+-- 'L4.Lts.WhatIf.confirmTick': a tick that reveals no expiry is not one.
+--
+-- All of them, however many: an act that was replayed after some of them
+-- alone would be told of the others itself, and be kept as the breach that
+-- they are. A tick that leaves the deadlines as they were would go on for
+-- ever, and is a failure.
+dueRows :: Ledger -> Instance -> [Row] -> Replayed -> Rational -> Rational -> IO (Either Failure [Row])
+dueRows l inst rows0 rep0 tx limit = go rows0 rep0 []
   where
     dep = inst.deploymentOf
-    go 0 rows acc = pure (TicksDone rows (reverse acc))
-    go k rows acc = replay l.evalConfig l.timeBound dep rows Nothing >>= \ case
-      Left f -> pure (TicksFailed (failureText f) (reverse acc))
-      Right rep -> case [ dt | dt@(d, _) <- rep.headDeadlines, d < now ] of
-        [] -> pure (TicksDone rows (reverse acc))
-        ((_, past) : _) -> do
-          let prev = lastRow rows
-              stamp = max prev.at (min past now)
-              tx = nextTxTime (Just prev.txTime) now
-          replay l.evalConfig l.timeBound dep rows (Just (TickEvent, stamp)) >>= \ case
-            Left f -> pure (TicksFailed ("the tick at " <> either id id (renderStamp stamp) <> " could not be appended: " <> failureText f) (reverse acc))
-            Right rep2 -> case rep2.outcome of
-              Nothing -> pure (TicksFailed "the replay returned no outcome for the tick" (reverse acc))
-              Just o -> do
-                let tickRow = MkRow
-                      { seqNo = length rows + 1
-                      , event = TickEvent
-                      , at = stamp
-                      , txTime = tx
-                      , verdict = o.verdict
-                      , decidedAgainst = Nothing
-                      , idempotencyKey = Nothing
-                      , ruleVersion = dep.deploymentVersion
-                      }
-                l.store.appendRow (instanceKey inst) tickRow.seqNo tickRow >>= \ case
-                  Left _ -> pure (TicksLost (reverse acc))
-                  Right () -> go (k - 1) (rows <> [tickRow]) (tickRow : acc)
+    go rows rep acc = case [ dt | dt@(d, _) <- rep.headDeadlines, d < limit ] of
+      [] -> pure (Right (reverse acc))
+      ((d, past) : _) -> do
+        let stamp = max (lastRow rows).at (min past limit)
+        replay l.evalConfig l.timeBound dep rows (Just (TickEvent, stamp)) >>= \ case
+          Left f | f == outOfTime l.timeBound -> pure (Left f)
+                 | otherwise -> pure (Left (Undecided ("the tick at " <> either id id (renderStamp stamp) <> " could not be appended: " <> failureText f)))
+          Right rep2 -> case rep2.outcome of
+            Nothing -> pure (Left (Undecided "the replay returned no outcome for the tick"))
+            Just o -> do
+              let tickRow = MkRow
+                    { seqNo = length rows + 1
+                    , event = TickEvent
+                    , at = stamp
+                    , txTime = tx
+                    , verdict = o.verdict
+                    , decidedAgainst = Nothing
+                    , idempotencyKey = Nothing
+                    , ruleVersion = dep.deploymentVersion
+                    , claimedAt = Nothing
+                    }
+                  rows' = rows <> [tickRow]
+              replay l.evalConfig l.timeBound dep rows' Nothing >>= \ case
+                Left f -> pure (Left (Undecided (failureText f)))
+                Right rep'
+                  | rep'.headDeadlines == rep.headDeadlines -> pure (Left (Undecided ("the clock was moved past the deadline at " <> either id id (renderStamp d) <> ", and the contract still waits for it")))
+                  | otherwise -> go rows' rep' (tickRow : acc)
 
 -- | What may be done now (§3.3): advisory, stamped with the head it was
 -- computed at.
@@ -364,6 +418,8 @@ data LedgerPosition = MkLedgerPosition
   , nextDeadline :: !(Maybe Rational)
   , terminal     :: !Bool
   , ledgerAtHead :: ![Text]
+  , history      :: ![Row]
+    -- ^ the rows it was worked out from, for "L4.Ledger.Late"
   }
 
 -- | The position query over the rows: the enabled set at the head, with the
@@ -384,6 +440,7 @@ positionOf l inst = l.store.readRows (instanceKey inst) >>= \ case
         , nextDeadline = fst <$> listToMaybe r.headDeadlines
         , terminal = r.headTerminal
         , ledgerAtHead = r.headLedger
+        , history = rows
         }
 
 lastRow :: [Row] -> Row

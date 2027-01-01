@@ -168,6 +168,7 @@ library
     L4.EvaluateLazy.Trace
     L4.Ledger.Append
     L4.Ledger.Calendar
+    L4.Ledger.Late
     L4.Ledger.Offer
     L4.Ledger.Replay
     L4.Ledger.Row

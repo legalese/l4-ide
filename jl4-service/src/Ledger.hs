@@ -25,12 +25,15 @@
 --   (@Unknown@), a limit stopped the request, the ledger's slots are all
 --   taken, the store could not be reached. A 503 is "not applied", as the
 --   app-wide limiter's own 503 is (D-O10), and a retry with the same
---   idempotency key is always safe. "Not applied" means the act: tick rows
---   that were due are appended first and survive a refusal, a conflict or
---   an @Unknown@, and those replies list them under @ticks@, as an applied
---   one does. A caller that reads only @applied@ does not learn that the
---   instance's head moved; @ticks@ says so, and so does @head@ on a
---   refusal or a conflict, which is the head past them.
+--   idempotency key is always safe. Nothing else was written either, unless
+--   the request lost a race: a tick row that it had appended before another
+--   appender won stays, and the reply lists it under @ticks@, as an applied
+--   one lists its own.
+-- * __Said, and easy to miss__: a report that counts later than the time
+--   claimed for it, because another row was already there. It is applied
+--   like any other, and the reply's @late@, and the position's, say how the
+--   contract would stand had it counted when claimed (legalese/l4-ide#1631).
+--   Nobody is told who does not read it.
 -- * __Silent, if the caller lets it be__: a 503 from a limit that fell
 --   after the row was written. The reply cannot tell, and says so; the
 --   retry with the same key then reads the row back, as done. A proposer
@@ -57,7 +60,7 @@ module Ledger
   , runLimited
   , rowJson
   , resultReply
-  , positionReply
+  , positionNow
   , timeJson
   , storeFields
   ) where
@@ -73,6 +76,7 @@ import Types
 
 import Control.Concurrent.MVar (withMVar)
 import Control.Concurrent.STM (readTVarIO)
+import Control.DeepSeq (NFData)
 import Control.Exception (IOException, catches)
 import qualified Control.Exception as Exception
 import Control.Monad.IO.Class (liftIO)
@@ -91,12 +95,14 @@ import Data.Ratio (denominator, numerator)
 import qualified Data.Set as Set
 import Data.Text (Text)
 import qualified Data.Text as Text
+import GHC.Generics (Generic)
 import Network.HTTP.Types (HeaderName)
 import Servant
 import System.FilePath (takeBaseName, takeExtension)
 
 import L4.API.VirtualFS (extractImportNames, moduleNameToProjectUri)
 import L4.Ledger.Append
+import L4.Ledger.Late
 import L4.Ledger.Replay (Commit (..), Deployment (..))
 import L4.Ledger.Row
 import L4.Ledger.Store (LedgerStore (..))
@@ -206,17 +212,24 @@ proposeEventHandler deployIdText instanceIdText req = do
         , idempotencyKey = req.idempotencyKey
         , strict = req.strict
         }
-  reply <- runLimited ldg \ o -> resultReply <$> appendIf (ledgerOf ldg o) inst proposal
+  reply <- runMarked ldg inst \ o -> do
+    r <- appendIf (ledgerOf ldg o) inst proposal
+    pure (resultReply r, lateReport r)
   answer reply
 
 positionHandler :: Text -> Text -> AppM Aeson.Value
 positionHandler deployIdText instanceIdText = do
   (ldg, dep) <- resolveDeployment deployIdText
   inst <- instanceFor dep instanceIdText
-  reply <- runLimited ldg \ o -> do
-    now <- ldg.clock
-    positionReply inst now <$> positionOf (ledgerOf ldg o) inst
-  answer reply
+  positionNow ldg inst >>= answer
+
+-- | The position now, with the mark of a contract that has late reports: what
+-- the route and the MCP tool both give.
+positionNow :: LedgerService -> Instance -> AppM LedgerReply
+positionNow ldg inst = runMarked ldg inst \ o -> do
+  now <- ldg.clock
+  p <- positionOf (ledgerOf ldg o) inst
+  pure (positionReply inst now p, either (const Nothing) (\ q -> lateContract q.history) p)
 
 -- | The position, as the route and the MCP tool both say it: advisory,
 -- stamped with its head (§3.3).
@@ -348,29 +361,56 @@ ledgerOver ldg st = MkLedger
 -- ('EvalLimits.withThreadLimits'), the reply forced inside them. Every
 -- reply carries which store answered, and the in-memory store's warning.
 runLimited :: LedgerService -> (OpenedStore -> IO LedgerReply) -> AppM LedgerReply
-runLimited ldg act = liftIO do
+runLimited ldg act = runReply ldg (\ o -> (, Nothing) <$> act o) (\ _ -> pure Aeson.Null)
+
+-- | 'runLimited', with the mark of late reports ('LateQuestion') added to
+-- the reply where there is one to work out.
+--
+-- It is worked out after the rest, in the same slot, under limits of its
+-- own. By then the event is a row, and a reply that failed for the mark
+-- would tell its proposer that it may not be; so whatever stops the mark is
+-- said in the mark.
+runMarked :: LedgerService -> Instance -> (OpenedStore -> IO (LedgerReply, Maybe LateQuestion)) -> AppM LedgerReply
+runMarked ldg inst act = runReply ldg act \ q -> do
+  let unworked why = MkLateMark (NotWorkedOut why) (NotWorkedOut why)
+  worked <- trySync (withThreadLimits ldg.timeoutSec ldg.memoryMb
+    (lateMark ldg.evalConfig (ldg.timeoutSec * 1_000_000) inst.deploymentOf (rowsAsked q)))
+  pure $ lateJson q case worked of
+    Right (Right (mark, _)) -> mark
+    Right (Left (hit, _)) -> unworked (limitText ldg hit)
+    Left e -> unworked (Text.pack (Exception.displayException e))
+
+runReply :: LedgerService -> (OpenedStore -> IO (LedgerReply, Maybe LateQuestion)) -> (LateQuestion -> IO Aeson.Value) -> AppM LedgerReply
+runReply ldg act markOf = liftIO do
   withOpenedStore ldg pure >>= \ case
     Left why -> pure (MkLedgerReply 503 (notApplied why))
     Right o -> do
-      slot <- withLedgerSlot ldg (withThreadLimits ldg.timeoutSec ldg.memoryMb (forced <$> guarded (act o)))
+      slot <- withLedgerSlot ldg do
+        first' <- withThreadLimits ldg.timeoutSec ldg.memoryMb (forced <$> guarded (act o))
+        case first' of
+          Right ((code, b, Just q), _) -> (\ mark -> Right (code, withField b ("late" .= mark))) <$> markOf q
+          Right ((code, b, Nothing), _) -> pure (Right (code, b))
+          Left (hit, _) -> pure (Left hit)
       pure $ withStore o case slot of
         Nothing -> MkLedgerReply 503 (notApplied ("all " <> showT ldg.slotCount <> " of the ledger's evaluation slots are taken; ask again"))
-        Just (Left (hit, _)) -> MkLedgerReply 503 (notApplied (limitText hit) `withField` ("retry" .= retryText))
-        Just (Right ((code, b), _)) -> MkLedgerReply code b
+        Just (Left hit) -> MkLedgerReply 503 (notApplied (limitText ldg hit) `withField` ("retry" .= retryText))
+        Just (Right (code, b)) -> MkLedgerReply code b
   where
-    forced r = (r.status, r.body)
-    limitText = \ case
-      TimeLimitHit -> "the request did not finish within the ledger's time limit of " <> showT ldg.timeoutSec <> " s (--eval-timeout)"
-      AllocationLimitHit -> "the request allocated more than the ledger's limit of " <> showT ldg.memoryMb <> " MB (--ledger-max-eval-memory-mb)"
+    forced (r, q) = (r.status, r.body, q)
     retryText :: Text
     retryText = "if the limit fell after the row was written, the same idempotency key reads it back; if before, the retry appends it"
     -- a store that fails, or a file that cannot be read, is a reply, not a
     -- dropped connection; nothing asynchronous is caught here, so the
     -- limits still stop the request
     guarded io = io `catches`
-      [ Exception.Handler \ (LedgerStoreError why) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> why)))
-      , Exception.Handler \ (e :: IOException) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> Text.pack (show e))))
+      [ Exception.Handler \ (LedgerStoreError why) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> why)), Nothing)
+      , Exception.Handler \ (e :: IOException) -> pure (MkLedgerReply 503 (notApplied ("the ledger store failed: " <> Text.pack (show e))), Nothing)
       ]
+
+limitText :: LedgerService -> LimitHit -> Text
+limitText ldg = \ case
+  TimeLimitHit -> "the request did not finish within the ledger's time limit of " <> showT ldg.timeoutSec <> " s (--eval-timeout)"
+  AllocationLimitHit -> "the request allocated more than the ledger's limit of " <> showT ldg.memoryMb <> " MB (--ledger-max-eval-memory-mb)"
 
 withStore :: OpenedStore -> LedgerReply -> LedgerReply
 withStore o r = MkLedgerReply {status = r.status, body = foldl withField r.body (storeFields o)}
@@ -444,6 +484,45 @@ resultReply = \ case
     [ "result" .= ("not found" :: Text), "applied" .= False
     , "because" .= ("the ledger holds no such instance; an instance is created by POST /deployments/{id}/instances, never by an append or a read" :: Text) ])
 
+-- | Late reports to be marked: the one that this request kept, with the rows
+-- up to it, or all of a contract's.
+data LateQuestion
+  = LateReport !Row ![Row]
+  | LateContract ![Row]
+  deriving stock (Generic)
+  deriving anyclass NFData
+
+lateReport :: Result -> Maybe LateQuestion
+lateReport = \ case
+  Appended {row, upTo} | any ((== row.seqNo) . (.seqNo)) (lateRows upTo) -> Just (LateReport row upTo)
+  _ -> Nothing
+
+lateContract :: [Row] -> Maybe LateQuestion
+lateContract rows
+  | null (lateRows rows) = Nothing
+  | otherwise = Just (LateContract rows)
+
+rowsAsked :: LateQuestion -> [Row]
+rowsAsked = \ case
+  LateReport _ rows -> rows
+  LateContract rows -> rows
+
+-- | The mark as a reply carries it: when the report says it happened and when
+-- it counts, or that for each late row of the contract, and how the contract
+-- stands both ways.
+lateJson :: LateQuestion -> LateMark -> Aeson.Value
+lateJson q mark = Aeson.object (which <> ["stands" .= standsJson mark.stands, "ifCountedWhenClaimed" .= standsJson mark.ifCountedWhenClaimed])
+  where
+    which = case q of
+      LateReport r _ -> times r
+      LateContract rows -> ["rows" .= [ Aeson.object (("seq" .= r.seqNo) : times r) | r <- lateRows rows ]]
+    times r = ["claimedAt" .= fmap timeJson r.claimedAt, "countedAt" .= timeJson r.at]
+    standsJson = \ case
+      StandsFulfilled -> Aeson.object ["standing" .= ("fulfilled" :: Text)]
+      StandsBreached who -> Aeson.object ["standing" .= ("in breach" :: Text), "parties" .= who]
+      StandsOpen -> Aeson.object ["standing" .= ("open" :: Text)]
+      NotWorkedOut why -> Aeson.object ["standing" .= ("not worked out" :: Text), "because" .= why]
+
 notApplied :: Text -> Aeson.Value
 notApplied why = Aeson.object ["result" .= ("not applied" :: Text), "applied" .= False, "because" .= why]
 
@@ -467,6 +546,7 @@ rowJson r = Aeson.object
   , "decidedAgainst" .= r.decidedAgainst
   , "idempotencyKey" .= r.idempotencyKey
   , "ruleVersion" .= r.ruleVersion
+  , "claimedAt" .= fmap timeJson r.claimedAt
   ]
 
 -- | A time on the contract clock: a JSON number when it has an exact

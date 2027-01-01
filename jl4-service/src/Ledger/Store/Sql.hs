@@ -33,6 +33,7 @@ module Ledger.Store.Sql
   , sqlStore
   , sqlInstances
   , retryTransient
+  , addClaimedAt
     -- * The statements
   , tableName
   , columnNames
@@ -48,7 +49,7 @@ module Ledger.Store.Sql
   ) where
 
 import Control.Concurrent (threadDelay)
-import Control.Exception (Exception, throwIO)
+import Control.Exception (Exception, throwIO, try)
 import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -133,6 +134,26 @@ retryTransient what act = go (0 :: Int)
         | otherwise -> throwIO (LedgerStoreError ("could not " <> what <> " after " <> Text.pack (show attempts) <> " tries: " <> why))
       Left (Fatal why) -> throwIO (LedgerStoreError ("could not " <> what <> ": " <> why))
 
+-- | Give a table made before rows kept the time claimed its @claimed_at@
+-- column, empty on the rows it holds. Nothing else of the table changes, and
+-- a program from before goes on reading and writing it: its statements name
+-- their columns, and the one it does not know may be empty.
+--
+-- The engine's query is asked first, and again if the column could not be
+-- added, because two processes may open one store at once and only one of
+-- them can add it. Parameter: a query that counts the table's columns of
+-- that name.
+addClaimedAt :: SqlSession -> Text -> IO ()
+addClaimedAt s countSql = there >>= \ case
+  True -> pure ()
+  False -> try (retryTransient "add the column claimed_at to the ledger table" (s.execute ("ALTER TABLE " <> tableName <> " ADD COLUMN claimed_at TEXT") [])) >>= \ case
+    Right _ -> pure ()
+    Left (failure :: LedgerStoreError) -> there >>= \ added -> if added then pure () else throwIO failure
+  where
+    there = retryTransient "look for the column claimed_at" (s.query countSql []) >>= \ case
+      [[SqlInt n]] -> pure (n > 0)
+      other -> throwIO (LedgerStoreError ("the count of the columns named claimed_at read as " <> showT other))
+
 ----------------------------------------------------------------------------
 -- Statements
 ----------------------------------------------------------------------------
@@ -147,7 +168,8 @@ columnNames =
   , "event_kind", "party", "action"
   , "at", "tx_time"
   , "verdict_kind", "verdict_detail"
-  , "decided_against", "idempotency_key", "rule_version" ]
+  , "decided_against", "idempotency_key", "rule_version"
+  , "claimed_at" ]
 
 -- | Insert the row as @seq@ iff the head is the given one, and do nothing on
 -- a key the table already holds: the primary key, or the instance's
@@ -215,7 +237,8 @@ rowValues k n r =
     <> verdictValues r.verdict
     <> [ maybe SqlNull (SqlInt . fromIntegral) r.decidedAgainst
        , maybe SqlNull SqlText r.idempotencyKey
-       , SqlText r.ruleVersion ]
+       , SqlText r.ruleVersion
+       , maybe SqlNull (SqlText . encodeTime) r.claimedAt ]
   where
     eventValues = \ case
       OpeningEvent c -> [SqlText "opening", SqlNull, SqlText c]
@@ -230,7 +253,7 @@ rowValues k n r =
 -- | A row from 'selectRowsSql''s columns, or why it is not one.
 rowFromValues :: [SqlValue] -> Either Text Row
 rowFromValues vs = case vs of
-  [SqlInt n, kind, party, action, SqlText at', SqlText tx, SqlText vKind, vDetail, decided, key, SqlText rv] -> do
+  [SqlInt n, kind, party, action, SqlText at', SqlText tx, SqlText vKind, vDetail, decided, key, SqlText rv, claimed] -> do
     ev <- event kind party action
     atTime <- decodeTime at'
     txTime' <- decodeTime tx
@@ -243,6 +266,10 @@ rowFromValues vs = case vs of
       SqlNull -> Right Nothing
       SqlText t -> Right (Just t)
       other -> Left ("idempotency_key is " <> showT other)
+    claimed' <- case claimed of
+      SqlNull -> Right Nothing
+      SqlText t -> Just <$> decodeTime t
+      other -> Left ("claimed_at is " <> showT other)
     Right MkRow
       { seqNo = fromIntegral n
       , event = ev
@@ -252,6 +279,7 @@ rowFromValues vs = case vs of
       , decidedAgainst = decided'
       , idempotencyKey = key'
       , ruleVersion = rv
+      , claimedAt = claimed'
       }
   _ -> Left ("not a ledger row: " <> showT vs)
   where

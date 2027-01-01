@@ -20,7 +20,7 @@ module Ledger.Store.Sqlite
   ) where
 
 import Control.Concurrent.MVar (newMVar, withMVar, modifyMVar_)
-import Control.Exception (Handler (..), catches)
+import Control.Exception (Handler (..), catches, onException)
 import Data.Int (Int64)
 import Data.Text (Text)
 import qualified Data.Text as Text
@@ -57,6 +57,7 @@ sqliteDdl =
       , "  decided_against INTEGER,"
       , "  idempotency_key TEXT,"
       , "  rule_version    TEXT    NOT NULL,"
+      , "  claimed_at      TEXT,"
       , "  PRIMARY KEY (deployment, instance, seq),"
       , "  UNIQUE (deployment, instance, idempotency_key),"
       , "  CHECK ((event_kind = 'act'     AND party IS NOT NULL AND action IS NOT NULL)"
@@ -66,7 +67,8 @@ sqliteDdl =
   ]
 
 -- | The store in the given directory (the service's store path), created
--- with its table if absent, and how to close it.
+-- with its table if absent, and how to close it. A file from before rows
+-- kept the time claimed gains the column ('addClaimedAt').
 openSqliteStore :: FilePath -> IO (LedgerStore, IO ())
 openSqliteStore dir = (\ (st, _, close) -> (st, close)) <$> openSqliteLedger dir
 
@@ -76,6 +78,7 @@ openSqliteLedger :: FilePath -> IO (LedgerStore, Text -> IO [Text], IO ())
 openSqliteLedger dir = do
   createDirectoryIfMissing True dir
   (session, close) <- openSqliteSession sqliteDdl (dir </> ledgerFileName)
+  addClaimedAt session ("SELECT COUNT(*) FROM pragma_table_info('" <> tableName <> "') WHERE name = 'claimed_at'") `onException` close
   pure (sqlStore session, sqlInstances session, close)
 
 -- | A session on one connection to a sqlite file, with the given DDL run

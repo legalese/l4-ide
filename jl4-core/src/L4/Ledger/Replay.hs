@@ -34,6 +34,8 @@ module L4.Ledger.Replay
   , replay
   , replayOpening
   , positionAt
+  , standingAt
+  , outOfTime
   , liftEvents
   , traceModule
   , blockingErrors
@@ -49,6 +51,7 @@ import qualified Base.Map as Map
 import qualified Base.Text as Text
 import System.Timeout (timeout)
 import Control.Exception (evaluate)
+import Data.Functor ((<&>))
 
 import L4.API.VirtualFS (checkWithImports, vfsFromList)
 import L4.Evaluate.Ledger (LedgerEvent, LedgerEvent' (..), LedgerStore, LedgerStore' (..), Path, droppedMark, skipped)
@@ -59,7 +62,7 @@ import L4.EvaluateLazy.DeonticStep (DeonticStep)
 import L4.Import.Resolution (ResolvedImport (..), TypeCheckWithDepsResult (..), extractImportNames)
 import L4.Ledger.Calendar (calendarRefusal, dayReadBy)
 import L4.Ledger.Row
-import L4.Lts.List (TraceReport, reportFrom)
+import L4.Lts.List (Standing, TraceReport, reportFrom, standingOf)
 import L4.Lts.Marking (Blame (..), contextOf)
 import L4.Lts.WhatIf
 import L4.Print (prettyLayout)
@@ -261,6 +264,19 @@ positionAt cfg bound dep rows =
       Right c -> enabledSet c.rigRows c.rowsTrace >>= \ case
         Nothing -> pure (Left (Undecided "the replay of the rows produced no result"))
         Just es -> pure (Right (es, reportFrom c.rowsTrace es))
+
+-- | How the contract stands after these events, the opening first, and what
+-- they wrote to the official record. No act is tried, so it costs one replay
+-- where 'positionAt' costs one for each candidate.
+standingAt :: EvalConfig -> Int -> Deployment -> [(RowEvent, Rational)] -> IO (Either Failure (Standing, [Text]))
+standingAt cfg bound dep evs =
+  bounded bound case check cfg dep evs Nothing of
+    Left f -> pure (Left f)
+    Right mk -> mk >>= \ case
+      Left f -> pure (Left f)
+      Right c -> position c.rigRows c.rowsTrace <&> \ case
+        Nothing -> Left (Undecided "the replay of the rows produced no result")
+        Just pos -> Right (standingOf pos.posResult, officialLines pos.posResult.ledger)
 
 -- | The rows' events as the type checker resolved them: the @#TRACE@'s
 -- event expressions, in order (the opening is the directive itself, not an
@@ -520,5 +536,6 @@ bounded micros act = fromMaybe (Left (outOfTime micros)) <$> timeout micros (act
 boundedLazy :: Int -> IO (Either Failure a) -> IO (Either Failure a)
 boundedLazy micros act = fromMaybe (Left (outOfTime micros)) <$> timeout micros act
 
+-- | The answer of a replay that ran past the bound.
 outOfTime :: Int -> Failure
 outOfTime micros = Undecided ("the evaluator did not answer within " <> Text.pack (show micros) <> " microseconds")

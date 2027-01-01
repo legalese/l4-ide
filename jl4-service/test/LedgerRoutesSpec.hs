@@ -89,6 +89,7 @@ spec = do
     guardSpec dinner
     restartSpec dinner
     limitSpec dinner
+  lateReportSpec
   importedRuleSpec
   refusingGuardSpec
   partyGivenSpec
@@ -402,17 +403,113 @@ protocolSpec dinner = describe "the dinner protocol of §6, over HTTP, against t
         (_, p) <- position s "dinner" "evening"
         int "head" p `shouldBe` Just 3
 
-  it "lists the tick that a refused proposal followed: an instance at head 2 past its deadline, given an act that is not the contract's, answers 422 at head 3, and the tick is a row" do
+  it "writes no tick for a proposal it refuses: an instance at head 2 past its deadline, given an act that is not the contract's, answers 422 and stays at head 2" do
     withStoreDir "ledger-routes-late-refusal" \ dir -> do
       clk <- newIORef 0
       withService dir clk [("dinner", dinner)] \ s -> do
         _ <- at s 64800 (create s "dinner" "evening-late")
         _ <- at s 65100 (propose s "dinner" "evening-late" "l2" check)
         (code, r) <- at s 75700 (propose s "dinner" "evening-late" "l3" "`Alice sings`")
-        (code, str "result" r, field "applied" r, int "head" r) `shouldBe` (422, Just "refused", Just (Aeson.Bool False), Just 3)
-        tickRows r `shouldBe` [(Just 3, Just (Aeson.Number 75601))]
+        (code, str "result" r, field "applied" r, int "head" r) `shouldBe` (422, Just "refused", Just (Aeson.Bool False), Just 2)
+        field "ticks" r `shouldBe` Just (Aeson.toJSON ([] :: [Int]))
         (_, p) <- position s "dinner" "evening-late"
-        (int "head" p, field "terminal" p) `shouldBe` (Just 3, Just (Aeson.Bool True))
+        (int "head" p, field "terminal" p) `shouldBe` (Just 2, Just (Aeson.Bool False))
+        -- the act that is kept writes it
+        (_, k) <- at s 75700 (propose s "dinner" "evening-late" "l4" done)
+        (tickRows k, int "seq" k) `shouldBe` ([(Just 3, Just (Aeson.Number 75601))], Just 4)
+
+----------------------------------------------------------------------------
+-- An act that is reported after it was done (legalese/l4-ide#1631)
+----------------------------------------------------------------------------
+
+lateReportSpec :: Spec
+lateReportSpec = describe "an act reported after it was done (legalese/l4-ide#1631)" do
+  small <- runIO loadSmallContracts
+  let -- create an instance with the clock at 0, and send each act at its time
+      run s contract acts = do
+        (made, _) <- at s 0 (request s "POST" "/deployments/small/instances"
+          (Just (Aeson.object ["instance" Aeson..= ("i" :: Text), "contract" Aeson..= (contract :: Text)])))
+        made `shouldBe` 201
+        mapM (tell s) acts
+      tell s (claimed, told, party, action) = at s told (request s "POST" "/deployments/small/instances/i/events"
+        (Just (Aeson.object (
+          [ "party" Aeson..= (party :: Text), "action" Aeson..= (action :: Text)
+          , "idempotencyKey" Aeson..= (party <> action <> Text.pack (show told)) ]
+          <> [ "claimedAt" Aeson..= (c :: Int) | Just c <- [claimed] ]))))
+      verdictOf (code, v) = (code, field "row" v >>= field "verdict", tickRows v, field "late" v)
+      discharging = Aeson.object ["kind" Aeson..= ("discharging" :: Text)]
+      advancing = Aeson.object ["kind" Aeson..= ("advancing" :: Text)]
+      withSmall act = withStoreDir "ledger-routes-late" \ dir -> do
+        clk <- newIORef 0
+        withService dir clk [("small", small)] act
+
+  it "is no breach if it was done in time: Ann must buy within 4, buys on 1, and it is reported on 7" do
+    withSmall \ s -> do
+      [r] <- run s "duty" [(Just 1, 7, "Ann", "buy")]
+      verdictOf r `shouldBe` (200, Just discharging, [], Nothing)
+      fmap (\ row -> (field "at" row, field "txTime" row, field "claimedAt" row)) (field "row" (snd r))
+        `shouldBe` Just (Just (Aeson.Number 1), Just (Aeson.Number 7), Just (Aeson.Number 1))
+      (_, p) <- position s "small" "i"
+      (field "terminal" p, field "late" p) `shouldBe` (Just (Aeson.Bool True), Nothing)
+
+  it "is a breach if it was one: a ban broken on 1 and reported on 70 leaves the payment owed, and one broken on 0 and reported on 9 is Ann's breach and not Bob's" do
+    withSmall \ s -> do
+      [r] <- run s "banremedy" [(Just 1, 70, "Ann", "leave")]
+      verdictOf r `shouldBe` (200, Just advancing, [], Nothing)
+      (_, p) <- position s "small" "i"
+      (field "terminal" p, field "nextDeadline" p, field "deadlinePassed" p)
+        `shouldBe` (Just (Aeson.Bool False), Just (Aeson.Number 4), Just (Aeson.Bool True))
+    withSmall \ s -> do
+      [r] <- run s "ban" [(Just 0, 9, "Ann", "leave")]
+      verdictOf r `shouldBe` (200, Just (Aeson.object ["kind" Aeson..= ("breaching" :: Text), "party" Aeson..= ("Ann" :: Text)]), [], Nothing)
+
+  it "says so, in the reply and in every position after it, where another row came first: Ann buys on 2, Bob pays on 7, and her purchase is reported on 8" do
+    withSmall \ s -> do
+      [bob, ann] <- run s "`buy and pay`" [(Nothing, 7, "Bob", "pay 10"), (Just 2, 8, "Ann", "buy")]
+      (tickRows (snd bob), field "late" (snd bob)) `shouldBe` ([(Just 2, Just (Aeson.Number 6))], Nothing)
+      let times = ["claimedAt" Aeson..= (2 :: Int), "countedAt" Aeson..= (7 :: Int)]
+          standings =
+            [ "stands" Aeson..= Aeson.object ["standing" Aeson..= ("in breach" :: Text), "parties" Aeson..= ["Ann" :: Text]]
+            , "ifCountedWhenClaimed" Aeson..= Aeson.object ["standing" Aeson..= ("fulfilled" :: Text)] ]
+          inPosition = Just (Aeson.object (("rows" Aeson..= [Aeson.object (("seq" Aeson..= (4 :: Int)) : times)]) : standings))
+      (fst ann, int "seq" (snd ann), field "late" (snd ann)) `shouldBe` (200, Just 4, Just (Aeson.object (times <> standings)))
+      (_, p) <- position s "small" "i"
+      field "late" p `shouldBe` inPosition
+      -- the same report again gives the row again, and the mark is the position's to give
+      again <- tell s (Just 2, 8, "Ann", "buy")
+      (fst again, int "seq" (snd again), field "late" (snd again)) `shouldBe` (200, Just 4, Nothing)
+      -- a later event, in time by itself, has no mark of its own
+      bobAgain <- tell s (Nothing, 9, "Bob", "pay 10")
+      field "late" (snd bobAgain) `shouldBe` Nothing
+      (_, p') <- position s "small" "i"
+      field "late" p' `shouldBe` inPosition
+      -- an agent reads the same
+      (_, listed) <- request s "POST" "/deployments/small/.mcp" (Just (Aeson.object
+        [ "jsonrpc" Aeson..= ("2.0" :: Text), "id" Aeson..= (1 :: Int), "method" Aeson..= ("tools/call" :: Text)
+        , "params" Aeson..= Aeson.object ["name" Aeson..= ("what-may-I-do-now" :: Text), "arguments" Aeson..= Aeson.object ["instance" Aeson..= ("i" :: Text)]] ]))
+      Text.isInfixOf "ifCountedWhenClaimed" (Text.pack (show listed)) `shouldBe` True
+
+  it "keeps the event and says why where the other standing cannot be worked out" do
+    withSmall \ s -> do
+      [_, r] <- run s "`silent ban`" [(Nothing, 12, "Bob", "pay 10"), (Just 3, 13, "Ann", "leave")]
+      (fst r, field "applied" (snd r)) `shouldBe` (200, Just (Aeson.Bool True))
+      let other = field "late" (snd r) >>= field "ifCountedWhenClaimed"
+      (other >>= str "standing") `shouldBe` Just "not worked out"
+      (other >>= str "because") `shouldSatisfy` maybe False ("the text does not say what follows" `Text.isInfixOf`)
+
+-- | The small contracts that the library's own tests run.
+loadSmallContracts :: IO (Map FilePath Text)
+loadSmallContracts = do
+  root <- getCurrentDirectory >>= findRoot
+  src <- Text.IO.readFile (root </> path)
+  pure (Map.fromList [("late-reports.l4", src)])
+  where
+    path = "jl4/examples/explore/ledger/late-reports.l4"
+    findRoot d = do
+      found <- doesFileExist (d </> path)
+      if found then pure d
+      else if takeDirectory d == d then fail ("LedgerRoutesSpec: the repository root (" <> path <> ") was not found above the working directory")
+      else findRoot (takeDirectory d)
 
 ----------------------------------------------------------------------------
 -- A deployment with instances (R-O5)

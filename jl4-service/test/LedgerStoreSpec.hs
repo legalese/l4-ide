@@ -28,6 +28,7 @@ import Control.Concurrent (getNumCapabilities, setNumCapabilities, threadDelay)
 import Control.Concurrent.Async (mapConcurrently)
 import Control.Exception (bracket)
 import Control.Monad (forM, forM_, when)
+import Data.Int (Int64)
 import Data.IORef (IORef, atomicModifyIORef', newIORef, readIORef, writeIORef)
 import Data.List (sort)
 import Data.Ratio ((%))
@@ -98,6 +99,7 @@ spec = do
       concurrencyItem 8 dinner
       idempotencyItem dinner
   liveSpec dinner
+  olderStoreSpec
   scriptedSpec
   configSpec
 
@@ -343,7 +345,7 @@ storeContract = describe "the store's contract (§3.7)" do
 plainRow :: SeqNo -> Text -> Row
 plainRow n tag = MkRow
   { seqNo = n, event = TickEvent, at = 0, txTime = 0, verdict = VAdvancing
-  , decidedAgainst = Nothing, idempotencyKey = Just tag, ruleVersion = "t" }
+  , decidedAgainst = Nothing, idempotencyKey = Just tag, ruleVersion = "t", claimedAt = Nothing }
 
 -- | Rows numbered from 1, with distinct idempotency keys, and times that
 -- have no exact decimal or no float, or are larger than 64 bits.
@@ -368,9 +370,10 @@ instance Arbitrary RowList where
       decided <- oneof [pure Nothing, Just <$> chooseInt (1, 100)]
       key <- oneof [pure Nothing, Just . (<> ("#" <> Text.pack (show i))) <$> text]
       rv <- text
+      claimed <- oneof [pure Nothing, Just <$> time]
       pure MkRow
         { seqNo = i, event = ev, at = atTime, txTime = tx, verdict = v
-        , decidedAgainst = decided, idempotencyKey = key, ruleVersion = rv }
+        , decidedAgainst = decided, idempotencyKey = key, ruleVersion = rv, claimedAt = claimed }
     where
       -- Postgres's TEXT holds no NUL, so the ledger's texts never do
       text = Text.pack . filter (/= '\0') <$> arbitrary
@@ -389,6 +392,81 @@ sqlStoreContract = describe "the SQL stores' backstops" do
     st.appendRow k 2 (plainRow 2 "same") >>= (`shouldBe` Left 1)
     st.appendRow k 2 (plainRow 2 "other") >>= (`shouldBe` Right ())
     st.appendRow k {instanceName = "keys elsewhere"} 1 (plainRow 1 "same") >>= (`shouldBe` Right ())
+
+----------------------------------------------------------------------------
+-- A store from before rows kept the time claimed
+----------------------------------------------------------------------------
+
+-- | The statements are those of the service before the column @claimed_at@
+-- (legalese/l4-ide#1631), written out: what an older program does to a store.
+olderStoreSpec :: Spec
+olderStoreSpec = describe "a SQLite store from before rows kept the time claimed" do
+  let k = MkInstanceKey {deployment = "d", instanceName = "old"}
+      rowAt n tag = (plainRow n tag) {event = ActEvent "Ann" "buy", at = fromIntegral n}
+      reported n tag = MkRow
+        { seqNo = n, event = ActEvent "Ann" "buy", at = 5, txTime = 9, verdict = VAdvancing, decidedAgainst = Nothing
+        , idempotencyKey = Just tag, ruleVersion = "t", claimedAt = Just (1 % 3) }
+  it "gains the column when it is opened, its rows with nothing claimed, and the older program still reads and writes it" do
+    withStoreDir "ledger-older" \ dir -> do
+      createDirectoryIfMissing True dir
+      bracket (openSqliteSession [olderTable] (dir </> ledgerFileName)) snd \ (s, _) ->
+        forM_ [1, 2] \ n -> olderInsert s k (rowAt n (Text.pack (show n))) >>= (`shouldBe` Right 1)
+      bracket (openSqliteStore dir) snd \ (st, _) -> do
+        st.readRows k >>= (`shouldBe` [rowAt 1 "1", rowAt 2 "2"])
+        st.appendRow k 3 (reported 3 "3") >>= (`shouldBe` Right ())
+        st.readRows k >>= (`shouldBe` [rowAt 1 "1", rowAt 2 "2", reported 3 "3"])
+      -- the older program again: its table statement, its insert, its read
+      bracket (openSqliteSession [olderTable] (dir </> ledgerFileName)) snd \ (s, _) -> do
+        olderInsert s k (rowAt 4 "4") >>= (`shouldBe` Right 1)
+        fmap length <$> olderSelect s k >>= (`shouldBe` Right 4)
+      -- and this one after it, which finds the column there
+      bracket (openSqliteStore dir) snd \ (st, _) ->
+        st.readRows k >>= (`shouldBe` [rowAt 1 "1", rowAt 2 "2", reported 3 "3", rowAt 4 "4"])
+
+  it "gains the column once when two open it together" do
+    withStoreDir "ledger-older-race" \ dir -> do
+      createDirectoryIfMissing True dir
+      bracket (openSqliteSession [olderTable] (dir </> ledgerFileName)) snd \ (s, _) ->
+        olderInsert s k (rowAt 1 "1") >>= (`shouldBe` Right 1)
+      results <- mapConcurrently (\ i -> bracket (openSqliteStore dir) snd \ (st, _) -> (i,) <$> st.readRows k) [1 .. 8 :: Int]
+      map snd results `shouldBe` replicate 8 [rowAt 1 "1"]
+
+olderTable :: Text
+olderTable = Text.unlines
+  [ "CREATE TABLE IF NOT EXISTS ledger_rows ("
+  , "  deployment      TEXT    NOT NULL,"
+  , "  instance        TEXT    NOT NULL,"
+  , "  seq             INTEGER NOT NULL CHECK (seq >= 1),"
+  , "  event_kind      TEXT    NOT NULL CHECK (event_kind IN ('opening', 'act', 'tick')),"
+  , "  party           TEXT,"
+  , "  action          TEXT,"
+  , "  at              TEXT    NOT NULL,"
+  , "  tx_time         TEXT    NOT NULL,"
+  , "  verdict_kind    TEXT    NOT NULL CHECK (verdict_kind IN ('discharging', 'breaching', 'advancing', 'passed over')),"
+  , "  verdict_detail  TEXT,"
+  , "  decided_against INTEGER,"
+  , "  idempotency_key TEXT,"
+  , "  rule_version    TEXT    NOT NULL,"
+  , "  PRIMARY KEY (deployment, instance, seq),"
+  , "  UNIQUE (deployment, instance, idempotency_key),"
+  , "  CHECK ((event_kind = 'act'     AND party IS NOT NULL AND action IS NOT NULL)"
+  , "      OR (event_kind = 'opening' AND party IS NULL     AND action IS NOT NULL)"
+  , "      OR (event_kind = 'tick'    AND party IS NULL     AND action IS NULL))"
+  , ")" ]
+
+olderInsert :: SqlSession -> InstanceKey -> Row -> IO (Either SqlFailure Int64)
+olderInsert s k r = s.execute
+  (Text.unlines
+    [ "INSERT INTO ledger_rows (deployment, instance, seq, event_kind, party, action, at, tx_time, verdict_kind, verdict_detail, decided_against, idempotency_key, rule_version)"
+    , "SELECT CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS BIGINT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS TEXT), CAST(? AS BIGINT), CAST(? AS TEXT), CAST(? AS TEXT)"
+    , "WHERE (SELECT COALESCE(MAX(seq), 0) FROM ledger_rows WHERE deployment = ? AND instance = ?) = ?"
+    , "ON CONFLICT DO NOTHING" ])
+  (take 13 (rowValues k r.seqNo r) <> [SqlText k.deployment, SqlText k.instanceName, SqlInt (fromIntegral (r.seqNo - 1))])
+
+olderSelect :: SqlSession -> InstanceKey -> IO (Either SqlFailure [[SqlValue]])
+olderSelect s k = s.query
+  "SELECT seq, event_kind, party, action, at, tx_time, verdict_kind, verdict_detail, decided_against, idempotency_key, rule_version FROM ledger_rows WHERE deployment = ? AND instance = ? ORDER BY seq"
+  [SqlText k.deployment, SqlText k.instanceName]
 
 ----------------------------------------------------------------------------
 -- §8 Concurrency
