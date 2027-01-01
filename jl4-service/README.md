@@ -653,6 +653,12 @@ Returns a `RenderAsLadderInfo` — `{"verDocId": …, "funDecl": {"name", "param
 where `body` is the `And`/`Or`/`Not`/`Implies`/`UBoolVar`/`App` tree the IDE's ladder
 renderer consumes.
 
+A rule can hold a condition that evaluation can only refuse at: a `REFUSE "…"`, or the name of a rule that always refuses.
+It is drawn as a box like the others, but it is not a question: L4 takes no answer for it.
+`funDecl` then has a `refusals` list, one entry for each such box, with the box's `name.unique` and the reason L4 refuses with: `[{"unique": 12, "reason": "not modelled"}]`.
+The field is absent when there is none.
+A call with inputs of a rule that always refuses is not in the list.
+
 For a rule that cannot refuse, this is **the same value** that every `query-plan` 200 already returns in its `ladder` field.
 Both read one memoised structure per function, so the GET adds no information the POST did not already expose.
 A rule that may refuse is the one difference: `query-plan` declines it, as described under [Query Planning](#query-planning), and this route draws it, so the GET gives a picture that the POST does not.

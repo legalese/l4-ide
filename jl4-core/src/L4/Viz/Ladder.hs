@@ -387,7 +387,9 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
   -- input as the GIVEN does (or is @_@), is drawn as it always was.
   when (readsThrough && VizExpr.irExceeds Transform.clauseGroupLadderBudget vizBody) $
     throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
+  refusing <- use #refusingAtoms
   pure $ MkFunDecl vid funName (paramNamesFromGivens givenSig appArgs) vizBody
+    [VizExpr.MkLeafRefusal leaf why | (leaf, why) <- Map.toList refusing]
   where
     paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [VizExpr.Name]
     paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =

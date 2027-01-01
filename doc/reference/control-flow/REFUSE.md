@@ -251,6 +251,8 @@ Each place that plans says it in its own way:
 
 - The decision service answers `/query-plan` with `400`, a body whose `"kind"` is `"declined"`, the `"rule"`, its `"reasons"`, and the sentence under `"error"`, also when the request carries an answer for every input.
   Only the plan is declined: the route that serves a rule's ladder diagram goes on drawing it.
+  In the diagram a `REFUSE`, or the name of a rule that always refuses, is a box that cannot be answered, and its reason is sent with it.
+  Once the answers given lead evaluation to that box, the diagram gives no verdict.
   A rule beside it that cannot refuse is planned as usual.
 - The editor's decision graph and the web editor draw the rule, give it no verdict, count no questions, and show `no answer`, with the sentence written under the bar.
 - The REPL's `:queryplan` prints the sentence.

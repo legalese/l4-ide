@@ -8,6 +8,7 @@ module L4.Viz.VizExpr
     RenderAsLadderInfo(..)
   , VersionedDocId(..)
   , FunDecl(..)
+  , LeafRefusal(..)
   , IRExpr(..)
   , MemberPhrase(..)
   , irExceeds
@@ -26,7 +27,7 @@ module L4.Viz.VizExpr
 import Base
 import qualified Data.Aeson as Aeson
 import qualified Data.Aeson.Types as Aeson
-import Data.Aeson ((.=), (.:), (.:?))
+import Data.Aeson ((.!=), (.=), (.:), (.:?))
 import qualified Data.Map.Strict as Map
 
 -- | Versioned document identifier.
@@ -77,17 +78,42 @@ data FunDecl = MkFunDecl
   , fnName :: Name
   , params :: [Name]
   , body   :: IRExpr
+  , refusals :: [LeafRefusal]
+    -- ^ The leaves of 'body', and of the expansions in it, that evaluation can
+    -- only refuse at, each once. Left off the wire when there are none, so a
+    -- drawing without one is what it always was. A field of the decision and not
+    -- of the leaf: a leaf is rebuilt field by field wherever a drawing is copied
+    -- or renamed, and a list beside the tree is untouched by that.
   }
   deriving stock (Show, Eq, Generic)
 
+-- | A leaf that evaluation can only refuse at: a @REFUSE@, or the bare name of a
+-- rule that always refuses. It is named by its @name.unique@, which every box of
+-- the leaf has in this drawing. (Not by its @atomId@, which is renamed when a
+-- drawing is served under another name.)
+data LeafRefusal = MkLeafRefusal
+  { unique :: Unique
+  , reason :: Text
+    -- ^ what evaluation says when it refuses there
+  }
+  deriving stock (Show, Eq, Generic)
+
+instance Aeson.ToJSON LeafRefusal where
+  toJSON r = Aeson.object ["unique" .= r.unique, "reason" .= r.reason]
+instance Aeson.FromJSON LeafRefusal where
+  parseJSON = Aeson.withObject "LeafRefusal" $ \o ->
+    MkLeafRefusal <$> o .: "unique" <*> o .: "reason"
+
 instance Aeson.ToJSON FunDecl where
-  toJSON f = Aeson.object
+  toJSON f = Aeson.object $
     [ "$type" .= ("FunDecl" :: Text), "id" .= f.id
     , "name" .= f.fnName, "params" .= f.params, "body" .= f.body
     ]
+      <> ["refusals" .= f.refusals | not (null f.refusals)]
 instance Aeson.FromJSON FunDecl where
   parseJSON = Aeson.withObject "FunDecl" $ \o ->
     MkFunDecl <$> o .: "id" <*> o .: "name" <*> o .: "params" <*> o .: "body"
+      <*> o .:? "refusals" .!= []
 
 -- | InertContext indicates whether an Inert element is inside an AND or OR chain.
 data InertContext = InertAnd | InertOr

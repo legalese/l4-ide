@@ -335,7 +335,8 @@ data VizState = MkVizState
   , refusingAtoms :: IntMap Text
   -- ^ Leaf id -> the reason it refuses with, for a leaf evaluation can only ever
   -- refuse at: a @REFUSE@, or a bare reference to a definition that always
-  -- refuses. The query plan never asks one (R7).
+  -- refuses. The query plan never asks one (R7), and the drawing names them
+  -- ('V.refusals'), so that no viewer does either.
   }
   deriving stock (Generic)
 
@@ -748,12 +749,14 @@ translateDecide asWritten@(MkDecide _ (MkTypeSig _ givenSig _) (MkAppForm _ funR
     -- drawn as it always was.
     when (readsThrough && V.irExceeds Transform.clauseGroupLadderBudget vizBody) $
       throwError (ClauseGroupTooLarge Transform.clauseGroupLadderBudget)
+    refusing <- use #refusingAtoms
     pure $ V.MkFunDecl
       vid
       -- didn't want a backtick'd name in the header
       funName
       (paramNamesFromGivens givenSig appArgs)
       vizBody
+      [V.MkLeafRefusal leaf why | (leaf, why) <- Map.toList refusing]
       where
         paramNamesFromGivens :: GivenSig Resolved -> [Resolved] -> [V.Name]
         paramNamesFromGivens (MkGivenSig _ optionallyTypedNames) args =
