@@ -228,7 +228,7 @@ safetyOf src = case checkWithImports emptyVFS src of
         decides = foldTopLevelDecides (: []) modul
         input = MkSafetyInput
           { siMissingRanges =
-              [ rg | e@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternMatchesMissing _)) _) <- r.tcdErrors
+              [ rg | e@(TC.MkCheckErrorWithContext (TC.CheckWarning TC.PatternMatchesMissing {}) _) <- r.tcdErrors
                    , Just rg <- [rangeOf e] ]
           , siClauseMatrixRanges =
               [ rg | e@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternClausesMissing {})) _) <- r.tcdErrors

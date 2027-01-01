@@ -21,6 +21,9 @@ import qualified LSP.Core.Shake as Shake
 import qualified LSP.L4.Rules as Rules
 import Language.LSP.Protocol.Types (normalizedFilePathToUri)
 
+import L4.EvaluateLazy (EvalConfig (..))
+import L4.Limits (Limits)
+
 import L4.Cli.Common
 
 ----------------------------------------------------------------------------
@@ -30,6 +33,7 @@ import L4.Cli.Common
 data CheckOptions = CheckOptions
   { checkFile     :: FilePath
   , checkJsonOut  :: Bool
+  , checkLimits   :: Limits
   , checkFixedNow :: FixedNowOpt
   }
 
@@ -37,6 +41,7 @@ checkOptionsParser :: Parser CheckOptions
 checkOptionsParser = CheckOptions
   <$> strArgument (metavar "FILE" <> help "Path to the .l4 file to typecheck")
   <*> switch (long "json" <> help "Emit a JSON envelope instead of human text")
+  <*> limitsOption
   <*> fixedNowParser
 
 ----------------------------------------------------------------------------
@@ -45,7 +50,7 @@ checkOptionsParser = CheckOptions
 
 checkCmd :: CheckOptions -> IO ()
 checkCmd opts = do
-  evalConfig <- makeEvalConfig opts.checkFixedNow
+  evalConfig <- (\c -> c { limits = opts.checkLimits }) <$> makeEvalConfig opts.checkFixedNow
   (errs, diags, mTc) <- runOneshotWithDiagnostics evalConfig opts.checkFile \nfp -> do
     let uri = normalizedFilePathToUri nfp
     _ <- Shake.addVirtualFileFromFS nfp

@@ -477,6 +477,9 @@ runEvalTraceFixture = fixtureDir </> "run-evaltrace.l4"
 runEvalTraceImporterFixture :: FilePath
 runEvalTraceImporterFixture = fixtureDir </> "run-evaltrace-importer.l4"
 
+veryLargeFixture :: FilePath
+veryLargeFixture = fixtureDir </> "very-large-rules.l4"
+
 cleanFixture, evalFixture, errorFixture, garbageFixture :: FilePath
 cleanFixture   = fixtureDir </> "clean.l4"
 evalFixture    = fixtureDir </> "eval.l4"
@@ -1072,6 +1075,45 @@ spec bin = do
     it "returns ok=false in JSON on a typecheck error" $ do
       env <- jsonEnvelope bin ["check", errorFixture, "--json"]
       objField env "ok" `shouldBe` Just (Bool False)
+
+    it "--max-memory sets how much is listed and how deep a rule goes" $ do
+      let listed serr = length (filter ("WHEN " `isPrefixOf`) (map (dropWhile (== ' ')) (lines serr)))
+          clauses serr = length (filter ("DECIDE `months between`" `isPrefixOf`) (map (dropWhile (== ' ')) (lines serr)))
+      -- eleven months are missing in each of two CONSIDERs
+      Output code _ usual <- runL4 bin ["check", veryLargeFixture]
+      code `shouldBe` ExitSuccess
+      listed usual `shouldBe` 22
+      usual `shouldNotSatisfy` ("The list stops" `isInfixOf`)
+      clauses usual `shouldBe` 0
+      Output _ _ little <- runL4 bin ["check", veryLargeFixture, "--max-memory", "10"]
+      listed little `shouldBe` 8
+      length (filter ("The list stops at 4 branches. There are more." `isInfixOf`) (lines little)) `shouldBe` 2
+      Output _ _ one <- runL4 bin ["check", veryLargeFixture, "--max-memory", "1"]
+      one `shouldSatisfy` ("The list stops at 1 branch. There are more." `isInfixOf`)
+      Output _ _ much <- runL4 bin ["check", veryLargeFixture, "--max-memory", "2000"]
+      clauses much `shouldSatisfy` (> 64)
+      -- ten thousand calls deep
+      Output deep answer _ <- runL4 bin ["run", veryLargeFixture]
+      deep `shouldBe` ExitSuccess
+      answer `shouldSatisfy` ("10000" `isInfixOf`)
+      forM_ [("run", ExitFailure 1), ("trace", ExitSuccess)] \ (verb, exit) -> do
+        Output shallow sout serr <- runL4 bin [verb, veryLargeFixture, "--max-memory", "2"]
+        shallow `shouldBe` exit
+        (sout <> serr) `shouldSatisfy` ("Recursion depth of 4000" `isInfixOf`)
+      -- JL4_MAX_FRAME_DEPTH wins over the option
+      Output _ sout serr <- runL4WithEnvExtra [("JL4_MAX_FRAME_DEPTH", "300")] bin ["run", veryLargeFixture, "--max-memory", "2"]
+      (sout <> serr) `shouldSatisfy` ("Recursion depth of 300 " `isInfixOf`)
+
+    it "--max-memory holds for each case of l4 batch" $
+      withSystemTempDirectory "l4-max-memory" \ dir -> do
+        let cases = dir </> "cases.json"
+        writeFile cases "[{\"n\": 3000}]"
+        Output code sout _ <- runL4 bin ["batch", veryLargeFixture, "--inputs", cases]
+        code `shouldBe` ExitSuccess
+        sout `shouldSatisfy` ("\"result\":3000" `isInfixOf`)
+        Output little answer _ <- runL4 bin ["batch", veryLargeFixture, "--inputs", cases, "--max-memory", "1"]
+        little `shouldBe` ExitFailure 1
+        answer `shouldSatisfy` ("Recursion depth of 2000" `isInfixOf`)
 
     it "fails on unparseable garbage input" $ do
       Output code _ _ <- runL4 bin ["check", garbageFixture]

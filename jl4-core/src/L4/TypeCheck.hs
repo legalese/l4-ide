@@ -94,6 +94,7 @@ import Base
 import qualified Base.Map as Map
 import qualified Base.Text as Text
 import L4.Annotation
+import L4.Limits (Limits (..), usualLimits)
 import L4.Names
 import L4.Parser.ResolveAnnotation (pickDesc)
 import L4.Parser.SrcSpan (prettySrcRange, prettySrcRangeM, SrcRange (..), zeroSrcPos)
@@ -144,7 +145,8 @@ mkInitialCheckState substitution =
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
 mkInitialCheckEnv moduleUri environment entityInfo =
   MkCheckEnv
-    { environment
+    { limits = usualLimits
+    , environment
     , entityInfo
     , errorContext = None
     , functionTypeSigs = Map.empty
@@ -770,7 +772,7 @@ settleOneClause m = do
     -- 'checkConsider' runs under the 'WhileCheckingExpression' context of its
     -- own CONSIDER, so the mark is on the node at the head of the context.
     isOneClauseMissing = \ case
-      MkCheckErrorWithContext (CheckWarning (PatternMatchesMissing _)) (WhileCheckingExpression (Consider a _ _) _)
+      MkCheckErrorWithContext (CheckWarning PatternMatchesMissing {}) (WhileCheckingExpression (Consider a _ _) _)
         | Just (PmConsider g _ _) <- view annPmSynthetic a -> g.clauseCount == 1
       _ -> False
 
@@ -1147,6 +1149,7 @@ checkClauseMatrix dec dHead =
                     subst <- use #substitution
                     pure ((gplate @(Type' Resolved) %~ substituteInfVars subst) rpat)
           resolvedDecls <- asks (Map.elems . (.declareDeclarations))
+          limits <- asks (.limits)
           let families = constructorFamilies resolvedDecls
               byNewName = traverse sequence rpatssM >>= newNameCatchAll matrix
               -- A clause the analysis cannot count is left out, and one it
@@ -1156,7 +1159,7 @@ checkClauseMatrix dec dHead =
               missingRows = do
                 rpatss <- traverse sequence rpatssM
                 rowsM <- traverse (coverageRow ei families colScruts colTypes) rpatss
-                uncoveredRows families (length colScruts) (any isNothing rowsM) (catMaybes rowsM)
+                uncoveredRows limits families (length colScruts) (any isNothing rowsM) (catMaybes rowsM)
               withWaitUntils rows =
                 rows <> maybe [] (map (nameOpenColumns matrix) . (`missingWaitUntils` rows)) (traverse sequence rpatssM)
               warnMissing rows = case (rows, hullRange matrix) of
@@ -1567,6 +1570,16 @@ andWaitUntil :: [Branch Resolved] -> [BranchLhs Resolved] -> [BranchLhs Resolved
 andWaitUntil rbranches missing =
   missing <> [ When emptyAnno p | [p] <- missingWaitUntils [ branchRow lhs | MkBranch _ lhs _ <- rbranches ] (map branchRow missing) ]
 
+-- | The warning about the missing branches of a CONSIDER with these branches,
+-- if there are any: as many as 'maxMissingBranches' allows.
+warnMissingBranches :: [Branch Resolved] -> [BranchLhs Resolved] -> Check ()
+warnMissingBranches rbranches missing = do
+  most <- asks (.limits.maxMissingBranches)
+  let (listed, more) = splitAt most (andWaitUntil rbranches (take most missing))
+      stopped = not (null more) || not (null (drop most missing))
+  unless (null listed) do
+    addWarning $ PatternMatchesMissing (most <$ guard stopped) listed
+
 -- | Warns about a CONSIDER of an event's party, or of its action, that is the
 -- whole body of the branch that names them, @WHEN EVENT party action time THEN
 -- CONSIDER party …@, and has no branch that matches anything. That branch
@@ -1581,7 +1594,7 @@ warnWaitUntilPart (MkBranch _ _ written) = \ case
     , Just part <- List.lookup (getUnique r) [(getUnique party, neverMatchesPartyRef), (getUnique action, neverMatchesActRef)]
     , not (any (any matchesPart . branchRow) [ lhs | MkBranch _ lhs _ <- inner ])
     -> errorContext (WhileCheckingExpression written) do
-         addWarning (PatternMatchesMissing [When emptyAnno (PatApp emptyAnno part [])])
+         addWarning (PatternMatchesMissing Nothing [When emptyAnno (PatApp emptyAnno part [])])
   _ -> pure ()
   where
     matchesPart = \ case
@@ -1635,7 +1648,7 @@ constructorFamilies decls =
 --
 -- Two tiers. The first analyses every row and lists every gap exactly. When
 -- that list would be longer than 'maxMissingClauses' at any level, or take
--- more than 'clauseMatrixFuel' steps, or meet a constructor it cannot
+-- more than 'maxClauseSteps' steps, or meet a constructor it cannot
 -- enumerate below a number or a piece of text, the second tier re-analyses
 -- the rows WITHOUT a number or a piece of text (Maranget's own witness for
 -- a column whose values cannot all be named, applied at every such column
@@ -1659,13 +1672,13 @@ constructorFamilies decls =
 -- constructors are unknown, an arity that disagrees with the declaration,
 -- more than 'maxMissingClauses' rows at any level (each intermediate row
 -- yields at least one final row, so the final list would be longer still),
--- or more than 'clauseMatrixFuel' steps.
-uncoveredRows :: Map Unique [(Resolved, Int)] -> Int -> Bool -> [[CoveragePattern]] -> Maybe [[CoveragePattern]]
-uncoveredRows families n leftOut rows0 =
+-- or more than 'maxClauseSteps' steps.
+uncoveredRows :: Limits -> Map Unique [(Resolved, Int)] -> Int -> Bool -> [[CoveragePattern]] -> Maybe [[CoveragePattern]]
+uncoveredRows limits families n leftOut rows0 =
       (guard (not leftOut) *> run rows0)
   <|> (guard (leftOut || any (any hasLit) rows0) *> run (filter (not . any hasLit) rows0))
   where
-    run rows = evalStateT (go n rows) clauseMatrixFuel
+    run rows = evalStateT (go n rows) limits.maxClauseSteps
 
     hasLit = \ case
       CovLit {}   -> True
@@ -1682,7 +1695,7 @@ uncoveredRows families n leftOut rows0 =
       lift (guard (fuel > 0))
       put (fuel - 1)
       result <- uncoveredStep m rows
-      lift (guard (length result <= maxMissingClauses))
+      lift (guard (length result <= limits.maxMissingClauses))
       pure result
 
     uncoveredStep :: Int -> [[CoveragePattern]] -> StateT Int Maybe [[CoveragePattern]]
@@ -1733,21 +1746,15 @@ uncoveredRows families n leftOut rows0 =
       CovWild : rest -> Just rest
       _ -> Nothing
 
--- | More missing clauses than this and the warning is suppressed rather
--- than printing pages of clauses (the same limit, 64, as unstable's
--- @maxMissingSuggestions@).
-maxMissingClauses :: Int
-maxMissingClauses = 64
-
 -- | Whether every value a row matches is matched by one of the rows above
 -- it ('specialiseTo': the rows above, specialised to the row, leave nothing
 -- uncovered). 'Nothing' when 'uncoveredRows' gives up. When it answers only
 -- through its coarse tier, an empty answer still means covered, since the
 -- rows that tier keeps are a subset of the rows above.
-coveredBy :: Map Unique [(Resolved, Int)] -> [[CoveragePattern]] -> [CoveragePattern] -> Maybe Bool
-coveredBy families above row =
+coveredBy :: Limits -> Map Unique [(Resolved, Int)] -> [[CoveragePattern]] -> [CoveragePattern] -> Maybe Bool
+coveredBy limits families above row =
   let (n, rows) = specialiseTo row above
-  in null <$> uncoveredRows families n False rows
+  in null <$> uncoveredRows limits families n False rows
 
 -- | The rows that can match some value a given row matches, restricted to
 -- the positions that row leaves open (Maranget's specialisation, one
@@ -1772,10 +1779,6 @@ specialiseTo = go 0
       CovLit k' _ : rest | k == k' -> Just rest
       CovWild : rest -> Just rest
       _ -> Nothing
-
--- | Recursion steps 'uncoveredRows' may take before it gives up, per tier.
-clauseMatrixFuel :: Int
-clauseMatrixFuel = 10000
 
 -- | We allow the following cases:
 --
@@ -3117,7 +3120,7 @@ inActionPattern = (/= NotInActionPattern) <$> asks (.actionPatternPos)
 -- @WHEN LEFT Basic@ over @EITHER Tier Tier@ was told @WHEN LEFT Gold@, and
 -- through the clauses' engine nothing. When the
 -- clauses' engine gives up on such a CONSIDER, as it does past
--- 'maxMissingClauses' rows or 'clauseMatrixFuel' steps, main's own analysis
+-- 'maxMissingClauses' rows or 'maxClauseSteps' steps, main's own analysis
 -- reads it instead, so that it still warns (assumed, not ruled,
 -- 2026-10-10). A CONSIDER generated from
 -- clauses keeps the routing above: its missing branches are the group's,
@@ -3187,7 +3190,6 @@ considerWithoutLiterals generated leftToClauseMatrix te rbranches = do
   resolvedDecls <- asks (Map.elems . (.declareDeclarations))
   let (unreached, unmatched) = readBranches (constructorFamilies resolvedDecls) rbranches
       redundant = filter (`notElem` takingWaitUntil rbranches) unreached
-      missing = andWaitUntil rbranches (take maxMissingBranches unmatched)
 
   -- Skip pattern analysis warnings for primitive types (NUMBER, STRING, DATE)
   -- because the analysis is designed for algebraic data types with known constructors.
@@ -3196,8 +3198,8 @@ considerWithoutLiterals generated leftToClauseMatrix te rbranches = do
   resolvedTe <- applySubst te
   let isPrimitiveScrutinee = isPrimitiveType resolvedTe
 
-  unless (null missing || isPrimitiveScrutinee || leftToClauseMatrix) do
-    addWarning $ PatternMatchesMissing missing
+  unless (isPrimitiveScrutinee || leftToClauseMatrix) do
+    warnMissingBranches rbranches unmatched
   -- A generated CONSIDER has one WHEN and, unless it is in the last clause,
   -- an OTHERWISE that falls through to the next clause. Main's redundancy
   -- analysis flags that OTHERWISE when the WHEN's pattern is a new name
@@ -3235,6 +3237,7 @@ considerWithoutLiterals generated leftToClauseMatrix te rbranches = do
 considerWithLiterals :: Maybe (Check ()) -> Maybe PmSynthetic -> Bool -> Expr Resolved -> Type' Resolved -> [Branch Resolved] -> Check ()
 considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
   ei <- asks (.entityInfo)
+  limits <- asks (.limits)
   resolvedDecls <- asks (Map.elems . (.declareDeclarations))
   resolvedTe <- applySubst te
   -- The arms' nested types, resolved as far as the substitution goes, for
@@ -3255,8 +3258,8 @@ considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
       -- 'Nothing' when the analysis stands down or gives up
       uncovered = do
         rowsM <- sequence arms
-        uncoveredRows families 1 (any isNothing rowsM) [ [p] | Just p <- rowsM ]
-      missing = andWaitUntil rbranches (maybe [] (map missingArm) uncovered)
+        uncoveredRows limits families 1 (any isNothing rowsM) [ [p] | Just p <- rowsM ]
+      missing = maybe [] (map missingArm) uncovered
       missingArm = \ case
         [p] | not (isWildcard p) -> When emptyAnno (coverageToPattern p)
         _ -> Otherwise emptyAnno
@@ -3267,7 +3270,7 @@ considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
           , let above = take i rowsM
           , if isWildcard p
               then any (maybe False isWildcard) above
-              else coveredBy families [ [q] | Just q <- above ] [p] == Just True
+              else coveredBy limits families [ [q] | Just q <- above ] [p] == Just True
           ]
         Nothing -> []
       isWildcard = \ case
@@ -3276,8 +3279,8 @@ considerWithLiterals ifGivenUp generated leftToClauseMatrix re te rbranches = do
   case (uncovered, ifGivenUp) of
     (Nothing, Just instead) -> instead
     _ -> do
-      unless (null missing || leftToClauseMatrix) do
-        addWarning $ PatternMatchesMissing missing
+      unless leftToClauseMatrix do
+        warnMissingBranches rbranches missing
       unless (null redundant || isJust generated) do
         addWarning $ PatternMatchRedundant redundant
 
@@ -4138,12 +4141,6 @@ readBranches families branches = (unreached, concatMap (missingFrom constructors
     constructorsAt at c = fromMaybe (Map.findWithDefault [] at namedAt) (Map.lookup (getUnique c) families)
     namedAt = nubOrdOn (getUnique . fst) <$> Map.fromListWith (flip (<>))
       [ (t.part, [(t.constructor, t.fieldCount)]) | b <- branches, t <- branchTests b ]
-
--- | The most missing branches one CONSIDER is told of. A record of several
--- fields, each with several values, can leave open more than anyone would
--- write, and more than fit in memory. The warning says where its list stops.
-maxMissingBranches :: Int
-maxMissingBranches = 200
 
 -- | The branches that match the values of which this is known, where the first
 -- argument has the constructors a part can be. There are none where those are
@@ -6238,15 +6235,15 @@ prettyCheckWarning = \ case
     map (("  " <>) . prettyBranchAsWritten) b
     <> [ ""
     ]
-  PatternMatchesMissing b ->
+  PatternMatchesMissing stopsAt b ->
     [ "The following branches still need to be considered:"
     , "" ]
     <>
     map (("  " <>) . prettyMissingBranchLhs) b
     <> [ "" ]
     <> concat
-         [ [ "The list stops at " <> Text.textShow maxMissingBranches <> " branches. There can be more.", "" ]
-         | length b >= maxMissingBranches
+         [ [ "The list stops at " <> (if most == 1 then "1 branch" else Text.textShow most <> " branches") <> ". There are more.", "" ]
+         | Just most <- [stopsAt]
          ]
     <> waitUntilNote "branch" [ p | When _ p <- b ]
   PatternClausesMissing _ headName clauseCount rows ->

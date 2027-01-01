@@ -134,17 +134,17 @@ spec bin = describe "l4 lts" do
       code `shouldBe` ExitFailure 1
       sout `shouldSatisfy` ("More than 2000 obligations would be in force at once" `isInfixOf`)
 
-  it "--max-obligations sets how many may be in force, for l4 lts and l4 run" do
+  it "--max-memory sets how many may be in force, for l4 lts and l4 run" do
     -- at 7 there are ten
     forM_ ["lts", "run"] \ verb -> do
-      (_, few, _) <- l4 [verb, doublingFixture, "--max-obligations", "3"]
-      few `shouldSatisfy` ("More than 3 obligations would be in force at once" `isInfixOf`)
-      (_, enough, _) <- l4 [verb, doublingFixture, "--max-obligations", "50"]
-      enough `shouldNotSatisfy` ("More than 3 obligations" `isInfixOf`)
-      length (filter ("More than 50 obligations" `isInfixOf`) (lines enough)) `shouldBe` 1
-    (code, _, serr) <- l4 ["lts", doublingFixture, "--max-obligations", "0"]
+      (_, few, _) <- l4 [verb, doublingFixture, "--max-memory", "1"]
+      few `shouldSatisfy` ("More than 4 obligations would be in force at once" `isInfixOf`)
+      (_, enough, _) <- l4 [verb, doublingFixture, "--max-memory", "12"]
+      enough `shouldNotSatisfy` ("More than 4 obligations" `isInfixOf`)
+      length (filter ("More than 48 obligations would" `isInfixOf`) (lines enough)) `shouldBe` 1
+    (code, _, serr) <- l4 ["lts", doublingFixture, "--max-memory", "0"]
     code `shouldBe` ExitFailure 1
-    serr `shouldSatisfy` ("--max-obligations must be a whole number that is 1 or more, not 0" `isInfixOf`)
+    serr `shouldSatisfy` ("--max-memory must be a whole number of megabytes from 1 to 1048576, not 0" `isInfixOf`)
 
   it "reads the clock of a trace whose last stamp is a computed date, not as 0" do
     (code, sout, _) <- l4 ["lts", promissoryFixture]

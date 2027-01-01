@@ -55,10 +55,11 @@ done
 
 ## Options
 
-| Option             | What it does                                    |
-| ------------------ | ----------------------------------------------- |
-| `--json`           | prints `ok` and the messages as one JSON object |
-| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use        |
+| Option             | What it does                                                                                    |
+| ------------------ | ----------------------------------------------------------------------------------------------- |
+| `--json`           | prints `ok` and the messages as one JSON object                                                 |
+| `--max-memory MB`  | how large one rule may get, in memory (500); see [Very large rules](README.md#very-large-rules) |
+| `--fixed-now TIME` | sets the time that `NOW` and `TODAY` use                                                        |
 
 ## Exit status
 

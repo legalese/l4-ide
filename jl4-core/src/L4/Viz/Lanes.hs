@@ -62,7 +62,7 @@ missingCasesFrom :: [TC.CheckErrorWithContext] -> MissingCases
 missingCasesFrom diags = MkMissingCases
   { byConsider = Map.fromListWith (\ new old -> List.nub (old <> new))
       [ (r, map lhsText lhss)
-      | d@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternMatchesMissing lhss)) _) <- diags
+      | d@(TC.MkCheckErrorWithContext (TC.CheckWarning (TC.PatternMatchesMissing _ lhss)) _) <- diags
       , Just r <- [rangeOf d]
       ]
   , byClauseGroup = Map.fromListWith (\ new old -> List.nub (old <> new))

@@ -141,6 +141,7 @@ library
     L4.JsonSchema
     L4.TypeSynonym
     L4.Lexer
+    L4.Limits
     L4.Lts.Ahead
     L4.Lts.List
     L4.Lts.Marking

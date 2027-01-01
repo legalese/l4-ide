@@ -131,6 +131,8 @@ An enumeration declared in another file and brought in with `IMPORT` is not anal
 
 For a rule written as clauses, the check gives up without a warning when it would have to list more than 64 clauses, or needs more than 10,000 steps to find them. When the clauses match numbers or text, it does not fall silent at that limit, but gives a shorter, coarser list. A large `CONSIDER` still warns, and lists up to 200 of the missing branches.
 
+`l4 check rules.l4 --max-memory 2000` goes four times as far in each of these. See [Very large rules](../../tutorials/getting-started/l4-cli/README.md#very-large-rules).
+
 ### Where the check applies
 
 The check applies wherever the `CONSIDER` appears, in a rule's main body and equally inside `WHERE`- or `LET`-bound local definitions. Rules written as clauses are only recognised at the top level of a file or section.

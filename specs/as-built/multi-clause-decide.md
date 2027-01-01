@@ -163,13 +163,13 @@ This branch carries the code of `97cc781c9` and `38f0f6fb7`, with comments adapt
 Main's own CONSIDER analysis is not reused either: `normalizeRefinement` merges every disjunct into one constraint set (`jl4-core/src/L4/TypeCheck.hs:3050-3057`, with the union at `:3034`), which loses the row structure a group of several columns needs: traced by hand on `f TRUE TRUE` / `f FALSE FALSE`, it reports nothing missing (not run, since a `CONSIDER` has one scrutinee).
 Since 2027-01-01 that analysis is another one (`readBranches`): it keeps what is left over as separate cases instead of one constraint set, and keeps the parts of a value apart by where they are in it.
 Before, a constructor inside another of the same type was read as one and the same value: `WHEN Green FOLLOWED BY (Red FOLLOWED BY rest)` was called redundant after `WHEN Red FOLLOWED BY rest`, and a list read by its length, or a `MAYBE` of a `MAYBE`, could keep the check from ending.
-What this document measures of "main's own analysis" below is the earlier one. Which `CONSIDER` goes to which analysis, and that a missing `NOTHING`, `EMPTY`, `LEFT` or `RIGHT` is not asked for, are unchanged. Its list stops at 200 branches, and says so.
+What this document measures of "main's own analysis" below is the earlier one. Which `CONSIDER` goes to which analysis, and that a missing `NOTHING`, `EMPTY`, `LEFT` or `RIGHT` is not asked for, are unchanged. Its list stops at 200 branches, and says so. This limit and the two on clauses (64 rows, 10000 steps) are in `L4.Limits`, and `--max-memory` raises them together.
 
 Where it lives:
 
 - `jl4-core/src/L4/Syntax.hs`: `PmMatrixClause` and `PmMatrix` (`:478`, `:518`), the `pmMatrix` field of `Extension` (`:582`), `annPmMatrix` and `setPmMatrix` (`:666-670`).
 - `jl4-core/src/L4/Parser.hs:1159-1175`: `desugarPatternClauses` records the inputs and each clause's head range and patterns.
-- `jl4-core/src/L4/TypeCheck.hs`: `inferDecide` calls `checkClauseMatrix` after checking the body (`:692`); `checkClauseMatrix` (`:951`), `quietly` (`:1197`), `coverageRow` (`:1230`), `coveragePattern` (`:1270`), `constructorFamilies` (`:1333`), `uncoveredRows` (`:1397`), `maxMissingClauses` (`:1473`), `clauseMatrixFuel` (`:1511`); the message (`:4608`) and `prettyMissingClauseLhs` (`:4686`).
+- `jl4-core/src/L4/TypeCheck.hs`: `inferDecide` calls `checkClauseMatrix` after checking the body (`:692`); `checkClauseMatrix` (`:951`), `quietly` (`:1197`), `coverageRow` (`:1230`), `coveragePattern` (`:1270`), `constructorFamilies` (`:1333`), `uncoveredRows` (`:1397`), with its limits `maxMissingClauses` and `maxClauseSteps` in `jl4-core/src/L4/Limits.hs`; the message (`:4608`) and `prettyMissingClauseLhs` (`:4686`).
 - `jl4-core/src/L4/TypeCheck/Types.hs:143`: the warning `PatternClausesMissing`, whose range (`:311`) is the hull of the clause heads.
 
 Behaviour:
@@ -187,7 +187,7 @@ Each is fail-open: the check gives up with no warning, and no diagnostic says th
   A group whose every clause has a number or a piece of text in it is answered by the coarse tier below with the one all-names clause (`f (JUST 0)` alone suggests ``DECIDE `f` m IS``).
 - An `EXACTLY` the analysis cannot read: on an enumeration or `BOOLEAN` input, any `EXACTLY` other than a value of the input's type or the input's own name; on any input, an `EXACTLY` whose expression mentions the input itself; inside a pattern, the same by the type of the position, read off the pattern's annotation after the re-check's substitution, and an `EXACTLY` of a value it cannot name where that type is still an inference variable.
   On a number, text or date input or field, or one declared under another name for one (`DECLARE Age IS A NUMBER`; synonyms are expanded for the analysis, `expandSynonymsIn`, `:1312`), an `EXACTLY` of a value the analysis cannot name (`EXACTLY someConstant`, at the top of a clause or inside a pattern, as in `f (Box (EXACTLY zero))` / `f (Box n)`) leaves its clause out instead of stopping the group, and the group then gets the coarse list alone; see "Literal patterns" below.
-- More than 64 rows at any level of the analysis (`maxMissingClauses`), or more than 10000 steps (`clauseMatrixFuel`), in both tiers.
+- More than 64 rows at any level of the analysis (`maxMissingClauses`), or more than 10000 steps (`maxClauseSteps`), in both tiers.
 - A pattern that does not re-check against its `GIVEN` type.
 - There is no `@nonexhaustive`, so a group cannot be marked deliberately partial.
 - #185's DMN channel (`siClauseMatrixRanges`) is not carried: main has no DMN export.

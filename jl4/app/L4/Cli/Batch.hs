@@ -85,6 +85,7 @@ import L4.EvaluateLazy
   , prettyRefusal
   )
 import L4.Lexer (showStringLit)
+import L4.Limits (Limits)
 import L4.Print (extractConstructorFieldNames, prettyLayout)
 import L4.Syntax
   ( AppForm(..), Decide(..), Declare(..), Expr(App, Lit), Lit(StringLit), Module(..), Resolved, Section(..), TopDecl(Decide, Declare, Section)
@@ -115,6 +116,7 @@ data BatchOptions = BatchOptions
   , batchOutput         :: Maybe FilePath -- Nothing = stdout
   , batchContinueOnErr  :: Bool
   , batchValidateOnly   :: Bool
+  , batchLimits         :: Limits
   , batchFixedNow       :: FixedNowOpt
   }
 
@@ -174,6 +176,7 @@ batchOptionsParser = BatchOptions
         ( long "validate-only"
         <> help "Check that a run can read each row, without running the rule"
         )
+  <*> limitsOption
   <*> fixedNowParser
 
 ----------------------------------------------------------------------------
@@ -182,7 +185,7 @@ batchOptionsParser = BatchOptions
 
 batchCmd :: BatchOptions -> IO ()
 batchCmd opts = do
-  evalConfig <- makeEvalConfig opts.batchFixedNow
+  evalConfig <- (\c -> c { limits = opts.batchLimits }) <$> makeEvalConfig opts.batchFixedNow
 
   -- Step 1: read & parse the input rows.
   let inferredFormat = case opts.batchInputs of

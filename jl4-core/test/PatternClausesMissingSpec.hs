@@ -1729,7 +1729,7 @@ nestedConsiderSpec = describe "CONSIDER with constructors inside constructors" $
           ] <> [ "    WHEN Wide " <> Text.unwords [ "(JUST e" <> number ((arm * i) `mod` 6) <> ")" | i <- fields ] <> " THEN 0" | arm <- [1 .. arms] ]
     ws <- warningsOf $ wide 9
     length (missingArms ws) `shouldBe` 200
-    ws `shouldSatisfy` any (mentions "The list stops at 200 branches.")
+    ws `shouldSatisfy` any (mentions "The list stops at 200 branches. There are more.")
     short <- warningsOf $ wide 1
     short `shouldSatisfy` (not . any (mentions "The list stops"))
 

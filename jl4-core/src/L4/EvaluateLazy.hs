@@ -36,7 +36,6 @@ module L4.EvaluateLazy
 , tracePostprocessFailed
 , traceUnavailable
 , parseMaxFrameDepth
-, maximumObligations
 )
 where
 
@@ -51,6 +50,7 @@ import L4.Evaluate.ValueLazyJSON (nfToJsonWithFieldNames) -- ToJSON instances fo
 import L4.Parser.SrcSpan (SrcRange)
 import L4.Annotation
 import L4.Print
+import L4.Limits (Limits (..), usualLimits)
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
 import L4.TypeCheck.Types (EntityInfo)
@@ -115,9 +115,11 @@ data EvalConfig = EvalConfig
     -- 'False' applies every operand afresh, as before there was a memo, and
     -- never works out a key. No command line option, service setting or other
     -- surface sets it: a test sets it to compare the answers of the two.
-  , maxObligations :: !Int
-    -- ^ How many obligations of a contract may be in force at once:
-    -- 'maximumObligations', unless @--max-obligations@ says another.
+  , limits :: !Limits
+    -- ^ Where L4 stops with what can grow without end: 'usualLimits', unless
+    -- @--max-memory@ says other ones. The evaluator reads those on obligations
+    -- and recursion. The rules, which are given this config, read those on what a
+    -- warning lists where they check a module ('LSP.L4.Rules').
   }
 
 resolveEvalConfig :: Maybe UTCTime -> TracePolicy -> IO EvalConfig
@@ -125,7 +127,7 @@ resolveEvalConfig mTime tracePolicy = resolveEvalConfigWithSafeMode mTime traceP
 
 resolveEvalConfigWithSafeMode :: Maybe UTCTime -> TracePolicy -> Bool -> IO EvalConfig
 resolveEvalConfigWithSafeMode mTime tracePolicy safe =
-  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True maximumObligations)
+  pure (EvalConfig mTime tracePolicy Nothing True safe False postprocessTrace True usualLimits)
 
 -- | Resolve the eval time: use the fixed time if set, otherwise get the wall clock.
 resolveEvalTime :: EvalConfig -> IO UTCTime
@@ -647,15 +649,14 @@ mkInitialEvalState evalConfig entityInfo moduleUri = do
       deonticLog = Nothing
   reofferedEvents <- newIORef mempty
   contractMemo <- newIORef emptyContractMemo
-  maxFrameDepth <- readMaxFrameDepthEnv
-  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, maxObligations = evalConfig.maxObligations, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
+  maxFrameDepth <- fromMaybe evalConfig.limits.maxFrameDepth <$> readMaxFrameDepthEnv
+  pure MkEvalState {moduleUri, stack, supply, evalTrace, deonticLog, entityInfo, evalTime = actualTime, temporalContext, tracePolicy = evalConfig.tracePolicy, safeMode = evalConfig.safeMode, answerInJust = evalConfig.answerInJust, maxFrameDepth, maxObligations = evalConfig.limits.maxObligations, tracePostprocessor = evalConfig.tracePostprocessor, memoOperands = evalConfig.memoOperands, reofferedEvents, contractMemo}
 
 -- | @JL4_MAX_FRAME_DEPTH@, a whole number from 1 to the largest 'Int',
--- replaces 'maximumFrameDepth'. Anything else leaves the default.
-readMaxFrameDepthEnv :: IO Int
-readMaxFrameDepthEnv = do
-  menv <- lookupEnv "JL4_MAX_FRAME_DEPTH"
-  pure $ fromMaybe maximumFrameDepth (menv >>= parseMaxFrameDepth)
+-- replaces the limit of the config ('L4.Limits.maxFrameDepth'). Anything else
+-- leaves it.
+readMaxFrameDepthEnv :: IO (Maybe Int)
+readMaxFrameDepthEnv = (>>= parseMaxFrameDepth) <$> lookupEnv "JL4_MAX_FRAME_DEPTH"
 
 -- | Only ASCII decimal digits, with no leading zero, from 1 to the largest
 -- 'Int'. 'readMaybe' alone reads Haskell syntax (@0x12C@, @(300)@, @ 300@),
