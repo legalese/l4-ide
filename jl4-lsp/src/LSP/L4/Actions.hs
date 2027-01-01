@@ -37,6 +37,7 @@ import qualified L4.EvaluateLazy.Machine as EL
 import qualified L4.Utils.IntervalMap as IV
 import LSP.Core.PositionMapping
 import LSP.Core.Shake
+import LSP.L4.Analysis.Load (contractRules)
 import LSP.L4.Rules
 
 import qualified LSP.L4.Viz.Ladder as Ladder
@@ -255,6 +256,34 @@ stateGraphCodeLenses verTextDocId typeCheck =
       , _data_ = Nothing
       }
 
+-- | The duty tree's lens: "Duty tree" above every top-level rule that returns a
+-- contract ("LSP.L4.DutyTree"). It stands beside "Show state graph", and also
+-- above a rule whose contract has a form that the tree does not show: clicking it
+-- says which.
+dutyTreeCodeLenses :: VersionedTextDocumentIdentifier -> TypeCheckResult -> [CodeLens]
+dutyTreeCodeLenses verTextDocId typeCheck = foldTopLevelDecides toLens typeCheck.module'
+  where
+    contracts = contractRules typeCheck
+    toLens decide@(MkDecide _ _ (MkAppForm _ name _ _) _) =
+      [ dutyTreeLens verTextDocId node.start (Just (prettyLayout (getActual name))) Nothing
+      | Set.member (getUnique name) contracts, Just node <- [rangeOfNode decide] ]
+
+-- | "Duty tree", above a rule or a @#TRACE@: command @l4.dutyTree@, arguments
+-- the document and what @l4/dutyTree@ is asked for, the rule's name and line,
+-- or the place of the @#TRACE@ among the file's.
+dutyTreeLens :: VersionedTextDocumentIdentifier -> SrcPos -> Maybe Text -> Maybe Int -> CodeLens
+dutyTreeLens verTextDocId srcPos rule place = CodeLens
+  { _command = Just Command
+    { _title = "Duty tree"
+    , _command = "l4.dutyTree"
+    , _arguments = Just
+        [ Aeson.toJSON verTextDocId
+        , Aeson.object (catMaybes [("rule" Aeson..=) <$> rule, ("line" Aeson..= srcPos.line) <$ rule, ("trace" Aeson..=) <$> place]) ]
+    }
+  , _range = pointRange $ srcPosToPosition srcPos
+  , _data_ = Nothing
+  }
+
 -- | Serve a click on the state-graph lens: the DOT for the @DECIDE@ starting
 -- at the given position, as @{ "name": …, "dot": … }@.
 stateGraphAtPos
@@ -275,6 +304,13 @@ stateGraphAtPos mtcRes verTextDocId srcPos = do
 -- ----------------------------------------------------------------------------
 -- Ladder visualisation
 -- ----------------------------------------------------------------------------
+
+-- | The configuration the editor draws a rule of this file with, before what
+-- one client asks for ('VisualiseOptions'): the rules of its imports are known,
+-- and a call of @elem@ says its phrase.
+vizConfigOf :: VersionedTextDocumentIdentifier -> TypeCheckResult -> Bool -> Ladder.VizConfig
+vizConfigOf verTextDocId tcRes simp = Ladder.withMemberPhrases $
+  Ladder.withDependencies (dependencyModules tcRes) (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
 
 {- | What a client may ask of one @l4.visualize@ render, beyond the decision and
 the simplify flag.
@@ -366,7 +402,7 @@ visualise mtcRes (getRecVis, setRecVis) verTextDocId msrcPos = do
           -- Call leaves carry their expansions only when the client asked
           -- ('VisualiseOptions'). Auto-refresh and l4/inlineExprs inherit
           -- this config, the choice included.
-          let baseConfig = Ladder.withDependencies (dependencyModules tcRes) (Ladder.mkVizConfig verTextDocId (ladderModule tcRes) tcRes.substitution simp)
+          let baseConfig = vizConfigOf verTextDocId tcRes simp
               vizConfig
                 | opts.expandCalls = Ladder.withCallExpansions baseConfig
                 | otherwise = baseConfig

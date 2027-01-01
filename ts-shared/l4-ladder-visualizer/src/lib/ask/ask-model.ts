@@ -21,7 +21,8 @@ import type {
   QueryPlanDecline,
 } from 'jl4-client-rpc'
 import type { UBoolValue } from '@repo/ladder-core'
-import { displayLabel } from '../model/ladder-model.js'
+import { displayLabel, displayPhrase } from '../model/ladder-model.js'
+import { phraseText } from '../view/look.js'
 
 export type { AskType }
 
@@ -134,7 +135,10 @@ function question(q: WireQuestion): AskQuestion {
       return {
         kind: 'box',
         key: 'box:' + q.atomId,
-        label: displayLabel(q.label),
+        // a call of `elem` is asked in the words its box has in the decision graph
+        label: q.phrase
+          ? phraseText(displayPhrase(q.phrase)).whole
+          : displayLabel(q.label),
       }
     case 'choice': {
       const c = q.choice

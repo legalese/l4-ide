@@ -32,6 +32,7 @@ import type {
   DecodedViz,
   FunDecl,
   IRExpr,
+  MemberPhrase,
   NodeId,
   Stop,
   UBoolValue,
@@ -60,8 +61,18 @@ export function displayLabel(label: string): string {
   return label.replace(/`/g, '').replace(/\s+/g, ' ').trim()
 }
 
+/** What a call of `elem` says, its words as `displayLabel` shows a label. */
+export function displayPhrase(p: MemberPhrase): MemberPhrase {
+  return {
+    member: displayLabel(p.member),
+    words: displayLabel(p.words),
+    ...(p.list !== undefined ? { list: displayLabel(p.list) } : {}),
+    ...(p.items ? { items: p.items.map(displayLabel) } : {}),
+  }
+}
+
 /** The decoded tree with every label as the editor shows it; ids unchanged. */
-function forDisplay(fn: FunDecl): FunDecl {
+export function forDisplay(fn: FunDecl): FunDecl {
   const go = (e: IRExpr): IRExpr => {
     switch (e.$type) {
       case 'And':
@@ -94,21 +105,8 @@ function forDisplay(fn: FunDecl): FunDecl {
         return {
           ...e,
           label: displayLabel(e.label),
-          // A call of `elem` says its words as the label does, without the backticks.
           ...('phrase' in e && e.phrase
-            ? {
-                phrase: {
-                  ...e.phrase,
-                  member: displayLabel(e.phrase.member),
-                  words: displayLabel(e.phrase.words),
-                  ...(e.phrase.list !== undefined
-                    ? { list: displayLabel(e.phrase.list) }
-                    : {}),
-                  ...(e.phrase.items
-                    ? { items: e.phrase.items.map(displayLabel) }
-                    : {}),
-                },
-              }
+            ? { phrase: displayPhrase(e.phrase) }
             : {}),
           ...(e.chipCase
             ? {

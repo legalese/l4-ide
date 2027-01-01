@@ -27,6 +27,7 @@ module L4.Viz.Ladder
   , collectTypicallyDefaults
   , seamLabel
   , memberPhrase
+  , decideHead
   ) where
 
 import Base
@@ -39,6 +40,7 @@ import qualified Data.IntSet as IntSet
 import qualified Data.Set as Set
 import qualified Data.Map as DMap
 import qualified Data.List.NonEmpty as NE
+import qualified Data.List as List
 import Optics.State.Operators ((<%=), (%=))
 import Optics
 import Control.Monad.Extra (unlessM)
@@ -49,7 +51,7 @@ import L4.Parser.SrcSpan (SrcRange(..), SrcPos(..))
 import L4.Syntax
 import L4.Print (prettyLayout)
 import L4.ExactPrint (exactprint)
-import L4.Lexer (PosToken)
+import L4.Lexer (PosToken (..), TokenType (TIdentifiers))
 import qualified L4.Transform as Transform (simplify, positionalCall, inlineLetsForViz, writtenAsClauses, holdsGeneratedNodes, clauseGroupLadderBudget, letInliningNodeBudget)
 import L4.Desugar
 import qualified L4.Export as Export
@@ -620,6 +622,59 @@ refusingLeaf reason leaf = do
     (Just r, VizExpr.UBoolVar _ nm _ _ _ _ _ _) -> #refusingAtoms %= Map.insert nm.unique r
     _ -> pure ()
   pure leaf
+
+-- | A DECIDE's head as written, its arguments in place (@a `is before` b@),
+-- on one line; 'Nothing' when it cannot be read back.
+--
+-- The type checker puts a mixfix head's name first and its arguments after
+-- it, so the head is printed word by word, each word where the source has it.
+-- An input the head does not write (only the GIVEN names it) follows the
+-- name as a call would give it: @`is eligible` OF applicant@.
+decideHead :: AppForm Resolved -> Maybe Text
+decideHead form@(MkAppForm _ _ ns _) =
+  headWith form [maybe (mkPrettyVizName r).label snd (writtenAt r) | r <- ns]
+
+-- | The head of the rule, as 'decideHead' reads it back, with these texts in
+-- its parameters' places. A head that writes its inputs after OF
+-- (@`may borrow` OF member@) keeps the OF.
+headWith :: AppForm Resolved -> [Text] -> Maybe Text
+headWith form@(MkAppForm _ n ns _) texts = do
+  guard (length texts == length ns)
+  nameWords <- writtenWords n
+  let name = Text.unwords (map snd nameWords)
+      args = zip (map writtenAt ns) texts
+      inPlace = nameWords <> [(pos, t) | (Just (pos, _), t) <- args]
+      written = [t | (Just _, t) <- args]
+      unwritten = [t | (Nothing, t) <- args]
+      shown = Text.unwords (map snd (List.sortOn fst inPlace))
+      withOf = maybe False ((Text.isPrefixOf (name <> " OF ")) . snd) (writtenAt form)
+  pure $ case () of
+    _ | withOf -> name <> " OF " <> Text.intercalate ", " (written <> unwritten)
+      | null unwritten -> shown
+      | otherwise -> shown <> " OF " <> Text.intercalate ", " unwritten
+
+-- | Each word of a name where the source has it, and its text. A mixfix
+-- rule's name is all its keywords, the first visible and the others hidden
+-- ('L4.TypeCheck.namedByKeywordNames'), so that a head reads back with its
+-- inputs between them: @a `scaled` b `shifted` c@.
+writtenWords :: Resolved -> Maybe [(SrcPos, Text)]
+writtenWords r = case wordGroups (getAnno n).payload of
+  [_] -> pure <$> writtenAt r
+  groups -> traverse (\ g -> writtenAt (overAnno (set #payload (map visible g)) n)) groups
+  where
+    n = getActual r
+    -- A new word at each cluster of a name's token; anything else (an
+    -- annotation of the word) goes with the word before it.
+    wordGroups = List.groupBy (\ _ el -> not (isWord el))
+    isWord = \ case
+      AnnoCsn _ c -> not (null c.payload.tokens) && all (isName . (.payload)) c.payload.tokens
+      AnnoHole _ -> False
+    isName = \ case
+      TIdentifiers _ -> True
+      _ -> False
+    visible = \ case
+      AnnoCsn rng c -> AnnoCsn rng (set (#payload % #visibility) Visible c)
+      el -> el
 
 -- | Where the source has this, and its text on one line; 'Nothing' when it
 -- cannot be read back, or has a comment in it ('commentOpeners'): the text of

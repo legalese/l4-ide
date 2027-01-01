@@ -316,6 +316,7 @@ test-suite l4-lsp-test
   other-modules:
     AnalysisRequestsSpec
     DocumentSymbolSpec
+    DutyTreeSpec
     ExportDocumentSpec
     FileCheckedSpec
     HangupHeard

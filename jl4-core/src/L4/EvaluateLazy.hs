@@ -33,6 +33,8 @@ module L4.EvaluateLazy
 , execEvalModuleWithJSON
 , execEvalExprInContextOfModule
 , execEvalExprInContextOfModuleWith
+, evalExprInEnvironment
+, moduleEnvironment
 , RootFills
 , Presumed (..)
 , PresumedOrigin (..)
@@ -2820,6 +2822,55 @@ execEvalExprInContextOfModuleWith evalConfig entityInfo rootFills imported expr 
   where
     prependToModule :: TopDecl Resolved -> Module Resolved -> Module Resolved
     prependToModule newDecl = over moduleTopDecls (newDecl :)
+
+-- | Evaluate an expression to normal form in an environment that an earlier
+-- evaluation left behind, as the machine evaluates an expression it meets in
+-- that environment ('ForwardMachine'), and not as a directive of a module.
+-- It is given the module, and the environment its declarations are evaluated
+-- in ('moduleEnvironment'), and the module's @TIMEZONE IS@ declarations are
+-- applied first in that environment, as they are while the module is
+-- evaluated, so that @TODAY@ and @CURRENTTIME@ mean what they meant there.
+-- That is not the environment of the expression: an obligation of a rule from
+-- an imported file has the imported file's, which holds neither the zone's name
+-- nor the main file's names. What is built in (@TRUE@, say) is known in any of
+-- them.
+--
+-- The state is made as every entry point makes it, so the configuration and the
+-- limits are the module's own. It is a state with an empty ledger and an empty
+-- norm log, outside any run: an expression that reads either does not see here
+-- what the run that left the environment had. An exception of the evaluator, a
+-- refusal among them, comes back as its message, on one line.
+evalExprInEnvironment :: EvalConfig -> EntityInfo -> Module Resolved -> Environment -> Environment -> Expr Resolved -> IO (Either Text NF)
+evalExprInEnvironment evalConfig entityInfo (MkModule ann moduleUri section) docEnv env expr = do
+  st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
+  let MkSection sann sresolved maka _ _ = section
+      timezones = MkModule ann moduleUri (MkSection sann sresolved maka Nothing (timezoneDecls section))
+  r <- runEval st0 $ tryEval do
+    resetBudget
+    builtIn <- initialEnvironment
+    _ <- evalModule docEnv timezones
+    runConfig (ForwardMachine (env <> builtIn) expr) >>= nf
+  pure (either (Left . Text.unwords . concatMap Text.words . prettyEvalException) Right r)
+  where
+    timezoneDecls (MkSection _ _ _ _ decls) = concatMap timezoneDecl decls
+    timezoneDecl = \ case
+      d@(Timezone _ _) -> [d]
+      Section _ sec    -> timezoneDecls sec
+      _                -> []
+
+-- | The environment a module's declarations are evaluated in: its own top-level
+-- bindings over its imports' and what is built in, for 'evalExprInEnvironment'.
+-- The imports' heap is copied ('freshImportsHeap'), so that what is worked out in
+-- it leaves no answer in the one the host keeps. Nothing is forced here.
+moduleEnvironment :: EvalConfig -> EntityInfo -> Environment -> Module Resolved -> IO Environment
+moduleEnvironment evalConfig entityInfo imports m@(MkModule _ moduleUri _) = do
+  st0 <- mkInitialEvalState evalConfig entityInfo moduleUri
+  runEval st0 do
+    builtIn <- initialEnvironment
+    copied <- readImportsHeap imports >>= freshImportsHeap
+    let base = copied <> imports <> builtIn
+    (own, _) <- evalModule base (dischargeModuleWith evalConfig.presumeDefaults (filterDirectivesFromModule m))
+    pure (own <> base)
 
 -- | Recursively filter out all Directive nodes from a module (including nested sections)
 filterDirectivesFromModule :: Module Resolved -> Module Resolved

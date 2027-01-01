@@ -43,15 +43,19 @@ The wires among the items stay grey whatever the answer, because a lit wire mean
 The wire after the group is lit when the box holds, as after any other box.
 A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
 A list defined in a file that the module imports is drawn out when the editor's language server drew the ladder, which has read that file.
-The browser's ladder and the decision service's draw the one module, so there it is the box with its name.
+The browser's ladder draws the one module, so there it is the box with its name.
 A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
 A list of more than six items shows its first five and _and N more_.
 Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.
 The picture is not fitted again when a list opens or shuts: it is moved to keep the list where it was on the screen.
 Hover text, the title of the answer's popover and the screen-reader label give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
 Under `NOT` the group sits inside the group with the small circle.
-The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
-A leaf without a `phrase` is drawn as before.
+The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note on what to say: the leaf keeps its label, its atom and its answers.
+A leaf without a `phrase` shows its label.
+The _Interview_'s question gives the phrase in the same way when the box it asks has one.
+Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan does not.
+
+A duty's condition on its card in the duty tree is not drawn this way: the card shows the call as its label, because it draws nothing beside a box.
 
 ## Using it
 
@@ -82,6 +86,8 @@ jl4-lsp (l4.visualize)  →  FunDecl (@repo/viz-expr)
   (`leaf-node.svelte`, `chip-node.svelte`) and draws groups and wires in
   `look-layer.svelte`.
 - `ask/` is the _Interview_: the server's query plan picks the next question.
+- `duties/` is the _Duty tree_ of a contract rule, drawn from the server's `l4/dutyTree`.
+  When the server draws no tree, `duty-view.svelte` shows its sentence in the place of one.
 - The tree, its decoding from the wire and its three-valued reading come from
   `@repo/ladder-core`.
 

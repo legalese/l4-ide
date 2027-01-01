@@ -15,6 +15,7 @@ module LSP.L4.Viz.Ladder (
   withCallExpansions,
   withReadBackByIdentity,
   withDependencies,
+  withMemberPhrases,
   stampMixfixCalls,
   expansionNodeBudget,
   VizState,
@@ -116,6 +117,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
     , shouldSimplify
     , expandCalls = False
     , readBackByIdentity = False
+    , memberPhrases = False
     , dependencyDefs = DataMap.empty
     , keyEnv = ConfigKeyEnv (withTypeExpander (TC.applyFinalSubstitution substitution moduleUri) (mkKeyEnv module'))
     }
@@ -135,7 +137,7 @@ mkVizConfig lspVerDocId module' substitution shouldSimplify =
 retargetVizConfig :: LSP.VersionedTextDocumentIdentifier -> Module Resolved -> TC.Substitution -> VizConfig -> VizConfig
 retargetVizConfig lspVerDocId module' substitution old =
   (mkVizConfig lspVerDocId module' substitution old.shouldSimplify)
-    { expandCalls = old.expandCalls, readBackByIdentity = old.readBackByIdentity }
+    { expandCalls = old.expandCalls, readBackByIdentity = old.readBackByIdentity, memberPhrases = old.memberPhrases }
 
 data VizConfig = MkVizConfig
   { moduleUri      :: !NormalizedUri
@@ -156,6 +158,11 @@ data VizConfig = MkVizConfig
   -- rule of the file, a library's overload) is drawn as the call it is. Off by default: the editor's
   -- ladder reads by spelling as it always has. @l4 coverage@ turns it on.
   -- (Decided by Claude 2026-12-20, pending Meng's review.)
+  , memberPhrases :: !Bool
+  -- ^ Put on the box of a call of the prelude's @elem@ the phrase it reads, with the items of the list it is
+  -- given ('memberPhrase'). Off by default: the editor's drawing turns it on ('LSP.L4.Actions'). The service
+  -- does not, because it sends its ladder to callers who may ask a rule and not read its file, and the items of
+  -- a list that has a name are in the body of another rule, which that ladder leaves out.
   , dependencyDefs :: DataMap.Map Unique (Expr Resolved)
   -- ^ The body of every rule of no parameters that a module this one imports
   -- defines (@DECIDE name IS LIST ...@ among them), by the rule's own full
@@ -203,6 +210,10 @@ withDependencies modules cfg = cfg { dependencyDefs = DataMap.fromList
   | m <- modules
   , (u, Transform.MkUnfoldable [] body) <- Map.elems (defsForInliningOf m)
   ] }
+
+-- | Say the phrase of a call of the prelude's @elem@ on its box ('memberPhrases').
+withMemberPhrases :: VizConfig -> VizConfig
+withMemberPhrases cfg = cfg { memberPhrases = True }
 
 -- | Read operators back by the definition the checker resolved, not by spelling ('readBackByIdentity').
 withReadBackByIdentity :: VizConfig -> VizConfig
@@ -1121,7 +1132,7 @@ leafFromExpr expr = do
       atomId
       Nothing  -- compound leaf: not a bare boolean binder, so no TYPICALLY prior
       expansion
-      (memberPhrase definition expr)
+      (guard cfg.memberPhrases *> memberPhrase definition expr)
 
 ------------------------------------------------------
 -- Call expansions (WHERE-INLINING-SPEC §10)
