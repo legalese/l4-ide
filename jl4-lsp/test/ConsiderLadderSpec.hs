@@ -144,12 +144,12 @@ spec = describe "a BOOLEAN CONSIDER, IF or BRANCH drawn as lanes" $ do
       [ (n.label, maybe False (const True) (Ladder.lookupAppExprMaker st vid)) | V.App vid n _ _ _ <- bodies ]
         `shouldBe` [("`either holds` x y", True)]
       -- l4/inlineExprs draws the rule again with the definition's body in its place
-      inlinable <- case [ n.unique | V.UBoolVar _ n _ True _ _ <- bodies ] of
+      inlinable <- case [ n.unique | V.UBoolVar _ n _ True _ _ _ <- bodies ] of
         [u] -> pure u
         other -> fail ("inlinable: " <> show other)
       let inlined = Ladder.inlineExprs st d [inlinable]
       (info', _) <- either (fail . T.unpack . Ladder.prettyPrintVizError) pure (Ladder.doVisualize inlined (vizConfigOf ver tc False))
-      [ n.label | V.UBoolVar _ n _ True _ _ <- laneBodies info'.funDecl.body ] `shouldBe` []
+      [ n.label | V.UBoolVar _ n _ True _ _ _ <- laneBodies info'.funDecl.body ] `shouldBe` []
       [ map (.label) (atomsOf b) | b@(V.And {}) <- laneBodies info'.funDecl.body ] `shouldBe` [["x", "y"]]
       map (.scrutinee) (considers info'.funDecl.body) `shouldBe` ["c"]
 
@@ -448,7 +448,7 @@ drawnAtoms = \ case
   V.And _ xs -> concatMap drawnAtoms xs
   V.Or _ xs -> concatMap drawnAtoms xs
   V.Not _ x -> drawnAtoms x
-  V.UBoolVar _ _ _ _ aid _ -> [("leaf", aid)]
+  V.UBoolVar _ _ _ _ aid _ _ -> [("leaf", aid)]
   V.App _ _ _ aid _ -> [("call", aid)]
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> drawnAtoms c; _ -> []) <> drawnAtoms a.body | a <- arms ]
   _ -> []
@@ -583,7 +583,7 @@ atomsOf = \ case
   V.And _ xs -> concatMap atomsOf xs
   V.Or _ xs -> concatMap atomsOf xs
   V.Not _ x -> atomsOf x
-  V.UBoolVar _ n _ _ _ _ -> [n]
+  V.UBoolVar _ n _ _ _ _ _ -> [n]
   V.App _ n xs _ _ -> n : concatMap atomsOf xs
   V.Consider _ _ arms _ -> concat [ (case a.guard of V.ConditionGuard c -> atomsOf c; _ -> []) <> atomsOf a.body | a <- arms ]
   _ -> []

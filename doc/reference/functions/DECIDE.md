@@ -167,6 +167,17 @@ Picking a case rules out the others, and their lanes fold to just the case.
 A rule written as clauses is drawn as the `CONSIDER` it stands for.
 A `CONSIDER` that means the same but is written another way, such as `WHEN Red THEN b` in place of the nested `CONSIDER` on `b`, is drawn as that other `CONSIDER`.
 
+The decision graph draws a check with [`elem`](../libraries/prelude.md) as the phrase it reads:
+
+| The list is                                                                  | The box says               | Beside the box |
+| ---------------------------------------------------------------------------- | -------------------------- | -------------- |
+| written out: `elem colour (LIST Red, Green)`                                 | `colour is one of`         | each item      |
+| a rule of its own: `elem colour warm`, with `DECIDE warm IS LIST Red, Green` | `colour is one of warm`    | each item      |
+| anything else, such as an input: `elem colour allowed`                       | `colour is one of allowed` | nothing        |
+
+A list of more than six items shows the first five; click **and N more** to see the rest.
+The check is one question: click the box to answer it, not the items.
+
 **Clauses too long to read.**
 Clauses that come to more than 20,000 parts when written out as their CONSIDER are not drawn or planned.
 This is reached most easily by a table over optional inputs whose clauses take values apart with JUST: each such clause is written out again under every answer to the inputs after it.

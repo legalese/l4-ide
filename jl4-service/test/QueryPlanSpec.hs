@@ -9,9 +9,12 @@ import Test.Hspec
 
 import qualified Data.Aeson as Aeson
 import qualified Data.Map.Strict as Map
-import Data.Maybe (isNothing)
+import qualified Data.ByteString.Lazy as LBS
+import Data.Maybe (isNothing, maybeToList)
 import L4Source (l4)
 import Data.Text (Text)
+import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
 import Control.Monad.Trans.Except (runExceptT)
 import Servant.Server (ServerError (..))
 
@@ -38,6 +41,20 @@ GIVEN a IS A BOOLEAN
       b IS A BOOLEAN
 GIVETH A BOOLEAN
 DECIDE `simple and` IF a AND b
+|]
+
+-- | A rule that looks a name up in a list another rule writes out.
+watchedNamesL4 :: Text
+watchedNamesL4 = [l4|
+IMPORT prelude
+
+GIVETH A LIST OF STRING
+DECIDE `watched names` IS LIST "Ada Example", "Bo Example"
+
+GIVEN name IS A STRING
+      `is new` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE `needs a second look` IF `is new` AND elem name `watched names`
 |]
 
 -- | A CONSIDER that leaves out a case, after an operand of an AND and
@@ -255,8 +272,32 @@ spec = do
   describe "service and LSP paths agree" agreementTests
 
 
+-- | The phrases a ladder's boxes say ('VizExpr.MemberPhrase').
+phrasesIn :: VizExpr.IRExpr -> [VizExpr.MemberPhrase]
+phrasesIn = \case
+  VizExpr.UBoolVar _ _ _ _ _ _ p -> maybeToList p
+  VizExpr.And _ xs -> concatMap phrasesIn xs
+  VizExpr.Or _ xs -> concatMap phrasesIn xs
+  VizExpr.Not _ x -> phrasesIn x
+  _ -> []
+
 serviceTests :: Spec
 serviceTests = do
+  describe "a check against a list that another rule writes out" do
+    it "names the list, and sends none of its items" do
+      c <- serviceCache "needs a second look" watchedNamesL4
+      let sent = Text.decodeUtf8 (LBS.toStrict (Aeson.encode (svcQP c [])))
+      sent `shouldSatisfy` Text.isInfixOf "watched names"
+      [ name | name <- ["Ada Example", "Bo Example", "phrase"], name `Text.isInfixOf` sent ] `shouldBe` []
+      -- the editor's drawing of the same module has them: the service's is
+      -- without them because it is the service's, not because it does not know
+      -- the prelude's elem
+      cm <- compile "needs a second look" watchedNamesL4
+      let verDocId = LSP.VersionedTextDocumentIdentifier {_uri = LSP.filePathToUri "editor.l4", _version = 1}
+      case LadderViz.doVisualize cm.compiledDecide (LadderViz.withOpenCalls (LadderViz.mkVizConfig verDocId cm.compiledModule Map.empty True)) of
+        Left err -> fail ("doVisualize failed: " <> show (LadderViz.prettyPrintVizError err))
+        Right (info, _) -> map (.items) (phrasesIn info.funDecl.body) `shouldBe` [Just ["\"Ada Example\"", "\"Bo Example\""]]
+
   describe "a CONSIDER drawn as lanes" do
     it "lists it as a choice, draws the case it leaves out, and plans the route only when asked" do
       c <- serviceCache "is an employee" partialConsiderL4

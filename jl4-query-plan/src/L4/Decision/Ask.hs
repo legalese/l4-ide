@@ -58,7 +58,7 @@ import qualified L4.Viz.Ladder as Ladder
 import L4.Viz.Lanes (MissingCases)
 import L4.Viz.VizExpr (FunDecl (..), RenderAsLadderInfo (..))
 import qualified L4.Viz.VizExpr as V
-import L4.Decision.LadderQuery (cachedDecisionQueryForValue, cachedDecisionQueryFromLadder, cachedDecisionQueryWithLadderAtomIds, ladderAtomIds, plannedAtomIds)
+import L4.Decision.LadderQuery (cachedDecisionQueryForValue, cachedDecisionQueryFromLadder, cachedDecisionQueryWithLadderAtomIds, ladderAtomIds, ladderPhrases, plannedAtomIds)
 import qualified L4.Decision.QueryPlan as QP
 
 -- | A checked file, as Ask reads a rule of it.
@@ -135,8 +135,9 @@ data AskQuestion
   = AskInput [Text] Text AskType
     -- ^ an input: its path (the input's name, then the fields read), how it
     -- reads (@member's `years of membership`@), its type
-  | AskBox Text Text
-    -- ^ a box asked as it is drawn, by its atomId and label: yes or no
+  | AskBox Text Text (Maybe V.MemberPhrase)
+    -- ^ a box asked as it is drawn, by its atomId and label, and what it says
+    -- when it is a call of the prelude's @elem@: yes or no
   | AskChoice QP.QueryChoice
     -- ^ a CONSIDER asked by its cases (its lanes' atomIds)
   deriving stock (Show)
@@ -144,13 +145,14 @@ data AskQuestion
 instance Aeson.ToJSON AskQuestion where
   toJSON = \case
     AskInput path label ty -> Aeson.object ["kind" .= ("input" :: Text), "path" .= path, "label" .= label, "type" .= ty]
-    AskBox atomId label -> Aeson.object ["kind" .= ("box" :: Text), "atomId" .= atomId, "label" .= label]
+    AskBox atomId label phrase -> Aeson.object $
+      ["kind" .= ("box" :: Text), "atomId" .= atomId, "label" .= label] <> [ "phrase" .= p | Just p <- [phrase] ]
     AskChoice c -> Aeson.object ["kind" .= ("choice" :: Text), "choice" .= c]
 
 questionKey :: AskQuestion -> Text
 questionKey = \case
   AskInput path _ _ -> "input:" <> Text.intercalate "\US" path
-  AskBox atomId _ -> "box:" <> atomId
+  AskBox atomId _ _ -> "box:" <> atomId
   AskChoice c -> "choice:" <> Text.unwords [ l.atomId | l <- c.lanes ]
 
 data AskReply = MkAskReply
@@ -245,13 +247,14 @@ askRule src fnName values answers =
             refusing = Set.fromList [ aid | (aid, o) <- boxes, isJust (refusalOf o) ]
             settled = answers <> worked
             plan = QP.queryPlanWith (QP.QueryPlanOptions True) name paramsByUnique cache (Map.toList settled)
+            phrases = ladderPhrases body
             choiceOf u = listToMaybe [ c | c <- plan.choices, any (\ l -> l.unique == u) c.lanes ]
             -- What asking about this box means: its inputs not yet given, or
             -- the box itself when they all are.
             questionsFor (a :: QP.QueryAtom) =
               case [ r | r <- Set.toList (refsOf a.unique), not (given r) ] of
                 [] | Set.member a.atomId refusing -> []
-                   | otherwise -> [maybe (AskBox a.atomId a.label) AskChoice (choiceOf a.unique)]
+                   | otherwise -> [maybe (AskBox a.atomId a.label (Map.lookup a.unique phrases)) AskChoice (choiceOf a.unique)]
                 missing -> [ inputQuestion mi params r | r <- missing ]
             routeFirst = case plan.route of
               Just QP.QueryRoute {next = QP.NextAtom a} -> questionsFor a

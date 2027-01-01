@@ -32,6 +32,14 @@ export type UBoolValue = "TrueV" | "FalseV" | "UnknownV";
  */
 export type Provenance = "given" | "default";
 
+/** Mirror of viz-expr's `MemberPhrase`. */
+export interface MemberPhrase {
+  readonly member: string;
+  readonly words: string;
+  readonly list?: string;
+  readonly items?: readonly string[];
+}
+
 /** Operative atom — carries current; renders as a BOX. */
 export interface Leaf {
   readonly $type: "UBoolVar" | "App" | "TrueE" | "FalseE";
@@ -51,6 +59,12 @@ export interface Leaf {
    * `inlineExprs`). From the wire `UBoolVar.canInline`; absent on every other leaf kind.
    */
   readonly canInline?: boolean;
+  /**
+   * A call of the prelude's `elem`, said in words: the member, `is one of`, and the list as
+   * written, or its items. A NOTE for the drawing alone: the leaf's label, atom, value and
+   * answers are the call's own. From the wire `UBoolVar.phrase`; absent on every other leaf.
+   */
+  readonly phrase?: MemberPhrase;
   /**
    * A CASE CHIP: the first box of a CONSIDER lane, the proposition "the scrutinee is this
    * case" (`Or.consider`). The reader PICKS a chip rather than answering it: picking one

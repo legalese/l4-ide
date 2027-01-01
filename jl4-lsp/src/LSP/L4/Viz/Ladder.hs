@@ -48,7 +48,7 @@ import Control.Monad.Extra (unlessM)
 import qualified Language.LSP.Protocol.Types as LSP
 
 import qualified L4.TypeCheck as TC
-import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, importedCallees, calleeBody, callAsWritten, callExpansionBudget, readThroughRecords, unfoldConsider)
+import L4.Viz.Ladder (InputRef(..), generateAtomId, rebindInputRefs, decideHead, decideLine, Callee(..), calleesOf, importedCallees, calleeBody, callAsWritten, memberPhrase, callExpansionBudget, readThroughRecords, unfoldConsider)
 import L4.Viz.Lanes (MissingCases, noMissingCases)
 import qualified L4.Viz.Lanes as Lanes
 import L4.Annotation
@@ -148,8 +148,9 @@ data VizConfig = MkVizConfig
   , openCalls :: !Bool
     -- ^ the editor's drawing: a call of a boolean rule of this module carries
     -- the rule's body with its arguments in place ('V.withExpansion'), which
-    -- the editor draws open, and a call is labelled as written
-    -- ('callAsWritten'). The service's query plan is drawn without.
+    -- the editor draws open, a call is labelled as written
+    -- ('callAsWritten'), and a call of @elem@ says its phrase
+    -- ('callPhrase'). The service's query plan is drawn without.
   , imported :: Imported
     -- ^ the rules of the modules this one imports ('withImports')
   }
@@ -646,7 +647,7 @@ translateExpr simp = go CtxNone <=< prep
     openCall e leaf = do
       expansion <- expansionOf e
       case (expansion, leaf) of
-        (Just _, V.UBoolVar vid _ _ _ _ _) -> recordOpened vid.id e
+        (Just _, V.UBoolVar vid _ _ _ _ _ _) -> recordOpened vid.id e
         (Just _, V.App vid _ _ _ _) -> recordOpened vid.id e
         _ -> pure ()
       pure (V.withExpansion expansion leaf)
@@ -795,7 +796,7 @@ varLeaf vid vname resolved = do
   recordAtomInputRefs vname.unique refs
   functionName <- use #functionName
   let atomId = generateAtomId functionName vname.label refs
-  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId Nothing
+  pure $ V.UBoolVar vid vname defaultUBoolVarValue canInline atomId Nothing Nothing
 
 leafFromExpr :: Expr Resolved -> Viz IRExpr
 leafFromExpr expr = leafWithLabel (pure (prettyLayout expr)) expr
@@ -811,6 +812,7 @@ leafWithLabel shown expr = do
   recordAtomInputRefs uniq refs
   functionName <- use #functionName
   label <- shown
+  phrase <- callPhrase expr
   let atomId = generateAtomId functionName (prettyLayout expr) refs
   pure $
     V.UBoolVar
@@ -820,6 +822,7 @@ leafWithLabel shown expr = do
       defaultUBoolVarCanInline
       atomId
       Nothing
+      phrase
 
 -- | A call's label: as written in the editor's drawing ('callAsWritten'),
 -- printed otherwise.
@@ -828,6 +831,14 @@ callLabel e = do
   cfg <- getVizCfg
   callees <- use #callees
   pure (if cfg.openCalls then callAsWritten callees e else prettyLayout e)
+
+-- | What a call of the prelude's @elem@ says, in the editor's drawing only.
+-- Mirrors 'L4.Viz.Ladder.callPhrase'.
+callPhrase :: Expr Resolved -> Viz (Maybe V.MemberPhrase)
+callPhrase e = do
+  cfg <- getVizCfg
+  callees <- use #callees
+  pure (if cfg.openCalls then memberPhrase callees e else Nothing)
 
 ------------------------------------------------------
 -- Name helpers

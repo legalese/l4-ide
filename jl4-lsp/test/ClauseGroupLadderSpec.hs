@@ -49,7 +49,7 @@ leaves = \ case
   V.And _ xs           -> concatMap leaves xs
   V.Or _ xs            -> concatMap leaves xs
   V.Not _ x            -> leaves x
-  V.UBoolVar _ n _ _ a _ -> [(n.label, a)]
+  V.UBoolVar _ n _ _ a _ _ -> [(n.label, a)]
   V.App _ n xs a _     -> (n.label, a) : concatMap leaves xs
   V.Consider _ _ arms _ -> concatMap arm arms
   _                    -> []

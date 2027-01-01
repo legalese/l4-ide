@@ -22,7 +22,7 @@ import {
   InlineExprsResult,
   RenderAsLadderInfo,
 } from '@repo/viz-expr'
-import type { FunDecl as VizFunDecl } from '@repo/viz-expr'
+import type { FunDecl as VizFunDecl, MemberPhrase } from '@repo/viz-expr'
 export {
   EvalAppRequestParams,
   EvalAppResult,
@@ -212,8 +212,9 @@ export type AskType =
 export type AskQuestion =
   /** An input: its path (the input's name, then the fields read), how it reads, its type. */
   | { kind: 'input'; path: string[]; label: string; type: AskType }
-  /** A box asked as it is drawn: yes or no. Its inputs are given, but it reads more. */
-  | { kind: 'box'; atomId: string; label: string }
+  /** A box asked as it is drawn: yes or no. Its inputs are given, but it reads more.
+   *  `phrase` is what the box says when it is a call of the prelude's `elem`. */
+  | { kind: 'box'; atomId: string; label: string; phrase?: MemberPhrase }
   /** A CONSIDER of something no input gives, asked by its cases. */
   | { kind: 'choice'; choice: QueryChoice }
 

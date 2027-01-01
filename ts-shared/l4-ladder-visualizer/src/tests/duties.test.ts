@@ -2,12 +2,13 @@
  *  the timeline. */
 import { describe, expect, it } from 'vitest'
 import type { DutyNode, DutyOwed, DutyStage, DutyTree } from 'jl4-client-rpc'
+import type { FunDecl as VizFunDecl, UBoolVar } from '@repo/viz-expr'
 import { makeClock } from '../lib/duties/clock.js'
 import { layoutDuties, paint } from '../lib/duties/duty-layout.js'
 import { dutyModel, holdsAt, stageAt } from '../lib/duties/duty-model.js'
 import { cardText, fill, SIZE } from '../lib/duties/duty-text.js'
 import { isWhole, LINE, stopOf, timeline } from '../lib/duties/timeline.js'
-import type { Measure } from '../lib/view/look.js'
+import type { LookBox, Measure } from '../lib/view/look.js'
 
 /** Monospaced: 7px a character. */
 const mono: Measure = (t) => t.length * 7
@@ -472,6 +473,53 @@ describe('the text of a card', () => {
     expect(two.within).toHaveLength(2)
     expect(two.below).toBe(false)
     expect(two.h).toBe(short.h + SIZE.ROW)
+  })
+
+  it('draws a call of elem in a PROVIDED as its text, since a card draws no words beside a box', () => {
+    // as the language server sends it, with the note that the decision graph draws as words
+    const call = 'elem OF currency, (LIST "SGD", "MYR", "BND")'
+    const box = (id: number, label: string): UBoolVar => ({
+      $type: 'UBoolVar',
+      id: { id },
+      name: { label, unique: id },
+      value: 'UnknownV',
+      canInline: false,
+      atomId: `atom-${id}`,
+    })
+    const ladder: VizFunDecl = {
+      $type: 'FunDecl',
+      id: { id: 1 },
+      name: { label: 'TRUE', unique: 5 },
+      params: [],
+      body: {
+        $type: 'And',
+        id: { id: 2 },
+        args: [
+          {
+            ...box(3, call),
+            phrase: {
+              member: 'currency',
+              words: 'is one of',
+              items: ['"SGD"', '"MYR"', '"BND"'],
+            },
+          },
+          box(4, 'amount AT LEAST 100'),
+        ],
+      },
+    }
+    const { provided } = cardText(
+      { ...owes(0, 5), provided: `${call} AND amount AT LEAST 100` },
+      ladder,
+      0,
+      mono
+    )
+    if (provided?.as !== 'graph') throw new Error('not drawn as a graph')
+    const leaves = provided.scene.nodes.filter(
+      (n): n is LookBox => n.kind === 'leaf'
+    )
+    // nothing on the card draws a group, so a box that had one would lose its words
+    expect(leaves.filter((n) => n.group)).toEqual([])
+    expect(leaves.find((n) => n.id === 3)?.lines.join(' ')).toBe(call)
   })
 })
 
