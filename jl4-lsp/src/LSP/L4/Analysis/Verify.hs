@@ -67,7 +67,7 @@ import qualified Data.Aeson as Aeson
 import Data.Aeson ((.=))
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
-import Optics (gplate, toListOf)
+import Optics (gplate, toListOf, traverseOf)
 
 import qualified LSP.L4.Rules as Rules
 
@@ -82,7 +82,7 @@ import qualified L4.Transform as Transform
 import qualified L4.TypeCheck as TC
 import L4.Viz.AtomKey (isEffectful, mkKeyEnv)
 import qualified L4.Viz.GuardedRows as GR
-import L4.Annotation (Anno_ (..), getAnno, rangeOf)
+import L4.Annotation (Anno_ (..), emptyAnno, getAnno, rangeOf)
 
 import LSP.L4.Analysis.Load (LeftOut, Rule (..), leftOutJson, leftOutLines, programOf, rulesOf, soundPart, writtenName)
 import LSP.L4.Analysis.Report
@@ -176,11 +176,20 @@ data Finding = Finding
     -- ^ where the condition starts in the source, for a finding read off the
     -- rule as written; a finding read off the normal form has none
   , findingAt        :: Maybe SrcPos
-    -- ^ where to look: 'findingWrittenAt', else where its first atom is
+    -- ^ where to look: 'findingWrittenAt', else where the first condition of
+    -- the part that it is about is written there, which is not where that
+    -- condition is written first in the rule ('lookFor')
   , findingCondition :: Text
     -- ^ the condition, in the rule's own words
   , findingPlace     :: Maybe Place
     -- ^ where the part of the rule that it is about is written
+  , findingPart      :: Maybe (Part, Bool)
+    -- ^ the same, as a piece of the source ('nodePart')
+  , findingConstants :: Text
+    -- ^ the end of the message that names the constants it reads through
+  , findingOnce      :: Bool
+    -- ^ the rule needs it, once: each of the places that use it can do without
+    -- it, and not all of them
   }
 
 instance Aeson.ToJSON Finding where
@@ -414,9 +423,12 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
   -- a call is asked about as what it means
   asked meanings space = space { spOrder = filter (`Map.notMember` meanings.cmDefs) space.spOrder }
   checking meanings space silent = settled (askAbout silent (asked meanings space)) (spaceOrder space)
+  -- apart, no condition of the rule is one of another drawing of it
+  rewritten body space
+    | cfg.coalesceAtoms = rewriting asWritten body0 body space
+    | otherwise = \_ _ -> Nothing
   known meanings space silent = Known
     { knLabels = spaceLabels source space
-    , knPositions = spacePositions space
     , knDefs = meanings.cmDefs
     , knListed = meanings.cmListed
     , knRefusals = silent <> Map.keysSet (Map.filter isRefusal space.spAtoms)
@@ -436,7 +448,7 @@ analyseDecide silentIn askAbout mayRefuse cfg source tc callees decide@(MkDecide
         then pure ((False, []), 0)
         else do
           silent <- silentIn (asked meanings space)
-          checking meanings space silent (analyseBody (known meanings space silent) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
+          checking meanings space silent (analyseBody (known meanings space silent) (rewritten body space) (Drawn bodyExpr normalised) (Drawn writtenExpr writtenNode))
     pure $ report meanings Analysis
       { anAtoms = length (atomsOf normalised)
       , anAtomClasses = length (spaceOrder space1)
@@ -479,28 +491,26 @@ data Space = Space
   , spByKey    :: Map AtomKey Int
   , spAtoms    :: Map Int Atom
     -- ^ each variable's first atom
-  , spPos      :: Map Int SrcPos
   , spOrder    :: [Int]
     -- ^ reversed
   , spNext     :: Int
   }
 
 emptySpace :: Bool -> Space
-emptySpace c = Space c Map.empty Map.empty Map.empty [] 0
+emptySpace c = Space c Map.empty Map.empty [] 0
 
 spaceOrder :: Space -> [Int]
 spaceOrder = reverse . (.spOrder)
 
 -- | The variable of an atom, made if it is new.
-varFor :: Space -> Maybe SrcPos -> Atom -> (Int, Space)
-varFor sp pos a
+varFor :: Space -> Atom -> (Int, Space)
+varFor sp a
   | sp.spCoalesce, Just v <- Map.lookup a.key sp.spByKey = (v, sp)
   | otherwise =
       let v = sp.spNext
        in ( v
           , sp { spByKey = if sp.spCoalesce then Map.insert a.key v sp.spByKey else sp.spByKey
                , spAtoms = Map.insert v a sp.spAtoms
-               , spPos = maybe sp.spPos (\p -> Map.insert v p sp.spPos) pos
                , spOrder = v : sp.spOrder
                , spNext = v + 1
                }
@@ -520,7 +530,7 @@ toBool sp0 n0 = runState (go n0) sp0
     SImplies a b -> FImplies <$> go a <*> go b
     SConst True -> pure FTrue
     SConst False -> pure FFalse
-    SAtom _ a -> FVar <$> state \sp -> varFor sp (n.start <|> writtenStart a.expr) a
+    SAtom _ a -> FVar <$> state \sp -> varFor sp a
 
 -- | Each variable's label: the atom in its author's words where the source
 -- can be read, else as printed.
@@ -528,9 +538,6 @@ spaceLabels :: Maybe Text -> Space -> Map Int Text
 spaceLabels source sp = Map.map atomText sp.spAtoms
  where
   atomText a = oneLine (fromMaybe (prettyLayout a.expr) (source >>= \src -> writtenText src a.expr))
-
-spacePositions :: Space -> Map Int SrcPos
-spacePositions = (.spPos)
 
 ----------------------------------------------------------------------------
 -- Calls to other rules
@@ -679,6 +686,53 @@ placeOf copies n = (, nodeCount maxBound n) <$> startOf n
     SImplies a b -> [a, b]
     _ -> []
 
+-- | The rule as written with a piece of its source made TRUE, or made FALSE: in
+-- each of the places that use it alone, and in all of them. 'Nothing' where
+-- that says no more than the walk did, because one place uses it. A rule that
+-- comes to hold a condition it did not have is 'Nothing' too.
+type Rewritten = Part -> Bool -> Maybe ([Maybe (Formula Int)], Maybe (Formula Int))
+
+-- | 'Rewritten', given how to draw a rule, the rule, and the rule with its local
+-- definitions put in place, and the space that its conditions are in.
+rewriting :: (Expr Resolved -> Node) -> Expr Resolved -> Expr Resolved -> Space -> Rewritten
+rewriting draw body0 body space = \p value ->
+  let uses = Map.findWithDefault 0 p usedAt
+      each | uses > manyUses = [Nothing]
+           | otherwise = [ asFormula (fixed p value (== i)) | i <- [0 .. uses - 1] ]
+   in case () of
+        _ | Set.member p unread -> Just ([Nothing], Nothing)
+          | uses > 1 || Set.member p guards -> Just (each, asFormula (fixed p value (const True)))
+          | otherwise -> Nothing
+ where
+  pieces = mapMaybe writtenPart . cosmos
+  usedAt = Map.fromListWith (+) (map (, 1 :: Int) (pieces body))
+  -- a guard is written once and read again in each later row
+  guards = Set.fromList (concat [ pieces test | x <- cosmos body, Just rows <- [GR.normaliseGuarded x], (test, _) <- rows.grRows ])
+  -- a definition that is still named with its definitions put in place, as one
+  -- passed to @any@ is, is used where its text is not seen, and so is each that
+  -- it uses
+  unread = Set.fromList (concatMap pieces (Map.elems (Map.restrictKeys definitions (reach (named body)))))
+  definitions = Map.fromList
+    [ (getUnique n, e)
+    | locals <- [ ds | Where _ _ ds <- cosmos body0 ] <> [ ds | LetIn _ ds _ <- cosmos body0 ]
+    , LocalDecide _ (MkDecide _ _ (MkAppForm _ n _ _) e) <- locals ]
+  named e = Set.intersection (Map.keysSet definitions) (Set.fromList (map getUnique (toListOf (gplate @Resolved) (clearAnno e))))
+  reach seen =
+    let more = seen <> foldMap named (Map.restrictKeys definitions seen)
+     in if more == seen then seen else reach more
+  manyUses = 50
+  asFormula e =
+    let (formula, space') = toBool space (draw e)
+     in if space'.spNext == space.spNext then Just formula else Nothing
+  -- It stays where it is, beside what makes it TRUE or FALSE: a condition that
+  -- is its own at each occurrence is known by how many are before it.
+  fixed p value chosen = evalState (go body) (0 :: Int)
+   where
+    go e
+      | writtenPart e == Just p = state \i -> (if chosen i then (if value then Or else And) emptyAnno e (constant value) else e, i + 1)
+      | otherwise = traverseOf (gplate @(Expr Resolved)) go e
+  constant value = App emptyAnno (Def (if value then TC.trueUnique else TC.falseUnique) (MkName emptyAnno (NormalName (literalText value)))) []
+
 -- | Something of each site of a skeleton, named as 'analyseBody' names sites.
 siteMap :: (Node -> Maybe a) -> Node -> Map Text a
 siteMap ofNode = go "body"
@@ -748,7 +802,6 @@ data Met
 -- | What is known of one decision's atoms.
 data Known = Known
   { knLabels    :: Map Int Text
-  , knPositions :: Map Int SrcPos
   , knDefs      :: Map Int (Formula Int)
     -- ^ 'cmDefs'
   , knListed    :: Set Int
@@ -829,17 +882,20 @@ settled asking order checks = go 0 (Checking (BDQ.newSatSession order) Set.empty
       then pure (found, unclear')
       else go unclear' after { ckImpossible = after.ckImpossible <> Set.fromList answers.impossible }
 
-mkFinding :: Known -> Text -> Bool -> Text -> Formula Int -> Maybe SrcPos -> Text -> Finding
-mkFinding kn kind sign site e writtenAt message =
+mkFinding :: Known -> Text -> Bool -> Text -> Formula Int -> Maybe SrcPos -> Maybe SrcPos -> Text -> Finding
+mkFinding kn kind sign site e writtenAt lookAt message =
   Finding
     { findingKind = kind
     , findingSite = site
     , findingAtoms = [ stripBackticks (label u) | u <- nubOrd (varsOf e) ]
     , findingMessage = message <> readsThroughConstants
     , findingWrittenAt = writtenAt
-    , findingAt = writtenAt <|> listToMaybe (mapMaybe (`Map.lookup` kn.knPositions) (varsOf e)) <|> kn.knRuleAt
+    , findingAt = writtenAt <|> lookAt <|> kn.knRuleAt
     , findingCondition = clipText 160 (renderCondition label e)
     , findingPlace = Nothing
+    , findingPart = Nothing
+    , findingConstants = readsThroughConstants
+    , findingOnce = False
     }
  where
   label u = Map.findWithDefault (tshow u) u kn.knLabels
@@ -935,7 +991,7 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
         failed = [ FNot test | ((_, test), _, _) <- arms ]
     each <- for (zip3 [0 :: Int ..] arms (inits failed)) \(i, ((start, test), within', inner), before) -> do
       let here = site <> ".case[" <> tshow i <> "]"
-          finding message = pure [ (start, Just (mkFinding kn "never-reached" False here test start message)) | interesting test ]
+          finding message = pure [ (start, Just (mkFinding kn "never-reached" False here test start Nothing message)) | interesting test ]
       inTest <- if null within' then pure [] else do
         asked <- sat' kn (ctx <> before)
         if asked then concat <$> traverse (go (here <> ".test") (ctx <> before)) (zip [0 ..] within') else pure []
@@ -954,23 +1010,26 @@ neverReached kn cases0 = reported . concat <$> traverse (go "body" []) (zip [0 .
 --
 -- A finding on a part of a local definition that is used twice, or of a guard
 -- that what is left to the cases after it depends on too, counts only if the
--- part is needed at none of those places, and is then reported once.
-analyseBody :: Known -> Drawn -> Drawn -> Checks (Bool, [Finding])
-analyseBody kn normal written = do
+-- part is needed at none of those places, and is then reported once. The
+-- places are not only those drawn: a definition can be used inside what is
+-- read as one condition too. So each such finding is tried on the rule itself
+-- ('tried').
+analyseBody :: Known -> Rewritten -> Drawn -> Drawn -> Checks (Bool, [Finding])
+analyseBody kn rewritten normal written = do
     whole <- sat BDQ.heldTrue body
     if not whole
       then pure $ (False,)
-        [ mkFinding kn "unsat" False "body" body Nothing
+        [ mkFinding kn "unsat" False "body" body Nothing (lookFor normal.dNode)
             "no input makes this rule TRUE: a requirement nobody can meet"
         ]
       else do
         neverSaid <- neverAnswering
         top <- topTautology
-        found <- counted =<< walk Normalised normal [] [] "body" body
+        found <- tried =<< counted =<< walk Normalised normal [] [] "body" body
         -- The limbs the normal form reports dead, for the walk over the rule
         -- as written not to report the same condition again.
         let deadLimbs = [ (f.findingSite, e) | (f, e) <- found, f.findingKind == "dead-branch" ]
-        asWritten <- counted =<< walk AsWritten written deadLimbs [] "body" written.dBody
+        asWritten <- tried =<< counted =<< walk AsWritten written deadLimbs [] "body" written.dBody
         pure (neverSaid, top <> map fst found <> map fst asWritten)
  where
   body = normal.dBody
@@ -984,6 +1043,36 @@ analyseBody kn normal written = do
              | Just checks <- Map.lookup p needed -> not <$> anyCheck checks
       _ -> pure True
 
+  -- "The rule reads the same without it" is tried on the rule: what the
+  -- finding is about is taken out wherever it is used, which leaves the rule
+  -- as it was, or the finding does not hold. Where each of the places that use
+  -- it can do without it and not all of them, as the c of (a AND c) AND (b AND
+  -- c) can where the source has it once, the rule needs it once, and the
+  -- finding says so.
+  tried = fmap catMaybes . traverse \(f, e) -> case takenOut f of
+    Nothing -> pure (Just (f, e))
+    Just (each, everywhere) -> do
+      goes <- unchanged everywhere
+      repeated <- if goes || f.findingKind == "dead-branch" then pure False else allChecks (map unchanged each)
+      pure case (goes, repeated) of
+        (True, _) -> Just (f, e)
+        (_, True) -> Just (f { findingOnce = True, findingMessage = onceOnly <> f.findingConstants }, e)
+        _ -> Nothing
+  onceOnly = answering kn "any one of the places that use it can do without it, but the rule still needs it once"
+  -- what it is when it is not there: TRUE beside an AND, FALSE beside an OR
+  takenOut f
+    | f.findingKind == "dead-branch" = made False
+    | f.findingKind == "vacuous-guard", isJust f.findingWrittenAt = made (".and[" `Text.isInfixOf` lastStep f.findingSite)
+    | otherwise = Nothing
+   where made value = f.findingPart >>= \(p, same) -> rewritten p (value == same)
+  lastStep = ("." <>) . snd . Text.breakOnEnd "."
+  -- a condition that the rule did not have before is not known to be anything
+  unchanged = \case
+    Nothing -> pure False
+    Just e -> allChecks
+      [ not <$> sat BDQ.heldTrue (FAnd [written.dBody, FNot e])
+      , not <$> sat BDQ.heldTrue (FAnd [FNot written.dBody, e]) ]
+
   sat ctx e = hold kn e >>= both ctx >>= meets
 
   isSeam FImplies {} = True
@@ -994,7 +1083,7 @@ analyseBody kn normal written = do
     | otherwise = do
         holdsSomewhereFalse <- sat BDQ.heldTrue (FNot body)
         pure
-          [ mkFinding kn "unreachable-outcome" True "body" body Nothing
+          [ mkFinding kn "unreachable-outcome" True "body" body Nothing (lookFor normal.dNode)
               (answering kn (if kn.knMayRefuse
                 then "it is TRUE, never FALSE: its conditions do not affect the answer"
                 else "TRUE for every input: its conditions do not affect the answer"))
@@ -1028,9 +1117,12 @@ analyseBody kn normal written = do
     normalised = pass == Normalised
     starts = if normalised then Map.empty else siteMap (.start) drawn.dNode
     places = siteMap (placeOf normalised) drawn.dNode
+    pieces = siteMap nodePart drawn.dNode
+    looks = siteMap lookFor drawn.dNode
     placeAt site = Map.lookup site places
     finding kind sign site e message =
-      Wrong ((mkFinding kn kind sign site e (Map.lookup site starts) message) { findingPlace = placeAt site }, e)
+      Wrong ((mkFinding kn kind sign site e (Map.lookup site starts) (Map.lookup site looks) message)
+        { findingPlace = placeAt site, findingPart = Map.lookup site pieces }, e)
     met site fs = if null fs then [Needed (placeAt site) (pure True)] else fs
     -- the parts of what is under a NOT, each needed if some input meets it
     under ctx site e = Needed (placeAt site) (sat ctx e) : case e of
@@ -1224,6 +1316,7 @@ kindWord f = case f.findingKind of
   "dead-branch" -> "dead branch"
   "vacuous-guard"
     | ".scope" `Text.isSuffixOf` f.findingSite -> "vacuous"
+    | f.findingOnce -> "repeated"
     | otherwise -> "redundant"
   "unreachable-outcome" -> "unreachable"
   "never-reached" -> "never reached"

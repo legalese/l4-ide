@@ -31,6 +31,10 @@ module L4.Analysis.Skeleton
   ( -- * The skeleton
     Node (..)
   , Skel (..)
+  , Part
+  , nodePart
+  , writtenPart
+  , lookFor
   , Atom (..)
   , AtomKey (..)
   , SkelOptions (..)
@@ -76,8 +80,61 @@ data Node = Node
   { start  :: !(Maybe SrcPos)
   , origin :: !(Maybe SrcPos)
     -- ^ for a copy of a guard, which nobody wrote there, the start of the guard
+  , part   :: !(Maybe Part)
+    -- ^ the piece of the source it is, or is a copy of; for a row, its answer,
+    -- without which the row adds nothing
+  , look   :: !(Maybe SrcPos)
+    -- ^ where a reader finds it: 'start'; for the guard of a row, in that row,
+    -- where the guard is written; for the negation of an earlier guard, nowhere
   , skel   :: !Skel
   }
+
+-- | A piece of the source, by which an expression and the copies of it that
+-- putting the local definitions in place makes are known: where its text
+-- starts, and its extent, which tells it from its own first part. The NOT that
+-- an @UNLESS@ stands for has no text of its own, so it is told from what is
+-- under it by how many such it is.
+type Part = (SrcPos, SrcRange, Int)
+
+-- | The piece of the source a node stands for, and whether it is TRUE where that
+-- is, or FALSE: a NOT that the reading made stands for what is under it.
+nodePart :: Node -> Maybe (Part, Bool)
+nodePart n = case (n.part, n.skel) of
+  (Just p, _) -> Just (p, True)
+  (_, SNot x) -> second not <$> nodePart x
+  _ -> Nothing
+
+-- | The piece of the source an expression is.
+writtenPart :: Expr Resolved -> Maybe Part
+writtenPart e = do
+  p <- writtenStart e
+  r <- rangeOf e
+  pure (p, r, case writtenPart =<< negated of
+    Just (p', r', n) | (p', r') == (p, r) -> n + 1
+    _ -> 0)
+ where
+  negated = case e of
+    Not _ x -> Just x
+    App _ n [x] | getUnique n == TC.notUnique -> Just x
+    _ -> Nothing
+
+-- | Where to look for what a node says: its first condition that is written
+-- there, which may be written elsewhere in the rule too.
+lookFor :: Node -> Maybe SrcPos
+lookFor n = listToMaybe (looks isAtom <> looks (const True)) <|> n.look <|> listToMaybe (mapMaybe (.origin) leaves)
+ where
+  looks p = mapMaybe (.look) (filter p leaves)
+  isAtom l = case l.skel of
+    SAtom {} -> True
+    _ -> False
+  leaves = go n
+  go m = case m.skel of
+    SAnd xs -> concatMap go xs
+    SOr xs -> concatMap go xs
+    SNot x -> go x
+    SImplies a b -> go a <> go b
+    SConst _ -> [m]
+    SAtom _ _ -> [m]
 
 data Skel
   = SAnd [Node]
@@ -147,7 +204,9 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
   go :: Expr Resolved -> State Int Node
   go e = do
     n <- draw e
-    pure (Node (n.start <|> writtenStart e) n.origin n.skel)
+    pure case n.start of
+      Just _ -> n
+      Nothing -> n { start = writtenStart e, part = writtenPart e, look = n.look <|> writtenStart e }
 
   draw :: Expr Resolved -> State Int Node
   draw e = case e of
@@ -177,29 +236,30 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
   -- Row i fires when its guard holds and no earlier guard did; the OTHERWISE,
   -- when no guard does. Each guard is read once, and every later occurrence
   -- is a copy of that reading with no place in the source, so that its atoms
-  -- are the same atoms ('copyOf').
+  -- are the same atoms ('copyOf'). Only the row that the guard is the guard of
+  -- is where a reader looks for it.
   guarded rows = do
     canonical <- traverse (go . fst) rows.grRows
     let guardAt i = copyOf (canonical !! i)
-        negatedAt j = negateNode (guardAt j)
+        negatedAt j = negateNode (unseen (guardAt j))
         prefixFor i
           | rows.grDisjoint = []
           | otherwise = map negatedAt [0 .. i - 1]
         allNegated = map negatedAt [0 .. length canonical - 1]
         row i (_, b) = case GR.literalBool b of
           Just False -> pure Nothing
-          Just True -> pure (Just (conj (prefixFor i <> [guardAt i])))
+          Just True -> pure (Just (answering b (conj (prefixFor i <> [guardAt i]))))
           Nothing -> do
             b' <- go b
-            pure (Just (conj (prefixFor i <> [guardAt i, b'])))
+            pure (Just (answering b (conj (prefixFor i <> [guardAt i, b']))))
         fallback = case rows.grOtherwise of
           Nothing -> pure Nothing
           Just b0 -> case GR.literalBool b0 of
             Just False -> pure Nothing
-            Just True -> pure (Just (if null allNegated then plain (SConst True) else conj allNegated))
+            Just True -> pure (Just (if null allNegated then plain (SConst True) else (answering b0 (conj allNegated)) { look = writtenStart b0 }))
             Nothing -> do
               b' <- go b0
-              pure (Just (conj (allNegated <> [b'])))
+              pure (Just (answering b0 (conj (allNegated <> [b']))))
     rs <- sequence (zipWith row [0 ..] rows.grRows)
     fb <- fallback
     pure case catMaybes (rs <> [fb]) of
@@ -212,12 +272,21 @@ skeletonOf opts e0 = evalState (top (carameliseExprByUnique e0)) 0
     [x] -> x
     xs -> plain (SAnd xs)
 
-  copyOf (Node at from s) = Node Nothing (at <|> from) case s of
-    SAnd xs -> SAnd (map copyOf xs)
-    SOr xs -> SOr (map copyOf xs)
-    SNot x -> SNot (copyOf x)
-    SImplies a b -> SImplies (copyOf a) (copyOf b)
-    other -> other
+  copyOf = everyNode \n -> n { start = Nothing, origin = n.start <|> n.origin }
+  unseen = everyNode \n -> n { look = Nothing }
+  answering b n = n { part = writtenPart b }
+
+-- | Change every node, and nothing of its structure.
+everyNode :: (Node -> Node) -> Node -> Node
+everyNode f = go
+ where
+  go = within . f
+  within n = n { skel = case n.skel of
+    SAnd xs -> SAnd (map go xs)
+    SOr xs -> SOr (map go xs)
+    SNot x -> SNot (go x)
+    SImplies a b -> SImplies (go a) (go b)
+    other -> other }
 
 -- | A guard written @NOT x@ fails where @x@ holds: the pair cancels.
 negateNode :: Node -> Node
@@ -227,7 +296,7 @@ negateNode n = case n.skel of
 
 -- | A node the reading makes up.
 plain :: Skel -> Node
-plain = Node Nothing Nothing
+plain = Node Nothing Nothing Nothing Nothing
 
 scanAnd :: Expr Resolved -> [Expr Resolved]
 scanAnd = \case
@@ -258,13 +327,9 @@ scopeAtoms tag x = go
   -- checker records a declared type there as if it were bound there
   bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (clearAnno x) ]
   mentionsBound a = any (\r -> Set.member (getUnique r) bound) (toListOf (gplate @Resolved) (clearAnno a.expr))
-  go (Node st from sk) = Node st from case sk of
-    SAnd xs -> SAnd (map go xs)
-    SOr xs -> SOr (map go xs)
-    SNot n -> SNot (go n)
-    SImplies a b -> SImplies (go a) (go b)
+  go = everyNode \n -> n { skel = case n.skel of
     SAtom i a | mentionsBound a -> SAtom i (Atom (KScoped tag a.key) a.expr a.label)
-    other -> other
+    other -> other }
 
 -- | Key, with the bindings of a @WHERE@ the skeleton looks through, every atom
 -- that reads one of them.
@@ -284,13 +349,9 @@ scopeUnder ds = go
  where
   bound = Set.fromList [ u | Def u _ <- toListOf (gplate @Resolved) (map clearAnno ds) ]
   canonicalDs = map (over (gplate @Resolved) canonicalName . clearAnno) ds
-  go (Node st from sk) = Node st from case sk of
-    SAnd xs -> SAnd (map go xs)
-    SOr xs -> SOr (map go xs)
-    SNot n -> SNot (go n)
-    SImplies a b -> SImplies (go a) (go b)
+  go = everyNode \n -> n { skel = case n.skel of
     SAtom i a | readsBound a.key -> SAtom i (Atom (KUnder canonicalDs a.key) a.expr a.label)
-    other -> other
+    other -> other }
   readsBound = any (\r -> Set.member (getUnique r) bound) . keyNames
   keyNames = \case
     KTerm e -> toListOf (gplate @Resolved) e

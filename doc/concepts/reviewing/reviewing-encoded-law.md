@@ -88,7 +88,8 @@ The pipeline’s output lands in [**legalese/canon**](https://github.com/legales
 
 ### Three commands you will use directly
 
-`l4 verify FILE` compiles each boolean rule through the ladder into a decision diagram and reports four families of defect: an **unsatisfiable** conjunction, a **dead branch** that can never be taken where it sits, a **vacuous guard** (a condition its siblings already entail, or an alternative the others already cover), and an **unreachable outcome** — a verdict the rule can never deliver.
+`l4 verify FILE` reads each boolean rule as the `AND`, `OR` and `NOT` of its conditions, and asks the z3 solver which of those conditions can hold together.
+It reports five families of defect: an **unsatisfiable** conjunction, a **dead branch** that can never be taken where it sits, a **vacuous guard** (a condition its siblings already entail, or an alternative the others already cover), an **unreachable outcome** — a verdict the rule can never deliver — and, in a rule that returns something other than a boolean, a **case that is never reached**.
 If OPA’s rule-completeness warnings are your reference point, this is the same instinct with a stricter engine behind it.
 
 To check a rule, the tool first rewrites it as one long list of “all of these must hold” clauses, and that rewriting creates clauses the drafter never wrote.
@@ -100,12 +101,15 @@ Two conditions that entail each other, such as the two `x` of `x AND x`, are bot
 A condition written in a local definition (`WHERE` or `LET`) is placed where the definition writes it, at its opening bracket if its first word is one of the definition's parameters, which stands for whatever each use passes in.
 A condition that is a parameter and nothing else is placed at the argument the use passes in.
 A bracketed group whose first word is a use of a local definition is placed at its bracket, not at that word.
-When a local definition is used more than once, a condition inside it can be reported because another use repeats it, and `l4 verify` cannot tell such a finding from a real one: `qualifies a AND qualifies b`, where `qualifies x` means `x AND c`, reports `c` twice, although nothing in the rule is redundant.
-This is a known limit of this check and is not fixed here.
+A condition that the rule uses in more than one place, as one in a local definition can be, is reported only if none of those places needs it, and the report then says which of two things is so.
+Where the rule reads the same with the condition taken out of all of them, it is redundant like any other.
+Where any one of them can do without it, but not all, the text report calls it “repeated” and says that the rule still needs it once: `qualifies a AND qualifies b`, where `qualifies x` means `x AND c`, asks for `c` twice, and without the one `c` in the source it would ask for something else.
+A place inside what is read as one condition, such as a function applied to each item of a list, counts as one that needs it.
 Each row of a `BRANCH`, and the `ELSE` of an `IF`, also carries “none of the rows above applied”, which nobody wrote, so the tests themselves are not checked for this, only what each `THEN`, `ELSE` and `OTHERWISE` says: a redundant condition inside a test goes unreported.
 Nothing inside an alternative is judged against the negations of the alternatives beside it, so what only those make redundant goes unreported too: the `a`, or the `NOT a`, of `(a AND b) OR ((NOT a) AND b)`, which means just `b`, and the `c AND d` of `d OR (a AND (b OR (c AND d)))`, which can hold only where `d` has already let the case through.
 An alternative that can never hold is reported only where the rewritten rule keeps a part of it that is a dead branch there, so in `b OR (a AND c AND (NOT a))` the second alternative, which can never hold, goes unreported, and the rule gets no finding.
-The other findings name a place in the rewritten rule, such as `body.and[1].or[0]`, which need not appear in the source as written, and so does a vacuous guard that is a scope nobody can be in; these carry no line and column.
+The other findings name a place in the rewritten rule, such as `body.and[1].or[0]`, which need not appear in the source as written, and so does a vacuous guard that is a scope nobody can be in; these carry no `writtenAt`.
+Every finding has an `at`, the line and column to look at: for these, it is where the first condition of the part that the finding is about is written there, even if the same condition is written earlier in the rule as well.
 For anyone reading the JSON report, that is a change: a finding's `site` is now a place in one of two drawings of the rule, and only the presence of `writtenAt` tells which.
 A finding with a `writtenAt` has its `site` in the rule as written; one without has it in the rewritten rule, which is where every `site` was until vacuous guards were looked for in the rule as written.
 The same `site` can name different conditions in the two: for `p AND (p OR c)`, where `p` means `a AND b`, `body.and[2]` is `(p OR c)` as written, and the clause `a OR c` in the rewritten rule.
@@ -121,16 +125,15 @@ A finding on a rule that reads through a constant names the constant when it is 
 It says “which is the constant `FALSE`” when the rule called is itself listed as a constant, and “whose meaning is `FALSE`” when that rule comes out `FALSE` only once it is read through.
 
 A rule that may refuse is checked like any other, and **marked**: `l4 verify` never reports it as clean.
-`REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one, so a refusal is one more opaque leaf.
+`REFUSE` is not a condition but a stop, and the boolean skeleton this command reads has no place for one, so a refusal is one more condition that can be `TRUE` or `FALSE`.
 A check that said no more would find nothing wrong with a rule that can only refuse or be false, such as ``DECIDE `combo` y IF `eligible` y AND REFUSE "minors are not modelled"``, and would say so in the same words as for a rule that has nothing wrong with it.
-So the rule is analysed and its findings are reported, and its line says `MAY REFUSE` and names each reason it may refuse with.
-Where it would say “no propositional findings” it says “no propositional findings where it answers”.
-In the JSON report its entry has `"mayRefuse": true` and a `refusals` list, and `summary.mayRefuse` counts these rules.
+So the rule is analysed and its findings are reported, and the report says `may REFUSE` beside its name, with each reason it may refuse with; a rule that can answer nothing “never answers”.
+In the JSON report its entry has a `mayRefuse` list of the reasons, which is empty for a rule that cannot refuse, and `summary.mayRefuse` counts these rules.
 A rule may refuse when a `REFUSE` is written in it, in a local definition of it, or in a rule it calls, in the same file or an imported one.
 That is read off what is written, so a `REFUSE` on one path only, or one that no input reaches, still marks the rule.
 A rule that `l4 verify` does not analyse, such as one that does not return a boolean, is listed with the reason it was not, and is marked as well if it may refuse.
 By default a marked rule leaves the exit status alone: the run passes when nothing else is wrong, so read the marks and the summary as well as the exit status.
-`--fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1, as a finding does; use it where a script is the only reader.
+`--fail-on-may-refuse` makes a marked rule fail the run, analysed or not, with exit status 1 (a finding gives 2); use it where a script is the only reader.
 The JSON report's `ok` is then false, and its `failOnMayRefuse` says which way the run was made.
 Removing a condition can change when a rule that may refuse refuses, so for such a rule the finding that a condition adds nothing, admits nothing new or can be deleted holds “where the rule answers”, and says so; so do the two findings that say what the rule evaluates to.
 A rule that writes a date with `YMD` from the `daydate` library may refuse, even when the date is valid, as `YMD 2026 5 1` is, because `YMD` refuses a month or a day that does not exist, and a year that is not a whole number, and `l4 verify` reads what is written, not what the inputs are.
@@ -146,9 +149,14 @@ It is the prelude’s only when `l4` reads the prelude built into it, or the one
 A copy of the prelude that `l4` loads from another directory, such as one that `JL4_LIBRARY_PATH` names, is not recognised, so its `TBD` counts as an ordinary refusal and the rule that reaches it is marked.
 See [`REFUSE`](../../reference/control-flow/REFUSE.md) for what a refusal is.
 
-What it is _not_, stated plainly because the tool says so itself: the analysis is propositional. Every other leaf is opaque, so `x > 5 AND x < 3` is invisible to it — no numeric, date or string contradiction is in range. **Findings are sound, with one exception; silence is not a consistency proof.** The exception is the limit stated above for a local definition used more than once: a condition inside it can be reported because another use repeats it, although deleting it would change the rule. On the Reg CF corpus it reports zero findings, and three numbers bound what that is worth (measured 2026-09-29): 25 of 43 analysed rules have exactly one condition (for 11 of them that condition is a call, now read through), 66 of 109 are outside the analysis entirely for not returning a boolean, and 5 more are nested where the analysis does not reach. Those are counted and named on the receipt rather than folded into the word “clean”. You will meet this style everywhere here — a green result that tells you what it did not look at.
+It compares numbers, dates and choices, so `x > 5 AND x < 3` is reported as a contradiction.
+Without z3 each condition stands alone, that contradiction is not seen, and the report says that z3 is missing.
+What z3 cannot work out, such as what a text function gives, is taken to be possible.
+**Findings are sound; silence is not a consistency proof.**
+The report names what it did not look at, such as a rule too large to read through or a rule nested in a `WHERE`, rather than folding it into the word “clean”.
+You will meet this style everywhere here — a green result that tells you what it did not look at.
 
-Where `l4 verify` stops at the boolean skeleton, [`l4 prove FILE`](proving-assertions.md) goes into the arithmetic: it takes each `#ASSERT` that reads a section `GIVEN`, which `l4 run` cannot decide, and asks an SMT solver whether any input makes it false. It answers `proved`, `refuted` with a counterexample the evaluator has confirmed, `partial`, or `unknown` with the reasons, and it ends with a count of the verdicts.
+Where `l4 verify` looks for faults in any rule, [`l4 prove FILE`](proving-assertions.md) settles a claim that you make: it takes each `#ASSERT` that reads a section `GIVEN`, which `l4 run` cannot decide, and asks an SMT solver whether any input makes it false. It answers `proved`, `refuted` with a counterexample the evaluator has confirmed, `partial`, or `unknown` with the reasons, and it ends with a count of the verdicts.
 
 To see every combination of a rule's conditions, with an input that produces it and the answer L4 gives there, and the combinations that cannot happen, run [`l4 coverage FILE`](coverage.md).
 

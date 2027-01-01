@@ -1,0 +1,47 @@
+-- A condition that is written more than once in a rule: the finding is about
+-- one of them, and is placed at that one. Taking out the other changes the
+-- rule (legalese/l4-ide#1642).
+
+-- the last line is dead; without the first, a child of 10 may drive
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may drive` age MEANS
+      NOT age LESS THAN 18
+  AND (    age AT LEAST 21
+        OR age LESS THAN 18)
+
+-- the same, with the dead one first
+GIVEN age IS A NUMBER
+GIVETH A BOOLEAN
+`may drive too` age MEANS
+      (    age LESS THAN 18
+        OR age AT LEAST 21)
+  AND NOT age LESS THAN 18
+
+-- the first `p` is the test, and decides the rule
+GIVEN p IS A BOOLEAN, a IS A BOOLEAN, b IS A BOOLEAN
+GIVETH A BOOLEAN
+`is open` p a b MEANS
+  IF p
+  THEN a
+  ELSE (    b
+        OR  p)
+
+-- a row that asks for what the row before it took: its own test and answer are
+-- dead, and the first `p` is not
+GIVEN p IS A BOOLEAN, a IS A BOOLEAN, b IS A BOOLEAN
+GIVETH A BOOLEAN
+`is let in` p a b MEANS
+  BRANCH
+    IF p THEN a
+    IF p AND b THEN TRUE
+    OTHERWISE b
+
+-- the NOT of an UNLESS has no text of its own: the last line is dead, and what
+-- it is taken from is not
+GIVEN n IS A NUMBER
+GIVETH A BOOLEAN
+`is over the limit` n MEANS
+       n GREATER THAN 0
+  UNLESS n GREATER THAN 5
+  UNLESS n EQUALS 0

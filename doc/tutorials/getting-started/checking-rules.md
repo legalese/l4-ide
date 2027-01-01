@@ -55,6 +55,7 @@ Every student is already exempt, so the age test at line 17 changes nothing. Did
 | `dead branch`   | an alternative that can never hold where it stands                                 |
 | `vacuous`       | a scope nobody is in                                                               |
 | `redundant`     | a condition the others already imply                                               |
+| `repeated`      | a condition used in several places, which the rule needs in only one of them       |
 | `unreachable`   | an answer no input gives                                                           |
 | `never reached` | a case no input gets to, such as "65 or over" after a case for everyone 18 or over |
 

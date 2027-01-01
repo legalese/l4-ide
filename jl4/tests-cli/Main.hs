@@ -899,8 +899,8 @@ verifyWrittenGuardsFixture       = fixtureDir </> "verify-written-guards.l4"
 verifyCoveredAlternativesFixture :: FilePath
 verifyCoveredAlternativesFixture = fixtureDir </> "verify-covered-alternatives.l4"
 
--- A local definition used more than once: one finding nothing deserves, the
--- limit the help states, and the true findings beside it.
+-- A local definition used more than once: what the rule needs once, and what it
+-- does not need at all.
 verifyDefinitionUsedTwiceFixture :: FilePath
 verifyDefinitionUsedTwiceFixture = fixtureDir </> "verify-definition-used-twice.l4"
 
@@ -10246,18 +10246,13 @@ spec bin = do
         , Just (Number col) <- [objField w "column"] ]
         `shouldBe` [(20, 66), (26, 42), (33, 24), (43, 18), (60, 5), (60, 42)]
 
-    -- A local definition used more than once. `both qualify` and `either
-    -- qualifies` get a finding nothing in them deserves, at the `c` each use
-    -- repeats: the limit the help and the doc page state, pinned so that its
-    -- fix shows here. The rest are true findings, each placed where the
-    -- definition writes it, or, for a bare parameter (`a parameter twice`),
-    -- at the argument the use passes in. Judging a definition's copies as
-    -- one, tried while smucclaw/l4-ide#1093 was fixed, removed the first two
-    -- and hid every other; this test failed on that build, with no finding on
-    -- any of the seven. The last decision, added since, has both: its
-    -- `p OR c` is redundant and is reported where it is written, at line 87,
-    -- while the definition's `a` and `b`, at line 89, are reported only
-    -- because the other use repeats them, which is the same limit.
+    -- A local definition used more than once: each finding is reported once,
+    -- placed where the definition writes it, or, for a bare parameter (`a
+    -- parameter twice`), at the argument the use passes in. What the finding
+    -- says of each is in CliTest.Verify. Judging a definition's copies as one,
+    -- tried while smucclaw/l4-ide#1093 was fixed, hid every one of them. The
+    -- last decision's `p OR c` is redundant and is reported where it is
+    -- written, at line 87.
     it "reports a condition in a local definition used twice once, not once for each use" $ do
       env <- jsonEnvelope bin ["verify", verifyDefinitionUsedTwiceFixture, "--format", "json"]
       let found = findingSitesByDecision env

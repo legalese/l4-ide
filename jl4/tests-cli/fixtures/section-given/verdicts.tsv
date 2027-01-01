@@ -20,11 +20,11 @@ section-given/ctor-names.l4	about	spaced and shared choice names are proved and 
 section-given/ctor-names.l4	34	proved	
 section-given/ctor-names.l4	38	refuted	
 section-given/deep-dag-cost.l4	about	a record built thirty-six levels up is given up as too large, in seconds
-section-given/deep-dag-cost.l4	164	unknown	ran out of memory
+section-given/deep-dag-cost.l4	164	unknown	the solver ran out of
 section-given/deep-equals.l4	about	two records seventeen deep are compared and the proof checked
 section-given/deep-equals.l4	86	proved, says nothing	does not test them
 section-given/deep-records-cost.l4	about	a record twenty-eight levels deep is given up as too large, in seconds
-section-given/deep-records-cost.l4	126	unknown	ran out of memory
+section-given/deep-records-cost.l4	126	unknown	the solver ran out of
 section-given/defect.l4	about	a claim whose record is read in part is answered as the evaluator answers it
 section-given/defect.l4	17	proved	
 section-given/dup-field.l4	about	two constructors that share a field name are kept apart

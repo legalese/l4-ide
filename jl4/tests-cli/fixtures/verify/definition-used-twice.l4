@@ -2,12 +2,12 @@
 
 -- A local definition (WHERE or LET) used more than once. Read through, each
 -- use is a copy of the definition, and a condition inside it is judged beside
--- the other copies. It is reported once, and only if no use needs it. The first
--- decision shows what is left: nothing in it is redundant, yet `c` is reported,
--- because each use repeats it for the other. `l4 verify` cannot tell that
--- finding from the true ones below, and its help says so. One way to fix it is
--- for the drawing to keep one node for each use, and report a repeat at the
--- use.
+-- the other copies. It is reported once, and only if no use needs it. In the
+-- first decision each use repeats `c` for the other, and the rule needs it
+-- once: the finding says so, and does not say that `c` excludes nothing. It
+-- says the same of every decision here but the last, whose `p OR c` the rule
+-- does not need at all. One way to say more is for the drawing to keep one
+-- node for each use, and report a repeat at the use.
 
 GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
 GIVETH A BOOLEAN

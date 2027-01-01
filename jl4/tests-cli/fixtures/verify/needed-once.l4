@@ -1,0 +1,60 @@
+-- A condition that the source has once and the rule uses in several places
+-- (legalese/l4-ide#1638). "It excludes nothing" is said only where the rule
+-- reads the same without it in all of them.
+IMPORT prelude
+
+-- each use repeats `c` for the other, and the rule needs it once
+GIVEN a IS A BOOLEAN, b IS A BOOLEAN, c IS A BOOLEAN
+GIVETH A BOOLEAN
+`both qualify` a b c MEANS `qualifies` a AND `qualifies` b
+  WHERE
+    GIVEN x IS A BOOLEAN
+    `qualifies` x MEANS x AND c
+
+#EVAL `both qualify` TRUE TRUE FALSE
+
+-- `big` adds nothing after THEN, and the test needs it: no finding
+GIVEN x IS A NUMBER, p IS A BOOLEAN
+GIVETH A BOOLEAN
+`tested and answered` x p MEANS IF big THEN big ELSE p
+  WHERE
+    big MEANS x GREATER THAN 3
+
+#EVAL `tested and answered` 1 FALSE
+
+-- the same, with a third use inside what is read as one condition
+GIVEN x IS A NUMBER, p IS A BOOLEAN, l IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`used for each item` x p l MEANS
+  IF any (GIVEN t YIELD big AND t GREATER THAN 0) l THEN p
+  ELSE (IF big THEN big ELSE p)
+  WHERE
+    big MEANS x GREATER THAN 3
+
+-- used once beside a condition that implies it, and once in a definition that is
+-- passed by name, so that its text is not put in place: no finding
+GIVEN x IS A NUMBER, p IS A BOOLEAN, l IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`passed by name` x p l MEANS
+  (x GREATER THAN 5 AND big AND p) OR (any ok l)
+  WHERE
+    big MEANS x GREATER THAN 3
+    GIVEN t IS A NUMBER
+    ok t MEANS big AND t GREATER THAN 0
+
+-- needed in neither place: it is redundant, and the rule is the same without it
+GIVEN x IS A NUMBER, p IS A BOOLEAN, q IS A BOOLEAN
+GIVETH A BOOLEAN
+`needed nowhere` x p q MEANS
+  x GREATER THAN 5 AND (big AND p OR big AND q)
+  WHERE
+    big MEANS x GREATER THAN 3
+
+-- dead where it is an alternative, and needed inside what is read as one
+-- condition: no finding
+GIVEN x IS A NUMBER, p IS A BOOLEAN, l IS A LIST OF NUMBER
+GIVETH A BOOLEAN
+`dead in one place` x p l MEANS
+  any (GIVEN t YIELD big AND t GREATER THAN 0) l AND x LESS THAN 2 AND (p OR big)
+  WHERE
+    big MEANS x GREATER THAN 3
