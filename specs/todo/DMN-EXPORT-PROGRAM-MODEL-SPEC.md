@@ -181,7 +181,7 @@ For each top-level `DECIDE` `d` with parameters `p₁…pₙ`:
   (Narrowed 2027-01-01, #1619: the same argument expressions are not enough.
   A rule un-lifts where every caller gives it its **own inputs of the same names**, at the one type that all rules declare for that name; a local that only renames an input counts as the input.
   For any other value, also one given by a single caller, a function stands beside the decision since 2027-01-02, and so it does for a rule called by a function, whose inputs are parameters and not globals; see D8 of [the page on what is built](../as-built/export-dmn.md#calls).
-  Tier 2 stays what this table says: a function and no decision.
+  Tier 2 stays what this table says, a function and no decision, unless the rule is marked `@export`: then it is a decision too.
   Decided by Claude 2027-01-02, pending Meng's review.)
 
   > **"Non-directive" added 2026-07-27 (R6).** §2.4.3 already found that counting

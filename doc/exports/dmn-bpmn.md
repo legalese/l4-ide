@@ -129,7 +129,8 @@ A rule that gives it anything else, such as an input of another name, a field, a
 The function holds the rule's logic, and the decision is one call of it, so the two cannot differ.
 Every rule to which such a function hands its own inputs has a function beside it too.
 The exception is a rule that is called with two or more different sets of values, as `adult ann` and `adult bob`: it is a function only, and you cannot ask an engine for it by name.
-If you need its answer for one case, write a rule that calls it.
+Mark the rule `@export` to make it a decision too, or write a rule that calls it for your case.
+The mark adds that decision, and the inputs that it needs, and leaves the rest of the model as it was, so no decision service of the model includes it: ask for it by its own name.
 A called rule that can refuse, or that has a `CONSIDER` without a case, cannot be a function yet: a call that gives it values is written as L4 text, with a Blocking note ([#1286](https://github.com/legalese/l4-ide/issues/1286)).
 
 **Values from a file you import.** `l4 export dmn` writes one DMN file and no DMN `<import>`, so a decision can read only what is in that file.

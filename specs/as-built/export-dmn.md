@@ -59,6 +59,8 @@ fine MEANS
   So `all (GIVEN q YIELD adult q) people` is `every q_elem in people satisfies adult_as_a_function(p: q_elem)`.
   If the source has a name that reads like the function's when only letters and digits count, the function is `adult (as a function 2)`, and so on.
   A rule to which its callers give two or more different argument lists is the function `adult` and no decision, as before: no one set of inputs is its own, and nobody can ask for it by name.
+  A rule marked `@export` is a decision even then, because its author offers it as a question, and the function stands beside it.
+  The rest of the model is what it is without the mark: the ids and names of such a rule are given out last, its callers use the function, no service takes it in, and it shares an input of the same name only if the type is the same.
   A decision keeps its own logic in three cases: in the Markdown form, which has no functions; for a rule about an obligation, whose table the process export reads (D18); and where the function's text has no FEEL form.
   The old form (2027-01-01, in no release) made the rule a function and took the decision away.
   It was dropped because questions went with it: the one caller of `` `the position on the will` `` in `sg-wills.l4` says that the will was not revived, so nobody could ask about a revived one; 457 rules in 172 of the example models had lost their decision, and Reg CF four of its seven decision services.

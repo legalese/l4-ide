@@ -3189,6 +3189,54 @@ spec examplesRoot = describe "DMN 1.3 export (Track D1)" $ do
         map (.dcnName) (drgDecisions drg) `shouldBe` ["net", "a"]
         map (.bkmName) (drgBkms drg) `shouldBe` ["net (as a function)"]
 
+      it "keeps an @export rule as a decision also where it is called with two values" $ do
+        let src ex = ex <>
+              "GIVEN amount IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \net amount MEANS amount TIMES 0.9\n\
+              \GIVETH A NUMBER\n\
+              \a MEANS net 100 PLUS net 200\n"
+            drg = drgOf (src "@export What is left\n")
+        map (.dcnName) (drgDecisions drg) `shouldBe` ["net", "a"]
+        map (.bkmName) (drgBkms drg) `shouldBe` ["net (as a function)"]
+        map (.idName) (drgInputData drg) `shouldBe` ["amount"]
+        (decisionNamed "a" drg).dcnLogic `shouldSatisfy` \case
+          LogicLiteral fe -> fe.feText == "net_as_a_function(amount: 100) + net_as_a_function(amount: 200)"
+          _               -> False
+        -- without @export no one set of inputs is its own
+        map (.dcnName) (drgDecisions (drgOf (src ""))) `shouldBe` ["a"]
+        map (.bkmName) (drgBkms (drgOf (src ""))) `shouldBe` ["net"]
+
+      -- The mark adds a decision, and its own inputs, to the model; everything
+      -- else keeps its ids, its names, its inputs and its services.
+      it "leaves the rest of the model as it was without the @export" $ do
+        let src ty ex = drgFlavored FlavorKie "S" $
+              "\167 `The sums`\n\
+              \GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \before n MEANS 10 DIVIDED BY n\n"
+              <> ex <>
+              "GIVEN n IS A " <> ty <> "\n\
+              \GIVETH A " <> ty <> "\n\
+              \net n MEANS IF n EQUALS n THEN n ELSE n\n\
+              \GIVEN n IS A NUMBER\n\
+              \GIVETH A NUMBER\n\
+              \after n MEANS rate DIVIDED BY n\n\
+              \GIVETH A NUMBER\n\
+              \rate MEANS 20\n\
+              \GIVEN n IS A " <> ty <> ", m IS A " <> ty <> "\n\
+              \GIVETH A BOOLEAN\n\
+              \both n m MEANS net n EQUALS net m\n"
+            others drg = [d | d <- drgDecisions drg, d.dcnName `notElem` ["net", "both"]]
+        for_ ["NUMBER", "STRING"] \ty -> do
+          -- a comment in its place, so that no source range moves
+          let (plain, with) = (src ty "-- What is left\n", src ty "@export What is left\n")
+          map (.dcnName) (drgDecisions with) `shouldBe` ["before", "net", "after", "rate", "both"]
+          others with `shouldBe` others plain
+          filter (`notElem` drgInputData with) (drgInputData plain) `shouldBe` []
+          map (.dsvName) (drgServices plain) `shouldBe` ["The sums"]
+          drgServices with `shouldBe` drgServices plain
+
       it "keeps the table in the Markdown form, which has no functions" $ do
         let src = "GIVEN age IS A NUMBER\n\
                   \GIVETH A STRING\n\

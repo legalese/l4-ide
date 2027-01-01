@@ -130,7 +130,7 @@ import L4.Syntax
 import qualified L4.TypeCheck as TC
 import L4.Viz.GuardedRows (GuardedRows (..), hasEffectfulNode, normaliseGuarded)
 import L4.Interchange.Fidelity
-import L4.Export (transitiveReferencedUniques)
+import L4.Export (isExportedDecide, transitiveReferencedUniques)
 import L4.Interchange.Typically
   ( DefaultKind (..), DefaultSite (..), classifyDefault, describeDefault, describeSite
   , importedDefaultSites, moduleDefaultSites, moduleLabel )
@@ -4611,8 +4611,20 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- two or more different argument lists (tier 2), so no one set of inputs is
   -- the rule's own. Every other one stays the decision that it is without the
   -- caller that gives it a value, and its function stands beside it (D8).
-  onlyFunctions :: Set Unique
-  onlyFunctions = Set.filter (\u -> A.tierOf callGraph u == A.Tier2) neededAsFunction
+  -- So does a rule marked @\@export@: its author offers it as a question. Its
+  -- ids and names are given out after all others ('offeredLast'), its callers
+  -- use the function, and no service takes it in, so the rest of the model is
+  -- what it is without the mark.
+  onlyFunctions, offeredRules :: Set Unique
+  (offeredRules, onlyFunctions) =
+    Set.partition (`Set.member` exported)
+      (Set.filter (\u -> A.tierOf callGraph u == A.Tier2) neededAsFunction)
+   where
+    exported = Set.fromList
+      [getUnique (decideResolved d) | d <- keptDecides, isExportedDecide d]
+
+  offeredLast :: [Decide Resolved] -> [Decide Resolved]
+  offeredLast = uncurry (flip (<>)) . partition ((`Set.member` offeredRules) . getUnique . decideResolved)
 
   -- What is emitted as a function: the rules that are nothing else, and the
   -- functions beside the rules that stay decisions.
@@ -4721,7 +4733,8 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
       Regulative {} -> e
       App a f as
         | Just callee <- Map.lookup (getUnique f) besideByUnique
-        , inFunction || not (givesOwnInputs callerPs callee (map inputItNames as)) ->
+        , inFunction || Set.member (getUnique f) offeredRules
+            || not (givesOwnInputs callerPs callee (map inputItNames as)) ->
             App a (toFunction f) (map go as)
       _ -> over (gplate @(Expr Resolved)) go e
     toFunction = \case
@@ -4908,7 +4921,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- ('Nothing' = the GIVEN carries no declared type), owner name, owner
   -- unique.
   paramGroups :: Map Text [(Unique, Maybe Text, Text, Unique)]
-  paramGroups = Map.map unliftedFirst $ Map.fromListWith (flip (<>))
+  paramGroups = Map.map (ofOneType . unliftedFirst) $ Map.fromListWith (flip (<>))
     [ ( nameOf p
       , [ ( getUnique p
           , oneLine . prettyLayout <$> mty
@@ -4917,12 +4930,18 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
           )
         ]
       )
-    | d <- plainDecides
+    | d <- offeredLast plainDecides
     , let u = getUnique (decideResolved d)
     , (p, mty) <- A.decideParams d
     , Set.member u unliftedSet
         || Set.member (nameOf p) (Map.findWithDefault Set.empty u handedOn)
     ]
+
+  -- A rule that is a decision only because it is offered joins the others'
+  -- input, and does not part them: of another type, it has an input of its own.
+  ofOneType members = case [ty | (_, ty, _, ou) <- members, not (Set.member ou offeredRules)] of
+    ty : _ -> [m | m@(_, mty, _, ou) <- members, not (Set.member ou offeredRules) || mty == ty]
+    []     -> members
 
   unliftedFirst members = uncurry (<>) (partition (\(_, _, _, ou) -> Set.member ou unliftedSet) members)
 
@@ -5914,11 +5933,17 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- own convention); the mixed list goes through ONE 'uniquifyIn' so the two
   -- kinds cannot collide, and the differing prefixes keep every pre-Phase-5
   -- decision id byte-stable in a module with no tier-2 decides.
-  decideIds =
-    uniquifyIn
-      [ (if isBkmDecide d then "bkm_" else "decision_") <> sanitiseId (decideName d)
-      | d <- decides
-      ]
+  decideIds = [Map.findWithDefault "" (getUnique (decideResolved d)) idOf | d <- decides]
+   where
+    inOrder = offeredLast decides
+    idOf = Map.fromList
+      ( zip (map (getUnique . decideResolved) inOrder)
+          ( uniquifyIn
+              [ (if isBkmDecide d then "bkm_" else "decision_") <> sanitiseId (decideName d)
+              | d <- inOrder
+              ]
+          )
+      )
 
   -- A nullary decision whose body is a literal is a NAMED THRESHOLD -- the thing
   -- that makes a lifted max/min worth a D-LIFTEDTHRESHOLD note.
@@ -6089,7 +6114,9 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   numberedTerms :: [(Unique, Text)]
   numberedTerms = ordinaryTerms <> lawTimeTerms
    where
-    allTerms = nubOrdOn fst (concatMap (freeTermsBy ownOrShared) keptDecides <> computedTerms)
+    allTerms = nubOrdOn fst (concatMap (freeTermsBy ownOrShared) before <> computedTerms <> concatMap (freeTermsBy ownOrShared) offered)
+    (offered, before) =
+      partition ((`Set.member` offeredRules) . getUnique . decideResolved) keptDecides
     ownOrShared u
       | Set.member u notUnliftedParams = u
       | otherwise                      = canonUnique u
@@ -6215,20 +6242,22 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- new element kind.
   varFolded =
     map (feelIdentText . snd) numberedTerms
-      <> map (feelIdentText . decideName) plainDecides
+      <> map (feelIdentText . decideName) namedFirst
       <> [feelIdentText (nm <> " hydrated") | (_, nm, _) <- hydratedInstances]
-      <> map (feelIdentText . decideName) bkmDecides
+      <> map (feelIdentText . decideName) namedLast
   varResolved = uniquifyIn varFolded
   (numberedFeelNames, varRest) = splitAt (length numberedTerms) varResolved
   inputFeelNames = ofFreeTerms numberedFeelNames
-  (plainDecideFeelNames, varRest2) = splitAt (length plainDecides) varRest
+  (plainDecideFeelNames, varRest2) = splitAt (length namedFirst) varRest
+  (namedLast, namedFirst) =
+    partition (\d -> isBkmDecide d || Set.member (getUnique (decideResolved d)) offeredRules) decides
   (hydratorFeelNames, bkmFeelNames) = splitAt (length hydratedInstances) varRest2
 
   -- Every decide's resolved FEEL name, whichever segment it came from.
   feelNameByDecideU :: Map Unique Text
   feelNameByDecideU = Map.fromList
-    ( zip (map (getUnique . decideResolved) plainDecides) plainDecideFeelNames
-        <> zip (map (getUnique . decideResolved) bkmDecides) bkmFeelNames
+    ( zip (map (getUnique . decideResolved) namedFirst) plainDecideFeelNames
+        <> zip (map (getUnique . decideResolved) namedLast) bkmFeelNames
     )
 
   -- Aligned with 'decides', as every zip3 consumer below expects.
@@ -6484,6 +6513,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
         , c == i
         , Map.member u decideByUnique
         , not (Set.member u bkmCandidateSet)
+        , not (Set.member u offeredRules)
         ]
       )
     | (i, nm) <- sectionNames
@@ -6516,7 +6546,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
   -- its decides ARE emitted, as businessKnowledgeModels.
   sectionBkmMembers :: [(Text, [Unique])]
   sectionBkmMembers =
-    [ (nm, [u | (c, u) <- sectionAssigns, c == i, Set.member u bkmCandidateSet])
+    [ (nm, [u | (c, u) <- sectionAssigns, c == i, Set.member u (bkmCandidateSet <> offeredRules)])
     | (i, nm) <- sectionNames
     ]
 
@@ -6591,6 +6621,7 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
           , ru /= u
           , Map.member ru decideByUnique
           , not (Set.member ru bkmCandidateSet)
+          , not (Set.member ru offeredRules)
           ]
       )
     | d <- keptDecides
@@ -6805,10 +6836,10 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
       | Set.member v seen = go seen vs
       | otherwise =
           let rs = Map.findWithDefault [] v calledRules
-          in [t | r <- rs, Map.member r besideByUnique
+          in [t | r <- rs, Map.member r besideByUnique, not (Set.member r offeredRules)
                 , not (Map.member (besideUnique r) lawTimePreds)  -- read by no row (§15.3)
                 , Just t <- [Map.lookup r decideByUnique]]
-               <> go (Set.insert v seen) (filter (`Set.member` onlyFunctions) rs <> vs)
+               <> go (Set.insert v seen) (filter (`Set.member` (onlyFunctions <> offeredRules)) rs <> vs)
     calledRules = Map.fromList
       [(getUnique (decideResolved d), map getUnique (freeRefs d)) | d <- keptDecides]
 
@@ -7538,8 +7569,8 @@ lowerElaborated opts keepOwnLogic modul@(MkModule _ uri _) =
                   \with a knowledgeRequirement edge on each caller"
                <> closureTextOf u)
             ("the rule as a decision: nobody can ask an engine for `" <> decideName d <> "` by \
-            \name any more, only the rules that call it can use it; to get its answer for \
-            \one case, write a rule that calls it")
+            \name any more, only the rules that call it can use it; to ask for it, mark it \
+            \@export, or write a rule that calls it for one case")
         else
           dmnNote "D-BKM" Advisory did Nothing
             ("`" <> decideName d <> "` is classified as a businessKnowledgeModel candidate \
