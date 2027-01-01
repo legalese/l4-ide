@@ -131,7 +131,7 @@ The _evaluator_ is the part of L4 that works out answers, the same one `l4 run` 
    If it finds some, the evaluator is run there, and the claim is `refuted` only if the evaluator agrees.
    The line then says `the evaluator agrees`.
 3. If the solver finds that there are none, the claim is `proved`, but only if the evaluator also said TRUE at the values from step 1.
-   Where it says otherwise, the line is a `DEFECT`.
+   Where it says otherwise, or where a rule refuses at one of them, the line is a `DEFECT`.
    Where it could not finish, because of a limit, the line is `unknown`.
 
 The values tried are chosen to catch common mistakes: zero and a half, the numbers your rules write and their neighbours, both TRUE and FALSE, every option of a choice, the dates your rules write and the days beside them, leap days and the ends of months and years, and the texts your rules write.
@@ -140,8 +140,9 @@ This is a spot check on how `l4 prove` puts your rules to the solver.
 The proof itself is the solver's.
 A mistake of `l4 prove`'s that shows only at a value not tried would get past it.
 
-Where the claim has a condition that none of the values meets, the check says nothing about what follows the condition.
-The solver's answer is then all that stands behind that proof.
+Where the claim has a condition, the values of step 1 may all miss it.
+So the solver is also asked for a value that meets the condition, and the evaluator works out the claim there too.
+If no solver gives one, the line says that it is not known whether the condition can ever be TRUE.
 
 Where no solver gives an answer, the line says at how many values the claim held.
 That is not a proof.
@@ -190,7 +191,7 @@ The claim still counts as `proved`, and the run still succeeds.
 A script should read the reason beside the verdict ([below](#machine-readable-output---json)).
 
 A condition is looked for when the assertion is written `p IMPLIES q` or `IF p THEN q ELSE TRUE`, as a whole.
-The same condition written as `NOT p OR q`, placed under an `AND`, or hidden inside a rule that the assertion calls, gets no such line.
+The same condition written as `NOT p OR q`, placed under an `AND`, or hidden inside a rule that the assertion calls, gets no such line, and is not checked at a value of the solver's.
 So write the condition in the `#ASSERT` itself.
 
 Dates can also make a proof rest on a choice you did not notice: see [Dates](#dates).
