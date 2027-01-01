@@ -163,7 +163,7 @@ section-given/same-line.l4	6	refuted
 section-given/same-line.l4	6	refuted	
 section-given/sample-bigarm.l4	about	constructors too large for a sample value are named where the check stops
 section-given/sample-bigarm.l4	77	proved	
-section-given/sample-bigarm.l4	79	unknown	ran out of memory
+section-given/sample-bigarm.l4	79	unknown	the solver ran out of
 section-given/sample-budget-arm.l4	about	the second option of a choice is tried when the first holds a huge record
 section-given/sample-budget-arm.l4	82	refuted	
 section-given/sample-budget-arm.l4	83	proved	
