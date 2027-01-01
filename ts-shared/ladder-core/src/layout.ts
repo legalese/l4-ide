@@ -343,7 +343,8 @@ interface Energ {
  *  Energization (current reaches a port) flows top-down: a series stops at the first part
  *  that does not conduct, and every branch of an OR sees the OR's input, down to the first
  *  branch where evaluation refuses or may refuse; L4 does not get past that one, so no
- *  current is drawn into the branches after it. Fills `em` for every node id. */
+ *  current is drawn into the branches after it. A lane of a CONSIDER that is not taken does
+ *  not refuse, whatever it leads to. Fills `em` for every node id. */
 function energize(
   e: IRExpr,
   inE: boolean,

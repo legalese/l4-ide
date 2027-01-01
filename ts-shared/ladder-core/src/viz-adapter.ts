@@ -452,7 +452,6 @@ function convert(e: VizIRExpr, sink: Sink): IRExpr {
         id: e.id.id,
         label: e.fnName.label,
         atomId: e.atomId,
-        ...refusalOf(e.fnName.unique, sink),
       };
       return leaf;
     }

@@ -322,8 +322,8 @@ export interface ViewSpec {
   /**
    * Direct T/F/U valuation, keyed by node `id` (POSITIONAL). For a leaf it's the
    * atom's value; for a GROUP it's an OVERRIDE / pin — the node is treated opaquely
-   * with this value, its children not consulted (DESIGN §19). Absent => derived
-   * from children (groups) or unknown (leaves).
+   * with this value, its children not consulted (DESIGN §19). Absent, or `UnknownV`,
+   * which is no answer => derived from children (groups) or unknown (leaves).
    */
   readonly valuation: ReadonlyMap<NodeId, UBoolValue>;
   /** Manual render-state override (static demos / eliminable). Wins over the value-

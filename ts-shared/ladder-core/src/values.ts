@@ -84,6 +84,16 @@ export function takesValue(e: IRExpr): boolean {
   }
 }
 
+/** The value the valuation gives a whole node (a PIN), if it counts: an entry for a node that
+ *  takes no value (`takesValue`) is ignored, and `UnknownV` is no answer. */
+function pinOf(
+  e: IRExpr,
+  valuation: ReadonlyMap<NodeId, UBoolValue>,
+): UBoolValue | undefined {
+  const v = valuation.get(e.id);
+  return v === undefined || v === "UnknownV" || !takesValue(e) ? undefined : v;
+}
+
 /**
  * Whether evaluating `parts` one after another stops. L4 reads them left to right, and a part
  * is reached only when every part before it leaves the result open: `passes` says, from a
@@ -106,8 +116,9 @@ function seriesStops(
 }
 const onTrue = (v: UBoolValue) => v;
 
-/** Whether evaluating a CONSIDER stops in one of its conditions or in the lane it takes, and
- *  whether every lane with a branch is ruled out. */
+/** Per lane of a CONSIDER, whether evaluation stops in it: in its condition, where evaluation
+ *  reaches that, or in its result, where the lane is taken. And whether every lane with a
+ *  branch is ruled out. */
 function lanesStop(
   lanes: readonly And[],
   outcome: ConsiderOutcome,
@@ -115,31 +126,30 @@ function lanesStop(
   reach: UBoolValue,
   val: (e: IRExpr) => UBoolValue,
   stops: (e: IRExpr, reach: UBoolValue) => UBoolValue,
-): { stops: UBoolValue; ruledOut: UBoolValue } {
-  let any: UBoolValue = "FalseV";
+): { stops: UBoolValue[]; ruledOut: UBoolValue } {
   let noneBefore: UBoolValue = "TrueV";
   let ruledOut: UBoolValue = "TrueV";
-  lanes.forEach((lane, i) => {
-    if (lane.lane === "missing") return;
+  const perLane = lanes.map((lane, i): UBoolValue => {
+    if (lane.lane === "missing") return "FalseV";
     const guard = lane.args[0];
+    let here: UBoolValue = "FalseV";
     if (condition && guard) {
-      any = or3(any, stops(guard, and3(reach, noneBefore)));
+      here = stops(guard, and3(reach, noneBefore));
       noneBefore = and3(noneBefore, not3(val(guard)));
     }
     const taken = outcome.taken[i] ?? "UnknownV";
-    any = or3(
-      any,
+    ruledOut = and3(ruledOut, not3(taken));
+    return or3(
+      here,
       seriesStops(lane.args.slice(1), and3(reach, taken), onTrue, val, stops),
     );
-    ruledOut = and3(ruledOut, not3(taken));
   });
-  return { stops: any, ruledOut };
+  return { stops: perLane, ruledOut };
 }
 
 /** Three-valued evaluation with a value for a whole node where the valuation gives one (a
- *  PIN): such a node is read opaquely, whatever is inside it. Otherwise a group derives from
- *  its parts, and a leaf is unknown. An entry for a node that takes no value (`takesValue`)
- *  is ignored. Fills `out` for every id. */
+ *  PIN, `pinOf`): such a node is read opaquely, whatever is inside it. Otherwise a group
+ *  derives from its parts, and a leaf is unknown. Fills `out` for every id. */
 function readNode(
   e: IRExpr,
   val: ReadonlyMap<NodeId, UBoolValue>,
@@ -149,6 +159,11 @@ function readNode(
   const v = (n: IRExpr): UBoolValue => out.values.get(n.id) ?? "UnknownV";
   const r = (n: IRExpr, reach: UBoolValue = "TrueV"): UBoolValue =>
     and3(reach, out.refuses.get(n.id) ?? "FalseV");
+
+  const settle = (n: IRExpr, value: UBoolValue, refuses: UBoolValue) => {
+    out.values.set(n.id, refuses === "FalseV" ? value : "UnknownV");
+    out.refuses.set(n.id, refuses);
+  };
 
   let value: UBoolValue = "UnknownV";
   let refuses: UBoolValue = "FalseV";
@@ -169,21 +184,24 @@ function readNode(
     case "Or":
       if (e.consider) {
         // A CONSIDER is not the OR of its lanes: one lane is taken (`considerOutcome`). Each
-        // lane carries "taken AND its result", which replaces the series value just computed
-        // for it, unless the valuation pins the lane itself.
+        // lane carries "taken AND its result", and refuses only where evaluation gets to,
+        // which replaces what was just read for it as a series, unless the valuation pins
+        // the lane itself.
         const sw = considerOf(e, out.values);
-        refuses = lanesStop(
+        const { stops } = lanesStop(
           sw.lanes,
           sw.outcome,
           e.consider.kind === "condition",
           "TrueV",
           v,
           r,
-        ).stops;
+        );
         sw.lanes.forEach((l, i) => {
-          if (!val.has(l.id)) out.values.set(l.id, sw.outcome.lanes[i]!);
+          if (pinOf(l, val) === undefined)
+            settle(l, sw.outcome.lanes[i]!, stops[i]!);
         });
         value = sw.outcome.value;
+        refuses = stops.reduce(or3, "FalseV");
       } else {
         value = e.args.map(v).reduce(or3, "FalseV");
         refuses = seriesStops(e.args, "TrueV", not3, v, r);
@@ -201,13 +219,9 @@ function readNode(
     default:
       if (e.refuses !== undefined) refuses = "TrueV";
   }
-  const pin = val.get(e.id);
-  if (pin !== undefined && takesValue(e)) {
-    value = pin;
-    refuses = "FalseV";
-  }
-  out.values.set(e.id, refuses === "FalseV" ? value : "UnknownV");
-  out.refuses.set(e.id, refuses);
+  const pin = pinOf(e, val);
+  if (pin !== undefined) settle(e, pin, "FalseV");
+  else settle(e, value, refuses);
 }
 
 /** Every node's value and refusal under `valuation` (`TreeReading`). */
@@ -358,7 +372,7 @@ export function stopsFor(
 
   const considerStops = (e: Or, reach: UBoolValue): UBoolValue => {
     const { lanes, outcome } = considerOf(e, values);
-    const { stops, ruledOut } = lanesStop(
+    const inLanes = lanesStop(
       lanes,
       outcome,
       e.consider?.kind === "condition",
@@ -366,9 +380,10 @@ export function stopsFor(
       val,
       walk,
     );
+    const stops = inLanes.stops.reduce(or3, "FalseV");
     const missing = lanes.filter((l) => l.lane === "missing");
     if (missing.length === 0) return stops;
-    const here = and3(reach, ruledOut);
+    const here = and3(reach, inLanes.ruledOut);
     if (here === "TrueV")
       first ??= {
         at: {
@@ -384,7 +399,7 @@ export function stopsFor(
 
   const walk = (e: IRExpr, reach: UBoolValue): UBoolValue => {
     if (reach === "FalseV" || answeredWhole.has(e.id)) return "FalseV";
-    const pin = valuation.has(e.id) && takesValue(e);
+    const pin = pinOf(e, valuation) !== undefined;
     if (pin) pinned++;
     const stops = walkInto(e, reach);
     if (pin) pinned--;
