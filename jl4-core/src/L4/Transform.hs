@@ -205,11 +205,13 @@ inlineLocalBindingsWhere wanted = transformOf (gplate @(Expr Resolved)) step
         usable = closeUnder (pruneRecursive cands)
         body'  = unfoldOnce usable body
         -- A usable binding is dropped only once nothing refers to it any more. A
-        -- zero-arity one is put in place wherever it is called from the body, so
-        -- only a declaration that stays (and is not rewritten) can still name it,
-        -- and only those are looked at: walking what comes out is exponential for a
-        -- chain of them, each used twice by the next. A parameterised one can also
-        -- still be referenced at another arity.
+        -- zero-arity one is put in place wherever it is named with no arguments,
+        -- so what can still name it is a declaration that stays (and is not
+        -- rewritten), or a call that gives it arguments (its value is then a
+        -- function), which is not replaced. Both are read from what was written:
+        -- walking what comes out is exponential for a chain of locals, each used
+        -- twice by the next. A parameterised one can also still be referenced at
+        -- another arity.
         survivors =
           [ d
           | d <- ds
@@ -217,9 +219,10 @@ inlineLocalBindingsWhere wanted = transformOf (gplate @(Expr Resolved)) step
               LocalDecide _ dec
                 | Just (u, MkUnfoldable params _) <- unfoldableDecide dec
                 , Map.member u usable ->
-                    u `Set.member` if null params then foldMap callees kept else stillReferenced
+                    u `Set.member` if null params then foldMap callees kept <> applied else stillReferenced
               _ -> True
           ]
+        applied = foldMap calledWithArguments (body : [ e | LocalDecide _ (MkDecide _ _ _ e) <- ds ])
         kept = [ e | LocalDecide _ dec <- ds
                    , Just (u, MkUnfoldable _ e) <- [unfoldableDecide dec]
                    , not (Map.member u usable) ]
@@ -566,6 +569,14 @@ unfoldableDecide (MkDecide _ _ (MkAppForm _ n args _) rhs)
 callees :: Expr Resolved -> Set.Set Unique
 callees = foldMapOf cosmosExpr $ \ case
   App _ r _        -> Set.singleton (getUnique r)
+  AppNamed _ r _ _ -> Set.singleton (getUnique r)
+  Proj _ _ r       -> Set.singleton (getUnique r)
+  _                -> Set.empty
+
+-- | The names an expression calls with arguments.
+calledWithArguments :: Expr Resolved -> Set.Set Unique
+calledWithArguments = foldMapOf cosmosExpr $ \ case
+  App _ r (_ : _)  -> Set.singleton (getUnique r)
   AppNamed _ r _ _ -> Set.singleton (getUnique r)
   Proj _ _ r       -> Set.singleton (getUnique r)
   _                -> Set.empty

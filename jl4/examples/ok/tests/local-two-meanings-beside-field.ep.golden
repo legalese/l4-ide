@@ -1,0 +1,24 @@
+-- legalese/l4-ide#1567. As local-two-meanings-beside-ctor.l4, beside a field and
+-- with the second meaning in a later section, its input without a type. The
+-- answer is 107, by the local, and not 7, the field.
+
+DECLARE P HAS foo IS A NUMBER
+
+GIVETH A NUMBER
+`a` MEANS 5
+
+§ `One`
+
+GIVEN p IS A P
+GIVETH A NUMBER
+`r` p MEANS foo p WHERE foo MEANS `a`
+
+§ `Two`
+
+GIVEN q
+GIVETH A NUMBER
+`a` q MEANS 100 + q's foo
+
+§ `Three`
+
+#EVAL `r` (P OF 7)

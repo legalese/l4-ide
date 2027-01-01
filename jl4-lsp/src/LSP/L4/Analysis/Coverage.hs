@@ -89,8 +89,9 @@ import System.Exit (ExitCode (..))
 import qualified LSP.L4.Rules as Rules
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Coverage.Rungs (Condition (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
+import L4.Coverage.Rungs (Condition (..), LiteralArm (..), Place (..), conditionKey, conditionReads, conditionsOf, inJust, inScope, meaningOf, rungsOf)
 import L4.Desugar (carameliseExpr, carameliseExprByUnique)
+import L4.Elaborate (elaborateExprs)
 import L4.Evaluate.ValueLazy (Environment, NF (..), Value (..))
 import L4.EvaluateLazy (EvalConfig (..), EvalDirectiveResult (..), EvalDirectiveValue (..), ReductionOutcome (..), execEvalExprInContextOfModule)
 import L4.EvaluateLazy.Exceptions (Refusal (..), isLimitStop, prettyEvalException)
@@ -415,8 +416,9 @@ data Cover = Cover
     -- ^ fields of the inputs that the solver is told nothing of and nothing
     -- here reads
   , cvUnread  :: [Text]
-    -- ^ the inputs no cover point mentions: they are tried at one value, so
-    -- the answer can vary with them where the report shows one
+    -- ^ the inputs no cover point mentions: no bucket depends on them, and they
+    -- are tried at the values of their sort ('sampleValues'), so the answers
+    -- shown can vary with them
   }
 
 -- | Why an evaluation gave no value.
@@ -486,8 +488,10 @@ coverTargetWith ce t = do
   pointOf c = CoverPoint
     { cpCondition = c
     , cpReads = conditionReads c
-    , cpText = maybe (exprText source c.expr <> meaning c) patternText c.matches
-    , cpRange = rangeOf c.expr <|> (c.matches >>= rangeOf . snd) }
+    , cpText = case (c.literalArm, c.expr) of
+        (Just (LiteralArm _ written), Equals _ scrut _) -> exprText source scrut <> " EQUALS " <> exprText source written
+        _ -> maybe (exprText source c.expr <> meaning c) patternText c.matches
+    , cpRange = (c.literalArm >>= \(LiteralArm arm _) -> arm) <|> rangeOf c.expr <|> (c.matches >>= rangeOf . snd) }
   patternText (scrut, p) = exprText source scrut <> " IS " <> oneLine (prettyLayout p)
   meaning c = maybe "" (\e -> " (" <> clipText 80 (exprText source e) <> ")") (meaningOf c)
 
@@ -512,7 +516,10 @@ coverTargetWith ce t = do
       , cvIgnored = space.asSpace.obIgnored
       , cvUnread = [ inputName i | i <- params, not (any (`Set.member` foldMap (.cpReads) points) (map getUnique i.inNames)) ] }
    where
-    lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) (map (inScope . (.cpCondition)) pts)
+    lowered how = how ce.ceProgram ce.ceConfig.depth params (nameToText (getOriginal t.ctRule.called)) conditions
+    -- a BUT WITH is read as the record it makes, as the program's rules are
+    -- ('programOf'); a condition is still shown as it is written
+    conditions = elaborateExprs (map (inScope . (.cpCondition)) pts)
 
   search spent pts space loosely' = do
     let (few, others) = splitAt candidatesFirst (samplePointsUpTo candidateLimit [ sampleValues space.asSpace fv.fvSort | fv <- space.asSpace.obFree ])
@@ -1001,7 +1008,7 @@ renderEntry style cfg e = case e.enResult of
       <> [ "    " <> yellow style "left out: " <> Text.intercalate ", " c.cvLeftOut | not (null c.cvLeftOut) ]
       <> [ "    " <> yellow style ("left out, in " <> partWithInputs <> ": ") <> Text.intercalate ", " c.cvApart | not (null c.cvApart) ]
       <> [ "    " <> dim style ("  " <> apartAdvice) | not (null c.cvApart) ]
-      <> [ "    " <> yellow style "not read by any condition below, so tried at one value: " <> Text.intercalate ", " c.cvUnread
+      <> [ "    " <> yellow style "not read by any condition below (tried at the same values as any input of the same kind, so the answers below may vary with them): " <> Text.intercalate ", " c.cvUnread
          | not (null c.cvUnread) ]
       <> [ "    " <> dim style (padRight idWidth (pointId i)) <> "  " <> p.cpText
            <> maybe "" (\r -> dim style ("  " <> tshow r.start.line <> ":" <> tshow r.start.column)) p.cpRange

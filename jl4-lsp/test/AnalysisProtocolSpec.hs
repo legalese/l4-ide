@@ -10,9 +10,10 @@ import Data.Text (Text)
 import qualified Data.Text as Text
 
 import LSP.L4.Analysis.Coverage (CoverageConfig (..))
-import LSP.L4.Analysis.Obligations (ObligationsConfig (..))
+import LSP.L4.Analysis.Obligations (Asked (..), ObligationsConfig (..), collectReports, defaultObligationsConfig, obligationsText)
 import LSP.L4.Analysis.Protocol
 import LSP.L4.Analysis.Prove (ProveConfig (..))
+import LSP.L4.Analysis.Report (cliSurface)
 import LSP.L4.Analysis.Solver (SolverKind (..), kindArgs)
 import LSP.L4.Analysis.Verify (VerifyConfig (..))
 
@@ -89,6 +90,15 @@ spec = describe "the analysis requests' parameters" do
     it "leaves the step log out unless it is asked for" do
       fmap (.showSteps) (obligationsWith []) `shouldBe` Right False
       fmap (.showSteps) (obligationsWith ["steps" .= True]) `shouldBe` Right True
+
+  describe "l4/obligations' report" do
+    it "names a #TRACE that produced no result, and does not say the file has none" do
+      let report = collectReports (defaultObligationsConfig cliSurface) False [] [(FromTrace "`the sale`", Nothing)]
+      obligationsText report `shouldBe` "A #TRACE produced no result and is not listed: `the sale`"
+
+    it "names a contract at its outset that produced no result" do
+      let report = collectReports (defaultObligationsConfig cliSurface) False [] [(AtOutset "`the sale`", Nothing)]
+      obligationsText report `shouldBe` "A contract produced no result and is not listed: `the sale`"
 
   describe "l4/prove" do
     it "keeps the solvers in the order given" do

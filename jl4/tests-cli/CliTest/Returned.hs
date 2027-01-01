@@ -304,12 +304,13 @@ coverageSpec bin = describe "l4 coverage, checks made before main's tests took t
     stringAt "status" impossible `shouldBe` Just "impossible"
 
   it "names each WHEN of a CONSIDER over numbers apart" $ do
-    pendingWith "each WHEN of a CONSIDER over numbers or over text is labelled with the whole CONSIDER, at the CONSIDER's position, so two columns of the table cannot be told apart"
-    (_, report, _) <- json [coverageExample "consider-shapes"]
-    seats <- decisionNamed "fee for seats" report
-    let points = arrayAt "coverPoints" seats
-    length (nub (map (stringAt "text") points)) `shouldBe` 2
-    length (nub (map (field "at") points)) `shouldBe` 2
+    let labelledApart file rule texts line = do
+          (_, report, _) <- json [coverageExample file]
+          points <- arrayAt "coverPoints" <$> decisionNamed rule report
+          map (stringAt "text") points `shouldBe` map Just texts
+          map (field "at") points `shouldBe` [ Just (object ["line" .= n, "column" .= (5 :: Int)]) | n <- [line, line + 1 :: Int] ]
+    labelledApart "consider-shapes" "fee for seats" ["seats EQUALS 1", "seats EQUALS 2"] 20
+    labelledApart "consider-text" "fee by colour" ["colour EQUALS \"red\"", "colour EQUALS \"blue\""] 8
 
   it "covers a rule whose later arm raises where another input reaches the earlier arm with every condition decided" $ withZ3 $ do
     (code, report, _) <- json [coverageExample "later-arm-covered"]

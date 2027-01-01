@@ -1,0 +1,18 @@
+-- legalese/l4-ide#1567. The WHERE local's GIVETH is its own type variable, so it
+-- is of every type, a function's included, and it keeps its name against the
+-- constructor. The file loads.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVETH A NUMBER
+`r` MEANS foo 3
+    WHERE
+        GIVEN a IS A TYPE
+        GIVETH AN a
+        foo MEANS foo
+
+`s` MEANS 1
+
+#EVAL `s`

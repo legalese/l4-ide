@@ -696,8 +696,15 @@ His reason, from the discussion before it: "the inductive principle demands that
 The warning (`lint/exit-by-ror`) goes by that principle too.
 Today it speaks for one written shape: a permission with no `LEST`, whose `HENCE` is absent or `FULFILLED`.
 It is to ask each side of the `ROR` what that side answers when nobody acts, and to speak where the `ROR` is then not a breach though one of its sides alone would be, so it also covers a ban, a permission that brings a duty after it, and a side that is called by name.
-What the sides answer can depend on facts that the file does not give, and then the warning can speak only at `l4 run`; the question has not been tried on the contracts that were studied for the card.
 It stays a warning: no run and no check refuses because of it.
+_Confirmed 2026-12-30 ("Yes happy"),_ after he was told that the principle alone does not rule out options B and C, since an `ROR` could ask each side what it answers when nobody acts.
+The reasons for A are that such a rule would discount a kept ban too, and has no answer where silence fulfils every side.
+_Amended 2026-12-31: the warning has two parts, and neither is built._
+A note at `l4 run` that said how the dropped side would have ended was built and shelved (legalese/l4-ide#1679): a repair, not pushed, gave no false note on some 65,000 generated contracts, and a reader still found two for which it was false.
+So `l4 run` is to say only what happened, beside the list that OR2 orders: for example, that the permission ran out unused on that day, and which duties of the other side were open then ("Ann's duty to pay by day 24 was still open").
+The prediction is to be made by `l4 check` alone (legalese/l4-ide#1673), by running each side on its own with nobody acting; where the answer turns on a fact that the file does not give, it is to say so or say nothing.
+His answer, to whether these two parts should replace the shelved note and whether the `l4 check` part should be priced: "Yes and yes".
+As put to him, the `l4 run` part can go with OR2's list after `main` is merged into `unstable`, and nothing of the `l4 check` part is built before he has had the price.
 It follows, as the card said before the ruling, that where one side of an `ROR` has failed and left a remedy, the other is a permission and the term ends, the remedy goes; `l4` keeps it today, and step two of `UNTIL-SPEC.md` §1.8 changes that.
 Card OR3 was marked "modify" on 2026-12-30 with the note "It sounds like more research is needed — did you want to review our corpus before improving the choice between A and B?"; the review found the shape in 11 of 105 `ROR`s, all 11 in the contracts written for that study.
 https://claude.ai/artifact/NG5RropwYUMRYTdYRW5Q36 (collection `l4-ror-1230`).

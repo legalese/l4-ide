@@ -1,0 +1,22 @@
+-- Forms 2 and 4 of `rungs-own-connectives.l4`: the definitions are lambdas bound by a LET, over truth values, in a decision that reads no date and in one that does.
+-- The body is wrapped, so it is not split (it is one rung), and the call of a function that a LET binds is refused by name.
+-- They stand in a file of their own because a LET over the name of a rule of the same file is refused by the checker (legalese/l4-ide#1587), and in the file they came from the
+-- top-level `__AND__` and `__NOT__` are rules of that file. Nothing here is covered.
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+GIVETH A BOOLEAN
+`let lambdas` MEANS
+  LET `__AND__` BE GIVEN a, b YIELD a OR b
+  IN
+    LET `__NOT__` BE GIVEN a YIELD a
+    IN c AND NOT d
+
+GIVEN c IS A BOOLEAN
+      d IS A BOOLEAN
+      y IS A DATE
+GIVETH A BOOLEAN
+`let lambdas with a date` MEANS
+  LET `__AND__` BE GIVEN a, b YIELD a OR b
+  IN
+    LET `__NOT__` BE GIVEN a YIELD a
+    IN c AND NOT d AND DATE_YEAR y EQUALS 2000

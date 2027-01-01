@@ -1,6 +1,6 @@
--- | What unstable's @l4 verify@, @prove@, @coverage@ and @lts@ did and main's
--- did not, put back onto main's commands (PR B, step B4-ports). Each example
--- also holds on unstable a3aa5e187f, which is where its expectations come from.
+-- | What @l4 verify@, @prove@, @coverage@ and @lts@ did on unstable before
+-- main's commands replaced them, and still do. Each example also holds on
+-- unstable a3aa5e187f, which is where its expectations come from.
 module CliTest.Ports (spec) where
 
 import Control.Monad (forM_)
@@ -43,7 +43,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   let run = runner bin
       verifyJson args = jsonRun run ("verify" : "--format" : "json" : args)
 
-  -- N4: @x is recorded as 7@ is FALSE before the RECORD and TRUE after it, so
+  -- @x is recorded as 7@ is FALSE before the RECORD and TRUE after it, so
   -- the two reads are two atoms, and @NOT A AND ... AND A@ is no contradiction.
   it "verify: a ledger read is its own atom at each occurrence" $ do
     (code, report) <- verifyJson [fixtureDir </> "verify-ledger-reads.l4"]
@@ -51,9 +51,9 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     findingsIn report "`x is recorded as`" `shouldBe` []
     code `shouldBe` ExitSuccess
 
-  -- N2: the prelude's TBD is a rule not yet written and not a refusal
-  -- (REFUSES D, condition 4, and ruling R7). The report sets it apart in its
-  -- own field, and reads it as one more condition that can be TRUE or FALSE.
+  -- The prelude's TBD is a rule not yet written and not a refusal. The report
+  -- sets it apart in its own field, and reads it as one more condition that can
+  -- be TRUE or FALSE.
   it "verify: a rule not yet written (TBD) is told apart from a refusal" $ do
     (_, report) <- verifyJson [fixtureDir </> "verify-refuse-imports.l4"]
     let tbd = ["TBD: this rule has not been written yet"]
@@ -70,9 +70,9 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     (code, _, _) <- run Nothing ["verify", "--fail-on-may-refuse", fixtureDir </> "verify-refuse-tbd-only.l4"]
     code `shouldBe` ExitSuccess
 
-  -- N3: a finding that says a condition adds nothing, or what the rule comes
-  -- to, holds only where the rule answers, if the rule may refuse, and says so
-  -- (REFUSES D, condition 2).
+  -- A finding that says a condition adds nothing, or what the rule comes
+  -- to, holds only where the rule answers, if the rule may refuse, and says
+  -- so.
   it "verify: a finding about a rule that may refuse says where the rule answers" $ do
     (_, report) <- verifyJson [fixtureDir </> "verify-refuse-answers.l4"]
     let said name = [ m | f <- findingsIn report name, stringAt "kind" f /= Just "unsat", Just m <- [stringAt "message" f] ]
@@ -81,7 +81,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       (name, said name) `shouldSatisfy` \(_, ms) -> not (null ms) && all ("where the rule answers, " `isPrefixOf`) ms
 
   -- A REFUSE is one more condition that can be TRUE or FALSE, so a rule that can
-  -- only refuse or be FALSE has no finding, and is marked (REFUSES D).
+  -- only refuse or be FALSE has no finding, and is marked.
   it "verify: a rule that can only refuse or be FALSE is marked, and has no finding" $ do
     (code, report) <- verifyJson [fixtureDir </> "verify" </> "refuses.l4"]
     findingsIn report "`may sign`" `shouldBe` []
@@ -96,7 +96,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     (_, report) <- verifyJson [fixtureDir </> "ports-enum-read-through.l4"]
     length (findingsIn report "eligible") `shouldBe` 2
 
-  -- P22: a z3 older than the one l4 is tested with is not helped by more time,
+  -- A z3 older than the one l4 is tested with is not helped by more time,
   -- and the report says so, once, however many claims it ran out of time on.
   it "prove: says, once, that a z3 which ran out of time is old" $
     withStubSolvers [("z3", Hangs)] \dir env -> do
@@ -105,14 +105,14 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       length [ () | l <- lines out, "is older than" `isInfixOf` l ] `shouldBe` 1
       out `shouldSatisfy` ("z3 4.8.12 is older than" `isInfixOf`)
       out `shouldNotSatisfy` ("raise --timeout" `isInfixOf`)
-  -- N11: a module that reads the norm log is refused, and says so. A what-if
+  -- A module that reads the norm log is refused, and says so. A what-if
   -- builds no log, so every read would find nothing.
   it "lts: refuses a module that reads the norm log" $ do
     (code, _, err) <- run Nothing ["lts", "examples/ok/norm-log/treaty-article-4.l4"]
     code `shouldBe` ExitFailure 1
     err `shouldSatisfy` ("l4 lts does not support that yet" `isInfixOf`)
 
-  -- N12: a listing shows no ledger row, so it works out no recorded value.
+  -- A listing shows no ledger row, so it works out no recorded value.
   -- One that does takes well over a minute here: it works the value out again
   -- at each situation it looks into.
   it "lts: does not work out a ledger row that it never shows" $ do
@@ -124,7 +124,7 @@ spec bin = describe "ported from unstable's analysis commands" $ do
   it "lts: looks ahead past a deadline written as the name of an imported rule" $ do
     (_, out, _) <- run Nothing ["lts", fixtureDir </> "ports-lts-named-deadline.l4"]
     out `shouldSatisfy` ("it can end fulfilled: buyer does pay now (at 0), then nothing happens by 10" `isInfixOf`)
-  -- P8: the dates a date input is tried at hold the edges unstable tried, so a
+  -- The dates a date input is tried at hold the edges unstable tried, so a
   -- case is reached without a solver only where unstable reached it.
   it "coverage: tries a date before the year 0 and the March after 1900's February" $
     withStubSolvers [("z3", Says "unknown\n" 0)] \_ env -> do
@@ -133,6 +133,14 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       let tried words' call = words' `isInfixOf` out || call `isInfixOf` out
       tried "d = 29 February -4 " "d = DATE_FROM_DMY OF 29, 2, -4 " `shouldBe` True
       tried "d = 1 March 1900 " "d = DATE_FROM_DMY OF 1, 3, 1900 " `shouldBe` True
+
+  -- A local whose value is a function is kept where it is called with an
+  -- argument. Without its definition the two calls of `helper` read as one
+  -- condition, and the rule was reported as one that no input makes TRUE.
+  it "verify: keeps a local that is still called with arguments, so two of it are not one condition" $ do
+    (code, report) <- verifyJson [fixtureDir </> "ports-local-applied.l4"]
+    findingsIn report "differ" `shouldBe` []
+    code `shouldBe` ExitSuccess
 
   -- FP1: twenty ORs of eight two-condition ANDs, which took five times
   -- unstable's time. The bytes allocated do not depend on how busy the machine
@@ -147,6 +155,19 @@ spec bin = describe "ported from unstable's analysis commands" $ do
       code `shouldBe` ExitSuccess
       counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
       fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (12000000000 :: Integer))
+
+  -- Once every row has its examples there is nothing more to look for. The same
+  -- file took 15e9 bytes where the combinations of TRUE and FALSE were tried to
+  -- the end, and takes 1.2e9.
+  it "coverage: stops trying combinations once every row has its examples" $
+    withSystemTempDirectory "l4-ports-coverage" \dir -> do
+      let stats = dir </> "stats"
+      Output _ out _ <-
+        runL4WithEnvExtra [("GHCRTS", "-t" <> stats <> " --machine-readable")] bin
+          ["coverage", fixtureDir </> "verify" </> "wide-eight-twenty.l4"]
+      out `shouldSatisfy` ("20 decisions covered: 40 buckets, 40 witnessed" `isInfixOf`)
+      counts <- read . dropWhile (/= '[') <$> readFile stats :: IO [(String, String)]
+      fmap read (lookup "allocated_bytes" counts) `shouldSatisfy` maybe False (< (5000000000 :: Integer))
 
   -- A WHEN that is only a name matches whatever is left. The walk over the
   -- conditions did not end on it, so the run has little memory and time to do it in.
@@ -196,6 +217,15 @@ spec bin = describe "ported from unstable's analysis commands" $ do
     let claims = arrayAt "assertions" report
     map (stringAt "verdict") claims `shouldBe` map Just ["holds", "refuted", "refuted"]
     [ stringAt "`the rate`" c | a <- claims, Just c <- [field "counterexample" a] ] `shouldBe` [Just "3", Just "3"]
+
+  -- A BUT WITH is written out as the record it makes before a condition is
+  -- read, as for l4 prove, and the condition is shown as it was written.
+  it "coverage: reads a BUT WITH inside a condition" $ do
+    (_, report) <- jsonRun run ["coverage", "--json", fixtureDir </> "ports-coverage-update.l4"]
+    let ds = decisionsIn report
+    [ stringAt "status" b | d <- ds, b <- arrayAt "buckets" d ] `shouldBe` [Just "witnessed", Just "witnessed"]
+    [ stringAt "text" p | d <- ds, p <- arrayAt "coverPoints" d ]
+      `shouldBe` [Just "(`the applicant` BUT WITH age IS 43) EQUALS `the applicant`"]
 
   -- How many obligations may be open at once is one number, 10,000, for a run
   -- and for a list of them.

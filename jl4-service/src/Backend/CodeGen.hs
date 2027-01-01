@@ -370,7 +370,10 @@ escapeAsL4String val =
 -- | Generate EVAL or EVALTRACE with deep Maybe lifting, handling both GIVEN and ASSUME params.
 --
 -- GIVEN params are passed as function arguments.
--- ASSUME params are injected as LET bindings before the function call.
+-- ASSUME params are decoded with the others and passed to nothing: the function
+-- reads the module's own ASSUME. A LET of its name around the call, which stood
+-- here before, never reached the function, and the checker refuses one
+-- (legalese/l4-ide#1587).
 --
 -- Type signature: [((name, type), isBoolean, isGiven, convFn, isMaybe)]
 -- convFn: Just "TODATE"/"TOTIME"/"TODATETIME" if type needs string->value conversion, Nothing otherwise
@@ -380,7 +383,7 @@ generateEvalDirectiveLiftedWithAssumes
   :: Text
   -> [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ GIVEN params: ((name, type), isBoolean, isGiven=True, convFn, isMaybe)
   -> [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ section GIVEN params, supplied with WITH
-  -> [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ ASSUME params: ((name, type), isBoolean, isGiven=False, convFn, isMaybe)
+  -> [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ ASSUME params, decoded only: ((name, type), isBoolean, isGiven=False, convFn, isMaybe)
   -> TraceLevel
   -> Text
 generateEvalDirectiveLiftedWithAssumes funName givenParamInfo binderParamInfo assumeParamInfo traceLevel =
@@ -397,23 +400,14 @@ generateEvalDirectiveLiftedWithAssumes funName givenParamInfo binderParamInfo as
 
       functionCall = functionCallExpr funName givenParamInfo binderParamInfo
 
-      -- Wrap function call with LET bindings for ASSUME params
-      wrapWithAssumes :: Text -> Text
-      wrapWithAssumes innerExpr = foldr wrapOne innerExpr assumeParamInfo
-        where
-          wrapOne ((name, _), isB, _, convFn, isM) expr =
-            let quotedName = quoteIdent name
-                valueExpr = paramValueExpr (name, isB, convFn, isM)
-            in "LET " <> quotedName <> " = " <> valueExpr <> " IN " <> expr
-
-      -- The innermost expression (wrapped function call in JUST)
-      innerCall = "JUST (" <> wrapWithAssumes functionCall <> ")"
+      -- The innermost expression (the function call in JUST)
+      innerCall = "JUST (" <> functionCall <> ")"
 
       -- After the decode: LET bindings for BOOLEAN and MAYBE DATE/TIME/DATETIME
       -- params, then a nested CONSIDER for params that need unwrapping, then the call.
       body level
         | null nonBoolNonMaybeParams = [Text.replicate level "  " <> innerCall]
-        | otherwise = generateNestedConsiderWithAssumes nonBoolNonMaybeParams functionCall assumeParamInfo level
+        | otherwise = generateNestedConsider nonBoolNonMaybeParams functionCall level
 
   in Text.unlines $
        [ directive
@@ -425,27 +419,17 @@ generateEvalDirectiveLiftedWithAssumes funName givenParamInfo binderParamInfo as
        ]
 
 -- | Generate nested CONSIDER for unwrapping non-boolean, non-MAYBE values,
--- with LET bindings for ASSUME params at the innermost level.
+-- with the function call at the innermost level.
 -- For types needing conversion (DATE/TIME/DATETIME), adds an additional CONSIDER
 -- to convert string -> typed value via TODATE/TOTIME/TODATETIME.
-generateNestedConsiderWithAssumes
+generateNestedConsider
   :: [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ Params to unwrap (non-boolean, non-MAYBE)
   -> Text                                                       -- ^ Function call (GIVEN args only)
-  -> [((Text, Type' Resolved), Bool, Bool, Maybe Text, Bool)]  -- ^ ASSUME params for LET bindings
   -> Int                                                        -- ^ Indentation level
   -> [Text]
-generateNestedConsiderWithAssumes [] functionCall assumeParamInfo indent =
-  let indentStr = Text.replicate indent "  "
-      -- Wrap function call with LET bindings for ASSUME params
-      wrapWithAssumes :: Text -> Text
-      wrapWithAssumes innerExpr = foldr wrapOne innerExpr assumeParamInfo
-        where
-          wrapOne ((name, _), isB, _, convFn, isM) expr =
-            let quotedName = quoteIdent name
-                valueExpr = paramValueExpr (name, isB, convFn, isM)
-            in "LET " <> quotedName <> " = " <> valueExpr <> " IN " <> expr
-  in [indentStr <> "JUST (" <> wrapWithAssumes functionCall <> ")"]
-generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCall assumeParamInfo indent =
+generateNestedConsider [] functionCall indent =
+  [Text.replicate indent "  " <> "JUST (" <> functionCall <> ")"]
+generateNestedConsider (((name, _), _, _, convFn, _):rest) functionCall indent =
   let indentStr = Text.replicate indent "  "
       quotedFieldName = quoteInputField name
   in case convFn of
@@ -456,7 +440,7 @@ generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCa
        , indentStr <> "    CONSIDER " <> conversionOf fn (unwrappedVar name)
        , indentStr <> "      WHEN JUST " <> convertedVar name <> " THEN"
        ] ++
-       generateNestedConsiderWithAssumes rest functionCall assumeParamInfo (indent + 4) ++
+       generateNestedConsider rest functionCall (indent + 4) ++
        [ indentStr <> "      WHEN NOTHING THEN NOTHING  -- parse failed"
        , indentStr <> "  WHEN NOTHING THEN NOTHING"
        ]
@@ -465,7 +449,7 @@ generateNestedConsiderWithAssumes (((name, _), _, _, convFn, _):rest) functionCa
        [ indentStr <> "CONSIDER args's " <> quotedFieldName
        , indentStr <> "  WHEN JUST " <> unwrappedVar name <> " THEN"
        ] ++
-       generateNestedConsiderWithAssumes rest functionCall assumeParamInfo (indent + 2) ++
+       generateNestedConsider rest functionCall (indent + 2) ++
        [ indentStr <> "  WHEN NOTHING THEN NOTHING"
        ]
 

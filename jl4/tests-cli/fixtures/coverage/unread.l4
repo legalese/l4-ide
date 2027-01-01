@@ -1,6 +1,6 @@
 -- Whether the allowance is paid depends on `resident`, but how much depends
--- on `income`, which no condition reads. The report tries `income` at one
--- value, so it says which input that is rather than let one printed answer
+-- on `income`, which no condition reads. No bucket depends on `income`, so
+-- the report says which input that is rather than let the answers it prints
 -- stand for every income.
 GIVEN income IS A NUMBER
       resident IS A BOOLEAN

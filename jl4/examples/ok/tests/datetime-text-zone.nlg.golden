@@ -7,13 +7,13 @@
 `time zone read from` with 2025-03-31T23:30:00Z
 `time zone read from` with 2025-03-31 23:30:00 Europe/London
 `time zone read from` with 2025-03-31T23:30:00 Nowhere
-the moment stated in 2025-03-31T23:30:00, expressed in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `half past eleven` and the IANA time zone for New York (US Eastern time)
-the moment stated in 2025-03-31 23:30, expressed in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `half past eleven` and the IANA time zone for New York (US Eastern time)
-the moment stated in 2025-03-31T23:30:00Z, expressed in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `TIME_FROM_HMS` with 19, 30 and 0 and the IANA time zone for New York (US Eastern time)
-the moment stated in 2025-03-31T23:30:00Z, expressed in the IANA time zone for New York (US Eastern time), if it can be read
-the moment stated in 2025-03-31 23:30:00 Europe/London, expressed in the IANA time zone for New York (US Eastern time), if it can be read
-the moment stated in half past eleven, expressed in the IANA time zone for New York (US Eastern time), if it can be read
-the moment stated in 2025-03-31T23:30:00Z, expressed in Nowhere, if it can be read
+the moment stated in 2025-03-31T23:30:00, expressed in the zone 2025-03-31T23:30:00 names, or else in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `half past eleven` and the IANA time zone for New York (US Eastern time)
+the moment stated in 2025-03-31 23:30, expressed in the zone 2025-03-31 23:30 names, or else in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `half past eleven` and the IANA time zone for New York (US Eastern time)
+the moment stated in 2025-03-31T23:30:00Z, expressed in the zone 2025-03-31T23:30:00Z names, or else in the IANA time zone for New York (US Eastern time), if it can be read is equal to `JUST` with `DATETIME_FROM_DTZ` with 31 March 2025, `TIME_FROM_HMS` with 19, 30 and 0 and the IANA time zone for New York (US Eastern time)
+the moment stated in 2025-03-31T23:30:00Z, expressed in the zone 2025-03-31T23:30:00Z names, or else in the IANA time zone for New York (US Eastern time), if it can be read
+the moment stated in 2025-03-31 23:30:00 Europe/London, expressed in the zone 2025-03-31 23:30:00 Europe/London names, or else in the IANA time zone for New York (US Eastern time), if it can be read
+the moment stated in half past eleven, expressed in the zone half past eleven names, or else in the IANA time zone for New York (US Eastern time), if it can be read
+the moment stated in 2025-03-31T23:30:00Z, expressed in the zone 2025-03-31T23:30:00Z names, or else in Nowhere, if it can be read
 `decode date` with "2025-03-31T23:30:00Z"
 `decode time` with "23:30:00-05:00"
 the date in 2025-03-31T23:30:00Z, if it can be read is equal to `JUST` with 31 March 2025

@@ -1,0 +1,60 @@
+-- Two records sixteen levels deep, two fields at each level: each has about a
+-- hundred thousand parts, and the check of a proof gives the evaluator a point of
+-- both. It stops adding points once the parts it has handed over come to a
+-- million, so it asks at a few points and not sixty-four.
+DECLARE T1 HAS
+    l IS A T2
+    r IS A T2
+DECLARE T2 HAS
+    l IS A T3
+    r IS A T3
+DECLARE T3 HAS
+    l IS A T4
+    r IS A T4
+DECLARE T4 HAS
+    l IS A T5
+    r IS A T5
+DECLARE T5 HAS
+    l IS A T6
+    r IS A T6
+DECLARE T6 HAS
+    l IS A T7
+    r IS A T7
+DECLARE T7 HAS
+    l IS A T8
+    r IS A T8
+DECLARE T8 HAS
+    l IS A T9
+    r IS A T9
+DECLARE T9 HAS
+    l IS A T10
+    r IS A T10
+DECLARE T10 HAS
+    l IS A T11
+    r IS A T11
+DECLARE T11 HAS
+    l IS A T12
+    r IS A T12
+DECLARE T12 HAS
+    l IS A T13
+    r IS A T13
+DECLARE T13 HAS
+    l IS A T14
+    r IS A T14
+DECLARE T14 HAS
+    l IS A T15
+    r IS A T15
+DECLARE T15 HAS
+    l IS A T16
+    r IS A T16
+DECLARE T16 HAS
+    v IS A NUMBER
+
+§ `sample wide`
+    GIVEN x IS A T1
+          y IS A T1
+          n IS A NUMBER
+
+-- The first part always holds; it is there so that unstable's evaluator cannot
+-- decide the assertion by itself, and it is an obligation.
+#ASSERT (n AT LEAST 0 OR n LESS THAN 0) AND (x EQUALS y OR TRUE)

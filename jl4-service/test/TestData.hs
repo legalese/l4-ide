@@ -18,6 +18,7 @@ module TestData (
   assumeHelperJL4,
   refuseJL4,
   assumeBooleanJL4,
+  assumeBesideRecordJL4,
   hyphenatedInputsJL4,
   hyphenatedAssumeJL4,
   hyphenatedMotorwayJL4,
@@ -1937,8 +1938,8 @@ takenLocalJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4 <> taken
 takenLocalAloneJL4 :: Text
 takenLocalAloneJL4 = "IMPORT prelude\n" <> takenRulesJL4 <> takenContractJL4
 
--- | A BOOLEAN that is an ASSUME rather than a GIVEN. The wrapper binds it with
--- a LET around the call, which does not reach the rule's body.
+-- | A BOOLEAN that is an ASSUME rather than a GIVEN, which the wrapper cannot
+-- give a value.
 assumeBooleanJL4 :: Text
 assumeBooleanJL4 =
   [l4|
@@ -1948,6 +1949,23 @@ ASSUME `has criminal record` IS A BOOLEAN
 GIVEN `is resident` IS A BOOLEAN
 GIVETH A BOOLEAN
 eligible MEANS `is resident` AND NOT `has criminal record`
+|]
+
+-- | The same ASSUME beside a record and a list that can hold a missing value.
+assumeBesideRecordJL4 :: Text
+assumeBesideRecordJL4 =
+  [l4|
+DECLARE Person HAS
+  `is resident` IS A BOOLEAN
+  nickname IS A MAYBE STRING
+
+ASSUME `has criminal record` IS A BOOLEAN
+
+@export default eligible
+GIVEN person IS A Person
+      scores IS A LIST OF MAYBE NUMBER
+GIVETH A BOOLEAN
+eligible MEANS person's `is resident` AND NOT `has criminal record`
 |]
 
 -- | Inputs whose names need backticks but contain no space. The wrapper names

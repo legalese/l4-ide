@@ -1,0 +1,10 @@
+-- legalese/l4-ide#1567. The same with a LET local: 4.
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+`r` MEANS LET foo MEANS inc2 IN foo 3
+
+inc2 MEANS GIVEN n YIELD n + 1
+
+#EVAL `r`

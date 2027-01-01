@@ -1,0 +1,9 @@
+l4 coverage: tests-cli/fixtures/coverage-dates/rungs-own-connectives-let.l4
+
+Decision `let lambdas`  (rungs-own-connectives-let.l4:5:1-12:19)
+  NOT COVERED: out of fragment: a call to `__AND__`.
+
+Decision `let lambdas with a date`  (rungs-own-connectives-let.l4:14:1-22:47)
+  NOT COVERED: out of fragment: a call to `__AND__`.
+
+Coverage: NOTHING COVERED; NOT COVERED: `let lambdas`, `let lambdas with a date`.

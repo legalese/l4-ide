@@ -62,7 +62,7 @@ a `exceeds by at least` b MEANS a AT LEAST b
 #EVAL TRUE AND 5 `exceeds by at least` 3
 ```
 
-A function's first word is its name. A name defined close by, such as a `GIVEN` input, a `LET` or `WHERE` name, or a name in a `CONSIDER` pattern, hides a function whose first word is spelled the same: there, the name means itself. To call the function there, rename it. A function's later words are not hidden: where the call needs the word, it is the word.
+A function's first word is its name. A name defined close by, such as a `GIVEN` input, a `LET` or `WHERE` name, or a name in a `CONSIDER` pattern, hides a function whose first word is spelled the same: there, the name means itself. To call the function there, rename it. Two things differ for a function whose whole name is that one word, such as `fee`. A `LET` name spelled like a function of the file is an error, see [A LET over a definition of the file](../errors/README.md#a-let-over-a-definition-of-the-file). And in `fee 3`, where inputs follow the name, an input or a `WHERE` name whose written type is not a function does not hide it, see [An input with the same name as something else](GIVEN.md#an-input-with-the-same-name-as-something-else). A function's later words are not hidden: where the call needs the word, it is the word.
 
 **Example file:** [mixfix-nearer-name-example.l4](mixfix-nearer-name-example.l4)
 

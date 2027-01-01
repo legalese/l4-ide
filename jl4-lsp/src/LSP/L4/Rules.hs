@@ -1965,6 +1965,7 @@ jl4RulesWith probe scope evalConfig rootDirectory recorder = do
           , builtinChoices = []
           , defaultedBuiltins = []
           , deferralMemo = Nothing
+          , keptNames = Map.empty
           }
         -- NOTE: tcRes.entityInfo is already zonked (the final substitution is
         -- applied when the TypeCheckResult is built below), as

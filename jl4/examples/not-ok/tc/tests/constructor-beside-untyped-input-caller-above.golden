@@ -1,0 +1,32 @@
+Parsing successful
+Typechecking successful
+Info | updateFileDiagnostics published different from new diagnostics - file diagnostics:
+File: constructor-beside-untyped-input-caller-above.l4
+  Hidden: no
+  Range: 11:15-11:18
+  Source: check
+  Severity: DiagnosticSeverity_Information
+  Code: check/outside-meaning-not-taken
+  Message:
+    `foo` here is an input for which no type is written.
+    So L4 did not look for another meaning of it outside this rule. There is:
+
+      the constructor `foo` of `R` (defined at constructor-beside-untyped-input-caller-above.l4:6:5-8)
+
+    If you mean that one, give the input another name.
+    Or, if the input is not a function, write its type:
+
+      GIVEN foo IS A ...
+
+File: constructor-beside-untyped-input-caller-above.l4
+  Hidden: no
+  Range: 11:15-11:20
+  Source: check
+  Severity: DiagnosticSeverity_Error
+  Code: check/not-a-function
+  Message:
+    You are giving 1 input to
+
+      foo (defined at constructor-beside-untyped-input-caller-above.l4:11:5-8) of type NUMBER
+
+    but it is not a function, so it takes none.

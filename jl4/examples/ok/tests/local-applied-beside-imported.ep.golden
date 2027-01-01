@@ -1,0 +1,11 @@
+-- legalese/l4-ide#1567. The constructor is imported: the local still
+-- hides it, 4.
+IMPORT `local-applied-lib`
+
+`r` MEANS foo 3
+    WHERE
+        foo MEANS inc2
+
+inc2 MEANS GIVEN n YIELD n + 1
+
+#EVAL `r`

@@ -272,6 +272,8 @@ test-suite l4-cli-test
     CliTest.Prove
     CliTest.RecordUpdate
     CliTest.Returned
+    CliTest.SectionGiven
+    CliTest.SolverSays
     CliTest.UnknownNames
     CliTest.Yscript
     Paths_jl4
@@ -289,6 +291,7 @@ test-suite l4-cli-test
     directory,
     filepath,
     hspec,
+    hspec-core,
     http-types,
     jl4-core,
     lsp-types,

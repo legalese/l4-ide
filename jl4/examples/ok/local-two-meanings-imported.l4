@@ -1,0 +1,18 @@
+-- legalese/l4-ide#1567. The WHERE local reads a name with two meanings, a number
+-- imported and a function written here. Only the function can be applied, so
+-- the local is that one and the answer is 4: the constructor does not come into
+-- it.
+
+IMPORT `local-two-meanings-lib`
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+`a` n MEANS n + 1
+
+`r` MEANS foo 3 WHERE foo MEANS `a`
+
+#EVAL `r`

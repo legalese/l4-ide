@@ -1,9 +1,11 @@
 -- BOOLEAN rules written as DECIDE clauses whose rows share an earlier column
 -- and differ in a later one, beside the CONSIDERs a drafter would write. The
 -- desugarer tests the earlier column again in every later clause; `l4 verify`
--- reads each test with what the branches around it already decided, so it
--- finds nothing in either form, where it used to report dead branches and
--- vacuous guards in limbs no drafter wrote.
+-- reads each test with what the branches around it already decided, so it says
+-- nothing of a column that is only tested again. It reports two dead branches
+-- in `either rule`, and the same two in the form by hand, and they are true:
+-- a row whose answer is q, or p, can answer only FALSE there, because the rows
+-- above it have decided the case where that answer is TRUE.
 DECLARE Colour IS ONE OF Red, Green, Blue
 
 GIVEN c IS A Colour

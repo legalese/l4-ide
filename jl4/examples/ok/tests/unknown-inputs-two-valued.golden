@@ -156,6 +156,9 @@ unknown-inputs-two-valued.l4:188:1-189:43:
     b's kind
   but it is an assumed term.
 unknown-inputs-two-valued.l4:192:1-18:
-  assertion failed: expected a refusal, but the expression produced a value
+  assertion could not be evaluated:
+  I could not continue evaluating, because I needed to know the value of
+    x
+  but it is an assumed term.
 unknown-inputs-two-valued.l4:195:1-20:
   LIST n, 6

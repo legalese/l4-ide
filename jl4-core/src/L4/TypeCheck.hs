@@ -177,6 +177,7 @@ mkInitialCheckState substitution =
     , builtinChoices = []
     , defaultedBuiltins = []
     , deferralMemo = Nothing
+    , keptNames    = Map.empty
     }
 
 mkInitialCheckEnv :: NormalizedUri -> Environment -> EntityInfo -> CheckEnv
@@ -193,6 +194,7 @@ mkInitialCheckEnv moduleUri environment entityInfo =
     , computedFields = Map.empty
     , sectionBinderNames = Set.empty
     , sectionBinderDecls = Map.empty
+    , fileDefinitions = Set.empty
     , visibleInputDefaults = Map.empty
     , importedOperatorInputs = Map.empty
     , importedImplicitReaders = Set.empty
@@ -352,6 +354,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
         { computedFields = extractComputedFieldNames program
         , sectionBinderNames = collectSectionBinderNames program
         , sectionBinderDecls = collectSectionBinderDecls program
+        , fileDefinitions = fileDefinitionNames program
         , openedPhraseItems = phraseOpenings
         , openedReads = readOpenings
         }
@@ -498,6 +501,13 @@ doCheckProgramWithDependencies checkState checkEnv program =
                             env.entityInfo rprog
                       in [ MkCheckErrorWithContext (CheckWarning (CycleAlarm cw)) None | cw <- ws ]
                            ++ [ MkCheckErrorWithContext (EndsBecauseNoted n) None | n <- notes ]
+                -- legalese/l4-ide#1567: a file refused because an input or
+                -- local kept a name has errors that say nothing about it, so
+                -- say at the name what would give it up. Only beside an error.
+                keptNotes
+                  | not (Map.null s.keptNames), any ((== SError) . severity) others =
+                      keptNameNotes env s'.substitution rprog s.keptNames
+                  | otherwise = []
             in MkCheckResult
               { program = zonkDecodeTargets s'.substitution typeParams rprog
               , operatorInputs
@@ -507,7 +517,7 @@ doCheckProgramWithDependencies checkState checkEnv program =
                   Export.untypedAssumeReaders checkEnv.importedUntypedAssumeReaders rprog
               , inputDefaults =
                   Map.union (moduleInputDefaults rprog) checkEnv.visibleInputDefaults
-              , errors = map (noteDefaultedInput env.entityInfo operatorInputs) (others ++ cycleWarns)
+              , errors = map (noteDefaultedInput env.entityInfo operatorInputs) (others ++ cycleWarns) ++ keptNotes
               , substitution = s'.substitution
               , environment = env.environment
               , entityInfo = env.entityInfo
@@ -518,6 +528,73 @@ doCheckProgramWithDependencies checkState checkEnv program =
               , mixfixRegistry = combinedMixfixRegistry
               , sectionPaths = s'.sectionPaths
               }
+
+-- | The notes beside the errors of a module for the names that an input or
+-- local kept from a meaning outside the rule ('CheckState.keptNames',
+-- legalese\/l4-ide#1567), in the order the names stand in. A note says what
+-- keeps the name, which meanings it keeps out, and what to write. It offers no
+-- type: which one it would be is not known where an application has forced a
+-- function's type on the name, and following the definitions to find out can
+-- take a time exponential in their number.
+keptNameNotes
+  :: CheckEnv -> Substitution -> Module Resolved -> Map (SrcRange, RawName) KeptName -> [CheckErrorWithContext]
+keptNameNotes env subst rprog kept =
+  [ MkCheckErrorWithContext (OutsideMeaningNotTaken (MkOutsideNote k.written (keptAsOf k) outside)) None
+  | ((range, _), k) <- Map.toList kept
+  , range.moduleUri == env.moduleUri
+  , let outside = meaningsOf k
+  , not (null outside)
+  ]
+  where
+    exprs = Optics.toListOf (gplate @(Expr Resolved) Optics.% cosmosExpr) rprog
+
+    whereDecides = [ d | Where _ _ ds <- exprs, LocalDecide _ d <- ds ]
+    letDecides   = [ d | LetIn _ ds _ <- exprs, LocalDecide _ d <- ds ]
+    decides      = Optics.toListOf (gplate @(Decide Resolved)) rprog <> whereDecides <> letDecides
+
+    whereNames = Set.fromList
+      [ getUnique r
+      | MkDecide _ _ (MkAppForm _ n _ maka) _ <- whereDecides
+      , r <- n : maybe [] (\ (MkAka _ as) -> as) maka
+      ]
+
+    givenNames (MkGivenSig _ givens) = [ getUnique g | MkOptionallyTypedName _ g _ _ <- givens ]
+
+    inputs = Set.fromList $
+      concat [ givenNames g <> map getUnique args | MkDecide _ (MkTypeSig _ g _) (MkAppForm _ _ args _) _ <- decides ]
+        <> concat [ givenNames g | Lam _ g _ <- exprs ]
+
+    -- a type can be written on an input and on a WHERE definition, and not on
+    -- what else a rule gives a name to; where two of its names are spelled
+    -- alike, a type on one of them does not help
+    keptAsOf k = case Set.toList k.keepers of
+      [u] | u `Set.member` inputs     -> KeptInput
+          | u `Set.member` whereNames -> KeptDefinition
+      _ -> KeptOtherName
+
+    meaningsOf k =
+      List.sortOn (\ m -> (fmap (.moduleUri) m.at /= Just env.moduleUri, m.at)) $
+        mapMaybe meaningOf (Map.elems k.others)
+
+    -- A definition further down the file was still of unknown type where the
+    -- name was met, so it was taken down as one that could be applied. By now
+    -- its type is known, and one that is no function is no meaning to offer.
+    meaningOf r = case Map.lookup (getUnique r) env.entityInfo of
+      Just (_, KnownTerm t tk) | mayBeFunction env (substituteInfVars subst t) ->
+        Just MkOutsideMeaning { sort = tk, ofType = belongsTo tk t, at = rangeOf (getOriginal r) }
+      _ -> Nothing
+
+    belongsTo tk = \ case
+      Forall _ _ t -> belongsTo tk t
+      Fun _ args result
+        | tk == Constructor -> headOf result
+        | tk == Selector || tk == ComputedSelector
+        , [MkOptionallyNamedType _ _ record] <- args -> headOf record
+      _ -> Nothing
+
+    headOf = \ case
+      TyApp _ n _ -> Just (getActual n)
+      _           -> Nothing
 
 -- | The reads of the norm log whose pattern matches no norm of the module
 -- (NORM-LOG-SPEC N4b, condition 2; built by Claude 2026-11-24, pending Meng's
@@ -4097,6 +4174,7 @@ checkExprWith pr ec (Where ann e ds) t = pr $ do
 checkExprWith pr ec (LetIn ann ds e) t
   | any isClausesBinding ds = pr $ checkClausesLet ec ann ds e t
 checkExprWith pr ec (LetIn ann ds e) t = pr $ do
+  refuseLetOverFileName ds
   let
     preScanDecl = mapMaybeM scanTyDeclLocalDecl
     scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -6470,7 +6548,8 @@ inferApp argContext ann n es = asValue do
         -- leaves no arguments: every candidate then succeeds, the fork sees
         -- two or more, and appends the fallback anyway.
         (viab, known) <- appCandidateFilter es
-        resolveTermFiltered (const True) viab n \ (rn, pt) -> local known do
+        shadowing <- if null es then pure LocalsShadowAll else appliedHeadShadowing
+        resolveTermFilteredIn shadowing (const True) viab n \ (rn, pt) -> local known do
           -- A call of a mixfix rule has all its words on its name
           -- ('phraseOutcome'); each word after the first tells of the rule as
           -- the first does.
@@ -6480,7 +6559,8 @@ inferApp argContext ann n es = asValue do
           pure (App ann rn res, rt)
 
       variadicRescue = do
-        (rn, pt) <- resolveTerm n
+        shadowing <- appliedHeadShadowing
+        (rn, pt) <- resolveTermFilteredIn shadowing (const True) (const True) n pure
         t <- instantiate pt
         case t of
           Fun _ [MkOptionallyNamedType _ _ argT] _
@@ -6526,6 +6606,52 @@ inferApp argContext ann n es = asValue do
 -- ----------------------------------------------------------------------------
 -- Phrases
 -- ----------------------------------------------------------------------------
+
+-- | Could a name of this type be applied to inputs? A function can, and so can
+-- a name whose type is not known yet. A name whose type is a synonym of a
+-- function type is a function: @GIVEN f IS A Pricer@ with @DECLARE Pricer IS A
+-- FUNCTION FROM NUMBER TO NUMBER@. The synonym is looked through with
+-- 'pureExpandSynonym', which reads only the environment, as the phrase reader
+-- does.
+mayBeFunction :: CheckEnv -> Type' Resolved -> Bool
+mayBeFunction env = go synonymExpansionFuel
+  where
+    go :: Int -> Type' Resolved -> Bool
+    go fuel = \ case
+      Fun {} -> True
+      Forall _ _ t -> go fuel t
+      InfVar {} -> True
+      TyApp _ r targs
+        | fuel > 0, Just t <- pureExpandSynonym env r targs -> go (fuel - 1) t
+      _ -> False
+
+-- | The shadowing rule for the head of an application with inputs
+-- (legalese\/l4-ide#1567; decided by Claude 2026-12-31, pending Meng's review):
+-- an input or local whose written type is not a function's does not hide the
+-- outside bindings of its name there, and the choice among them is by type.
+-- Everywhere else, and where its type is not written, it hides them.
+--
+-- A definition whose type is one of the type variables it declares itself
+-- (@GIVETH AN a@ under its own @GIVEN a IS A TYPE@) is of every type, a
+-- function's included: each use says which. 'mayBeFunction' sees only the bare
+-- variable under the quantifier, so that is asked here, and not there, where
+-- the phrase reader asks too. A variable of the rule around it is one fixed
+-- type inside the rule, and no function.
+appliedHeadShadowing :: Check LocalShadowing
+appliedHeadShadowing = asks \ env ->
+  LocalsSpareIfNotApplicable \ t -> ofEveryType env t || mayBeFunction env t
+  where
+    ofEveryType env = \ case
+      Forall _ own body -> oneOf env (map getUnique own) synonymExpansionFuel body
+      _                 -> False
+
+    oneOf :: CheckEnv -> [Unique] -> Int -> Type' Resolved -> Bool
+    oneOf env own fuel = \ case
+      Forall _ more t -> oneOf env (own <> map getUnique more) fuel t
+      TyApp _ r targs
+        | getUnique r `elem` own -> True
+        | fuel > 0, Just t <- pureExpandSynonym env r targs -> oneOf env own (fuel - 1) t
+      _ -> False
 
 -- | What a phrase reads as in the scope it is in.
 data PhraseOutcome
@@ -6786,19 +6912,7 @@ phraseOutcome env ann items =
       us -> any mayApply us
       where
         mayApply u = case Map.lookup u env.entityInfo of
-          Just (_, KnownTerm t _) -> mayBeFunction synonymExpansionFuel t
-          _ -> False
-        -- A name whose type is a synonym of a function type is a function:
-        -- @GIVEN f IS A Pricer@ with @DECLARE Pricer IS A FUNCTION FROM NUMBER
-        -- TO NUMBER@. The synonym is looked through with 'pureExpandSynonym',
-        -- which reads only the environment, as this phrase reader does.
-        mayBeFunction :: Int -> Type' Resolved -> Bool
-        mayBeFunction fuel = \ case
-          Fun {} -> True
-          Forall _ _ t -> mayBeFunction fuel t
-          InfVar {} -> True
-          TyApp _ r targs
-            | fuel > 0, Just t <- pureExpandSynonym env r targs -> mayBeFunction (fuel - 1) t
+          Just (_, KnownTerm t _) -> mayBeFunction env t
           _ -> False
 
     build :: Reading -> Expr Name
@@ -8044,7 +8158,11 @@ inferExpr' expected g =
       -- them are rivals depends on the inputs this site names.
       binderSupplies <- traverse (\ (MkNamedExpr _ nm _) -> isSectionBinderSupply nm) nes
       assign #overloadedCallees Map.empty
-      (rn, pt) <- resolveTerm n
+      -- @x WITH …@ heads an application too (#1567), unless every name written
+      -- is a section input, which a value takes as well.
+      shadowing <-
+        if null nes || and binderSupplies then pure LocalsShadowAll else appliedHeadShadowing
+      (rn, pt) <- resolveTermFilteredIn shadowing (const True) (const True) n pure
       rivals <- Map.findWithDefault [] (getUnique rn) <$> use #overloadedCallees
       let binderOnly = not (null nes) && and binderSupplies
           nameRivals = filter (couldTakeNamedSite binderOnly) rivals
@@ -8065,8 +8183,11 @@ inferExpr' expected g =
               _             -> addError $ WithalRemoved MkWithalRemovedInfo { range = rangeOf ann, name = n }
             inferWithal (not (null nameRivals)) rn t
           else do
-            noDefault <- siteTakesNoDefault rn t nes nameRivals
-            inferAppNamed noDefault rn t nes
+            -- An input written twice is refused, and only its first writing is
+            -- checked and kept ('splitRepeatedNamedInputs').
+            nes' <- refuseRepeatedNamedInputs rn nes
+            noDefault <- siteTakesNoDefault rn t nes' nameRivals
+            inferAppNamed noDefault rn t nes'
       let (order, rnes) = unzip ornes
       pure (AppNamed ann rn rnes (Just order), rt)
     -- Record update (RECORD-UPDATE-SPEC R3). The node survives into
@@ -8129,6 +8250,7 @@ inferExpr' expected g =
       t <- inferLit l
       pure (Lit ann l, t)
     List ann es -> do
+      warnListHoldsOnlyBullets ann es
       v <- fresh (NormalName "list")
       res <- traverse (\ e -> checkExpr ExpectHomogeneousListContext e v) es
       pure (List ann res, list v)
@@ -8145,6 +8267,7 @@ inferExpr' expected g =
         extendKnownMany (dedupCheckInfos (concat extends)) $ inferExpr e
       pure (Where ann re rds, t)
     LetIn ann ds e -> do
+      refuseLetOverFileName ds
       let
         preScanDecl = mapMaybeM scanTyDeclLocalDecl
         scanDecl = mapMaybeM inferTyDeclLocalDecl
@@ -8886,6 +9009,130 @@ supplyUpdateFields r allOnts = go allOnts
           (_i, rn, t, onts') <- findOptionallyNamedType n onts
           re <- checkExpr (ExpectNamedArgContext r rn) e t
           (MkNamedExpr ann rn re :) <$> go onts' nes
+
+-- | @LIST@ followed by nothing but a block of @•@ bullets (legalese\/l4-ide#1603).
+--
+-- The bullets are a list already ('L4.Parser.bulletBlock' makes the same 'List'
+-- node a @LIST@ literal does, without the word), so @LIST@ above them makes a
+-- list that holds one list, and @count@ of it is 1. Nobody who writes it means
+-- that: the list of one list is written @LIST (LIST 1, 2)@, on one line. The test is made on
+-- what was written, not on the tree: the inner list has no @LIST@ word and its
+-- items begin with a bullet, so a @LIST@ in brackets, or a list that comes from
+-- somewhere else, is not warned about. Decided by Claude 2026-12-30, pending
+-- Meng's review.
+warnListHoldsOnlyBullets :: Anno -> [Expr Name] -> Check ()
+warnListHoldsOnlyBullets ann = \ case
+  [List innerAnn items]
+    | written Lexer.TKList ann
+    , not (written Lexer.TKList innerAnn)
+    , not (null items)
+    , all (\ i -> bulleted (getAnno i)) items ->
+        addWarning (ListHoldsOnlyBullets (rangeOf ann) (singleLines items))
+  _ -> pure ()
+ where
+  tokensOf :: Anno -> [Lexer.TokenType]
+  tokensOf a = [ t.payload | AnnoCsn _ c <- a.payload, t <- allClusterTokens c ]
+  written kw a = Lexer.TKeywords kw `elem` tokensOf a
+  bulleted a = Lexer.TSymbols Lexer.TBullet `elem` tokensOf a
+  -- The items as the printer writes them, when each fits on one line: the
+  -- message shows the bullets only then.
+  singleLines items =
+    let texts = map prettyLayout items
+    in if any (Text.any (== '\n')) texts then [] else texts
+
+-- | A @LET@ that gives a name which this file has as an input of a section, or
+-- as a rule or an @ASSUME@ (IMPLICIT-PROPS-DESIGN section 11.13, ruling R9 of
+-- 2026-09-04: "a @LET@ shadowing a name in scope stays an error";
+-- legalese\/l4-ide#1587).
+--
+-- The section does not matter: a rule reads the inputs and the definitions of
+-- every section of its file by their bare names, so a rule called from the
+-- @LET@'s body can read the other one wherever it is written. The names are
+-- those the file's text defines ('fileDefinitionNames'), not what the
+-- environment finds, so a neighbour in the same @WHERE@ or @LET@ is not taken
+-- for a rule of the file. Left alone are a name of an imported file, a
+-- constructor or a field of a @DECLARE@, and a word of a mixfix rule, which the
+-- ruling's wording would also cover (decided by Claude 2026-12-31, applying R9,
+-- pending Meng's review). So is a name that the rule already has for something
+-- of its own, such as an input: that is the one the @LET@ hides, whatever a
+-- section has under the same name (legalese\/l4-ide#1676).
+refuseLetOverFileName :: [LocalDecl Name] -> Check ()
+refuseLetOverFileName ds = do
+  inputs      <- asks (.sectionBinderDecls)
+  definitions <- asks (.fileDefinitions)
+  locals      <- asks (.localBindings)
+  for_ (concatMap letNames ds) \ n -> do
+    options <- lookupRawNameInEnvironment (rawName n)
+    let hidesOwn = any (\ (u, _, _) -> u `Set.member` locals) options
+    if | hidesOwn -> pure ()
+       | any hasValue (Map.findWithDefault [] (rawName n) inputs) -> addError (LetOverSectionInput n)
+       | rawName n `Set.member` definitions -> addError (LetOverFileDefinition n)
+       | otherwise -> pure ()
+ where
+  letNames = \ case
+    LocalDecide _ (MkDecide _ tysig appForm _) -> wholeName tysig appForm
+    LocalAssume _ (MkAssume _ tysig appForm _ _) -> wholeName tysig appForm
+  wholeName tysig appForm@(MkAppForm _ n _ _) = [ n | isNothing (extractMixfixInfo tysig appForm) ]
+  -- an input that is a type has no value for the LET to differ from
+  hasValue (MkSectionBinderDecl _ _ mty) = case mty of
+    Just Type{} -> False
+    _ -> True
+
+-- | The names, @AKA@ names included, of the rules and @ASSUME@s that a file
+-- defines in any of its sections, read off the parsed module. The words of a
+-- rule in mixfix form are not here, unless a whole rule has the same name,
+-- because a @LET@ named like one is accepted (legalese\/l4-ide#1127). An
+-- @ASSUME@d type is not here either: it has no value for a @LET@ to differ from.
+fileDefinitionNames :: Module Name -> Set RawName
+fileDefinitionNames (MkModule _ _ sect) = goSection sect
+ where
+  goSection (MkSection _ _ _ _ decls) = foldMap goDecl decls
+  goDecl = \ case
+    Decide _ (MkDecide _ tysig appForm _) -> wholeNames tysig appForm
+    Assume _ (MkAssume _ _ _ (Just Type{}) _) -> Set.empty
+    Assume _ (MkAssume _ tysig appForm _ _) -> wholeNames tysig appForm
+    Section _ s -> goSection s
+    _ -> Set.empty
+  wholeNames tysig appForm@(MkAppForm _ n _ maka) = Set.fromList $
+    [ rawName n | isNothing (extractMixfixInfo tysig appForm) ]
+      <> maybe [] (\ (MkAka _ ns) -> map rawName ns) maka
+
+-- | The written inputs of a @WITH@ (or fields of a record being built) with the
+-- second and later mention of a name taken out, each of those reported as
+-- 'DuplicateNamedInput' at its own position.
+--
+-- Before this, a section input written twice used the first value and said
+-- nothing about the second (legalese\/l4-ide#1577), and the rule's own input
+-- written twice was refused only as an unknown name, because the first mention
+-- had consumed the parameter. Both are one mistake: the program cannot know
+-- which of the two values was meant. The repeated writings are still inferred,
+-- so a mistake inside one is reported on this pass; they are dropped from the
+-- node, which keeps no arguments of an erroneous call that anything could read.
+-- A callee that is not in scope has its own error and nothing is added to it.
+-- Decided by Claude 2026-12-30, pending Meng's review.
+refuseRepeatedNamedInputs :: Resolved -> [NamedExpr Name] -> Check [NamedExpr Name]
+refuseRepeatedNamedInputs callee nes = do
+  let (firsts, repeated) = splitRepeatedNamedInputs nes
+      isField = case resolvedTermKind callee of
+        Just Constructor -> True
+        _                -> False
+  case callee of
+    OutOfScope {} -> pure nes
+    _ -> do
+      for_ repeated \ (MkNamedExpr _ n e) -> do
+        addError (DuplicateNamedInput n isField)
+        void (inferExpr e)
+      pure firsts
+
+-- | The named inputs in order with the first writing of each name, and those
+-- that repeat a name already written, in order.
+splitRepeatedNamedInputs :: [NamedExpr Name] -> ([NamedExpr Name], [NamedExpr Name])
+splitRepeatedNamedInputs = go Set.empty
+  where
+    go _ [] = ([], [])
+    go seen (ne@(MkNamedExpr _ n _) : rest)
+      | rawName n `Set.member` seen = let (fs, rs) = go seen rest in (fs, ne : rs)
+      | otherwise = let (fs, rs) = go (Set.insert (rawName n) seen) rest in (ne : fs, rs)
 
 -- | The names that occur more than once, each reported once, at the position of
 -- the SECOND occurrence — which is the one the author should delete.
@@ -11223,6 +11470,46 @@ prettyCheckError (SuspiciousClausePattern headName hasGiven binder ctor) =
   , "If you meant that value, correct the spelling; if you meant to match anything, "
       <> (if hasGiven then "use the input's GIVEN name." else "write `_` in backquotes.")
   ]
+prettyCheckError (OutsideMeaningNotTaken note)              =
+  [ name <> " here is " <> what <> "."
+  , "So L4 did not look for another meaning of it outside this rule. There " <> (if several then "are" else "is") <> ":"
+  , ""
+  ]
+  <> map (("  " <>) . said) (take 4 note.meanings)
+  <> [ "  and " <> Text.show (length note.meanings - 4) <> " more" | length note.meanings > 4 ]
+  <> [""]
+  <> advice
+  where
+    name = quotedName note.usedName
+    several = length note.meanings > 1
+    thatOne = if several then "one of those" else "that one"
+    (what, advice) = case note.keptAs of
+      KeptInput ->
+        ( "an input for which no type is written"
+        , orWriteType "the input" "" ("GIVEN " <> prettyLayout note.usedName <> " IS A ...")
+        )
+      KeptDefinition ->
+        ( "defined in this rule, with no GIVETH"
+        , orWriteType "the one in this rule" " above it" "GIVETH A ..."
+        )
+      KeptOtherName ->
+        ( "a name given inside this rule"
+        , ["If you mean " <> thatOne <> ", give the one in this rule another name."]
+        )
+    orWriteType which where_ code =
+      [ "If you mean " <> thatOne <> ", give " <> which <> " another name."
+      , "Or, if " <> which <> " is not a function, write its type" <> where_ <> ":"
+      , ""
+      , "  " <> code
+      ]
+    said m =
+      "the " <> noun m.sort <> " " <> name <> maybe "" (\ t -> " of " <> quotedName t) m.ofType
+        <> maybe " (predefined)" (const "") m.at <> definedAt m.at
+    noun = \ case
+      Constructor      -> "constructor"
+      Selector         -> "field"
+      ComputedSelector -> "field"
+      _                -> "function"
 prettyCheckError (SuspiciousBinderPattern binder ctor)     =
   [ "This CONSIDER branch introduces a new name"
   , ""
@@ -11939,6 +12226,30 @@ prettyCheckError (UpdateHeadTypeUnknown _) =
   , ""
   , "Give the value a type: write IS A ... after its name in the GIVEN,"
   , "or write a GIVETH on the definition it comes from."
+  ]
+prettyCheckError (LetOverSectionInput name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also an input of a section of this file."
+  , "A LET does not reach the rules that this rule calls: they still read the section's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "To work out a rule that is called here with another value of " <> quotedName name <> ", write it with WITH at the call:"
+  , ""
+  , "  `the rule` WITH " <> quotedName name <> " IS ..."
+  , ""
+  , "If that rule has inputs of its own, give them by name in the same WITH."
+  , ""
+  , "Or give the LET a name that is not an input of a section."
+  ]
+prettyCheckError (LetOverFileDefinition name) =
+  [ "This LET gives " <> quotedName name <> " a value of its own, but " <> quotedName name <> " is also a rule or an ASSUME that this file defines."
+  , "A LET does not reach the rules that this rule calls: they still read the file's " <> quotedName name <> ", so the two would be used side by side with different values."
+  , ""
+  , "Give the LET a name that the file does not define."
+  , ""
+  , "A call can give another value, with WITH, only to an input. It cannot give one to a rule or an ASSUME."
+  ]
+prettyCheckError (DuplicateNamedInput name isField) =
+  [ "The " <> (if isField then "field " else "input ") <> quotedName name <> " is given twice in this WITH."
+  , "Remove one of them: " <> (if isField then "a field" else "an input") <> " can be given one value in a call, and L4 cannot tell which of the two you meant."
   ]
 prettyCheckError (DuplicateUpdateField fieldName) =
   [ "The field " <> quotedName fieldName <> " is given twice in this BUT WITH."
@@ -12997,6 +13308,20 @@ prettyCheckWarning = \ case
       atWrite = case c.writeSite of
         Just rng -> " (" <> c.writeVerb <> ", line " <> Text.pack (show rng.start.line) <> ")"
         Nothing  -> " (" <> c.writeVerb <> ")"
+  ListHoldsOnlyBullets _ items ->
+    [ "LIST is followed here by bullets, and bullets are a list already, so this is a list that holds one list: the list of the bullets."
+    , "A rule that counts the members of it, or asks something of each of them, sees one member."
+    , ""
+    , "If the list of the bullets is what you meant, write ( in place of LIST, and ) after the last bullet"
+        <> (if null items then "." else ":")
+    ]
+      <> (if null items then [] else "" : "  (" : map ("    • " <>) (init items) <> ["    • " <> last items <> ")"])
+      <>
+    [ ""
+    , "Where the bullets are the whole of a definition, they need no brackets: take out the word LIST."
+    , ""
+    , "If you do mean a list that holds one list, write the inner list on one line, in brackets, with its own LIST: LIST (LIST 1, 2)."
+    ]
   PercentReachChanged c ->
     [ "A % divides only what is written just before it, so this % divides the last input of the call, not what the call gives."
     , "Value may change, unless what the call gives is a fixed multiple of that input."

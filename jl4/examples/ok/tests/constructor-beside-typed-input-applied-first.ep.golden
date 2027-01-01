@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. The mended form of
+-- not-ok/tc/constructor-beside-untyped-input-applied-first.l4, as the note
+-- beside its errors says: the input's type is written, so `foo 3` is the
+-- constructor and `foo + 1` the input.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN foo IS A NUMBER
+`r` foo MEANS b
+    WHERE
+        b MEANS foo 3
+        a MEANS foo + 1
+
+#EVAL `r` 5

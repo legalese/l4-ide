@@ -742,10 +742,17 @@ nfDirectiveWith disp withSteps (MkEvalDirective r traced assertKind expr env clk
           -- the distinction '#ASSERT REFUSED' exists to test.
           Left exc | Just ns <- stuckOnExc exc -> Undetermined ns
           Left exc -> Errored exc
-          -- A value, an unknown or a residual: none of them refuses, since
-          -- an input never refuses and, before build step 5, no residual
-          -- holds a refusal (row 72; decided by Claude overnight 2026-10-02,
-          -- pending Meng's review).
+          -- An unknown is no value, and the assertion cannot say what it
+          -- would have refused or not: a bare assumed term, or a residual
+          -- such as @x AND y@, makes the assertion one that could not be
+          -- decided, naming what it waits on, as '#ASSERT' reports it
+          -- (legalese/l4-ide#1609; this replaces the ruling of row 72,
+          -- "failed", which said that the expression produced a value; it
+          -- produced none. Decided by Claude 2026-12-30, pending Meng's
+          -- review; @main@ does the same for a bare assumed term).
+          Right nfv | Just ns <- resultUnknowns nfv -> Undetermined ns
+          -- A value, or a residual that names no unknown, does not refuse:
+          -- before build step 5, no residual holds a refusal.
           -- A value read only to the depth a directive reads may refuse
           -- below it, so it is no evidence that the expression does not
           -- refuse: the assertion is undecided (main, #762).

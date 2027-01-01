@@ -1,0 +1,14 @@
+-- legalese/l4-ide#1567. A WHERE local read from a rule defined below
+-- hides a record field of its name: 107 (the field would give 7).
+DECLARE P HAS foo IS A NUMBER
+
+`p` MEANS P 7
+
+GIVETH A NUMBER
+`r` MEANS foo `p`
+    WHERE
+        foo MEANS bump
+
+bump MEANS GIVEN q YIELD q's foo + 100
+
+#EVAL `r`

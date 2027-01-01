@@ -1,0 +1,16 @@
+-- legalese/l4-ide#1567. An input that cannot be applied does not
+-- settle which of two outside meanings is meant: the function and the
+-- constructor both fit, so the name is ambiguous.
+
+DECLARE R IS ONE OF
+    none
+    foo HAS x IS A NUMBER
+
+GIVEN n IS A NUMBER
+GIVETH A NUMBER
+foo n MEANS n + 1
+
+GIVEN foo IS A BOOLEAN
+`p1` foo MEANS foo 3
+
+#EVAL `p1` TRUE

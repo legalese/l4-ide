@@ -49,7 +49,8 @@ To `DATEVALUE` and `Date` the day comes first with `.`, and the month with `/` o
 A year of two digits is one of the first century to every reader, also before a time.
 What such texts should mean waits for a ruling of Meng's (legalese/l4-ide#1614).
 
-An offset is checked only against a name in brackets: `2026-01-31T10:30:00+80:00` is 28 January on both builds, and `+08:60` is taken for `+09:00` (legalese/l4-ide#1618).
+An offset is checked only against a name in brackets on `main` 1.7.126: `2026-01-31T10:30:00+80:00` is 28 January there, and `+08:60` is taken for `+09:00`.
+On `unstable` an offset outside `-12:00` to `+14:00`, or with minutes over 59, is refused, with or without a name (legalese/l4-ide#1618; decided by Claude 2026-12-30, pending Meng's review); `TODATETIME` gives `NOTHING` for it, and `DATETIME_FROM_TEXT`, `JSONDECODE` and `l4 batch` give a message that names the range.
 
 ### The rules
 

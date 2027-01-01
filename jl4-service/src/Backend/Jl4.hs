@@ -1787,7 +1787,7 @@ evaluateDeployedFile evalConfig uri =
 -- Uses JSONDECODE to handle complex record types
 -- | The inputs a function reads that are not its own GIVENs, split into
 -- section GIVENs, which the wrapper supplies with WITH, and genuine ASSUMEs,
--- which it can only shadow with a LET. Both arrive as ASSUMEs, because a
+-- which it cannot supply. Both arrive as ASSUMEs, because a
 -- section GIVEN is elaborated into one ('L4.Desugar.elaborateSectionBinder').
 splitAssumeParams
   :: Module Resolved
