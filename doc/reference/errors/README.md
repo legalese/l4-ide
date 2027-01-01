@@ -2837,6 +2837,9 @@ GIVETH A DEONTIC Party Action
 
 With nobody acting, this is `FULFILLED`: on day 20 the permission lapses unused, and the repair that was due on day 60 is never owed.
 The same holds with `BEFORE`, and with `AFTER 5 WITHIN 20`.
+
+Where an `EXPIRES` or an `UNTIL` stands over the `ROR`, the warning adds a condition: the permission has to lapse before the last day comes, or before somebody ends that part by an act.
+If the ending comes first, and a duty was missed by then whose `LEST` is still owed, that `LEST` stays owed, and missing it is a breach.
 A permission with a time and no `LEST` of its own that is another side of the `ROR` has this effect too, so each of them is to be written in one of the ways below; where the warning prints only the heading, in that way.
 
 **First ask of the text: if nobody does anything, is somebody in breach?**

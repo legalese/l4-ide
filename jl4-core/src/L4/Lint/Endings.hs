@@ -153,6 +153,9 @@ data EndingNotice
       -- line. Nothing where putting it on one line would change it
     , dated   :: Bool
       -- ^ the permission has a time, and lapses when it is over
+    , byADay, byAnAct :: Bool
+      -- ^ an ending stands over the @ROR@, and can end it before the permission lapses: a last
+      -- day, or an act. A missed duty whose @LEST@ is still owed is then a breach
     , lestAdvice :: LestAdvice
       -- ^ what the notice says of the duty written as the @LEST@ of the permission
     , leadsOn :: Maybe LeadsOn
@@ -254,8 +257,11 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     everyExpr = Optics.toListOf (Optics.gplate @(Expr Resolved) Optics.% Optics.cosmosOf (Optics.gplate @(Expr Resolved))) m
     defs = definitionsOf m
     -- every ROR that an EXPIRES can end, in its part or in a rule that the part names
-    underALastDay = Set.fromList
-      [ rangeOf x | Ended _ ends part _ <- everyExpr, or [ True | EndsOnDay {} <- ends ], x@ROr {} <- reached defs part ]
+    underALastDay = rorsUnder \ case { EndsOnDay {} -> True; EndsUpon {} -> False }
+    -- and every ROR that an act can end
+    underAnAct = rorsUnder \ case { EndsUpon {} -> True; EndsOnDay {} -> False }
+    rorsUnder kind = Set.fromList
+      [ rangeOf x | Ended _ ends part _ <- everyExpr, any kind ends, x@ROr {} <- reached defs part ]
 
     ofExpr e = case endedPart e of
       Ended ann ends part next ->
@@ -613,6 +619,7 @@ endingNotices render m = nubOrdOn key (map earliest raw)
     exits whole sides =
       [ ExitByRor
           { site = rangeOf s, exit = permissionText s, heading = headingOf (asHeading pann p d), dated = isJust d.due
+          , byADay = whole `Set.member` underALastDay, byAnAct = whole `Set.member` underAnAct
           , lestAdvice = if isJust d.due && isNothing next then lestAdviceOf i d else NoLest
           , leadsOn = (\ h -> MkLeadsOn
               { dutyAt = join (listToMaybe duties), following = onOneLine h
