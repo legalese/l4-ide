@@ -8,6 +8,7 @@ module QueryPlanSpec (spec) where
 import Test.Hspec
 
 import qualified Data.Aeson as Aeson
+import qualified Data.ByteString.Lazy as LBS
 import Data.Either (isLeft, isRight)
 import Data.Foldable (for_)
 import qualified Data.List as List
@@ -16,6 +17,7 @@ import qualified Data.Maybe as Maybe
 import L4Source (l4)
 import Data.Text (Text)
 import qualified Data.Text as Text
+import qualified Data.Text.Encoding as Text
 import Control.Monad.Trans.Except (runExceptT)
 import Servant (ServerError (..))
 
@@ -237,6 +239,21 @@ DECIDE compliant IF
 |]
 
 
+-- | A rule that looks a name up in a list another rule writes out.
+watchedNamesL4 :: Text
+watchedNamesL4 = [l4|
+IMPORT prelude
+
+GIVETH A LIST OF STRING
+DECIDE `watched names` IS LIST "Ada Example", "Bo Example"
+
+GIVEN name IS A STRING
+      `is new` IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE eligible IF `is new` AND elem name `watched names`
+|]
+
+
 -- ----------------------------------------------------------------------------
 -- Helpers
 -- ----------------------------------------------------------------------------
@@ -367,6 +384,15 @@ ladderAtomIdsOf info = go info.funDecl.body
     VizExpr.TrueE{} -> []
     VizExpr.FalseE{} -> []
     VizExpr.InertE{} -> []
+
+-- | The phrases a ladder's boxes say ('VizExpr.MemberPhrase'), in traversal order.
+phrasesIn :: VizExpr.IRExpr -> [VizExpr.MemberPhrase]
+phrasesIn = \case
+  VizExpr.And _ xs -> concatMap phrasesIn xs
+  VizExpr.Or _ xs -> concatMap phrasesIn xs
+  VizExpr.Not _ x -> phrasesIn x
+  VizExpr.UBoolVar _ _ _ _ _ _ _ p -> Maybe.maybeToList p
+  _ -> []
 
 -- | Every leaf's @atomId@ with its @unique@, in traversal order.
 ladderAtomsOf :: VizExpr.RenderAsLadderInfo -> [(Text, Int)]
@@ -631,6 +657,23 @@ typicallyOrderingTests = do
 
 serviceTests :: Spec
 serviceTests = do
+  describe "a check against a list that another rule writes out" do
+    it "names the list, and sends none of its items" do
+      let rule = "eligible"
+          -- the file is named as the service names it, from the rule
+          file = Text.unpack rule <> ".l4"
+      cm <- either (fail . show) pure =<< precompileModule file watchedNamesL4 Map.empty (NormalName rule)
+      c <- either (fail . show) pure =<< runExceptT (Service.buildDecisionQueryCacheFromCompiled defaultLadderNodeBudget rule cm watchedNamesL4)
+      let sent = Text.decodeUtf8 (LBS.toStrict (Aeson.encode (svcQPNamed rule c [])))
+      sent `shouldSatisfy` Text.isInfixOf "watched names"
+      -- the editor's drawing of the same module has them
+      let verDocId = LSP.VersionedTextDocumentIdentifier {_uri = LSP.filePathToUri file, _version = 1}
+          editor = LadderViz.withMemberPhrases (LadderViz.mkVizConfig verDocId cm.compiledModule Map.empty True)
+      case LadderViz.doVisualize cm.compiledDecide editor of
+        Left err -> fail ("doVisualize failed: " <> show (LadderViz.prettyPrintVizError err))
+        Right (info, _) -> map (.items) (phrasesIn info.funDecl.body) `shouldBe` [Just ["\"Ada Example\"", "\"Bo Example\""]]
+      [ word | word <- ["Ada Example", "Bo Example", "phrase"], word `Text.isInfixOf` sent ] `shouldBe` []
+
   describe "AND" do
     it "undetermined with no bindings" do
       c <- serviceCache "simple and" simpleAndL4

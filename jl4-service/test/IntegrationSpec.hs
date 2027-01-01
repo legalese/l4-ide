@@ -74,7 +74,7 @@ import System.IO.Error (isPermissionError)
 import System.Timeout (timeout)
 import TestData (maybeSynonymJL4, synonymWrapperJL4)
 
-import TestData (qualifiesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBesideRecordJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
+import TestData (qualifiesJL4, watchedNamesJL4, recordJL4, maybeParamJL4, saleContractJL4, spacedFieldsJL4, assumeParamJL4, assumeHelperJL4, refuseJL4, importedRecordDeclJL4, importedRecordMainJL4, dnfBlowupJL4, considerPlanJL4, twinLeavesJL4, missingBooleanJL4, assumeBesideRecordJL4, assumeBooleanJL4, hyphenatedInputsJL4, hyphenatedAssumeJL4, hyphenatedMotorwayJL4, sectionBooleanJL4, considerBooleanJL4, decidedAnywayJL4, maybeInputsJL4, timeInputsJL4, maybeHardJL4, enumNullJL4, spinJL4, spinOrRefuseJL4, spinWrapperJL4, powerJL4, heavyLibJL4, heavyMainJL4, heavyLocalJL4, deepJL4, wireProbeJL4, declineLabelsJL4, declineBatchJL4, twoDatesJL4, bareInputJL4, refusingConditionJL4, refusingDeepJL4, refusingOrJL4, refusingFirstJL4, refusingArmJL4, answeredConditionJL4, refusingDistributedJL4, refusingNotJL4, refusingImpliesJL4, refusingImpliesNestedJL4, refusingSeamOpenJL4, refusingBothArmsJL4, conditionalRefuserJL4, clauseGroupSingleJL4, clauseGroupEnumJL4, handEnumJL4, clauseGroupMixedJL4, handMixedJL4, handSingleJL4, clauseGroupCallJL4, handCallJL4, clauseTableJL4, handTableJL4, clauseTable2JL4, handTable2JL4, clauseNewNameJL4, handNewNameJL4, clauseGroupNoGivethJL4, letEnumJL4, rowsClauseGroupJL4, letChainJL4, clauseGroupLetResultJL4, lineBreakJL4, partialClausesJL4, jsonDecodePersonJL4, taxpayerJL4, implicitFlagJL4, nameClashJL4, inputThenInputJL4, longClausesJL4, longNumberClausesJL4, catchAllHugeJL4, handCatchAllHugeJL4, newNameHugeJL4, newNameDnfJL4, maybeTableJL4, exactlyNameDnfJL4, exactlyHugeJL4, dnfClauseJL4, handDnfJL4)
 import TestStoreDir (withStoreDir)
 import TestData (takenLibJL4, takenMainJL4, takenMainAloneJL4, takenLocalJL4)
 
@@ -4053,6 +4053,18 @@ spec = describe "integration" do
             standalone = Aeson.decode (responseBody ldResp) :: Maybe Aeson.Value
         embedded `shouldNotBe` Just Aeson.Null
         standalone `shouldBe` embedded
+
+    it "has a check with elem as the call prints, without the items of the list it names" do
+      withServiceFromSources "ladder-elem" [("eligible.l4", watchedNamesJL4)] \baseUrl mgr -> do
+        ldResp <- getLadder baseUrl mgr "ladder-elem" "eligible"
+        statusCode' ldResp `shouldBe` 200
+        qpResp <- queryPlan' baseUrl mgr "ladder-elem" "eligible"
+          (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' qpResp `shouldBe` 200
+        for_ [ldResp, qpResp] \resp -> do
+          let sent = Text.Encoding.decodeUtf8 (LBS.toStrict (responseBody resp))
+          sent `shouldSatisfy` Text.isInfixOf "watched names"
+          [ word | word <- ["Ada Example", "Bo Example", "phrase"], word `Text.isInfixOf` sent ] `shouldBe` []
 
     it "still answers query-plan, with the same ladder, after a ladder-first request" do
       -- Request ORDER must not change either answer. Deliberately NOT named for

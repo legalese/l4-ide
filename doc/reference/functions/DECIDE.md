@@ -179,6 +179,19 @@ A clause whose pattern is a new name, such as `DECIDE warm other IS FALSE`, matc
 The decision graph draws a `CONSIDER` as one box, labelled with the `CONSIDER`, and a rule written as clauses is that same box, with the same label.
 A `CONSIDER` that means the same but is written another way, such as `WHEN Red THEN b` in place of the nested `CONSIDER` on `b`, is a box with another label.
 
+The decision graph draws a check with [`elem`](../libraries/prelude.md) as the phrase it reads:
+
+| The list is                                                                  | The box says               | Beside the box |
+| ---------------------------------------------------------------------------- | -------------------------- | -------------- |
+| written out: `elem colour (LIST Red, Green)`                                 | `colour is one of`         | each item      |
+| a rule of its own: `elem colour warm`, with `DECIDE warm IS LIST Red, Green` | `colour is one of warm`    | each item      |
+| defined in a `WHERE` in the same way                                         | `colour is one of warm`    | each item      |
+| anything else, such as an input: `elem colour allowed`                       | `colour is one of allowed` | nothing        |
+
+A list of more than six items shows the first five; click **and N more** to see the rest.
+The check is one question: click the box, or any of its items, to answer it.
+When the list is a rule in an imported file, VS Code shows its items and the web editor only its name.
+
 **Clauses too long to read.**
 Clauses that come to more than 20,000 parts when written out as their CONSIDER are not drawn or planned.
 This is reached most easily by a table over optional inputs whose clauses take values apart with JUST: each such clause is written out again under every answer to the inputs after it.

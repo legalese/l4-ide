@@ -41,9 +41,9 @@ An item with a comment in it is shown as the printer says it, without the commen
 They have no answers of their own: a click anywhere on the group answers the box, as it does for any other box.
 The wires among the items stay grey whatever the answer, because a lit wire means its branch holds and the answer says only that the member is one of the items.
 The wire after the group is lit when the box holds, as after any other box.
-A list that is an input, a field, worked out or defined in a `WHERE` is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
+A list that is an input, a field or worked out is not drawn out: the box shows its name, as in `"smuggling" is one of applicant's listed offences`.
 A list defined in a file that the module imports is drawn out when the editor's language server drew the ladder, which has read that file.
-The browser's ladder and the decision service's draw the one module, so there it is the box with its name.
+The browser's ladder draws the one module, so there it is the box with its name.
 A call of the prelude's `is in` (a member of a set), which has the same words, is drawn the same way, with the set as the list of an input: as written, and without items.
 A list of more than six items shows its first five and _and N more_.
 Click it, or press Enter or Space on it, to show the rest; a last row, _show fewer_, shuts the list again.
@@ -51,7 +51,8 @@ The picture is not fitted again when a list opens or shuts: it is moved to keep 
 Hover text, the title of the answer's popover and the screen-reader label give the phrase on one line, with the same cut: the member, the words, then all of up to six items, or the first five and _and N more_.
 Under `NOT` the group sits inside the group with the small circle.
 The server sends this as an optional `phrase` on the leaf (`UBoolVar.phrase` in `@repo/viz-expr`), a note for the drawing alone: the leaf keeps its label, its atom and its answers.
-A leaf without a `phrase` is drawn as before.
+A leaf without a `phrase` shows its label.
+Only the editor's ladder carries the `phrase`; the ladder in `jl4-service`'s query plan has the call as it prints.
 
 ## Using it
 
