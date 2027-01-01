@@ -2,7 +2,6 @@
 -- answer whenever they are asked.
 module IdentitySpec (spec) where
 
-import Base
 import qualified Data.Map.Strict as Map
 import qualified Data.Set as Set
 import Test.Hspec
