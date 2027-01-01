@@ -4023,6 +4023,21 @@ spec = describe "integration" do
             ])
 
   describe "ladder" do
+    it "draws and plans a BOOLEAN rule whose GIVETH is left out" do
+      let source = Text.unlines
+            [ "@export Whether someone may enter"
+            , "GIVEN age IS A NUMBER"
+            , "      member IS A BOOLEAN"
+            , "DECIDE entry IF member AND age AT LEAST 18"
+            ]
+      withServiceFromSources "ladder-no-giveth" [("entry.l4", source)] \baseUrl mgr -> do
+        resp <- getLadder baseUrl mgr "ladder-no-giveth" "entry"
+        statusCode' resp `shouldBe` 200
+        qpResp <- queryPlan' baseUrl mgr "ladder-no-giveth" "entry"
+          (Aeson.object ["arguments" Aeson..= Aeson.object []])
+        statusCode' qpResp `shouldBe` 200
+        lookupArrayLength "stillNeeded" (decodeObject (responseBody qpResp)) `shouldBe` Just 2
+
     it "returns the ladder IR for a boolean DECIDE" do
       withServiceFromSources "ladder-ok" [("qualifies.l4", qualifiesJL4)] \baseUrl mgr -> do
         resp <- getLadder baseUrl mgr "ladder-ok" "compute_qualifies"

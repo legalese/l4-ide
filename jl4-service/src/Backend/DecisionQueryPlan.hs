@@ -196,9 +196,11 @@ buildDecisionQueryCacheFromCompiled nodeBudget funName compiled sourceText = do
       decide = compiled.compiledDecide
       fileName = Text.unpack funName <> ".l4"
       verDocId = mkVerDocId fileName
-      -- The module is already fully resolved; an empty substitution is sufficient.
+      -- The names of the module are resolved, its types are not: where the checker
+      -- left one open and settled it later, the module says so by number, and only
+      -- the substitution says which type it is.
       draw simplify =
-        case LadderViz.doVisualize decide (LadderViz.mkVizConfig verDocId resolvedModule Map.empty simplify) of
+        case LadderViz.doVisualize decide (LadderViz.mkVizConfig verDocId resolvedModule compiled.compiledSubstitution simplify) of
           Left e -> throwError err400 {errBody = Aeson.encode $ object ["error" .= LadderViz.prettyPrintVizError e]}
           Right x -> pure x
 

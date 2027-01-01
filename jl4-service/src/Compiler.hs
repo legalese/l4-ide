@@ -479,6 +479,7 @@ processTypecheckedFile logger deployId filepath content moduleContext unresolved
               { Jl4.sharedModule = resolvedModule
               , Jl4.sharedEnvironment = env
               , Jl4.sharedEntityInfo = ei
+              , Jl4.sharedSubstitution = tcResult.substitution
               , Jl4.sharedModuleContext = moduleContext
               , Jl4.sharedImportEnv = importEnv
               , Jl4.sharedSource = content

@@ -25,7 +25,7 @@ import L4.Print
 import qualified L4.Print as Print
 import L4.Syntax
 import qualified L4.TypeCheck as TypeCheck
-import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment)
+import L4.TypeCheck.Types (CheckError (OutOfScopeError), CheckErrorWithContext (..), EntityInfo, Environment, Substitution)
 import L4.TypeCheck.Unify (synonymExpansionFuel)
 import L4.TypeSynonym (substituteTypeParams)
 import L4.Utils.Ratio
@@ -76,6 +76,12 @@ data CompiledModule = CompiledModule
   { compiledModule :: !(Module Resolved)
   , compiledEnvironment :: !Environment              -- ^ Typechecker environment (for type info)
   , compiledEntityInfo :: !EntityInfo
+  , compiledSubstitution :: !Substitution            -- ^ What the checker worked out for the types it had left
+                                                     -- open. The types recorded in 'compiledModule' still name
+                                                     -- those by number, so a reader of them needs this: without
+                                                     -- it a @BRANCH@ with a @REFUSE@ among its answers is not
+                                                     -- seen to be BOOLEAN, and the ladder draws it as one box.
+                                                     -- It is the entry module's own, and no import's.
   , compiledDecide :: !(Decide Resolved)
   , compiledImportEnv :: !EvalEnv.Environment        -- ^ Evaluator environment from imports
   , compiledAllDeclares :: ![Declare Resolved]       -- ^ DECLAREs from the entry file AND every transitively-imported file.
@@ -119,6 +125,8 @@ data SharedModuleContext = SharedModuleContext
   { sharedModule :: !(Module Resolved)
   , sharedEnvironment :: !Environment
   , sharedEntityInfo :: !EntityInfo
+  , sharedSubstitution :: !Substitution
+    -- ^ Of the entry module ('CompiledModule.compiledSubstitution').
   , sharedModuleContext :: !ModuleContext
   , sharedImportEnv :: !EvalEnv.Environment
   , sharedSource :: !Text
@@ -149,13 +157,15 @@ buildSharedContext
   -- ^ every module it imports, directly or not
   -> Environment
   -> EntityInfo
+  -> Substitution
   -> IO SharedModuleContext
-buildSharedContext filepath source moduleContext resolvedModule dependencies env entityInfo = do
+buildSharedContext filepath source moduleContext resolvedModule dependencies env entityInfo substitution = do
   importEnv <- buildImportEnvironment filepath source moduleContext entityInfo
   pure SharedModuleContext
     { sharedModule = resolvedModule
     , sharedEnvironment = env
     , sharedEntityInfo = entityInfo
+    , sharedSubstitution = substitution
     , sharedModuleContext = moduleContext
     , sharedImportEnv = importEnv
     , sharedSource = source
@@ -180,6 +190,7 @@ buildCompiledFromShared shared funName = runExceptT $ do
     { compiledModule = shared.sharedModule
     , compiledEnvironment = shared.sharedEnvironment
     , compiledEntityInfo = shared.sharedEntityInfo
+    , compiledSubstitution = shared.sharedSubstitution
     , compiledDecide = decide
     , compiledImportEnv = shared.sharedImportEnv
     , compiledAllDeclares = shared.sharedAllDeclares
@@ -402,6 +413,7 @@ precompileModule filepath source moduleContext funName = runExceptT $ do
     { compiledModule = tcRes.module'
     , compiledEnvironment = tcRes.environment
     , compiledEntityInfo = tcRes.entityInfo
+    , compiledSubstitution = tcRes.substitution
     , compiledDecide = decide
     , compiledImportEnv = importEnv
     , compiledAllDeclares = moduleDeclaresOnly tcRes.module'

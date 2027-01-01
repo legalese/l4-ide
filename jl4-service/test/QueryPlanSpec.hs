@@ -338,7 +338,7 @@ lspCache fnName source = do
         { _uri = LSP.filePathToUri (show fnName <> ".l4")
         , _version = 1
         }
-      vizCfg = LadderViz.mkVizConfig verDocId cm.compiledModule Map.empty True
+      vizCfg = LadderViz.mkVizConfig verDocId cm.compiledModule cm.compiledSubstitution True
   case LadderViz.doVisualize cm.compiledDecide vizCfg of
     Left err -> fail ("doVisualize failed: " <> show (LadderViz.prettyPrintVizError err))
     Right (info, state) -> do
@@ -601,12 +601,31 @@ ladderBudgetTests = do
     cache <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (dnfBlowupL4 8)
     (svcQP cache []).determined `shouldBe` Nothing
 
+  it "draws an IF inside a BRANCH as its rows, with a REFUSE among the answers, and not as one box" do
+    -- The type of such an IF is settled after it is checked, and only the checker's
+    -- substitution says that it is BOOLEAN ('compiledSubstitution').
+    cache <- serviceCache "inner" innerIfL4
+    let sent = Text.pack (show (Aeson.encode cache.ladderInfo))
+    sent `shouldSatisfy` ("not modelled" `Text.isInfixOf`)
+    sent `shouldNotSatisfy` ("THEN" `Text.isInfixOf`)
+    map (.reason) cache.ladderInfo.funDecl.refusals `shouldBe` ["not modelled"]
+
   it "the budget is a threshold, not a constant refusal" do
     -- Same source, two budgets, two answers — so the number is doing the work.
     tight <- serviceCacheEither 4 "blowup" (dnfBlowupL4 8)
     isLeft tight `shouldBe` True
     loose <- serviceCacheEither defaultLadderNodeBudget "blowup" (dnfBlowupL4 8)
     isRight loose `shouldBe` True
+
+innerIfL4 :: Text
+innerIfL4 =
+  [l4|
+@export
+GIVEN a IS A BOOLEAN
+      b IS A BOOLEAN
+GIVETH A BOOLEAN
+DECIDE inner a b IF BRANCH IF a THEN (IF b THEN a ELSE (REFUSE "not modelled")) OTHERWISE b
+|]
 
 -- | @(x0 AND x1) OR (x2 AND x3) OR …@ over @n@ boolean parameters.
 dnfBlowupL4 :: Int -> Text
