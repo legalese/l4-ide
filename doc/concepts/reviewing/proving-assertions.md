@@ -402,9 +402,10 @@ Keys are printed in alphabetical order; read them by name, not by position.
 
 `l4 prove FILE --emit-smt DIR` writes the formula for each assertion to `DIR`, one `.smt2` file each, and stops without running a solver.
 Each file is named after the source file and the assertion's line and column (`refunds-8-1.smt2`), starts with a comment naming the assertion's position, and is the same text, byte for byte, that `l4 prove` gives each solver when it does run one, so any other solver can be given exactly the same question.
-For an assertion with premises ([above](#when-the-assertion-has-premises)), a second file, `refunds-8-1-premises.smt2`, holds the question whether they can hold, which a run asks only when no sample point meets them, and is likewise the text it sends; the last line counts the two kinds apart (`5 obligation script(s) and 4 premises script(s) written`).
-Where an assertion can be asked in parts ([above](#when-it-is-asked-in-parts)), the parts are in the folder `parts` inside `DIR`, numbered in the order they are asked (`refunds-8-1-01.smt2`), and each says at its head what it asks.
-They are what a run sends if it asks them and each rule's question is proved; where one is not, those after it say more.
+For an assertion with premises ([above](#when-the-assertion-has-premises)), a second file, `refunds-8-1-premises.smt2`, holds the question whether they can ever be TRUE: it starts with a comment saying so, a run asks it of the first solver where it has proved the assertion, and it is likewise the text the run sends.
+An assertion with no premises gets no second file.
+Where the answer can depend on `--depth`, or a rule can REFUSE, there is also `refunds-8-1-within.smt2`, which asks for a counterexample within those limits.
+The last line counts all the files together (`11 scripts written; no solver was run`).
 The name carries only the file's base name, so give each source file its own `DIR`: a second run over another `refunds.l4` would overwrite the first run's files.
 Within one run, two scripts that would land on one name stop the run with an error and write neither.
 The files are standard SMT-LIB2, the solvers' common text format, so any SMT-LIB2 solver can read them; every name from your file is prefixed (`|l4_price|`), so none can collide with a name the solver reserves for itself, such as `pi`.

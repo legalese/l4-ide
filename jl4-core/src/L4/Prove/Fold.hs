@@ -14,7 +14,7 @@ module L4.Prove.Fold
   , sNot, sAnd, sOr, sImplies, sIte, sEq, sApp
   , sPlus, sMinus, sTimes, sDivide, sModulo, sCompare
   , sFloor, sCeiling, sTruncate, sIsInt
-  , toReal, intView, intLit, floorInt
+  , toReal, intView, intLit, floorInt, positive
   , intOffset, intOffsetOf, intPlus
   , Range, rangeOfInt, byRange
   , isConstant
@@ -127,20 +127,20 @@ bothInt a b
   | otherwise = (,) <$> intView a <*> intView b
 
 -- | The largest whole number no greater than a NUMBER, as an @Int@ term.
--- A whole number divided by a positive whole constant is the integers' own
--- division, which the solver decides where it may not decide @to_int@.
+-- A NUMBER divided by a positive whole constant is the integers' own division
+-- of its floor, because @floor (a / k) = (floor a) div k@ at every a. The
+-- solver decides that where it may not decide @to_int@ of the quotient.
 floorInt :: SExpr -> SExpr
 floorInt e
   | Just r <- readRational e = intLit (floor r)
   | Just i <- intView e = i
   | SList [Atom op, a, b] <- e, op == "+" || op == "-", Just i <- intView b = SList [Atom op, floorInt a, i]
   | SList [Atom "+", a, b] <- e, Just i <- intView a = intPlus i (floorInt b)
+  | SList [Atom "/", a, k] <- e, Just n <- positive k = SList [Atom "div", floorInt a, intLit n]
+  -- i / (p / q) = (i * q) / p, where i is whole
   | SList [Atom "/", a, k] <- e
   , Just i <- intView a, Just r <- readRational k, r > 0
-  = if denominator r == 1
-      then SList [Atom "div", i, intLit (numerator r)]
-      -- i / (p / q) = (i * q) / p
-      else SList [Atom "div", SList [Atom "*", intLit (denominator r), i], intLit (numerator r)]
+  = SList [Atom "div", SList [Atom "*", intLit (denominator r), i], intLit (numerator r)]
   | otherwise = SList [Atom "to_int", e]
 
 sFloor, sCeiling :: SExpr -> SExpr
@@ -256,6 +256,7 @@ rangeOfInt named = go
     _ -> Nothing
   times k (l, h) = (min (k * l) (k * h), max (k * l) (k * h))
 
+-- | A constant that is a whole number of 1 or more.
 positive :: SExpr -> Maybe Integer
 positive k = whole k >>= \n -> n <$ guard (n > 0)
 

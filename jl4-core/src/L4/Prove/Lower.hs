@@ -128,7 +128,7 @@ import qualified Data.Time as Time
 import qualified Data.Time.Zones as TZ
 
 import L4.Annotation (emptyAnno, rangeOf)
-import L4.Parser.SrcSpan (SrcRange)
+import L4.Parser.SrcSpan (SrcPos (..), SrcRange (..))
 import L4.Prove.Calendar
 import L4.Prove.Fold
 import L4.Prove.Smt
@@ -151,6 +151,9 @@ data FreeVar = FreeVar
   , fvName   :: !Text
   , fvSort   :: !Sort
   , fvSymbol :: !Text
+  , fvWhere  :: !Text
+    -- ^ what is said after the name to tell this input from another of the
+    -- same name: empty where no other has it ('toldApart')
   }
   deriving stock (Eq, Show)
 
@@ -263,7 +266,7 @@ obligationScript search ob =
     <> [ SList [Atom "assert", Atom endsSymbol] | search == Anywhere, reads' endsSymbol ]
     <> [ SList [Atom "assert", broken]
        , SList [Atom "check-sat"]
-       , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol, Atom goalSymbol])]
+       , modelOf ob
        ]
  where
   goal = Atom goalSymbol
@@ -561,8 +564,10 @@ share :: Text -> Text -> SExpr -> L SExpr
 share hint ty e0 = gets (`shorter` e0) >>= \e -> if
   | small e -> pure e
   | ty == "Real", Just i <- intView e -> toReal <$> share hint "Int" i
-  -- 'floorInt' is to see what is divided, and what is added to
-  | ty == "Real", SList [Atom "/", a, k] <- e, isConstant k, isJust (intView a) -> (\a' -> SList [Atom "/", a', k]) <$> share hint "Real" a
+  -- 'floorInt' is to see what is divided, and what is added to: a quotient
+  -- keeps its shape where the divisor is a positive whole constant, or what is
+  -- divided is whole and the divisor a constant
+  | ty == "Real", SList [Atom "/", a, k] <- e, isJust (positive k) || isConstant k && isJust (intView a) -> (\a' -> SList [Atom "/", a', k]) <$> share hint "Real" a
   | ty == "Real", SList [Atom op, a, b] <- e, op == "+" || op == "-", isJust (intView a) /= isJust (intView b) ->
       (\a' b' -> SList [Atom op, a', b']) <$> share hint "Real" a <*> share hint "Real" b
   | otherwise -> gets (Map.lookup e . (.lsShared)) >>= \case
@@ -1151,7 +1156,7 @@ freeVar env u name srt sym = do
   ty <- sortText env srt
   v <- declare sym ty
   when (srt == SOther "TIME") $ define (Entry [sym] [SList [Atom "assert", sAnd [sCompare ">=" v (realLit 0), sCompare "<" v (realLit 86400)]]])
-  modify' \st -> st { lsFree = FreeVar u name srt sym : st.lsFree }
+  modify' \st -> st { lsFree = FreeVar u name srt sym "" : st.lsFree }
 
 topLevel :: Decide Resolved -> Closure
 topLevel (MkDecide _ _ (MkAppForm _ r ps _) body) =
@@ -1974,9 +1979,15 @@ lowerRefusal penv depth inputs e = do
        , SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol])] ])
 
 -- | The script that asks for values at which the goal is FALSE, whether or not
--- it is defined there: @unsat@ is that it is never FALSE.
+-- it is defined there: @unsat@ is that it is never FALSE, and @sat@ comes with
+-- such values, asked for as 'obligationScript' asks for them.
 neverHolds :: Obligation -> [SExpr]
-neverHolds ob = ob.obPreamble <> [ SList [Atom "assert", SList [Atom "not", Atom goalSymbol]], SList [Atom "check-sat"] ]
+neverHolds ob = ob.obPreamble <> [ SList [Atom "assert", SList [Atom "not", Atom goalSymbol]], SList [Atom "check-sat"], modelOf ob ]
+
+-- | What a script asks of a solver's model: what it reads, and the two parts of
+-- the question.
+modelOf :: Obligation -> SExpr
+modelOf ob = SList [Atom "get-value", SList (map (Atom . (.fvSymbol)) ob.obFree <> [Atom definedSymbol, Atom goalSymbol])]
 
 ----------------------------------------------------------------------------
 -- Every length
@@ -2087,12 +2098,27 @@ bindInputs env inputs = MapLazy.fromList . concat <$> for inputs \i -> case i.in
     freeVar env (getUnique r) (nameOf r) srt sym
     pure [ (getUnique r', Now (Val (Atom sym) always srt)) | r' <- i.inNames ]
 
+-- | Where one name is that of more than one input, say which each is by the
+-- line that declares it, and by its file too where the lines are the same.
+toldApart :: ProveEnv -> [FreeVar] -> [FreeVar]
+toldApart penv free = [ fv { fvWhere = if length (namesakes fv) > 1 then said fv else "" } | fv <- free ]
+ where
+  namesakes fv = filter ((== fv.fvName) . (.fvName)) free
+  lineOf :: FreeVar -> Maybe Int
+  lineOf fv = (.start.line) <$> (Map.lookup fv.fvUnique penv.peEntities >>= rangeOf . fst)
+  said fv = case lineOf fv of
+    Nothing -> ""
+    Just n ->
+      let file = Text.takeWhileEnd (/= '/') (fromNormalizedUri fv.fvUnique.moduleUri).getUri
+          alsoThere = length (filter ((== Just n) . lineOf) (namesakes fv)) > 1
+      in " (line " <> Text.pack (show n) <> (if alsoThere then " of " <> file else "") <> ")"
+
 -- | The script's declarations: what the last commands read, directly or
 -- through another definition, and nothing else. A REFUSE counts as an answer,
 -- as none, or, where that is not said, as either.
 finish :: ProveEnv -> Int -> LState -> Maybe Bool -> [SExpr] -> Either Text Obligation
 finish penv depth st0 refusalAnswers goals = do
-  let free = reverse st0.lsFree
+  let free = toldApart penv (reverse st0.lsFree)
       roots = foldMap symbolsIn goals <> Set.fromList (map (.fvSymbol) free)
       (needed, wanted) = foldl' keep ([], roots) st0.lsDefs
       keep (acc, want) (Entry names cmds)
@@ -2103,7 +2129,7 @@ finish penv depth st0 refusalAnswers goals = do
   when (length st.lsTypeOrder > maxTypes || any tooLargeSort (Map.keys st.lsTypes)) $ Left "a type that holds itself at ever larger parameters, which has no end"
   case uninhabitedTypes st.lsTypes of
     [] -> pure ()
-    s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, so there is no value of it")
+    s : _ -> Left ("the type `" <> sortName penv s <> "` contains itself and has no other form, which the solver cannot represent")
   let texts = Map.toAscList st.lsTexts
       past = Set.intersection (Set.fromList [withinSymbol, endsSymbol]) wanted
       deep = not (Set.null past)
@@ -2220,8 +2246,8 @@ wholeTypes penv = go Set.empty . Set.toList
     | Set.member s seen || Set.size seen > maxTypes = go seen more
     | otherwise = go (Set.insert s seen) (concatMap (map snd . snd) (ctorsOfSort penv s) <> more)
 
--- | The types, among those the script declares, that have no value: one is
--- inhabited when some constructor of it has fields that are all inhabited. z3
+-- | The types, among those the script declares, that have no finite value: one
+-- has one when some constructor of it has fields that all have one. z3
 -- rejects a script that declares one ("datatype is not well-founded"), even
 -- when it is only a field of a type that does have values.
 uninhabitedTypes :: Map Sort [CtorDef] -> [Sort]

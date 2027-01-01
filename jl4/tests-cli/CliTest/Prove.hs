@@ -491,7 +491,10 @@ spec bin = describe "l4 prove" $ do
       code `shouldBe` ExitSuccess
       sout `shouldSatisfy` ("no solver was run" `isInfixOf`)
       files <- listDirectory dir
-      length files `shouldBe` 5
+      -- five obligations, and beside the one on line 15, an implication, the
+      -- question whether its condition can ever be TRUE
+      length files `shouldBe` 6
+      doesFileExist (dir </> "numbers-15-1-premises.smt2") `shouldReturn` True
       pi' <- readFile (dir </> "numbers-22-1.smt2")
       -- `pi` is a theory symbol in some solvers; the user's must not be it
       pi' `shouldSatisfy` ("(declare-const |l4_pi| Real)" `isInfixOf`)
@@ -1395,7 +1398,7 @@ spec bin = describe "l4 prove" $ do
         Output code sout _ <- runL4WithEnv (Just env) bin ["prove", "--solver-first", noValuesFixture]
         code `shouldBe` ExitFailure 3
         verdictOf 10 sout `shouldBe` "unknown"
-        unwords (rowFor 10 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, so there is no value of it" `isInfixOf`)
+        unwords (rowFor 10 sout) `shouldSatisfy` ("the type `Forever` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
         wasAsked dir "z3" `shouldReturn` False
 
     it "gives the same answer with the real solver, where it used to be a DEFECT" $ withZ3 $ do
@@ -1410,7 +1413,7 @@ spec bin = describe "l4 prove" $ do
       Output code sout _ <- runL4 bin ["prove", "--solver-first", noValueFieldFixture]
       code `shouldBe` ExitFailure 3
       verdictOf 17 sout `shouldBe` "unknown"
-      unwords (rowFor 17 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, so there is no value of it" `isInfixOf`)
+      unwords (rowFor 17 sout) `shouldSatisfy` ("the type `Loop` contains itself and has no other form, which the solver cannot represent" `isInfixOf`)
       sout `shouldNotSatisfy` ("DEFECT" `isInfixOf`)
 
     it "decides both assertions about a record with a part that raises and that nothing reads" $ withZ3 $ do
