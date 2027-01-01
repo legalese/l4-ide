@@ -13,6 +13,7 @@ module L4.Decision.BooleanDecisionQuery (
   VarImpact (..),
   CompiledDecisionQuery (..),
   compileDecisionQuery,
+  compileDecisionQueryWithin,
   queryDecision,
 
   -- * Many satisfiability checks over one BDD
@@ -94,6 +95,12 @@ data Bdd = Bdd
   , nextId :: !NodeId
   , applyMemo :: Map (Op, NodeId, NodeId) NodeId
   , negMemo :: Map NodeId NodeId
+  , budget :: !Int
+    -- ^ How many nodes may be made ('compileDecisionQueryWithin'); no limit
+    -- otherwise.
+  , spent :: !Bool
+    -- ^ The budget ran out. From then on every operation returns at once, and
+    -- what the diagram says means nothing.
   }
   deriving stock (Eq, Show)
 
@@ -105,6 +112,8 @@ emptyBdd =
     , nextId = 2
     , applyMemo = Map.empty
     , negMemo = Map.empty
+    , budget = maxBound
+    , spent = False
     }
 
 isTerminal :: NodeId -> Bool
@@ -116,6 +125,7 @@ mk v lo hi bdd
   | otherwise =
       case Map.lookup (v, lo, hi) bdd.uniqueTable of
         Just existing -> (existing, bdd)
+        Nothing | bdd.nextId >= bdd.budget -> (0, bdd {spent = True})
         Nothing ->
           let nid = bdd.nextId
               nodes' = Map.insert nid (Branch v lo hi) bdd.nodes
@@ -129,6 +139,7 @@ neg :: NodeId -> Bdd -> (NodeId, Bdd)
 neg nid bdd =
   case Map.lookup nid bdd.negMemo of
     Just cached -> (cached, bdd)
+    Nothing | bdd.spent -> (0, bdd)
     Nothing ->
       case Map.lookup nid bdd.nodes of
         Nothing -> error "Internal error: BDD node not found"
@@ -151,6 +162,7 @@ opEval OpOr a b = a || b
 
 apply :: Op -> NodeId -> NodeId -> Bdd -> (NodeId, Bdd)
 apply op a b bdd
+  | bdd.spent = (0, bdd)
   | a == b = (a, bdd)
   | isTerminal a && isTerminal b =
       case (bdd.nodes Map.! a, bdd.nodes Map.! b) of
@@ -419,19 +431,35 @@ data CompiledDecisionQuery v = CompiledDecisionQuery
   -- ^ Present iff the expression holds a refusing leaf ('BRefuse'). Then the plan
   -- is read off these, not off 'roots'; without one, 'roots' are what they always
   -- were, and so is every plan.
+  , overBudget :: Bool
+  -- ^ The diagram was past the budget of 'compileDecisionQueryWithin', so nothing
+  -- may be read off this. Asking builds the diagram, as far as the budget lets it.
   }
 
 compileDecisionQuery :: (Ord v) => [v] -> BoolExpr v -> CompiledDecisionQuery v
-compileDecisionQuery order expr =
+compileDecisionQuery = compileDecisionQueryWithin maxBound
+
+-- | 'compileDecisionQuery', giving up once the diagram has this many nodes
+-- ('overBudget'). The size of a diagram depends on the order of the variables as well
+-- as on their number.
+--
+-- The parts of an AND or an OR are joined from the last to the first ('lastFirst').
+-- There is one diagram for a rule and an order of its variables, so this changes
+-- nothing in it, but it changes how many nodes are made on the way. @order@ is mostly
+-- the order in which the rule names them, and a part joined in front of the rest then
+-- leaves the nodes of the rest as they are. Joined behind, it makes them all again: an
+-- OR of 300 conditions made some 45,000 nodes for a diagram of 300.
+compileDecisionQueryWithin :: (Ord v) => Int -> [v] -> BoolExpr v -> CompiledDecisionQuery v
+compileDecisionQueryWithin nodeBudget order expr =
   let vToIdx = Map.fromList (zip order [0 ..])
-      (fnRoot, bdd0) = compile vToIdx expr emptyBdd
+      (fnRoot, bdd0) = compile vToIdx (lastFirst expr) emptyBdd {budget = nodeBudget}
       -- Compile the seam's two sides as roots of their own. Recompiling them is
       -- near-free — the diagram is hash-consed, so every node comes straight back out
       -- of the unique table — and it buys us the one thing `fnRoot` threw away.
       (seamRoots, bdd1) = case expr of
         BImplies scope requirement ->
-          let (scopeRoot, bddS) = compile vToIdx scope bdd0
-              (reqRoot, bddR) = compile vToIdx requirement bddS
+          let (scopeRoot, bddS) = compile vToIdx (lastFirst scope) bdd0
+              (reqRoot, bddR) = compile vToIdx (lastFirst requirement) bddS
            in (Just (scopeRoot, reqRoot), bddR)
         _ -> (Nothing, bdd0)
       (lazyRoots, bdd2)
@@ -450,9 +478,19 @@ compileDecisionQuery order expr =
         , vToIdx
         , idxToV = Map.fromList (zip [0 ..] order)
         , roots = Roots fnRoot seamRoots
-        , bdd = bdd2
+        , -- What a plan makes from here on is not held to the budget of the build.
+          bdd = bdd2 {budget = maxBound}
         , lazyRoots
+        , overBudget = bdd2.spent
         }
+ where
+  lastFirst :: BoolExpr v -> BoolExpr v
+  lastFirst = \case
+    BAnd es -> BAnd (reverse (map lastFirst es))
+    BOr es -> BOr (reverse (map lastFirst es))
+    BNot e -> BNot (lastFirst e)
+    BImplies p q -> BImplies (lastFirst p) (lastFirst q)
+    e -> e
 
 -- | Compile an expression into the BDD.
 compile :: (Ord v) => Map v Int -> BoolExpr v -> Bdd -> (NodeId, Bdd)

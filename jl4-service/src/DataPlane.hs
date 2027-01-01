@@ -15,7 +15,7 @@ import OpenApiDoc (buildOpenApiDoc)
 import FileBrowser (ShortFileBrowseApi, shortFileBrowseHandler)
 import DeploymentLoader (tryCompileWithTimeout, CompilationResult (..))
 import Servant.Multipart
-import Backend.DecisionQueryPlan (CachedDecisionQuery (ladderInfo), buildDecisionQueryCacheFromCompiled, queryPlan, QueryPlanResponse)
+import Backend.DecisionQueryPlan (CachedDecisionQuery (ladderInfo), buildDecisionQueryCacheFromCompiled, planTooLarge, queryPlan, QueryPlanResponse)
 import Shared (AnnotatedFunctionSummary (..), buildPropertyReverseMap, remapArguments, functionUrlNames, resolveFunctionName)
 import Backend.Jl4 (CompiledModule (..))
 import qualified L4.StateGraph as StateGraph
@@ -39,7 +39,7 @@ import Control.Concurrent.QSem (newQSem, signalQSem, waitQSem)
 import Control.DeepSeq (NFData)
 import Control.Concurrent.STM (atomically, modifyTVar', readTVarIO)
 import Control.Exception (bracket_, displayException, evaluate)
-import Control.Monad (forM_)
+import Control.Monad (when, forM_)
 import Control.Monad.IO.Class (liftIO)
 import Control.Monad.Trans.Except (runExceptT)
 import Data.Functor ((<&>))
@@ -444,6 +444,13 @@ queryPlanHandler' vis deployId fnName fnArgs = do
   forM_ (vf.fnCompiled >>= (.compiledDecline)) \declined ->
     throwError err400 {errBody = Aeson.encode declined}
   cached <- requireDecisionQueryCache deployId fnName vf
+  tooLarge <- withinEvalTimeout (evaluate (planTooLarge cached))
+  when tooLarge $
+    throwError err400
+      { errBody = jsonError
+          ( "No query plan for `" <> fnName <> "`: working out which of its conditions settle the \
+            \answer takes a decision diagram past the limit of this service. The ladder route still \
+            \draws the rule. Split the decision into named sub-decisions to get a plan." ) }
   withinEvalTimeout $ do
     let plan = queryPlan fnName cached fnArgs
     -- Encoding computes all of the plan that is sent.
@@ -519,41 +526,38 @@ ladderHandler vis deployId fnName = do
 -- | Fetch a function's memoised decision-query cache, building and storing it
 -- on first use. Shared by 'queryPlanHandler'' and 'ladderHandler' so that the
 -- ladder a client sees is the same object either way, and so that whichever
--- endpoint is hit first pays the (one-time) visualization + BDD cost.
+-- endpoint is hit first pays the (one-time) cost of the drawing.
 --
 -- Two different things need bounding here, and they need two different bounds:
 --
 --   * the SIZE of what gets serialized, by 'Options.Options.maxLadderNodes'.
---     A ladder is drawn in AND\/OR normal form, and reaching that form
---     distributes OR over AND, so @(a AND b) OR (c AND d) OR …@ over 2n
---     variables becomes 2^n clauses. Sixteen variables serialize to 366 KB,
---     thirty-two to tens of megabytes streamed over minutes. No timeout bounds
---     that: the cost is in writing the answer out, and it is paid on every
---     request, not just the first.
+--     A rule is drawn as it is written, so its ladder is mostly as large as its
+--     text, but a row of an IF, a BRANCH or a CONSIDER is drawn with the
+--     conditions of the rows before it, and a condition that is itself an IF is
+--     drawn twice. No timeout bounds that: the cost is in writing the answer
+--     out, and it is paid on every request, not just the first.
 --
 --   * the TIME to build it, by @evalTimeout@. The node budget cannot do this
 --     job, because by the time it can be consulted the structure it is
 --     measuring already exists: 'LadderViz.doVisualize' materialises the whole
---     normal form eagerly. Measured, 32 variables take ~0.5s to build and 64
---     do not finish at all — so on an unauthenticated GET, without this, a
---     four-line L4 file pins a request thread and one of the
---     'Options.Options.maxConcurrentRequests' slots indefinitely.
+--     drawing.
 --
 -- The 'evaluate' is what makes the timeout bite: 'buildDecisionQueryCacheFromCompiled'
 -- is pure, so without forcing it the timeout would wrap a thunk and expire
 -- around nothing. WHNF is enough here only because of what is strict downstream:
 -- 'LadderViz.doVisualize' is matched on (which is the expensive part, and is
--- eager — this is what the 64-variable case in 'IntegrationSpec' actually trips
--- on), 'exceedsNodeBudget' is a 'when' guard, and every field of
--- 'CachedDecisionQuery' — including @core@, hence the BDD — carries a bang, so
--- the constructor cannot be returned without entering each.
+-- eager — this is what the deeply nested case in 'IntegrationSpec' actually trips
+-- on), and 'exceedsNodeBudget' is a 'when' guard.
 --
--- What that does NOT cover is serialization: Servant encodes the response after
+-- What that does NOT cover is the decision diagram that a plan is read off. It
+-- is built when it is first read, so the ladder route never pays for it, and
+-- 'queryPlanHandler'' reads it under the timeout and under a budget of its own
+-- ('planTooLarge').
+--
+-- Nor does it cover serialization: Servant encodes the response after
 -- this returns, outside the timeout. That holds for 'ladderHandler';
 -- 'queryPlanHandler'' encodes its plan itself, under the timeout. It is not an
--- oversight, it is why the node budget exists and why it is a separate limit. Removing the budget and
--- leaving only this timeout was measured: the 32-variable case then passes the
--- timeout in well under a second and the request still does not complete.
+-- oversight, it is why the node budget exists and why it is a separate limit.
 requireDecisionQueryCache :: DeploymentId -> Text -> ValidatedFunction -> AppM CachedDecisionQuery
 requireDecisionQueryCache deployId fnName vf =
   case vf.fnDecisionQueryCache of

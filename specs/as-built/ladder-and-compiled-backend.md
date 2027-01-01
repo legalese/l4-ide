@@ -47,9 +47,10 @@ That counts letters, so capitals and Chinese overflow; `canvasMetrics()` measure
 
 - B1. The picture is the rule as written: its groups, in its order.
   `AND` runs from left to right on one wire, `OR` is branches from top to bottom.
-  - Ours (#1640), `main` too: the service multiplies the rule out.
+  - `main` (#1640), and ours before 2027-01-02: the service multiplies the rule out.
     `a AND b OR c AND d` comes as four `OR`s with each condition twice, `NOT (a AND b)` as `NOT a OR NOT b`.
-    The editor's data are as written, with the same `atomId`s.
+    The query plan is built from that drawing, takes the copies of a condition for separate questions, and so puts some questions in the wrong order and goes on asking some that no longer matter.
+    Ours now sends the rule as written and plans from the same drawing; the editor's data always were as written, with the same `atomId`s.
 - B2. The verdict is L4's answer: `Holds` for TRUE, `Fails` for FALSE, and neither where L4 refuses or stops.
   The wire is thick as far as the answers carry, and green when the rule holds.
   Plain words of the text, constants and refusals cannot be answered; plain words never change the verdict.
@@ -82,11 +83,12 @@ The query plan takes the `atomId`s as names of answers.
 Ours also sends `funDecl.refusals`, a list of `{"unique", "reason"}`, for the boxes that L4 can only refuse at: a `REFUSE`, or the bare name of a rule that always refuses.
 `unique` is the `name.unique` of the box; the field is left out when there is none.
 A result that is no BOOLEAN gets 400, and so do more than 10,000 nodes (`--max-ladder-nodes`), or 300 boxes for a rule in `DECIDE` clauses; outlasting `--eval-timeout` gets 500.
+The query plan alone also gets 400 when its decision diagram is past 100,000 nodes (`planNodeBudget`); the ladder is still drawn.
 
 ### Who decided, and what it needs
 
 Meng: how boxes, wires and the circle look (2026-11-27 and 28), the panels (2026-10-05), B5 (2026-07-14), B7 (2026-10-07).
-Claude, pending his review: that a rule that may refuse is drawn, though the query plan declines it; and, decided 2027-01-02, how `refusals` is sent, and that `verdictFor` says `Undetermined` at a refusal.
+Claude, pending his review: that a rule that may refuse is drawn, though the query plan declines it; and, decided 2027-01-02, that the service draws and plans the rule as written, how `refusals` is sent, that `verdictFor` says `Undetermined` at a refusal, and the limit on the decision diagram.
 No other ruling is recorded on B1, B2 and B6.
 It needs only the node `Implies` that `main` lacks.
 

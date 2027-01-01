@@ -638,7 +638,7 @@ Only `/query-plan` declines: `GET .../ladder` goes on drawing a rule that may re
 Any other rule that cannot be planned is answered with `400` and `{"error": "…"}` alone.
 A rule that does not return a boolean gets "Can only visualize, as a ladder diagram, a DECIDE that returns a boolean."
 A rule written as `DECIDE` clauses that comes to more than 20000 parts when written out as the `CONSIDER` it stands for gets "These clauses are too long to draw: …".
-A rule written as `DECIDE` clauses whose simplified ladder is more than 300 boxes gets "These clauses would draw a ladder of more than 300 boxes, too many to show. …".
+A rule written as `DECIDE` clauses whose ladder is more than 300 boxes gets "These clauses would draw a ladder of more than 300 boxes, too many to show. …".
 
 ### Ladder Diagrams
 
@@ -652,6 +652,7 @@ curl http://localhost:8080/deployments/my-rules/functions/compute_qualifies/ladd
 Returns a `RenderAsLadderInfo` — `{"verDocId": …, "funDecl": {"name", "params", "body"}}` —
 where `body` is the `And`/`Or`/`Not`/`Implies`/`UBoolVar`/`App` tree the IDE's ladder
 renderer consumes.
+The rule is drawn as it is written: `(a AND b) OR (c AND d)` is four boxes, in that shape.
 
 A rule can hold a condition that evaluation can only refuse at: a `REFUSE "…"`, or the name of a rule that always refuses.
 It is drawn as a box like the others, but it is not a question: L4 takes no answer for it.
@@ -683,8 +684,8 @@ diagram calls its leaves.
 
 > **An atomId names a QUESTION, not a node.** It is a UUID5 over the function
 > name and the **term** the leaf stands for, so two occurrences of one condition —
-> which a ladder in AND/OR normal form produces routinely, since reaching that form
-> distributes OR over AND — carry the **same** `atomId` and different `unique`s.
+> which a rule that says one thing twice has, and which an `IF` or a `BRANCH` draws
+> routinely — carry the **same** `atomId`, and can carry different `unique`s.
 > That is intended: binding the atomId binds every occurrence at once, which is
 > what "the user answered that question" means. If you need to address a single
 > occurrence, bind its `unique` (as a decimal string) instead.
@@ -978,7 +979,8 @@ The service enforces several resource limits to protect against abuse:
 - **Zip size**: Upload rejected with `400` if larger than `--max-zip-size`.
 - **File count**: Upload rejected with `400` if zip contains more than `--max-file-count` entries.
 - **Deployment count**: New deployment rejected with `400` if `--max-deployments` is reached.
-- **Ladder size**: `query-plan` and `ladder` return `400` if the decision's ladder diagram exceeds `--max-ladder-nodes`. This bounds a _response_, not a runtime, which is why no timeout covers it on `ladder`: a ladder is drawn in AND/OR normal form, and reaching that form distributes OR over AND, so `(a AND b) OR (c AND d) OR …` over 2n variables becomes 2^n clauses. Eight variables serialize to 12 KB, sixteen to 366 KB, thirty-two to tens of megabytes. The default is far above any diagram a person could read and far below the pathological cases; raise it if a legitimate model meets it. The check short-circuits, so an oversized decision is refused in milliseconds rather than measured at length.
+- **Ladder size**: `query-plan` and `ladder` return `400` if the decision's ladder diagram exceeds `--max-ladder-nodes`. This bounds a _response_, not a runtime, which is why no timeout covers it on `ladder`. A rule is drawn as it is written, so its ladder is mostly as large as its text, but each row of an `IF`, a `BRANCH` or a `CONSIDER` is drawn with the conditions of the rows before it: a `BRANCH` of a hundred rows is past the default, and a condition that is itself an `IF` is drawn twice. The default is far above any diagram a person could read and far below the pathological cases; raise it if a legitimate model meets it. The check short-circuits, so an oversized decision is refused in milliseconds rather than measured at length.
+- **Query plan size**: `query-plan` returns `400` if working out which conditions settle the answer takes a decision diagram past a fixed limit. That can happen to a rule whose ladder is small, when it names its conditions in an unlucky order; `ladder` still draws it. Split the decision into named sub-decisions to get a plan.
 
 ### What the limits do not cover yet
 

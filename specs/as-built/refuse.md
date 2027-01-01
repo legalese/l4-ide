@@ -72,7 +72,7 @@ Code is cited by module and function, not by line.
 - A query planner declines a rule whose `refusalReasons` is not empty, whatever inputs it is given.
   The service answers `400` with `"kind": "declined"`, the `rule`, its `reasons` and `declineMessage`'s sentence, `No query plan for <rule>: it may refuse to answer, with the reason "…".`
   It declines in the plan handler and not where the cache that a plan is built from is made, so a ladder fetched first does not change the answer; and it declines before it asks for that cache, so a declined rule that does not return a `BOOLEAN` is told why, and not that it cannot be drawn (`queryPlanHandler'` in `jl4-service/src/DataPlane.hs`).
-  `GET .../ladder` is not declined: the cache of such a rule holds the ordinary simplified drawing, and the route serves it.
+  `GET .../ladder` is not declined: the cache of such a rule holds the ordinary drawing, of the rule as it is written, and the route serves it.
   The drawing names the boxes that evaluation can only refuse at, with their reasons (`funDecl.refusals`), so that no viewer asks about one (decided by Claude 2027-01-02, pending Meng's review; legalese/l4-ide#1640).
   Decided by Claude 2026-12-26, pending Meng's review: only the plan route declines, because Meng's ruling is about the question list and not the picture.
   `main` keeps its own way: its service has no separate ladder route, the ladder comes inside the plan answer, and that answer declines, so a declined rule has no picture on `main`'s service and has one here.

@@ -691,11 +691,13 @@ The deployment timeouts guard compiling (`tryCompileWithTimeout`) and evaluation
 A CONSIDER is one box here, so a group that reads through to a CONSIDER is one box, however many rows it has.
 A group that reads through to something else is drawn as that, and can reach the limit: a first clause that gives an input a new name reads through to its result.
 Measured with the ladder tests on this branch: 301 BOOLEAN inputs ANDed under a new name are refused in both ladders, simplified or not, and the lens reads "No decision graph: these clauses would draw more than 300 boxes", where the same rule under the `GIVEN`'s own name is drawn; six pairs ANDed and ORed under a new name are drawn as written, with the ordinary lens, and refused once simplified, which is what the service's plan does (449 boxes for six pairs with the first clause's own names; five pairs are drawn simplified too).
+Since 2027-01-02 the service draws and plans a rule as it is written, so it plans the six pairs too, and up to 99 of them (298 boxes).
 It is kept, for groups that hold generated nodes, as `unstable` has it, and for when a CONSIDER is drawn as rows (legalese/l4-ide#137).
 
 A group whose first clause names each of its inputs as the `GIVEN` does, or is `_`, is not limited.
 It had been: a disjunction of 6 two-input conjunctions as the first clause of a group whose second clause is never reached is 449 boxes in conjunctive normal form once the service simplifies it, and the service refused it, where the same rule written without the second clause was planned; a first clause of 22,000 parts was refused as too long to draw, and its lens read "No decision graph".
 The review of #656 found it, and it was measured on 2026-10-15: `main` at `12d6773ad` answers both with a plan, this branch refused both until `546414108`, and `unstable` at `bd887270e` refuses both, with these two messages, so the same fix belongs there.
+(Since 2027-01-02 the service does not simplify the ladder, so the six pairs are 19 boxes there; the exemption is tested with a hundred pairs, 301 boxes.)
 Tests: `ClauseGroupLadderSpec` draws both in both ladders, and `IntegrationSpec` plans both.
 The boolean check runs first, so a long group that returns a number is told it is not boolean.
 

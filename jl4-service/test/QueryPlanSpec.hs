@@ -569,28 +569,25 @@ atomIdentityTests = do
     svcIds `shouldBe` List.sort (List.nub (ladderAtomIdsOf annotated))
 
 
--- | The ladder is built by distributing OR over AND to reach a normal form, so
--- its size is exponential in the width of a disjunction of conjunctions —
--- @(x0 AND x1) OR (x2 AND x3) OR …@ over 2n variables becomes 2^n clauses. Both
--- @\/query-plan@ and @\/ladder@ serialize the whole thing into their response,
--- and @\/ladder@ is an unauthenticated, CORS-open, prefetchable GET, so the
--- budget is the only thing standing between a 40-line L4 file and a response
--- that streams tens of megabytes for minutes while holding a concurrency slot.
+-- | A rule is drawn as it is written, so its ladder is mostly as large as its text,
+-- but each row of a @BRANCH@ is drawn with the conditions of the rows before it.
+-- Both @\/query-plan@ and @\/ladder@ serialize the whole thing into their response,
+-- and the budget bounds that.
 --
--- Measured on the service before the budget existed: 8 variables → 12 KB,
--- 16 → 366 KB, 32 → still streaming past 36 MB after five minutes.
---
--- The budget bounds the RESPONSE. It does not bound the build — 'doVisualize'
--- has already materialised the normal form by the time the budget can be
--- consulted — which is why @evalTimeout@ guards the build separately in
+-- The budget bounds the RESPONSE. It does not bound the build — 'doVisualize' has
+-- already materialised the drawing by the time the budget can be consulted — which
+-- is why @evalTimeout@ guards the build separately in
 -- 'DataPlane.requireDecisionQueryCache'. IntegrationSpec pins that half.
+--
+-- The decision diagram that a plan is read off has a budget of its own
+-- ('Service.planTooLarge'): it can be large for a rule whose ladder is small.
 ladderBudgetTests :: Spec
 ladderBudgetTests = do
   it "refuses a ladder past the budget, and says so" do
-    result <- serviceCacheEither defaultLadderNodeBudget "blowup" (dnfBlowupL4 32)
+    result <- serviceCacheEither defaultLadderNodeBudget "blowup" (TD.longBranchJL4 100)
     case result of
       Right _ -> expectationFailure
-        "expected the 32-variable DNF blow-up to be refused under the default budget"
+        "expected the ladder of a BRANCH of 100 rows to be refused under the default budget"
       Left err -> do
         errHTTPCode err `shouldBe` 400
         show (errBody err) `shouldSatisfy` ("nodes" `List.isInfixOf`)
@@ -609,6 +606,22 @@ ladderBudgetTests = do
     sent `shouldSatisfy` ("not modelled" `Text.isInfixOf`)
     sent `shouldNotSatisfy` ("THEN" `Text.isInfixOf`)
     map (.reason) cache.ladderInfo.funDecl.refusals `shouldBe` ["not modelled"]
+
+  it "draws a wide OR of ANDs as it is written, one box a condition, and plans it" do
+    -- Multiplied out this one has 2^32 clauses, and was refused (#1640).
+    cache <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (dnfBlowupL4 64)
+    length (ladderAtomIdsOf cache.ladderInfo) `shouldBe` 64
+    Service.planTooLarge cache `shouldBe` False
+    let plan = svcQPNamed "blowup" cache [("x6", True), ("x7", True)]
+    plan.determined `shouldBe` Just True
+    length (svcQPNamed "blowup" cache []).stillNeeded `shouldBe` 64
+
+  it "draws a rule whose decision diagram is past its budget, and says it has no plan" do
+    small <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (TD.badOrderJL4 6)
+    Service.planTooLarge small `shouldBe` False
+    large <- serviceCacheWithBudget defaultLadderNodeBudget "blowup" (TD.badOrderJL4 40)
+    length (ladderAtomIdsOf large.ladderInfo) `shouldBe` 120
+    Service.planTooLarge large `shouldBe` True
 
   it "the budget is a threshold, not a constant refusal" do
     -- Same source, two budgets, two answers — so the number is doing the work.
