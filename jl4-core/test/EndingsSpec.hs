@@ -217,9 +217,69 @@ spec = do
       [ n.heading | n@ExitByRor {} <- ns ] `shouldBe` [Just "UNTIL PARTY Buyer DOES terminate"]
       guarded <- noticesOf ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY `give notice` n PROVIDED n AT LEAST 30 AFTER 3"]
       [ n.heading | n@ExitByRor {} <- guarded ] `shouldBe` [Just "UNTIL PARTY Buyer DOES `give notice` n PROVIDED (n AT LEAST 30) AFTER 3"]
-    it "says nothing of an ROR of two duties, or of a permission that leads on" $ do
+    it "says nothing of an ROR of two duties" $
       kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Seller MUST pay WITHIN 10"] `shouldReturn` []
-      kinds ["(PARTY Seller MUST deliver WITHIN 10) ROR PARTY Buyer MAY terminate HENCE deposit"] `shouldReturn` []
+
+  describe "an ROR with a permission that leads on to something (legalese/l4-ide#1673)" $ do
+    let thenPay = " HENCE PARTY Seller MUST pay WITHIN 30"
+        ror c = ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate" <> c <> thenPay <> ")"]
+        nobody = ["(WAITUNTIL 100)"]
+        used = ["PARTY Buyer DOES terminate AT 10"]
+        kindOf t | "DEONTIC BREACHED" `T.isPrefixOf` t = "BREACH"
+                 | "FULFILLED" `T.isPrefixOf` t = "FULFILLED"
+                 | otherwise = "open" :: Text
+        verdicts body eventss = for eventss \ events -> kindOf . fst <$> answers body (events <> nobody)
+        said body = messagesOf "lint/exit-by-ror" body
+        -- with a rule of its own for the duty
+        named body = body <> ["", "#GIVETH A DEONTIC Party Act", "#slow MEANS PARTY Seller MUST deliver WITHIN 60"]
+        one body = said body >>= \ case
+          [m] -> pure m
+          ms  -> fail ("expected one notice, got " <> show ms)
+    it "says that the lapse fulfils the ROR and the duty falls away, as the run does when nobody acts" $ do
+      verdicts (ror " WITHIN 20") [[]] `shouldReturn` ["FULFILLED"]
+      -- and a duty that was missed before the lapse goes with it
+      verdicts ["(PARTY Seller MUST deliver WITHIN 10)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] [[]] `shouldReturn` ["FULFILLED"]
+      m <- one (ror " WITHIN 20")
+      for_ [ "the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line ", "falls away, even if it was missed by then"
+           , "  PARTY Buyer MAY terminate WITHIN 20\n", "leave it as it is" ] \ t -> m `shouldSatisfy` T.isInfixOf t
+      -- and so does the older notice, of a permission with a time and nothing after it
+      plain <- one ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20)"]
+      plain `shouldSatisfy` T.isInfixOf "leave it as it is"
+    it "says that the ROR is never broken where the permission has no time, as the run does when nobody acts" $ do
+      verdicts (ror "") [[]] `shouldReturn` ["open"]
+      m <- one (ror "")
+      m `shouldSatisfy` T.isInfixOf "the ROR is never broken, even when the duty on the other side (line "
+      m `shouldNotSatisfy` T.isInfixOf "is fulfilled by the end"
+    it "prints what to write instead, which breaches when nobody acts and keeps what follows the act" $
+      for_ ["", " WITHIN 20"] \ t -> for_ [(thenPay, "PARTY Seller MUST deliver WITHIN 60"), (" HENCE deposit", "PARTY Seller MUST deliver WITHIN 60"), (thenPay, "slow"), (" HENCE deposit", "slow")] \ (then_, duty) -> do
+        m <- one (named ["(" <> duty <> ")", "  ROR (PARTY Buyer MAY terminate" <> t <> then_ <> ")"])
+        -- the three lines as they are printed, moved to the left together and otherwise without a change
+        let found = take 3 (dropWhile (not . ("UNTIL" `T.isPrefixOf`) . T.stripStart) (T.lines m))
+            printed = [ T.drop (minimum [ T.length x - T.length (T.stripStart x) | x <- found ]) l | l <- found ]
+        printed `shouldBe` ["UNTIL PARTY Buyer DOES terminate" <> t, " " <> then_, "  " <> duty]
+        -- nobody acts; the duty done early; the permission used and what follows missed; used and what follows done
+        verdicts (named printed) [[], ["PARTY Seller DOES deliver AT 5"], used, used <> ["PARTY Seller DOES pay AT 20"]]
+          `shouldReturn` ["BREACH", "FULFILLED", "BREACH", "FULFILLED"]
+    it "says in words, and not on one line, what has a HENCE or a LEST of its own, or is more than one side" $ do
+      m <- one ["(PARTY Seller MUST deliver WITHIN 60 LEST BREACH BY Seller)", "  ROR (PARTY Buyer MAY terminate WITHIN 20 HENCE (PARTY Seller MUST pay WITHIN 30 HENCE deposit))"]
+      for_ ["    HENCE ... (what follows the permission now)", "    ... (the other side (line "] \ t -> m `shouldSatisfy` T.isInfixOf t
+      three <- one ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Seller MUST pay WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"]
+      three `shouldSatisfy` T.isInfixOf "    ... (the other side (line "
+    it "does not offer a LEST on the duty, which leaves the ROR fulfilled when nobody acts" $ do
+      verdicts ["(PARTY Seller MUST deliver WITHIN 60 LEST BREACH BY Seller)", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] [[]] `shouldReturn` ["FULFILLED"]
+      m <- one (ror " WITHIN 20")
+      m `shouldNotSatisfy` T.isInfixOf "LEST"
+    it "says it whatever the permission leads to, and of a duty under a name" $ do
+      for_ ["PARTY Buyer MAY pay WITHIN 5", "PARTY Buyer SHANT pay", "deposit"] \ h ->
+        kinds ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20 HENCE " <> h <> ")"] `shouldReturn` ["lint/exit-by-ror"]
+      kinds ["deposit", "  ROR (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] `shouldReturn` ["lint/exit-by-ror"]
+    it "says nothing of a choice of permissions that each lead on, in which nothing is owed when nobody acts" $ do
+      let choice = ["(PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")", "  ROR (PARTY Seller MAY deliver WITHIN 9 HENCE PARTY Buyer MUST pay WITHIN 5)"]
+      kinds choice `shouldReturn` []
+      verdicts choice [[]] `shouldReturn` ["FULFILLED"]
+    it "says nothing where the permission has a LEST of its own, or beside a RAND" $ do
+      kinds ["(PARTY Seller MUST deliver WITHIN 60)", "  ROR (PARTY Buyer MAY terminate WITHIN 20 HENCE FULFILLED LEST PARTY Seller MUST pay WITHIN 5)"] `shouldReturn` []
+      kinds ["(PARTY Seller MUST deliver WITHIN 60)", "  RAND (PARTY Buyer MAY terminate WITHIN 20" <> thenPay <> ")"] `shouldReturn` []
 
   describe "an ROR with a permission that has a date" $ do
     let ror c = ["(PARTY Buyer MAY terminate " <> c <> ") ROR (PARTY Seller MUST deliver WITHIN 60)"]

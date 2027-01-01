@@ -2884,9 +2884,49 @@ A termination in time, which uses the permission, is the only run that is not a 
 The heading breaches on day 60 whatever is done after it, so that a termination on day 70 is too late, and a repair on day 50 is taken.
 The file [exit-by-ror-with-a-date.l4](../../../jl4/examples/ok/exit-by-ror-with-a-date.l4) runs both forms, with `WITHIN` and with `BEFORE`.
 
-Not said of these, which lapse in the same way and give `FULFILLED` when nobody acts:
+#### A permission that leads on to something
 
-- a permission with a `HENCE` that is a duty, or a name that means `FULFILLED`;
+A permission with something in its `HENCE` lapses in the same way, so a duty beside it in an `ROR` is lost in the same way when nobody acts:
+
+```l4
+DECLARE Party IS ONE OF Landlord, Tenant
+DECLARE Action IS ONE OF `end the lease`, repair, `move out`
+
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+      (PARTY Landlord MUST repair WITHIN 60)
+  ROR (PARTY Landlord MAY `end the lease` WITHIN 20
+         HENCE PARTY Tenant MUST `move out` WITHIN 30)
+```
+
+**Warning:** `This permission is one side of an ROR. If nobody does anything, the ROR is fulfilled by the end of the permission's time, and the duty on the other side (line 6) falls away, even if it was missed by then`
+
+If the permission has no time, the `ROR` is not fulfilled but stays open, and the warning says instead that the `ROR` is never broken, even when that duty is missed.
+
+If doing nothing is meant to be enough, as in "must take the next sailing, or may ask for the fare back", the `ROR` says what is meant, and the warning can be left.
+L4 cannot tell the two apart: both are a duty beside a permission that leads to somebody else's duty.
+
+**How to fix it:** write the permission as a heading over the duty, with its `HENCE` after it and the duty indented under both:
+
+```l4
+GIVETH A DEONTIC Party Action
+`the lease` MEANS
+  UNTIL PARTY Landlord DOES `end the lease` WITHIN 20
+    HENCE PARTY Tenant MUST `move out` WITHIN 30
+      PARTY Landlord MUST repair WITHIN 60
+```
+
+With nobody acting, the repair is breached on day 60.
+If the landlord ends the lease by day 20, the repair is no longer owed, and the tenant must move out.
+A `LEST` on the repair does not help: the permission still lapses, and that fulfils the `ROR`.
+
+It is said only where the other side starts with a duty.
+A choice of permissions, each with something in its `HENCE`, has nothing in it that is owed when nobody acts.
+
+#### Where nothing is said
+
+Nothing is said of these, which lapse in the same way and give `FULFILLED` when nobody acts:
+
 - a permission with a `LEST` of its own: a `LEST FULFILLED` fulfils the `ROR` all the same, but a `LEST` that is a duty starts that duty at the lapse, so that nobody acting is a breach;
 - a permission called by name, in an `EVERY`, under an `IF`, in a `RAND` with another permission, or under its own `UNTIL`;
 - a duty that exists only in the `LEST` of the other side;
